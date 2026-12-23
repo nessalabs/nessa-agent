@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import protocol from "../../../../protocol/product/v1.json"
-import { NessaRpcError } from "../application/rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { copiesBounds, createCopiesApi, NessaCopiesError } from "./copies-api.js"
 
 const off = { state: "off", waiting: 0, copied: 0, onlyHere: 0, failed: 0 }

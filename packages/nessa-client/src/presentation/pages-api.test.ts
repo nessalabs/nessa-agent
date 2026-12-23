@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import { NessaSessionUnavailableError } from "../application/managed-session.js"
-import { NessaRpcError } from "../application/rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { PageErrorCode } from "../generated/product.js"
 import { createPagesApi, pageBounds, PAGE_FILES_TIMEOUT_MS } from "./pages-api.js"
 

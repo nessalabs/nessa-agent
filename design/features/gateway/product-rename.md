@@ -114,7 +114,7 @@ first and then merge. Both sides then have the new names.
 - **RENAME-001**: The plan has one new name for each thing in the contract. A method or event the table doesn't know, a value the contract lacks, or a thing that has both its old and its new name stops the script. A type or field without a row keeps its name.
   Required scenarios: todays-names, earlier-table, both-at-once, unknown-thing, two-names
 - **RENAME-002**: The contract keeps its shape and its order. A field is renamed by the type it is in, also in samples, so `revision` can become `ifRevision` in one type and stay in another.
-  Required scenarios: field-by-type, nested-and-referenced, samples, merged-codes, shared-errors, one-name-twice
+  Required scenarios: field-by-type, nested-and-referenced, samples, merged-codes, shared-errors, method-facts, one-name-twice
 - **RENAME-003**: Every declared name that differs between the old and the new generated code is renamed, and nothing else. Code that differs in more than names stops the script.
   Required scenarios: declarations, comments-left, other-difference
 - **RENAME-004**: Every use a compiler can see gets the new name, and code that only shares the word doesn't. Two different new names for one place stop the script.

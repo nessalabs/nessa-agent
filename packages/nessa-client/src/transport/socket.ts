@@ -1,5 +1,5 @@
-import { RetryableConnectError } from "../application/connect-retry.js"
-import { NessaConnectionClosedError } from "../application/connection-closed-error.js"
+import { RetryableConnectError } from "../ports/retryable-connect-error.js"
+import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 
 const OPEN_TIMEOUT_MS = 10_000
 

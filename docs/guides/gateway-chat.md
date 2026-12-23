@@ -797,7 +797,7 @@ gateway acknowledgement. The composer's generating animation is disabled.
 
 Saved Claude sessions retain the exact context fingerprint, whose inputs are
 listed on `fingerprint` in
-[`acp/sessions/identity.rs`](../../crates/nessa-sdk/src/infrastructure/acp/sessions/identity.rs).
+[`acp/sessions/identity.rs`](../../crates/nessa-acp/src/sessions/identity.rs).
 A mismatch returns
 `conversation_configuration_changed`; it does not start another context or erase
 history. The gateway logs the underlying opening failure and retains any required

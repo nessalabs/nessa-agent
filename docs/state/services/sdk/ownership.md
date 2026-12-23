@@ -6,14 +6,14 @@ status: implemented
 summary: "A parent lifetime admits child agents until its ownership seal closes."
 parent: sdk
 sources:
-  - crates/nessa-sdk/src/application/agent_execution/agents/lifetime.rs
-  - crates/nessa-sdk/src/application/agent_execution/subagents/mod.rs
-  - crates/nessa-sdk/src/application/agent_execution/subagents/coordinator.rs
-  - crates/nessa-sdk/src/domain/agent_execution/subagents/graph.rs
-  - crates/nessa-sdk/src/domain/agent_execution/subagents/values.rs
-  - crates/nessa-sdk/src/infrastructure/session_storage/ownership.rs
-  - crates/nessa-sdk/tests/application/agent_execution/subagents/settlement.rs
-  - crates/nessa-sdk/tests/application/agent_execution/agents/coordination/owned_lifetime.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/lifetime.rs
+  - crates/nessa-agent-engine/src/agent_execution/subagents/mod.rs
+  - crates/nessa-agent-engine/src/agent_execution/subagents/coordinator.rs
+  - crates/nessa-agent-domain/src/agent_execution/subagents/graph.rs
+  - crates/nessa-agent-domain/src/agent_execution/subagents/values.rs
+  - crates/nessa-session-store/src/ownership.rs
+  - crates/nessa-agent-engine/tests/application/agent_execution/subagents/settlement.rs
+  - crates/nessa-agent-engine/tests/application/agent_execution/agents/coordination/owned_lifetime.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/Ownership.tla

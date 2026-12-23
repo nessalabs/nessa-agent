@@ -303,6 +303,43 @@ test("[RENAME-002|test|shared-errors] a shared error is sent under its own name"
   })
 })
 
+test("[RENAME-002|test|method-facts] what is known of a method moves with it", () => {
+  const from = contract()
+  from.facts = {
+    sharedErrorDetails: { busy: "Gone" },
+    methods: {
+      "chat.read": {
+        changes: true,
+        guard: "revision",
+        errors: ["chat_ended", "chat_deleted", "other"],
+      },
+      "chat.list": { changes: false },
+    },
+  }
+  const names = { ...table(), sharedErrors: { other: "Any method." } }
+  names.types.Gone = "Missing"
+  const run = () =>
+    renameContract(from, planRename({ table: names, contract: from })).facts
+  assert.deepEqual(run(), {
+    sharedErrorDetails: { busy: "Missing" },
+    methods: {
+      "sessions.get": { changes: true, guard: "ifRevision", errors: ["session_gone"] },
+      "sessions.list": { changes: false },
+    },
+  })
+  names.values["Chat.state"].chat_open = "x"
+  from.facts.methods["chat.read"].errors = ["chat_open", "gone"]
+  names.values["Chat.state"].gone = "a"
+  names.errors.GoneCode.other = "a"
+  assert.deepEqual(run().methods["sessions.get"].errors, ["x", "a"])
+  names.errors.GoneCode.other = "b"
+  from.facts.methods["chat.read"].errors = ["other"]
+  names.values["Chat.state"] = {}
+  from.schema.$defs.Chat.properties.state.enum.push("other")
+  names.values["Chat.state"].other = "c"
+  assert.throws(run, /other could be c or b/)
+})
+
 test("[RENAME-002|test|one-name-twice] two fields can't get one name", () => {
   const names = table()
   names.fields.Chat.state = "sessionId"

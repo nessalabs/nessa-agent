@@ -42,7 +42,7 @@
     "since": "2026-12-03"
   },
   {
-    "path": "crates/nessa-sdk/src/infrastructure/session_storage/record.rs",
+    "path": "crates/nessa-session-store/src/record.rs",
     "rule": "event-stream-tables",
     "count": 1,
     "since": "2026-12-03"

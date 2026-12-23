@@ -1,4 +1,4 @@
-import { NessaRpcError } from "./rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { VaultErrorCode } from "../generated/product.js"
 export class NessaVaultError extends Error {
   readonly refusal: VaultErrorCode | undefined

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 
 import { GithubRefusalCode, NessaGithubError } from "../application/github-error.js"
-import { NessaRpcError } from "../application/rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { createGithubApi } from "./github-api.js"
 
 const installUrl = "https://github.com/apps/nessa-agent/installations/new"

@@ -7,8 +7,8 @@ import {
   type GuestReachPorts,
   type GuestReachView,
 } from "./guest-reach.js"
-import { NessaConnectionClosedError } from "./connection-closed-error.js"
-import { NessaRpcError } from "./rpc-error.js"
+import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 
 type Session = {
   id: number

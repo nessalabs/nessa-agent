@@ -8,20 +8,8 @@ use nessa_sdk::{
     infrastructure::session_storage::{RecordReadStatus, RecordStorage, RecordStreamIdentity},
 };
 use nessa_sync::replication::{application::SourceError, domain::Scope};
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 use tokio::runtime::Handle;
-
-/// SDK discovery calls one admitted read may make before it answers
-/// `source_preparing`. Each call is one bounded SDK step. Bounds and
-/// orderings: "Steps per admitted read" in
-/// `docs/design/bounded-terminal-discovery.md`.
-pub const DISCOVERY_STEPS_PER_READ: usize = 128;
-/// How long one admitted read keeps making discovery calls while it holds a
-/// global read permit and its socket's record slot (row S5). The clock starts
-/// when the first discovery call is about to run, after the read has a worker
-/// and has looked up the stream. Time spent waiting for that worker is not
-/// discovery.
-pub const READ_WORK_BUDGET: Duration = Duration::from_millis(200);
 
 /// One physical operation and when its discovery calls must stop.
 pub(super) struct ReadWork {

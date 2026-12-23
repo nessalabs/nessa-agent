@@ -1,6 +1,6 @@
 import { ProductMethod, type ProductSessionReady } from "../protocol/product-types.js"
 import { assertProductSessionReady } from "../protocol/validate.js"
-import type { RpcRequester } from "../application/session-port.js"
+import type { RpcRequester } from "../ports/session-port.js"
 import { checkedRequests } from "./checked-requests.js"
 
 /** Current authenticated identity and credential restrictions. This is a snapshot. */

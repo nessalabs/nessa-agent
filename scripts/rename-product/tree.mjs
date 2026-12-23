@@ -21,6 +21,7 @@ const parts = {
   fixtures: "fixtures.json",
   hints: "surface-hints.json",
   exclusions: "surface-exclusions.json",
+  facts: "method-facts.json",
 }
 
 const contractPaths = [...Object.values(parts), ...Object.values(samples)].map((file) =>

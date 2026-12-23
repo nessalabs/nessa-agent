@@ -10,8 +10,8 @@ summary: A conversation's list row says whether a turn runs, since when, and how
   fills the row.
 sources:
   - docs/state/tla/services/sdk/TurnProgress.tla
-  - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
-  - crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
+  - crates/nessa-acp/src/executions/worker.rs
   - crates/nessa-conversation/src/application/service.rs
   - protocol/product/v1.json
   - src/desktop/issues/ui/issue-detail.tsx

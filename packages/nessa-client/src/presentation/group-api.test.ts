@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { NessaRpcError } from "../application/rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { createGroupApi, groupRefusal } from "./group-api.js"
 
 const change = { revision: 8, groupId: "group-1" }

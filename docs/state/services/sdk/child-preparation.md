@@ -8,10 +8,10 @@ summary: "One exact child spawn binding: reservation audit, factory preparation,
   effects."
 parent: sdk
 sources:
-  - crates/nessa-sdk/src/application/agent_execution/subagents/coordinator.rs
-  - crates/nessa-sdk/src/domain/agent_execution/subagents/graph.rs
-  - crates/nessa-sdk/tests/application/agent_execution/subagents/publication.rs
-  - crates/nessa-sdk/tests/application/agent_execution/subagents/preparation.rs
+  - crates/nessa-agent-engine/src/agent_execution/subagents/coordinator.rs
+  - crates/nessa-agent-domain/src/agent_execution/subagents/graph.rs
+  - crates/nessa-agent-engine/tests/application/agent_execution/subagents/publication.rs
+  - crates/nessa-agent-engine/tests/application/agent_execution/subagents/preparation.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/ChildPreparation.tla

@@ -17,4 +17,4 @@ mod cedar;
 mod memory;
 mod store;
 
-pub use memory::{PermissionMemory, PublishedReview, RulesOpenError};
+pub use memory::{PermissionMemory, RulesOpenError};

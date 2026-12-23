@@ -1,3 +1,4 @@
+#![allow(clippy::enum_variant_names)]
 use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane};
 use serde::Serialize;
 use serde_json::Value;
@@ -18,11 +19,6 @@ impl ErrorCode for dto::OrgPolicyErrorCode {
     }
 }
 impl ErrorCode for dto::ShareErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::GroupErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -208,6 +204,165 @@ pub enum CredentialIssueAnswer {
     IssuedCredentialResult(dto::IssuedCredentialResult),
     ExistingCredentialResult(dto::ExistingCredentialResult),
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupListError {
+    GroupStoreUnavailable,
+}
+impl ErrorCode for GroupListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupMembersError {
+    GroupNotFound,
+    GroupStoreUnavailable,
+}
+impl ErrorCode for GroupMembersError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupNotFound => "group_not_found",
+            Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupCreateError {
+    GroupParentNotFound,
+    GroupTooDeep,
+    GroupMemberNotFound,
+    GroupCapacity,
+    GroupStoreUnavailable,
+}
+impl ErrorCode for GroupCreateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupParentNotFound => "group_parent_not_found",
+            Self::GroupTooDeep => "group_too_deep",
+            Self::GroupMemberNotFound => "group_member_not_found",
+            Self::GroupCapacity => "group_capacity",
+            Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupRenameError {
+    GroupNotFound,
+    GroupMemberNotFound,
+    GroupCapacity,
+    GroupStoreUnavailable,
+}
+impl ErrorCode for GroupRenameError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupNotFound => "group_not_found",
+            Self::GroupMemberNotFound => "group_member_not_found",
+            Self::GroupCapacity => "group_capacity",
+            Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupMoveError {
+    GroupNotFound,
+    GroupParentNotFound,
+    GroupRootFixed,
+    GroupCycle,
+    GroupTooDeep,
+    GroupMemberNotFound,
+    GroupCapacity,
+    GroupStoreUnavailable,
+}
+impl ErrorCode for GroupMoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupNotFound => "group_not_found",
+            Self::GroupParentNotFound => "group_parent_not_found",
+            Self::GroupRootFixed => "group_root_fixed",
+            Self::GroupCycle => "group_cycle",
+            Self::GroupTooDeep => "group_too_deep",
+            Self::GroupMemberNotFound => "group_member_not_found",
+            Self::GroupCapacity => "group_capacity",
+            Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupDeleteError {
+    GroupNotFound,
+    GroupRootFixed,
+    GroupHasChildren,
+    GroupOwnsResources,
+    GroupHasShares,
+    GroupMemberNotFound,
+    GroupCapacity,
+    GroupStoreUnavailable,
+}
+impl ErrorCode for GroupDeleteError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupNotFound => "group_not_found",
+            Self::GroupRootFixed => "group_root_fixed",
+            Self::GroupHasChildren => "group_has_children",
+            Self::GroupOwnsResources => "group_owns_resources",
+            Self::GroupHasShares => "group_has_shares",
+            Self::GroupMemberNotFound => "group_member_not_found",
+            Self::GroupCapacity => "group_capacity",
+            Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupAddMemberError {
+    GroupNotFound,
+    GroupRootFixed,
+    GroupAlreadyMember,
+    GroupMemberNotFound,
+    GroupCapacity,
+    GroupStoreUnavailable,
+}
+impl ErrorCode for GroupAddMemberError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupNotFound => "group_not_found",
+            Self::GroupRootFixed => "group_root_fixed",
+            Self::GroupAlreadyMember => "group_already_member",
+            Self::GroupMemberNotFound => "group_member_not_found",
+            Self::GroupCapacity => "group_capacity",
+            Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupRemoveMemberError {
+    GroupNotFound,
+    GroupRootFixed,
+    GroupNotMember,
+    GroupMemberNotFound,
+    GroupCapacity,
+    GroupStoreUnavailable,
+}
+impl ErrorCode for GroupRemoveMemberError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupNotFound => "group_not_found",
+            Self::GroupRootFixed => "group_root_fixed",
+            Self::GroupNotMember => "group_not_member",
+            Self::GroupMemberNotFound => "group_member_not_found",
+            Self::GroupCapacity => "group_capacity",
+            Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
 pub struct SessionAuthenticate;
 impl Method for SessionAuthenticate {
     const NAME: &'static str = "session.authenticate";
@@ -356,7 +511,7 @@ impl Method for GroupList {
     const GRANT: Option<&'static str> = Some("group.manage");
     type Params = NoParams;
     type Answer = dto::GroupListResult;
-    type Error = dto::GroupErrorCode;
+    type Error = GroupListError;
 }
 pub struct GroupMembers;
 impl Method for GroupMembers {
@@ -366,7 +521,7 @@ impl Method for GroupMembers {
     const GRANT: Option<&'static str> = Some("group.manage");
     type Params = dto::GroupMembersParams;
     type Answer = dto::GroupMembersResult;
-    type Error = dto::GroupErrorCode;
+    type Error = GroupMembersError;
 }
 pub struct GroupCreate;
 impl Method for GroupCreate {
@@ -376,7 +531,7 @@ impl Method for GroupCreate {
     const GRANT: Option<&'static str> = Some("group.manage");
     type Params = dto::GroupCreateParams;
     type Answer = dto::GroupChangeResult;
-    type Error = dto::GroupErrorCode;
+    type Error = GroupCreateError;
 }
 pub struct PersonRename;
 impl Method for PersonRename {
@@ -466,7 +621,7 @@ impl Method for GroupRename {
     const GRANT: Option<&'static str> = Some("group.manage");
     type Params = dto::GroupRenameParams;
     type Answer = dto::GroupChangeResult;
-    type Error = dto::GroupErrorCode;
+    type Error = GroupRenameError;
 }
 pub struct GroupMove;
 impl Method for GroupMove {
@@ -476,7 +631,7 @@ impl Method for GroupMove {
     const GRANT: Option<&'static str> = Some("group.manage");
     type Params = dto::GroupMoveParams;
     type Answer = dto::GroupChangeResult;
-    type Error = dto::GroupErrorCode;
+    type Error = GroupMoveError;
 }
 pub struct GroupDelete;
 impl Method for GroupDelete {
@@ -486,7 +641,7 @@ impl Method for GroupDelete {
     const GRANT: Option<&'static str> = Some("group.manage");
     type Params = dto::GroupDeleteParams;
     type Answer = dto::GroupChangeResult;
-    type Error = dto::GroupErrorCode;
+    type Error = GroupDeleteError;
 }
 pub struct GroupAddMember;
 impl Method for GroupAddMember {
@@ -496,7 +651,7 @@ impl Method for GroupAddMember {
     const GRANT: Option<&'static str> = Some("group.manage");
     type Params = dto::GroupMemberParams;
     type Answer = dto::GroupChangeResult;
-    type Error = dto::GroupErrorCode;
+    type Error = GroupAddMemberError;
 }
 pub struct GroupRemoveMember;
 impl Method for GroupRemoveMember {
@@ -506,7 +661,7 @@ impl Method for GroupRemoveMember {
     const GRANT: Option<&'static str> = Some("group.manage");
     type Params = dto::GroupMemberParams;
     type Answer = dto::GroupChangeResult;
-    type Error = dto::GroupErrorCode;
+    type Error = GroupRemoveMemberError;
 }
 pub struct BrowserLoginCode;
 impl Method for BrowserLoginCode {
@@ -961,7 +1116,7 @@ impl Method for TabOpen {
 pub struct RecordList;
 impl Method for RecordList {
     const NAME: &'static str = "record.list";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("conversation.read");
     type Params = dto::AppRecordListParams;
@@ -971,7 +1126,7 @@ impl Method for RecordList {
 pub struct RecordRead;
 impl Method for RecordRead {
     const NAME: &'static str = "record.read";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("conversation.read");
     type Params = dto::AppRecordReadParams;
@@ -1201,7 +1356,7 @@ impl Method for AgentsSetNativeHooks {
 pub struct AgentsSubscribe;
 impl Method for AgentsSubscribe {
     const NAME: &'static str = "agents.subscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("server.read");
     type Params = NoParams;
@@ -1211,7 +1366,7 @@ impl Method for AgentsSubscribe {
 pub struct AgentsUnsubscribe;
 impl Method for AgentsUnsubscribe {
     const NAME: &'static str = "agents.unsubscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("server.read");
     type Params = dto::ConversationUnsubscribeParams;
@@ -1971,7 +2126,7 @@ impl Method for RemoteCredential {
 pub struct GrantsSubscribe;
 impl Method for GrantsSubscribe {
     const NAME: &'static str = "grants.subscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::GrantsSubscribeParams;
@@ -1981,7 +2136,7 @@ impl Method for GrantsSubscribe {
 pub struct GrantsPage;
 impl Method for GrantsPage {
     const NAME: &'static str = "grants.page";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::GrantsPageParams;
@@ -1991,7 +2146,7 @@ impl Method for GrantsPage {
 pub struct GrantsUnsubscribe;
 impl Method for GrantsUnsubscribe {
     const NAME: &'static str = "grants.unsubscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::GrantsUnsubscribeParams;
@@ -2001,7 +2156,7 @@ impl Method for GrantsUnsubscribe {
 pub struct ConversationSubscribe;
 impl Method for ConversationSubscribe {
     const NAME: &'static str = "conversation.subscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::ConversationSubscribeParams;
@@ -2011,7 +2166,7 @@ impl Method for ConversationSubscribe {
 pub struct ConversationSubscribeList;
 impl Method for ConversationSubscribeList {
     const NAME: &'static str = "conversation.subscribeList";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::ConversationSubscribeListParams;
@@ -2021,7 +2176,7 @@ impl Method for ConversationSubscribeList {
 pub struct ConversationUnsubscribe;
 impl Method for ConversationUnsubscribe {
     const NAME: &'static str = "conversation.unsubscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::ConversationUnsubscribeParams;
@@ -2291,7 +2446,7 @@ impl Method for ReplyStyleSet {
 pub struct ConversationSubscribeEvents;
 impl Method for ConversationSubscribeEvents {
     const NAME: &'static str = "conversation.subscribeEvents";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::ConversationSubscribeEventsParams;
@@ -2871,7 +3026,7 @@ impl Method for TerminalOpen {
 pub struct TerminalList;
 impl Method for TerminalList {
     const NAME: &'static str = "terminal.list";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
@@ -2931,7 +3086,7 @@ impl Method for TerminalInput {
 pub struct TerminalHistory;
 impl Method for TerminalHistory {
     const NAME: &'static str = "terminal.history";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::TerminalHistoryParams;
@@ -2961,7 +3116,7 @@ impl Method for TerminalRename {
 pub struct TerminalResumeSettings;
 impl Method for TerminalResumeSettings {
     const NAME: &'static str = "terminal.resumeSettings";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
@@ -3201,7 +3356,7 @@ impl Method for IssueReadGithub {
 pub struct IssueSubscribe;
 impl Method for IssueSubscribe {
     const NAME: &'static str = "issue.subscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueSubscribeParams;
@@ -3211,7 +3366,7 @@ impl Method for IssueSubscribe {
 pub struct IssuePage;
 impl Method for IssuePage {
     const NAME: &'static str = "issue.page";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssuePageParams;
@@ -3221,7 +3376,7 @@ impl Method for IssuePage {
 pub struct IssueUnsubscribe;
 impl Method for IssueUnsubscribe {
     const NAME: &'static str = "issue.unsubscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueUnsubscribeParams;
@@ -4041,7 +4196,7 @@ impl Method for ArtifactUnlink {
 pub struct ArtifactSubscribe;
 impl Method for ArtifactSubscribe {
     const NAME: &'static str = "artifact.subscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.read");
     type Params = dto::ArtifactSubscribeParams;
@@ -4051,7 +4206,7 @@ impl Method for ArtifactSubscribe {
 pub struct ArtifactUnsubscribe;
 impl Method for ArtifactUnsubscribe {
     const NAME: &'static str = "artifact.unsubscribe";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("conversation.read");
     type Params = dto::ArtifactUnsubscribeParams;
@@ -4141,7 +4296,7 @@ impl Method for DocPersonKey {
 pub struct DocPart;
 impl Method for DocPart {
     const NAME: &'static str = "doc.part";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::ArtifactReads;
     const GRANT: Option<&'static str> = Some("conversation.read");
     type Params = dto::DocPartParams;
@@ -4391,7 +4546,7 @@ impl Method for PageCloseDraft {
 pub struct PagePeople;
 impl Method for PagePeople {
     const NAME: &'static str = "page.people";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("page.read");
     type Params = dto::PagePeopleParams;
@@ -4471,7 +4626,7 @@ impl Method for CopiesComputers {
 pub struct CopiesList;
 impl Method for CopiesList {
     const NAME: &'static str = "copies.list";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("copies.read");
     type Params = dto::CopiesListParams;
@@ -4491,7 +4646,7 @@ impl Method for CopiesFind {
 pub struct CopiesRead;
 impl Method for CopiesRead {
     const NAME: &'static str = "copies.read";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::ArtifactReads;
     const GRANT: Option<&'static str> = Some("copies.read");
     type Params = dto::CopiesReadParams;
@@ -4501,7 +4656,7 @@ impl Method for CopiesRead {
 pub struct AccountKeyStatus;
 impl Method for AccountKeyStatus {
     const NAME: &'static str = "accountKey.status";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("accountKey.read");
     type Params = NoParams;
@@ -4551,7 +4706,7 @@ impl Method for AccountKeyCancelRequest {
 pub struct AccountKeyApprovals;
 impl Method for AccountKeyApprovals {
     const NAME: &'static str = "accountKey.approvals";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("accountKey.read");
     type Params = dto::AccountKeyApprovalsParams;
@@ -4591,7 +4746,7 @@ impl Method for AccountKeyRecover {
 pub struct AccountKeyDevices;
 impl Method for AccountKeyDevices {
     const NAME: &'static str = "accountKey.devices";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("accountKey.read");
     type Params = dto::AccountKeyDevicesParams;
@@ -4641,7 +4796,7 @@ impl Method for AccountKeySetServerAccess {
 pub struct AccountKeyUnlocks;
 impl Method for AccountKeyUnlocks {
     const NAME: &'static str = "accountKey.unlocks";
-    const CHANGES: bool = true;
+    const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("accountKey.read");
     type Params = dto::AccountKeyUnlocksParams;

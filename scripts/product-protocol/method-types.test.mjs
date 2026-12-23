@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { errorEnumByMethod } from "./method-errors.mjs"
 import {
-  methodChanges,
   methodTypeName,
   rustMethodTypes,
   sharedErrorEntries,
@@ -15,7 +14,7 @@ import { productOutputs } from "./outputs.mjs"
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")
 const { methods, sharedErrors } = JSON.parse(read("protocol/product/manifest.json"))
 const { $defs } = JSON.parse(read("protocol/product/v1.json"))
-const hints = JSON.parse(read("protocol/product/surface-hints.json"))
+const facts = JSON.parse(read("protocol/product/method-facts.json")).methods
 const names = Object.keys(methods)
 
 const published = [
@@ -76,7 +75,7 @@ test("[CONTRACT-001|test|one-of-several-answers] several answers become one unta
     methods: {
       "a.b": { params: null, result: ["One", "Two"], lane: "requests", grant: null },
     },
-    hints: {},
+    facts: { "a.b": { changes: false } },
     defs: Object.fromEntries(
       Object.entries($defs).filter(([, def]) => Array.isArray(def.enum)),
     ),
@@ -91,23 +90,16 @@ test("[CONTRACT-001|test|one-of-several-answers] several answers become one unta
   assert.match(rust, /type Answer = ABAnswer;/)
 })
 
-test("[CONTRACT-006|test|only-declared-reads-change-nothing] a method without a read-only hint changes", () => {
-  assert.deepEqual(
-    methodChanges(["a.read", "a.write", "a.hidden"], {
-      "a.read": { readOnly: true },
-      "a.write": { readOnly: false },
-    }),
-    { "a.read": false, "a.write": true, "a.hidden": true },
-  )
+test("[CONTRACT-006|test|as-the-table-says] a method type changes something when its row says so", () => {
   for (const { name, changes } of published)
-    assert.equal(changes, hints[name]?.readOnly !== true, name)
+    assert.equal(changes, facts[name].changes, name)
 })
 
 test("[CONTRACT-007|test|every-method-in-the-client] the client map names every method with its shapes", () => {
   const map = read(productOutputs.methodMap)
   const rows = [
     ...map.matchAll(
-      /^  "([^"]+)": \{\s*params: ([^;\n]+)[;\n]\s*result: ([^\n}]+?)\s*\}?$/gm,
+      /^  "([^"]+)": \{\s*params: ([^;\n]+)[;\n]\s*result: ([^;\n}]+?)(?:[;\n]\s*errors:[^}]*?)?\s*\}?$/gm,
     ),
   ]
   assert.deepEqual(
@@ -116,7 +108,8 @@ test("[CONTRACT-007|test|every-method-in-the-client] the client map names every 
   )
   for (const [, name, params, result] of rows) {
     const spec = methods[name]
-    assert.equal(params, spec.params ?? "Record<string, never>", name)
+    const shown = params.match(/^Omit<(\w+), "requestId">$/)?.[1] ?? params
+    assert.equal(shown, spec.params ?? "Record<string, never>", name)
     assert.equal(
       result,
       spec.result === null ? "unknown" : [spec.result].flat().join(" | "),
@@ -124,7 +117,7 @@ test("[CONTRACT-007|test|every-method-in-the-client] the client map names every 
     )
   }
   assert.match(
-    typescriptMethodMap({ "a.b": { params: null, result: null } }),
+    typescriptMethodMap({ "a.b": { params: null, result: null } }, { "a.b": {} }),
     /"a\.b": \{ params: Record<string, never>; result: unknown \}/,
   )
 })
@@ -140,7 +133,7 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
     { "a.x": "AErrorCode", "a.y": "BErrorCode", "ab.z": null },
   )
   const expected = errorEnumByMethod(names, $defs)
-  for (const { name, error } of published)
+  for (const { name, error } of published.filter((method) => !facts[method.name].errors))
     assert.equal(error.split("::").at(-1), expected[name] ?? "UnlistedCode", name)
   assert.equal(expected["group.rename"], "GroupErrorCode")
   assert.equal(expected["org.policy.set"], "OrgPolicyErrorCode")
@@ -153,16 +146,16 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
 
 const UNLISTED_METHODS = 182
 
-test("[CONTRACT-010|test|the-count-only-falls] no method is added without listed errors", () => {
-  const unlisted = published.filter(({ error }) => error === "UnlistedCode")
+test("[CONTRACT-010|test|no-enum-is-lost] a method keeps the error type it has", () => {
+  const unlisted = published.filter(({ error }) => error === "UnlistedCode").length
   assert.ok(
-    unlisted.length <= UNLISTED_METHODS,
-    `${unlisted.length} methods have unlisted errors; name the new method's error enum in method-errors.mjs`,
+    unlisted <= UNLISTED_METHODS,
+    `${unlisted} methods have UnlistedCode; list the errors of the new one`,
   )
   assert.equal(
-    unlisted.length,
+    unlisted,
     UNLISTED_METHODS,
-    `only ${unlisted.length} methods have unlisted errors now; lower UNLISTED_METHODS`,
+    `only ${unlisted} methods have UnlistedCode now; lower UNLISTED_METHODS`,
   )
 })
 

@@ -1,5 +1,5 @@
 import { LocalFileCredentialSource } from "../transport/local-credential-source.js"
-import { NessaCredentialUnavailableError } from "../application/credential-source.js"
+import { NessaCredentialUnavailableError } from "../ports/credential-source.js"
 import { ManagedSession } from "../application/managed-session.js"
 import { NessaClientConfig } from "../application/client-config.js"
 import type { NessaClientConnectOptions } from "../application/options.js"
@@ -14,12 +14,10 @@ import {
 } from "../application/product-connect-flow.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import { attachmentUploadUrl } from "../application/attachment-upload.js"
-import type { AttachmentUploadRequest } from "../application/attachment-upload.js"
+import type { AttachmentUploadRequest } from "../ports/attachment-upload.js"
 import { fetchAttachmentUpload } from "../transport/attachment-upload.js"
-import {
-  mcpResourceUrl,
-  type McpResourceRequest,
-} from "../application/mcp-resource-fetch.js"
+import { mcpResourceUrl } from "../application/mcp-resource-fetch.js"
+import type { McpResourceRequest } from "../ports/mcp-resource-fetch.js"
 import { fetchMcpResource } from "../transport/mcp-resource-fetch.js"
 import { waitForSocketOpen, WireSession } from "../transport/index.js"
 import { nodeGatewayEndpointSource } from "../transport/local-gateway-endpoint.js"

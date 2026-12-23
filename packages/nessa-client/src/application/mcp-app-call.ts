@@ -1,7 +1,7 @@
-import { conversationErrorCode } from "./conversation-error-code.js"
+import { conversationErrorCode } from "../domain/conversation-error-code.js"
 import { rejectedBeforeDispatch } from "./conversation-mutation-error.js"
-import { NessaRequestTooLargeError } from "./request-too-large-error.js"
-import { NessaRpcError } from "./rpc-error.js"
+import { NessaRequestTooLargeError } from "../ports/request-too-large-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import {
   ConversationErrorCode,
   type McpAppReference,

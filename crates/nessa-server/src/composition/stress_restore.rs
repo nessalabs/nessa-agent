@@ -27,7 +27,7 @@ use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
 use nessa_sdk::domain::agent_execution::sessions::{ProviderContext, SessionId};
 use nessa_sdk::infrastructure::session_storage::RecordStorage;
 
-use crate::backup::infrastructure::capture_namespace;
+use crate::composition::backup::capture_namespace;
 use nessa_backup::application::{AdmissionFailure, AdmissionLease, ExportClock, MutationAdmission};
 use nessa_backup::infrastructure::snapshot::SESSION_EXPORT_LIMIT;
 use nessa_backup::infrastructure::{DirectoryPublisher, FileDeletionLog};

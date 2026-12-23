@@ -60,8 +60,8 @@
     "id": "S5",
     "item": "`conversations/ownership.sqlite3` (whole subagent graph, one JSON row)",
     "sites": [
-      "crates/nessa-sdk/src/infrastructure/session_storage/ownership.rs",
-      "crates/nessa-sdk/src/application/agent_execution/subagents/ports.rs"
+      "crates/nessa-session-store/src/ownership.rs",
+      "crates/nessa-agent-engine/src/agent_execution/subagents/ports.rs"
     ],
     "parts": [
       {
@@ -352,7 +352,7 @@
     "item": "`backup/` deletion inventory, inventory decisions, restore pointer, flocks",
     "sites": [
       "crates/nessa-backup/src/infrastructure/log.rs",
-      "crates/nessa-gateway/src/backup/infrastructure/committed.rs"
+      "crates/nessa-server/src/composition/backup/committed.rs"
     ],
     "parts": [
       {
@@ -373,7 +373,7 @@
       "crates/nessa-server/src/composition/serving_restore.rs",
       "crates/nessa-server/src/composition/stress_restore.rs",
       "crates/nessa-server/src/composition/restore_command.rs",
-      "crates/nessa-gateway/src/backup/infrastructure/gateway.rs",
+      "crates/nessa-server/src/composition/backup/gateway.rs",
       "crates/nessa-backup/src/infrastructure/snapshot_file.rs"
     ],
     "parts": [

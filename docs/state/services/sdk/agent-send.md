@@ -10,9 +10,9 @@ summary: Send and steer answer ok, nothing happened, or unknown. The words reach
 sources:
   - docs/state/tla/services/sdk/AgentSend.tla
   - design/features/agents/agent-api.md
-  - crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs
-  - crates/nessa-sdk/src/application/agent_execution/agents/submissions.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/submissions.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/AgentSend.tla

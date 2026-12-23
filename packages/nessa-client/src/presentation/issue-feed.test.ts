@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 import { createSubscriptionApi, type SubscriptionPort } from "./subscription-api.js"
 import { createIssueApi } from "./issue-api.js"
 import { issueRefusal } from "../application/issue-error.js"
-import { NessaRpcError } from "../application/rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import type { ConnectionState } from "../application/managed-session.js"
 import {
   ProductEvent,

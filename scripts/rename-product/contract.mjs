@@ -153,6 +153,43 @@ export function renameManifest(manifest, plan) {
   }
 }
 
+export function renameFacts(facts, manifest, plan) {
+  const rename = renamer(plan)
+  const codes = new Map()
+  for (const map of plan.values.values())
+    for (const [from, to] of map) codes.set(from, (codes.get(from) ?? new Set()).add(to))
+  const codeOf = (method, code) => {
+    const targets = [...(codes.get(code) ?? [code])]
+    if (targets.length > 1)
+      throw new Error(
+        `method facts of ${method}: ${code} could be ${targets.join(" or ")}`,
+      )
+    return targets[0]
+  }
+  return {
+    ...facts,
+    ...(facts.sharedErrorDetails && {
+      sharedErrorDetails: mapObject(facts.sharedErrorDetails, (code, type) => [
+        code,
+        rename.type(type),
+      ]),
+    }),
+    methods: mapObject(facts.methods, (method, fact) => [
+      rename.method(method),
+      mapObject(fact, (key, value) => {
+        if (key === "guard" || key === "ends")
+          return [key, rename.field(manifest.methods[method].params, value)]
+        if (key === "errors") {
+          const own = value.map((code) => codeOf(method, code))
+          const listed = [...new Set(own)]
+          return [key, listed.filter((code) => !Object.hasOwn(plan.sharedErrors, code))]
+        }
+        return [key, value]
+      }),
+    ]),
+  }
+}
+
 export function renameContract(contract, plan, options) {
   const rename = renamer(plan)
   const present = new Map([...plan.types].map(([now, { original }]) => [original, now]))
@@ -173,5 +210,8 @@ export function renameContract(contract, plan, options) {
     ]),
     hints: byMethod(contract.hints),
     exclusions: byMethod(contract.exclusions),
+    ...(contract.facts && {
+      facts: renameFacts(contract.facts, contract.manifest, plan),
+    }),
   }
 }

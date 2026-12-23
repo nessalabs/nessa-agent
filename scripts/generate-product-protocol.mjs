@@ -22,11 +22,14 @@ import {
   answerShapes,
   answerShapesTypescript,
 } from "./product-protocol/answer-shapes.mjs"
+import { errorEnumByMethod } from "./product-protocol/method-errors.mjs"
+import { methodFacts, typescriptMethodRules } from "./product-protocol/method-facts.mjs"
 import {
   methodTypeName,
   rustMethodTypes,
   rustValues,
   sharedErrorEntries,
+  sharedErrorFields,
   typescriptMethodMap,
   typescriptSharedErrors,
 } from "./product-protocol/method-types.mjs"
@@ -92,6 +95,26 @@ const sharedErrors = sharedErrorEntries(manifest.sharedErrors)
 const surfaceHints = JSON.parse(
   readFileSync(resolve(root, "protocol/product/surface-hints.json"), "utf8"),
 )
+const factTable = JSON.parse(
+  readFileSync(resolve(root, "protocol/product/method-facts.json"), "utf8"),
+)
+for (const key of Object.keys(factTable))
+  if (!["methods", "sharedErrorDetails"].includes(key))
+    throw new Error(`Unknown key ${key} in protocol/product/method-facts.json`)
+const errorFields = sharedErrorFields(
+  factTable.sharedErrorDetails,
+  sharedErrors,
+  schema.$defs,
+)
+const facts = methodFacts({
+  facts: factTable.methods,
+  sharedErrors,
+  methods: productMethods,
+  errorEnums: errorEnumByMethod(Object.keys(productMethods), schema.$defs),
+  defs: schema.$defs,
+  hints: surfaceHints,
+  names: JSON.parse(readFileSync(resolve(root, "protocol/product/names.json"), "utf8")),
+})
 const readyMethods = Object.keys(productMethods).filter(
   (method) => method !== manifest.handshakeMethod,
 )
@@ -223,19 +246,31 @@ const mcpServerRules = {}
 {
   const rules = schema["x-mcpServerRules"]
   const owners = {
-    maxServers: ["acp/sessions/config.rs", "MAX_MCP_SERVERS"],
-    nameMaxBytes: ["acp/sessions/config.rs", "MAX_MCP_SERVER_NAME_BYTES"],
-    maxArgs: ["acp/sessions/config.rs", "MAX_MCP_SERVER_ARGS"],
-    argMaxBytes: ["acp/sessions/config.rs", "MAX_MCP_SERVER_ARG_BYTES"],
-    environmentNameMaxBytes: ["mcp/servers.rs", "MAX_MCP_ENVIRONMENT_NAME_BYTES"],
+    maxServers: [
+      "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+      "MAX_MCP_SERVERS",
+    ],
+    nameMaxBytes: [
+      "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+      "MAX_MCP_SERVER_NAME_BYTES",
+    ],
+    maxArgs: [
+      "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+      "MAX_MCP_SERVER_ARGS",
+    ],
+    argMaxBytes: [
+      "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+      "MAX_MCP_SERVER_ARG_BYTES",
+    ],
+    environmentNameMaxBytes: [
+      "nessa-mcp-client/src/servers.rs",
+      "MAX_MCP_ENVIRONMENT_NAME_BYTES",
+    ],
   }
   if (!rules || Object.keys(rules).length !== Object.keys(owners).length)
     throw new Error("MCP server rules must name exactly the SDK's bounds")
   for (const [name, [file, constant]] of Object.entries(owners)) {
-    const source = readFileSync(
-      resolve(root, `crates/nessa-sdk/src/infrastructure/${file}`),
-      "utf8",
-    )
+    const source = readFileSync(resolve(root, `crates/${file}`), "utf8")
     const owned = Number(
       source
         .match(new RegExp(`pub const ${constant}: usize = ([0-9_]+);`))?.[1]
@@ -318,11 +353,11 @@ const nessaRelay = schema["x-nessaRelay"]
 }
 
 const sdkFrames = readFileSync(
-  resolve(root, "crates/nessa-sdk/src/infrastructure/session_storage/stream_fact.rs"),
+  resolve(root, "crates/nessa-session-store/src/stream_fact.rs"),
   "utf8",
 )
 const sdkSource = readFileSync(
-  resolve(root, "crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs"),
+  resolve(root, "crates/nessa-session-store/src/record_source.rs"),
   "utf8",
 )
 const maxOrdinaryResponseBytes = schema["x-frameBytes"]?.maxPayloadBytes
@@ -670,7 +705,7 @@ if (!Number.isSafeInteger(schema.$defs.ConversationSharesResult["x-maxGrants"]))
 const reviewLimits = readFileSync(
   resolve(
     root,
-    "crates/nessa-sdk/src/domain/agent_execution/permissions/value_objects/review_limits.rs",
+    "crates/nessa-agent-domain/src/agent_execution/permissions/value_objects/review_limits.rs",
   ),
   "utf8",
 )
@@ -699,7 +734,7 @@ if (
 const questionLimits = readFileSync(
   resolve(
     root,
-    "crates/nessa-sdk/src/domain/agent_execution/questions/value_objects/question.rs",
+    "crates/nessa-agent-domain/src/agent_execution/questions/value_objects/question.rs",
   ),
   "utf8",
 )
@@ -737,10 +772,7 @@ if (schema.$defs.TabOpenParams.properties.url["x-utf8MaxBytes"] !== maxTabUrlByt
 const planSteps = (() => {
   const owned = Number(
     readFileSync(
-      resolve(
-        root,
-        "crates/nessa-sdk/src/application/agent_execution/executions/events.rs",
-      ),
+      resolve(root, "crates/nessa-agent-engine/src/agent_execution/executions/events.rs"),
       "utf8",
     )
       .match(/pub const MAX_STEPS: u16 = ([0-9_]+);/)?.[1]
@@ -767,7 +799,7 @@ const ownedConstant = (path, name, type) => {
 }
 const artifactVersions = (() => {
   const owned = ownedConstant(
-    "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs",
+    "crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/artifact_ask.rs",
     "MAX_VERSIONS",
     "u32",
   )
@@ -782,7 +814,7 @@ const artifactVersions = (() => {
 })()
 {
   const quote = ownedConstant(
-    "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs",
+    "crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/artifact_ask.rs",
     "MAX_QUOTE_BYTES",
     "usize",
   )
@@ -1300,7 +1332,7 @@ if (formatted.status !== 0) throw new Error(formatted.stderr)
 const formattedMethods = spawnSync("rustfmt", ["--edition", "2021"], {
   input: rustMethodTypes({
     methods: productMethods,
-    hints: surfaceHints,
+    facts,
     defs: schema.$defs,
     sharedEnums: sharedOutcomes,
     externalTypes: Object.fromEntries(
@@ -1313,12 +1345,19 @@ const formattedMethods = spawnSync("rustfmt", ["--edition", "2021"], {
 })
 if (formattedMethods.status !== 0) throw new Error(formattedMethods.stderr)
 const formattedValues = spawnSync("rustfmt", ["--edition", "2021"], {
-  input: rustValues(sharedErrors, productLanes),
+  input: rustValues(sharedErrors, productLanes, errorFields),
   encoding: "utf8",
 })
 if (formattedValues.status !== 0) throw new Error(formattedValues.stderr)
 const methodMapTs = await format(
-  `/* eslint-disable */\n/* Generated from protocol/product/manifest.json. Do not edit. */\n${typescriptMethodMap(productMethods)}${typescriptSharedErrors(sharedErrors)}`,
+  `/* eslint-disable */\n/* Generated from protocol/product/manifest.json. Do not edit. */\n${typescriptMethodMap(productMethods, facts)}${typescriptSharedErrors(sharedErrors)}`,
+  {
+    ...(await resolveConfig(resolve(root, "prettier.config.js"))),
+    parser: "typescript",
+  },
+)
+const methodRulesTs = await format(
+  `/* eslint-disable */\n/* Generated from protocol/product/method-facts.json. Do not edit. */\n${typescriptMethodRules(facts)}`,
   {
     ...(await resolveConfig(resolve(root, "prettier.config.js"))),
     parser: "typescript",
@@ -1376,6 +1415,7 @@ const outputs = [
   [productOutputs.typescript, ts],
   [productOutputs.answerShapes, answerShapesTs],
   [productOutputs.methodMap, methodMapTs],
+  [productOutputs.methodRules, methodRulesTs],
   [productOutputs.rust, formatted.stdout],
   [productOutputs.rustMethods, formattedMethods.stdout],
   [productOutputs.rustValues, formattedValues.stdout],

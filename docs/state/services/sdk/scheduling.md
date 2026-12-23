@@ -8,26 +8,26 @@ summary: "Nessa keeps each accepted input's original ID, content, caller and
 sourceRevision: "ff67259dfc53ee4b15046090402991cf7f310ab7"
 parent: "sdk"
 sources:
-  - "crates/nessa-sdk/src/domain/agent_execution/executions/value_objects/sched\
+  - "crates/nessa-agent-domain/src/agent_execution/executions/value_objects/sched\
     uling.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/resumption.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/submissions.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/sessions/storage.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/sessions/validation.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/sessions/records.rs"
-  - "crates/nessa-sdk/src/infrastructure/acp/sessions/binding.rs"
-  - "crates/nessa-sdk/src/infrastructure/acp/executions/worker.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/sessions/steering_position.rs"
-  - "crates/nessa-sdk/tests/infrastructure/acp/contracts/images.rs"
-  - "crates/nessa-sdk/tests/infrastructure/acp/contracts/input_files.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/agents/coordination.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/scheduling.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/agents/conformance/resu\
+  - "crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/resumption.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/submissions.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/sessions/storage.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/sessions/validation.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/sessions/records.rs"
+  - "crates/nessa-acp/src/sessions/binding.rs"
+  - "crates/nessa-acp/src/executions/worker.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/sessions/steering_position.rs"
+  - "crates/nessa-acp/tests/acp/contracts/images.rs"
+  - "crates/nessa-acp/tests/acp/contracts/input_files.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/agents/coordination.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/scheduling.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/agents/conformance/resu\
     mption.rs"
   - "crates/nessa-sdk/docs/agent_execution/scheduling.md"
-  - "crates/nessa-sdk/tests/application/agent_execution/scheduling/retries.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/scheduling/retries.rs"
 diagramLinks: {}
 model:
   spec: tla/services/sdk/Scheduling.tla
@@ -120,7 +120,7 @@ A blocking usage limit is not ordinary failure-backoff work. The gateway may cre
 
 ## Further reading
 
-[Source](../../../../crates/nessa-sdk/src/domain/agent_execution/executions/value_objects/scheduling.rs) · [Related source](../../../../crates/nessa-sdk/src/application/agent_execution/agents/scheduling.rs) · [Related tests](../../../../crates/nessa-sdk/tests/application/agent_execution/scheduling/retries.rs)
+[Source](../../../../crates/nessa-agent-domain/src/agent_execution/executions/value_objects/scheduling.rs) · [Related source](../../../../crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs) · [Related tests](../../../../crates/nessa-agent-engine/tests/application/agent_execution/scheduling/retries.rs)
 
 ## Model coverage
 
