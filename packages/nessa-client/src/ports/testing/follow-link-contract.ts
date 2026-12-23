@@ -137,12 +137,13 @@ export function followLinkContract(name: string, make: FollowLinkHarness): void 
     })
 
     it("gives an open one time limit, that an answer ends", async () => {
-      const { link, answer, waitTooLong } = watching()
+      const { link, answer, serves, waitTooLong } = watching()
       const [one, other] = [ear(), ear()]
       link.open(1, undefined, one.heard)
       await waitTooLong()
       await waitTooLong()
       expect(one.said).toEqual(["unanswered"])
+      expect(serves()).toBe(0)
       link.stop(1)
       link.open(2, undefined, other.heard)
       answer()
