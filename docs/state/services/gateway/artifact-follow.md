@@ -2,7 +2,7 @@
 id: gateway-artifact-follow
 title: A window follows one artifact
 kind: statechart
-status: proposed
+status: implemented
 parent: gateway
 summary: A window that shows an artifact outside a chat is told of each change,
   also after a lost connection, and of nothing once it may not read it.
@@ -11,6 +11,7 @@ sources:
   - crates/nessa-gateway/src/product/subscription/artifacts.rs
   - src/desktop/workspace/adapters/gateway/artifact-changes.ts
 diagramLinks: {}
+sourceRevision: "b2e399869874421fac2df7f65518e4213615ed63"
 model:
   spec: tla/services/gateway/ArtifactFollow.tla
   config: tla/services/gateway/ArtifactFollow.cfg
