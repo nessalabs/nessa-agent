@@ -1,6 +1,7 @@
 import type { AccountKeyChange, AccountKeyStanding, HeldChange } from "../../cloud"
 import type { HeardStanding } from "./who-can-unlock"
-import { outcomeOf, refusalText, type Outcome } from "./refusals"
+import { runOf } from "../../cloud/model/refusal"
+import { outcomeOf, refusalText, runAfter, type Outcome } from "./refusals"
 
 export interface OpeningSession {
   readonly was: AccountKeyStanding["kind"] | undefined
@@ -35,7 +36,11 @@ export function sawStanding(
 
 export type OpeningView =
   | { readonly kind: "reading" }
-  | { readonly kind: "unread"; readonly text: string }
+  | {
+      readonly kind: "unread"
+      readonly text: string
+      readonly runId?: string | undefined
+    }
   | { readonly kind: "done" }
   | (Asked & { readonly kind: "ask" })
   | (Asked & { readonly kind: "code" })
@@ -51,6 +56,7 @@ interface Asked {
   readonly devices: readonly string[]
   readonly busy: boolean
   readonly alert: string | undefined
+  readonly runId?: string | undefined
   readonly again: "change" | "read" | undefined
 }
 
@@ -61,7 +67,9 @@ export function openingView(
   session: OpeningSession,
 ): OpeningView {
   if (standing === undefined)
-    return refusal ? { kind: "unread", text: refusalText(refusal) } : { kind: "reading" }
+    return refusal
+      ? { kind: "unread", text: refusalText(refusal), runId: runOf(refusal) }
+      : { kind: "reading" }
   if (standing.kind !== "locked" && standing.kind !== "waiting") return { kind: "done" }
   const { devices } = standing
   const outcome = outcomeOf(change, refusal)
@@ -69,6 +77,7 @@ export function openingView(
     devices,
     busy: outcome.kind === "busy",
     alert: alertFor(change, outcome, session.ended && !typing),
+    runId: runAfter(outcome),
     again:
       outcome.kind === "unsure"
         ? "change"

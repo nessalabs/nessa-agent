@@ -52,6 +52,7 @@ function decodeStatus(value: unknown): NessaCloudStatus {
 
 export class NessaCloudAccountError extends Error {
   readonly refusal: NessaCloudErrorCode | undefined
+  readonly runId: string | undefined
 
   constructor(cause: unknown) {
     const code = cause instanceof NessaRpcError ? cause.code : undefined
@@ -61,6 +62,7 @@ export class NessaCloudAccountError extends Error {
     )
     this.name = "NessaCloudAccountError"
     this.refusal = refusal
+    this.runId = failedRun(cause)
   }
 }
 

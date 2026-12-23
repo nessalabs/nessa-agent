@@ -8,6 +8,7 @@ import {
 } from "react"
 import { UsageMeter } from "@nessa-ui/react/usage-meter"
 import {
+  ErrorCode,
   refusalOf,
   useCloudSources,
   useHeld,
@@ -132,7 +133,7 @@ const waiting: readonly UsageFigureId[] = ["published", "live", "synced"]
 const blank = () => "\u00a0"
 
 export function CloudUsageMeters({
-  view: { usage, reading, line, signIn },
+  view: { usage, reading, line, runId, signIn },
   readAgain,
   signInAgain,
 }: {
@@ -175,6 +176,7 @@ export function CloudUsageMeters({
             retry={signIn ? signInAgain : readAgain}
             action={signIn ? "Sign in…" : "Try again"}
           />
+          <ErrorCode runId={runId} />
         </div>
       ) : null}
     </KeepsFocus>
@@ -217,7 +219,7 @@ function drawPlace(id: UsageFigureId) {
 }
 
 export function CloudSyncRow({
-  view: { text, again, on, resting },
+  view: { text, runId, again, on, resting },
   account: { readAgain, changeAgain, turnSync },
   userId,
 }: {
@@ -233,9 +235,12 @@ export function CloudSyncRow({
         data-setting="cloud-sync"
         label="Sync my artifacts"
         detail={
-          <span role="status">
-            {text ?? "Encrypted, so you can read them while this computer is off."}
-          </span>
+          <>
+            <span role="status">
+              {text ?? "Encrypted, so you can read them while this computer is off."}
+            </span>
+            <ErrorCode runId={runId} />
+          </>
         }
         control={
           <KeepsFocus

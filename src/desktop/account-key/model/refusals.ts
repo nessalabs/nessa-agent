@@ -1,4 +1,5 @@
-import type { AccountKeyChange, CloudRefusal, HeldChange } from "../../cloud"
+import type { AccountKeyChange, HeldChange } from "../../cloud"
+import { runOf, type CloudRefusal } from "../../cloud/model/refusal"
 
 export function refusalText(refusal: CloudRefusal): string {
   switch (refusal.kind) {
@@ -58,6 +59,10 @@ export function alertFor(outcome: Outcome): string | undefined {
         ? "That code doesn’t fit. If you just made a new one, use the one you had before."
         : refusalText(outcome.refusal)
   }
+}
+
+export function runAfter(outcome: Outcome): string | undefined {
+  return "refusal" in outcome ? runOf(outcome.refusal) : undefined
 }
 
 export function againAfter({ kind }: Outcome): "change" | "read" | undefined {

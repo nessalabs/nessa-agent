@@ -5,6 +5,7 @@ import type {
   HeldChange,
   KeyRequest,
 } from "../../cloud"
+import { runOf } from "../../cloud/model/refusal"
 import { outcomeOf, refusalText } from "./refusals"
 
 export type Unlocker = "only_me" | "servers"
@@ -18,13 +19,18 @@ export type HeardStanding = Heard<AccountKeyStanding>
 
 export type WhoCanUnlock =
   | { readonly kind: "nothing" }
-  | { readonly kind: "unread"; readonly text: string }
+  | {
+      readonly kind: "unread"
+      readonly text: string
+      readonly runId?: string | undefined
+    }
   | { readonly kind: "closed"; readonly asked: boolean; readonly text: string }
   | { readonly kind: "replaced"; readonly text: string }
   | {
       readonly kind: "choice"
       readonly value: Unlocker
       readonly text: string
+      readonly runId?: string | undefined
       readonly again: "read" | "change" | undefined
       readonly resting: boolean
       readonly requests: readonly KeyRequest[]
@@ -50,7 +56,9 @@ export function whoCanUnlock(
   if (refusal?.kind === "locked" || refusal?.kind === "signed_out")
     return { kind: "nothing" }
   if (value === undefined)
-    return refusal ? { kind: "unread", text: refusalText(refusal) } : { kind: "nothing" }
+    return refusal
+      ? { kind: "unread", text: refusalText(refusal), runId: runOf(refusal) }
+      : { kind: "nothing" }
   if (value.kind === "none") return { kind: "nothing" }
   if (value.kind === "replaced")
     return {
@@ -81,6 +89,7 @@ export function whoCanUnlock(
       ...choice,
       value: wanted ?? settled,
       text: `${refusalText(outcome.refusal)} Nessa’s servers may be able to unlock your things.`,
+      runId: runOf(outcome.refusal),
       again: "change",
       resting: true,
     }
@@ -89,6 +98,7 @@ export function whoCanUnlock(
       ...choice,
       value: settled,
       text: [refusalText(refusal), ...still].join(" "),
+      runId: runOf(refusal),
       again: "read",
       resting: true,
     }

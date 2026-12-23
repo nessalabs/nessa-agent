@@ -5,7 +5,9 @@ import {
   NESSA_CLOUD_PROVIDERS,
   nessaCloudSignInElsewhere,
   providerShortLabel,
+  type NessaCloudProblem,
 } from "../adapters/nessa-cloud-gateway"
+import { ErrorCode } from "../../cloud"
 import "./nessa-cloud-row.css"
 import { DialogAlert } from "../../ui/dialog-alert"
 
@@ -89,7 +91,7 @@ export function NessaCloudSignInDialog({
   open: boolean
   status: NessaCloudStatus | undefined
   busy: boolean
-  error: string
+  error: NessaCloudProblem
   onOpenChange: (open: boolean) => void
   onChooseProvider: (provider: NessaCloudProvider) => Promise<void>
   onReopenBrowser: () => void
@@ -109,9 +111,10 @@ export function NessaCloudSignInDialog({
       description="Opens in your browser so passkeys and saved accounts work."
     >
       <div className="nessa-cloud-dialog">
-        {error ? (
-          <DialogAlert data-nessa-cloud="dialog-error">{error}</DialogAlert>
+        {error.text ? (
+          <DialogAlert data-nessa-cloud="dialog-error">{error.text}</DialogAlert>
         ) : null}
+        <ErrorCode runId={error.runId} />
 
         {waiting ? (
           <div className="nessa-cloud-waiting" data-nessa-cloud="waiting">

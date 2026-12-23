@@ -1,5 +1,6 @@
 import type { AccountKeyChange, HeldChange, KeyDevice } from "../../cloud"
-import { againAfter, alertFor, outcomeOf, refusalText } from "./refusals"
+import { runOf } from "../../cloud/model/refusal"
+import { againAfter, alertFor, outcomeOf, refusalText, runAfter } from "./refusals"
 import type { Heard } from "./who-can-unlock"
 
 export interface Computer extends KeyDevice {
@@ -8,18 +9,24 @@ export interface Computer extends KeyDevice {
 
 export type ComputersView =
   | { readonly kind: "reading" }
-  | { readonly kind: "unread"; readonly text: string }
+  | {
+      readonly kind: "unread"
+      readonly text: string
+      readonly runId?: string | undefined
+    }
   | { readonly kind: "closed" }
   | {
       readonly kind: "list"
       readonly computers: readonly Computer[]
       readonly alert: string | undefined
+      readonly runId?: string | undefined
     }
   | {
       readonly kind: "remove"
       readonly computer: Computer
       readonly busy: boolean
       readonly alert: string | undefined
+      readonly runId?: string | undefined
       readonly again: "change" | "read" | undefined
     }
 
@@ -30,7 +37,9 @@ export function computersView(
 ): ComputersView {
   if (refusal?.kind === "changed_since") return { kind: "closed" }
   if (computers === undefined)
-    return refusal ? { kind: "unread", text: refusalText(refusal) } : { kind: "reading" }
+    return refusal
+      ? { kind: "unread", text: refusalText(refusal), runId: runOf(refusal) }
+      : { kind: "reading" }
   const about =
     change.kind !== "none" &&
     change.change.kind === "remove_device" &&
@@ -49,6 +58,7 @@ export function computersView(
         outcome.kind === "refused" && outcome.refusal.kind === "gone"
           ? `${removing.label} was already removed.`
           : alertFor(outcome),
+      runId: runAfter(outcome),
       again: againAfter(outcome),
     }
   }
@@ -56,6 +66,7 @@ export function computersView(
     kind: "list",
     computers: labelled(computers).sort((one, other) => +other.here - +one.here),
     alert: refusal ? refusalText(refusal) : undefined,
+    runId: refusal && runOf(refusal),
   }
 }
 

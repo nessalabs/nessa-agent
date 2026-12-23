@@ -1,8 +1,7 @@
 import type { ReactNode } from "react"
-import { refusalOf } from "../../cloud"
-import { mayHaveHappened, type CloudRefusal } from "../../cloud/model/refusal"
+import { ErrorCode, refusalOf } from "../../cloud"
+import { mayHaveHappened, runOf, type CloudRefusal } from "../../cloud/model/refusal"
 import type { Shown } from "../../teams/model/team-reads"
-import { ErrorCode } from "./error-code"
 import { refusalWords } from "./refusal-words"
 import { TryAgain } from "./try-again"
 import "./publish.css"
@@ -17,7 +16,7 @@ export function ReadFailed({ error, retry }: { error: unknown; retry: () => void
     <div className="publish-problem" role="status">
       <span>{failedWords(refusal)}</span>
       <TryAgain refusal={refusal} onAgain={retry} />
-      <ErrorCode refusal={refusal} />
+      <ErrorCode runId={runOf(refusal)} />
     </div>
   )
 }

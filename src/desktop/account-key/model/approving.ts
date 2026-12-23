@@ -1,5 +1,5 @@
 import type { AccountKeyChange, CloudRefusal, HeldChange, KeyRequest } from "../../cloud"
-import { outcomeOf, refusalText, saysNo } from "./refusals"
+import { outcomeOf, refusalText, runAfter, saysNo } from "./refusals"
 
 export interface Approving {
   readonly shown: KeyRequest | undefined
@@ -48,6 +48,7 @@ export function holdsRequest(
 
 export interface AnswerView {
   readonly alert: string | undefined
+  readonly runId?: string | undefined
   readonly offers: "answers" | "change_again" | "read_again" | "close"
   readonly busy: boolean
   readonly doing: "approve" | "turn_away" | undefined
@@ -73,13 +74,19 @@ export function answerView(
   } as const
   if (outcome.kind === "busy") return { ...idle, busy: true, doing: answer }
   if (outcome.kind === "unread")
-    return { ...idle, alert: refusalText(outcome.refusal), offers: "read_again" }
+    return {
+      ...idle,
+      alert: refusalText(outcome.refusal),
+      runId: runAfter(outcome),
+      offers: "read_again",
+    }
   if (outcome.kind === "none" || answer === undefined) return idle
   const { refusal } = outcome
   if (outcome.kind === "unsure")
     return {
       ...idle,
       alert: `${refusalText(refusal)} Try again.`,
+      runId: runAfter(outcome),
       offers: "change_again",
     }
   if (refusal.kind === "gone")

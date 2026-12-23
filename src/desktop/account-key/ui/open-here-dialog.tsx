@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
+import { ErrorCode } from "../../cloud"
 import { DialogAlert } from "../../ui/dialog-alert"
 import {
   anyOf,
@@ -170,6 +171,11 @@ export function OpenHere({
             <SharedNumber number={asked.number} />
           ) : null}
           {asked.alert ? <DialogAlert>{asked.alert}</DialogAlert> : null}
+          <ErrorCode runId={asked.runId} />
+        </div>
+      ) : view.kind === "unread" && view.runId ? (
+        <div className="account-key-dialog">
+          <ErrorCode runId={view.runId} />
         </div>
       ) : null}
     </Dialog>

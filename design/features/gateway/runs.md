@@ -82,7 +82,7 @@ records. A fact may be lost and never stops anything.
 | DEVRUN-005 | The records are one private file and the one before it, 4 MiB each. The newest lines are there and whole after any order of short and long lines, restarts and lines cut off. | `spec_devrun_005_*`, every order of 6 steps |
 | DEVRUN-006 | In ten minutes, 20 failures alike are kept when somebody waited, and one when nobody did. Those left out are counted in the next, unless more than 128 different failures repeat in those ten minutes. | `spec_devrun_006_*`, every order of 9 steps |
 | DEVRUN-007 | Nothing leaves this computer. The records never slow or stop the work: a full queue or a full disk loses them. | `a_full_queue_drops_and_counts`, `a_run_log_keeps_no_spans`, composition tests |
-| DEVRUN-008 | An outage of our cloud told in the share box, a page's settings or the toast of either has its run as a code, `7K2M-Q4RT-9XWB`, which a button copies. A refusal has none. | `[DEVRUN-008]`, the story `share-box-error-code` |
+| DEVRUN-008 | An outage, of our cloud or of the gateway, told in the share box, a page's settings, the toast of either, the account key's dialogs and rows, the syncing switch, the usage and the sign-in has its run as a code, `7K2M-Q4RT-9XWB`, which a button copies. A refusal, a connection that dropped and an answer that can't be read have none. | `[DEVRUN-008]`, the stories `share-box-error-code` and `nessa-cloud-usage` |
 | DEVRUN-009 | An error the window did not handle is one line in `host.log`: its name, the files and lines it came from and where it was drawn, never its words. Each kind is told once per window, and at most 50. | `[DEVRUN-009]` |
 | DEVRUN-010 | A change of a page, the sign-in, the account key or the vault is a fact of the run that made it, told once its audit record is kept. It says what and why. It never says who, or the name of what is in the vault. | `spec_devrun_010_*`, the story `run-log-lost-answer` |
 
@@ -127,7 +127,7 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
   the run that keeps it later, often a background one. Both runs' facts carry the
   same `request`.
 - Facts for shared docs and copies, then for the rest of the gateway.
-- The code on the other screens that can show an outage: the account key, the
-  copies in the Library, sign-in and usage. Their adapters carry the run
-  already, except sign-in's.
+- The code on the Library's toasts and on the webhooks page.
+- A sign-in that fails after the browser opened shows no code: the status names
+  its cause and not its run.
 - Reads on the record lane have no run yet, unless the lane is full.

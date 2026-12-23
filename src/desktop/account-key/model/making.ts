@@ -71,6 +71,7 @@ function settles({ kind }: CloudRefusal): boolean {
 }
 
 export function makingText(refusal: CloudRefusal): string {
+  if (refusal === notMadeYet) return "Nessa Cloud doesn’t have it yet."
   return refusal.kind === "recovery_code_missing"
     ? "First make a recovery code on the computer this account is on, in Settings › Security."
     : refusalText(refusal)

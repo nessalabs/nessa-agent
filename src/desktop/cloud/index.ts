@@ -5,6 +5,7 @@ export * from "./model/account-key"
 export * from "./model/usage"
 export { maySend, type HeldChange, type HeldView } from "./model/held"
 export type { AccountKeySource, CopiesSource, UsageSource } from "./application/ports"
+export { ErrorCode } from "./ui/error-code"
 export {
   CloudProvider,
   CloudSourcesOf,

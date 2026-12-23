@@ -42,7 +42,7 @@ export default story(
       cloud.goDown(true)
       await pressInBox(page, "Publish")
 
-      const code = shareBox(page).locator(".publish-error-code code")
+      const code = shareBox(page).locator(".cloud-error-code code")
       const shown = await code.first().innerText()
       assert.match(shown, /^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){2}$/)
       const run = shown.replaceAll("-", "")

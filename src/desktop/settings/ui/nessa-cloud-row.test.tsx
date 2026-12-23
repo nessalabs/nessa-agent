@@ -211,6 +211,52 @@ describe("NessaCloudRow and native sign-in modal", () => {
     ).toContain("local sign-in callback")
   })
 
+  it.each([
+    ["nessa_cloud_storage_unavailable", "7K2M-Q4RT-9XWB"],
+    ["internal_error", "7K2M-Q4RT-9XWB"],
+    ["forbidden", undefined],
+    ["nessa_cloud_not_configured", undefined],
+  ])(
+    "[DEVRUN-008|test|sign-in] shows a code in the dialog and the row for an outage only: %s",
+    async (code, shown) => {
+      const refuse = async () => {
+        throw new NessaCloudAccountError(
+          new NessaRpcError(code, "raw", undefined, "7K2MQ4RT9XWB"),
+        )
+      }
+      const gateway: NessaCloudGateway = {
+        read: async () => ({ state: "disconnected" }),
+        signIn: refuse,
+        cancelSignIn: async () => ({ state: "disconnected" }),
+        disconnect: async () => ({ state: "disconnected" }),
+        open: vi.fn(),
+        pollMs: 2000,
+      }
+      const codes = () =>
+        [...document.querySelectorAll(".cloud-error-code code")].map(
+          (each) => each.textContent,
+        )
+      await act(async () =>
+        root.render(
+          <NessaCloudProvider gateway={gateway}>
+            <NessaCloudRow />
+          </NessaCloudProvider>,
+        ),
+      )
+      await act(async () => findButton('[data-nessa-cloud="sign-in"]')?.click())
+      expect(codes()).toEqual([])
+      await act(async () => findButton('[data-nessa-cloud-provider="apple"]')?.click())
+      expect(codes()).toEqual(shown ? [shown] : [])
+      await act(async () =>
+        document.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        ),
+      )
+      expect(document.querySelector('[data-nessa-cloud="dialog"]')).toBeNull()
+      expect(codes()).toEqual(shown ? [shown] : [])
+    },
+  )
+
   it("coalesces back-to-back clicks and skips polls while an action is in flight", async () => {
     vi.useFakeTimers()
     let resolveSignIn: ((status: NessaCloudStatus) => void) | undefined
