@@ -88,7 +88,7 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     critical: false,
   },
   "workspace.change": {
-    label: "Open chats in Nessa’s window",
+    label: "Open chats and web pages in Nessa’s window",
     group: "Nessa’s window",
     critical: false,
   },

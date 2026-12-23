@@ -86,7 +86,7 @@ pub async fn on_entry<T: Send + 'static>(
     act: impl FnOnce(&dyn SecretStore) -> Result<T, SecretUnavailable> + Send + 'static,
 ) -> Result<T, SecretUnavailable> {
     let entry = entry.clone();
-    tokio::task::spawn_blocking(move || act(entry.as_ref()))
+    nessa_telemetry::blocking(move || act(entry.as_ref()))
         .await
         .unwrap_or(Err(SecretUnavailable::Unavailable))
 }

@@ -5,7 +5,6 @@ use crate::application::{
     CommentReader, LibraryAsk, LibraryReach,
 };
 use crate::attachments::{ConversationHolds, RepositoryOwnership};
-use crate::conversation_test_support::bind_memory_artifacts;
 use crate::domain::{Conversation, ConversationRole};
 use nessa_artifacts::{
     application::{ArtifactStore, AuditAction},
@@ -42,7 +41,7 @@ impl Files {
         );
         fixture.service.bind_app_reaches(credentials.clone());
         fixture.service.bind_app_holdings(credentials.clone());
-        let store = bind_memory_artifacts(&fixture.service);
+        let store = fixture.service.artifact_store().unwrap().clone();
         Self {
             chats: Chats {
                 fixture,
@@ -132,6 +131,9 @@ impl Files {
             .held
             .upload(&chat.to_string(), bytes, "text/markdown")
             .await;
+        self.held
+            .held
+            .hold("org", &chat.to_string(), bytes, "text/markdown");
         self.held.ownership.give(&chat.to_string(), "org", owner);
         stored
     }

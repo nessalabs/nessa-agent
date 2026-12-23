@@ -40,8 +40,8 @@ pub(super) async fn asked(
         (TabKind::Page, Some(url), None) if web_page(&url) => asks_for(TabKind::Page),
         (TabKind::Chat, None, Some(chat)) => {
             let chat = ConversationId::new(&chat).map_err(|_| invalid)?;
-            if matches!(opens_tabs(state, session).await, Ok(false))
-                || in_project(state, &chat, own_project).await?
+            if !matches!(opens_tabs(state, session).await, Ok(false))
+                && in_project(state, &chat, own_project).await?
             {
                 asks_for(TabKind::Chat)
             } else {

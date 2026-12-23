@@ -56,7 +56,7 @@ impl DurableComputeAudit {
 
     async fn keep(&self, mut value: Value) -> Result<(), String> {
         let audit = self.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let at = audit.clock.unix_milliseconds();
             let id = format!("compute-{at:013}-{}", Uuid::new_v4());
             if let Value::Object(fields) = &mut value {

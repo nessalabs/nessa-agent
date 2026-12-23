@@ -626,7 +626,7 @@ describe("Settings › Plugins (PLUGIN-017)", () => {
       {
         kind: "askInNessa",
         items: [
-          { name: "Open chats in Nessa’s window" },
+          { name: "Open chats and web pages in Nessa’s window" },
           {
             name: "Read issues in all your projects",
             detail: "Only if you trust where it came from",

@@ -860,7 +860,7 @@ it("[PLUGIN-018|test|add-through-setup-sheet] has Add on the page of a plugin no
   const page = () => host.querySelector("[data-plugin-page]")
   expect(page()?.querySelector("[data-plugin-owner]")).toBeNull()
   expect(page()?.textContent).toContain("Courses and deadlines in one place.")
-  expect(page()?.textContent).toContain("Open chats in Nessa’s window")
+  expect(page()?.textContent).toContain("Open chats and web pages in Nessa’s window")
   await pressAdd()
   await answer("cancel")
   expect(document.activeElement).toBe(addButton())

@@ -22,7 +22,7 @@ Sources:
   its own lists.
 - Which chats an app may have opened is the gateway's to decide, as everything
   an app asks is: Cedar's `app_call.right` admits the call while the person
-  leaves "Open chats in Nessa’s window" (`workspace.change`) on, and `conversation.read` says
+  leaves "Open chats and web pages in Nessa’s window" (`workspace.change`) on, and `conversation.read` says
   whether the chat is one the app may read. The window keeps no copy of that
   rule, so an app allowed to read all of a person's chats can have those opened
   too.

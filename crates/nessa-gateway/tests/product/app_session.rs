@@ -455,6 +455,7 @@ fn spec_appchats_005_a_change_refused_as_not_there_is_a_refusal_and_a_read_is_no
     for code in [
         "conversation_not_found",
         "conversation_deleted",
+        "artifact_not_found",
         "channel_not_found",
         "capabilities_refused",
         "app_limit_reached",
@@ -468,7 +469,7 @@ fn spec_appchats_005_a_change_refused_as_not_there_is_a_refusal_and_a_read_is_no
             "conversation.send",
             "conversation.steer",
             "artifact.revise",
-            "artifact.unpublish",
+            "artifact.delete",
             "artifact.comment",
             "artifact.reply",
             "artifact.resolve",
