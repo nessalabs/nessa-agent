@@ -12,7 +12,7 @@ const nodes = api.children.flatMap((entrance) => entrance.children ?? [])
 const exported = (name) => nodes.find((node) => node.name === name && node.kind === 256)
 const classes = {
   GatewayClient: 1,
-  NessaClient: 2,
+  connect: 2,
   NessaClientConfig: 1,
 }
 

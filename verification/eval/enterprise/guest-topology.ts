@@ -101,17 +101,18 @@ export async function linkGatewayToOrg(
   keys: OrgKeys,
   relay: string,
 ): Promise<{ readonly gatewayKey: string }> {
-  const { gatewayKey, proof, provedAtMs } =
-    await gatewayClient.calls.organization.proveGateway({
+  const { gatewayKey, proof, provedAtMs } = await gatewayClient.organization.proveGateway(
+    {
       organizationId: keys.organizationId,
       person: principalId,
-    })
-  const registration = await personClient.calls.organization.attestGateway({
+    },
+  )
+  const registration = await personClient.organization.attestGateway({
     gatewayKey,
     proof,
     provedAtMs,
   })
-  await gatewayClient.calls.organization.link({
+  await gatewayClient.organization.link({
     organizationId: keys.organizationId,
     organizationName: keys.organizationName,
     keys: [...keys.keys],
@@ -255,8 +256,8 @@ export async function startPersonalGateway(
     }
 
     const connectOwner = async (): Promise<PersonClient> => {
-      const { NessaClient } = await loadClient()
-      return NessaClient.connect({
+      const { connectWindow } = await loadClient()
+      return connectWindow({
         stage: "ci",
         url: `${url.replace(/^http/, "ws")}/session`,
         role: "surface",

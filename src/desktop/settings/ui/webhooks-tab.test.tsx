@@ -7,10 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   NessaCloudDeadLetterReason,
   NessaCloudHookProvider,
-  NessaCloudHooksError,
   NessaCloudHooksStreamState,
   NessaCloudTier,
-  NessaRpcError,
+  Refusal,
   type NessaCloudHookCreateResult,
   type NessaCloudHookSummary,
   type NessaCloudStatus,
@@ -277,14 +276,11 @@ describe("WebhooksTab", () => {
         hooks: [],
       }),
       create: async () => {
-        throw new NessaCloudHooksError(
-          new NessaRpcError(
-            "nessa_cloud_quota_exceeded",
-            "limit",
-            undefined,
-            "7K2MQ4RT9XWB",
-          ),
-        )
+        throw new Refusal("nessaCloud.hooks", "nessa_cloud_quota_exceeded", "no", {
+          message: "limit",
+          listed: true,
+          runId: "7K2MQ4RT9XWB",
+        })
       },
       revoke: vi.fn(),
       quota: async () => ({
@@ -355,9 +351,11 @@ describe("WebhooksTab", () => {
     const list = vi
       .fn<NessaCloudWebhooksGateway["list"]>()
       .mockRejectedValueOnce(
-        new NessaCloudHooksError(
-          new NessaRpcError("internal_error", "No.", undefined, "7K2MQ4RT9XWB"),
-        ),
+        new Refusal("nessaCloud.hooks", "internal_error", "no", {
+          message: "No.",
+          listed: true,
+          runId: "7K2MQ4RT9XWB",
+        }),
       )
       .mockResolvedValue({
         state: "connected",
@@ -573,14 +571,11 @@ describe("WebhooksTab", () => {
       }),
       create: vi.fn(),
       revoke: async () => {
-        throw new NessaCloudHooksError(
-          new NessaRpcError(
-            "nessa_cloud_upstream_unavailable",
-            "down",
-            undefined,
-            "7K2MQ4RT9XWB",
-          ),
-        )
+        throw new Refusal("nessaCloud.hooks", "nessa_cloud_upstream_unavailable", "no", {
+          message: "down",
+          listed: true,
+          runId: "7K2MQ4RT9XWB",
+        })
       },
       quota: async () => ({
         tier: NessaCloudTier.Free,

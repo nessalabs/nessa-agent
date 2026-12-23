@@ -1,11 +1,7 @@
 import type { AppPackage, AppReview, AppsPackageResult } from "../generated/product.js"
+import { fromBase64 } from "../application/base64.js"
 import { checkedShape } from "../protocol/product-shape.js"
-import {
-  fromBase64,
-  readTransfer,
-  sendTransfer,
-  type TransferCalls,
-} from "./transfers.js"
+import { readTransfer, sendTransfer, type TransferCalls } from "./transfers.js"
 
 export type CheckedAppPackage = {
   readonly package: AppPackage

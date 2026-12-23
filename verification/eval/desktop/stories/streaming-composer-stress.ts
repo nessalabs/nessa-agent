@@ -45,7 +45,7 @@ export default story(
       await sendText(client, conversationId, `History prompt ${turn}`)
       await waitFor(
         async () => {
-          const view = await client.calls.sessions.get({ conversationId })
+          const view = await client.sessions.get({ conversationId })
           return (
             view.messages.length >= turn && view.messages.at(-1)?.status === "completed"
           )

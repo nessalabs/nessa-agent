@@ -1,6 +1,7 @@
 import type { ProductMethods } from "../generated/product-methods.js"
 import { productGroups, type pluginGroups } from "../generated/product-groups.js"
 import type { OptionsOf, ParamsOf, Requester, ResultOf } from "../ports/requester.js"
+import type { HealthResult } from "../protocol/types.js"
 
 type AnyRequester = {
   request(method: string, params: unknown, options?: object): Promise<unknown>
@@ -10,16 +11,20 @@ type GroupTable = Readonly<
   Record<string, Readonly<Record<string, keyof ProductMethods & string>>>
 >
 
+type AnswerOf<M extends keyof ProductMethods> = M extends "server.health"
+  ? HealthResult
+  : ResultOf<ProductMethods, M>
+
 export type GroupCall<M extends keyof ProductMethods> =
   Record<string, never> extends ParamsOf<ProductMethods, M>
     ? (
         params?: ParamsOf<ProductMethods, M>,
         options?: OptionsOf<ProductMethods, M>,
-      ) => Promise<ResultOf<ProductMethods, M>>
+      ) => Promise<AnswerOf<M>>
     : (
         params: ParamsOf<ProductMethods, M>,
         options?: OptionsOf<ProductMethods, M>,
-      ) => Promise<ResultOf<ProductMethods, M>>
+      ) => Promise<AnswerOf<M>>
 
 export type GroupsOf<Table extends GroupTable> = {
   readonly [Group in keyof Table]: {

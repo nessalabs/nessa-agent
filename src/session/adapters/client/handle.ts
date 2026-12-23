@@ -1,9 +1,9 @@
-import type { NessaClient } from "@nessa/client/internal"
+import type { WindowClient } from "@nessa/client/internal"
 
 /** One live transport per application instance, never a process-global service. */
 export function createSessionHandle() {
   const listeners = new Set<() => void>()
-  let client: NessaClient | null = null
+  let client: WindowClient | null = null
   return {
     get: () => client,
     subscribe: (listener: () => void) => {
@@ -12,7 +12,7 @@ export function createSessionHandle() {
         listeners.delete(listener)
       }
     },
-    set: (next: NessaClient | null) => {
+    set: (next: WindowClient | null) => {
       if (client === next) return
       client = next
       for (const listener of listeners) listener()

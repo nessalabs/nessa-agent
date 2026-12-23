@@ -1,7 +1,7 @@
 import type {
   CredentialSource,
   GatewayEndpointSource,
-  NessaClient,
+  connectWindow,
 } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import { hostAppGateway, hostGateway } from "./host-gateway"
@@ -12,7 +12,7 @@ const endpointSource: GatewayEndpointSource = { load: async () => "ws://127.0.0.
 function fakeConnect(health: () => Promise<unknown> = async () => ({ ok: true })) {
   const close = vi.fn()
   const client = { productSession: {}, server: { health }, close }
-  const connect = vi.fn(async () => client) as unknown as typeof NessaClient.connect
+  const connect = vi.fn(async () => client) as unknown as typeof connectWindow
   return { connect, client, close }
 }
 

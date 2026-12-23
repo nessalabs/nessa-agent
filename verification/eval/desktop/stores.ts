@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
-import type { NessaClient } from "@nessa/client/internal"
+import type { WindowClient } from "@nessa/client/internal"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { metadataFile } from "./namespace.ts"
@@ -131,11 +131,11 @@ export function leftInFolder(directory: string, name: string): string {
 }
 
 export async function makeChannel(
-  client: NessaClient,
+  client: WindowClient,
   requestId: string,
 ): Promise<string> {
   const made = (
-    await client.calls.projects.create(
+    await client.projects.create(
       {
         name: `Channel ${requestId.slice(0, 8)}`,
         agent: "codex",

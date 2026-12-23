@@ -7,17 +7,15 @@ import {
   type AppRight,
   type AppCatalogueEntry,
   type AppPackage,
-  type AppSetupChoice,
   type AppReview,
   type AppsIssueCredentialResult,
   type AppsPermissionsResult,
-  type AppUpdate,
-  type AppUpdateApproval,
   type CheckedAppPackage,
   type ClientGroups,
   type InstalledApp,
 } from "@nessa/client/internal"
 import { appName } from "../model/app-name"
+import type { AppSetupChoice, AppUpdate, AppUpdateApproval } from "../model/app-update"
 
 export type InstalledAppsCalls = Pick<ClientGroups, "plugins">
 

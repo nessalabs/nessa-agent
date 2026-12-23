@@ -53,7 +53,7 @@ export default story(
     const client = await people.owner.app()
     const agent = world.agent("codex")
     const added = addedModelOverride().models[0]
-    const before = await client.calls.agents.list()
+    const before = await client.agents.list()
     assert.equal(addedModel(before), undefined, `${ADDED_MODEL} is not in the baseline`)
 
     const pages: Page[] = []

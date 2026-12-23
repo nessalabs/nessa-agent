@@ -34,7 +34,7 @@ export type TerminalCalls = Pick<
 >
 
 export interface TerminalClient {
-  readonly calls: { readonly window: TerminalCalls }
+  readonly window: TerminalCalls
   on(event: "terminal.output", handler: (output: TerminalOutput) => void): () => void
   on(
     event: "terminal.listed",
@@ -118,7 +118,7 @@ export function terminalGateway(options: {
     console.warn(`A terminal ${what} was not taken`, error)
   const list = (client: TerminalClient) => {
     const revision = connectionRevision
-    void client.calls.window.listTerminals().then(
+    void client.window.listTerminals().then(
       ({ terminals }) => {
         if (bound === client && revision === connectionRevision) tell(terminals)
       },
@@ -150,12 +150,12 @@ export function terminalGateway(options: {
         const id = { terminalId: view.terminalId, viewId: view.viewId }
         try {
           view.attachment = "requested"
-          await client.calls.window.attachTerminal({ ...id, ...view.fit })
+          await client.window.attachTerminal({ ...id, ...view.fit })
           if (
             revision === connectionRevision &&
             focusedViews.get(view.terminalId) === view
           ) {
-            await client.calls.window.focusTerminal({ ...id, ...view.fit })
+            await client.window.focusTerminal({ ...id, ...view.fit })
           }
         } catch (error) {
           warn("view")(error)
@@ -239,7 +239,7 @@ export function terminalGateway(options: {
         throw error
       })
       await restore(current)
-      await act(current.calls.window)
+      await act(current.window)
     })
   }
 
@@ -281,7 +281,7 @@ export function terminalGateway(options: {
         throw new TerminalOpenError("unavailable")
       }
       try {
-        const { terminal } = await current.calls.window.openTerminal(
+        const { terminal } = await current.window.openTerminal(
           {
             ...(request.kind === "shell"
               ? shellChannel(request.channelId)
@@ -385,11 +385,11 @@ export function terminalGateway(options: {
     },
     async close(terminalId) {
       const current = await client()
-      await current.calls.window.closeTerminal({ terminalId })
+      await current.window.closeTerminal({ terminalId })
     },
     async rename(terminalId, title) {
       const current = await client()
-      await current.calls.window.renameTerminal({ terminalId, title })
+      await current.window.renameTerminal({ terminalId, title })
     },
   }
 }

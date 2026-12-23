@@ -3,9 +3,9 @@ import { guestReachOutcome } from "../application/guest-reach.js"
 import { StageConfigError } from "../domain/stage.js"
 import { boundedCredential, untilAborted } from "../presentation/guest-reach.js"
 import { guestReaches, type GuestReachOptions } from "./guest-reach.js"
-import type { NessaClient } from "./nessa-client.js"
+import type { WindowClient } from "./connected-client.js"
 
-const client = {} as NessaClient
+const client = {} as WindowClient
 
 describe("guestReaches", () => {
   it("refuses a browser cookie session, which has no guest route", () => {

@@ -35,7 +35,7 @@ export default story(
       })
 
       const channel = (
-        await bea.calls.projects.create(
+        await bea.projects.create(
           {
             name: `shared-${seed}`,
             agent: agents.codex.kind,
@@ -54,7 +54,7 @@ export default story(
         agent: agents.codex.kind,
         channelId: channel.channelId,
       })
-      await bea.calls.sessions.setProfile({ conversationId, profileId: team.profileId })
+      await bea.sessions.setProfile({ conversationId, profileId: team.profileId })
 
       await replyTurn({
         client: bea,
@@ -70,7 +70,7 @@ export default story(
         carlChannels.channels.some((each) => each.channelId === channel.channelId),
         "the second person in the group lists the group's channel",
       )
-      const carlConversations = await carl.calls.sessions.list()
+      const carlConversations = await carl.sessions.list()
       assert.ok(
         carlConversations.conversations.some(
           (each) => each.conversationId === conversationId,
@@ -88,7 +88,7 @@ export default story(
       })
 
       const onPersonalBoard = await refusalCode(
-        carl.calls.issues
+        carl.issues
           .create({ projectId: channel.channelId, title: `personal-board-${seed}` })
           .then(({ issue }) => issue),
       )
@@ -99,7 +99,7 @@ export default story(
       )
 
       const onGroupBoard = await refusalCode(
-        carl.calls.issues
+        carl.issues
           .create({
             projectId: channel.channelId,
             title: `group-board-${seed}`,
@@ -113,7 +113,7 @@ export default story(
         "filing a group channel's issue on the group's board succeeds",
       )
 
-      const adminConversations = await admin.calls.sessions.list()
+      const adminConversations = await admin.sessions.list()
       assert.ok(
         !adminConversations.conversations.some(
           (each) => each.conversationId === conversationId,

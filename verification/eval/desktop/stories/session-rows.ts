@@ -107,7 +107,7 @@ export default story(
       await sendText(client, conversationId, `session row check ${i}`)
       await waitFor(
         async () => {
-          const view = await client.calls.sessions.get({ conversationId })
+          const view = await client.sessions.get({ conversationId })
           return view.messages.some((message) => message.status === "completed")
         },
         (done) => done,

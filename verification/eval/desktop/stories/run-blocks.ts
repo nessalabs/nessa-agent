@@ -46,7 +46,7 @@ export default story(
       abort,
     )
 
-    const beforeView = await client.calls.sessions.get({ conversationId: chatId })
+    const beforeView = await client.sessions.get({ conversationId: chatId })
     const seen = new Set(beforeView.messages.map((message) => message.executionId))
     const marker = "runnable shell and console blocks"
     await agent.queueTurn({
@@ -58,7 +58,7 @@ export default story(
     await page.getByRole("textbox", { name: "Message" }).first().fill(marker)
     await page.getByRole("button", { name: "Send" }).first().click()
     await waitFor(
-      () => client.calls.sessions.get({ conversationId: chatId }),
+      () => client.sessions.get({ conversationId: chatId }),
       (view) =>
         view.messages.some(
           (message) => !seen.has(message.executionId) && message.status === "completed",
@@ -130,7 +130,7 @@ export default story(
     assert.ok((await status.count()) > 0, "finished Run shows exit status")
     assert.match(await status.innerText(), /^exit 0 · \d/)
 
-    const runs = (await client.calls.window.listTerminals()).terminals.filter(
+    const runs = (await client.window.listTerminals()).terminals.filter(
       (each) => each.kind === "run" && each.conversationId === chatId,
     )
     assert.ok(
@@ -236,7 +236,7 @@ export default story(
     await waits.locator("[data-run-button]").click()
     await waitFor(
       async () =>
-        (await client.calls.window.listTerminals()).terminals.filter(
+        (await client.window.listTerminals()).terminals.filter(
           (each) => each.kind === "run" && each.conversationId === chatId,
         ).length,
       (count) => count === runs.length + 1,
@@ -251,9 +251,9 @@ export default story(
     )
     await openBesideAndClose(waits, "a running Run", "exited")
 
-    for (const each of (await client.calls.window.listTerminals()).terminals) {
+    for (const each of (await client.window.listTerminals()).terminals) {
       if (each.kind === "run" && each.conversationId === chatId) {
-        await client.calls.window
+        await client.window
           .closeTerminal({ terminalId: each.terminalId })
           .catch(() => undefined)
       }

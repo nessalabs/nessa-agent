@@ -34,7 +34,7 @@ export default story(
     const long = (mark: string) => mark.repeat(4096)
     const threads: string[] = []
     for (let n = 0; n < 9; n += 1) {
-      const { comment } = await owner.calls.artifacts.addComment(
+      const { comment } = await owner.artifacts.addComment(
         {
           conversationId: chat,
           artifactId: plan.artifactId,
@@ -46,7 +46,7 @@ export default story(
       threads.push(comment.commentId)
     }
     for (let n = 0; n < 10; n += 1)
-      await owner.calls.artifacts.addReply(
+      await owner.artifacts.addReply(
         {
           conversationId: chat,
           artifactId: plan.artifactId,
@@ -55,7 +55,7 @@ export default story(
         },
         { requestId: randomUUID() },
       )
-    const firstPage = await owner.calls.artifacts.listComments({
+    const firstPage = await owner.artifacts.listComments({
       conversationId: chat,
       artifactId: plan.artifactId,
     })
@@ -101,7 +101,7 @@ export default story(
     const written: string[] = []
     let cursor: string | undefined
     do {
-      const next = await owner.calls.artifacts.listComments({
+      const next = await owner.artifacts.listComments({
         conversationId: chat,
         artifactId: plan.artifactId,
         ...(cursor === undefined ? {} : { cursor }),

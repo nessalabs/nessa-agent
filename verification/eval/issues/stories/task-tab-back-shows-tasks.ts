@@ -23,7 +23,7 @@ export default story(
     const projectId = await asApp(people, (client) => secondProject(client))
     const title = "Task tab returns to Tasks"
     await asApp(people, (client) =>
-      client.calls.issues.create({ projectId, title }).then(({ issue }) => issue),
+      client.issues.create({ projectId, title }).then(({ issue }) => issue),
     )
     const name = await asApp(people, async (client) => {
       const listed = await everyProject(client)

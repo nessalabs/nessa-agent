@@ -94,20 +94,19 @@ export default story(
   async ({ people, abort }) => {
     const owner = await people.owner.app()
     const pkg = semesterNotes()
-    const review = await owner.calls.plugins.review({
+    const review = await owner.plugins.review({
       transfer: await sentPackage(owner, pkg),
     })
-    await owner.calls.plugins.install(
+    await owner.plugins.install(
       { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
       { requestId: randomUUID() },
     )
-    await owner.calls.plugins.setPinned(
+    await owner.plugins.setPinned(
       { appId: APP, sidebar: true },
       { requestId: randomUUID() },
     )
-    const project = (await owner.calls.plugins.list()).apps.find(
-      (app) => app.appId === APP,
-    )?.setup?.projectId
+    const project = (await owner.plugins.list()).apps.find((app) => app.appId === APP)
+      ?.setup?.projectId
     assert.ok(project, "setup made the app's own project")
     const elsewhere = randomUUID()
     const made = (await everyProject(owner)).channels.find(
@@ -115,7 +114,7 @@ export default story(
     )
     assert.ok(made?.agent && made.model)
     const { channelId } = (
-      await owner.calls.projects.create(
+      await owner.projects.create(
         { name: "Bench", agent: made.agent, model: made.model, coordinator: false },
         { requestId: randomUUID() },
       )
@@ -245,7 +244,7 @@ export default story(
     await row.click()
     await home.waitFor()
 
-    await owner.calls.plugins.setPermission(
+    await owner.plugins.setPermission(
       { appId: APP, permission: "workspace.change", on: false },
       { requestId: randomUUID() },
     )

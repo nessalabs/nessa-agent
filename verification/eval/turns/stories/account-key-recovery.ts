@@ -39,18 +39,18 @@ export default story(
 
     try {
       let owner = await restarted()
-      assert.equal(await refusal(owner.calls.cloud.getAccountKeyStatus()), "vault_locked")
-      await owner.calls.account.createVault({ passphrase: PASSPHRASE })
+      assert.equal(await refusal(owner.cloud.getAccountKeyStatus()), "vault_locked")
+      await owner.account.createVault({ passphrase: PASSPHRASE })
       assert.equal(
-        await refusal(owner.calls.cloud.getAccountKeyStatus()),
+        await refusal(owner.cloud.getAccountKeyStatus()),
         "nessa_cloud_not_connected",
       )
 
-      const { signIn } = await owner.calls.cloud.signIn()
+      const { signIn } = await owner.cloud.signIn()
       assert.ok(signIn?.url !== undefined)
       await walkThroughSignIn(signIn.url)
       await waitFor(
-        () => owner.calls.cloud.getStatus(),
+        () => owner.cloud.getStatus(),
         (status) => {
           assert.notEqual(status.signIn?.state, "failed")
           return status.state === "connected"
@@ -58,32 +58,32 @@ export default story(
         abort,
         "the pretend Nessa Cloud to be connected",
       )
-      assert.deepEqual(await owner.calls.cloud.getAccountKeyStatus(), {
+      assert.deepEqual(await owner.cloud.getAccountKeyStatus(), {
         state: "none",
         serverAccess: false,
       })
       assert.equal(
-        await refusal(owner.calls.cloud.createAccountKey({}, { requestId: "too-early" })),
+        await refusal(owner.cloud.createAccountKey({}, { requestId: "too-early" })),
         "recovery_code_missing",
       )
 
-      const { code } = await owner.calls.account.createVaultRecoveryCode()
-      await owner.calls.account.confirmVaultRecoveryCode({ code })
-      const made = await owner.calls.cloud.createAccountKey({}, { requestId: "make" })
+      const { code } = await owner.account.createVaultRecoveryCode()
+      await owner.account.confirmVaultRecoveryCode({ code })
+      const made = await owner.cloud.createAccountKey({}, { requestId: "make" })
       assert.equal(made.status.state, "ready")
-      const { devices } = await owner.calls.cloud.listAccountKeyDevices()
+      const { devices } = await owner.cloud.listAccountKeyDevices()
       assert.deepEqual(
         devices.map((device) => device.thisDevice),
         [true],
       )
 
       owner = await restarted()
-      assert.equal(await refusal(owner.calls.cloud.getAccountKeyStatus()), "vault_locked")
-      await owner.calls.account.unlockVault({ passphrase: PASSPHRASE })
-      assert.equal((await owner.calls.cloud.getAccountKeyStatus()).state, "ready")
+      assert.equal(await refusal(owner.cloud.getAccountKeyStatus()), "vault_locked")
+      await owner.account.unlockVault({ passphrase: PASSPHRASE })
+      assert.equal((await owner.cloud.getAccountKeyStatus()).state, "ready")
       assert.equal(
         await refusal(
-          owner.calls.cloud.setAccountKeyServerAccess(
+          owner.cloud.setAccountKeyServerAccess(
             { on: true, confirmed: false },
             { requestId: "servers" },
           ),
@@ -91,18 +91,18 @@ export default story(
         "not_confirmed",
       )
 
-      await owner.calls.account.lockVault()
+      await owner.account.lockVault()
       const forgets = async () => {
         const databases = filesNamed(DATABASE)
         assert.ok(databases.length > 0)
         for (const path of databases) rmSync(path, { force: true })
         owner = await restarted()
-        await owner.calls.account.unlockVault({ passphrase: PASSPHRASE })
-        assert.equal((await owner.calls.cloud.getAccountKeyStatus()).state, "missing")
+        await owner.account.unlockVault({ passphrase: PASSPHRASE })
+        assert.equal((await owner.cloud.getAccountKeyStatus()).state, "missing")
       }
       const getsReady = () =>
         waitFor(
-          () => owner.calls.cloud.getAccountKeyStatus(),
+          () => owner.cloud.getAccountKeyStatus(),
           (status) => status.state === "ready" && status.newCodeWaiting === undefined,
           abort,
           "the gateway to finish by itself",
@@ -111,32 +111,26 @@ export default story(
       const wrong = "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG"
       assert.equal(
         await refusal(
-          owner.calls.cloud.recoverAccountKey(
-            { recoveryCode: wrong },
-            { requestId: "wrong" },
-          ),
+          owner.cloud.recoverAccountKey({ recoveryCode: wrong }, { requestId: "wrong" }),
         ),
         "recovery_code_wrong",
       )
-      await owner.calls.cloud.recoverAccountKey(
-        { recoveryCode: code },
-        { requestId: "back" },
-      )
+      await owner.cloud.recoverAccountKey({ recoveryCode: code }, { requestId: "back" })
       await getsReady()
 
-      const next = (await owner.calls.account.createVaultRecoveryCode()).code
-      await owner.calls.account.confirmVaultRecoveryCode({ code: next })
-      assert.equal((await owner.calls.cloud.getAccountKeyStatus()).newCodeWaiting, true)
+      const next = (await owner.account.createVaultRecoveryCode()).code
+      await owner.account.confirmVaultRecoveryCode({ code: next })
+      assert.equal((await owner.cloud.getAccountKeyStatus()).newCodeWaiting, true)
       const replaces = (requestId: string, old: string) =>
-        owner.calls.cloud.replaceAccountKeyCode({ code: old }, { requestId })
+        owner.cloud.replaceAccountKeyCode({ code: old }, { requestId })
       assert.equal(await refusal(replaces("mistyped", next)), "recovery_code_wrong")
       await replaces("replace", code)
       await getsReady()
-      const thisDevice = (await owner.calls.cloud.listAccountKeyDevices()).devices[0]
+      const thisDevice = (await owner.cloud.listAccountKeyDevices()).devices[0]
       assert.ok(thisDevice !== undefined)
       assert.equal(
         await refusal(
-          owner.calls.cloud.removeAccountKeyDevice(
+          owner.cloud.removeAccountKeyDevice(
             { deviceId: thisDevice.deviceId },
             { requestId: "last" },
           ),
@@ -144,10 +138,10 @@ export default story(
         "last_device",
       )
 
-      await owner.calls.account.lockVault()
+      await owner.account.lockVault()
       await forgets()
       const recovers = (requestId: string, recoveryCode: string) =>
-        owner.calls.cloud.recoverAccountKey({ recoveryCode }, { requestId })
+        owner.cloud.recoverAccountKey({ recoveryCode }, { requestId })
       assert.equal(await refusal(recovers("old-code", code)), "recovery_code_wrong")
       await recovers("new-code", next)
       await getsReady()

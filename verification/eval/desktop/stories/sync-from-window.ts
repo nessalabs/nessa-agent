@@ -21,19 +21,19 @@ export default story(
       const config = cloud.writeConfig(world.server.directory)
       await world.server.restart({ env: { NESSA_CLOUD_APP: config } })
       const owner = await people.owner.app()
-      await owner.calls.account.createVault({ passphrase: PASSPHRASE })
-      const { signIn } = await owner.calls.cloud.signIn()
+      await owner.account.createVault({ passphrase: PASSPHRASE })
+      const { signIn } = await owner.cloud.signIn()
       assert.ok(signIn?.url !== undefined)
       await walkThroughSignIn(signIn.url)
       await waitFor(
-        () => owner.calls.cloud.getStatus(),
+        () => owner.cloud.getStatus(),
         (status) => status.state === "connected",
         within(),
         "the pretend Nessa Cloud to be connected",
       )
       const settles = (state: string) =>
         waitFor(
-          () => owner.calls.cloud.getCopyStatus(),
+          () => owner.cloud.getCopyStatus(),
           (status) => status.state === state,
           within(),
           `the copies to be ${state}`,
@@ -49,12 +49,12 @@ export default story(
             if (operation === "makeRecoveryCode")
               return {
                 ok: true,
-                made: await owner.calls.account.createVaultRecoveryCode(),
+                made: await owner.account.createVaultRecoveryCode(),
               }
             const status =
               operation === "confirmRecoveryCode"
-                ? owner.calls.account.confirmVaultRecoveryCode({ code })
-                : owner.calls.account.getVaultStatus()
+                ? owner.account.confirmVaultRecoveryCode({ code })
+                : owner.account.getVaultStatus()
             return { ok: true, status: await status }
           },
         )
@@ -75,14 +75,14 @@ export default story(
         await sync.click()
         const shown = page.locator("[data-recovery-code]")
         const code = await shown.innerText({ timeout: STEP_MS })
-        assert.equal((await owner.calls.cloud.getCopyStatus()).state, "off")
+        assert.equal((await owner.cloud.getCopyStatus()).state, "off")
         assert.ok(!cloud.copies.calls.some((call) => call.startsWith("POST")))
         await press("I’ve saved it")
         await page.getByRole("dialog").getByRole("textbox").fill(code)
         await press("Confirm")
         await shows(true)
         await settles("up_to_date")
-        assert.equal((await owner.calls.cloud.getAccountKeyStatus()).state, "ready")
+        assert.equal((await owner.cloud.getAccountKeyStatus()).state, "ready")
         assert.ok(cloud.copies.isOpen)
 
         await page.reload()

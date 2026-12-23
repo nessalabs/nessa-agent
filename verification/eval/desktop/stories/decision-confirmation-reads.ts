@@ -128,7 +128,7 @@ export default story(
       })
       await sendText(client, conversationId, "Ask me about the format")
       const waiting = await waitFor(
-        () => client.calls.sessions.listDecisions({ conversationId }),
+        () => client.sessions.listDecisions({ conversationId }),
         ({ decisions }) => decisions.some(({ outcome }) => !outcome),
         abort,
         "the ask to wait on the person",
@@ -151,7 +151,7 @@ export default story(
       holding = true
       await dialog.locator("[data-decisions-send]").click({ timeout: STEP_MS })
       await waitFor(
-        () => client.calls.sessions.listDecisions({ conversationId }),
+        () => client.sessions.listDecisions({ conversationId }),
         ({ decisions }) =>
           decisions.some(
             ({ ask, outcome }) => ask.askId === askId && outcome?.state === "decided",
@@ -195,7 +195,7 @@ export default story(
         .locator('.decisions-dialog-state[data-state="decided"]')
         .waitFor({ timeout: STEP_MS })
       assert.equal(answers.length, 1)
-      const after = await client.calls.sessions.get({ conversationId })
+      const after = await client.sessions.get({ conversationId })
       assert.equal(
         after.messages.filter(({ executionId }) => executionId === answers[0]).length,
         1,

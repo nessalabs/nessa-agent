@@ -109,7 +109,7 @@ export default story(
       )
 
       const before = new Set(
-        (await client.calls.sessions.get({ conversationId: chatId })).messages.map(
+        (await client.sessions.get({ conversationId: chatId })).messages.map(
           (message) => message.executionId,
         ),
       )
@@ -127,7 +127,7 @@ export default story(
         "the composer to let the quote go on Send",
       )
       const done = await waitFor(
-        () => client.calls.sessions.get({ conversationId: chatId }),
+        () => client.sessions.get({ conversationId: chatId }),
         (view) =>
           view.messages.some(
             (turn) => !before.has(turn.executionId) && turn.status === "completed",

@@ -12,10 +12,11 @@ export const REACH_WAIT_MS = 3 * 60_000
  * own client and the window's gateway registry.
  */
 export function cloudPlaces(options: {
-  readonly connected: () => Promise<{
-    readonly calls: Pick<ClientGroups, "machines">
-    readonly productSession?: { readonly gatewayId: string }
-  }>
+  readonly connected: () => Promise<
+    Pick<ClientGroups, "machines"> & {
+      readonly productSession?: { readonly gatewayId: string }
+    }
+  >
   readonly registry: GatewayRegistryPort
   readonly open: (url: string) => void
   readonly after: (ms: number, run: () => void) => () => void
@@ -26,7 +27,7 @@ export function cloudPlaces(options: {
   const wait = (ms: number) => new Promise<void>((done) => options.after(ms, done))
   return {
     async boat() {
-      const status = await (await options.connected()).calls.machines.getBoatStatus()
+      const status = await (await options.connected()).machines.getBoatStatus()
       return status.state === "connected"
         ? "connected"
         : status.state === "locked"
@@ -34,7 +35,7 @@ export function cloudPlaces(options: {
           : "signed-out"
     },
     async signIn() {
-      const { machines } = (await options.connected()).calls
+      const { machines } = await options.connected()
       const started = await machines.signInBoat()
       if (started.state === "connected") return "connected"
       if (started.state === "locked") return "locked"

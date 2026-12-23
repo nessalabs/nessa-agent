@@ -64,7 +64,7 @@ export async function installPackage(
     change,
     runtime,
   )
-  await owner.calls.plugins.install(
+  await owner.plugins.install(
     { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
     { requestId: randomUUID() },
   )
@@ -82,11 +82,11 @@ export async function changedStarter(
     runtime === undefined
       ? await openedPackage(
           owner,
-          owner.calls.plugins.createStarter({ appId, packageVersion: version }),
+          owner.plugins.createStarter({ appId, packageVersion: version }),
         )
       : await openedPackage(
           owner,
-          owner.calls.plugins.createStarter({
+          owner.plugins.createStarter({
             appId,
             packageVersion: version,
             server: runtime,
@@ -101,7 +101,7 @@ export async function changedStarter(
   }
   return {
     package: pkg,
-    review: await owner.calls.plugins.review({ transfer: await sentPackage(owner, pkg) }),
+    review: await owner.plugins.review({ transfer: await sentPackage(owner, pkg) }),
   }
 }
 
@@ -127,7 +127,7 @@ export async function installedApp(
   readonly principal: string
 }> {
   await install(owner, appId, capabilities)
-  const issued = await owner.calls.plugins.issueCredential(
+  const issued = await owner.plugins.issueCredential(
     { appId },
     { requestId: randomUUID() },
   )
@@ -166,17 +166,14 @@ export async function openPagePlugin(
     manifest: Buffer.from(JSON.stringify(manifest)).toString("base64"),
     assets: [{ path: "index.html", bytes: Buffer.from(html).toString("base64") }],
   }
-  const review = await owner.calls.plugins.review({
+  const review = await owner.plugins.review({
     transfer: await sentPackage(owner, pkg),
   })
-  await owner.calls.plugins.install(
+  await owner.plugins.install(
     { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
     { requestId: randomUUID() },
   )
-  await owner.calls.plugins.setPinned(
-    { appId, sidebar: true },
-    { requestId: randomUUID() },
-  )
+  await owner.plugins.setPinned({ appId, sidebar: true }, { requestId: randomUUID() })
   await page.locator(".sidebar-mounted-app").filter({ hasText: title }).click()
   return page
     .frameLocator(`iframe[data-mounted-app-frame="${appId}"]`)
@@ -230,5 +227,5 @@ export async function startLongTurn(
 }
 
 export async function activity(owner: PersonClient, appId: string) {
-  return (await owner.calls.plugins.list()).apps.find((each) => each.appId === appId)
+  return (await owner.plugins.list()).apps.find((each) => each.appId === appId)
 }

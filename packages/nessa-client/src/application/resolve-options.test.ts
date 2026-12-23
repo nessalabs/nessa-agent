@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { NessaClient } from "../entrances/nessa-client.js"
+import { defaultUrl } from "../entrances/session.js"
 import { resolveConnectOptions } from "./resolve-options.js"
 import { isLoopbackWebSocketUrl } from "../domain/loopback-url.js"
 import { StageConfigError } from "../domain/stage.js"
@@ -11,37 +11,37 @@ const base = {
 }
 describe("resolveConnectOptions", () => {
   it("defaults dev URL to the authenticated session endpoint", () => {
-    const result = resolveConnectOptions(base, NessaClient.defaultUrl)
+    const result = resolveConnectOptions(base, defaultUrl)
     expect(result.stage).toBe("dev")
-    expect(result.url).toBe(`${NessaClient.defaultUrl}/session`)
+    expect(result.url).toBe(`${defaultUrl}/session`)
     expect(result.auth.credential).toBe("assigned-credential")
   })
   it("requires a loaded credential in every stage", () => {
     for (const stage of ["dev", "ci", "prod", "alpha"] as const) {
       expect(() =>
         resolveConnectOptions(
-          { ...base, stage, url: NessaClient.defaultUrl, auth: undefined },
-          NessaClient.defaultUrl,
+          { ...base, stage, url: defaultUrl, auth: undefined },
+          defaultUrl,
         ),
       ).toThrow(/auth\.credential/)
     }
   })
   it("requires an explicit URL outside dev", () => {
-    expect(() =>
-      resolveConnectOptions({ ...base, stage: "ci" }, NessaClient.defaultUrl),
-    ).toThrow(StageConfigError)
+    expect(() => resolveConnectOptions({ ...base, stage: "ci" }, defaultUrl)).toThrow(
+      StageConfigError,
+    )
   })
   it("requires wss for remote production endpoints", () => {
     expect(() =>
       resolveConnectOptions(
         { ...base, stage: "prod", url: "ws://example.com" },
-        NessaClient.defaultUrl,
+        defaultUrl,
       ),
     ).toThrow(/wss:/)
     expect(
       resolveConnectOptions(
         { ...base, stage: "prod", url: "wss://example.com/session" },
-        NessaClient.defaultUrl,
+        defaultUrl,
       ).url,
     ).toBe("wss://example.com/session")
   })
@@ -50,13 +50,13 @@ describe("resolveConnectOptions", () => {
       expect(() =>
         resolveConnectOptions(
           { ...base, stage, url: "ws://example.com/session" },
-          NessaClient.defaultUrl,
+          defaultUrl,
         ),
       ).toThrow(/wss:/)
       expect(
         resolveConnectOptions(
           { ...base, stage, url: "wss://example.com/session" },
-          NessaClient.defaultUrl,
+          defaultUrl,
         ).url,
       ).toBe("wss://example.com/session")
     }
@@ -69,15 +69,15 @@ describe("resolveConnectOptions", () => {
       "ws://127.0.0.1:7420@evil.example/session",
       "wss://user@127.0.0.1",
     ]) {
-      expect(() =>
-        resolveConnectOptions({ ...base, url }, NessaClient.defaultUrl),
-      ).toThrow(/user information/)
+      expect(() => resolveConnectOptions({ ...base, url }, defaultUrl)).toThrow(
+        /user information/,
+      )
     }
   })
   it("rejects empty and oversized credentials", () => {
     for (const credential of ["", "a".repeat(16385)]) {
       expect(() =>
-        resolveConnectOptions({ ...base, auth: { credential } }, NessaClient.defaultUrl),
+        resolveConnectOptions({ ...base, auth: { credential } }, defaultUrl),
       ).toThrow(/auth\.credential/)
     }
   })

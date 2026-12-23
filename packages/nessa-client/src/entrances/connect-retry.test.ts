@@ -1,6 +1,6 @@
 import { NessaClientConfig } from "../application/client-config.js"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { NessaClient } from "./nessa-client.js"
+import { connectWindow } from "./connected-client.js"
 import { NessaProtocolCompatibilityError } from "../application/protocol-compatibility-error.js"
 import { NessaEndpointDiscoveryError } from "../ports/gateway-endpoint.js"
 import {
@@ -159,9 +159,7 @@ async function connect(
   retry?: import("../application/connect-retry.js").ProductConnectRetryOptions,
 ) {
   const result = Promise.resolve()
-    .then(() =>
-      NessaClient.connect({ ...options, config: new NessaClientConfig({ retry }) }),
-    )
+    .then(() => connectWindow({ ...options, config: new NessaClientConfig({ retry }) }))
     .then(
       (client) => ({ client, error: undefined }),
       (error: Error) => ({ client: undefined, error }),
@@ -173,7 +171,7 @@ async function connect(
 describe("product connection recovery", () => {
   it("verifies discovery before loading or sending credentials", async () => {
     const order: string[] = []
-    const result = NessaClient.connect({
+    const result = connectWindow({
       ...options,
       auth: undefined,
       endpointSource: {
@@ -198,7 +196,7 @@ describe("product connection recovery", () => {
 
   it("never asks for a credential when present discovery is untrustworthy", async () => {
     const credential = vi.fn()
-    const result = NessaClient.connect({
+    const result = connectWindow({
       ...options,
       auth: undefined,
       endpointSource: {
@@ -231,7 +229,7 @@ describe("product connection recovery", () => {
         })
         const credential = vi.fn()
         await expect(
-          NessaClient.connect({
+          connectWindow({
             ...options,
             auth: undefined,
             endpointSource,
@@ -251,7 +249,7 @@ describe("product connection recovery", () => {
     const endpoints = ["ws://127.0.0.1:9137", "ws://127.0.0.1:9138"]
     const endpointSource = { load: vi.fn(async () => endpoints.shift()) }
     const credentialSource = { load: vi.fn(async () => "current-credential") }
-    const connecting = NessaClient.connect({
+    const connecting = connectWindow({
       ...options,
       auth: undefined,
       endpointSource,
@@ -353,7 +351,7 @@ describe("product connection recovery", () => {
 
   it("[GROUPS-009|test|on-the-gateway-of-now] rejects a different gateway before restoring a pinned client's events or RPCs", async () => {
     scenarios = ["ready", "different-gateway"]
-    const connecting = NessaClient.connect({ ...options, pinGatewayIdentity: true })
+    const connecting = connectWindow({ ...options, pinGatewayIdentity: true })
     await vi.runAllTimersAsync()
     const client = await connecting
     const states = vi.fn()
@@ -410,7 +408,7 @@ describe("product connection recovery", () => {
 
   it("lets an unpinned client recover across gateway identities", async () => {
     scenarios = ["ready", "different-gateway"]
-    const connecting = NessaClient.connect(options)
+    const connecting = connectWindow(options)
     await vi.runAllTimersAsync()
     const client = await connecting
     sockets[0].close(1012)
@@ -421,7 +419,7 @@ describe("product connection recovery", () => {
   })
 
   it("uses a verified publication outside dev", async () => {
-    const connecting = NessaClient.connect({
+    const connecting = connectWindow({
       ...options,
       stage: "prod",
       endpointSource: { load: async () => "wss://gateway.example.test" },
@@ -433,7 +431,7 @@ describe("product connection recovery", () => {
   })
 
   it("preserves the explicit-URL requirement outside dev when publication is absent", async () => {
-    const result = NessaClient.connect({
+    const result = connectWindow({
       ...options,
       stage: "prod",
       endpointSource: { load: async () => undefined },
@@ -531,7 +529,7 @@ describe("product connection recovery", () => {
     ).length
     const result = Promise.all(
       Array.from({ length: 250 }, () =>
-        NessaClient.connect(options).then(
+        connectWindow(options).then(
           (client) => {
             client.close()
             return "ready"

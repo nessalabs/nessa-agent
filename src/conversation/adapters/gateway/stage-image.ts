@@ -32,9 +32,7 @@ import type { ImageReference } from "../../model"
 export const BUSY_RETRY_DELAYS_MS: readonly number[] = [1000, 2000, 4000]
 
 export type UploadingClient = {
-  readonly calls: {
-    readonly sessions: Pick<ClientGroups["sessions"], "beginAttachmentUpload">
-  }
+  readonly sessions: Pick<ClientGroups["sessions"], "beginAttachmentUpload">
   readonly files: Pick<ClientFiles, "upload">
 }
 
@@ -133,7 +131,7 @@ async function stageStored(
   try {
     if (signal.aborted) throw new AttachmentStagingError("interrupted")
     const { digest, mimeType, size } = file
-    const beginning = await client().calls.sessions.beginAttachmentUpload(
+    const beginning = await client().sessions.beginAttachmentUpload(
       { conversationId, digest, mimeType, size },
       { signal },
     )

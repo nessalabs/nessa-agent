@@ -25,39 +25,39 @@ export default story(
     ])
     const computer = randomUUID()
     try {
-      assert.equal(await refusal(none.calls.machines.getOverview()), "forbidden")
+      assert.equal(await refusal(none.machines.getOverview()), "forbidden")
       const hostname = (who: PersonClient) =>
         waitFor(
-          async () => (await who.calls.machines.getOverview()).hub?.hostname,
+          async () => (await who.machines.getOverview()).hub?.hostname,
           (name) => name !== undefined,
           abort,
           "the gateway to read its own computer",
         )
       assert.equal(await hostname(reader), await hostname(owner))
       assert.deepEqual(
-        await reader.calls.machines.listRemoteGateways(),
-        await owner.calls.machines.listRemoteGateways(),
+        await reader.machines.listRemoteGateways(),
+        await owner.machines.listRemoteGateways(),
       )
-      assert.equal((await reader.calls.connection.getGatewayReach()).tunnel, null)
-      const activity = await reader.calls.connection.getGatewayActivity()
+      assert.equal((await reader.connection.getGatewayReach()).tunnel, null)
+      const activity = await reader.connection.getGatewayActivity()
       assert.equal(activity.busy, false)
 
       assert.equal(
-        await refusal(reader.calls.machines.removeRemoteGateway({ id: computer })),
+        await refusal(reader.machines.removeRemoteGateway({ id: computer })),
         "forbidden",
       )
       assert.equal(
-        await refusal(reader.calls.machines.deleteBox({ boxId: computer })),
+        await refusal(reader.machines.deleteBox({ boxId: computer })),
         "forbidden",
       )
       assert.equal(
-        await refusal(changer.calls.machines.removeRemoteGateway({ id: computer })),
+        await refusal(changer.machines.removeRemoteGateway({ id: computer })),
         "remote_not_found",
         "a plugin that may change computers is answered about the computer",
       )
       assert.equal(
         await refusal(
-          changer.calls.machines
+          changer.machines
             .getRemoteGatewayCredential({ id: computer })
             .then(({ credential }) => credential),
         ),

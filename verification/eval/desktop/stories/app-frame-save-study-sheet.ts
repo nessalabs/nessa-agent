@@ -13,7 +13,7 @@ export default story(
   },
   async (context) => {
     const { owner, opened, sheet } = await saveStudySheetInWindow(context)
-    const read = await owner.calls.artifacts.get({
+    const read = await owner.artifacts.get({
       conversationId: sheet.conversationId,
       artifactId: sheet.artifactId,
     })

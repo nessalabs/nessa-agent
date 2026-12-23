@@ -6,7 +6,6 @@
  * gateway-pairing.test.ts covers identity, teardown and late-connect boundaries.
  */
 import {
-  NessaClient,
   NessaClientConfig,
   PairingEnrollee,
   type ClientGroups,
@@ -16,6 +15,8 @@ import {
   type PairingOwnerStatus,
   type PairingPendingResult,
   type Stage,
+  type connectWindow,
+  type WindowClient,
 } from "@nessa/client/internal"
 
 export interface GatewayInvitations {
@@ -38,7 +39,7 @@ export interface GatewayPairing {
   open(token: string | undefined, signal: AbortSignal): Promise<PairingScope>
 }
 
-type Panel = { readonly calls: PairingCalls; readonly sessionUrl?: string }
+type Panel = PairingCalls & { readonly sessionUrl?: string }
 
 /** Abandon this scope's wait without cancelling work owned by the shared panel.
  * A connection this scope owns is retired if it arrives after cancellation. */
@@ -70,21 +71,21 @@ function inScope<T>(
   })
 }
 
-function closeLateClient(client: NessaClient): void {
+function closeLateClient(client: WindowClient): void {
   client.close()
 }
 
 export function gatewayPairing(options: {
   readonly connected: () => Promise<Panel>
   readonly stage: Stage
-  readonly connect: typeof NessaClient.connect
+  readonly connect: typeof connectWindow
   readonly newId: () => string
   readonly after: GatewayPairing["after"]
 }): GatewayPairing {
   return {
     after: options.after,
     async open(token, signal) {
-      let privileged: NessaClient | undefined
+      let privileged: WindowClient | undefined
       let machines: PairingCalls["machines"] | undefined
       const close = () => {
         machines = undefined
@@ -100,11 +101,11 @@ export function gatewayPairing(options: {
         check()
         const panel = await inScope(options.connected(), signal)
         check()
-        machines = panel.calls.machines
+        machines = panel.machines
         if (token !== undefined) {
           const endpoint = panel.sessionUrl
           if (!endpoint) throw new Error("Gateway is reconnecting")
-          const expected = await inScope(panel.calls.connection.get(), signal)
+          const expected = await inScope(panel.connection.get(), signal)
           check()
           if (panel.sessionUrl !== endpoint)
             throw new Error("Gateway changed during sign-in; continue again")
@@ -131,7 +132,7 @@ export function gatewayPairing(options: {
           // returned. Retire that late result before exposing any command.
           privileged = client
           check()
-          const actual = await inScope(client.calls.connection.get(), signal)
+          const actual = await inScope(client.connection.get(), signal)
           check()
           if (
             actual.gatewayId !== expected.gatewayId ||
@@ -139,7 +140,7 @@ export function gatewayPairing(options: {
             actual.audienceId !== expected.audienceId
           )
             throw new Error("Owner sign-in reached a different gateway")
-          machines = client.calls.machines
+          machines = client.machines
         }
         const run = async <T>(
           call: (machines: PairingCalls["machines"]) => Promise<T>,

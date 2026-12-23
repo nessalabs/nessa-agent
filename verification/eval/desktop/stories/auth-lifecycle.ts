@@ -1,6 +1,5 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import type { HealthResult } from "@nessa/client/internal"
 import { gateway, mock, story } from "../../src/index.ts"
 import { connectPerson } from "../../src/person.ts"
 import { everyCredential } from "../../src/client-steps.ts"
@@ -22,15 +21,15 @@ export default story(
     )
 
     const client = await people.owner.client()
-    const health = (await client.calls.connection.getGatewayHealth()) as HealthResult
+    const health = await client.connection.getGatewayHealth()
     assert.equal(health.ok, true)
 
-    const session = await client.calls.connection.get()
+    const session = await client.connection.get()
     assert.ok(session.organizationId.length > 0)
     assert.ok(session.gatewayId.length > 0)
 
     const principalId = `eval-auth-${randomUUID().slice(0, 8)}`
-    const issued = await client.calls.organization.issueCredential({
+    const issued = await client.organization.issueCredential({
       principal: { id: principalId, kind: "integration" },
       membership: {
         id: `${principalId}-membership`,
@@ -63,13 +62,13 @@ export default story(
     const issuedSecret = issued.secret
     const issuedClient = await connectPerson(served, principalId, issuedSecret)
     try {
-      const issuedSession = await issuedClient.calls.connection.get()
+      const issuedSession = await issuedClient.connection.get()
       assert.equal(issuedSession.principalId, principalId)
     } finally {
       issuedClient.close()
     }
 
-    await client.calls.organization.revokeCredential({
+    await client.organization.revokeCredential({
       credentialId: issued.credential.id,
     })
     const listedAfter = await everyCredential(client)

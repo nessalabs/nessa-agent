@@ -10,28 +10,28 @@ export default story(
   },
   async ({ people }) => {
     const owner = await people.owner.client()
-    const before = await owner.calls.organization.listGroups()
+    const before = await owner.organization.listGroups()
     const root = before.groups.find((group) => group.parentId === null)
     assert.ok(root, "the organization's groups have a root")
-    const parent = await owner.calls.organization.createGroup({
+    const parent = await owner.organization.createGroup({
       revision: before.revision,
       parentId: root.id,
       name: "parent",
     })
-    const child = await owner.calls.organization.createGroup({
+    const child = await owner.organization.createGroup({
       revision: parent.revision,
       parentId: parent.groupId,
       name: "child",
     })
-    const gone = await owner.calls.organization.deleteGroup({
+    const gone = await owner.organization.deleteGroup({
       revision: child.revision,
       groupId: child.groupId,
     })
-    await owner.calls.organization.deleteGroup({
+    await owner.organization.deleteGroup({
       revision: gone.revision,
       groupId: parent.groupId,
     })
-    const after = await owner.calls.organization.listGroups()
+    const after = await owner.organization.listGroups()
     assert.deepEqual(
       after.groups.map((group) => group.id).sort(),
       before.groups.map((group) => group.id).sort(),

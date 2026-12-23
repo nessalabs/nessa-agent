@@ -46,10 +46,7 @@ type ArtifactCalls = Pick<
   | "addVersion"
 >
 
-export interface ArtifactsClient {
-  readonly calls: UploadingClient["calls"] & { readonly artifacts: ArtifactCalls }
-  readonly files: UploadingClient["files"]
-}
+export type ArtifactsClient = UploadingClient & { readonly artifacts: ArtifactCalls }
 
 const refusals: Readonly<Record<string, ArtifactRefusal>> = {
   artifact_not_found: "not-found",
@@ -171,7 +168,7 @@ export function artifactsGateway(
     key: ArtifactKey,
     run: (artifacts: ArtifactCalls, target: ArtifactTarget) => Promise<T>,
   ): Promise<T> => {
-    const { artifacts } = (await client(key.gatewayId)).calls
+    const { artifacts } = await client(key.gatewayId)
     const { artifactId } = key
     return withOrWithoutChat(
       key,
@@ -252,7 +249,7 @@ export function artifactsGateway(
       ),
     async library(gatewayId, ask) {
       try {
-        const { calls } = await client(gatewayId)
+        const calls = await client(gatewayId)
         const page = await calls.artifacts.list(wireAskOf(ask))
         if (ask.sort === "recent" && page.rows.some((row) => row.recentAt === undefined))
           throw new LibraryRefused("failed")
@@ -298,7 +295,7 @@ export function artifactsGateway(
           { signal: new AbortController().signal, wait },
         )
         const upload = { digest: stored.digest, size: stored.size }
-        const answer = await api.calls.artifacts.addVersion(
+        const answer = await api.artifacts.addVersion(
           {
             conversationId,
             artifactId: key.artifactId,

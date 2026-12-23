@@ -2,10 +2,10 @@ import { NessaClientConfig } from "../application/client-config.js"
 import { afterEach, expect, it, vi } from "vitest"
 import { type AddressInfo } from "node:net"
 import { WebSocket, WebSocketServer } from "ws"
-import { NessaClient } from "./nessa-client.js"
+import { connectWindow, type WindowClient } from "./connected-client.js"
 
 let server: WebSocketServer | undefined
-const clients: NessaClient[] = []
+const clients: WindowClient[] = []
 afterEach(async () => {
   for (const client of clients.splice(0)) client.close()
   if (server) {
@@ -104,7 +104,7 @@ it("cleans up 80 concurrent real connections through repeated drops and auth rej
   const results = await Promise.all(
     Array.from({ length: 80 }, async (_, id) => {
       try {
-        const client = await NessaClient.connect({
+        const client = await connectWindow({
           profile: "product",
           url: `ws://127.0.0.1:${port}?case=${id}`,
           role: "surface",
@@ -156,7 +156,7 @@ it("closes a real socket when the server accepts TCP but never completes the Web
   await new Promise<void>((resolve) => stalled.listen(0, "127.0.0.1", resolve))
   vi.stubGlobal("WebSocket", WebSocket)
   try {
-    const error = await NessaClient.connect({
+    const error = await connectWindow({
       profile: "product",
       url: `ws://127.0.0.1:${(stalled.address() as AddressInfo).port}`,
       role: "surface",
@@ -233,7 +233,7 @@ it("reauthenticates 40 live clients after dropped RPCs without replaying those R
   const port = (server.address() as AddressInfo).port
   await Promise.all(
     Array.from({ length: 40 }, async (_, id) => {
-      const client = await NessaClient.connect({
+      const client = await connectWindow({
         profile: "product",
         url: `ws://127.0.0.1:${port}`,
         role: "surface",
@@ -252,7 +252,7 @@ it("reauthenticates 40 live clients after dropped RPCs without replaying those R
           if (state.status === "connected" && interrupted) resolve()
         })
       })
-      await expect(client.server.health()).rejects.toMatchObject({
+      await expect(client.connection.getGatewayHealth()).rejects.toMatchObject({
         code: 1006,
         retryable: true,
       })

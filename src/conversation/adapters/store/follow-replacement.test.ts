@@ -2,8 +2,8 @@ import { expect, it, vi } from "vitest"
 import {
   createSubscriptionGate,
   type ConversationView,
-  type NessaClient,
   type ViewSubscriptionHandlers,
+  type WindowClient,
 } from "@nessa/client/internal"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
@@ -83,7 +83,7 @@ it("P8: a tab followed while its after-command single read is opening still sett
           return { id: `s${opens.length}`, close: vi.fn(async () => {}) }
         }),
     },
-  } as unknown as NessaClient
+  } as unknown as WindowClient
   const effects = scenarioEffects("echo")
   const gateway = gatewayEffects(
     () => client,

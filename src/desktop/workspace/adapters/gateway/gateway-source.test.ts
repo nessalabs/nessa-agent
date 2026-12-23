@@ -2524,7 +2524,7 @@ describe("a connection that could not be made says why (#419)", () => {
     const second = fakeGateway()
     const newer = waitingReview("permission-2")
     const inner = second.client
-    // As `NessaClient` does: the set the socket already received is handed
+    // As `WindowClient` does: the set the socket already received is handed
     // to a new listener after `on` returns.
     const handingOver = {
       chat: inner.chat,

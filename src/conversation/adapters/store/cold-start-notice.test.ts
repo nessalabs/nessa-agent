@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { NessaClient } from "@nessa/client/internal"
+import type { WindowClient } from "@nessa/client/internal"
 import { systemClock } from "../../../../packages/nessa-client/src/transport/system-clock"
 import { systemIds } from "../../../../packages/nessa-client/src/transport/system-ids"
 import { WebSocketWire } from "../../../../packages/nessa-client/src/transport/web-socket-wire"
@@ -79,9 +79,9 @@ it("uses the configured ordinary deadline when an admitted command never answers
     readAnswer: checkedAnswer,
   })
   const client = {
-    calls: clientGroups(requester),
+    ...clientGroups(requester),
     chat: clientChat(requester, timeoutMs),
-  } as unknown as NessaClient
+  } as unknown as WindowClient
   const store = makeStore(
     createDependencies({
       conversation: gatewayEffects(

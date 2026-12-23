@@ -25,9 +25,9 @@ export default story(
       by: "organization" as const,
     }
     const set = async (by: PersonClient) =>
-      by.calls.account.setBudget(
+      by.account.setBudget(
         {
-          revision: (await by.calls.account.listBudgets()).revision,
+          revision: (await by.account.listBudgets()).revision,
           scope: { kind: "organization" },
           period: "month",
           limitMicros: MONTHLY_MICROS,
@@ -42,18 +42,18 @@ export default story(
       "usage.change.everywhere",
     ])
     try {
-      assert.equal(await refusal(none.calls.account.getUsageSummary(window)), "forbidden")
+      assert.equal(await refusal(none.account.getUsageSummary(window)), "forbidden")
       assert.deepEqual(
-        (await reader.calls.account.getUsageSummary(window)).total,
-        (await owner.calls.account.getUsageSummary(window)).total,
+        (await reader.account.getUsageSummary(window)).total,
+        (await owner.account.getUsageSummary(window)).total,
         "a plugin reads what the person reads",
       )
-      const before = await reader.calls.account.listBudgets()
+      const before = await reader.account.listBudgets()
       assert.equal(await refusal(set(reader)), "forbidden")
-      assert.deepEqual((await owner.calls.account.listBudgets()).limits, before.limits)
+      assert.deepEqual((await owner.account.listBudgets()).limits, before.limits)
 
       await set(writer)
-      const kept = (await owner.calls.account.listBudgets()).limits
+      const kept = (await owner.account.listBudgets()).limits
       assert.equal(kept.length, 1)
       assert.equal(kept[0]?.limitMicros, MONTHLY_MICROS)
       assert.match(

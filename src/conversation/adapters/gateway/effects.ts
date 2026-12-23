@@ -16,9 +16,9 @@ import {
   type ConversationErrorCode,
   type ConversationView as GatewayConversationView,
   type ConversationViewCursor,
-  type NessaClient,
   type QuestionDetail,
   type ReviewDetail,
+  type WindowClient,
 } from "@nessa/client/internal"
 import type { ConversationView } from "../../application/view"
 import {
@@ -486,7 +486,7 @@ export const FOLLOW_RETRY_MS = 2000
 
 /** One application-scoped adapter; a disconnected transport never becomes a fake conversation. */
 export function gatewayEffects(
-  client: () => NessaClient | null,
+  client: () => WindowClient | null,
   /** Resolves after `ms`. Composition supplies the real clock; tests resolve it by hand. */
   wait: (ms: number) => Promise<void>,
   /** The panel's wall clock, the one its countdowns are read against: a
@@ -511,7 +511,7 @@ export function gatewayEffects(
       throw new ConversationUnavailableError()
     return current
   }
-  const sessions = () => connected().calls.sessions
+  const sessions = () => connected().sessions
   const chat = () => connected().chat
   /** Whether a command would leave this window at all. */
   const reachable = () => {
@@ -533,7 +533,7 @@ export function gatewayEffects(
     },
     async setUsageLimitAutoContinue(enabled) {
       try {
-        const stored = await connected().calls.connection.setGatewayAutoContinue({
+        const stored = await connected().connection.setGatewayAutoContinue({
           enabled,
         })
         await Promise.all([...preferenceFollows].map((refresh) => refresh()))

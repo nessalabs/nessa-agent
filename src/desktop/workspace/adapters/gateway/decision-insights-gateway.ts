@@ -122,19 +122,17 @@ function queueFromWire(
 }
 
 export interface DecisionInsightsClient {
-  readonly calls: {
-    readonly sessions: Pick<
-      ClientGroups["sessions"],
-      | "explainDecision"
-      | "getDecisionOverview"
-      | "getDecisionHelper"
-      | "setDecisionHelper"
-      | "getDecisionHelperQueue"
-      | "showDecisionAnyway"
-      | "deleteDecisionHelperNote"
-    >
-    readonly projects: Pick<ClientGroups["projects"], "listRules" | "changeRule">
-  }
+  readonly sessions: Pick<
+    ClientGroups["sessions"],
+    | "explainDecision"
+    | "getDecisionOverview"
+    | "getDecisionHelper"
+    | "setDecisionHelper"
+    | "getDecisionHelperQueue"
+    | "showDecisionAnyway"
+    | "deleteDecisionHelperNote"
+  >
+  readonly projects: Pick<ClientGroups["projects"], "listRules" | "changeRule">
   readonly on?: (
     event: "rule.changed",
     handler: (payload: RuleChanged) => void,
@@ -214,7 +212,7 @@ export function decisionInsightsGateway({
       if (showQueues()) notify()
     }
     void connected(gatewayId)
-      .then(({ calls }) => calls.sessions.getDecisionHelperQueue({}))
+      .then((calls) => calls.sessions.getDecisionHelperQueue({}))
       .then(
         (result) => settle(queueFromWire(gatewayId, result)),
         (error: unknown) => {
@@ -359,7 +357,7 @@ export function decisionInsightsGateway({
   const helperOn = (gatewayOf: () => string): HelperOf => ({
     async helper(projectId): Promise<HelperScopeState> {
       const target = helperTarget(projectId, gatewayOf)
-      const { calls } = await connected(target.gatewayId)
+      const calls = await connected(target.gatewayId)
       return helperFromWire(
         await calls.sessions.getDecisionHelper(projectOf(target.rawId)),
       )
@@ -368,7 +366,7 @@ export function decisionInsightsGateway({
     async setHelper(projectId, change, baseRev): Promise<HelperSaved> {
       const target = helperTarget(projectId, gatewayOf)
       try {
-        const { calls } = await connected(target.gatewayId)
+        const calls = await connected(target.gatewayId)
         const { helper } = await calls.sessions.setDecisionHelper({
           ...projectOf(target.rawId),
           change:
@@ -413,7 +411,7 @@ export function decisionInsightsGateway({
       const target = helperTarget(projectId)
       readGatewayId = target.gatewayId
       attachPush(target.gatewayId)
-      const { calls } = await connected(target.gatewayId)
+      const calls = await connected(target.gatewayId)
       const overview = await calls.sessions.getDecisionOverview(projectOf(target.rawId))
       return {
         projectId:
@@ -472,7 +470,7 @@ export function decisionInsightsGateway({
       const { gatewayId, rawId } = parseQualifiedId(projectId)
       readGatewayId = gatewayId
       attachPush(gatewayId)
-      const { calls } = await connected(gatewayId)
+      const calls = await connected(gatewayId)
       const result = await calls.projects.listRules({
         projectId: gatewayChannelRef(rawId),
       })
@@ -493,7 +491,7 @@ export function decisionInsightsGateway({
     async explain(sessionId, askId, reason): Promise<ReasonAnswer> {
       const { gatewayId, rawId } = parseQualifiedId(sessionId)
       try {
-        const { calls } = await connected(gatewayId)
+        const calls = await connected(gatewayId)
         await calls.sessions.explainDecision({
           askId,
           reason: reason.trim(),
@@ -600,7 +598,7 @@ export function decisionInsightsGateway({
           break
       }
       try {
-        const { calls } = await connected(gatewayId)
+        const calls = await connected(gatewayId)
         await calls.projects.changeRule(
           params.text === undefined ? params : { ...params, text: params.text.trim() },
         )
@@ -637,7 +635,7 @@ export function decisionInsightsGateway({
     async forgetNote(noteId): Promise<ForgetAnswer> {
       const { gatewayId, rawId } = parseQualifiedId(noteId)
       try {
-        const { calls } = await connected(gatewayId)
+        const calls = await connected(gatewayId)
         const { deleted } = await calls.sessions.deleteDecisionHelperNote({
           noteId: rawId,
         })
@@ -658,7 +656,7 @@ export function decisionInsightsGateway({
     async showAnyway(sessionId, askId): Promise<ShownAnyway> {
       const { gatewayId, rawId } = parseQualifiedId(sessionId)
       try {
-        const { calls } = await connected(gatewayId)
+        const calls = await connected(gatewayId)
         const { ask } = await calls.sessions.showDecisionAnyway({
           conversationId: rawId,
           askId,

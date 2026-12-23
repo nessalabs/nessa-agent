@@ -30,18 +30,15 @@ export default story(
       await sendText(app, chat, "before leaving")
       assert.equal(await settled(app, chat, "before leaving", abort), "completed")
       assert.ok(
-        (await app.calls.sessions.list()).conversations.some(
+        (await app.sessions.list()).conversations.some(
           (row) => row.conversationId === chat,
         ),
         "the app lists the chat it talked in",
       )
       assert.equal((await activity(owner, "leaving"))?.conversations, 1)
-      await owner.calls.plugins.uninstall(
-        { appId: "leaving" },
-        { requestId: randomUUID() },
-      )
+      await owner.plugins.uninstall({ appId: "leaving" }, { requestId: randomUUID() })
       assert.notEqual(
-        await refusal(app.calls.sessions.list()),
+        await refusal(app.sessions.list()),
         "allowed",
         "the open session ends",
       )

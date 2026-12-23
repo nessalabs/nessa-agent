@@ -90,7 +90,7 @@ export default story(
 
     const nudgeId = `nudge-${turn.executionId}`
     const view = await waitFor(
-      () => client.calls.sessions.get({ conversationId }),
+      () => client.sessions.get({ conversationId }),
       (read) =>
         read.messages.some(
           (each) => each.executionId === nudgeId && each.status === "completed",

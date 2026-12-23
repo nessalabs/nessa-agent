@@ -2,7 +2,7 @@ import {
   createSubscriptionGate,
   NessaRpcError,
   type ListSubscriptionHandlers,
-  type NessaClient,
+  type WindowClient,
 } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import { FOLLOW_RETRY_MS, gatewayEffects } from "./effects"
@@ -47,7 +47,7 @@ function gateway(
           request(handlers, options),
         ),
     },
-  } as unknown as NessaClient
+  } as unknown as WindowClient
   return { client, opens, request }
 }
 function follower() {

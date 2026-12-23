@@ -64,7 +64,7 @@ export default story(
       abort,
     )
     await codex.queueTurn({ steps: [{ do: "sign-in-expired" }] })
-    const before = await client.calls.sessions.get({ conversationId })
+    const before = await client.sessions.get({ conversationId })
     const seen = new Set(before.messages.map((each) => each.executionId))
     const refused = "turn refused for an expired sign-in"
     await sendText(client, conversationId, refused)
@@ -85,7 +85,7 @@ export default story(
     )
 
     signIn("second sign-in")
-    await client.calls.agents.listRuntimes()
+    await client.agents.listRuntimes()
     assert.equal(
       await codexOnRoute(),
       "ready",

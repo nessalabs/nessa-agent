@@ -14,11 +14,11 @@ export default story(
   async ({ people, abort }) => {
     const owner = await people.owner.client()
     const ada = await people.ada.client()
-    const status = await owner.calls.organization.getEnterprise()
+    const status = await owner.organization.getEnterprise()
     const own = status.organizations.find((row) => row.yours)
     assert.ok(own, "the gateway's own organization is in its enterprise")
     const everyone = await waitFor(
-      () => ada.calls.organization.searchEnterprisePeople({ query: "" }),
+      () => ada.organization.searchEnterprisePeople({ query: "" }),
       (page) => page.people.length >= 2,
       abort,
       "both members to be bound into the enterprise of one",
@@ -36,19 +36,19 @@ export default story(
     assert.deepEqual(names, [...names].sort(), "a page is sorted by name")
     const first = everyone.people[0]
     assert.ok(first)
-    const found = await owner.calls.organization.searchEnterprisePeople({
+    const found = await owner.organization.searchEnterprisePeople({
       query: ` ${first.name.toUpperCase()} `,
     })
     assert.ok(
       found.people.some((row) => row.person === first.person),
       "the query matches a name with case and surrounding spaces ignored",
     )
-    const none = await owner.calls.organization.searchEnterprisePeople({
+    const none = await owner.organization.searchEnterprisePeople({
       query: "nobody-has-this-name",
     })
     assert.deepEqual(none, { people: [], after: null })
     await assert.rejects(
-      owner.calls.organization.searchEnterprisePeople({
+      owner.organization.searchEnterprisePeople({
         query: "",
         after: "not-a-cursor",
       }),

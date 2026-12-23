@@ -304,12 +304,12 @@ export default story(
 
       const ownerApp = await people.owner.app()
       const ownerClient = await people.owner.client()
-      const vault = await ownerClient.calls.account.getVaultStatus()
+      const vault = await ownerClient.account.getVaultStatus()
       const passphrase = "eval-nessa-cloud-webhooks-passphrase"
       if (vault.state === "unconfigured") {
-        await ownerClient.calls.account.createVault({ passphrase })
+        await ownerClient.account.createVault({ passphrase })
       } else if (vault.state === "locked") {
-        await ownerClient.calls.account.unlockVault({ passphrase })
+        await ownerClient.account.unlockVault({ passphrase })
       }
 
       const conversationId = (await newChat(ownerApp, { agent: "codex" })).conversationId
@@ -452,7 +452,7 @@ export default story(
 
       await waitFor(
         async () => {
-          const read = await ownerApp.calls.sessions.get({ conversationId })
+          const read = await ownerApp.sessions.get({ conversationId })
           return JSON.stringify(read)
         },
         (serialized) => serialized.includes("HPKE live webhook delivery"),

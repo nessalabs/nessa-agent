@@ -1,7 +1,7 @@
 import type { ConversationListResult, ConversationView } from "../generated/product.js"
 import { bounds } from "../generated/product.js"
 import { conversationIdPattern } from "../protocol/conversation-validate.js"
-import type { ConversationApi } from "./conversation-api.js"
+import type { ClientGroups } from "./client-groups.js"
 
 const tools = Object.freeze([
   Object.freeze({
@@ -55,9 +55,9 @@ export type ConversationReadToolDescriptor = {
   }
 }
 
-/** The host supplies its existing authenticated conversation API; no connection is opened here. */
+/** The host supplies its connected client's sessions; no connection is opened here. */
 export type ConversationReadToolsOptions = {
-  readonly conversation: Pick<ConversationApi, "list" | "read">
+  readonly sessions: Pick<ClientGroups["sessions"], "list" | "get">
 }
 
 /** Optional model-callable reads over the host's authenticated client. */
@@ -96,7 +96,7 @@ function argumentsObject(
 }
 
 export function createConversationReadTools({
-  conversation,
+  sessions,
 }: ConversationReadToolsOptions): ConversationReadTools {
   return {
     tools,
@@ -104,11 +104,11 @@ export function createConversationReadTools({
       switch (name) {
         case "nessa_conversations_list": {
           const input = argumentsObject(args, ["archived"])
-          if (!Object.hasOwn(input, "archived")) return conversation.list({})
+          if (!Object.hasOwn(input, "archived")) return sessions.list({})
           const archived = input.archived
           if (typeof archived !== "boolean")
             throw new TypeError("archived must be a boolean")
-          return conversation.list({ archived })
+          return sessions.list({ archived })
         }
         case "nessa_conversation_read": {
           const input = argumentsObject(args, ["conversationId"])
@@ -120,7 +120,7 @@ export function createConversationReadTools({
             !conversationIdPattern.test(conversationId)
           )
             throw new TypeError("conversationId must be a canonical UUID")
-          return conversation.read(conversationId)
+          return sessions.get({ conversationId })
         }
         default:
           throw new TypeError("Unknown conversation read tool")

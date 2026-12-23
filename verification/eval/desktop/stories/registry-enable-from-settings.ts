@@ -21,9 +21,7 @@ export default story(
     ])
     const owner = await people.owner.app()
     const described = async () =>
-      (await owner.calls.agents.listDetails()).agents.find(
-        (agent) => agent.name === QUOKKA,
-      )
+      (await owner.agents.listDetails()).agents.find((agent) => agent.name === QUOKKA)
 
     const { page } = await people.owner.window("chromium")
     await openAgentsTab(page, abort)

@@ -4,7 +4,7 @@ import { WebSocket, WebSocketServer } from "ws"
 import sampleView from "../../../../protocol/product/samples/conversation-read.json"
 import {
   createConversationReadTools,
-  NessaClient,
+  WindowClient,
   NessaClientConfig,
   NessaConnectionClosedError,
   NessaRpcError,
@@ -12,7 +12,7 @@ import {
 } from "../index.js"
 
 let server: WebSocketServer | undefined
-let client: NessaClient | undefined
+let client: WindowClient | undefined
 afterEach(async () => {
   client?.close()
   client = undefined
@@ -118,7 +118,7 @@ it("reads synthetic gateway data, preserves denial, and reauthenticates without 
       else throw new Error(`Unexpected fixture method ${frame.method}`)
     })
   })
-  client = await NessaClient.connect({
+  client = await connectWindow({
     profile: "product",
     stage: "ci",
     role: "surface",

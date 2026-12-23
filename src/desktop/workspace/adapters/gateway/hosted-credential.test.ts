@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { NessaClient } from "@nessa/client/internal"
+import type { connectWindow } from "@nessa/client/internal"
 import { connectHosted } from "./hosted-connect"
 import { hostedCredential, hostedTokensOf } from "./hosted-credential"
 
@@ -73,8 +73,8 @@ describe("a hosted gateway's tokens across reconnects", () => {
             credentialSource: { load(context: { url: string }): Promise<string> }
           }) => {
             await options.credentialSource.load({ url: GATEWAY })
-            return { auth: { refresh: async () => {} }, onClose: () => () => {} }
-          }) as unknown as typeof NessaClient.connect,
+            return { connection: { refresh: async () => {} }, onClose: () => () => {} }
+          }) as unknown as typeof connectWindow,
         },
       )
     const closing = connection()

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
 import {
   CallFailed,
-  NessaClient,
   NessaConnectionClosedError,
   NessaGatewayIdentityError,
   NessaRpcError,
+  type WindowClient,
 } from "@nessa/client/internal"
 import { refusing } from "@nessa/client/testing"
 import { LOCAL_GATEWAY_ID, type PersistedRemoteGateway } from "../../model/gateway-id"
@@ -69,12 +69,11 @@ function fakeRemoteClient(gatewayId: string): {
     on: () => () => {},
     onClose: () => () => {},
     close: closed,
-    calls: {
-      window: {
-        openPreview: async (target: { conversationId: string; port: number }) => ({
-          ticket: `preview:${target.conversationId}:${target.port}`,
-        }),
-      },
+
+    window: {
+      openPreview: async (target: { conversationId: string; port: number }) => ({
+        ticket: `preview:${target.conversationId}:${target.port}`,
+      }),
     },
   } as unknown as RemoteClient
   return {
@@ -381,27 +380,22 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
 
   it("pins remote recovery and withholds the attachment API after an identity refusal", async () => {
     const remote = fakeRemoteClient("gw-original")
+    const connect = vi.fn(async () => remote.client as unknown as WindowClient)
     const registry = createGatewayRegistry({
       local: localStub,
       store: memoryStore().store,
       now: () => 1000,
       after: () => () => {},
+      connect,
     })
-    const connect = vi
-      .spyOn(NessaClient, "connect")
-      .mockResolvedValueOnce(remote.client as unknown as NessaClient)
-    try {
-      await registry.add({
-        label: "Box",
-        url: "wss://box.example.com",
-        credential: "tok",
-      })
-      expect(connect).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ pinGatewayIdentity: true }),
-      )
-    } finally {
-      connect.mockRestore()
-    }
+    await registry.add({
+      label: "Box",
+      url: "wss://box.example.com",
+      credential: "tok",
+    })
+    expect(connect).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ pinGatewayIdentity: true }),
+    )
     const before = registry.entry("gw-original")
     const topology = vi.fn()
     registry.onTopologyChange(topology)

@@ -441,7 +441,7 @@ async function main() {
       await step("a comment from the slot page reaches GitHub once", async () => {
         const body = mark("comment sent from Nessa")
         const page = await openPage(client, ids[exportIssue.nodeId]!)
-        const answer = await client.calls.issues.callSlot({
+        const answer = await client.issues.callSlot({
           page,
           call: { tool: "provider_comment", body },
         })
@@ -458,7 +458,7 @@ async function main() {
           await source.sync(client)
           return openPage(client, issueId)
         })
-        const answer = await client.calls.issues.callSlot({
+        const answer = await client.issues.callSlot({
           page,
           call: {
             tool: "provider_react",
@@ -499,7 +499,7 @@ async function main() {
 
       await step("after the restart a reaction is taken back", async () => {
         const page = await openPage(client, ids[exportIssue.nodeId]!)
-        const answer = await client.calls.issues.callSlot({
+        const answer = await client.issues.callSlot({
           page,
           call: {
             tool: "provider_react",

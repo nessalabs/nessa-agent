@@ -62,12 +62,12 @@ describe("nessaCloudWebhooksGateway", () => {
 
   it("delegates list, create, revoke, quota, deadLetters, and dismissDeadLetter to client.nessaCloudHooks", async () => {
     const api = {
-      list: vi.fn(async () => ({
+      listWebhooks: vi.fn(async () => ({
         state: "connected" as const,
         streamState: NessaCloudHooksStreamState.Live,
         hooks: [],
       })),
-      create: vi.fn(async () => ({
+      createWebhook: vi.fn(async () => ({
         hook: {
           hookId: "whk_abc12",
           label: "Alerts",
@@ -80,12 +80,12 @@ describe("nessaCloudWebhooksGateway", () => {
         signingSecret: "a".repeat(64),
         signatureHeader: "x-hub-signature-256",
       })),
-      revoke: vi.fn(async () => ({
+      revokeWebhook: vi.fn(async () => ({
         state: "connected" as const,
         streamState: NessaCloudHooksStreamState.Idle,
         hooks: [],
       })),
-      quota: vi.fn(async () => ({
+      getWebhookQuota: vi.fn(async () => ({
         tier: NessaCloudTier.Pro,
         dailyIngestUsed: 1,
         dailyIngestLimit: 20_000,
@@ -96,10 +96,10 @@ describe("nessaCloudWebhooksGateway", () => {
         queuedBytes: 0,
         queuedBytesLimit: 104_857_600,
       })),
-      deadLetters: vi.fn(async () => ({ items: [] })),
-      dismissDeadLetter: vi.fn(async () => ({ items: [] })),
+      listWebhookDeadLetters: vi.fn(async () => ({ items: [] })),
+      removeWebhookDeadLetter: vi.fn(async () => ({ items: [] })),
     }
-    const gw = nessaCloudWebhooksGateway(async () => ({ nessaCloudHooks: api }))
+    const gw = nessaCloudWebhooksGateway(async () => ({ cloud: api }) as never)
     await gw.list()
     await gw.create({
       label: "Alerts",
@@ -111,15 +111,15 @@ describe("nessaCloudWebhooksGateway", () => {
     await gw.deadLetters()
     await gw.dismissDeadLetter("dl_1")
 
-    expect(api.list).toHaveBeenCalledOnce()
-    expect(api.create).toHaveBeenCalledWith({
+    expect(api.listWebhooks).toHaveBeenCalledOnce()
+    expect(api.createWebhook).toHaveBeenCalledWith({
       label: "Alerts",
       provider: NessaCloudHookProvider.Github,
       conversationId: CONVERSATION_ID,
     })
-    expect(api.revoke).toHaveBeenCalledWith({ hookId: "whk_abc12" })
-    expect(api.quota).toHaveBeenCalledOnce()
-    expect(api.deadLetters).toHaveBeenCalledOnce()
-    expect(api.dismissDeadLetter).toHaveBeenCalledWith({ id: "dl_1" })
+    expect(api.revokeWebhook).toHaveBeenCalledWith({ hookId: "whk_abc12" })
+    expect(api.getWebhookQuota).toHaveBeenCalledOnce()
+    expect(api.listWebhookDeadLetters).toHaveBeenCalledOnce()
+    expect(api.removeWebhookDeadLetter).toHaveBeenCalledWith({ id: "dl_1" })
   })
 })

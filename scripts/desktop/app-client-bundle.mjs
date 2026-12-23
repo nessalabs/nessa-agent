@@ -2,7 +2,7 @@
  * `@nessa/client` as one ES module, for a dynamic app's server.
  *
  * The app host writes it as `node_modules/@nessa/client/index.mjs` beside
- * the app's own files, so `import { NessaClient } from "@nessa/client"` in
+ * the app's own files, so `import { connect } from "@nessa/client"` in
  * a server run by node or bun is Nessa's own client, of this build, without
  * a network install. `src-tauri/build.rs` runs this into its OUT_DIR.
  *

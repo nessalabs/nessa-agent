@@ -1,4 +1,4 @@
-import type { AgentsListResult, NessaClient } from "@nessa/client/internal"
+import type { AgentsListResult, WindowClient } from "@nessa/client/internal"
 
 /** What the panel's pickers offer: the gateway's agent catalog, and the agent
  * setup chose, when somebody has. */
@@ -17,7 +17,7 @@ export type FollowConversationChoices = (
 ) => () => void
 
 export function followAgentChoices(
-  client: () => NessaClient | null,
+  client: () => WindowClient | null,
   retry: () => Promise<void>,
   /** The agent setup chose, asked again for each catalog until somebody has
    * chosen. */

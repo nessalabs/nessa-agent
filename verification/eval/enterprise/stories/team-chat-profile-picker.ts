@@ -46,10 +46,10 @@ async function waitConversationForPrompt(
 ): Promise<string> {
   const found = await waitFor(
     async () => {
-      const listed = await client.calls.sessions.list()
+      const listed = await client.sessions.list()
       for (const each of listed.conversations) {
         if (each.channelId !== channelId) continue
-        const view = await client.calls.sessions
+        const view = await client.sessions
           .get({ conversationId: each.conversationId })
           .catch(() => null)
         if (view?.messages.some((message) => message.userText === userText)) {
@@ -85,7 +85,7 @@ export default story(
       const panel = await people.owner.app()
       const base = `tcp-${seed}`
 
-      const agentInfo = (await admin.calls.agents.list()).agents.find(
+      const agentInfo = (await admin.agents.list()).agents.find(
         (each) => each.agent === agents.codex.kind,
       )
       assert.ok(agentInfo?.defaultModel, "gateway offers codex with a default model")
@@ -101,13 +101,13 @@ export default story(
         (mode) => mode.id === "auto",
       )
 
-      const listed = await admin.calls.organization.listGroups()
+      const listed = await admin.organization.listGroups()
       const root = listed.groups.find((each) => each.parentId === null)
       assert.ok(root, "organization has a root group")
       await setOrgOpenAiKey(admin, root.id, `${base}-payer`)
       const teamName = `${base} team`
-      const team = await admin.calls.organization.createGroup({
-        revision: (await admin.calls.organization.listGroups()).revision,
+      const team = await admin.organization.createGroup({
+        revision: (await admin.organization.listGroups()).revision,
         parentId: root.id,
         name: teamName,
       })
@@ -154,7 +154,7 @@ export default story(
         const first = await waitFor(
           async () =>
             (
-              await admin.calls.organization.listAgentProfiles({ ownerId: team.groupId })
+              await admin.organization.listAgentProfiles({ ownerId: team.groupId })
             ).profiles.find((each) => each.name === firstName),
           (found) => found !== undefined,
           AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
@@ -193,7 +193,7 @@ export default story(
           await waitFor(
             async () =>
               (
-                await admin.calls.organization.listAgentProfiles({
+                await admin.organization.listAgentProfiles({
                   ownerId: team.groupId,
                 })
               ).profiles.find((each) => each.profileId === first.profileId)?.approvalMode,
@@ -219,7 +219,7 @@ export default story(
         assert.ok(channel)
 
         const boundTo = async (conversationId: string) =>
-          (await panel.calls.organization.listAgentProfiles({ conversationId }))
+          (await panel.organization.listAgentProfiles({ conversationId }))
             .conversationProfileId
         const home = () =>
           page.locator("[data-pane-key][data-pane-focused] .workspace-pane-home")
@@ -278,10 +278,10 @@ export default story(
         const hookName = `__nessaEvalProfileChoice${seed}`
         await page.exposeFunction(hookName, async (conversationId: string) => {
           try {
-            const { revision } = await admin.calls.organization.listAgentProfiles({
+            const { revision } = await admin.organization.listAgentProfiles({
               ownerId: team.groupId,
             })
-            const created = await admin.calls.organization.saveAgentProfile({
+            const created = await admin.organization.saveAgentProfile({
               revision,
               ownerId: team.groupId,
               name: secondName,
@@ -289,7 +289,7 @@ export default story(
               model: first.model,
             })
             secondId = created.profileId
-            const choice = await panel.calls.sessions.setProfile({
+            const choice = await panel.sessions.setProfile({
               conversationId,
               profileId: created.profileId,
             })

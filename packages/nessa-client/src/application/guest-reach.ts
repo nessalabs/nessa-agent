@@ -1,6 +1,7 @@
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { isRetryableConnectionError } from "./connect-retry.js"
-import { NessaRpcError } from "../ports/rpc-error.js"
+import { CallFailed } from "./call-errors.js"
+import { refusalCode } from "./refusal-code.js"
 import {
   GuestDialErrorCode,
   OrgErrorCode,
@@ -65,10 +66,15 @@ export function guestReachOutcome(error: unknown): GuestReachOutcome {
     if (error.closeReason === SessionCloseReason.GuestEnded) return "ended"
     return error.retryable ? "retry" : "ended"
   }
-  if (error instanceof NessaRpcError) {
-    if (endedOrg.has(error.code) || endedDial.has(error.code)) return "ended"
-    if (signAgain.has(error.code)) return "statement"
-    if (busy.has(error.code)) return "retry"
+  if (error instanceof CallFailed) {
+    if (error.reason === "timed_out") return "retry"
+    return error.cause === undefined ? "ended" : guestReachOutcome(error.cause)
+  }
+  const code = refusalCode(error)
+  if (code !== undefined) {
+    if (endedOrg.has(code) || endedDial.has(code)) return "ended"
+    if (signAgain.has(code)) return "statement"
+    if (busy.has(code)) return "retry"
   }
   return isRetryableConnectionError(error) ? "retry" : "ended"
 }

@@ -231,12 +231,12 @@ export async function runDecisionOverviewStory(
 ) {
   const client = await people.owner.app()
   const codex = world.agent("codex")
-  const catalog = await client.calls.agents.list()
+  const catalog = await client.agents.list()
   const codexAgent = catalog.agents.find((each) => each.agent === "codex")
   const model =
     codexAgent?.defaultModel ?? codexAgent?.models[0]?.modelId ?? "gpt-6-astra"
   const createdChannel = (
-    await client.calls.projects.create(
+    await client.projects.create(
       { name: "payments", agent: "codex", model, coordinator: false },
       { requestId: `payments-${browser}-${randomUUID()}` },
     )
@@ -274,7 +274,7 @@ export async function runDecisionOverviewStory(
     ],
   })
   const before = new Set(
-    (await client.calls.sessions.get({ conversationId })).messages.map(
+    (await client.sessions.get({ conversationId })).messages.map(
       (each) => each.executionId,
     ),
   )
@@ -289,7 +289,7 @@ export async function runDecisionOverviewStory(
     "ask_owner turn to complete",
   )
 
-  const ask = (await client.calls.sessions.list()).conversations.find(
+  const ask = (await client.sessions.list()).conversations.find(
     (each) => each.conversationId === conversationId,
   )?.ask
   assert.ok(ask, "conversation row carries the ask")

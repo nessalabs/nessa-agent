@@ -20,8 +20,8 @@ export default story(
   },
   async ({ world, people }) => {
     const client = await people.owner.app()
-    const accounts = client.calls.agents
-    const described = (await client.calls.agents.listDetails()).agents.map(
+    const accounts = client.agents
+    const described = (await client.agents.listDetails()).agents.map(
       (agent) => agent.name,
     )
     assert.ok(described.length > 0, "the gateway describes no agent")

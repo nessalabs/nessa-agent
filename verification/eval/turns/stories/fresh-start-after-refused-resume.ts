@@ -51,9 +51,7 @@ export default story(
       )
       const failed = await waitFor(
         async () => {
-          const view = await client.calls.sessions
-            .get({ conversationId })
-            .catch(() => null)
+          const view = await client.sessions.get({ conversationId }).catch(() => null)
           return view?.lifecycle.failure?.code === "context_not_restored"
             ? view
             : undefined
@@ -78,9 +76,9 @@ export default story(
     }
 
     const framesBefore = (await codex.frames()).length
-    const started = await client.calls.sessions.startFresh({ conversationId })
+    const started = await client.sessions.startFresh({ conversationId })
     assert.equal(started.applied, true)
-    const restarted = await client.calls.sessions.get({ conversationId })
+    const restarted = await client.sessions.get({ conversationId })
     const restarts = restarted.handoffs.filter((each) => each.kind === "restart")
     assert.equal(restarts.length, 1)
     assert.equal(restarts[0]?.to?.agent, "codex")
@@ -122,11 +120,11 @@ export default story(
       "the fresh session is given the earlier turns",
     )
 
-    const again = await client.calls.sessions
+    const again = await client.sessions
       .startFresh({ conversationId })
       .then(() => "applied", refusalCode)
     assert.equal(again, "invalid_request")
-    const after = await client.calls.sessions.get({ conversationId })
+    const after = await client.sessions.get({ conversationId })
     assert.equal(after.handoffs.filter((each) => each.kind === "restart").length, 1)
   },
 )

@@ -58,7 +58,7 @@ describe("the issue port on a gateway client", () => {
       "issue.setSource": () => source,
       "issue.sync": () => ({ status: source.sync }),
     })
-    const client = { calls, issues: { follow } } as unknown as IssueClient
+    const client = { ...calls, issues: { follow } } as unknown as IssueClient
     const port = issueGateway(async () => client, "local")
     const project = gatewayChannel.id
     const { signal } = new AbortController()
@@ -115,7 +115,10 @@ describe("the issue port on a gateway client", () => {
         data: btoa(String.fromCharCode(...held.subarray(offset))),
       }),
     })
-    const port = issueGateway(async () => ({ calls }) as unknown as IssueClient, "local")
+    const port = issueGateway(
+      async () => ({ ...calls }) as unknown as IssueClient,
+      "local",
+    )
     expect(await port.slot!(issue.issueId)).toEqual({
       issueVersion: 3,
       sourceVersion: 2,
@@ -136,7 +139,10 @@ describe("the issue port on a gateway client", () => {
       "issue.readGithub": refuses("issue_source_not_connected"),
       "github.repositories": refuses("github_not_connected"),
     })
-    const port = issueGateway(async () => ({ calls }) as unknown as IssueClient, "local")
+    const port = issueGateway(
+      async () => ({ ...calls }) as unknown as IssueClient,
+      "local",
+    )
     const why = (asked: Promise<unknown>) => asked.catch((error: unknown) => error)
     const moved = await why(
       port.setStatus({ issue: issue.issueId, version: 1, action: "close" }),
@@ -181,7 +187,7 @@ describe("the issue port on a gateway client", () => {
     })
     const sent = (method: string) =>
       asked.filter((each) => each.method === method).map(({ params }) => params)
-    const connect = async () => ({ calls }) as unknown as IssueClient
+    const connect = async () => ({ ...calls }) as unknown as IssueClient
     const port = issueGateway(connect, "box")
     expect(await port.providerBoard!(project, 2, true)).toEqual(board)
     const pinned = { projectId: "default", providerSourceVersion: 2 }

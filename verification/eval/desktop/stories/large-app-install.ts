@@ -39,7 +39,7 @@ export default story(
       abort,
     )
 
-    const beforeView = await client.calls.sessions.get({ conversationId: chatId })
+    const beforeView = await client.sessions.get({ conversationId: chatId })
     const seen = new Set(beforeView.messages.map((message) => message.executionId))
     const pageDigest = sha256(LARGE_PAGE)
     const name = basename(LARGE_PAGE_PATH)
@@ -69,7 +69,7 @@ export default story(
       .fill("publish large page")
     await page.getByRole("button", { name: "Send" }).first().click()
     const settled = await waitFor(
-      () => client.calls.sessions.get({ conversationId: chatId }),
+      () => client.sessions.get({ conversationId: chatId }),
       (view) =>
         view.messages.some(
           (message) => !seen.has(message.executionId) && message.status === "completed",
@@ -140,9 +140,7 @@ export default story(
     try {
       const read = await waitFor(
         () =>
-          openedPackage(client, client.calls.plugins.getPackage({ appId })).catch(
-            () => null,
-          ),
+          openedPackage(client, client.plugins.getPackage({ appId })).catch(() => null),
         (installed) => installed !== null,
         abort,
         `gateway to serve installed app ${appId}`,
@@ -175,8 +173,8 @@ export default story(
       bytes[bytes.length - 20] ^= 1
       swappedEntry.bytes = bytes.toString("base64")
 
-      await client.calls.plugins.uninstall({ appId }, { requestId: randomUUID() })
-      const refused = await client.calls.plugins
+      await client.plugins.uninstall({ appId }, { requestId: randomUUID() })
+      const refused = await client.plugins
         .install(
           {
             transfer: await sentPackage(client, swapped),
@@ -196,12 +194,12 @@ export default story(
         "tampered package after review is refused",
       )
       assert.equal(
-        (await client.calls.plugins.list()).apps.some((app) => app.appId === appId),
+        (await client.plugins.list()).apps.some((app) => app.appId === appId),
         false,
         "tampered package is not installed",
       )
     } finally {
-      await client.calls.plugins
+      await client.plugins
         .uninstall({ appId }, { requestId: randomUUID() })
         .catch(() => undefined)
     }

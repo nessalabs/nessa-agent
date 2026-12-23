@@ -28,7 +28,7 @@ export default story(
       await sendAndSettle(client, nextLead, "Ready to take over", new Set(), abort)
 
       const created = (
-        await client.calls.issues.create({
+        await client.issues.create({
           projectId: "default",
           title: "Old lead late write refused",
           startLead: { agent: LEAD_AGENT },
@@ -39,16 +39,16 @@ export default story(
       const oldBrief = await waitForBrief(client, oldLead, created, abort)
       const oldSeen = new Set(oldBrief.messages.map((each) => each.executionId))
 
-      const beforeHand = await client.calls.issues.get({ issue: created.issueId })
+      const beforeHand = await client.issues.get({ issue: created.issueId })
       const handed = (
-        await client.calls.issues.setLead({
+        await client.issues.setLead({
           issue: created.issueId,
           version: beforeHand.issue.version,
           threadId: nextLead,
         })
       ).issue
       await waitForBrief(client, nextLead, handed, abort)
-      const afterHand = await client.calls.issues.get({ issue: created.issueId })
+      const afterHand = await client.issues.get({ issue: created.issueId })
       const handedAt = afterHand.entries.findIndex(
         (each) => each.event?.change === "handedTo" && each.event.threadId === nextLead,
       )
@@ -93,7 +93,7 @@ export default story(
           `old lead late ${name} answered ${JSON.stringify(result)}`,
         )
       }
-      const afterLate = await client.calls.issues.get({ issue: created.issueId })
+      const afterLate = await client.issues.get({ issue: created.issueId })
       const lateEntries = afterLate.entries
         .slice(handedAt + 1)
         .filter((each) => each.author.kind === "thread" && each.author.id === oldLead)

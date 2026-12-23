@@ -4,15 +4,16 @@ import { WebSocket, WebSocketServer } from "ws"
 
 import { CallFailed, Refusal } from "../application/call-errors.js"
 import { productGroups } from "../generated/product-groups.js"
-import { connect, NessaClient } from "./nessa-client.js"
-import { connect as connectFromNode, NessaClient as NodeClient } from "./node.js"
+import { connectClient as connect, connectWindow } from "./connected-client.js"
+import { connect as connectFromNode } from "./node.js"
+import { defaultUrl } from "./session.js"
 import { NessaClientConfig } from "../application/client-config.js"
 import type { ComputeStartParams } from "../generated/product.js"
 import { prepareSubmission } from "../application/prepared-submission.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import gatewayPorts from "../../../../protocol/defaults/gateway-ports.json"
 
-describe("NessaClient.defaultUrl", () => {
+describe("defaultUrl", () => {
   /**
    * The package keeps its own literal so its source stays self-contained, and
    * this is what stops that literal drifting from the one table. It named 7420
@@ -21,7 +22,7 @@ describe("NessaClient.defaultUrl", () => {
    * nothing, instead of the dev one.
    */
   it("is the dev gateway in protocol/defaults/gateway-ports.json", () => {
-    expect(NessaClient.defaultUrl).toBe(`ws://127.0.0.1:${gatewayPorts.stages.dev}`)
+    expect(defaultUrl).toBe(`ws://127.0.0.1:${gatewayPorts.stages.dev}`)
     expect(gatewayPorts.stages.dev).not.toBe(gatewayPorts.stages.prod)
   })
 })
@@ -35,7 +36,7 @@ const TOKEN = "test-token"
 const CHALLENGE_NONCE = "test-challenge-nonce"
 const CONVERSATION_ID = "00000000-0000-4000-8000-000000000001"
 
-describe("NessaClient", () => {
+describe("WindowClient", () => {
   let wss: WebSocketServer
   let port: number
   let connections = 0
@@ -361,7 +362,7 @@ describe("NessaClient", () => {
   })
 
   it("connects, completes handshake, and calls server.health", async () => {
-    const client = await NessaClient.connect({
+    const client = await connectWindow({
       stage: "ci",
       url: `ws://127.0.0.1:${port}`,
       role: "surface",
@@ -398,7 +399,7 @@ describe("NessaClient", () => {
   })
 
   it.each([
-    ["any host", NessaClient],
+    ["any host", WindowClient],
     ["Node", NodeClient],
   ])("answers with the client class of the entrance for %s", async (_name, Client) => {
     const client = await Client.connect({
@@ -486,7 +487,7 @@ describe("NessaClient", () => {
   })
 
   it.each([
-    ["any host", NessaClient],
+    ["any host", WindowClient],
     ["Node", NodeClient],
   ])(
     "[GROUPS-005|test|class-and-groups-share] gives the class for %s the groups on its own connection",
@@ -518,7 +519,7 @@ describe("NessaClient", () => {
   )
 
   it("[GROUPS-010|test|message-as-prepared] sends within the time the connection was given", async () => {
-    const client = await NessaClient.connect({
+    const client = await connectWindow({
       stage: "ci",
       url: `ws://127.0.0.1:${port}`,
       role: "surface",
@@ -545,7 +546,7 @@ describe("NessaClient", () => {
 
   it("[GROUPS-007|test|class-and-groups-share] refuses one broken answer the same way for the class and its groups", async () => {
     const reported = vi.spyOn(console, "error").mockImplementation(() => undefined)
-    const client = await NessaClient.connect({
+    const client = await connectWindow({
       stage: "ci",
       url: `ws://127.0.0.1:${port}`,
       role: "surface",
@@ -574,7 +575,7 @@ describe("NessaClient", () => {
   })
 
   it("routes four public thread methods through the existing authenticated session", async () => {
-    const client = await NessaClient.connect({
+    const client = await connectWindow({
       stage: "ci",
       url: `ws://127.0.0.1:${port}`,
       role: "surface",
@@ -610,7 +611,7 @@ describe("NessaClient", () => {
 
   it("rejects invalid credentials with NessaRpcError", async () => {
     try {
-      await NessaClient.connect({
+      await connectWindow({
         stage: "ci",
         url: `ws://127.0.0.1:${port}`,
         role: "surface",
@@ -627,7 +628,7 @@ describe("NessaClient", () => {
   })
 
   it("uses /session and requires a successful product handshake", async () => {
-    const client = await NessaClient.connect({
+    const client = await connectWindow({
       profile: "product",
       stage: "ci",
       url: `ws://127.0.0.1:${port}`,
@@ -683,7 +684,7 @@ describe("NessaClient", () => {
 
   it("closes and rejects a failed product handshake without exposing the credential", async () => {
     await expect(
-      NessaClient.connect({
+      connectWindow({
         profile: "product",
         stage: "ci",
         url: `ws://127.0.0.1:${port}`,

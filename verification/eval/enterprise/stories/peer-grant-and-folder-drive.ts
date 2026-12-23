@@ -99,8 +99,7 @@ async function enrollPeer(
       async () => {
         try {
           return (
-            (await owner.calls.machines.getPairing({ invitationId })).claimedDeviceKey ??
-            null
+            (await owner.machines.getPairing({ invitationId })).claimedDeviceKey ?? null
           )
         } catch {
           return null
@@ -111,7 +110,7 @@ async function enrollPeer(
       "peer to claim pairing invitation",
     )
     assert.ok(deviceKey)
-    const approved = await owner.calls.machines.approvePairing({
+    const approved = await owner.machines.approvePairing({
       invitationId,
       deviceKey,
     })
@@ -190,7 +189,7 @@ export default story(
         { mode: 0o600 },
       )
 
-      const { code, status } = await owner.calls.machines.createPairing({
+      const { code, status } = await owner.machines.createPairing({
         enrollee: "gateway",
       })
       const enrollment = await enrollPeer(
@@ -202,12 +201,12 @@ export default story(
         abort,
       )
 
-      await owner.calls.sharing.setGrant({
+      await owner.sharing.setGrant({
         conversationId,
         credentialId: enrollment.credentialId,
         capabilities: ["read", "comment"],
       })
-      await owner.calls.sharing.setGrant({
+      await owner.sharing.setGrant({
         conversationId,
         credentialId: enrollment.credentialId,
         capabilities: ["read", "comment", "drive"],
@@ -234,7 +233,7 @@ export default story(
       assert.equal(driven.outcome?.successful, true)
       assert.equal(await settleTurn(owner, conversationId, drive, abort), "completed")
 
-      const view = await owner.calls.sessions.get({ conversationId })
+      const view = await owner.sessions.get({ conversationId })
       const saved = view.notes.find((each) => each.text === note)
       assert.equal(saved?.author.kind, "grant")
 
@@ -299,7 +298,7 @@ export default story(
           [["*"], false],
           [["no_such_tool"], true],
         ] as const) {
-          const updated = await owner.calls.sharing.setGrant({
+          const updated = await owner.sharing.setGrant({
             conversationId,
             credentialId: enrollment.credentialId,
             capabilities: ["read", "comment", "drive"],
@@ -317,7 +316,7 @@ export default story(
             let asking = false
             await waitFor(
               async () => {
-                const current = await owner.calls.sessions.get({ conversationId })
+                const current = await owner.sessions.get({ conversationId })
                 asking ||= (current.permissions?.length ?? 0) > 0
                 const found = current.messages.find(
                   (each) => each.userText === rulePrompt,
@@ -343,7 +342,7 @@ export default story(
             await settleTurn(owner, conversationId, rulePrompt, abort),
             "completed",
           )
-          const afterRule = await owner.calls.sessions.get({ conversationId })
+          const afterRule = await owner.sessions.get({ conversationId })
           const settled = afterRule.messages.find((each) => each.userText === rulePrompt)
           const said = (settled?.parts ?? []).map((part) => part.text ?? "").join("")
           const expected = asked ? "Tool ran after allow." : "Tool was denied."

@@ -141,33 +141,33 @@ export async function createClaudeTeamChat(
   },
 ): Promise<string> {
   const { provider, name, model } = options
-  const listed = await client.calls.organization.listGroups()
+  const listed = await client.organization.listGroups()
   const root = listed.groups.find((each) => each.parentId === null)
   assert.ok(root, "root group exists")
-  const team = await client.calls.organization.createGroup({
+  const team = await client.organization.createGroup({
     revision: listed.revision,
     parentId: root.id,
     name: `${name} team`,
   })
-  const session = await client.calls.connection.get()
+  const session = await client.connection.get()
   assert.ok(session.membershipId)
-  await client.calls.organization.addGroupMember({
-    revision: (await client.calls.organization.listGroups()).revision,
+  await client.organization.addGroupMember({
+    revision: (await client.organization.listGroups()).revision,
     groupId: team.groupId,
     membershipId: session.membershipId,
   })
-  const profiles = await client.calls.organization.listAgentProfiles({
+  const profiles = await client.organization.listAgentProfiles({
     ownerId: team.groupId,
   })
-  const profile = await client.calls.organization.saveAgentProfile({
+  const profile = await client.organization.saveAgentProfile({
     revision: profiles.revision,
     ownerId: team.groupId,
     name: `${name} profile`,
     agent: "claude",
     model,
   })
-  const account = await client.calls.account.listModelKeys({ groupId: team.groupId })
-  await client.calls.account.setModelKey(
+  const account = await client.account.listModelKeys({ groupId: team.groupId })
+  await client.account.setModelKey(
     {
       revision: account.revision,
       groupId: team.groupId,
@@ -177,12 +177,12 @@ export async function createClaudeTeamChat(
     { requestId: name },
   )
   const channel = (
-    await client.calls.projects.create(
+    await client.projects.create(
       { name: `${name} project`, agent: "claude", model, coordinator: false },
       { requestId: `${name}-channel` },
     )
   ).channel
-  await client.calls.organization.setOwner(
+  await client.organization.setOwner(
     {
       channelId: channel.channelId,
       to: { kind: "group", id: team.groupId },
@@ -196,6 +196,6 @@ export async function createClaudeTeamChat(
     agent: "claude",
     channelId: channel.channelId,
   })
-  await client.calls.sessions.setProfile({ conversationId, profileId: profile.profileId })
+  await client.sessions.setProfile({ conversationId, profileId: profile.profileId })
   return conversationId
 }

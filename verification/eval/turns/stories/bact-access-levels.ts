@@ -65,7 +65,7 @@ function actStep(
 }
 
 async function openCards(client: PersonClient, conversationId: string): Promise<number> {
-  return (await client.calls.sessions.get({ conversationId })).permissions?.length ?? 0
+  return (await client.sessions.get({ conversationId })).permissions?.length ?? 0
 }
 
 async function alwaysAllow(
@@ -75,8 +75,7 @@ async function alwaysAllow(
   abort: AbortSignal,
 ): Promise<void> {
   const review = await waitFor(
-    async () =>
-      (await client.calls.sessions.get({ conversationId })).permissions?.[0]?.review,
+    async () => (await client.sessions.get({ conversationId })).permissions?.[0]?.review,
     (found) => found !== undefined,
     abort,
     "the click's review card to open",
@@ -211,7 +210,7 @@ export default story(
       )
       assert.equal(host.calls.filter((op) => op === "act").length, 2)
 
-      const rules = await client.calls.sessions.listPermissionRules({
+      const rules = await client.sessions.listPermissionRules({
         requestId: randomUUID(),
       })
       assert.ok(

@@ -26,7 +26,7 @@ export default story(
     await sendText(client, conversationId, "Panel catalogue first")
     await waitFor(
       async () => {
-        const view = await client.calls.sessions.get({ conversationId })
+        const view = await client.sessions.get({ conversationId })
         return view.messages.at(-1)?.status === "completed"
       },
       (done) => done,
@@ -42,7 +42,7 @@ export default story(
       "externally created conversation to appear in window list",
     )
 
-    await client.calls.sessions.archive({ conversationId })
+    await client.sessions.archive({ conversationId })
     await waitFor(
       () => row.count(),
       (count) => count === 0,
@@ -50,7 +50,7 @@ export default story(
       "externally archived conversation to leave active list",
     )
 
-    await client.calls.sessions.unarchive({ conversationId })
+    await client.sessions.unarchive({ conversationId })
     await waitFor(
       () => row.count(),
       (count) => count > 0,
@@ -58,7 +58,7 @@ export default story(
       "externally unarchived conversation to return to active list",
     )
 
-    await client.calls.sessions.delete({ conversationId })
+    await client.sessions.delete({ conversationId })
     await waitFor(
       () => row.count(),
       (count) => count === 0,

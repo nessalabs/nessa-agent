@@ -80,7 +80,7 @@ export default story(
           )
 
           assert.deepEqual(
-            await client.calls.issues.callSlot(comment(first.pageId, "Seen on 17.4 too")),
+            await client.issues.callSlot(comment(first.pageId, "Seen on 17.4 too")),
             { outcome: "applied", comment: "C_1" },
           )
           assert.deepEqual(
@@ -90,19 +90,19 @@ export default story(
           )
 
           await assert.rejects(
-            client.calls.issues.callSlot(thumbsUp(first.pageId)),
+            client.issues.callSlot(thumbsUp(first.pageId)),
             /issue_stale/,
             "the comment moved the item, so the page's view is stale",
           )
           await assert.rejects(
-            client.calls.issues.callSlot(thumbsUp(first.pageId)),
+            client.issues.callSlot(thumbsUp(first.pageId)),
             /issue_stale/,
             "and a stale view keeps the page open rather than ending it",
           )
 
           assert.equal(await synced(provider, client), issue)
           await assert.rejects(
-            client.calls.issues.callSlot(thumbsUp(first.pageId)),
+            client.issues.callSlot(thumbsUp(first.pageId)),
             /issue_slot_closed/,
             "once the mirror follows, the issue's new version ends the old page",
           )
@@ -114,7 +114,7 @@ export default story(
             "the reopened page shows the new version",
           )
           assert.equal(
-            (await client.calls.issues.callSlot(thumbsUp(second.pageId))).outcome,
+            (await client.issues.callSlot(thumbsUp(second.pageId))).outcome,
             "applied",
           )
           assert.deepEqual(provider.reactions(), { "h1/issue/+1": true })
@@ -129,13 +129,11 @@ export default story(
               abort,
               "the provider to be asked if the issue is visible",
             )
-            await client.calls.issues.closeSlot({ page: third.pageId })
+            await client.issues.closeSlot({ page: third.pageId })
           }
           await Promise.all([
             assert.rejects(
-              client.calls.issues.callSlot(
-                comment(third.pageId, "Sent from a closed page"),
-              ),
+              client.issues.callSlot(comment(third.pageId, "Sent from a closed page")),
               /issue_slot_closed/,
               "a call left waiting by a page that closed meanwhile is refused at dispatch",
             ),
@@ -152,7 +150,7 @@ export default story(
           provider.loseNext("provider_react")
           assert.equal(
             (
-              await client.calls.issues.callSlot({
+              await client.issues.callSlot({
                 page: fourth.pageId,
                 call: {
                   tool: "provider_react",
@@ -170,12 +168,12 @@ export default story(
           const fifth = await open(client, await synced(provider, client))
           provider.revoke(["s1"])
           await assert.rejects(
-            client.calls.issues.callSlot(comment(fifth.pageId, "After the revoke")),
+            client.issues.callSlot(comment(fifth.pageId, "After the revoke")),
             /issue_not_found/,
             "a revoked scope refuses the page's call",
           )
           await assert.rejects(
-            client.calls.issues.callSlot(comment(fifth.pageId, "After the revoke")),
+            client.issues.callSlot(comment(fifth.pageId, "After the revoke")),
             /issue_slot_closed/,
             "and ends the page, so nothing revives it",
           )

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest"
-import type { NessaClient } from "@nessa/client/internal"
+import type { connectWindow, WindowClient } from "@nessa/client/internal"
 import { answeringClient } from "@nessa/client/testing"
 import { gatewayInvitation, gatewayPairing } from "./gateway-pairing"
 
@@ -13,15 +13,17 @@ function fixture() {
     cancelPairing: vi.fn(),
   }
   const panel = {
-    calls: { connection: { get: vi.fn(async () => identity) }, machines: pairing },
+    connection: { get: vi.fn(async () => identity) },
+    machines: pairing,
     sessionUrl: "ws://127.0.0.1:7421/browser/session" as string | undefined,
   }
   const privileged = {
-    calls: { connection: { get: vi.fn(async () => identity) }, machines: pairing },
+    connection: { get: vi.fn(async () => identity) },
+    machines: pairing,
     close: vi.fn(),
   }
-  const connect = vi.fn<typeof NessaClient.connect>(
-    async () => privileged as unknown as NessaClient,
+  const connect = vi.fn<typeof connectWindow>(
+    async () => privileged as unknown as WindowClient,
   )
   const connected = vi.fn(async () => panel as never)
   const gateway = gatewayPairing({
@@ -54,8 +56,8 @@ it("pins the current endpoint, isolates owner authentication, and disables recov
     auth: { credential: "owner-secret" },
     config: { retry: { maxAttempts: 1 }, reconnect: { enabled: false } },
   })
-  expect(f.panel.calls.connection.get).toHaveBeenCalledOnce()
-  expect(f.privileged.calls.connection.get).toHaveBeenCalledOnce()
+  expect(f.panel.connection.get).toHaveBeenCalledOnce()
+  expect(f.privileged.connection.get).toHaveBeenCalledOnce()
   scope.close()
   expect(f.privileged.close).toHaveBeenCalledOnce()
   await expect(scope.pairing.create(gatewayInvitation(true))).rejects.toMatchObject({
@@ -68,7 +70,7 @@ it.each(["gatewayId", "organizationId", "audienceId"] as const)(
   "refuses mismatched %s before a command",
   async (field) => {
     const f = fixture()
-    f.privileged.calls.connection.get.mockResolvedValue({ ...identity, [field]: "wrong" })
+    f.privileged.connection.get.mockResolvedValue({ ...identity, [field]: "wrong" })
     await expect(
       f.gateway.open("owner-secret", new AbortController().signal),
     ).rejects.toThrow("different gateway")
@@ -79,7 +81,7 @@ it.each(["gatewayId", "organizationId", "audienceId"] as const)(
 
 it("closes a connection which finishes after cancellation without exposing commands", async () => {
   const f = fixture()
-  let finish!: (client: NessaClient) => void
+  let finish!: (client: WindowClient) => void
   f.connect.mockImplementation(
     () =>
       new Promise((resolve) => {
@@ -90,9 +92,9 @@ it("closes a connection which finishes after cancellation without exposing comma
   const opened = f.gateway.open("owner-secret", abort.signal)
   await vi.waitFor(() => expect(f.connect).toHaveBeenCalledOnce())
   abort.abort()
-  finish(f.privileged as unknown as NessaClient)
+  finish(f.privileged as unknown as WindowClient)
   await expect(opened).rejects.toMatchObject({ name: "AbortError" })
-  expect(f.privileged.calls.connection.get).not.toHaveBeenCalled()
+  expect(f.privileged.connection.get).not.toHaveBeenCalled()
   expect(f.privileged.close).toHaveBeenCalledOnce()
   expect(f.pairing.createPairing).not.toHaveBeenCalled()
 })
@@ -131,21 +133,21 @@ it("refuses an already aborted scope before reading the panel", async () => {
     name: "AbortError",
   })
   expect(f.connected).not.toHaveBeenCalled()
-  expect(f.panel.calls.connection.get).not.toHaveBeenCalled()
+  expect(f.panel.connection.get).not.toHaveBeenCalled()
   expect(f.connect).not.toHaveBeenCalled()
 })
 
 it("refuses a primary reconnect between endpoint and identity reads before sending owner evidence", async () => {
   const f = fixture()
   let finish!: (value: typeof identity) => void
-  f.panel.calls.connection.get.mockImplementation(
+  f.panel.connection.get.mockImplementation(
     () =>
       new Promise((resolve) => {
         finish = resolve
       }),
   )
   const opened = f.gateway.open("owner-secret", new AbortController().signal)
-  await vi.waitFor(() => expect(f.panel.calls.connection.get).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(f.panel.connection.get).toHaveBeenCalledOnce())
   f.panel.sessionUrl = "ws://127.0.0.1:7444/session"
   finish(identity)
   await expect(opened).rejects.toThrow("changed during sign-in")
@@ -169,10 +171,10 @@ it.each(["primary", "panel identity", "owner connect", "owner identity"])(
     const f = fixture()
     if (wait === "primary") f.connected.mockReturnValue(new Promise(() => {}))
     if (wait === "panel identity")
-      f.panel.calls.connection.get.mockReturnValue(new Promise(() => {}))
+      f.panel.connection.get.mockReturnValue(new Promise(() => {}))
     if (wait === "owner connect") f.connect.mockReturnValue(new Promise(() => {}))
     if (wait === "owner identity")
-      f.privileged.calls.connection.get.mockReturnValue(new Promise(() => {}))
+      f.privileged.connection.get.mockReturnValue(new Promise(() => {}))
     const abort = new AbortController()
     const opened = f.gateway.open("owner-secret", abort.signal)
     const outcome = opened.catch((error: unknown) => error)
@@ -180,10 +182,10 @@ it.each(["primary", "panel identity", "owner connect", "owner identity"])(
       wait === "primary"
         ? f.connected
         : wait === "panel identity"
-          ? f.panel.calls.connection.get
+          ? f.panel.connection.get
           : wait === "owner connect"
             ? f.connect
-            : f.privileged.calls.connection.get
+            : f.privileged.connection.get
     await vi.waitFor(() => expect(waiting).toHaveBeenCalledOnce())
     abort.abort()
     const answer = await Promise.race([
@@ -200,7 +202,7 @@ it.each(["primary", "panel identity", "owner connect", "owner identity"])(
 
 it("retires an owned result when abort lands between promise resolution and the awaiting continuation", async () => {
   const f = fixture()
-  let finish!: (value: NessaClient) => void
+  let finish!: (value: WindowClient) => void
   f.connect.mockImplementation(
     () =>
       new Promise((resolve) => {
@@ -211,11 +213,11 @@ it("retires an owned result when abort lands between promise resolution and the 
   const opened = f.gateway.open("owner-secret", abort.signal)
   const outcome = opened.catch((error: unknown) => error)
   await vi.waitFor(() => expect(f.connect).toHaveBeenCalledOnce())
-  finish(f.privileged as unknown as NessaClient)
+  finish(f.privileged as unknown as WindowClient)
   queueMicrotask(() => abort.abort())
   expect(await outcome).toMatchObject({ name: "AbortError" })
   expect(f.privileged.close).toHaveBeenCalledOnce()
-  expect(f.privileged.calls.connection.get).not.toHaveBeenCalled()
+  expect(f.privileged.connection.get).not.toHaveBeenCalled()
   expect(f.pairing.createPairing).not.toHaveBeenCalled()
 })
 
@@ -225,7 +227,7 @@ it("ends what was asked with the scope, so nothing is asked again after the page
     "pairing.cancel": () => new Promise(() => {}),
     "pairing.status": () => new Promise(() => {}),
   })
-  f.connected.mockResolvedValue({ calls: lost.calls } as never)
+  f.connected.mockResolvedValue({ ...lost.calls } as never)
   const abort = new AbortController()
   const scope = await f.gateway.open(undefined, abort.signal)
   const id = Array.from({ length: 16 }, () => 1)

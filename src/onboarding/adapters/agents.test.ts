@@ -259,9 +259,7 @@ describe("learning agent descriptions from the gateway", () => {
       snapshotId,
     }) satisfies AgentsDescribeResult
   type Stamp = { gatewayEpoch: string; snapshotId: number }
-  type Client = {
-    calls: { agents: { listDetails(): Promise<AgentsDescribeResult> } }
-  }
+  type Client = { agents: { listDetails(): Promise<AgentsDescribeResult> } }
 
   function harness() {
     let adopt: (client: Client) => void = () => undefined
@@ -301,7 +299,7 @@ describe("learning agent descriptions from the gateway", () => {
           )
         }),
     )
-    return { client: { calls: { agents: { listDetails: describe } } }, describe, pending }
+    return { client: { agents: { listDetails: describe } }, describe, pending }
   }
 
   const held = (gatewayEpoch: string, snapshotId: number) =>

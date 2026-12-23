@@ -3,7 +3,7 @@ import { AttachmentResource } from "./slice"
 import {
   ConversationErrorCode,
   NessaRpcError,
-  type NessaClient,
+  type WindowClient,
 } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import { makeStore } from "../../../store"
@@ -102,7 +102,7 @@ function subscribing(read: () => Promise<ConversationView>) {
 const never = () => new Promise<void>(() => {})
 
 function reading(read: () => Promise<ConversationView>) {
-  const client = { subscriptions: subscribing(read) } as unknown as NessaClient
+  const client = { subscriptions: subscribing(read) } as unknown as WindowClient
   const store = makeStore(
     createDependencies({
       conversation: gatewayEffects(
@@ -321,7 +321,7 @@ function closedWithFailingRead(readCause: unknown) {
       },
     }),
     subscriptions: subscribing(() => Promise.reject(readCause)),
-  } as unknown as NessaClient
+  } as unknown as WindowClient
   const store = makeStore(
     createDependencies({
       conversation: gatewayEffects(

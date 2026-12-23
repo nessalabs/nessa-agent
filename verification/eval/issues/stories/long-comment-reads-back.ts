@@ -16,20 +16,20 @@ export default story(
   async ({ people, seed }) => {
     await asOwner(people, async (client) => {
       const issue = (
-        await client.calls.issues.create({ projectId: "default", title: "Long comment" })
+        await client.issues.create({ projectId: "default", title: "Long comment" })
       ).issue
       const head = `Seed ${seed}: the whole of it. `
       const body = head + "é".repeat(Math.floor((COMMENT_BYTES - head.length) / 2))
-      const ack = await client.calls.issues.addComment({ issue: issue.issueId, body })
+      const ack = await client.issues.addComment({ issue: issue.issueId, body })
       for (let index = 0; index < NEWER; index += 1)
-        await client.calls.issues.addComment({
+        await client.issues.addComment({
           issue: issue.issueId,
           body: `${index}`.repeat(COMMENT_BYTES),
         })
       let shown
       let before: string | undefined
       do {
-        const page = await client.calls.issues.get({
+        const page = await client.issues.get({
           issue: issue.issueId,
           ...(before === undefined ? {} : { before }),
         })
@@ -48,7 +48,7 @@ export default story(
         body.startsWith(shown.body ?? "\u0000"),
         "the preview is the comment's start",
       )
-      const whole = await client.calls.issues.getText({
+      const whole = await client.issues.getText({
         issue: issue.issueId,
         entryId: ack.entryId,
       })

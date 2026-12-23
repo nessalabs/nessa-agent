@@ -14,7 +14,7 @@ export default story(
   async ({ people, abort }) => {
     await asOwner(people, async (client) => {
       const created = (
-        await client.calls.issues.create({
+        await client.issues.create({
           projectId: "default",
           title: "Deleted lead frees this issue",
           startLead: { agent: LEAD_AGENT },
@@ -24,12 +24,12 @@ export default story(
       assert.ok(leadId, "created issue has no lead thread")
       await waitForBrief(client, leadId, created, abort)
 
-      await client.calls.sessions.delete({ conversationId: leadId })
+      await client.sessions.delete({ conversationId: leadId })
       const freedComment = "Comment after the lead was deleted."
-      await client.calls.issues.addComment({ issue: created.issueId, body: freedComment })
+      await client.issues.addComment({ issue: created.issueId, body: freedComment })
 
       const read = await waitFor(
-        () => client.calls.issues.get({ issue: created.issueId }),
+        () => client.issues.get({ issue: created.issueId }),
         (current) => current.issue.lead === undefined && current.issue.status === "todo",
         abort,
         "deleted lead to free the issue",

@@ -28,13 +28,13 @@ import {
   CallFailed,
   CloudBoxErrorCode,
   refusalCode,
-  NessaClient,
   NessaGatewayIdentityError,
   refusalAmong,
   type ArtifactChanged,
   type ClientFiles,
   type ConnectionState,
-  type NessaClient as NessaClientType,
+  connectWindow,
+  type WindowClient,
 } from "@nessa/client/internal"
 import { isSignedOut } from "../../../../session"
 import {
@@ -94,9 +94,7 @@ export {
 
 export type RemoteClient = GatewayClient &
   TerminalClient & {
-    readonly calls: {
-      readonly window: Pick<NessaClientType["calls"]["window"], "openPreview">
-    }
+    readonly window: Pick<WindowClient["window"], "openPreview">
     readonly files: ClientFiles
     readonly productSession?: { readonly gatewayId: string }
     readonly connectionState?: ConnectionState
@@ -161,7 +159,7 @@ export interface GatewayRegistryOptions {
   /** Attachment byte reader + digest for remote conversations (Codex P2). */
   readonly imageBytes?: ImageBytes
   readonly onArtifactChanged?: (gatewayId: string, change: ArtifactChanged) => void
-  /** Injectable connector seam for tests; defaults to `NessaClient.connect`. */
+  readonly connect?: typeof connectWindow
   readonly connectRemote?: RemoteClientConnector
   /** Optional wake provider seam for sleeping Cloud VM gateways (Phase 3). */
   readonly wakeGateway?: (gatewayId: string) => Promise<void>
@@ -196,7 +194,10 @@ interface ManagedRemoteEntry {
   flight: Flight | null
 }
 
-function defaultConnectRemote(now: () => number): RemoteClientConnector {
+function defaultConnectRemote(
+  now: () => number,
+  connect: typeof connectWindow = connectWindow,
+): RemoteClientConnector {
   return (params) => {
     const options = {
       url: params.url,
@@ -214,7 +215,7 @@ function defaultConnectRemote(now: () => number): RemoteClientConnector {
             save: (credential) => params.saveCredential?.(credential),
           }) as unknown as Promise<RemoteClient>,
       )
-    return NessaClient.connect({
+    return connect({
       ...options,
       auth: { credential: params.credential },
     }) as unknown as Promise<RemoteClient>
@@ -331,7 +332,8 @@ export interface DesktopGatewayRegistry extends GatewayRegistryPort {
 export function createGatewayRegistry(
   options: GatewayRegistryOptions,
 ): DesktopGatewayRegistry {
-  const connectRemote = options.connectRemote ?? defaultConnectRemote(options.now)
+  const connectRemote =
+    options.connectRemote ?? defaultConnectRemote(options.now, options.connect)
   const credentialStore = options.credentialStore ?? inMemoryGatewayCredentialStore()
   const newId = options.newId ?? (() => crypto.randomUUID())
   const listeners = new Set<(gateways: readonly GatewaySnapshot[]) => void>()
@@ -834,8 +836,7 @@ export function createGatewayRegistry(
         newId,
       }),
       channels: channelGateway({
-        connected: async () =>
-          ((await source.connected()) as unknown as NessaClientType).calls,
+        connected: async () => (await source.connected()) as unknown as WindowClient,
         agents: () => source.agents(),
       }),
       client: null,
@@ -1222,7 +1223,7 @@ export function createGatewayRegistry(
       const client = await mount.source.connected()
       if (entry.mount !== mount || entry.disposed)
         throw new GatewayRegistryError("offline")
-      const { ticket } = (await client.calls.window.openPreview({
+      const { ticket } = (await client.window.openPreview({
         conversationId,
         port,
       })) as { ticket: string }
