@@ -1,4 +1,6 @@
-use nessa_agent_core::fate::{Applied, Cause, Contradiction, Fault, Faults, Outcome, Sent, Step};
+use nessa_agent_core::fate::{
+    Applied, Cause, Contradiction, Fault, Faults, Outcome, Owing, Sent, Step,
+};
 use nessa_agent_core::messages::Messages;
 
 const RETRYABLE: Fault = Fault {
@@ -107,8 +109,119 @@ fn spec_embed_014_a_cut_steer_cannot_be_declined() {
 }
 
 #[test]
-fn spec_embed_006_a_steer_the_agent_did_not_take_was_not_applied() {
+fn spec_embed_017_a_steer_the_agent_did_not_take_is_owed_when_the_host_stops() {
     let steps = [Step::NotTaken, Step::Ended(Cause::Restart)];
+    let messages = session(&[("a", Sent::IntoRunningTurn, &steps)]);
+    assert_eq!(owed(&messages, &[]), ["a"]);
+    assert_eq!(messages.fate(&"a").unwrap().applied(), Applied::Unknown);
+}
+
+#[test]
+fn spec_embed_017_a_waiting_steer_is_not_owed_once_a_later_message_ran() {
+    let steps = [Step::NotTaken, Step::Ended(Cause::Restart)];
+    let mut messages = session(&[
+        ("a", Sent::IntoRunningTurn, &steps),
+        ("b", Sent::Queued, &DONE),
+    ]);
+    assert!(owed(&messages, &[]).is_empty());
+    messages.release(|_| false);
+    assert!(messages.fate(&"a").is_none());
+}
+
+#[test]
+fn spec_embed_017_a_waiting_steer_stays_owed_when_a_later_message_never_ran() {
+    let left = [
+        &[][..],
+        &[Step::Ended(Cause::Final)],
+        &[Step::Ended(Cause::Stopped)],
+        &[Step::Ended(Cause::Restart)],
+    ];
+    for ended in [None, Some(Step::Ended(Cause::Restart))] {
+        for later in left {
+            for (sent, refused) in [(Sent::Queued, None), (Sent::IntoRunningTurn, Some(()))] {
+                let steer: Vec<_> = [Step::NotTaken].into_iter().chain(ended).collect();
+                let refused = refused.map(|()| Step::NotTaken);
+                let steps: Vec<_> = refused.into_iter().chain(later.iter().copied()).collect();
+                let mut messages =
+                    session(&[("a", Sent::IntoRunningTurn, &steer), ("b", sent, &steps)]);
+                messages.release(|_| false);
+                for live in [&[][..], &["b"]] {
+                    assert_eq!(owed(&messages, live).first(), Some(&"a"), "{steps:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn spec_embed_017_a_waiting_steer_left_behind_is_owed_only_its_ending() {
+    for (later, steps) in [(Sent::Queued, &DONE[..]), (Sent::Immediate, &[])] {
+        let mut messages = session(&[
+            ("a", Sent::IntoRunningTurn, &[Step::NotTaken]),
+            ("b", later, steps),
+            ("c", Sent::Queued, &[Step::Ended(Cause::Final)]),
+        ]);
+        messages.release(|_| false);
+        assert_eq!(messages.owed(|_| false)[0].owing, Owing::Ending);
+        run(&mut messages, "a", &[Step::Ended(Cause::Restart)]);
+        assert!(owed(&messages, &[]).is_empty());
+    }
+}
+
+#[test]
+fn spec_embed_017_a_message_stopped_behind_a_failure_is_owed_its_ending_when_not_sent() {
+    let stopped = Step::StopAsked(Cause::RunnerStopped);
+    for (sent, steps) in [
+        (Sent::Queued, &[stopped][..]),
+        (Sent::IntoRunningTurn, &[Step::NotTaken, stopped]),
+    ] {
+        let passed = session(&[("a", sent, steps), ("b", Sent::Queued, &DONE)]);
+        let held = session(&[("l", Sent::Queued, &ran_into(LIMIT)), ("a", sent, steps)]);
+        for mut messages in [passed, held] {
+            let found = |messages: &Messages<&str>| {
+                let owed = messages.owed(|_| false);
+                owed.iter()
+                    .find(|owed| *owed.id == "a")
+                    .map(|owed| owed.owing)
+            };
+            assert_eq!(found(&messages), Some(Owing::Ending));
+            run(&mut messages, "a", &[Step::Ended(Cause::RunnerStopped)]);
+            assert_eq!(found(&messages), None);
+        }
+    }
+}
+
+#[test]
+fn spec_embed_017_a_steer_left_behind_while_it_was_live_stays_left_behind() {
+    let mut messages = session(&[
+        (
+            "a",
+            Sent::IntoRunningTurn,
+            &[Step::NotTaken, Step::Ended(Cause::RunnerStopped)],
+        ),
+        ("b", Sent::Immediate, &[]),
+    ]);
+    messages.release(|id| *id == "a");
+    assert!(owed(&messages, &[]).is_empty());
+    messages.release(|_| false);
+    messages.release(|_| false);
+    assert_eq!(messages.kept(), 0);
+}
+
+#[test]
+fn spec_embed_018_a_finished_turn_without_its_ending_is_owed_only_that() {
+    let steps = [Step::Dispatched, Step::Result(Outcome::Finished)];
+    let mut messages = session(&[("a", Sent::Queued, &steps)]);
+    assert_eq!(messages.owed(|_| false)[0].owing, Owing::Finish);
+    assert!(owed(&messages, &["a"]).is_empty());
+    assert_eq!(messages.resume(&"a", true), Err(Contradiction));
+    run(&mut messages, "a", &[Step::Ended(Cause::Final)]);
+    assert!(owed(&messages, &[]).is_empty());
+}
+
+#[test]
+fn spec_embed_006_a_steer_the_agent_did_not_take_and_a_person_stopped_was_not_applied() {
+    let steps = [Step::NotTaken, Step::Ended(Cause::Stopped)];
     let messages = session(&[("a", Sent::IntoRunningTurn, &steps)]);
     assert!(owed(&messages, &[]).is_empty());
     assert_eq!(messages.fate(&"a").unwrap().applied(), Applied::No);

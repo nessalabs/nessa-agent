@@ -2240,8 +2240,7 @@ async fn failed_queued_report_withdrawal_keeps_root_active_and_retries_before_ro
             if committed.snapshot().is_some_and(|history| {
                 history.invocations.iter().any(|record| {
                     record.request.execution_id.as_str() == "independent"
-                        && owed_turn_ids(&history.invocations)
-                            .contains(&record.request.execution_id)
+                        && owed_turn_ids(history).contains(&record.request.execution_id)
                 })
             }) {
                 break;

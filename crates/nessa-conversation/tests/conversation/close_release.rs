@@ -18,7 +18,7 @@ use nessa_sdk::domain::agent_execution::{
 };
 use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
 
-fn snapshot(invocations: Vec<InvocationRecord>) -> SessionSnapshot {
+pub(super) fn snapshot(invocations: Vec<InvocationRecord>) -> SessionSnapshot {
     SessionSnapshot {
         model_change: None,
         current_configuration: None,

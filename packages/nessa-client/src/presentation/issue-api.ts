@@ -38,13 +38,10 @@ import {
 import {
   issueAnswer,
   issueEntryAck,
-  issueList,
-  issueChildren,
   issueFollowed,
   issueRead,
   issueReadGithub,
   issueReadText,
-  checkIssueSource,
 } from "../protocol/issue-validate.js"
 import { checkedShape } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
@@ -93,11 +90,6 @@ export interface IssueApi {
   slotClose(params: IssueSlotCloseParams): Promise<void>
 }
 
-function sourceResult(value: unknown): IssueSourceResult {
-  checkIssueSource(value)
-  return value as IssueSourceResult
-}
-
 export function createIssueApi(port: RpcRequester, follower: Follower): IssueApi {
   const session = checkedRequests(port)
   const write = async (method: string, params: object) =>
@@ -112,7 +104,7 @@ export function createIssueApi(port: RpcRequester, follower: Follower): IssueApi
       issueAnswer(await session.request(ProductMethod.IssueCreate, params)),
     list: async (params = {}) => {
       const request = { ...params }
-      return issueList(await session.request(ProductMethod.IssueList, request), request)
+      return (await session.request(ProductMethod.IssueList, request)) as IssueListResult
     },
     read: async (issue, options = {}) =>
       issueRead(
@@ -125,7 +117,7 @@ export function createIssueApi(port: RpcRequester, follower: Follower): IssueApi
     readText: async (params) =>
       issueReadText(await session.request(ProductMethod.IssueReadText, params)),
     children: async (params) =>
-      issueChildren(await session.request(ProductMethod.IssueChildren, params)),
+      (await session.request(ProductMethod.IssueChildren, params)) as IssueChildrenResult,
     update: (params) => write(ProductMethod.IssueUpdate, params),
     setStatus: (params) => write(ProductMethod.IssueSetStatus, params),
     handOff: (params) => write(ProductMethod.IssueHandOff, params),
@@ -134,9 +126,11 @@ export function createIssueApi(port: RpcRequester, follower: Follower): IssueApi
       issueEntryAck(await session.request(ProductMethod.IssueComment, params)),
     linkExternal: (params) => write(ProductMethod.IssueLinkExternal, params),
     readSource: async (projectId) =>
-      sourceResult(await session.request(ProductMethod.IssueReadSource, { projectId })),
+      (await session.request(ProductMethod.IssueReadSource, {
+        projectId,
+      })) as IssueSourceResult,
     setSource: async (params) =>
-      sourceResult(await session.request(ProductMethod.IssueSetSource, params)),
+      (await session.request(ProductMethod.IssueSetSource, params)) as IssueSourceResult,
     sync: async (projectId, providerSourceVersion) =>
       (await session.request(
         ProductMethod.IssueSync,
@@ -154,11 +148,9 @@ export function createIssueApi(port: RpcRequester, follower: Follower): IssueApi
         params,
       )) as IssueSlotResult
       const { issueVersion, sourceVersion, pageId, page, transfer } = answer
-      if (page && transfer) throw new Error("Invalid issue slot response")
-      if ((page || transfer) && !pageId) throw new Error("Invalid issue slot response")
-      if (!pageId) return { issueVersion, sourceVersion }
-      if (page) return { issueVersion, sourceVersion, opened: { pageId, page } }
-      if (!transfer) throw new Error("Invalid issue slot response")
+      if (pageId !== undefined && page)
+        return { issueVersion, sourceVersion, opened: { pageId, page } }
+      if (pageId === undefined || !transfer) return { issueVersion, sourceVersion }
       try {
         const bytes = await readTransfer(
           session,

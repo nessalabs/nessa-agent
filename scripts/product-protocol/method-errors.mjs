@@ -1,3 +1,20 @@
+const enterpriseInviteMethods = [
+  "enterprise.inspectInvite",
+  "enterprise.join",
+  "enterprise.repin",
+]
+
+const enterpriseAdminMethods = [
+  "enterprise.invite",
+  "enterprise.withdrawInvite",
+  "enterprise.removeOrg",
+  "enterprise.setPolicy",
+  "enterprise.setIdentity",
+  "enterprise.admins.set",
+  "enterprise.person.",
+  "enterprise.people",
+]
+
 export const methodErrorEnums = {
   AccountKeyErrorCode: ["accountKey."],
   Agent37ErrorCode: ["agent37."],
@@ -45,6 +62,15 @@ export const methodErrorEnums = {
   CopiesErrorCode: ["copies."],
   DirectoryErrorCode: ["directory.search", "directory.teams"],
   DocErrorCode: ["doc."],
+  EnterpriseErrorCode: [
+    "enterprise.",
+    "enterprise.leave",
+    ...enterpriseInviteMethods,
+    ...enterpriseAdminMethods,
+  ],
+  EnterpriseLeaveErrorCode: ["enterprise.leave"],
+  EnterpriseJoinErrorCode: enterpriseInviteMethods,
+  EnterpriseAdminErrorCode: enterpriseAdminMethods,
   FollowErrorCode: ["agents.follow", "artifact.follow", "issue.follow"],
   GithubErrorCode: ["github."],
   GroupErrorCode: ["group."],
@@ -105,16 +131,17 @@ export const methodErrorEnums = {
   VaultErrorCode: ["vault."],
 }
 
-export function errorEnumByMethod(methods, defs, table = methodErrorEnums) {
+export function errorEnumsByMethod(methods, defs, table = methodErrorEnums) {
   const owners = new Map()
   for (const [name, keys] of Object.entries(table)) {
     if (!Object.hasOwn(defs, name) || !Array.isArray(defs[name].enum))
       throw new Error(`Method errors name ${name}, which is not an enum of the schema`)
+    if (new Set(keys).size !== keys.length)
+      throw new Error(`Method errors of ${name} name a method twice`)
     for (const key of keys) {
-      if (owners.has(key)) throw new Error(`Method errors name ${key} twice`)
       if (!methods.some((method) => covers(key, method)))
         throw new Error(`Method errors name ${key}, which covers no manifest method`)
-      owners.set(key, name)
+      owners.set(key, [...(owners.get(key) ?? []), name])
     }
   }
   return Object.fromEntries(
@@ -122,7 +149,7 @@ export function errorEnumByMethod(methods, defs, table = methodErrorEnums) {
       const [longest] = [...owners.keys()]
         .filter((key) => covers(key, method))
         .sort((a, b) => b.length - a.length)
-      return [method, longest === undefined ? null : owners.get(longest)]
+      return [method, owners.get(longest) ?? []]
     }),
   )
 }

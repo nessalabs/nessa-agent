@@ -15,6 +15,8 @@ sources:
   - "crates/nessa-conversation-stores/src/infrastructure/record_read/source.rs"
   - "crates/nessa-conversation-stores/src/infrastructure/record_read/operation.rs"
   - "crates/nessa-gateway/src/product/socket.rs"
+  - "crates/nessa-gateway/src/product/socket/passive_reads.rs"
+  - "crates/nessa-gateway/src/product/socket/writer.rs"
   - "crates/nessa-gateway/src/product/record_read/dispatch.rs"
   - "crates/nessa-protocol/src/product/record_read.rs"
   - "crates/nessa-session-store/src/record_source.rs"

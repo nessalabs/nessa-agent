@@ -159,18 +159,8 @@ export function issueList(value: unknown, request: IssueListParams): IssueListRe
   }
 }
 
-export function issueChildren(value: unknown): IssueChildrenResult {
-  const item = record(value, "children")
-  if (typeof item.complete !== "boolean") invalid("children complete")
-  const issues = list(item.issues, "children").map(issueCard)
-  if (item.cursor === undefined) {
-    if (!item.complete) invalid("children cursor")
-    return { issues, complete: item.complete }
-  }
-  const cursor = {
-    number: whole(record(item.cursor, "children cursor").number, "children cursor"),
-  }
-  return { issues, complete: item.complete, cursor }
+export function issueChildren({ complete, cursor }: IssueChildrenResult): void {
+  if (!complete && !cursor) invalid("children cursor")
 }
 
 const syncStates = new Set(["off", "idle", "syncing"])

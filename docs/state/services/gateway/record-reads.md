@@ -9,6 +9,8 @@ sourceRevision: "85277a20a24ca5a0bb1bf8dcdb59593de3ec8577"
 parent: "gateway"
 sources:
   - "crates/nessa-gateway/src/product/socket.rs"
+  - "crates/nessa-gateway/src/product/socket/passive_reads.rs"
+  - "crates/nessa-gateway/src/product/socket/writer.rs"
   - "crates/nessa-gateway/src/product/record_read/dispatch.rs"
   - "crates/nessa-conversation/src/application/record_read/read.rs"
   - "crates/nessa-conversation-stores/src/infrastructure/record_read/operation.rs"

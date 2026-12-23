@@ -31,7 +31,7 @@ export function createChangesApi(port: RpcRequester): ChangesApi {
   const session = checkedRequests(port)
   return {
     read: async (params) =>
-      changesReadResult(await session.request(ProductMethod.ChangesRead, params)),
+      (await session.request(ProductMethod.ChangesRead, params)) as ChangesReadResult,
     file: async (params) =>
       (await session.request(ProductMethod.ChangesFile, params)) as ChangesFileResult,
     guideRead: async (params) =>
@@ -47,16 +47,4 @@ export function createChangesApi(port: RpcRequester): ChangesApi {
       return { root: answer.root, version: answer.version }
     },
   }
-}
-
-/** What the schema cannot say about a page: the next one starts after it. */
-function changesReadResult(value: unknown): ChangesReadResult {
-  const answer = value as ChangesReadResult
-  if (
-    answer.next !== undefined &&
-    answer.offset !== undefined &&
-    answer.next <= answer.offset
-  )
-    throw new TypeError("Invalid changes.read answer")
-  return answer
 }

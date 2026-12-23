@@ -1,6 +1,7 @@
 mod support;
 
-use nessa_gateway::github::infrastructure::{GithubApp, GithubHttps};
+use nessa_github::application::GithubApp;
+use nessa_github_https::GithubHttps;
 use nessa_github_provider::application::provider::GithubProvider;
 use nessa_github_provider::infrastructure::contract::Contract;
 use nessa_github_provider::infrastructure::github::GraphGithub;
