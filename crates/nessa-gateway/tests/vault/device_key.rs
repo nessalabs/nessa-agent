@@ -1,5 +1,5 @@
 use super::*;
-use crate::secrets::KeychainSecret;
+use nessa_keychain::KeychainSecret;
 use nessa_vault::application::SecretUnavailable;
 use nessa_vault::test_support::keeps_one_device_key;
 use std::sync::Mutex;
