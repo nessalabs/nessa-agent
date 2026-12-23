@@ -4594,6 +4594,7 @@ dependencies = [
  "nessa-mcp-client",
  "nessa-mcp-protocol",
  "nessa-policy-table",
+ "nessa-product-values",
  "nessa-projection",
  "nessa-projection-core",
  "nessa-protocol",

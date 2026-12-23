@@ -227,6 +227,7 @@ pub enum ConversationError {
     Storage(StorageError),
     /// An MCP App's call refused, or failed once sent.
     McpApp(super::mcp_apps::McpAppError),
+    AfterItBegan(Box<ConversationError>),
 }
 impl ConversationError {
     pub(crate) fn refuses_selection_here(&self) -> bool {
