@@ -14,7 +14,6 @@ pub mod cli;
 pub use nessa_conversation as conversation;
 pub mod core;
 pub use nessa_conversation::desktop_runtime;
-pub mod device_pairing;
 pub mod devices;
 pub mod enterprise;
 pub mod env;

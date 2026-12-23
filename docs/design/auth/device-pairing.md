@@ -184,7 +184,8 @@ The auth PairingRecord is the one durable owner of invitation, attempt receipts,
 | `crates/nessa-auth/src/application/pairing/` | Current authorization/conditional-commit orchestration and caller-owned effect ports |
 | `crates/nessa-auth/src/adapters/local/registry/pairing/` | Pairing representation and atomic persistence in the existing registry authority |
 | `crates/nessa-auth/src/adapters/pairing/` | The selected OPAQUE implementation and canonical bounded crypto/wire conversion and retained private key/pending codec |
-| `crates/nessa-gateway/src/device_pairing/` | Native bounded transport adapter, owner commands and scoped status dispatch |
+| `crates/nessa-device-pairing/` | Native bounded transport adapter, owner commands and scoped status dispatch |
+| `crates/nessa-server/src/composition/conversation_receivers.rs` | Enrollment's receiver port, answered by the conversation context's receiver authority |
 | `crates/nessa-conversation/src/infrastructure/receiver_authority.rs` | Canonical receiver ensure/resume/fence, correlated once-only effects |
 | `crates/nessa-server/examples/` | Thin consuming native Rust client composition consuming the injected private pending port |
 
@@ -1984,9 +1985,9 @@ client --> save_credential (replaces pending, one publication)
 
 Arrows are calls, in order. Auth decides every enrollment transition and owns
 the credential; `LocalReceiverAuthority` owns receivers and their journal. The
-server's `device_pairing/application` reaches the receiver authority through
-its own `PairingReceivers` port; `device_pairing/infrastructure/receivers.rs`
-adapts the conversation context's authority to it. Composition opens one
+`nessa-device-pairing` application reaches the receiver authority through
+its own `PairingReceivers` port; `nessa-server`'s
+`composition/conversation_receivers.rs` adapts the conversation context's authority to it. Composition opens one
 receiver authority when agents or native pairing are configured and gives the
 same instance to both. The journal is
 `receiver-access/receiver-access.sqlite3` under the namespace. It is not

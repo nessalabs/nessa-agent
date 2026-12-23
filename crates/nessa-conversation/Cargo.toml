@@ -11,7 +11,6 @@ description = "Product conversations: the conversation service, its domain, and 
 test-support = [
     "nessa-artifacts/test-support",
     "nessa-attachments/test-support",
-    "nessa-device-pairing/test-support",
     "nessa-sdk/test-support",
     "nessa-timer/test-support",
 ]
@@ -24,7 +23,6 @@ nessa-attachments = { path = "../nessa-attachments" }
 nessa-changes = { path = "../nessa-changes" }
 nessa-deployment-core = { path = "../nessa-deployment-core" }
 nessa-sql = { path = "../nessa-sql" }
-nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-docs = { path = "../nessa-docs" }
 nessa-docs-core = { path = "../nessa-docs-core" }
@@ -85,7 +83,6 @@ image = { version = "0.25.10", default-features = false, features = ["png"] }
 nessa-policy-table = { path = "../nessa-policy-table" }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
-nessa-device-pairing = { path = "../nessa-device-pairing", features = ["test-support"] }
 nessa-sdk = { path = "../nessa-sdk", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 tokio = { version = "1", features = ["test-util", "io-util"] }

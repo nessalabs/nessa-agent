@@ -28,6 +28,7 @@ mod account_name;
 mod backup_output;
 mod backup_verification;
 mod cloud_copies;
+pub mod conversation_receivers;
 mod restore_command;
 mod restore_planning;
 mod root;

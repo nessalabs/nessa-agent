@@ -706,8 +706,8 @@ product socket holds, and `owner_admission.rs`, the lease every owner command
 holds until shutdown drains it. The crate's `tunnel/` is the public URL a
 paired device reaches the gateway through. The receiver port over the
 conversation context's `LocalReceiverAuthority` is
-`nessa_conversation::device_pairing`, which
-`crates/nessa-gateway/src/device_pairing/mod.rs` re-exports. The native device client is
+`crates/nessa-server/src/composition/conversation_receivers.rs`, so the
+conversation crate does not depend on enrollment. The native device client is
 `crates/nessa-client-core/src/pairing/client.rs`; the gateway links it for a
 peer gateway's side, and gateway tests consume it.
 The owner product methods are `nessa-gateway/src/product/pairing.rs`, the
