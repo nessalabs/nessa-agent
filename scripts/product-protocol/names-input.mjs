@@ -1,4 +1,3 @@
-/** Reads what the rules of names.mjs compare the table of names with. */
 import { readdirSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { callsIn } from "./names.mjs"
@@ -11,7 +10,6 @@ const programsIn = (folder) =>
     .map((name) => `${folder}/${name}`)
 const json = (path) => JSON.parse(read(path))
 
-/** What the client's flat calls send, called the way our examples call them. */
 const flatCalls = {
   createThread: ["conversation.create"],
   sendMessage: ["conversation.send"],
@@ -19,10 +17,6 @@ const flatCalls = {
   subscribe: ["conversation.subscribeEvents", "conversation.unsubscribe"],
 }
 
-/**
- * What the Cedar policy asks of each action: the grant a credential must hold,
- * and every condition of the permits and forbids that name the action.
- */
 export function policyIn(policies) {
   const actions = {}
   for (const text of policies.replace(/^\s*\/\/.*$/gm, "").split(/^@id\(/m)) {
@@ -49,7 +43,6 @@ export function policyIn(policies) {
   )
 }
 
-/** What a paired gateway reaches with its reading grant, from the code that decides. */
 export function pairedIn(source) {
   const listed = (pattern) => {
     const list = pattern.exec(source)?.[1]
@@ -62,7 +55,6 @@ export function pairedIn(source) {
   }
 }
 
-/** The policy actions a handler asks for besides its method's own, by file. */
 export function secondChecksIn(sources) {
   const found = {}
   for (const [file, source] of Object.entries(sources))
@@ -73,7 +65,6 @@ export function secondChecksIn(sources) {
   return found
 }
 
-/** The table and everything it must agree with, as this checkout has it. */
 export function namesInput() {
   const names = json("protocol/product/names.json")
   const manifest = json("protocol/product/manifest.json")

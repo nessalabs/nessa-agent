@@ -5,7 +5,6 @@ import { namesInput, pairedIn, policyIn, secondChecksIn } from "./names-input.mj
 
 const real = namesInput()
 
-/** Break one thing in a copy of the real table, or of what it is held against. */
 function broken(change) {
   const input = structuredClone(real)
   change(input)
@@ -248,7 +247,6 @@ test("[NAMES-004|test|policy-actions] every action of the policy has a row", () 
   }, /policy action page\.burn is gone/)
 })
 
-/** The manifest as it is once plugins ask for rights by server group. */
 function withRights({ manifest, names }) {
   const today = Object.fromEntries(
     Object.entries(names.rightGroups).map(([before, after]) => [after, before]),

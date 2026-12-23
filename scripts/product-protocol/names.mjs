@@ -1,19 +1,10 @@
-/**
- * The rules for protocol/product/names.json, the table of every wire name as
- * it is today and as it will be. The rules and what they are for are in
- * design/features/gateway/product-names.md.
- */
-
-/** Words that may stand between a verb and its noun in a client call. */
 const adjectives = ["Received", "Saved", "Settled"]
 
-/** Words the rename takes off the wire, wherever they stand in a name. */
 const retiredWords = /conversation|channel|execution|subscri|chat|thread|mimeType|^appId/i
 
 const upper = (word) => word[0].toUpperCase() + word.slice(1)
 const own = (record, key) => (Object.hasOwn(record, key) ? record[key] : undefined)
 
-/** Split `artifacts.addComment` into its noun, its verb and what follows. */
 export function wordsOf(name, verbs) {
   const [noun, action, ...more] = name.split(".")
   if (!noun || !action || more.length) return undefined
@@ -27,7 +18,6 @@ export function wordsOf(name, verbs) {
   return verb && { noun, verb, rest: action.slice(verb.length) }
 }
 
-/** The client call a method name leads to: its group, then what it does there. */
 export function clientCall(name, { nouns, verbs }) {
   const words = wordsOf(name, verbs)
   const noun = words && own(nouns, words.noun)
@@ -45,7 +35,6 @@ export function clientCall(name, { nouns, verbs }) {
   return `${noun.client}.${verb}${subject}${rest}`
 }
 
-/** Every property name of a schema type, at any depth. */
 export function fieldsOf(schema) {
   const found = new Set()
   const visit = (node) => {
@@ -64,7 +53,6 @@ export function fieldsOf(schema) {
   return found
 }
 
-/** The values of `Type` or of `Type.field`. */
 function valuesOf(place, definitions) {
   const [type, field] = place.split(".")
   const schema = own(definitions, type)
@@ -78,7 +66,6 @@ function differences(have, want, what, add) {
     if (!want.has(name)) add(`names.json has a row for ${what} ${name}, which is gone`)
 }
 
-/** NAMES-001: one row for each thing on the wire, and none for anything else. */
 function rows({ names, manifest, definitions }, add) {
   const methods = new Set(Object.keys(manifest.methods))
   differences(new Set(Object.keys(names.methods)), methods, "method", add)
@@ -127,7 +114,6 @@ function sharedNames(pairs, merged, what, add) {
   }
 }
 
-/** NAMES-002: two things never end up with one name, unless the table says so. */
 function unique({ names, definitions }, add) {
   const methods = Object.entries({ ...names.methods, ...names.comingMethods })
   sharedNames(
@@ -193,7 +179,6 @@ function unique({ names, definitions }, add) {
   )
 }
 
-/** NAMES-003: a new name says one thing, in the words everyone uses. */
 function wording({ names, manifest, definitions }, add) {
   const { nouns, verbs } = names
   const areaOf = new Map(
@@ -250,7 +235,6 @@ function wording({ names, manifest, definitions }, add) {
         `field ${type}.${field}`,
         own(own(names.fields, type) ?? {}, field) ?? field,
       ])
-    // What a plugin's rights are called follows from rightGroups.
     for (const value of ["AppCapability", "AppRight"].includes(type)
       ? []
       : (schema.enum ?? []))
@@ -271,7 +255,6 @@ function wording({ names, manifest, definitions }, add) {
     if (retiredWords.test(String(name))) add(`${what} keeps a retired word: ${name}`)
 }
 
-/** NAMES-003: guards, pages and moments are spelled one way in every type. */
 function shapes({ names, manifest, definitions }, add) {
   const nameOf = (type, field) => own(own(names.fields, type) ?? {}, field) ?? field
   const typesOf = (part) =>
@@ -306,7 +289,6 @@ function shapes({ names, manifest, definitions }, add) {
     }
 }
 
-/** Verbs that change nothing. */
 const readingVerbs = new Set([
   "get",
   "list",
@@ -320,7 +302,6 @@ const readingVerbs = new Set([
   "prepare",
 ])
 
-/** NAMES-004: a method's permission is about the thing it touches, and what it does to it. */
 function rights({ names, manifest }, add) {
   const used = new Set()
   for (const [today, row] of Object.entries(names.methods)) {
@@ -354,10 +335,6 @@ function rights({ names, manifest }, add) {
     if (!used.has(permission)) add(`permission ${permission} has no method`)
 }
 
-/**
- * NAMES-004: every permission stands for exactly the conditions one or more of
- * today's policy actions have, so the new vocabulary lets no credential do more.
- */
 function holders({ names, manifest, policy, policyActions, paired, secondChecks }, add) {
   const conditions = new Map()
   for (const [today, row] of Object.entries(names.methods)) {
@@ -407,7 +384,6 @@ function holders({ names, manifest, policy, policyActions, paired, secondChecks 
     if (!policyActions.includes(action)) add(`policy action ${action} is gone`)
 }
 
-/** NAMES-005: what plugins may call, and what our own plugins and examples do. */
 function plugins({ names, manifest, calls, programs }, add) {
   const newRight = (right) => {
     const [group, ...rest] = right.split(".")
@@ -458,7 +434,6 @@ function plugins({ names, manifest, calls, programs }, add) {
   }
 }
 
-/** NAMES-006: `session` is a piece of work with an agent, and nothing else. */
 function sessions({ names, definitions }, add) {
   const both = (what, key, today, next) => {
     if (/session/i.test(today) && /session/i.test(next))
@@ -490,7 +465,6 @@ function sessions({ names, definitions }, add) {
   }
 }
 
-/** Everything wrong with the table, in words. Empty when it holds. */
 export function namesProblems(input) {
   const problems = []
   const add = (problem) => problems.push(problem)
@@ -499,11 +473,6 @@ export function namesProblems(input) {
   return problems
 }
 
-/**
- * The methods a page or a program calls, read from its source: named in a
- * message to the window, or called on the client, whose flat calls `flat`
- * explains.
- */
 export function callsIn(source, methods, flat = {}) {
   const found = new Set()
   for (const [, name] of source.matchAll(/["'`]([a-zA-Z]+(?:\.[a-zA-Z]+)+)["'`]/g))
