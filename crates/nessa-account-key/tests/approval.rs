@@ -1,6 +1,6 @@
 mod support;
 
-use nessa_account_key::application::{Outcome, Status, Upkept};
+use nessa_account_key::application::{Action, Outcome, Status, Upkept};
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
 use nessa_account_key::infrastructure::stand_in::{Fault, Lie};
 use nessa_cloud_contract::{AccountKeyHalves, Approval, ApprovalAnswer, ApprovalShown};
@@ -443,7 +443,7 @@ async fn spec_acctkey_018_nothing_happens_while_locked_signed_out_or_unaudited()
         laptop.keys().create(earlier).await,
         Err(AccountKeyProblem::VaultLocked)
     );
-    let admitted = laptop.keys().admits(by_person());
+    let admitted = laptop.keys().admits(by_person()).await;
     assert_eq!(admitted.err(), Some(AccountKeyProblem::VaultLocked));
     laptop.vault.lock(false);
     laptop
@@ -716,4 +716,36 @@ async fn spec_acctkey_016_a_device_that_joins_again_does_not_start_from_an_older
     phone.directory.tell(Lie::None);
     phone.keys().status().await.unwrap();
     assert_eq!(phone.secret(), laptop.secret());
+}
+
+#[tokio::test]
+async fn spec_keyrun_013_a_change_that_waited_its_turn_is_on_record() {
+    let cloud = Cloud::new();
+    let laptop = cloud.first_device(1, 1, 1).await;
+    let phone = cloud.next_device(&laptop, 2).await;
+    let (first, second) = (order(laptop.keys()), order(laptop.keys()));
+    let held = laptop.directory.hold_answers().await;
+    let (made, waited, ()) = tokio::join!(
+        laptop.keys().set_server_access(first, true),
+        laptop
+            .keys()
+            .remove_device(second, &phone.name, Some("code 1")),
+        async {
+            laptop.directory.somebody_waits().await;
+            laptop.sign_out();
+            drop(held);
+        }
+    );
+    let nobody = Err(AccountKeyProblem::NotConnected);
+    assert_eq!((made, waited), (nobody.clone(), nobody));
+    let records = laptop.audit.records.lock().unwrap();
+    let last = records.iter().rfind(|one| {
+        let device = phone.name.clone();
+        one.action == Action::RemoveDevice { device }
+    });
+    let last = last.unwrap();
+    assert_eq!(last.account, laptop.account);
+    assert_eq!(last.initiator, by_person());
+    let cause = "not_connected";
+    assert_eq!(last.outcome, Outcome::Failed { cause });
 }

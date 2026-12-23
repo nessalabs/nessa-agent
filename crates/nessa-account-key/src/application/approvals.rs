@@ -211,7 +211,7 @@ fn joining_view(open: &Open) -> Result<Option<JoiningView>, AccountKeyProblem> {
     };
     Ok(Some(JoiningView {
         approval: joining.approval.clone().unwrap_or_default(),
-        number: joining_number(&open.line.session, &open.kept, joining)?,
+        number: joining_number(open.line.session(), &open.kept, joining)?,
         confirmed: matches!(
             joining.progress,
             Joining::Answered {
@@ -231,14 +231,15 @@ fn ends(kept: &mut Kept, approval: &str) {
 
 impl AccountKeys {
     pub async fn status(&self) -> Result<StatusView, AccountKeyProblem> {
+        let holding = self.holds().await?;
         let _turn = self.turn.lock().await;
-        let open = self.open().await?;
+        let open = self.open(&holding).await?;
         self.status_of(open).await
     }
 
     pub async fn status_for(&self, order: &Order) -> Result<StatusView, AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (open, _) = self.open_for(order).await?;
+        let open = self.open(&order.holding).await?;
         self.status_of(open).await
     }
 
@@ -288,9 +289,10 @@ impl AccountKeys {
 
     pub async fn ask_to_be_let_in(&self, order: Order) -> Result<JoiningView, AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, by) = self.open_for(&order).await?;
+        let action = Action::AskToBeLetIn;
+        let (mut open, by) = self.open_for(&order, &action).await?;
         let line = open.line.clone();
-        self.audited(&line, by, Action::AskToBeLetIn, async |_| {
+        self.audited(&line, by, action, async |_| {
             if self.refresh(&mut open).await?.is_some() {
                 return Err(AccountKeyProblem::AlreadyExists);
             }
@@ -318,32 +320,28 @@ impl AccountKeys {
         typed: &str,
     ) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, by) = self.open_for(&order).await?;
+        let action = Action::ConfirmNumber {
+            approval: approval.to_owned(),
+        };
+        let (mut open, by) = self.open_for(&order, &action).await?;
         let line = open.line.clone();
-        self.audited(
-            &line,
-            by,
-            Action::ConfirmNumber {
-                approval: approval.to_owned(),
-            },
-            async |_| {
-                let now = self.world.clock.now_ms();
-                let mut joining = open
-                    .kept
-                    .joining
-                    .clone()
-                    .filter(|one| one.approval.as_deref() == Some(approval))
-                    .filter(|one| now < one.expires_at_ms)
-                    .ok_or(AccountKeyProblem::ApprovalNotFound)?;
-                let shown = joining_number(&line.session, &open.kept, &joining)?;
-                if shown.as_deref() != Some(typed) {
-                    return Err(AccountKeyProblem::ApprovalNumberWrong);
-                }
-                joining.progress = joining.progress.confirms(true);
-                open.kept.joining = Some(joining);
-                self.save(&open).await
-            },
-        )
+        self.audited(&line, by, action, async |_| {
+            let now = self.world.clock.now_ms();
+            let mut joining = open
+                .kept
+                .joining
+                .clone()
+                .filter(|one| one.approval.as_deref() == Some(approval))
+                .filter(|one| now < one.expires_at_ms)
+                .ok_or(AccountKeyProblem::ApprovalNotFound)?;
+            let shown = joining_number(line.session(), &open.kept, &joining)?;
+            if shown.as_deref() != Some(typed) {
+                return Err(AccountKeyProblem::ApprovalNumberWrong);
+            }
+            joining.progress = joining.progress.confirms(true);
+            open.kept.joining = Some(joining);
+            self.save(&open).await
+        })
         .await?;
         match self.go_on_joining(&mut open).await {
             Err(AccountKeyProblem::Service(_)) | Ok(()) => Ok(()),
@@ -353,9 +351,10 @@ impl AccountKeys {
 
     pub async fn stop_asking(&self, order: Order) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, by) = self.open_for(&order).await?;
+        let action = Action::StopAsking;
+        let (mut open, by) = self.open_for(&order, &action).await?;
         let line = open.line.clone();
-        self.audited(&line, by, Action::StopAsking, async |on| {
+        self.audited(&line, by, action, async |on| {
             let Some(joining) = open.kept.joining.take() else {
                 return Ok(());
             };
@@ -414,7 +413,7 @@ impl AccountKeys {
         if self.world.clock.now_ms() >= joining.expires_at_ms {
             return self.stop_joining(open).await;
         }
-        let device = open.line.session.device.clone();
+        let device = open.line.session().device.clone();
         let card = open.kept.card(&device)?;
         let record = match &joining.approval {
             Some(approval) => open.line.approval(approval).await?.map(read).transpose()?,
@@ -423,7 +422,7 @@ impl AccountKeys {
                     request_id: joining.request.clone(),
                     device: device.clone(),
                     promise: approval_promise(asking(
-                        &open.line.session.account,
+                        &open.line.session().account,
                         &card,
                         &joining.nonce,
                     )),
@@ -543,7 +542,7 @@ impl AccountKeys {
 
     pub async fn approvals(&self, order: &Order) -> Result<Vec<ApprovalView>, AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, _) = self.open_for(order).await?;
+        let mut open = self.open(&order.holding).await?;
         let now = self.is_in(&mut open).await?;
         let listed = open.line.approvals().await?;
         let time = self.world.clock.now_ms();
@@ -556,7 +555,7 @@ impl AccountKeys {
         }
         for record in listed.into_iter().map(read) {
             let record = record?;
-            if record.device != open.line.session.device && time < record.expires_at_ms {
+            if record.device != open.line.session().device && time < record.expires_at_ms {
                 self.read_approval(&mut open, &now, record, time).await?;
             }
         }
@@ -568,7 +567,7 @@ impl AccountKeys {
                 Ok(ApprovalView {
                     approval: one.approval.clone(),
                     device: one.device.clone(),
-                    number: letting_in_number(&open.line.session, one)?,
+                    number: letting_in_number(open.line.session(), one)?,
                     expires_at_ms: one.expires_at_ms,
                 })
             })
@@ -605,7 +604,7 @@ impl AccountKeys {
                     over: false,
                     answer_request: new_id(&*self.world.entropy, "request_")?,
                     answer: Answered {
-                        by: open.line.session.device.clone(),
+                        by: open.line.session().device.clone(),
                         signing: signing_half(&open.kept.signing),
                         nonce: *ApprovalNonce::random(&*self.world.entropy)?.expose(),
                         version: now.record.public_key.version,
@@ -620,7 +619,7 @@ impl AccountKeys {
                 self.answer(open, &one, record.revision).await
             }
             (Step::Shown(shown), Some(at)) => {
-                let account = open.line.session.account.clone();
+                let account = open.line.session().account.clone();
                 let one = &mut open.kept.letting_in[at];
                 if one.progress.shown().is_some() {
                     return Ok(());
@@ -635,7 +634,7 @@ impl AccountKeys {
                 open.kept.letting_in[at].over = true;
                 self.save(open).await
             }
-            (Step::Answered(answer), Some(at)) if answer.by != open.line.session.device => {
+            (Step::Answered(answer), Some(at)) if answer.by != open.line.session().device => {
                 open.kept.letting_in[at].over = true;
                 self.save(open).await
             }
@@ -700,7 +699,11 @@ impl AccountKeys {
         typed: &str,
     ) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, by) = self.open_for(&order).await?;
+        let unread = Action::LetIn {
+            approval: approval.to_owned(),
+            device: None,
+        };
+        let (mut open, by) = self.open_for(&order, &unread).await?;
         let line = open.line.clone();
         let one = open
             .kept
@@ -708,91 +711,83 @@ impl AccountKeys {
             .iter()
             .find(|one| one.approval == approval && !one.over)
             .cloned();
-        self.audited(
-            &line,
-            by,
-            Action::LetIn {
+        let action = Action::LetIn {
+            approval: approval.to_owned(),
+            device: one.as_ref().map(|one| one.device.clone()),
+        };
+        self.audited(&line, by, action, async |on| {
+            let one = one.ok_or(AccountKeyProblem::ApprovalNotFound)?;
+            let time = self.world.clock.now_ms();
+            if time >= one.expires_at_ms {
+                return Err(AccountKeyProblem::ApprovalNotFound);
+            }
+            let same = letting_in_number(line.session(), &one)?.as_deref() == Some(typed);
+            let shown = one
+                .progress
+                .may_let_in(same, time, one.expires_at_ms)
+                .ok_or(AccountKeyProblem::ApprovalNumberWrong)?;
+            let (card, _) = read_shown(&one.device, shown)?;
+            let version = self.is_in(&mut open).await?.version();
+            let sent = SentYes {
                 approval: approval.to_owned(),
-                device: one.as_ref().map(|one| one.device.clone()),
-            },
-            async |on| {
-                let one = one.ok_or(AccountKeyProblem::ApprovalNotFound)?;
-                let time = self.world.clock.now_ms();
-                if time >= one.expires_at_ms {
-                    return Err(AccountKeyProblem::ApprovalNotFound);
+                device: one.device.clone(),
+                version,
+            };
+            if !open.kept.sent_yes.contains(&sent) {
+                if open.kept.sent_yes.len() == Kept::MOST_LETTING_IN {
+                    return Err(KeyServiceProblem::Unavailable.into());
                 }
-                let same = letting_in_number(&line.session, &one)?.as_deref() == Some(typed);
-                let shown = one
-                    .progress
-                    .may_let_in(same, time, one.expires_at_ms)
-                    .ok_or(AccountKeyProblem::ApprovalNumberWrong)?;
-                let (card, _) = read_shown(&one.device, shown)?;
-                let version = self.is_in(&mut open).await?.version();
-                let sent = SentYes {
-                    approval: approval.to_owned(),
-                    device: one.device.clone(),
-                    version,
-                };
-                if !open.kept.sent_yes.contains(&sent) {
-                    if open.kept.sent_yes.len() == Kept::MOST_LETTING_IN {
-                        return Err(KeyServiceProblem::Unavailable.into());
-                    }
-                    open.kept.sent_yes.push(sent);
+                open.kept.sent_yes.push(sent);
+            }
+            open.kept.compares(card.compared());
+            self.save(&open).await?;
+            let session = line.session();
+            let introduction = open
+                .kept
+                .introducer(&session.account, &session.device)
+                .introduces(&card);
+            self.change(&on, &mut open, |now| {
+                if now.version() != version {
+                    return Err(AccountKeyProblem::KeyChanging);
                 }
-                open.kept.compares(card.compared());
-                self.save(&open).await?;
-                let session = &line.session;
-                let introduction = open
-                    .kept
-                    .introducer(&session.account, &session.device)
-                    .introduces(&card);
-                self.change(&on, &mut open, |now| {
-                    if now.version() != version {
-                        return Err(AccountKeyProblem::KeyChanging);
-                    }
-                    Ok(Some(with_device(
-                        &*self.world.entropy,
-                        &now.record,
-                        &now.own.secret,
-                        &card,
-                        vec![introduction.clone()],
-                    )?))
-                })
-                .await?;
-                ends(&mut open.kept, approval);
-                open.kept.sent_yes.retain(|one| one.approval != approval);
-                self.save(&open).await
-            },
-        )
+                Ok(Some(with_device(
+                    &*self.world.entropy,
+                    &now.record,
+                    &now.own.secret,
+                    &card,
+                    vec![introduction.clone()],
+                )?))
+            })
+            .await?;
+            ends(&mut open.kept, approval);
+            open.kept.sent_yes.retain(|one| one.approval != approval);
+            self.save(&open).await
+        })
         .await
     }
 
     pub async fn turn_away(&self, order: Order, approval: &str) -> Result<(), AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        let (mut open, by) = self.open_for(&order).await?;
+        let action = Action::TurnAway {
+            approval: approval.to_owned(),
+        };
+        let (mut open, by) = self.open_for(&order, &action).await?;
         let line = open.line.clone();
-        self.audited(
-            &line,
-            by,
-            Action::TurnAway {
-                approval: approval.to_owned(),
-            },
-            async |on| {
-                self.is_in(&mut open).await?;
-                let is_open = |one: &KeptLettingIn| one.approval == approval && !one.over;
-                let is_open = open.kept.letting_in.iter().any(is_open);
-                let mut yes = open.kept.sent_yes.iter();
-                if yes.any(|one| one.approval == approval) {
-                    return Err(AccountKeyProblem::RecoveryCodeNeeded);
-                }
-                if !is_open {
-                    return Err(AccountKeyProblem::ApprovalNotFound);
-                }
-                self.close(&on, &open, approval).await?;
-                ends(&mut open.kept, approval);
-                self.save(&open).await
-            },
-        )
+        self.audited(&line, by, action, async |on| {
+            self.is_in(&mut open).await?;
+            let is_open = |one: &KeptLettingIn| one.approval == approval && !one.over;
+            let is_open = open.kept.letting_in.iter().any(is_open);
+            let mut yes = open.kept.sent_yes.iter();
+            if yes.any(|one| one.approval == approval) {
+                return Err(AccountKeyProblem::RecoveryCodeNeeded);
+            }
+            if !is_open {
+                return Err(AccountKeyProblem::ApprovalNotFound);
+            }
+            self.close(&on, &open, approval).await?;
+            ends(&mut open.kept, approval);
+            self.save(&open).await
+        })
         .await
     }
 }

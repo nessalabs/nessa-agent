@@ -4,13 +4,12 @@ use crate::application::{
     Answer, JoinedPeople, LiveService, NewContent, NotKnown, PagePeople, RoomLine, ServiceProblem,
 };
 use async_trait::async_trait;
-use nessa_account_key::application::Sessions;
-use nessa_account_key::infrastructure::http::{ServiceAccess, ServiceAccesses};
+use nessa_account_key::application::{Holding, SignedIn};
 use nessa_cloud_contract::{
     LivePage, MemberPage, MemberState, PageRole, Refused, ReplaceContentRequest, ReplacedContent,
     RoomKeyRequest, UploadedContent,
 };
-use nessa_telemetry::{send_to, OutsideCall, ServiceAnswer, RUN_HEADER};
+use nessa_telemetry::{send_to, OutsideCall, Run, ServiceAnswer, RUN_HEADER};
 use nessa_timer::clock;
 use reqwest::{Method, RequestBuilder};
 use serde::{de::DeserializeOwned, Serialize};
@@ -33,8 +32,22 @@ const BYTES: &str = "application/octet-stream";
 
 pub struct HttpLive {
     http: reqwest::Client,
-    sessions: Arc<dyn Sessions>,
-    accesses: Arc<dyn ServiceAccesses>,
+    base: Url,
+    signed_in: Arc<SignedIn>,
+}
+
+struct Asked {
+    request: RequestBuilder,
+    holding: Arc<Holding>,
+}
+
+impl Asked {
+    fn with(self, change: impl FnOnce(RequestBuilder) -> RequestBuilder) -> Self {
+        Self {
+            request: change(self.request),
+            ..self
+        }
+    }
 }
 
 fn unavailable<Problem>(_: Problem) -> ServiceProblem {
@@ -81,8 +94,18 @@ async fn bounded(mut response: ServiceAnswer, most: usize) -> Answer<Vec<u8>> {
     Ok(bytes)
 }
 
+async fn answer_to(request: RequestBuilder, most: usize) -> Answer<Vec<u8>> {
+    let response = send_to(SERVICE, request).await.map_err(unavailable)?;
+    let status = response.status();
+    if status.is_success() {
+        return bounded(response, most).await;
+    }
+    let bytes = bounded(response, MOST_ANSWER_BYTES).await?;
+    Err(refusal(status.as_u16(), &bytes))
+}
+
 impl HttpLive {
-    pub fn new(sessions: Arc<dyn Sessions>, accesses: Arc<dyn ServiceAccesses>) -> Answer<Self> {
+    pub fn new(base: Url, signed_in: Arc<SignedIn>) -> Answer<Self> {
         let _installed_already = rustls::crypto::ring::default_provider().install_default();
         let http = reqwest::Client::builder()
             .user_agent("Nessa-Live")
@@ -92,50 +115,45 @@ impl HttpLive {
             .map_err(unavailable)?;
         Ok(Self {
             http,
-            sessions,
-            accesses,
+            base,
+            signed_in,
         })
     }
 
-    fn access(&self) -> Answer<ServiceAccess> {
-        let session = self.sessions.current();
-        let access = session.and_then(|session| self.accesses.access(&session));
-        access.ok_or(ServiceProblem::SignInRequired)
+    async fn holds(&self) -> Answer<Arc<Holding>> {
+        let pass = self.signed_in.pass().await.ok().flatten();
+        let holding = pass.and_then(|pass| pass.holds().ok());
+        holding.ok_or(ServiceProblem::SignInRequired)
     }
 
-    fn request(&self, method: Method, path: &[&str]) -> Answer<RequestBuilder> {
-        self.request_after(method, path, None)
+    async fn request(&self, method: Method, path: &[&str]) -> Answer<Asked> {
+        self.request_after(method, path, None).await
     }
 
-    fn request_after(
+    async fn request_after(
         &self,
         method: Method,
         path: &[&str],
         after: Option<&str>,
-    ) -> Answer<RequestBuilder> {
-        let access = self.access()?;
-        let mut url = address(&access.base, path)?;
+    ) -> Answer<Asked> {
+        let holding = self.holds().await?;
+        let mut url = address(&self.base, path)?;
         if let Some(after) = after {
             url.query_pairs_mut().append_pair("after", after);
         }
-        Ok(self
-            .http
-            .request(method, url)
-            .bearer_auth(access.token.as_str()))
+        let request = self.http.request(method, url);
+        let request = request.bearer_auth(holding.token().as_str());
+        Ok(Asked { request, holding })
     }
 
-    async fn send(&self, request: RequestBuilder, most: usize) -> Answer<Vec<u8>> {
-        let response = send_to(SERVICE, request).await.map_err(unavailable)?;
-        let status = response.status();
-        if status.is_success() {
-            return bounded(response, most).await;
-        }
-        let bytes = bounded(response, MOST_ANSWER_BYTES).await?;
-        Err(refusal(status.as_u16(), &bytes))
+    async fn send(&self, asked: Asked, most: usize) -> Answer<Vec<u8>> {
+        let Asked { request, holding } = asked;
+        let answered = holding.while_it_lasts(answer_to(request, most)).await;
+        answered.map_err(|_| ServiceProblem::SignInRequired)?
     }
 
-    async fn asks<Out: DeserializeOwned>(&self, request: RequestBuilder) -> Answer<Out> {
-        let bytes = self.send(request, MOST_ANSWER_BYTES).await?;
+    async fn asks<Out: DeserializeOwned>(&self, asked: Asked) -> Answer<Out> {
+        let bytes = self.send(asked, MOST_ANSWER_BYTES).await?;
         serde_json::from_slice(&bytes).map_err(malformed)
     }
 
@@ -145,13 +163,12 @@ impl HttpLive {
         body: &(impl Serialize + Sync),
     ) -> Answer<Out> {
         let body = serde_json::to_vec(body).map_err(malformed)?;
-        let request = self.request(Method::POST, path)?;
-        self.asks(
-            request
-                .header("content-type", "application/json")
-                .body(body),
-        )
-        .await
+        let asked = self.request(Method::POST, path).await?;
+        let with_body = |request: RequestBuilder| {
+            let request = request.header("content-type", "application/json");
+            request.body(body)
+        };
+        self.asks(asked.with(with_body)).await
     }
 }
 
@@ -162,9 +179,9 @@ impl PagePeople for HttpLive {
         let mut after: Option<String> = None;
         for _ in 0..MOST_PEOPLE_PAGES {
             let path = ["pages", page, "people"];
-            let request = self.request_after(Method::GET, &path, after.as_deref());
-            let asked = self.asks(request.map_err(|_| NotKnown)?).await;
-            let people: MemberPage = asked.map_err(|_| NotKnown)?;
+            let asked = self.request_after(Method::GET, &path, after.as_deref());
+            let answered = self.asks(asked.await.map_err(|_| NotKnown)?).await;
+            let people: MemberPage = answered.map_err(|_| NotKnown)?;
             for member in people.items {
                 match (member.role, member.state, member.account) {
                     (PageRole::Owner, _, owner) => found.owner = owner,
@@ -190,8 +207,8 @@ impl PagePeople for HttpLive {
 #[async_trait]
 impl LiveService for HttpLive {
     async fn page(&self, page: &str) -> Answer<LivePage> {
-        self.asks(self.request(Method::GET, &["pages", page])?)
-            .await
+        let asked = self.request(Method::GET, &["pages", page]).await?;
+        self.asks(asked).await
     }
 
     async fn set_key(&self, room: &str, request: &RoomKeyRequest) -> Answer<LivePage> {
@@ -199,12 +216,13 @@ impl LiveService for HttpLive {
     }
 
     async fn upload(&self, room: &str, digest: &str, bytes: Vec<u8>) -> Answer<UploadedContent> {
-        let request = self
-            .request(Method::PUT, &["rooms", room, "content", digest])?
-            .timeout(time_to_carry(bytes.len()))
-            .header("content-type", BYTES)
-            .body(bytes);
-        self.asks(request).await
+        let path = ["rooms", room, "content", digest];
+        let asked = self.request(Method::PUT, &path).await?;
+        let with_bytes = |request: RequestBuilder| {
+            let request = request.timeout(time_to_carry(bytes.len()));
+            request.header("content-type", BYTES).body(bytes)
+        };
+        self.asks(asked.with(with_bytes)).await
     }
 
     async fn read(&self, room: &str, content: &UploadedContent) -> Answer<Vec<u8>> {
@@ -212,10 +230,10 @@ impl LiveService for HttpLive {
         if most > MOST_CONTENT_BYTES {
             return Err(ServiceProblem::Malformed);
         }
-        let request = self
-            .request(Method::GET, &["rooms", room, "content", &content.digest])?
-            .timeout(time_to_carry(most));
-        self.send(request, most.max(1)).await
+        let path = ["rooms", room, "content", &content.digest];
+        let asked = self.request(Method::GET, &path).await?;
+        let asked = asked.with(|request| request.timeout(time_to_carry(most)));
+        self.send(asked, most.max(1)).await
     }
 
     async fn replace(&self, room: &str, content: &NewContent) -> Answer<LivePage> {
@@ -231,12 +249,12 @@ impl LiveService for HttpLive {
     }
 
     async fn connect(&self, room: &str) -> Answer<RoomLine> {
-        let access = self.access()?;
-        let mut url = address(&access.base, &["rooms", room, "socket"])?;
+        let holding = self.holds().await?;
+        let mut url = address(&self.base, &["rooms", room, "socket"])?;
         let scheme = if url.scheme() == "http" { "ws" } else { "wss" };
         url.set_scheme(scheme).map_err(malformed)?;
         let mut request = url.as_str().into_client_request().map_err(malformed)?;
-        let token = format!("Bearer {}", access.token.as_str());
+        let token = format!("Bearer {}", holding.token().as_str());
         let mut token = HeaderValue::from_str(&token).map_err(malformed)?;
         token.set_sensitive(true);
         request.headers_mut().insert("authorization", token);
@@ -247,8 +265,10 @@ impl LiveService for HttpLive {
             .max_message_size(Some(MOST_MESSAGE_BYTES))
             .max_frame_size(Some(MOST_MESSAGE_BYTES));
         let opening = tokio_tungstenite::connect_async_with_config(request, Some(limits), false);
-        let opened = clock::timeout(ANSWER_WAIT, opening)
+        let opened = holding
+            .while_it_lasts(clock::timeout(ANSWER_WAIT, opening))
             .await
+            .map_err(|_| ServiceProblem::SignInRequired)?
             .inspect_err(|_| call.failed("too_slow"))
             .map_err(unavailable)?;
         let (socket, _): (Socket, _) = opened.map_err(|problem| match problem {
@@ -265,7 +285,9 @@ impl LiveService for HttpLive {
         call.waits(false);
         let (send, to_send) = mpsc::channel(WAITING_TO_SEND);
         let (heard, receive) = mpsc::channel(WAITING_TO_BE_HEARD);
-        tokio::spawn(run(socket, to_send, heard));
+        let pass = holding.pass().clone();
+        let running = async move { run(socket, to_send, heard, pass.leaves()).await };
+        tokio::spawn(Run::here().carry(running));
         Ok(RoomLine { send, receive })
     }
 }

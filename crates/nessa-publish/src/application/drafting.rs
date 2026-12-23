@@ -66,10 +66,7 @@ impl Pages {
                 },
             )
             .await?;
-        self.world
-            .builders
-            .made(page, &release, &ready.digest)
-            .await?;
+        session.builders.made(page, &release, &ready.digest).await?;
         Ok(release)
     }
 }

@@ -5046,6 +5046,10 @@ mod tests {
         }
         mod copies_tests {
             include!("../../tests/product/socket/copies.rs");
+
+            mod signed_out_midway_tests {
+                include!("../../tests/product/socket/signed_out_midway.rs");
+            }
         }
     }
     mod live_docs_tests {

@@ -115,6 +115,7 @@ models link back to the source that owns those decisions.
 - [Turn server access on and off](account-key-choices.md) (proposed)
 - [Whose key an artifact key is locked for](account-key-people.md) (proposed)
 - [When the gateway works on the account key](account-key-upkeep.md) (proposed)
+- [Sign out of Nessa Cloud while work is under way](sign-in-door.md) (proposed)
 - [One call to Nessa Cloud](cloud-call.md) (implemented)
 - [Move an artifact with its chat to a new owner](artifact-owner.md) (proposed)
 - [Link and unlink by hand](artifact-link-requests.md) (proposed)

@@ -14,60 +14,36 @@ use serde::{de::DeserializeOwned, Serialize};
 use url::Url;
 use zeroize::Zeroizing;
 
-use crate::application::{KeyDirectory, KeyServices, Session, SignedIn};
+use crate::application::{Holding, KeyDirectory, KeyServices};
 use crate::domain::KeyServiceProblem;
 
 const SERVICE: &str = "nessa-pages";
 const MOST_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 const MOST_APPROVAL_PAGES: usize = 10;
 
-pub struct ServiceAccess {
-    pub base: Url,
-    pub token: Zeroizing<String>,
-}
-
-pub trait ServiceAccesses: Send + Sync {
-    fn access(&self, session: &Session) -> Option<ServiceAccess>;
-}
-
-pub struct SignedInAccess {
-    pub base: Url,
-    pub signed_in: Arc<SignedIn>,
-}
-
-impl ServiceAccesses for SignedInAccess {
-    fn access(&self, session: &Session) -> Option<ServiceAccess> {
-        let sign_in = self.signed_in.sign_in()?;
-        (sign_in.session == *session).then(|| ServiceAccess {
-            base: self.base.clone(),
-            token: sign_in.token,
-        })
-    }
-}
-
 pub struct HttpKeyServices {
     http: reqwest::Client,
-    accesses: Arc<dyn ServiceAccesses>,
+    base: Url,
 }
 
 struct HttpKeyDirectory {
     http: reqwest::Client,
-    accesses: Arc<dyn ServiceAccesses>,
-    session: Session,
+    base: Url,
+    holding: Arc<Holding>,
 }
 
 impl KeyServices for HttpKeyServices {
-    fn of(&self, session: &Session) -> Arc<dyn KeyDirectory> {
+    fn of(&self, holding: &Arc<Holding>) -> Arc<dyn KeyDirectory> {
         Arc::new(HttpKeyDirectory {
             http: self.http.clone(),
-            accesses: self.accesses.clone(),
-            session: session.clone(),
+            base: self.base.clone(),
+            holding: holding.clone(),
         })
     }
 }
 
 impl HttpKeyServices {
-    pub fn new(accesses: Arc<dyn ServiceAccesses>) -> Result<Self, KeyServiceProblem> {
+    pub fn new(base: Url) -> Result<Self, KeyServiceProblem> {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let http = reqwest::Client::builder()
             .user_agent("Nessa-Account-Key")
@@ -75,7 +51,7 @@ impl HttpKeyServices {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|_| KeyServiceProblem::Unavailable)?;
-        Ok(Self { http, accesses })
+        Ok(Self { http, base })
     }
 }
 
@@ -87,11 +63,7 @@ impl HttpKeyDirectory {
         query: &[(&str, String)],
         body: Option<&Body>,
     ) -> Result<Zeroizing<Vec<u8>>, KeyServiceProblem> {
-        let access = self
-            .accesses
-            .access(&self.session)
-            .ok_or(KeyServiceProblem::SignInRequired)?;
-        let mut url = access.base;
+        let mut url = self.base.clone();
         url.path_segments_mut()
             .map_err(|()| KeyServiceProblem::Refused)?
             .pop_if_empty()
@@ -110,7 +82,7 @@ impl HttpKeyDirectory {
         let mut request = self
             .http
             .request(method, url)
-            .bearer_auth(access.token.as_str());
+            .bearer_auth(self.holding.token().as_str());
         if let Some(body) = body {
             let bytes = serde_json::to_vec(body).map_err(|_| KeyServiceProblem::Refused)?;
             request = request
