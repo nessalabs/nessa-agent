@@ -6,8 +6,8 @@ use super::{
     ConversationRepository, ReviewNoticeClaim,
 };
 use crate::domain::Conversation;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::StorageError;
 use std::sync::Arc;
 
 /// Loads and create acknowledgements share this target relationship.

@@ -1,5 +1,5 @@
 use super::*;
-use nessa_sdk::domain::agent_execution::subagents::{AgentLifetimeId, OwnershipMeaning};
+use nessa_agent_domain::agent_execution::subagents::{AgentLifetimeId, OwnershipMeaning};
 use serde_json::Value;
 use std::sync::atomic::{AtomicU64, Ordering};
 

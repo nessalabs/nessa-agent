@@ -4,6 +4,7 @@ import {
   retryCaption,
   retryCaptionText,
   retryChains,
+  saidUnderMessage,
   showsTerminal,
   type RetryAttempt,
 } from "./retry"
@@ -116,6 +117,19 @@ describe("retryCaption, over every chain of up to four tries", () => {
           expect(caption).toMatchObject({ phase, tries: length })
         })
       }
+
+  it("says a chain was not sent, and hides how its last try ended", () => {
+    const unsent: RetryAttempt = {
+      executionId: "root",
+      status: "cancelled",
+      notSent: true,
+    }
+    const caption = retryCaption([unsent])
+    expect(caption).toEqual({ phase: "unsent", tries: 1, errors: [] })
+    expect(caption && retryCaptionText(caption, 0)).toBe("Not sent")
+    expect(saidUnderMessage(caption)).toBe(true)
+    expect(saidUnderMessage(retryCaption(chain(2, "cancelled", false)))).toBe(false)
+  })
 
   it("counts a chain's tries from its newest try when the view lists only part of it", () => {
     const tries = chain(4, "failed", false).slice(2)

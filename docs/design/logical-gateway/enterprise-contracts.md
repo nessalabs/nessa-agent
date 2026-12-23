@@ -683,7 +683,7 @@ pub trait ConsentCallbackHost: Send + Sync {                 // replaces Loopbac
     async fn deliver(&self, query: CallbackQuery) -> Result<Url, CallbackRefusal>;   // routes to that deployment's leader over LeaderRoute; answers the confirm page URL on A
 }
 
-// crates/nessa-gateway/src/github/application/team_app.rs (P2-5, as built)
+// crates/nessa-github-access/src/team_app.rs (P2-5, as built)
 pub trait GithubInstallationTokens: Send + Sync {            // JWT from the org's App key (secrets row org scope "github-app") -> installation token; cached until 5 min before expiry; single flight per installation
     fn token(&self, installation: u64) -> BoxFuture<'_, Result<AccessToken, InstallationFailure>>;
     fn installation(&self, installation: u64) -> BoxFuture<'_, Result<InstallationFacts, InstallationFailure>>; // refuses an installation of another App

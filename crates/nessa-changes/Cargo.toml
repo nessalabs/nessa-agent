@@ -5,7 +5,10 @@ edition.workspace = true
 rust-version = "1.89"
 publish = false
 autotests = false
-description = "Changes: what changed in the git repository that holds a chat's folder, read without writing into it, and the guide an agent writes for it"
+description = "Changes: what changed in the repository that holds a chat's folder, and the guide an agent writes for it"
+
+[features]
+test-support = []
 
 [dependencies]
 nessa-projection-core = { path = "../nessa-projection-core" }
@@ -15,11 +18,7 @@ sha2 = "0.10"
 tokio = { version = "1", features = ["rt", "sync", "time"] }
 nessa-timer = { path = "../nessa-timer" }
 
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
-
 [dev-dependencies]
-tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
 
 [lints]

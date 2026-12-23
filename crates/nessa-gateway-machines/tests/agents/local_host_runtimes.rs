@@ -763,7 +763,7 @@ async fn spec_hostrt_024_publish_with_new_detection_reprobes() {
 
 #[tokio::test]
 async fn spec_hostrt_020_admission_verifies_the_probed_version() {
-    use nessa_agent_engine::agent_execution::providers::{ReportedVersion, VersionFit};
+    use nessa_agent_ports::agent_execution::providers::{ReportedVersion, VersionFit};
     let world = world(login(&[Path::new("/login")]), &[]);
     world.probe.install("/login/opencode", 1, IN_BAND);
     world.probe.install("/login/kiro-cli", 2, "kiro-cli 3.8.1");

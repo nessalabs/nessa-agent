@@ -37,7 +37,7 @@ use crate::agents::application::{
     NativeHooksAgent, NativeHooksAudit, NativeHooksChange, NativeHooksError, NativeHooksEvidence,
     NativeHooksPhase, NativeHooksSelection,
 };
-use nessa_agent_engine::agent_execution::providers::NativeHooksSwitch;
+use nessa_agent_ports::agent_execution::providers::NativeHooksSwitch;
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
 use nessa_telemetry::{Fact, Run};

@@ -1,13 +1,13 @@
 use crate::application::conversation_session;
-use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_domain::agent_execution::sessions::{
+    ExecutionSessionId, ProviderContext, SessionId,
+};
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedFreshness, CommittedSession, SessionChange, SessionSaveUnit, SessionStorage,
     SessionStorageLease, StorageFuture,
 };
-use nessa_sdk::domain::agent_execution::sessions::{
-    ExecutionSessionId, ProviderContext, SessionId,
-};
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_conversation_core::ConversationId;
+use nessa_session_store::RecordStorage;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use tokio::sync::RwLock;

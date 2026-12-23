@@ -7,9 +7,9 @@ use crate::{
     application::{ConversationCaller, ConversationLimits},
     conversation_test_support::fixture,
 };
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::agents::AgentError;
 use std::io::Write;
 
 #[test]
@@ -99,7 +99,7 @@ async fn audit_rejects_invalid_lifecycle_correlation_instead_of_erasing_attribut
         running: running(INSTANCE, "a", "c"),
         cleanup_error: Some("different cause".into()),
         retirement_cause: Some(
-            nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+            nessa_agent_ports::agent_execution::permissions::ActionContext::new(
                 "gateway",
                 "server_shutdown",
                 "not-a-uuid",
@@ -457,7 +457,7 @@ fn result_writer_rejects_admitted_failure_without_a_failure_reason() {
     let request = request(INSTANCE);
     let result = RetirementResult {
         retirement_cause: Some(
-            nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+            nessa_agent_ports::agent_execution::permissions::ActionContext::new(
                 "gateway",
                 "gateway_upgrade",
                 request.id(),
@@ -476,7 +476,7 @@ fn result_writer_rejects_admitted_failure_without_a_failure_reason() {
 
 #[test]
 fn result_writer_validates_the_complete_retirement_tuple() {
-    use nessa_sdk::application::agent_execution::permissions::ActionContext;
+    use nessa_agent_ports::agent_execution::permissions::ActionContext;
 
     let root = tempfile::tempdir().unwrap();
     let files = RetirementFiles::new(root.path(), Arc::new(TestClock)).unwrap();
@@ -640,7 +640,7 @@ async fn another_lifecycle_cause_cannot_be_relabelled_as_successful_upgrade() {
     let original = Uuid::new_v4().to_string();
     service
         .retire_with_context(
-            nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+            nessa_agent_ports::agent_execution::permissions::ActionContext::new(
                 "system-supervisor",
                 "server_shutdown",
                 &original,
@@ -693,7 +693,7 @@ async fn another_lifecycle_cause_cannot_be_relabelled_as_successful_upgrade() {
         .unwrap();
     assert_eq!(
         restarted_service.retirement_cause().unwrap(),
-        nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+        nessa_agent_ports::agent_execution::permissions::ActionContext::new(
             "system-supervisor",
             "server_shutdown",
             original,

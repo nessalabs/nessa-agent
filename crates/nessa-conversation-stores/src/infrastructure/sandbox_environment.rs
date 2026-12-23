@@ -3,13 +3,13 @@ use crate::application::{
     LeaseHold, LeaseRelease, LeaseScope, OrgSandboxes, SandboxEnvironments, SandboxOpen,
     SandboxRun,
 };
-use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::agents::AgentError;
-use nessa_sdk::application::agent_execution::providers::AgentProvider;
-use nessa_sdk::domain::agent_execution::leases::{
+use nessa_agent_domain::agent_execution::leases::{
     EnvironmentRef, LeaseCleanup, LeaseEndCause, LeaseId, LeaseRefusal, LeaseTerms, LeaseWork,
     SandboxProfiles,
 };
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::providers::AgentProvider;
+use nessa_conversation_core::ConversationId;
 use std::sync::Arc;
 
 pub struct OrgSandboxEnvironment {

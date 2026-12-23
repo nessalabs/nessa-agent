@@ -7,14 +7,14 @@ use crate::conversation::application::{
 };
 use crate::conversation_test_support::{self, EveryConversationGranted};
 use crate::product::{dispatch_conversation, ProductDependencies, ProductRouteState};
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, Initiation};
+use nessa_agent_ports::agent_execution::permissions::PermissionRules;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::{AccessError, Clock};
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
 use nessa_conversation_stores::infrastructure::{CedarOwnerPhonePolicyEvaluator, PermissionMemory};
 use nessa_gateway_machines::agents_test_support::StubAgentProbe;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
-use nessa_sdk::application::agent_execution::permissions::PermissionRules;
-use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Initiation};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 
@@ -54,10 +54,8 @@ impl nessa_protocol::clock::Clock for FixedClock {
 fn bind_command_store(service: &crate::conversation::application::ConversationService) {
     let directory = tempfile::tempdir().expect("command store");
     let storage = Arc::new(
-        nessa_sdk::infrastructure::session_storage::RecordStorage::new(
-            directory.path().join("records"),
-        )
-        .expect("command store"),
+        nessa_session_store::RecordStorage::new(directory.path().join("records"))
+            .expect("command store"),
     );
     service.bind_commands(storage);
     std::mem::forget(directory);

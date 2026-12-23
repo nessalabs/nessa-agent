@@ -9,14 +9,14 @@ use crate::conversation_test_support::{
     MemoryAttachments, MemoryListing, MemoryRepository, MemorySummaries, ProviderFactory,
     TestClock, DELETION_BUDGETS,
 };
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_domain::agent_execution::prompts::ImageReference;
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, LeaseRecord, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
 };
-use nessa_sdk::domain::agent_execution::prompts::ImageReference;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_store::InMemoryStorage;
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::ConversationMessageStatus;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
@@ -162,7 +162,7 @@ impl Fixture {
                 provider_sessions: ProviderSessionErasers::default(),
                 deletion_budgets: budgets,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: Arc::new(TestClock),
                 environment: crate::infrastructure::in_process_environment().into(),

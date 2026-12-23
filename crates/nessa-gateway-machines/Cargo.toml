@@ -12,6 +12,7 @@ test-support = []
 [dependencies]
 nessa-agent-credentials = { path = "../nessa-agent-credentials" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-catalog = { path = "../nessa-catalog" }
 nessa-compute = { path = "../nessa-compute" }

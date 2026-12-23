@@ -25,7 +25,7 @@ use nessa_agent_domain::{
     effective_capabilities::value_objects::EffectiveCapabilities,
     model_metadata::value_objects::EffortLevel,
 };
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     agents::AgentError,
     providers::{
         AgentProgram, AgentProvider, ApprovalMode, BoundProgram, CredentialEnvironment,

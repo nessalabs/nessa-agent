@@ -125,7 +125,7 @@ export const TENANT_GLOBALS = {
   },
   "crates/nessa-conversation/src/mcp_servers/conversation_tools.rs": {
     SKILLS: fixed(
-      "OnceLock<nessa_sdk::domain::mcp_skills::SkillCatalog>",
+      "OnceLock<nessa_agent_domain::mcp_skills::SkillCatalog>",
       "the tool server's skill text, compiled in",
     ),
   },

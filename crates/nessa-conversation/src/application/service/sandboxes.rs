@@ -135,15 +135,15 @@ pub(super) struct LeaseTurnHook {
     pub(super) hold: std::sync::Weak<dyn crate::application::LeaseHold>,
 }
 
-impl nessa_sdk::application::agent_execution::hooks::InvocationHook for LeaseTurnHook {
+impl nessa_agent_engine::agent_execution::hooks::InvocationHook for LeaseTurnHook {
     fn reviews_permissions(&self) -> bool {
         false
     }
 
     fn before_invocation(
         &self,
-        context: &nessa_sdk::application::agent_execution::hooks::InvocationContext<'_>,
-    ) -> Result<(), nessa_sdk::application::agent_execution::hooks::HookError> {
+        context: &nessa_agent_engine::agent_execution::hooks::InvocationContext<'_>,
+    ) -> Result<(), nessa_agent_ports::agent_execution::hooks::HookError> {
         if let Some(hold) = self.hold.upgrade() {
             hold.turn_starting(context.request.execution_id.as_str());
         }

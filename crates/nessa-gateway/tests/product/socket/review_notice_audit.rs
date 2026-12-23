@@ -5,7 +5,7 @@ use crate::conversation::application::{
 };
 use nessa_conversation_stores::infrastructure::{DurableReviewNoticeAudit, PermissionMemory};
 use crate::conversation_test_support::{ObservedPolicy, RecordingReviewNoticeAudit};
-use nessa_sdk::application::agent_execution::sessions::StorageError;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
