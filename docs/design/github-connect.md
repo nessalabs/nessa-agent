@@ -145,11 +145,14 @@ A disconnect rechecks after an awaited live-event change, before it reaches the
 sign-in owner. The owner independently captures its generation before its own
 provider and storage work. A stale queued command therefore cannot borrow the
 new unlock. `spec_workarea_016_a_sign_out_waiting_for_a_connect_leaves_the_next_unlock_alone`
-exercises G22 through the product dispatcher and encrypted token store.
+exercises G22 through the way in, with a stand-in vault and store.
 For G23, the SQLite selection owner checks the admitted generation while it
 commits, under the vault's unlock guard. If a lock or unlock intervened, the
-transaction rolls back with `vault_locked`. Store and product tests pause an
-old selection, restore a new binding, then resume both disable and disconnect.
+transaction rolls back with `vault_locked`.
+`an_in_flight_old_unlock_cannot_disable_live_events_of_the_new_one` pauses such a
+commit over the real vault and SQLite;
+`spec_workarea_016_a_vault_that_locks_while_live_events_change_stops_there` shows
+that neither method goes on after it.
 
 Every change takes `changes` first (a tokio mutex), so each sees the state
 the last one left. A read (`status`, `token`) takes only the state and never

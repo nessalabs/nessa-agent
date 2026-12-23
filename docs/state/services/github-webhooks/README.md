@@ -36,6 +36,8 @@ sources:
   - crates/nessa-vault/src/application/vault.rs
   - crates/nessa-gateway/src/github_relay/infrastructure/credentials.rs
   - crates/nessa-gateway-work/src/github/standing.rs
+  - crates/nessa-gateway-work/tests/github_methods.rs
+  - crates/nessa-server/src/composition/github_live.rs
   - crates/nessa-gateway/tests/product/socket/vault.rs
   - crates/nessa-github-access/src/connections.rs
   - src/desktop/settings/ui/github-row.tsx
@@ -201,7 +203,7 @@ Disabling removes the local selection and inbox in one audited transaction.
 A GitHub command waiting behind another command keeps the vault unlock generation
 it entered with. If the vault locks and unlocks during that wait, the queued
 command refuses before it can change the newer sign-in or live-event selection.
-The dispatcher regression holds a queued disconnect, restores an encrypted
+A regression test through the way in holds a queued disconnect, restores a
 credential under the next unlock, and checks that credential remains.
 Disconnect waits for that cleanup before deleting the token. An already-returning
 page is rejected by the removed binding's generation. A cleanup failure leaves

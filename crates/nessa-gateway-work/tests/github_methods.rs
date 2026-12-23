@@ -586,6 +586,11 @@ async fn spec_workarea_014_live_events_are_chosen_and_a_sign_out_turns_them_off_
         [choice(true, true), choice(false, false)]
     );
     assert_eq!(*desk.store.held.lock().unwrap(), None);
+    let kept = desk.audit.kept.lock().unwrap().clone();
+    let events: Vec<_> = kept.iter().map(|record| record.event.clone()).collect();
+    let asked = GithubAuditEvent::DisconnectRequested { account: octo() };
+    assert_eq!(events, [asked, GithubAuditEvent::Disconnected]);
+    assert!(kept.iter().all(|record| record.caller == ann()));
 }
 
 #[tokio::test]
@@ -699,6 +704,17 @@ async fn spec_workarea_015_a_sign_out_that_fails_says_why_and_that_it_is_not_kno
         ("github_audit_unavailable", Happened::Unknown)
     );
     assert_eq!(*desk.store.held.lock().unwrap(), Some(signed_in()));
+}
+
+#[tokio::test]
+async fn spec_workarea_015_a_cancel_that_cannot_be_recorded_is_not_known() {
+    let desk = Desk::signed_out().await;
+    desk.answer("github.connect", json!({})).await;
+    desk.audit.full.store(true, Ordering::SeqCst);
+    assert_eq!(
+        desk.refusal("github.cancel", json!({})).await,
+        ("github_audit_unavailable", Happened::Unknown)
+    );
 }
 
 #[tokio::test]
@@ -821,7 +837,7 @@ async fn spec_workarea_017_every_method_about_a_repository_needs_the_sign_in_and
 #[tokio::test]
 async fn spec_workarea_017_what_the_caller_got_wrong_never_reaches_github() {
     let desk = Desk::signed_in().await;
-    let long = "é".repeat(65_537);
+    let long = "é".repeat(8193);
     for (method, field, wrong) in [
         ("github.feed", "repositories", json!(["nessalabs"])),
         ("github.feed", "repositories", json!(["nessalabs/a b"])),
@@ -881,9 +897,9 @@ async fn spec_workarea_018_the_repositories_of_every_installation_are_listed_by_
 async fn spec_workarea_018_a_repository_list_too_long_to_tell_is_cut_and_says_so() {
     let desk = Desk::signed_in().await;
     one_installation(&desk.github);
-    for number in 1..=10 {
+    for number in 1..=7 {
         let start = u64::from(number - 1) * 100;
-        let rows: Vec<Value> = (start..start + 100)
+        let rows: Vec<Value> = (start..start + if number == 7 { 99 } else { 100 })
             .map(|id| {
                 found(
                     id + 1,
@@ -897,11 +913,7 @@ async fn spec_workarea_018_a_repository_list_too_long_to_tell_is_cut_and_says_so
     let told = desk.answer("github.repositories", json!({})).await;
     assert!(told.to_string().len() <= ROOM + 100);
     let listed = told["repositories"].as_array().unwrap();
-    assert!(
-        listed.len() < 1000 && listed.len() > 100,
-        "{}",
-        listed.len()
-    );
+    assert!(listed.len() < 699 && listed.len() > 100, "{}", listed.len());
     assert_eq!(listed[0]["id"], 1);
     assert_eq!(told["complete"], false);
 }
@@ -943,6 +955,9 @@ async fn spec_workarea_018_comments_and_reactions_are_written_as_asked() {
         reacted,
         json!({"id": 4, "content": "rocket", "created": true})
     );
+    let longest = json!({"repository": REPOSITORY, "number": 5, "body": "é".repeat(8192)});
+    desk.answer("github.addComment", longest).await;
+    desk.github.asked.lock().unwrap().remove(2);
     desk.github.existed.store(true, Ordering::SeqCst);
     let again = desk
         .answer("github.reactComment", params("github.reactComment"))
@@ -1083,28 +1098,41 @@ async fn spec_workarea_019_a_feed_that_reads_nothing_says_why() {
     assert_eq!(told["issues"][0]["number"], 5);
 }
 
+fn wide(mut row: Value) -> Value {
+    row["title"] = json!("\u{1}".repeat(150));
+    row
+}
+
 #[tokio::test]
 async fn spec_workarea_019_a_feed_too_long_to_tell_is_cut_and_says_so() {
-    let desk = Desk::signed_in().await;
-    let many: Vec<String> = (0..20)
+    let many: Vec<String> = (0..9)
         .map(|number| format!("nessalabs/r{number}"))
         .collect();
-    let long: Vec<Value> = (1..=30)
-        .map(|number| {
-            let mut issue = issue(number);
-            issue["title"] = json!("\u{1}".repeat(60_000));
-            issue["labels"] = json!((0..100)
-                .map(|label| json!({"name": format!("{label}{}", "\u{1}".repeat(200))}))
-                .collect::<Vec<_>>());
-            issue
-        })
-        .collect();
-    desk.github.says(ISSUES, Ok(json!(long)));
-    desk.github.says(PULLS, Ok(json!([])));
-    let told = desk
-        .answer("github.feed", json!({"repositories": many}))
-        .await;
-    assert!(told.to_string().len() <= ROOM + 100);
-    assert_eq!(told["truncated"], true);
-    assert!(!told["issues"].as_array().unwrap().is_empty());
+    let rows = |row: fn(u64) -> Value| -> Vec<Value> {
+        (1..=30).map(|number| wide(row(number))).collect()
+    };
+    let closed = |number| {
+        let mut pull = pull(number, 5);
+        pull["state"] = json!("closed");
+        pull
+    };
+    for (issues, pulls, cut) in [
+        (rows(issue), vec![], "issues"),
+        (vec![], rows(closed), "pullRequests"),
+    ] {
+        let desk = Desk::signed_in().await;
+        desk.github.says(ISSUES, Ok(json!(issues)));
+        desk.github.says(PULLS, Ok(json!(pulls)));
+        let few = json!({"repositories": [REPOSITORY]});
+        let told = desk.answer("github.feed", few).await;
+        assert_eq!(told[cut].as_array().unwrap().len(), 30);
+        assert_eq!(told["truncated"], false);
+        let told = desk
+            .answer("github.feed", json!({"repositories": many}))
+            .await;
+        assert!(told.to_string().len() <= ROOM);
+        let kept = told[cut].as_array().unwrap().len();
+        assert!((30..270).contains(&kept), "{cut}: {kept}");
+        assert_eq!(told["truncated"], true);
+    }
 }

@@ -187,6 +187,11 @@ no area sets up fails the test that composes a real server.
   join, a leave or an admin's change whose answer was lost says that it may have
   happened. When it isn't known whether an organization rule was saved, open
   visits are checked again.
+- `github.*`: params that can't be read are refused as `invalid_request` first, also
+  while the vault is locked. `github.repositories` refuses as `vault_locked` when the
+  vault was locked while it read, as the feed already did. A comment, a reaction or a
+  sign-out whose end isn't known says that it may have happened. A request that
+  takes longer than its limit is refused as unknown.
 - An installed app or a visitor gets the same treatment for a method that has moved: a
   deadline, an answer when the handler breaks, and `temporarily_unavailable` when the
   gateway is full. A visitor's answer that is too large to send is refused as

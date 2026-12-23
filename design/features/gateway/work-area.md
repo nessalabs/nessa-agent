@@ -40,10 +40,10 @@ owns which crate may name which.
 - **WORKAREA-014**: Connecting, cancelling and signing out are done, and recorded, as the caller. Signing out turns live events off before the sign-in is deleted.
   Required scenarios: connect-and-cancel, choose-and-sign-out, no-live-events
 - **WORKAREA-015**: A sign-in method refuses with its own codes, and says that nothing happened only when that is sure. An answer that can't be put together after a change leaves the change unknown.
-  Required scenarios: each-live-refusal, live-events-unreadable, connect-refused, sign-out-fails
+  Required scenarios: each-live-refusal, live-events-unreadable, connect-refused, cancel-unrecorded, sign-out-fails
 - **WORKAREA-016**: A `github.*` request works within the vault's unlock that admitted it. After another unlock it changes nothing more, and what it read is not told. A write that GitHub was already asked for is unknown.
   Required scenarios: a-queued-sign-out, a-lock-during-the-live-choice, a-lock-during-each-read-and-write
-- **WORKAREA-017**: What a caller got wrong never reaches GitHub. When GitHub refuses a write, nothing happened; when its answer is lost or can't be read, the write is unknown.
+- **WORKAREA-017**: What a caller got wrong never reaches GitHub. When GitHub refuses a write because of who asks, how often or for what, nothing happened. After any other failure the write is unknown.
   Required scenarios: each-github-failure-on-each-method, each-bad-request, an-unreadable-write
 - **WORKAREA-018**: Repositories and comments are told as GitHub has them, cut to what one answer holds, and say when they were cut. Comments and reactions are written as asked; removing a reaction that is gone succeeds.
   Required scenarios: every-installation, a-long-list, long-comments, each-write

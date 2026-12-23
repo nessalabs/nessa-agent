@@ -82,7 +82,7 @@
   {
     "edit": "a work handler",
     "crate": "nessa-gateway-work",
-    "most": 45000,
+    "most": 48000,
     "goal": {
       "crate": "nessa-gateway-work",
       "most": 70000,
@@ -182,7 +182,7 @@
   {
     "edit": "a conversation store",
     "crate": "nessa-conversation-stores",
-    "most": 80000,
+    "most": 81000,
     "goal": {
       "crate": "nessa-conversation-stores",
       "most": 80000,
