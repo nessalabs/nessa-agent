@@ -15,9 +15,9 @@ const start = (change: number): Part<number> => ({
 })
 const placed = (change: number): Part<number> => ({ change, place: String(change) })
 
-function follow(options: FollowOptions = {}, connected = true) {
+function follow(options: FollowOptions = {}, connected = true, chance = () => 1) {
   const gateway = new FakeFollowGateway(connected)
-  const timing = new FakeFollowTiming()
+  const timing = new FakeFollowTiming(chance)
   const states: string[] = []
   const loop = following<number, FakeRefusal>(gateway, timing, {
     onState: (state, code) => states.push(code ? `${state}: ${code}` : state),
@@ -245,6 +245,13 @@ describe("coming back", () => {
     expect(timing.waits()).toEqual([500])
   })
 
+  it("[FOLLOW-011|test|not-all-together] takes chance into the pause", () => {
+    const { gateway, loop, timing } = follow({}, true, () => 0)
+    void loop.next()
+    gateway.end({ again: true })
+    expect(timing.waits()).toEqual([125])
+  })
+
   it("[FOLLOW-011|test|steady-starts-over] forgets earlier endings after ten seconds live without a break", async () => {
     const { gateway, loop, timing } = follow()
     const liveAgain = async (change: number) => {
@@ -349,6 +356,100 @@ describe("coming back", () => {
     expect(gateway.opened).toEqual([])
     gateway.connect(true)
     expect(gateway.opened).toEqual([{ open: 1, after: "7" }])
+  })
+})
+
+describe("a connection that misbehaves", () => {
+  it("[FOLLOW-013|test|ends-at-once] keeps trying when an open ends before it returns", async () => {
+    const { gateway, loop, timing } = follow()
+    gateway.whenOpened = () => gateway.end({ again: true })
+    const first = loop.next()
+    expect(timing.waits()).toEqual([250])
+    timing.pass(250)
+    expect(timing.waits()).toEqual([500])
+    gateway.whenOpened = () => gateway.leaveUnanswered()
+    timing.pass(500)
+    expect(timing.waits()).toEqual([1_000])
+    gateway.whenOpened = () => gateway.tell(start(1))
+    timing.pass(1_000)
+    expect(await value(first)).toEqual({ start: true, changes: [1] })
+    expect(gateway.opened).toHaveLength(4)
+  })
+
+  it("[FOLLOW-013|test|gone-for-good] throws why, after what waited", async () => {
+    const setup = follow()
+    const { gateway, loop } = setup
+    const first = loop.next()
+    gateway.tell(start(1))
+    await first
+    gateway.tell(placed(2))
+    gateway.giveUp({ code: "signed_out" })
+    expect(await value(loop.next())).toEqual({ start: false, changes: [2] })
+    await expect(loop.next()).rejects.toEqual({ code: "signed_out" })
+    expect(await loop.next()).toEqual({ done: true, value: undefined })
+    setup.nothingLeft()
+  })
+
+  it.each(["watch", "open", "stop"] as const)(
+    "[FOLLOW-013|test|throws] leaves nothing when %s throws",
+    async (call) => {
+      const setup = follow()
+      const { gateway, loop } = setup
+      const broken = new Error("broken")
+      gateway.breaks[call] = broken
+      const first = loop.next()
+      if (call === "stop") {
+        await loop.return()
+        expect(await first).toEqual({ done: true, value: undefined })
+        gateway.served.clear()
+      } else {
+        await expect(first).rejects.toBe(broken)
+      }
+      expect(await loop.next()).toEqual({ done: true, value: undefined })
+      setup.nothingLeft()
+    },
+  )
+
+  it("[FOLLOW-013|test|lost-by-stopping] keeps what a stop tells it", async () => {
+    const { gateway, loop, states } = follow({ after: "0" })
+    const first = loop.next()
+    gateway.tell(placed(1))
+    await first
+    gateway.whenStopped = () => gateway.connect(false)
+    for (let change = 2; change <= 18; change++) gateway.tell(placed(change))
+    await loop.next()
+    void loop.next()
+    expect(states.at(-1)).toBe("waiting")
+    expect(gateway.opened).toHaveLength(1)
+  })
+
+  it("[FOLLOW-013|test|stop-leaves-again] stops once when stopping makes the caller leave", async () => {
+    const setup = follow()
+    const { gateway, loop } = setup
+    void loop.next()
+    let stops = 0
+    gateway.whenStopped = () => {
+      stops += 1
+      if (stops < 5) void loop.return()
+    }
+    await loop.return()
+    expect(stops).toBe(1)
+    setup.nothingLeft()
+  })
+
+  it("[FOLLOW-013|test|late-frames] drops what an earlier open still tells", async () => {
+    const { gateway, loop, states } = follow()
+    const first = loop.next()
+    const early = gateway.served.get(1)
+    gateway.connect(false)
+    gateway.connect(true)
+    early?.part(start(9))
+    early?.ended({ again: false, refusal: { code: "deleted" } })
+    early?.unanswered()
+    expect(gateway.served.size).toBe(1)
+    expect(states.at(-1)).toBe("opening")
+    gateway.tell(start(1))
+    expect(await value(first)).toEqual({ start: true, changes: [1] })
   })
 })
 

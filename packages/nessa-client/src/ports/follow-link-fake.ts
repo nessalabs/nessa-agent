@@ -1,5 +1,5 @@
 import type { Ending, Part } from "../domain/model/follow.js"
-import type { FollowHeard, FollowLink, FollowTiming } from "./follow-link.js"
+import type { FollowHeard, FollowLink, FollowTiming, LinkHeard } from "./follow-link.js"
 
 export type FakeRefusal = { readonly code: string }
 
@@ -9,14 +9,17 @@ export class FakeFollowGateway implements FollowLink<number, FakeRefusal> {
   readonly strayStops: number[] = []
   listeners = 0
   whenOpened: (() => void) | undefined
-  private heard: ((connected: boolean) => void) | undefined
+  whenStopped: (() => void) | undefined
+  breaks: { [call in "watch" | "open" | "stop"]?: Error } = {}
+  private heard: LinkHeard<FakeRefusal> | undefined
 
   constructor(private connected = true) {}
 
-  watch(heard: (connected: boolean) => void): () => void {
+  watch(heard: LinkHeard<FakeRefusal>): () => void {
+    if (this.breaks.watch) throw this.breaks.watch
     this.listeners += 1
     this.heard = heard
-    heard(this.connected)
+    heard.connected(this.connected)
     return () => {
       this.listeners -= 1
       this.heard = undefined
@@ -30,17 +33,26 @@ export class FakeFollowGateway implements FollowLink<number, FakeRefusal> {
   ): void {
     this.opened.push({ open, after })
     this.served.set(open, heard)
+    if (this.breaks.open) throw this.breaks.open
     this.whenOpened?.()
   }
 
   stop(open: number): void {
+    if (this.breaks.stop) throw this.breaks.stop
+    this.whenStopped?.()
     if (!this.served.delete(open)) this.strayStops.push(open)
   }
 
   connect(connected: boolean): void {
     this.connected = connected
     if (!connected) this.served.clear()
-    this.heard?.(connected)
+    this.heard?.connected(connected)
+  }
+
+  giveUp(refusal: FakeRefusal): void {
+    this.connected = false
+    this.served.clear()
+    this.heard?.gone(refusal)
   }
 
   isConnected(): boolean {

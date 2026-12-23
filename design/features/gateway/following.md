@@ -87,6 +87,13 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
   its screen already shows what it was given. `onState` gives `opening`, `live`, `catching up` or
   `waiting`, with the code when the gateway gave one. Screens show from it what they
   show today, such as "Trying again" or a board that refuses drags.
+- **A connection that is gone for good ends the follow.** The client tells the loop why,
+  for example that the person signed out or that it stopped trying to connect. The loop
+  throws that after what waits, like a refusal. A lost connection that may come back is
+  never thrown.
+- **What the loop needs of a connection** is in `ports/follow-link.ts`: it tells at once
+  whether it is up, and later each change. It may call back before `open` returns.
+  `onState` is synchronous.
 - **An open is answered at once, before any read.** It only says that the open is well
   formed and within the limit. It takes no request slot, and neither does a stop, so many
   follows can open together after a lost connection. Their reads
@@ -253,11 +260,14 @@ retires the page and its model, or cuts them down to what is left.
 - **FOLLOW-010**: `live` is told only when the caller comes back from a complete copy. A lost connection is told at once, also while the caller is busy. What `onState` throws ends the loop and is thrown from it.
   Required scenarios: live-after-showing, waiting-told-at-once, reasons-change, read-ahead, on-state-throws
   Tier: pr
-- **FOLLOW-011**: The loop opens again after a pause that grows with each ending, also for an open that is never answered, starts the pauses over only after ten seconds live without a break, waits for a first connection, and throws a refusal once, after what came before it.
-  Required scenarios: again-after-a-pause, steady-starts-over, unanswered-open, slow-caller, cut-later-start, told-while-opening, refused, offline-start
+- **FOLLOW-011**: The loop opens again after a pause that grows with each ending, also for an open that is never answered, takes chance into each pause, starts the pauses over only after ten seconds live without a break, waits for a first connection, and throws a refusal once, after what came before it.
+  Required scenarios: again-after-a-pause, not-all-together, steady-starts-over, unanswered-open, slow-caller, cut-later-start, told-while-opening, refused, offline-start
   Tier: pr
 - **FOLLOW-012**: Whatever order changes, reads, lost connections, endings, unanswered opens and a replaced store come in, the caller holds only what was once stored, and ends with exactly what is stored now.
   Required scenarios: seeded-orders
+  Tier: pr
+- **FOLLOW-013**: The loop leaves nothing and never hangs when the connection misbehaves: an open that ends before it returns, a call that throws, a stop that brings other news, late frames of an earlier open, or a connection that is gone for good, whose reason is thrown after what waited.
+  Required scenarios: ends-at-once, gone-for-good, throws, lost-by-stopping, stop-leaves-again, late-frames
   Tier: pr
 
 The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.

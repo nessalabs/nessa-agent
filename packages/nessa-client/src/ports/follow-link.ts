@@ -6,8 +6,13 @@ export interface FollowHeard<Change, Refusal> {
   unanswered(): void
 }
 
+export interface LinkHeard<Refusal> {
+  connected(up: boolean): void
+  gone(refusal: Refusal): void
+}
+
 export interface FollowLink<Change, Refusal> {
-  watch(heard: (connected: boolean) => void): () => void
+  watch(heard: LinkHeard<Refusal>): () => void
   open(open: number, after: string | undefined, heard: FollowHeard<Change, Refusal>): void
   stop(open: number): void
 }

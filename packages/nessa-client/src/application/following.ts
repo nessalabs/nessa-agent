@@ -4,6 +4,7 @@ import {
   connected,
   ended,
   FOLLOW_STEADY_MS,
+  gone,
   left,
   lost,
   newFollow,
@@ -94,38 +95,47 @@ class Loop<Change, Refusal> {
     })
   }
 
-  readonly leave = (): void => {
-    const { follow, stop } = left(this.follow)
-    this.stopIf(stop)
-    this.follow = follow
-    this.release()
-    this.settle()
-  }
+  readonly leave = (): void => this.become(left(this.follow))
 
   private start(): void {
     if (this.started) return
     this.started = true
     if (this.options.signal?.aborted) return this.leave()
     this.options.signal?.addEventListener("abort", this.leave)
-    this.unwatch = this.link.watch((up) =>
-      this.become(up ? connected(this.follow) : lost(this.follow)),
-    )
+    this.attempt(() => {
+      this.unwatch = this.link.watch({
+        connected: (up) => this.become({ follow: (up ? connected : lost)(this.follow) }),
+        gone: (refusal) => this.become({ follow: gone(this.follow, refusal) }),
+      })
+    })
     if (this.isOver()) this.release()
   }
 
   private release(): void {
     this.options.signal?.removeEventListener("abort", this.leave)
-    this.unwatch?.()
+    const unwatch = this.unwatch
     this.unwatch = undefined
+    unwatch?.()
   }
 
-  private become(follow: Follow<Change, Refusal>): void {
-    this.follow = follow
+  private become(next: {
+    readonly follow: Follow<Change, Refusal>
+    readonly stop?: boolean
+  }): void {
+    this.follow = next.follow
+    if (this.isOver()) this.release()
+    if (next.stop) this.attempt(() => this.link.stop(next.follow.open))
     this.settle()
   }
 
-  private stopIf(stop: boolean): void {
-    if (stop) this.link.stop(this.follow.open)
+  private attempt(act: () => void): void {
+    try {
+      act()
+    } catch (error) {
+      if (this.isOver()) return
+      this.failure = { error }
+      this.leave()
+    }
   }
 
   private isOver(): boolean {
@@ -169,19 +179,13 @@ class Loop<Change, Refusal> {
     if (!next) return false
     const { open } = next
     this.follow = next
-    this.link.open(open, opensAfter(next), {
-      part: (part) => {
-        const { follow, stop } = received(this.follow, open, part)
-        if (stop) this.link.stop(open)
-        this.become(follow)
-      },
-      ended: (ending) => this.become(ended(this.follow, open, ending)),
-      unanswered: () => {
-        const { follow, stop } = unanswered(this.follow, open)
-        if (stop) this.link.stop(open)
-        this.become(follow)
-      },
-    })
+    this.attempt(() =>
+      this.link.open(open, opensAfter(next), {
+        part: (part) => this.become(received(this.follow, open, part)),
+        ended: (ending) => this.become({ follow: ended(this.follow, open, ending) }),
+        unanswered: () => this.become(unanswered(this.follow, open)),
+      }),
+    )
     return true
   }
 
@@ -191,12 +195,7 @@ class Loop<Change, Refusal> {
     if (now.state === this.told.state && now.code === this.told.code) return false
     if (now.state === "live" && this.showing) return false
     this.told = now
-    try {
-      this.options.onState?.(now.state, now.code)
-    } catch (error) {
-      this.failure = { error }
-      this.leave()
-    }
+    this.attempt(() => this.options.onState?.(now.state, now.code))
     return true
   }
 
@@ -209,7 +208,10 @@ class Loop<Change, Refusal> {
     } else {
       this.endPause ??= this.timing.after(
         pauseMs(this.follow, this.timing.chance()),
-        () => this.become(rested(this.follow)),
+        () => {
+          this.endPause = undefined
+          this.become({ follow: rested(this.follow) })
+        },
       )
     }
     if (stateOf(this.follow)?.state !== "live") {
@@ -217,7 +219,7 @@ class Loop<Change, Refusal> {
       this.endSteady = undefined
     } else {
       this.endSteady ??= this.timing.after(FOLLOW_STEADY_MS, () => {
-        this.become(steady(this.follow, this.follow.open))
+        this.become({ follow: steady(this.follow, this.follow.open) })
       })
     }
   }
