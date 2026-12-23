@@ -2,9 +2,9 @@
 #[cfg(unix)]
 use super::socket::success;
 use super::{socket::failure, state::ProductRouteState};
-#[cfg(unix)]
-use crate::workspaces::domain::Failure;
 use nessa_auth::application::session::AuthenticatedSession;
+#[cfg(unix)]
+use nessa_gateway_machines::workspaces::domain::Failure;
 #[cfg(unix)]
 use nessa_protocol::product::generated::BoatSaveParams;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -34,7 +34,7 @@ pub(super) async fn dispatch(
             {
                 service
                     .disconnect(
-                        crate::workspaces::domain::Cloud::Boat,
+                        nessa_gateway_machines::workspaces::domain::Cloud::Boat,
                         session.context().principal_id().as_str(),
                     )
                     .await
@@ -73,11 +73,13 @@ pub(super) async fn dispatch(
                 },
             );
         }
-        let Some(settings) = service.settings(crate::workspaces::domain::Cloud::Boat) else {
+        let Some(settings) =
+            service.settings(nessa_gateway_machines::workspaces::domain::Cloud::Boat)
+        else {
             return failure(&frame.id, "boat_unavailable");
         };
         let mut status = match settings.read().await {
-            Ok(crate::workspaces::domain::CloudConnection::Boat(saved)) => {
+            Ok(nessa_gateway_machines::workspaces::domain::CloudConnection::Boat(saved)) => {
                 let mut status = serde_json::json!({
                     "state": "connected",
                     "environment": saved.environment,
@@ -99,7 +101,7 @@ pub(super) async fn dispatch(
             .boat_sign_in()
             .is_some_and(|sign_in| sign_in.available()));
         if let Some(sign_in) = service.boat_sign_in() {
-            use crate::workspaces::application::{SignInFailure, SignInState};
+            use nessa_gateway_machines::workspaces::application::{SignInFailure, SignInState};
             match sign_in.state() {
                 SignInState::Idle => {}
                 SignInState::Waiting { url } => {

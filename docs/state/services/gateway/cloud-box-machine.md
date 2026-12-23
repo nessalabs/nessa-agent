@@ -8,8 +8,8 @@ summary: A box asks its cloud for a machine under a key it saved first. A
   machine that may cost money is on the list until it is gone, and one that may
   hold work goes only when a person removes it.
 sources:
-  - crates/nessa-conversation/src/workspaces/application/cloud_boxes.rs
-  - crates/nessa-conversation/src/workspaces/domain/cloud_box.rs
+  - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes.rs
+  - crates/nessa-gateway-machines/src/workspaces/domain/cloud_box.rs
   - crates/nessa-machine-keys/src/lib.rs
 diagramLinks: {}
 model:

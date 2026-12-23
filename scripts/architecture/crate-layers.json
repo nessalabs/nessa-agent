@@ -113,6 +113,9 @@
     "nessa-host-pattern": {
       "layer": "domain"
     },
+    "nessa-host-release": {
+      "layer": "domain"
+    },
     "nessa-issues-core": {
       "layer": "domain"
     },
@@ -271,8 +274,7 @@
         "nessa-docs",
         "nessa-mcp-authorization",
         "nessa-projection",
-        "nessa-protocol",
-        "nessa-vault"
+        "nessa-protocol"
       ]
     },
     "nessa-copies": {
@@ -678,11 +680,6 @@
     },
     {
       "from": "nessa-conversation",
-      "to": "rustls",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-conversation",
       "to": "tempfile",
       "piece": "P"
     },
@@ -699,11 +696,6 @@
     {
       "from": "nessa-conversation",
       "to": "tokio/process",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-conversation",
-      "to": "workspace_sdk",
       "piece": "P"
     },
     {
@@ -836,6 +828,11 @@
       "from": "nessa-gateway",
       "to": "nessa-gateway-endpoint",
       "piece": "F"
+    },
+    {
+      "from": "nessa-gateway",
+      "to": "nessa-gateway-machines",
+      "piece": "P"
     },
     {
       "from": "nessa-gateway",

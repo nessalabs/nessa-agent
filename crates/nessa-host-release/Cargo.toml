@@ -1,0 +1,16 @@
+[package]
+name = "nessa-host-release"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "Which Nessa build another machine may install, read from a release's signed manifest"
+
+[dependencies]
+base64 = "0.22"
+minisign-verify = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints]
+workspace = true
