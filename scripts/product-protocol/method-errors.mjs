@@ -45,6 +45,7 @@ export const methodErrorEnums = {
   CopiesErrorCode: ["copies."],
   DirectoryErrorCode: ["directory.search", "directory.teams"],
   DocErrorCode: ["doc."],
+  FollowErrorCode: ["agents.follow"],
   GithubErrorCode: ["github."],
   GroupErrorCode: ["group."],
   GuestDialErrorCode: ["guest.key", "guest.dial", "guest.hangUp"],

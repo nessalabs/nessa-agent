@@ -6,15 +6,15 @@ use super::{
     state::ProductRouteState,
 };
 use crate::conversation::application::{
-    binding_of, error_code, rule_principal, ArtifactReach, ArtifactRevise, CatalogueHead,
-    CommandStanding, CommentReader, ConversationCaller, ConversationError, ConversationService,
-    EasyChoices, FailureRetry, GrantedConversationRead, HelperSettingsChange, HelperSettingsKey,
-    ListedPermissionRule, ObservationPage, PermissionRuleCatalog, PreferenceUpdate,
-    ProjectRuleProposalView, QuestionChoiceInput, ReadOpening, Reader, RequestedAgent,
-    RequestedConversation, RuleCatalogError, RuleChange, RuleChangeOp, RuleChangeRequest,
-    RulePrincipal, SentFrom, StoredHelperSettings, StoredProjectRule, StoredRuleSource,
-    SubmissionMode, SubmittedArtifact, SubmittedFile, SubmittedImage, SubmittedMessage,
-    SubmittedUpload, UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
+    binding_of, error_code, refusal_causes, rule_principal, ArtifactReach, ArtifactRevise,
+    CatalogueHead, CommandStanding, CommentReader, ConversationCaller, ConversationError,
+    ConversationService, EasyChoices, FailureRetry, GrantedConversationRead, HelperSettingsChange,
+    HelperSettingsKey, ListedPermissionRule, ObservationPage, PermissionRuleCatalog,
+    PreferenceUpdate, ProjectRuleProposalView, QuestionChoiceInput, ReadOpening, Reader,
+    RequestedAgent, RequestedConversation, RuleCatalogError, RuleChange, RuleChangeOp,
+    RuleChangeRequest, RulePrincipal, SentFrom, StoredHelperSettings, StoredProjectRule,
+    StoredRuleSource, SubmissionMode, SubmittedArtifact, SubmittedFile, SubmittedImage,
+    SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
 use nessa_auth::application::ports::AccessSnapshot;
@@ -1670,7 +1670,7 @@ fn trace_refusal_causes(method: &str, error: &ConversationError) {
     tracing::warn!(
         method,
         code = error_code(error).as_str(),
-        causes = %super::refusal_causes::refusal_causes(error),
+        causes = %refusal_causes(error),
         "conversation command refusal causes",
     );
 }

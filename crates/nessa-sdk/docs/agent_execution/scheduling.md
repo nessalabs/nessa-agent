@@ -551,7 +551,7 @@ reconstruction never replays it by itself; the host resumes what is owed
 - [Application concurrency and evidence](../../../nessa-agent-engine/tests/application/agent_execution/scheduling.rs).
 - [Idempotent retries and receipt failures](../../../nessa-agent-engine/tests/application/agent_execution/scheduling/retries.rs).
 - [ACP native steering](../../../nessa-acp/tests/acp/contracts/steering.rs).
-- [Storage mapping](../../../nessa-session-store/src/snapshot/scheduling.rs).
+- [Storage mapping](../../../nessa-session-records/src/snapshot/scheduling.rs).
 
 Tests use deterministic gates and test-only ACP handlers, without model calls.
 

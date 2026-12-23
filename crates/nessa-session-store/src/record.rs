@@ -27,6 +27,11 @@ use nessa_agent_engine::agent_execution::sessions::{
     },
     ChangeWatchError, CommittedChangeWatch, CommittedEventReader, EventFuture, EventStart,
 };
+#[cfg(any(test, feature = "test-support"))]
+use nessa_session_records::{
+    save_group::{Header, SaveIdentity, EMPTY_CHAIN},
+    stream_fact::{frame_fact, FramedFact},
+};
 use nessa_sync::replication::domain::Scope;
 use sha2::{Digest, Sha256};
 #[cfg(test)]
@@ -366,15 +371,10 @@ impl RecordStorage {
         let lease = self.open(id).await?;
         let binding = lease.load().await?.binding().clone();
         drop(lease);
-        let identity = super::save_group::SaveIdentity::binding(&binding)?;
-        let unit = super::save_group::Header::unit(
-            identity.clone(),
-            0,
-            super::save_group::EMPTY_CHAIN,
-            &payload,
-        );
-        let mut frames = super::stream_fact::frame_fact(
-            &super::stream_fact::FramedFact {
+        let identity = SaveIdentity::binding(&binding)?;
+        let unit = Header::unit(identity.clone(), 0, EMPTY_CHAIN, &payload);
+        let mut frames = frame_fact(
+            &FramedFact {
                 key: nessa_agent_engine::agent_execution::sessions::records::FactKey::new(
                     nessa_agent_engine::agent_execution::sessions::records::FactKind::SaveUnit,
                     None,
@@ -386,10 +386,9 @@ impl RecordStorage {
             binding.base() + 1,
         )
         .map_err(|error| StorageError::Corrupt(format!("{error:?}")))?;
-        let complete =
-            super::save_group::Header::unit(identity, 1, unit.chain(payload.len() as u64), &[]);
-        frames.extend(super::stream_fact::frame_fact(
-            &super::stream_fact::FramedFact {
+        let complete = Header::unit(identity, 1, unit.chain(payload.len() as u64), &[]);
+        frames.extend(frame_fact(
+            &FramedFact {
                 key: nessa_agent_engine::agent_execution::sessions::records::FactKey::new(
                     nessa_agent_engine::agent_execution::sessions::records::FactKind::SaveComplete,
                     None,
@@ -745,11 +744,6 @@ impl RecordStorage {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{
-        save_group::{Header, SaveIdentity, EMPTY_CHAIN},
-        snapshot,
-        stream_fact::{self, FramedFact},
-    };
     use super::*;
     use event_stream::{infrastructure::SqliteFailureInjection, EventSink, NewEvent, StreamId};
     use nessa_agent_domain::agent_execution::{
@@ -779,6 +773,7 @@ mod tests {
         },
         tools::ToolReviewInput,
     };
+    use nessa_session_records::{snapshot, stream_fact};
     use rusqlite::Connection;
     use std::{
         future::Future,
@@ -3608,7 +3603,7 @@ mod tests {
         storage
             .append_encoded_batch(
                 SessionId::new("unmarked").unwrap(),
-                crate::UNMARKED_SESSION_BATCH,
+                nessa_session_records::UNMARKED_SESSION_BATCH,
             )
             .await
             .unwrap();
@@ -3714,7 +3709,7 @@ mod tests {
 
         let id = SessionId::new("unmarked").unwrap();
         storage
-            .append_encoded_batch(id.clone(), crate::UNMARKED_SESSION_BATCH)
+            .append_encoded_batch(id.clone(), nessa_session_records::UNMARKED_SESSION_BATCH)
             .await
             .unwrap();
         assert!(matches!(

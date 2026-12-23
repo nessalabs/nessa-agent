@@ -1,11 +1,10 @@
 //! Real SQLite bounded discovery, lifetime, refusal and work-accounting evidence.
 
-use super::super::{
-    save_group::{Header, SaveIdentity, EMPTY_CHAIN},
-    stream_fact::{self, FramedFact},
-};
 use super::*;
-use crate::RecordStorage;
+use crate::{
+    stream_fact::{abort_partial_fact, commit_fact},
+    RecordStorage,
+};
 use event_stream::{
     AdvanceRetentionFloor, EnableRetryPolicy, EventSink, IncarnationId, LifecycleAction,
     LifecycleOperationId, LifecycleRequest, NewEvent, Payload, RetentionOperationId, StreamId,
@@ -18,6 +17,12 @@ use nessa_agent_engine::agent_execution::{
         records::{FactKey, FactKind},
         SessionChange, SessionSaveGeneration,
     },
+};
+use nessa_session_records::{
+    save_group::{Header, SaveIdentity, EMPTY_CHAIN},
+    snapshot,
+    stream_fact::{self, FramedFact},
+    MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
 };
 use nessa_sync::replication::{
     application::RecordSource,
@@ -74,7 +79,7 @@ fn save_facts(stream: &StreamKey, base: u64, generation: u64, bytes: usize) -> [
             after: ProviderContext::Absent,
         }
     };
-    let mut payload = super::super::snapshot::encode_semantic_batch(&[change]).unwrap();
+    let mut payload = snapshot::encode_semantic_batch(&[change]).unwrap();
     // JSON trailing whitespace preserves the typed unit while controlling the
     // physical piece budget without inventing an unsupported semantic codec.
     payload.resize(payload.len().max(bytes), b' ');
@@ -184,8 +189,8 @@ async fn recreated_sources_resume_bounded_large_fact_validation_and_pages_do_not
                     after,
                     target,
                     max_records: 1,
-                    max_payload_bytes: super::super::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-                    max_record_bytes: super::super::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
+                    max_payload_bytes: MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
+                    max_record_bytes: MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
                 };
                 let RecordReadStatus::Ready(page) = source.bounded_page(&request).unwrap() else {
                     panic!("validated prefix needs no preparation")
@@ -364,7 +369,7 @@ async fn partial_tail_preserves_hash_until_seal_and_unknown_target_stays_invalid
         .terminal_cache
         .returned_records
         .load(Ordering::SeqCst);
-    let terminal = stream_fact::commit_fact(
+    let terminal = commit_fact(
         runtime,
         &stream,
         &Cursor::new(stream.clone(), frames.len() as u64),
@@ -788,15 +793,14 @@ async fn cached_partial_prefix_accepts_abort_then_later_fact_and_refuses_corrupt
             break;
         }
     }
-    let aborted =
-        stream_fact::abort_partial_fact(runtime, &stream, &Cursor::new(stream.clone(), 0))
-            .await
-            .unwrap()
-            .offset;
+    let aborted = abort_partial_fact(runtime, &stream, &Cursor::new(stream.clone(), 0))
+        .await
+        .unwrap()
+        .offset;
     assert_eq!(head(&storage, &id).await, RecordReadStatus::Ready(0));
     // An Abort retires a physical attempt, not its original save binding. Retry
     // the exact original unit before its original completion can publish.
-    let retry = stream_fact::commit_fact(
+    let retry = commit_fact(
         runtime,
         &stream,
         &Cursor::new(stream.clone(), aborted),
@@ -804,7 +808,7 @@ async fn cached_partial_prefix_accepts_abort_then_later_fact_and_refuses_corrupt
     )
     .await
     .unwrap();
-    let valid = stream_fact::commit_fact(runtime, &stream, &retry, &complete)
+    let valid = commit_fact(runtime, &stream, &retry, &complete)
         .await
         .unwrap()
         .offset;

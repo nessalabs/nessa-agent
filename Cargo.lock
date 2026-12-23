@@ -4771,6 +4771,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tracing",
+ "uuid",
  "x509-parser",
  "zeroize",
 ]
@@ -5504,6 +5505,7 @@ dependencies = [
  "nessa-agent-engine",
  "nessa-agent-launch",
  "nessa-mcp-client",
+ "nessa-session-records",
  "nessa-session-store",
  "nessa-types",
  "serde_json",
@@ -5622,17 +5624,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-session-records"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "event-stream",
+ "nessa-agent-domain",
+ "nessa-agent-engine",
+ "nessa-session-store",
+ "nessa-sync",
+ "nessa-types",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "nessa-session-store"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "base64 0.22.1",
  "data-encoding",
  "event-stream",
  "nessa-agent-domain",
  "nessa-agent-engine",
  "nessa-local-database",
  "nessa-local-storage",
+ "nessa-session-records",
  "nessa-sync",
  "nessa-timer",
  "nessa-types",

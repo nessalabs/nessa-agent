@@ -1,0 +1,132 @@
+use super::{
+    access::SessionAccess,
+    agents::Agents,
+    outlet::{SocketWriter, WRITE_TIMEOUT},
+};
+use crate::product::{
+    passive_read::deadlines::PASSIVE_READ_TIMEOUT,
+    refusals::nothing_done,
+    socket::{success, valid_product_request},
+    state::{note_limit, ProductRouteState},
+    subscription::SubscriptionDeliveries,
+};
+use nessa_auth::application::session::AuthenticatedSession;
+use nessa_gateway_follows::{Followed, Follows, GatewayName, Limits, NotOpened, Opening};
+use nessa_product_values::{ErrorCode, SharedRefusal};
+use nessa_protocol::product::generated::{
+    product_method, AgentsFollowParams, EmptyResult, FollowErrorCode, FollowsStopParams,
+    FOLLOW_ASK_AGAIN_MS, MAX_CONNECTION_FOLLOWS, MAX_CONNECTION_FOLLOW_READS,
+};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_timer::clock;
+use serde::de::DeserializeOwned;
+use std::{sync::Arc, time::Duration};
+
+pub(crate) const MOST_ANSWERS_WAITING: usize = 4 * MAX_CONNECTION_FOLLOWS;
+
+const LIMITS: Limits = Limits {
+    follows: MAX_CONNECTION_FOLLOWS,
+    reads_at_once: MAX_CONNECTION_FOLLOW_READS,
+    read: PASSIVE_READ_TIMEOUT,
+    write: WRITE_TIMEOUT,
+    ask_again: Duration::from_millis(FOLLOW_ASK_AGAIN_MS),
+};
+
+pub(in crate::product) struct NoRoom;
+
+pub(in crate::product) struct ConnectionFollows {
+    follows: Follows<SocketWriter>,
+    deliveries: Arc<SubscriptionDeliveries>,
+}
+
+impl ConnectionFollows {
+    pub fn new(name: Arc<GatewayName>, deliveries: Arc<SubscriptionDeliveries>) -> Self {
+        Self {
+            follows: Follows::new(SocketWriter::new(deliveries.clone()), name, LIMITS),
+            deliveries,
+        }
+    }
+
+    pub fn method(method: &str) -> bool {
+        matches!(
+            method,
+            product_method::AGENTS_FOLLOW | product_method::FOLLOWS_STOP
+        )
+    }
+
+    pub fn answer(
+        &mut self,
+        state: &ProductRouteState,
+        session: &AuthenticatedSession,
+        frame: &RequestFrame,
+    ) -> Result<(), NoRoom> {
+        if self.deliveries.answers_waiting() >= MOST_ANSWERS_WAITING {
+            note_limit("socket.follow_answers");
+            return Err(NoRoom);
+        }
+        let answer = match self.handle(state, session, frame) {
+            Ok(()) => success(&frame.id, &EmptyResult {}),
+            Err(code) => nothing_done(&frame.id, code),
+        };
+        self.say(answer);
+        Ok(())
+    }
+
+    fn say(&self, answer: OutgoingMessage) {
+        self.deliveries
+            .answer(answer, clock::now() + WRITE_TIMEOUT, None);
+    }
+
+    fn handle(
+        &mut self,
+        state: &ProductRouteState,
+        session: &AuthenticatedSession,
+        frame: &RequestFrame,
+    ) -> Result<(), &'static str> {
+        if !valid_product_request(frame) {
+            return Err(SharedRefusal::InvalidRequest.code());
+        }
+        if frame.method == product_method::FOLLOWS_STOP {
+            let stop: FollowsStopParams = params(frame)?;
+            self.follows.stop(&stop.follow_id);
+            return Ok(());
+        }
+        let follow: AgentsFollowParams = params(frame)?;
+        let access = SessionAccess {
+            state: state.clone(),
+            session: session.clone(),
+            method: product_method::AGENTS_FOLLOW,
+        };
+        self.open(follow.follow_id, None, Agents::new(state), access)
+    }
+
+    fn open<S>(
+        &mut self,
+        follow_id: String,
+        after: Option<String>,
+        source: S,
+        access: SessionAccess,
+    ) -> Result<(), &'static str>
+    where
+        S: Followed<Caller = AuthenticatedSession>,
+    {
+        let opening = Opening {
+            follow_id,
+            after,
+            source,
+            access,
+        };
+        self.follows.open(opening).map_err(|refused| match refused {
+            NotOpened::BadId => SharedRefusal::InvalidRequest.code(),
+            NotOpened::TooMany => {
+                note_limit("socket.follows");
+                FollowErrorCode::FollowLimitReached.as_str()
+            }
+            NotOpened::Closed => SharedRefusal::Unavailable.code(),
+        })
+    }
+}
+
+fn params<T: DeserializeOwned>(frame: &RequestFrame) -> Result<T, &'static str> {
+    serde_json::from_value(frame.params.clone()).map_err(|_| SharedRefusal::InvalidRequest.code())
+}

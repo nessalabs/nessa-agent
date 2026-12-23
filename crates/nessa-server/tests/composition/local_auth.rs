@@ -17,7 +17,8 @@ use nessa_auth::{
     domain::{CredentialId, GroupId, Owner, OwnerRef, PrincipalId},
 };
 use nessa_enterprise::application::EnterpriseIdSource;
-use nessa_gateway::{enterprise::infrastructure::RandomIds, env::MockEnv};
+use nessa_enterprise::link::infrastructure::RandomIds;
+use nessa_gateway::env::MockEnv;
 use std::{
     future::Future,
     sync::Mutex,

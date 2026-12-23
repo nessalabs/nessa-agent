@@ -141,8 +141,8 @@ export const streamOwners = [
     },
     fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
     patterns: [
-      /\bsubscriptions\s*\.\s*agents\s*\(/,
-      /["'`]agents\.subscribe["'`]/,
+      /\bagents\s*\??\.\s*follow\s*\(/,
+      /["'`]agents\.follow["'`]/,
       /\bagents\s*\.\s*list\s*\(/,
       /["'`]agents\.list["'`]/,
     ],

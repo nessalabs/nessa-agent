@@ -48,6 +48,16 @@ const context = { view: "main", place: "pane", projectId }
 const command = { id: "start", reference: { kind: "chat", conversationId: chat } }
 
 describe("a call from a plugin's page", () => {
+  it("[FOLLOW-024|test|a-client-that-is-told-nothing-refuses] refuses to follow at once, and asks nothing", async () => {
+    const { nessa, said } = page()
+    await expect(nessa.client.agents.follow().next()).rejects.toMatchObject({
+      name: "Refusal",
+      code: "not_supported",
+      applied: "no",
+    })
+    expect(said).toEqual([])
+  })
+
   it("[PAGECLIENT-002|test|call-is-relayed] is one nessa/call, answered with what the gateway answered", async () => {
     const { nessa, said, answer } = page()
     const written = nessa.client.appRecords.write({ key: "runs/1", json: "{}" })

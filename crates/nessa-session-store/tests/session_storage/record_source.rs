@@ -14,7 +14,8 @@ use nessa_agent_engine::agent_execution::{
         StorageError,
     },
 };
-use nessa_session_store::{RecordStorage, TranscriptFold};
+use nessa_session_records::TranscriptFold;
+use nessa_session_store::RecordStorage;
 use nessa_sync::replication::{
     application::{RecordSource, SourceError},
     domain::{Id, PageRequest},
