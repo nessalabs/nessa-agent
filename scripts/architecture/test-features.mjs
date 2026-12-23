@@ -27,7 +27,7 @@ export function testFeatureFailures(packages) {
   const failures = []
   for (const pkg of packages) {
     for (const dep of pkg.dependencies ?? []) {
-      if (dep.kind === "dev") continue
+      if (isForTests(pkg, dep)) continue
       for (const feature of (dep.features ?? []).filter(isTest))
         failures.push(
           `${pkg.manifest}: asks ${dep.name} for ${feature} outside [dev-dependencies], so a program would be built with test code. Move it there`,

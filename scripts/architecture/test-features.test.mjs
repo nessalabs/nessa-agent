@@ -46,6 +46,11 @@ test("[BORDER-008] no program is built with test code", () => {
   }
   assert.deepEqual(asks({ ...tested, kind: "dev" }), [])
   assert.deepEqual(asks({ name: "store", kind: null, features: ["fast"] }), [])
+  const lent = { ...store, features: ["test-support"] }
+  assert.deepEqual(
+    testFeatureFailures([pkg({ "test-support": ["dep:store"] }, [lent])]),
+    [],
+  )
   for (const item of ["test-support", "store/test-support", "store?/contract-tests"])
     assert.match(
       testFeatureFailures([pkg({ default: [item] })]).join("\n"),

@@ -659,11 +659,10 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
   for (const failure of testFeatureFailures(placedPackages)) failures.push(failure)
   for (const failure of crateIncludeFailures(
     new Map(
-      files
-        .filter((file) => file.startsWith("crates/") && file.endsWith(".rs"))
-        .map((file) => [file, headText(file)]),
+      files.filter((file) => file.endsWith(".rs")).map((file) => [file, headText(file)]),
     ),
     JSON.parse(headText(CRATE_INCLUDES)),
+    placedPackages.map((pkg) => dirname(pkg.manifest)),
     crateLayerBase(process.env, show, localBase, CRATE_INCLUDES)?.table,
   ))
     failures.push(failure)

@@ -53,9 +53,9 @@ gives every crate its layer:
 | BORDER-004 | Every crate of the workspace has a layer, the table names no crate that is neither here nor expected, and no list in it names a crate of a higher layer, or an adapter for an adapter. A crate that sits in the repository but not in its workspace can't be used. | `[BORDER-004]` |
 | BORDER-005 | `toRemove` shrinks. An entry whose dependency is gone fails until it is taken off. An entry that comes needs one that goes, with two exceptions: a crate that arrives in the change may bring its own, and code that moves to another crate may take one along, which names in `movedFrom` the crate it came from. An entry can be taken along once in a change. | `[BORDER-005]`, compared with the base of the pull request |
 | BORDER-006 | A use case names no I/O tool unless its crate is marked `whole`, and no crate can become `whole`. A `whole` crate that gets a new name keeps the mark, with its old name in `movedFrom`. One that is split doesn't share it. | `[BORDER-006]`, compared with the base too |
-| BORDER-008 | `test-support` and `contract-tests` lend test code to other crates' tests, so no program is built with them: only `[dev-dependencies]` ask for them, and no other feature turns them on. | `[BORDER-008]` in `test-features.test.mjs` |
-| BORDER-009 | No crate takes in a source file of another crate, by `#[path]` or `include!`. The ones there were are listed in [`crate-includes.json`](../../../scripts/architecture/crate-includes.json), each for tests only. That none joins the list is for the reviewer. | `[BORDER-009]` in `crate-includes.test.mjs` |
-| BORDER-010 | A listed file may carry the number of files that lean on it, found by the names in `modules`. The number only falls, and at none the file is taken out. | `[BORDER-010]`, compared with the base of the pull request |
+| BORDER-008 | `test-support` and `contract-tests` lend test code to other crates' tests, so no manifest builds a program with them: only `[dev-dependencies]` and the dependencies of BORDER-002's exception ask for them, and no other feature turns them on. nessa-sandbox's two stand-in programs are asked for by name, with `--features contract-tests`. | `[BORDER-008]` in `test-features.test.mjs` |
+| BORDER-009 | No crate takes in a source file of another crate, by `#[path]` or `include!`. Today's are listed in [`crate-includes.json`](../../../scripts/architecture/crate-includes.json), each under `tests`, `benches` or a test `cfg`. That none joins the list is for the reviewer. | `[BORDER-009]` in `crate-includes.test.mjs` |
+| BORDER-010 | A listed file may carry the number of files that lean on it, found by `crate::` and a name in `modules`. The number only falls, and at none the file is taken out. | `[BORDER-010]`, compared with the base of the pull request |
 
 `node scripts/check-architecture.mjs` runs them, which `just test ci` and the
 `gateway-contract` job in CI both do.
@@ -128,6 +128,8 @@ that nessa-server uses, or there is nothing to compile.
   few of those for the crates that phones and other clients build.
   `core-crates.mjs` keeps `nessa-*-core` crates free of any dependency.
 - The use cases of a `whole` crate naming an I/O tool directly.
+- `--features` on a build command that turns on test code.
+- A use of a listed file through `super::` or an alias, which BORDER-010 doesn't count.
 - Crates of other repositories, such as nessa-sync and event-stream.
 - The comparison is with the base of the pull request in CI, and on a computer
   with the nearest of `main` and the build branches it has fetched. A merge

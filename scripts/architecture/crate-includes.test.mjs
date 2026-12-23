@@ -2,69 +2,121 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { crateIncludeFailures, crateIncludes, filesThatUse } from "./crate-includes.mjs"
 
+const crates = ["crates/chats", "crates/stores", "crates/other", "host"]
 const from = "crates/chats/src/lib.rs"
 const to = "crates/stores/src/shared.rs"
-const line = '#[path = "../../stores/src/shared.rs"]\npub mod stores;\n'
+const path = '"../../stores/src/shared.rs"'
+const line = `#[path = ${path}]\npub mod stores;\n`
 const gated = `#[cfg(test)]\n${line}`
 const one = { includes: [{ from, to }] }
-
+const failuresOf = (sources, table, base) =>
+  crateIncludeFailures(sources, table, crates, base)
 const only = (failures, pattern) => {
   assert.equal(failures.length, 1, failures.join("\n"))
   assert.match(failures[0], pattern)
 }
 
 test("[BORDER-009] a file of another crate is found however it is taken in", () => {
-  for (const text of [
-    line,
-    '    #[path = "../../stores/src/shared.rs"]\n    mod stores;\n',
-    '#[cfg_attr(test, path = "../../stores/src/shared.rs")]\nmod stores;\n',
-    'include!("../../stores/src/shared.rs");\n',
+  for (const [text, at = from, found = to] of [
+    [line],
+    [`#[path = r${path}]\nmod stores;\n`],
+    [`#[path = r#${path}#]\nmod stores;\n`],
+    [`#[cfg_attr(\n    test,\n    path = ${path}\n)]\nmod stores;\n`],
+    [`mod inner {\n  #[path = "../../../stores/src/shared.rs"]\n  mod stores;\n}\n`],
+    [
+      `mod inner {\n  #[path = "../../../../stores/src/shared.rs"]\n  mod stores;\n}\n`,
+      "crates/chats/src/work.rs",
+    ],
+    [`include!(${path});\n`],
+    [`include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../stores/src/shared.rs"));\n`],
+    [
+      `#[path = "../../host/src/lib.rs"]\nmod host;\n`,
+      "crates/chats/build.rs",
+      "host/src/lib.rs",
+    ],
+    [`#[path = "../../crates/stores/src/shared.rs"]\nmod stores;\n`, "host/src/lib.rs"],
   ])
     assert.deepEqual(
-      crateIncludes([[from, text]]).map((found) => found.to),
-      [to],
+      crateIncludes([[at, text]], crates).map((include) => include.to),
+      [found],
       text,
     )
   for (const text of [
     '#[path = "../tests/support.rs"]\nmod support;\n',
+    'mod tests {\n  #[path = "../../tests/support.rs"]\n  mod support;\n}\n',
     '#[path = "../../../verification/golden.rs"]\nmod golden;\n',
     'include!("tables.rs");\n',
+    'include!(concat!(env!("OUT_DIR"), "/../../stores/src/x.rs"));\n',
+    `// include!(${path});\n`,
+    `/*\n${line}*/\n`,
+    `const TEXT: &str = r#"\n${line}"#;\n`,
   ])
-    assert.deepEqual(crateIncludes([[from, text]]), [], text)
+    assert.deepEqual(crateIncludes([[from, text]], crates), [], text)
 })
 
 test("[BORDER-009] it is refused unless it is listed, once, and only for tests", () => {
-  only(crateIncludeFailures([[from, gated]], { includes: [] }), /a file of another crate/)
-  assert.deepEqual(crateIncludeFailures([[from, gated]], one), [])
-  only(crateIncludeFailures([[from, line]], one), /without #\[cfg\(test\)\]/)
-  only(
-    crateIncludeFailures([[from, `#[cfg(any(test, feature = "x"))]\n${line}`]], one),
-    /without #\[cfg\(test\)\]/,
-  )
-  only(crateIncludeFailures([[from, gated + gated]], one), /2 times, not once/)
-  only(crateIncludeFailures([[from, ""]], one), /0 times, not once; take it off/)
-  const support = "crates/chats/tests/support.rs"
-  assert.deepEqual(
-    crateIncludeFailures([[support, line]], { includes: [{ from: support, to }] }),
-    [],
-  )
+  only(failuresOf([[from, gated]], { includes: [] }), /a file of another crate/)
+  for (const text of [
+    gated,
+    gated.replaceAll("\n", "\r\n"),
+    `#[cfg(all(test, unix))]\n${line}`,
+    `#[path = ${path}]\n#[cfg(test)]\nmod stores;\n`,
+    `#[cfg(test)]\n/// words\n#[allow(\n    dead_code,\n)]\n${line}`,
+    `#[cfg_attr(test, path = ${path})]\nmod stores;\n`,
+    `#[cfg(test)]\ninclude!(${path});\n`,
+    `#[cfg(test)]\nmod inner {\n  include!(${path});\n}\n`,
+  ])
+    assert.deepEqual(failuresOf([[from, text]], one), [], text)
+  for (const text of [
+    line,
+    `#[cfg(any(test, feature = "x"))]\n${line}`,
+    `#[cfg(not(test))]\n${line}`,
+    `#[cfg_attr(unix, path = ${path})]\nmod stores;\n`,
+    `#[cfg(test)]\nmod inner {}\n${line}`,
+  ])
+    only(failuresOf([[from, text]], one), /without #\[cfg\(test\)\]/)
+  only(failuresOf([[from, gated + gated]], one), /2 times, not once/)
+  only(failuresOf([[from, ""]], one), /0 times, not once; take it off/)
+  for (const [at, count] of [
+    ["crates/chats/tests/a.rs", 0],
+    ["crates/chats/benches/a.rs", 0],
+    ["crates/chats/examples/a.rs", 1],
+  ])
+    assert.equal(
+      failuresOf([[at, line]], { includes: [{ from: at, to }] }).length,
+      count,
+      at,
+    )
 })
 
 test("[BORDER-010] the files that lean on it are counted, and the count only falls", () => {
   const modules = ["infrastructure", "stores"]
+  const using = [
+    "use crate::infrastructure::Store;",
+    "use crate::{domain::{Id, stores}, stores::Store};",
+    "use crate::{\n  // note\n  stores::Store};",
+    "use crate::*;",
+  ]
+  const others = [
+    "use crate::domain::{infrastructure};",
+    "use crate::work::infrastructure::Box;",
+    "// crate::stores::Store",
+    'const NAME: &str = "crate::stores";',
+  ]
   const sources = [
     [from, gated],
-    ["crates/chats/tests/a.rs", "use crate::infrastructure::Store;"],
-    ["crates/chats/tests/b.rs", "use crate::{domain::{Id, stores}, stores::Store};"],
-    ["crates/chats/tests/c.rs", "use crate::domain::{infrastructure};"],
-    ["crates/chats/tests/d.rs", "use crate::work::infrastructure::Box;"],
-    ["crates/other/tests/e.rs", "use crate::infrastructure::Store;"],
+    ...[...using, ...others].map((text, at) => [`crates/chats/tests/${at}.rs`, text]),
+    ["crates/other/tests/e.rs", using[0]],
   ]
-  const table = (files) => ({ includes: [{ from, to, modules, files }] })
-  assert.equal(filesThatUse(sources, table(2).includes[0]), 2)
-  assert.deepEqual(crateIncludeFailures(sources, table(2)), [])
-  assert.deepEqual(crateIncludeFailures(sources, table(2), table(3)), [])
-  only(crateIncludeFailures(sources, table(3), table(3)), /2 files .* not 3/)
-  only(crateIncludeFailures(sources, table(2), table(1)), /the base has 1/)
-  only(crateIncludeFailures([[from, gated]], table(0)), /nothing uses .* remove it/)
+  const table = (files, named = modules) => ({
+    includes: [{ from, to, modules: named, files }],
+  })
+  assert.equal(filesThatUse(sources, table(4).includes[0], crates), 4)
+  assert.deepEqual(failuresOf(sources, table(4)), [])
+  assert.deepEqual(failuresOf(sources, table(4), table(5)), [])
+  only(failuresOf(sources, table(5), table(5)), /4 files .* not 5/)
+  only(failuresOf(sources, table(4), table(3)), /the base has 3/)
+  only(failuresOf(sources, table(2, ["infrastructure"]), table(3)), /the base has 3/)
+  only(failuresOf(sources, one, table(4)), /keep them/)
+  only(failuresOf([[from, gated]], table(0)), /nothing uses .* remove it/)
 })

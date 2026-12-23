@@ -56,7 +56,7 @@ const RENAMED = /\b\w*PolicyEvaluator\s+as\s+(?!_\b)\w+/
  * Whether a cfg predicate holds only under test: `test`, or an `all(…)` with
  * `test` among its operands. `not(…)` and `any(…)` never do.
  */
-function testOnlyCfg(predicate) {
+export function testOnlyCfg(predicate) {
   const text = predicate.trim()
   if (text === "test") return true
   const all = /^all\s*\(([\s\S]*)\)$/.exec(text)
@@ -78,7 +78,7 @@ function testOnlyCfg(predicate) {
 }
 
 /** Whether a run of attributes holds a test-only `#[cfg(…)]`. */
-function hasTestCfg(attributes) {
+export function hasTestCfg(attributes) {
   for (const [, predicate] of attributes.matchAll(/#\[\s*cfg\s*\(([^\]]*)\)\s*\]/g))
     if (testOnlyCfg(predicate)) return true
   return false
