@@ -38,6 +38,7 @@ use nessa_backup::infrastructure::snapshot::SESSION_EXPORT_LIMIT;
 use nessa_backup::infrastructure::{CedarInventoryPolicy, DirectoryPublisher, FileDeletionLog};
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
+use nessa_telemetry::testing::Told;
 use nessa_types::agents::AgentId;
 
 struct Clock(u64);
@@ -337,7 +338,14 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
     assert!(opened.iter().any(|line| line["status"] == "progress"));
     let session = live.join("sessions/conv-bulk.sqlite3");
     assert!(session.is_file());
-    open_served(&gateway, &binding, "conv-bulk").unwrap();
+    let told = Told::new();
+    let request = told.begin();
+    request.within(|| open_served(&gateway, &binding, "conv-bulk").unwrap());
+    request.within(|| open_served(&gateway, &binding, "conv-bulk").unwrap());
+    assert_eq!(
+        told.in_run(&request),
+        ["backup.conversation_restored conversation=conv-bulk"]
+    );
     let serving = nessa_local_database::rusqlite::Connection::open(
         gateway.join("conversations/sessions/records.sqlite3"),
     )
@@ -361,9 +369,14 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
     ]);
     assert_eq!(code, 1, "{text}");
     assert_eq!(lines(&text).last().unwrap()["reason"], "source-missing");
+    let request = told.begin();
     assert_eq!(
-        open_served(&gateway, &binding, "conv-kept").unwrap_err(),
+        request.within(|| open_served(&gateway, &binding, "conv-kept").unwrap_err()),
         DeferredOpenFailure::SourceMissing
+    );
+    assert_eq!(
+        told.in_run(&request),
+        ["backup.conversation_not_restored conversation=conv-kept failure=source-missing"]
     );
     open_served(&gateway, &binding, "conv-bulk").unwrap();
     assert!(!live.join("sessions/conv-kept.sqlite3").exists());

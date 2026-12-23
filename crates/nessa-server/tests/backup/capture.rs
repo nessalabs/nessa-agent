@@ -33,6 +33,7 @@ use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
 use nessa_session_view::fence_capture::{FenceCapture, FenceCaptureError};
 use nessa_session_view::read_scope::ReadRefusal;
+use nessa_telemetry::testing::told_lines_in;
 use nessa_types::agents::AgentId;
 
 const VERIFIER: &str = "VERIFIER-MUST-NOT-LEAK";
@@ -936,4 +937,35 @@ fn namespace_grants(root: &std::path::Path) -> std::path::PathBuf {
     let path = nessa_conversation_stores::infrastructure::access_grants_path(root);
     nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
     path
+}
+
+#[tokio::test]
+async fn spec_devrun_010_the_list_of_what_was_deleted_tells_whether_it_was_kept() {
+    let namespace = tempfile::tempdir().unwrap();
+    let root = namespace.path();
+    write_registry(
+        root,
+        vec![credential("device-1", "user:one", "server.read")],
+    );
+    let inventory = open_inventory(root);
+    let told = told_lines_in(async {
+        FenceCapture::capture(&inventory).await.unwrap();
+        inventory.capture_as("person").await.unwrap();
+        inventory.capture_as("device").await.unwrap_err();
+        std::fs::write(root.join("backup/deletion-inventory.txt"), "torn").unwrap();
+        FenceCapture::capture(&inventory).await.unwrap_err();
+        std::fs::write(root.join("backup/inventory-decisions.jsonl"), "torn").unwrap();
+        FenceCapture::capture(&inventory).await.unwrap_err();
+    })
+    .await;
+    assert_eq!(
+        told,
+        [
+            "backup.deletions_noted listed=1 cause=deletion",
+            "backup.deletions_noted listed=1 cause=person",
+            "backup.deletions_not_noted failure=refused cause=person",
+            "backup.deletions_not_noted failure=unreadable cause=deletion",
+            "backup.deletions_not_noted failure=audit cause=deletion",
+        ]
+    );
 }

@@ -169,6 +169,28 @@ pub enum Refusal {
     Reset(ResetRefusal),
 }
 
+impl ControllerError {
+    pub fn word(&self) -> &'static str {
+        match self {
+            Self::NotLeading => "not_leading",
+            Self::Raced => "raced",
+            Self::NotServing => "not_serving",
+            Self::Refused(_) => "refused",
+            Self::Store(_) => "store",
+            Self::Provider(_) => "provider",
+            Self::Secret(_) => "secret",
+            Self::Sign(_) => "sign",
+            Self::Egress(_) => "egress",
+            Self::Runner(_) => "runner",
+            Self::Invalid(_) => "invalid",
+            Self::Audit { also: None, .. } => "audit",
+            Self::Audit {
+                also: Some(also), ..
+            } => also.word(),
+        }
+    }
+}
+
 impl fmt::Display for ControllerError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

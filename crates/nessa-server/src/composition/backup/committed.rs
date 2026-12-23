@@ -11,12 +11,14 @@ use nessa_auth::application::ports::Clock;
 use super::gateway::read_committed_fences;
 use nessa_backup::application::{
     capture_inventory, CaptureError, FenceSource, InventoryAction, InventoryCause, InventoryFacts,
+    InventoryFailure,
 };
 use nessa_backup::domain::{DeletionFence, DeletionLog};
 use nessa_backup::infrastructure::CedarInventoryPolicy;
 use nessa_backup::infrastructure::FileDeletionLog;
 use nessa_backup::infrastructure::FileInventoryDecisions;
 use nessa_session_view::fence_capture::{FenceCapture, FenceCaptureError};
+use nessa_telemetry::{Fact, Run};
 
 /// The gateway's deletion inventory: the log beside `namespace/backup` and
 /// the Cedar policy that decides who may write it.
@@ -67,8 +69,32 @@ impl CommittedInventory {
         let fences = CommittedFences {
             namespace: &self.namespace,
         };
-        capture_inventory(facts, &self.policy, &self.decisions, &[&fences], &self.log).await
+        let captured =
+            capture_inventory(facts, &self.policy, &self.decisions, &[&fences], &self.log).await;
+        Run::here().raise(fact(facts.cause, &captured));
+        captured
     }
+}
+
+fn fact(cause: InventoryCause, captured: &Result<DeletionLog, CaptureError>) -> Fact {
+    let failed = |failure| Fact::new("backup.deletions_not_noted").word("failure", failure);
+    match captured {
+        Ok(log) => Fact::new("backup.deletions_noted").number(
+            "listed",
+            u64::try_from(log.entries().len()).unwrap_or(u64::MAX),
+        ),
+        Err(CaptureError::Denied(_)) => failed("refused"),
+        Err(CaptureError::NotAudited) => failed("audit"),
+        Err(CaptureError::Inventory(InventoryFailure::Unreadable)) => failed("unreadable"),
+        Err(CaptureError::Inventory(InventoryFailure::NotStored)) => failed("not_stored"),
+    }
+    .word(
+        "cause",
+        match cause {
+            InventoryCause::CommittedFence => "deletion",
+            InventoryCause::Operator => "person",
+        },
+    )
 }
 
 struct CommittedFences<'a> {
