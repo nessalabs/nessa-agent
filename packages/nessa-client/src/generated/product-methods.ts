@@ -648,7 +648,7 @@ import type {
   WorkspaceControlResult,
   WorkspacePublishParams,
   WorkspacePublishResult,
-} from "./product"
+} from "./product.js"
 
 /** Every product method by its wire name, with the params it takes and what it answers. Where requestId is true, the request id belongs to the call and is not among the params. Errors are the codes the method adds to the shared refusals; without them, its codes are not listed yet. */
 export interface ProductMethods {
