@@ -45,8 +45,12 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   `chats.change.everywhere`, an issue lead needs `chats.change` and the
   plugin's own project. Whose chat it is stays the conversation policy's.
 - Creating, sending and stopping are one right, `chats.change`. A plugin that
-  asked for one of them before the upgrade can do all three after it, and read
-  the same chats: they are only ever the plugin's own.
+  asked for one of them before the upgrade can do all three after it, start its
+  chats in its own project, put an issue's agent lead there, and read what it
+  works in: its own chats, and those the person started in its project
+  (PLUGIN-016). It reaches no other chat. The agent in a plugin's chat uses a
+  thread tool on the same terms: starting, messaging, stopping and closing need
+  `chats.change`, following needs `chats.read` or more.
 - A right is on only while every right it includes is on. Turning `chats.read`
   off turns `chats.change` and both `everywhere` rights off with it, and turning
   `chats.change` on turns `chats.read` on. Rejected: a switch that says off for
@@ -62,13 +66,18 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 - Installed plugins keep what they have. The store rewrites each manifest and
   what is off from the old names to the rights, once, when it is first opened.
   A right that covers several old permissions is off if any of them was off, so
-  an upgrade never turns on what the person turned off. What an old name never
-  gave is not given: `allIssues` without `issues` reached nothing and is dropped,
-  and a plugin that had `issues` and `tabs`, whose issues can now start a chat
-  only with `chats.change`, asks for it and has it off. A plugin with a server
-  that asked only for `github` must still ask for something: it asks for
-  `records.read`, off. Each rewrite is in the apps audit, with what was asked
-  for and off before and after.
+  an upgrade never turns on what the person turned off. An old permission that
+  was off but already given by a wider one that was on (`read` under
+  `allChats`) took nothing away, so it does not turn the wider right off now.
+  `tabs` was also what let a plugin start chats in its project, so `tabs` off
+  turns `chats.change` off, unless `allChats` was on.
+- What only two old permissions gave together is asked for again, not assumed.
+  `allIssues` without `issues` reached nothing and is dropped. `issues` with
+  `tabs` could start an agent on an issue, which now needs `chats.change`: the
+  upgrade does not add it, so the plugin's next version that asks for it opens
+  the setup sheet. A plugin with a server that asked only for `github` must
+  still ask for something: it asks for `records.read`, off. Each rewrite is in
+  the apps audit, with what was asked for and off before and after.
 - A manifest that changed has a new digest, so a team's approval of the old
   bytes no longer covers it.
 - A package still names what it asks for in `requestedCapabilities`, and an
@@ -97,15 +106,18 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   starts off, on setup and when an update asks for it the first time. A switch
   that is off gives nothing: turning a right off turns off every right that
   includes it, and turning one on turns on every right it includes, of those the
-  plugin asks for. The audit of the change names the others that moved.
+  plugin asks for. A group whose rights disagree is drawn as one row each, so no
+  switch reads off while part of what it stands for is on. The audit of a change
+  names the others that moved.
   Required scenarios: critical-cards, everywhere-critical, off-until-allowed, switches-agree
 - **APPRIGHT-005**: A credential kept under names that are no rights now admits no
   call, and says so as a refusal rather than failing to load.
   Required scenarios: old-credential-admits-nothing
 - **APPRIGHT-006**: A store of the version before keeps each plugin, what it asks
-  for and what is off, in the new names, turns nothing on, and records each
-  rewrite in the apps audit once.
-  Required scenarios: store-upgraded, off-stays-off, rewrite-audited
+  for and what is off, in the new names, gives nothing the person had turned
+  off, records each rewrite in the apps audit once, and lets the next version
+  ask for what the old names did not cover.
+  Required scenarios: store-upgraded, off-stays-off, rewrite-audited, update-asks-for-the-rest
 
 ## Verification
 
@@ -128,4 +140,4 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 - APPRIGHT-006: `spec_appright_006_*` in
   `crates/nessa-app-package/tests/installed_store.rs`, from a stored version 8
   database, and in `crates/nessa-gateway/tests/installed_apps/mod.rs`
-  (rewrite-audited).
+  (rewrite-audited, update-asks-for-the-rest).

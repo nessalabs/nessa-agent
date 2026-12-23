@@ -530,6 +530,7 @@ pub struct RequestShape<'a> {
     pub follow_up: Option<&'a Initiator>,
     pub rule_change: Option<RuleChangeFact>,
     pub app_holds: Option<&'a [AppRight]>,
+    pub app_needs: Option<AppRight>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

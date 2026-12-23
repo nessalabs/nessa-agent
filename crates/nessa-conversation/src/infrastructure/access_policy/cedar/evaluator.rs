@@ -18,6 +18,7 @@ use nessa_auth::application::{
 };
 use nessa_auth::domain::{MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_types::app_rights::AppRight;
 use std::{
     collections::{HashMap, HashSet},
     str::FromStr,
@@ -978,6 +979,17 @@ fn context(
         pairs.push((
             "appHolds".to_owned(),
             RestrictedExpression::new_set(holds.iter().map(|held| string(held.as_str()))),
+        ));
+    }
+    if let Some(needed) = ask.request.app_needs {
+        pairs.push((
+            "appNeedsOneOf".to_owned(),
+            RestrictedExpression::new_set(
+                AppRight::ALL
+                    .into_iter()
+                    .filter(|right| right.includes(needed))
+                    .map(|right| string(right.as_str())),
+            ),
         ));
     }
     if let Some(owner) = ask.request.chat_owner {

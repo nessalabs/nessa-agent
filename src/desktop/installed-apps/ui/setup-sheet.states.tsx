@@ -73,3 +73,21 @@ export const UpdateAsksAgain = sheet({
   off: ["chats.change", "issues.read.everywhere"],
   trust: "local",
 })
+
+export const UpdateGroupApart = sheet({
+  type: "openUpdate",
+  seq: 1,
+  appId: "student-workspace",
+  digest: "f".repeat(64),
+  capabilities: [
+    "chats.read",
+    "chats.change",
+    "issues.change",
+    "artifacts.change",
+    "records.change",
+    "workspace.change",
+  ],
+  desktop: ["notifications"],
+  off: ["chats.change"],
+  trust: "local",
+})

@@ -220,16 +220,47 @@ export interface SheetLayout {
       }
 }
 
-export function sheetLayout(asks: readonly AskName[]): SheetLayout {
-  const { critical, normal } = asksByWeight(asks)
-  if (normal.length <= FOLD_AFTER)
-    return { critical, normal: { kind: "flat", lines: normal } }
-  const groups: { name: string; lines: AskLine[] }[] = []
+interface AskGroup {
+  readonly name: string
+  readonly lines: AskLine[]
+}
+
+function groupsOf(normal: readonly AskLine[]): AskGroup[] {
+  const groups: AskGroup[] = []
   for (const line of normal) {
     const group = groups.find((each) => each.name === line.facts.group)
     if (group) group.lines.push(line)
     else groups.push({ name: line.facts.group, lines: [line] })
   }
+  return groups
+}
+
+export function groupsApart(
+  asks: readonly AskName[],
+  off: readonly AskName[],
+  apart: readonly string[] = [],
+): string[] {
+  return groupsOf(asksByWeight(asks).normal)
+    .filter(
+      ({ name, lines }) =>
+        apart.includes(name) ||
+        new Set(lines.map((line) => off.includes(line.name))).size > 1,
+    )
+    .map(({ name }) => name)
+}
+
+export function sheetLayout(
+  asks: readonly AskName[],
+  apart: readonly string[] = [],
+): SheetLayout {
+  const { critical, normal } = asksByWeight(asks)
+  if (normal.length <= FOLD_AFTER)
+    return { critical, normal: { kind: "flat", lines: normal } }
+  const groups = groupsOf(normal).flatMap(({ name, lines }) =>
+    apart.includes(name)
+      ? lines.map((line) => ({ name, lines: [line] }))
+      : { name, lines },
+  )
   return { critical, normal: { kind: "groups", groups } }
 }
 
@@ -246,6 +277,7 @@ export type SheetState =
       readonly asks: readonly AskName[]
       readonly unknown: readonly string[]
       readonly off: readonly AskName[]
+      readonly apart: readonly string[]
       readonly place: "sidebar" | undefined
       readonly placeOn: boolean
       readonly trust: Trust
@@ -312,6 +344,18 @@ function unique<T>(names: readonly T[]): T[] {
   return [...new Set(names)]
 }
 
+function turned(state: SheetState, names: readonly AskName[], on: boolean): SheetState {
+  if (state.kind !== "open") return state
+  const { asks } = state
+  const asked = names.filter((name) => asks.includes(name))
+  if (asked.length === 0) return state
+  const off = asked.reduce<readonly AskName[]>(
+    (left, name) => offAfter(asks, left, name, on),
+    state.off,
+  )
+  return { ...state, off, apart: groupsApart(asks, off, state.apart) }
+}
+
 export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
   switch (event.type) {
     case "open": {
@@ -324,6 +368,7 @@ export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
         ...event.capabilities.filter((name) => !gatewayAsk(name)),
         ...event.desktop.filter((name) => !computerAsk(name)),
       ])
+      const off = offWith(asks, asks.filter(startsOff))
       return {
         kind: "open",
         seq: event.seq,
@@ -332,7 +377,8 @@ export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
         digest: event.digest,
         asks,
         unknown,
-        off: offWith(asks, asks.filter(startsOff)),
+        off,
+        apart: groupsApart(asks, off),
         place: event.place,
         placeOn: event.place !== undefined,
         trust: event.trust,
@@ -341,24 +387,21 @@ export function sheetReducer(state: SheetState, event: SheetEvent): SheetState {
     case "openUpdate": {
       const opened = sheetReducer(state, { ...event, type: "open", place: undefined })
       if (opened.kind !== "open") return opened
+      const off = offWith(
+        opened.asks,
+        opened.asks.filter((name) => event.off.includes(name)),
+      )
       return {
         ...opened,
         purpose: "update",
-        off: offWith(
-          opened.asks,
-          opened.asks.filter((name) => event.off.includes(name)),
-        ),
+        off,
+        apart: groupsApart(opened.asks, off),
       }
     }
-    case "turn": {
-      if (state.kind !== "open" || !state.asks.includes(event.name)) return state
-      return { ...state, off: offAfter(state.asks, state.off, event.name, event.on) }
-    }
+    case "turn":
+      return turned(state, [event.name], event.on)
     case "turnGroup":
-      return event.names.reduce(
-        (next, name) => sheetReducer(next, { type: "turn", name, on: event.on }),
-        state,
-      )
+      return turned(state, event.names, event.on)
     case "turnPlace":
       if (state.kind !== "open" || state.place === undefined) return state
       return { ...state, placeOn: event.on }
@@ -383,6 +426,7 @@ export function trustWords(trust: Trust): string {
 
 export function offBeforeUpdate(
   gateway: {
+    readonly requested: readonly GatewayAsk[]
     readonly turnedOff: readonly GatewayAsk[]
     readonly added: readonly GatewayAsk[]
   },
@@ -391,9 +435,14 @@ export function offBeforeUpdate(
     readonly granted: readonly string[]
   },
 ): readonly AskName[] {
+  const on = gateway.requested.filter(
+    (name) => !gateway.turnedOff.includes(name) && !gateway.added.includes(name),
+  )
   return [
     ...gateway.turnedOff,
-    ...gateway.added.filter(startsOff),
+    ...gateway.added.filter(
+      (name) => startsOff(name) && !on.some((held) => GIVEN[held].includes(name)),
+    ),
     ...computer.requested
       .filter(computerAsk)
       .filter((name) => !computer.granted.includes(name)),

@@ -1471,6 +1471,21 @@ fn spec_appright_006_a_version_8_stores_permissions_become_rights() {
         ("quiet", json!(["issues", "allIssues"]), r#"["issues"]"#),
         ("helper", json!(["issues", "artifacts", "tabs"]), "[]"),
         ("opener", json!(["tabs"]), r#"["tabs"]"#),
+        (
+            "barred",
+            json!(["create", "send", "issues", "tabs"]),
+            r#"["tabs"]"#,
+        ),
+        (
+            "allowed",
+            json!(["read", "create", "readOthers", "allChats", "tabs"]),
+            r#"["read","readOthers","tabs"]"#,
+        ),
+        (
+            "refused",
+            json!(["read", "create", "allChats"]),
+            r#"["create","allChats"]"#,
+        ),
     ]
     .map(|(app, asks, off)| (app, asking(app, asks, false, None).0, off));
     for (app, trust, off, manifest) in [
@@ -1540,7 +1555,7 @@ fn spec_appright_006_a_version_8_stores_permissions_become_rights() {
 
     let mut store = InstalledAppStore::open(&path).unwrap();
     let app = |id: &str| ExtensionAppId::new(id).unwrap();
-    assert_eq!(store.inventory().unwrap().len(), 10);
+    assert_eq!(store.inventory().unwrap().len(), 13);
     for (id, asks) in [
         (
             "whole",
@@ -1569,7 +1584,6 @@ fn spec_appright_006_a_version_8_stores_permissions_become_rights() {
         (
             "helper",
             &[
-                AppRight::ChatsChange,
                 AppRight::IssuesChange,
                 AppRight::ArtifactsChange,
                 AppRight::WorkspaceChange,
@@ -1594,7 +1608,10 @@ fn spec_appright_006_a_version_8_stores_permissions_become_rights() {
         ("muted", &["chats.read"][..]),
         ("roaming", &[][..]),
         ("quiet", &["issues.change"][..]),
-        ("helper", &["chats.change"][..]),
+        ("helper", &[][..]),
+        ("barred", &["chats.change", "workspace.change"][..]),
+        ("allowed", &["workspace.change"][..]),
+        ("refused", &["chats.change", "chats.change.everywhere"][..]),
         ("opener", &["workspace.change"][..]),
     ] {
         assert_eq!(setup(&mut store, id).turned_off, off, "{id}");
@@ -1605,10 +1622,13 @@ fn spec_appright_006_a_version_8_stores_permissions_become_rights() {
             .iter()
             .map(|each| each.app.as_str())
             .collect::<Vec<_>>(),
-        ["chatty", "full", "helper", "muted", "opener", "quiet", "roaming", "signed", "whole"]
+        [
+            "allowed", "barred", "chatty", "full", "helper", "muted", "opener", "quiet", "refused",
+            "roaming", "signed", "whole"
+        ]
     );
     assert_eq!(
-        renamed[3],
+        renamed[5],
         nessa_app_package::RenamedPermissions {
             app: app("muted"),
             install_id: "muted".into(),

@@ -133,6 +133,13 @@
             },
             "required": false
           },
+          "appNeedsOneOf": {
+            "type": "Set",
+            "element": {
+              "type": "String"
+            },
+            "required": false
+          },
           "target": {
             "type": "ShareTarget",
             "required": false

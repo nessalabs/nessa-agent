@@ -314,7 +314,11 @@ describe("an update that asks again", () => {
     })
     expect(
       offBeforeUpdate(
-        { turnedOff: ["chats.change"], added: ["issues.change"] },
+        {
+          requested: ["chats.change", "issues.change"],
+          turnedOff: ["chats.change"],
+          added: ["issues.change"],
+        },
         { requested: ["notifications", "tray", "localCode"], granted: ["tray"] },
       ),
     ).toEqual(["chats.change", "notifications", "localCode"])
@@ -373,7 +377,10 @@ describe("full chat access", () => {
           digest: "e",
           capabilities: ["chats.read", "chats.change.everywhere", "chats.change"],
           desktop: [],
-          off: offBeforeUpdate({ turnedOff: [], added }, { requested: [], granted: [] }),
+          off: offBeforeUpdate(
+            { requested: added, turnedOff: [], added },
+            { requested: [], granted: [] },
+          ),
           trust: "local",
         }),
       )?.turnedOff
@@ -420,6 +427,65 @@ describe("rights by group", () => {
       on: true,
     })
     expect(setupAnswer(changing)?.turnedOff).toEqual(["chats.change.everywhere"])
+  })
+
+  it("[APPRIGHT-004|unit|switches-agree] keeps a wider right on when an update adds one it already gives", () => {
+    const requested = ["chats.read.everywhere", "chats.change.everywhere"] as const
+    const computer = { requested: [], granted: [] }
+    expect(
+      offBeforeUpdate(
+        { requested, turnedOff: [], added: ["chats.read.everywhere"] },
+        computer,
+      ),
+    ).toEqual([])
+    expect(
+      offBeforeUpdate(
+        {
+          requested,
+          turnedOff: ["chats.change.everywhere"],
+          added: ["chats.read.everywhere"],
+        },
+        computer,
+      ),
+    ).toEqual(["chats.change.everywhere", "chats.read.everywhere"])
+  })
+
+  it("[APPRIGHT-004|unit|switches-agree] draws a group whose rights disagree as their own rows, and leaves them so", () => {
+    const capabilities: GatewayAsk[] = [
+      "chats.read",
+      "chats.change",
+      "issues.change",
+      "artifacts.change",
+      "records.change",
+      "workspace.change",
+    ]
+    const rows = (state: SheetState) => {
+      if (state.kind !== "open") return []
+      const { normal } = sheetLayout(state.asks, state.apart)
+      if (normal.kind !== "groups") return []
+      return normal.groups.map(({ lines }) => lines.map(({ name }) => name).join())
+    }
+    const project = "issues.change,artifacts.change,records.change"
+    const opened = sheetReducer(closedSheet, {
+      type: "openUpdate",
+      seq: 1,
+      appId: "notes",
+      digest: "e",
+      capabilities,
+      desktop: [],
+      off: ["chats.change"],
+      trust: "local",
+    })
+    const apart = ["chats.read", "chats.change", project, "workspace.change"]
+    expect(rows(opened)).toEqual(apart)
+    const agreed = sheetReducer(opened, { type: "turn", name: "chats.change", on: true })
+    expect(rows(agreed)).toEqual(apart)
+    const off = sheetReducer(agreed, {
+      type: "turnGroup",
+      names: ["issues.change", "artifacts.change", "records.change"],
+      on: false,
+    })
+    expect(rows(off)).toEqual(apart)
   })
 
   it("[APPRIGHT-004|unit|said-once] says a group's widest right and not what it includes", () => {

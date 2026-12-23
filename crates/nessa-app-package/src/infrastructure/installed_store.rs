@@ -310,21 +310,30 @@ CREATE TEMP TABLE asked AS
              THEN CAST(a.manifest AS TEXT) ELSE '{}' END, '$.requestedCapabilities') old
     WHERE old.value IN (SELECT old FROM right_names);
 
+CREATE TEMP TABLE off AS
+    SELECT DISTINCT asked.app_id, asked.old
+    FROM asked JOIN installed_app_setup s ON s.app_id = asked.app_id, json_each(s.turned_off) o
+    WHERE o.value = asked.old;
+
+DELETE FROM off WHERE old IN ('list', 'read', 'subscribe', 'create', 'send', 'stop', 'readOthers')
+    AND EXISTS (SELECT 1 FROM asked a WHERE a.app_id = off.app_id
+        AND (a.old = 'allChats'
+            OR (a.old = 'readOthers' AND off.old IN ('list', 'read', 'subscribe')))
+        AND NOT EXISTS (SELECT 1 FROM off o WHERE o.app_id = a.app_id AND o.old = a.old));
+
 CREATE TEMP TABLE held AS
-    SELECT app_id, name, max(EXISTS (SELECT 1
-               FROM installed_app_setup s, json_each(s.turned_off) o
-               WHERE s.app_id = asked.app_id AND o.value = asked.old)) AS off
+    SELECT app_id, name, max(EXISTS (SELECT 1 FROM off
+               WHERE off.app_id = asked.app_id
+                 AND (off.old = asked.old
+                     OR (off.old = 'tabs' AND name = 'chats.change'
+                         AND NOT EXISTS (SELECT 1 FROM asked a
+                             WHERE a.app_id = off.app_id AND a.old = 'allChats'
+                               AND NOT EXISTS (SELECT 1 FROM off o
+                                   WHERE o.app_id = a.app_id AND o.old = 'allChats')))))) AS off
     FROM asked JOIN right_names USING (old)
     WHERE name IS NOT NULL AND (old != 'allIssues'
         OR EXISTS (SELECT 1 FROM asked i WHERE i.app_id = asked.app_id AND i.old = 'issues'))
     GROUP BY app_id, name;
-
-INSERT INTO held
-    SELECT DISTINCT app_id, 'chats.change', 1 FROM asked
-    WHERE old = 'issues'
-      AND app_id IN (SELECT app_id FROM asked WHERE old = 'tabs')
-      AND app_id NOT IN (SELECT app_id FROM held
-          WHERE name IN ('chats.change', 'chats.change.everywhere'));
 
 CREATE TEMP TABLE renamed AS
     SELECT app_id, was,
@@ -358,6 +367,7 @@ UPDATE installed_apps SET manifest = (
 
 DROP TABLE renamed;
 DROP TABLE held;
+DROP TABLE off;
 DROP TABLE asked;
 DROP TABLE right_names;
 

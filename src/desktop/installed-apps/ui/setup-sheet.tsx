@@ -26,7 +26,7 @@ export function SetupSheet({
   onReturnFocus?: () => void
 }) {
   if (state.kind !== "open") return null
-  const layout = sheetLayout(state.asks)
+  const layout = sheetLayout(state.asks, state.apart)
   const settable = canSetUp(state)
   const name = appName(state.appId)
   const on = (line: AskLine) => !state.off.includes(line.name)

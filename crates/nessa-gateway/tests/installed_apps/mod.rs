@@ -3648,6 +3648,49 @@ async fn spec_plugin_005_an_older_stores_team_app_without_a_source_asks_at_its_u
     assert_eq!(apps.installed().await.unwrap()[0].package_version, "1.0.0");
 }
 
+fn asked_before_rights(folder: &std::path::Path, asked: &str, off: &str) {
+    let connection = nessa_local_database::rusqlite::Connection::open(
+        folder.join("private").join("apps.sqlite3"),
+    )
+    .unwrap();
+    connection
+        .execute(
+            "UPDATE installed_apps SET manifest = CAST(json_set(CAST(manifest AS TEXT),
+                 '$.requestedCapabilities', json(?1)) AS BLOB)",
+            [asked],
+        )
+        .unwrap();
+    connection
+        .execute("UPDATE installed_app_setup SET turned_off = ?1", [off])
+        .unwrap();
+}
+
+#[tokio::test]
+async fn spec_appright_006_an_update_asks_for_a_right_the_old_names_did_not_give() {
+    use super::application::UpdateOutcome;
+    use nessa_types::app_rights::AppRight;
+    let (_starting, starter, _) = apps();
+    let (first, _) = version_of(&starter, "1.0.0", &["chats.read"], &[], None).await;
+    let asks = ["artifacts.change", "chats.change", "issues.change"];
+    let (next, _) = version_of(&starter, "1.1.0", &asks, &[], None).await;
+    let folder = tempfile::tempdir().unwrap();
+    older_team_install(folder.path(), &first);
+    asked_before_rights(folder.path(), r#"["artifacts","issues","tabs"]"#, "[]");
+    let apps = reopened(&folder, &Arc::new(Kept::default()));
+    let answered = apps
+        .update(owner(), Some(&Chats::default()), "u1".into(), &next, None)
+        .await
+        .unwrap();
+    let UpdateOutcome::Asked {
+        added, turned_off, ..
+    } = answered
+    else {
+        panic!("the update installed without asking: {answered:?}");
+    };
+    assert_eq!(added, [AppRight::ChatsChange]);
+    assert_eq!(turned_off, []);
+}
+
 #[tokio::test]
 async fn spec_appright_006_a_rewrite_of_old_permissions_is_recorded_once_before_a_change() {
     use nessa_types::app_rights::AppRight;
@@ -3655,16 +3698,7 @@ async fn spec_appright_006_a_rewrite_of_old_permissions_is_recorded_once_before_
     let (first, _) = version_of(&starter, "1.0.0", &["chats.read"], &[], None).await;
     let folder = tempfile::tempdir().unwrap();
     older_team_install(folder.path(), &first);
-    nessa_local_database::rusqlite::Connection::open(
-        folder.path().join("private").join("apps.sqlite3"),
-    )
-    .unwrap()
-    .execute_batch(
-        r#"UPDATE installed_apps SET manifest = CAST(json_set(CAST(manifest AS TEXT),
-               '$.requestedCapabilities', json('["list","read","send"]')) AS BLOB);
-           UPDATE installed_app_setup SET turned_off = '["read"]';"#,
-    )
-    .unwrap();
+    asked_before_rights(folder.path(), r#"["list","read","send"]"#, r#"["read"]"#);
     let audit = Arc::new(Kept::default());
     let apps = reopened(&folder, &audit);
     let turn = || {
