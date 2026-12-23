@@ -55,7 +55,6 @@ export type ConversationReadToolDescriptor = {
   }
 }
 
-/** The host supplies its connected client's sessions; no connection is opened here. */
 export type ConversationReadToolsOptions = {
   readonly sessions: Pick<ClientGroups["sessions"], "list" | "get">
 }

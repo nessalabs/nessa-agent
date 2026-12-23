@@ -25,7 +25,7 @@ type Control = (typeof CONTROLS)[number]
 const MCP_SOURCES = [
   "src/desktop/widgets/app/application/bridge.ts",
   "packages/nessa-client/src/transport/mcp-resource-fetch.ts",
-  "packages/nessa-client/src/presentation/mcp-apps-api.ts",
+  "packages/nessa-client/src/application/client-files.ts",
   "src/desktop/widgets/app/fixture/fixture-plugin.ts",
   "src/desktop/widgets/app/model/sandbox-methods.ts",
 ] as const
@@ -40,7 +40,7 @@ async function readFixtureInBrowser(input: {
   const modules = await loadBrowserModule("/__eval-source-modules.js")
   const { createAppBridge } = modules.m0
   const { fetchMcpResource } = modules.m1
-  const { createMcpAppsApi } = modules.m2
+  const { clientFiles } = modules.m2
   const { fixtureCall } = modules.m3
   const { sandboxMethods } = modules.m4
   let bridge: {
@@ -56,23 +56,19 @@ async function readFixtureInBrowser(input: {
   let callbacksAfterLater: number | null = null
   let canceled = false
   let errorKind: string | null = null
-  const api = createMcpAppsApi(
-    {
-      request() {
-        throw new Error("fixture does not use RPC")
-      },
-    } as never,
-    fetchMcpResource(input.url, (url: string, init?: RequestInit) => {
+  const api = clientFiles({
+    resources: fetchMcpResource(input.url, (url: string, init?: RequestInit) => {
       const promise = fetch(url, init)
       if (input.control === "remove-during-fetch") setTimeout(() => bridge.remove(), 0)
       return promise
     }),
-    () => crypto.randomUUID(),
-    (ms: number, elapsed: () => void) => {
-      const handle = setTimeout(elapsed, ms)
-      return () => clearTimeout(handle)
+    clock: {
+      after: (ms: number, elapsed: () => void) => {
+        const handle = setTimeout(elapsed, ms)
+        return () => clearTimeout(handle)
+      },
     },
-  )
+  })
   const digest = crypto.subtle.digest
   if (input.control === "remove-during-digest") {
     crypto.subtle.digest = function (
@@ -120,33 +116,31 @@ async function readFixtureInBrowser(input: {
               reading.length === 0
                 ? input.ticket
                 : String(reading.length).padStart(43, "V")
-            const result = api.fetchResource(token, input.expected, { signal }).then(
-              (bytes: Uint8Array) => {
-                apiAccepted = true
-                acceptances += 1
-                return {
-                  kind: "ok" as const,
-                  result: {
-                    contents: [
-                      {
-                        uri,
-                        mimeType: "text/html;profile=mcp-app",
-                        text: new TextDecoder().decode(bytes),
-                        _meta: { ui: {} },
-                      },
-                    ],
-                  },
-                }
-              },
-              (error: { code?: string }) => {
-                errorKind =
-                  error.code &&
-                  ["integrity", "aborted", "unreachable", "timeout"].includes(error.code)
-                    ? error.code
-                    : "other"
-                return { kind: "failed" as const }
-              },
-            )
+            const result = api
+              .readAppResource({ ticket: token, ...input.expected }, { signal })
+              .then(
+                (bytes: Uint8Array) => {
+                  apiAccepted = true
+                  acceptances += 1
+                  return {
+                    kind: "ok" as const,
+                    result: {
+                      contents: [
+                        {
+                          uri,
+                          mimeType: "text/html;profile=mcp-app",
+                          text: new TextDecoder().decode(bytes),
+                          _meta: { ui: {} },
+                        },
+                      ],
+                    },
+                  }
+                },
+                (error: { reason?: string }) => {
+                  errorKind = error.reason ?? "other"
+                  return { kind: "failed" as const }
+                },
+              )
             reading.push(result)
             return result
           },
@@ -308,7 +302,7 @@ export default story(
         }
         if (control === "corrupt" || control === "truncated") {
           assert.equal(outcome.apiAccepted, false)
-          assert.equal(outcome.errorKind, "integrity")
+          assert.equal(outcome.errorKind, "unreadable")
         }
         if (control.startsWith("remove-")) {
           assert.equal(outcome.canceled, true)
@@ -325,7 +319,7 @@ export default story(
           if (control === "later-concurrent") assert.equal(outcome.acceptances, 3)
           if (control === "later-corrupt" || control === "later-truncated") {
             assert.equal(outcome.acceptances, 1)
-            assert.equal(outcome.errorKind, "integrity")
+            assert.equal(outcome.errorKind, "unreadable")
           }
           if (control === "later-replaced") assert.equal(outcome.secondState, "live")
         }

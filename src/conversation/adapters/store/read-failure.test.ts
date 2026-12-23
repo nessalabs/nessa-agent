@@ -319,7 +319,7 @@ function closedWithFailingRead(readCause: unknown) {
       "conversation.close": () => {
         throw losing()
       },
-    }),
+    }).client,
     subscriptions: subscribing(() => Promise.reject(readCause)),
   } as unknown as WindowClient
   const store = makeStore(

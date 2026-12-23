@@ -8,8 +8,8 @@ describe("connectDevSession", () => {
     const close = vi.fn()
     const connect = vi.fn().mockResolvedValue({
       productSession: { version: 1 },
-      server: {
-        health: vi.fn().mockRejectedValue(new Error("health boom")),
+      connection: {
+        getGatewayHealth: vi.fn().mockRejectedValue(new Error("health boom")),
       },
       close,
     })
@@ -37,13 +37,9 @@ describe("connectDevSession", () => {
       methods: ["server.health"],
     }
     const health = { ok: true, runtimeStatus: "ready", uptimeMs: 1 }
-    const ping = vi.fn().mockImplementation(async (nonce: string) => ({
-      ok: true as const,
-      nonce,
-    }))
     const client = {
       productSession: hello,
-      server: { health: vi.fn().mockResolvedValue(health), ping },
+      connection: { getGatewayHealth: vi.fn().mockResolvedValue(health) },
       close,
     }
     const connect = vi.fn().mockResolvedValue(client)
@@ -52,7 +48,6 @@ describe("connectDevSession", () => {
     expect(established.client).toBe(client)
     expect(established.hello).toEqual(hello)
     expect(established.health).toEqual(health)
-    expect(ping).not.toHaveBeenCalled()
     expect(connect).toHaveBeenCalledWith(
       expect.objectContaining({
         profile: "product",
@@ -68,7 +63,7 @@ describe("connectDevSession", () => {
     const endpointSource = { load: vi.fn(async () => "ws://127.0.0.1:9137") }
     const connect = vi.fn().mockResolvedValue({
       productSession: {},
-      server: { health: vi.fn(async () => ({})) },
+      connection: { getGatewayHealth: vi.fn(async () => ({})) },
       close: vi.fn(),
     })
     await connectDevSession({
@@ -92,7 +87,7 @@ describe("connectDevSession", () => {
     const endpointSource = { load: vi.fn(async () => "ws://127.0.0.1:9137") }
     const connect = vi.fn().mockResolvedValue({
       productSession: {},
-      server: { health: vi.fn(async () => ({})) },
+      connection: { getGatewayHealth: vi.fn(async () => ({})) },
       close: vi.fn(),
     })
 
@@ -111,7 +106,7 @@ describe("connectDevSession", () => {
   it("keeps browser-cookie sessions on their supplied browser URL", async () => {
     const connect = vi.fn().mockResolvedValue({
       productSession: {},
-      server: { health: vi.fn(async () => ({})) },
+      connection: { getGatewayHealth: vi.fn(async () => ({})) },
       close: vi.fn(),
     })
 

@@ -22,31 +22,22 @@ import { establishManagedSession } from "./session.js"
 
 type Established = Awaited<ReturnType<typeof establishManagedSession>>
 
-/** The calls by topic, what a chat and its files need, and the connection's state. */
 export type ConnectedClient = ClientGroups &
   ClientFollows & {
     readonly chat: ClientChat
     readonly files: ClientFiles
-    /** The current state. A connection that comes back keeps this client. */
     readonly connectionState: ConnectionState
-    /** Hear each later change of the state. Answers how to stop hearing. */
     onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
-    /** Hear the final end, also when it already happened. */
     onClose(handler: (error: Error) => void): () => void
-    /** Follow a session's events, until sessions are followed like everything else. */
     subscribe(
       sessionId: string,
       options?: ThreadSubscribeOptions,
     ): Promise<ThreadSubscription>
-    /** End the connection and every call. It can't be opened again. */
     close(): void
   }
 
-/** What our own windows need besides: who is signed in, events, and what still follows the older way. */
 export type WindowClient = ConnectedClient & {
-  /** Who is signed in where. Throws while the connection is down. */
   readonly productSession: ProductSessionReady
-  /** The address of the current connection, for signing in a second time at the same gateway. */
   readonly sessionUrl: string | undefined
   readonly subscriptions: SubscriptionApi
   readonly docs: DocEvents

@@ -60,7 +60,7 @@ function refusingCreation(code: string) {
     "conversation.create": () => {
       throw refusing(code)
     },
-  }) as unknown as WindowClient
+  }).client as unknown as WindowClient
   return makeStore(
     createDependencies({
       conversation: gatewayEffects(
@@ -122,7 +122,7 @@ it("leaves a rejection this build has no word for untyped, and its sentence alon
 it("client loss after cached creation is known unsent rather than an uncertain admission", async () => {
   let client: WindowClient | null = answeringClient({
     "conversation.create": ({ conversationId }) => ({ conversationId }),
-  }) as unknown as WindowClient
+  }).client as unknown as WindowClient
   const effects = gatewayEffects(
     () => client,
     () => Promise.reject(new Error("no wait expected")),

@@ -6,7 +6,7 @@
  * the plugins it is given, and two under one id stop it. With a gateway,
  * real servers' apps are registered as the views name them.
  */
-import type { ClientFiles, ClientGroups, WindowClient } from "@nessa/client/internal"
+import type { ClientFiles, ClientGroups } from "@nessa/client/internal"
 import { answeringClient, losing } from "@nessa/client/testing"
 import { describe, expect, it, vi } from "vitest"
 import type { AgentsDescribeResult } from "@nessa/client/internal"

@@ -11,7 +11,7 @@ const endpointSource: GatewayEndpointSource = { load: async () => "ws://127.0.0.
 
 function fakeConnect(health: () => Promise<unknown> = async () => ({ ok: true })) {
   const close = vi.fn()
-  const client = { productSession: {}, server: { health }, close }
+  const client = { productSession: {}, connection: { getGatewayHealth: health }, close }
   const connect = vi.fn(async () => client) as unknown as typeof connectWindow
   return { connect, client, close }
 }

@@ -9,8 +9,7 @@ import {
   type ClientGroups,
   type NessaCloudHooksListResult,
   type NessaCloudHooksQuotaResult,
-  CallFailed,
-  Refusal,
+  failedRun,
   refusalCode,
 } from "@nessa/client/internal"
 import nessaCloudDefaults from "../../../../protocol/defaults/nessa-cloud.json"
@@ -176,9 +175,10 @@ export function nessaCloudHooksProblem(
   cause: unknown,
   fallback: string,
 ): NessaCloudProblem {
-  const runId =
-    cause instanceof Refusal || cause instanceof CallFailed ? cause.runId : undefined
-  return { text: nessaCloudHooksErrorText(refusalCode(cause), fallback), runId }
+  return {
+    text: nessaCloudHooksErrorText(refusalCode(cause), fallback),
+    runId: failedRun(cause),
+  }
 }
 
 export function formatQuotaSummary(quota: NessaCloudHooksQuotaResult): string {

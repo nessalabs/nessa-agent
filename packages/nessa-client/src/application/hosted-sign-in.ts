@@ -30,7 +30,6 @@ import {
   NessaCredentialUnavailableError,
   type CredentialSource,
 } from "../ports/credential-source.js"
-import { NessaRpcError } from "../ports/rpc-error.js"
 import { refusalCode } from "./refusal-code.js"
 
 /** The tokens one gateway's sign-in holds. `expiresAt` is the presented token's `exp`, in seconds. */

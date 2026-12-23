@@ -51,7 +51,6 @@ import { FakeFollowGateway } from "../../../../../packages/nessa-client/src/port
 import type { WindowPublishClient } from "./window-publisher"
 import type { WindowCommandClient } from "./window-commands"
 import type { TerminalCalls, TerminalClient } from "./terminal-gateway"
-import { wholeAppView } from "../../../installed-apps/model/app-views"
 
 export type FakeGatewayClient = GatewayClient &
   WindowPublishClient &

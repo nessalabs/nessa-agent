@@ -58,7 +58,10 @@ describe("the issue port on a gateway client", () => {
       "issue.setSource": () => source,
       "issue.sync": () => ({ status: source.sync }),
     })
-    const client = { ...calls, issues: { follow } } as unknown as IssueClient
+    const client = {
+      ...calls,
+      issues: { ...calls.issues, follow },
+    } as unknown as IssueClient
     const port = issueGateway(async () => client, "local")
     const project = gatewayChannel.id
     const { signal } = new AbortController()

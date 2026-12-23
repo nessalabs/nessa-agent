@@ -252,9 +252,14 @@ it("reauthenticates 40 live clients after dropped RPCs without replaying those R
           if (state.status === "connected" && interrupted) resolve()
         })
       })
-      await expect(client.connection.getGatewayHealth()).rejects.toMatchObject({
-        code: 1006,
-        retryable: true,
+      await expect(
+        client.sessions.stopTurn({
+          conversationId: crypto.randomUUID(),
+          executionId: "turn",
+        }),
+      ).rejects.toMatchObject({
+        reason: "lost",
+        applied: "unknown",
       })
       await recovered
       expect(client.productSession.credentialId).toBe("cred")

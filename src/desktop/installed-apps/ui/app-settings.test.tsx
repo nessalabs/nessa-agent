@@ -11,7 +11,7 @@ import {
   type CheckedAppPackage,
   type InstalledApp,
 } from "@nessa/client/internal"
-import type { AppUpdate, AppUpdateApproval } from "../model/app-update"
+import type { AppUpdate, AppUpdateApproval } from "../adapters/app-update"
 import {
   AppNotPlacedError,
   type InstalledAppsGateway,

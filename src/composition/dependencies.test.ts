@@ -33,7 +33,7 @@ describe("application dependency scope", () => {
       })
       return {
         productSession: {},
-        server: { health: vi.fn(async () => ({})) },
+        connection: { getGatewayHealth: vi.fn(async () => ({})) },
         close: vi.fn(),
       } as unknown as WindowClient
     }) as unknown as typeof connectWindow
@@ -115,7 +115,7 @@ const answering = (
   answeringClient({
     "conversation.create": create,
     "agents.describe": () => described as AgentsDescribeResult,
-  })
+  }).client
 
 const chats = {
   duringSetup: "00000000-0000-4000-8000-000000000001",

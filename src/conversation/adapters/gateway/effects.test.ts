@@ -116,7 +116,7 @@ const panelNow = () => SERVER_NOW_MS
 const effectsOf = (client: () => WindowClient | null) =>
   gatewayEffects(client, unexpectedWait, panelNow)
 const clientAnswering = (answers: Answers) =>
-  answeringClient(answers) as unknown as WindowClient
+  answeringClient(answers).client as unknown as WindowClient
 const effectsAnswering = (answers: Answers) => {
   const client = clientAnswering(answers)
   return effectsOf(() => client)
@@ -350,7 +350,7 @@ it.each([true, false])(
           requestId,
           ...(await rpc.promise),
         }),
-      }),
+      }).client,
     )
     const effects = effectsOf(() => gateway.client)
     const applied: boolean[] = []
@@ -389,7 +389,7 @@ it.each([true, false])(
 it("preference refresh waits for the previous live subscription to close", async () => {
   const closed = deferred<void>()
   const gateway = subscribing([], () => closed.promise)
-  Object.assign(gateway.client, answeringClient(storingThePreference))
+  Object.assign(gateway.client, answeringClient(storingThePreference).client)
   const effects = effectsOf(() => gateway.client)
   const stop = effects.follow(gatewayView().conversationId, told().follower)
   await settle()
@@ -409,7 +409,7 @@ it("superseded preference opens stay fenced across a delayed live close", async 
   const closed = deferred<void>()
   const gateway = subscribing([], () => closed.promise)
   const attempts = vi.spyOn(gateway.client.subscriptions, "view")
-  Object.assign(gateway.client, answeringClient(storingThePreference))
+  Object.assign(gateway.client, answeringClient(storingThePreference).client)
   const effects = effectsOf(() => gateway.client)
   const stop = effects.follow(gatewayView().conversationId, told().follower)
   await settle()
@@ -448,7 +448,7 @@ it.each(["stopped", "refused", "close failed"])(
           }
         : undefined,
     )
-    Object.assign(gateway.client, answeringClient(storingThePreference))
+    Object.assign(gateway.client, answeringClient(storingThePreference).client)
     const effects = gatewayEffects(
       () => gateway.client,
       () => new Promise<void>(() => {}),
@@ -476,7 +476,7 @@ it.each(["stopped", "refused", "close failed"])(
 
 it("overlapping preference completions keep their waiters across every current follow owner", async () => {
   const gateway = subscribing()
-  Object.assign(gateway.client, answeringClient(storingThePreference))
+  Object.assign(gateway.client, answeringClient(storingThePreference).client)
   const effects = effectsOf(() => gateway.client)
   const firstId = gatewayView().conversationId
   const secondId = "00000000-0000-4000-8000-000000000002"
@@ -533,7 +533,7 @@ it("keeps preference RPC failures and no-follow completions independent of refre
         if (refuse) throw refusing("audit_unavailable", { applied: "no" })
         return { requestId, enabled }
       },
-    }),
+    }).client,
   )
   const effects = effectsOf(() => gateway.client)
   await expect(effects.setUsageLimitAutoContinue(true)).rejects.toMatchObject({
@@ -612,7 +612,7 @@ it("lists a 100 KB Write review as loading, reads what it shows from its live ow
   )
   Object.assign(
     gateway.client,
-    answeringClient({ "conversation.permissionReview": permissionReview }),
+    answeringClient({ "conversation.permissionReview": permissionReview }).client,
   )
   const effects = gatewayEffects(
     () => gateway.client,
@@ -680,7 +680,7 @@ it("lists a question as loading, reads all it asks from its live owner, and only
   )
   Object.assign(
     gateway.client,
-    answeringClient({ "conversation.questionReview": questionReview }),
+    answeringClient({ "conversation.questionReview": questionReview }).client,
   )
   const effects = gatewayEffects(
     () => gateway.client,
@@ -755,7 +755,7 @@ it("puts a review's deadline on the panel's clock as the view arrives, so skew b
     })
     Object.assign(
       gateway.client,
-      answeringClient({ "conversation.permissionReview": permissionReview }),
+      answeringClient({ "conversation.permissionReview": permissionReview }).client,
     )
     gateway.opens[0]!.handlers.view({
       cursor: cursor("1"),

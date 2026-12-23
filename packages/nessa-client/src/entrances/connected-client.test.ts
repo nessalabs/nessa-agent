@@ -36,7 +36,7 @@ const TOKEN = "test-token"
 const CHALLENGE_NONCE = "test-challenge-nonce"
 const CONVERSATION_ID = "00000000-0000-4000-8000-000000000001"
 
-describe("WindowClient", () => {
+describe("connectWindow", () => {
   let wss: WebSocketServer
   let port: number
   let connections = 0
@@ -374,15 +374,18 @@ describe("WindowClient", () => {
     expect(client.productSession.gatewayId).toBe("gateway-1")
     expect(client.sessionUrl).toBe(`ws://127.0.0.1:${port}/session`)
 
-    const health = await client.server.health()
+    const health = await client.connection.getGatewayHealth()
     expect(health).toEqual({
       ok: true,
       runtimeStatus: "ready",
       uptimeMs: 42,
     })
 
-    const receipt = await client.conversation.submit(
-      client.conversation.prepare(CONVERSATION_ID, "hey", [], [], {
+    const receipt = await client.chat.send(
+      prepareSubmission({
+        conversationId: CONVERSATION_ID,
+        text: "hey",
+        mode: "queued",
         executionId: "execution",
         requestId: "action",
       }),
@@ -396,22 +399,6 @@ describe("WindowClient", () => {
 
     client.close()
     expect(client.sessionUrl).toBeUndefined()
-  })
-
-  it.each([
-    ["any host", WindowClient],
-    ["Node", NodeClient],
-  ])("answers with the client class of the entrance for %s", async (_name, Client) => {
-    const client = await Client.connect({
-      stage: "ci",
-      url: `ws://127.0.0.1:${port}`,
-      role: "surface",
-      surface: { kind: "cli", instance: "entrance" },
-      client: { id: "entrance", version: "1", platform: "node" },
-      auth: { credential: TOKEN },
-    })
-    client.close()
-    expect(client.constructor).toBe(Client)
   })
 
   describe.each([
@@ -480,43 +467,37 @@ describe("WindowClient", () => {
           "onConnectionStateChange",
           "onClose",
           "close",
+          "subscribe",
           "files",
+          "chat",
         ].sort(),
       )
     })
   })
 
-  it.each([
-    ["any host", WindowClient],
-    ["Node", NodeClient],
-  ])(
-    "[GROUPS-005|test|class-and-groups-share] gives the class for %s the groups on its own connection",
-    async (_name, Client) => {
-      const before = connections
-      const client = await Client.connect({
-        stage: "ci",
-        url: `ws://127.0.0.1:${port}`,
-        role: "surface",
-        surface: { kind: "cli", instance: "shared" },
-        client: { id: "shared", version: "1", platform: "node" },
-        auth: { credential: TOKEN },
-      })
-      expect(await client.server.health()).toMatchObject({ uptimeMs: 42 })
-      expect(await client.calls.connection.getGatewayHealth()).toMatchObject({
-        uptimeMs: 42,
-      })
-      expect(connections).toBe(before + 1)
-      client.close()
-      await expect(client.calls.connection.getGatewayHealth()).rejects.toBeInstanceOf(
-        CallFailed,
-      )
-      const review = { conversationId: crypto.randomUUID(), review: "a".repeat(32) }
-      await expect(client.chat.readReview(review)).rejects.toMatchObject({
-        name: "CallFailed",
-        reason: "not_connected",
-      })
-    },
-  )
+  it("[GROUPS-005|test|one-connection-for-everything] asks for everything on its own connection", async () => {
+    const before = connections
+    const client = await connectWindow({
+      stage: "ci",
+      url: `ws://127.0.0.1:${port}`,
+      role: "surface",
+      surface: { kind: "cli", instance: "shared" },
+      client: { id: "shared", version: "1", platform: "node" },
+      auth: { credential: TOKEN },
+    })
+    expect(Object.isFrozen(client)).toBe(true)
+    expect(await client.connection.getGatewayHealth()).toMatchObject({ uptimeMs: 42 })
+    for (const follows of [client.agents, client.artifacts, client.issues])
+      expect(follows.follow).toBeTypeOf("function")
+    expect(connections).toBe(before + 1)
+    client.close()
+    await expect(client.connection.getGatewayHealth()).rejects.toBeInstanceOf(CallFailed)
+    const review = { conversationId: crypto.randomUUID(), review: "a".repeat(32) }
+    await expect(client.chat.readReview(review)).rejects.toMatchObject({
+      name: "CallFailed",
+      reason: "not_connected",
+    })
+  })
 
   it("[GROUPS-010|test|message-as-prepared] sends within the time the connection was given", async () => {
     const client = await connectWindow({
@@ -544,7 +525,7 @@ describe("WindowClient", () => {
     client.close()
   })
 
-  it("[GROUPS-007|test|class-and-groups-share] refuses one broken answer the same way for the class and its groups", async () => {
+  it("[GROUPS-007|test|broken-answer-over-the-connection] refuses an answer to another question", async () => {
     const reported = vi.spyOn(console, "error").mockImplementation(() => undefined)
     const client = await connectWindow({
       stage: "ci",
@@ -554,7 +535,7 @@ describe("WindowClient", () => {
       client: { id: "answers", version: "1", platform: "node" },
       auth: { credential: TOKEN },
     })
-    const { revokeCredential } = client.calls.organization
+    const { revokeCredential } = client.organization
     await expect(revokeCredential({ credentialId: "issued-1" })).resolves.toMatchObject({
       revision: 2,
     })
@@ -566,15 +547,12 @@ describe("WindowClient", () => {
       applied: "unknown",
       cause: { message: broken },
     })
-    await expect(client.credentials.revoke("issued-2")).rejects.toMatchObject({
-      cause: { message: broken },
-    })
-    expect(reported.mock.calls).toEqual([[broken], [broken]])
+    expect(reported.mock.calls).toEqual([[broken]])
     reported.mockRestore()
     client.close()
   })
 
-  it("routes four public thread methods through the existing authenticated session", async () => {
+  it("follows a session and sends to it through one authenticated session", async () => {
     const client = await connectWindow({
       stage: "ci",
       url: `ws://127.0.0.1:${port}`,
@@ -584,14 +562,20 @@ describe("WindowClient", () => {
       auth: { credential: TOKEN },
     })
     try {
-      const { conversationId } = await client.createThread({
+      const { conversationId } = await client.sessions.create({
         conversationId: CONVERSATION_ID,
       })
       const stream = await client.subscribe(conversationId)
       try {
-        const receipt = await client.sendMessage(conversationId, "hello", {
-          requestId: "one-message",
-        })
+        const receipt = await client.chat.send(
+          prepareSubmission({
+            conversationId,
+            executionId: "one-message",
+            requestId: "one-message",
+            mode: "queued",
+            text: "hello",
+          }),
+        )
         expect(receipt.executionId).toBe("one-message")
         const iterator = stream[Symbol.asyncIterator]()
         expect((await iterator.next()).value).toMatchObject({
@@ -599,7 +583,10 @@ describe("WindowClient", () => {
           events: [{ kind: "state.changed", status: "opened" }],
         })
         expect(
-          await client.stopThread(conversationId, { executionId: receipt.executionId }),
+          await client.sessions.stopTurn({
+            conversationId,
+            executionId: receipt.executionId,
+          }),
         ).toMatchObject({ outcome: "already_final" })
       } finally {
         await stream.close()
@@ -638,19 +625,17 @@ describe("WindowClient", () => {
       auth: { credential: TOKEN },
     })
 
-    expect(client.profile).toBe("product")
     expect(client.productSession).toMatchObject({
       principalId: "principal-1",
       organizationId: "organization-1",
       expiresAt: 2_000_000_000,
       methods: expect.arrayContaining(["server.health", "credential.issue"]),
     })
-    expect(await client.auth.session()).toMatchObject({
+    expect(await client.connection.get()).toMatchObject({
       credentialId: "credential-1",
       methods: ["auth.session", "server.health"],
     })
-    const issue = await client.credentials.issue({
-      requestId: "command-1",
+    const issue = await client.organization.issueCredential({
       principal: { id: "agent-1", kind: "agent" },
       membership: {
         id: "membership-agent-1",
@@ -671,11 +656,15 @@ describe("WindowClient", () => {
       credential: { id: "issued-1" },
       secret: "issued-secret",
     })
-    expect(await client.credentials.list()).toMatchObject({
+    expect(await client.organization.listCredentials()).toMatchObject({
       credentials: [{ id: "issued-1" }],
     })
-    expect(await client.credentials.revoke("issued-1", "command-2")).toEqual({
-      requestId: "command-2",
+    expect(
+      await client.organization.revokeCredential(
+        { credentialId: "issued-1" },
+        { requestId: "command-2" },
+      ),
+    ).toEqual({
       credentialId: "issued-1",
       revision: 2,
     })

@@ -3,10 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { connectWindow } from "./connected-client.js"
 import { NessaProtocolCompatibilityError } from "../application/protocol-compatibility-error.js"
 import { NessaEndpointDiscoveryError } from "../ports/gateway-endpoint.js"
-import {
-  NessaGatewayIdentityError,
-  NessaSessionUnavailableError,
-} from "../application/managed-session.js"
+import { NessaGatewayIdentityError } from "../application/managed-session.js"
 import {
   retryProductConnection,
   resolveConnectRetry,
@@ -282,16 +279,9 @@ describe("product connection recovery", () => {
     vi.stubGlobal("fetch", uploadRequest)
     const ticket = "a".repeat(64)
     await expect(
-      client.attachments.upload(ticket, {
-        mimeType: "image/png",
-        bytes: new Blob(["payload"]),
-      }),
-    ).resolves.toEqual(stored)
-    await expect(
       client.files.upload({ ticket, mimeType: "image/png", bytes: new Blob(["again"]) }),
     ).resolves.toEqual(stored)
     expect(uploadRequest.mock.calls.map(([target]) => target)).toEqual([
-      "http://127.0.0.1:9138/attachments",
       "http://127.0.0.1:9138/attachments",
     ])
     expect(uploadRequest.mock.calls[0]?.[1]).toMatchObject({
@@ -368,16 +358,6 @@ describe("product connection recovery", () => {
       stateVersion: 0,
       payload: { terminals: [] },
     })
-    await expect(client.terminals.list()).rejects.toBeInstanceOf(
-      NessaSessionUnavailableError,
-    )
-    await expect(
-      client.attachments.fetch("0b9a3c1e-5d2f-4a7b-8c6d-1e2f3a4b5c6d", {
-        digest: `sha256:${"b".repeat(64)}`,
-        mimeType: "image/png",
-        size: 7,
-      }),
-    ).rejects.toMatchObject({ code: "unreachable" })
     const file = {
       artifactId: "ab".repeat(16),
       digest: `sha256:${"b".repeat(64)}`,
@@ -385,6 +365,7 @@ describe("product connection recovery", () => {
       size: 7,
     }
     const away = { reason: "not_connected", applied: "no" }
+    await expect(client.window.listTerminals()).rejects.toMatchObject(away)
     await expect(client.files.read(file)).rejects.toMatchObject(away)
     await expect(
       client.files.upload({
@@ -453,7 +434,7 @@ describe("product connection recovery", () => {
     scenarios = [scenario, "ready"]
     const { client, error } = await connect()
     expect(error).toBeUndefined()
-    expect(client?.profile).toBe("product")
+    expect(client?.connectionState.status).toBe("connected")
     expect(sockets).toHaveLength(2)
     expect(sockets[0].readyState).toBe(3)
     expect(sockets[1].sent[0].params.nonce).toBe("nonce-1")

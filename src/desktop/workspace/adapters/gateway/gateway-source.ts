@@ -245,11 +245,6 @@ export interface GatewayClient {
     >
   readonly connectionState: ConnectionState
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
-  /**
-   * The gateway's push of the reviews waiting on a person: `WindowClient.on`.
-   * Required, so a client without it fails the type check instead of
-   * leaving every waiting-review notice silently unshown.
-   */
   on(
     event: "permission.reviewWaiting",
     handler: (payload: PermissionReviewWaiting) => void,

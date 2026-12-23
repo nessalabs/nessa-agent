@@ -69,12 +69,12 @@ describe("the entrance for any host", () => {
   it("reads neither the local gateway's address nor a local credential", async () => {
     await publishGateway()
     await assignCredential()
-    await expect(anyHost.connectWindow(options)).rejects.toBeInstanceOf(
+    await expect(anyHost.connect(options)).rejects.toBeInstanceOf(
       NessaCredentialUnavailableError,
     )
     expect(opened).not.toHaveBeenCalled()
     const auth = { credential: "given" }
-    await expect(anyHost.connectWindow({ ...options, auth })).rejects.toThrow("opened")
+    await expect(anyHost.connect({ ...options, auth })).rejects.toThrow("opened")
     expect(opened).toHaveBeenLastCalledWith("ws://127.0.0.1:7421/session")
   })
 })
@@ -82,7 +82,7 @@ describe("the entrance for any host", () => {
 describe("the entrance for Node", () => {
   it("finds the published gateway and the assigned credential, even called unbound", async () => {
     const url = await publishGateway()
-    const { connect } = node.WindowClient
+    const { connect } = node
     await expect(connect(options)).rejects.toBeInstanceOf(NessaCredentialUnavailableError)
     expect(opened).not.toHaveBeenCalled()
     await assignCredential()
@@ -94,14 +94,14 @@ describe("the entrance for Node", () => {
     await publishGateway()
     const credentialSource = { load: vi.fn(async () => "own") }
     await expect(
-      node.connectWindow({ ...options, url: elsewhere, credentialSource }),
+      node.connect({ ...options, url: elsewhere, credentialSource }),
     ).rejects.toThrow("opened")
     expect(credentialSource.load).toHaveBeenCalledOnce()
     expect(opened).toHaveBeenLastCalledWith(elsewhere)
 
     const endpointSource = { load: vi.fn(async () => elsewhere) }
     await expect(
-      node.connectWindow({
+      node.connect({
         ...options,
         endpointSource,
         credentialSource,
@@ -113,16 +113,21 @@ describe("the entrance for Node", () => {
     expect(opened).toHaveBeenLastCalledWith(elsewhere)
   })
 
-  it("has its own client class", () => {
-    expect(node.WindowClient).not.toBe(anyHost.WindowClient)
+  it("has a connect of its own", () => {
+    expect(node.connect).not.toBe(anyHost.connect)
   })
 })
 
 describe("the entrance for our own apps", () => {
-  it("[CALL-010|test|internal-adds-to-the-public-one] adds to the one for any host, and shares its client class", () => {
+  it("[CALL-010|test|internal-adds-to-the-public-one] adds to the one for any host, and shares its connect", () => {
     expect(internal).toMatchObject(anyHost)
-    expect(internal.WindowClient).toBe(anyHost.WindowClient)
-    for (const ours of ["guestReaches", "HostedSignIn", "prepareSubmission"]) {
+    expect(internal.connect).toBe(anyHost.connect)
+    for (const ours of [
+      "connectWindow",
+      "guestReaches",
+      "HostedSignIn",
+      "prepareSubmission",
+    ]) {
       expect(internal).toHaveProperty(ours)
       expect(anyHost).not.toHaveProperty(ours)
       expect(node).not.toHaveProperty(ours)
