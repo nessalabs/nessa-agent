@@ -8,7 +8,7 @@
  * Levels are read from an analyser on each stream: the root mean square of
  * its waveform, scaled and capped to 0–1.
  */
-import type { VoiceCall } from "@nessa/client"
+import type { VoiceCall } from "@nessa/client/internal"
 import type { CaptureArbiter } from "../../capture"
 import {
   TransportRefused,

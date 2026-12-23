@@ -1,4 +1,8 @@
-import { NessaRpcError, type ConnectionState, type WorkspaceWindow } from "@nessa/client"
+import {
+  NessaRpcError,
+  type ConnectionState,
+  type WorkspaceWindow,
+} from "@nessa/client/internal"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { panesOf } from "../../../split-panes/model/pane-layout"
 import {

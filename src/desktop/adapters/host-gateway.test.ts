@@ -1,4 +1,8 @@
-import type { CredentialSource, GatewayEndpointSource, NessaClient } from "@nessa/client"
+import type {
+  CredentialSource,
+  GatewayEndpointSource,
+  NessaClient,
+} from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import { hostAppGateway, hostGateway } from "./host-gateway"
 

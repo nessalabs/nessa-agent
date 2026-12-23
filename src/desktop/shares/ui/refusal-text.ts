@@ -1,4 +1,4 @@
-import { NessaRpcError, ShareErrorCode } from "@nessa/client"
+import { NessaRpcError, ShareErrorCode } from "@nessa/client/internal"
 
 const retry = "That didn't go through. Try again."
 

@@ -34,6 +34,7 @@ terminals = ["nessa-gateway-desk/terminals"]
 eval = ["nessa-eval-control/active", "nessa-enterprise/eval"]
 
 [dependencies]
+nessa-session-view = { path = "../nessa-session-view" }
 url = "2"
 nessa-host-core = { path = "../nessa-host-core" }
 nessa-timer = { path = "../nessa-timer" }

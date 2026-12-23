@@ -42,13 +42,13 @@ use crate::domain::{Capabilities, ChannelId, Conversation, ConversationRefusal, 
 use nessa_auth::domain::{
     AppNamespace, Grant, MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId, Resource,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::ConversationApprovalMode;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::{
+use nessa_conversation_core::ConversationId;
+use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_session_view::view::{
     AskUndo, AutoPick, DecisionActor, DecisionSettings, OwnerAsk, OwnerAskKind, SettleKind,
 };
-use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_types::agents::AgentId;
 use nessa_types::app_rights::AppRight;
 use std::collections::HashMap;
 

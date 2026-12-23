@@ -38,7 +38,7 @@ import {
   NessaRpcError,
   type AppsIssueCredentialResult,
   type CheckedAppPackage,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   handAppCredential,
   openStandaloneApp,

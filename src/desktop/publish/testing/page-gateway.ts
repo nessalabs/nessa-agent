@@ -7,7 +7,7 @@ import {
   type Page,
   type PagePerson,
   type PageSummary as WireSummary,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { createPagesApi } from "../../../../packages/nessa-client/src/presentation/pages-api"
 import type { ArtifactRef } from "../../cloud/model/artifact-ref"
 import { refusalOf, type CloudRefusalKind } from "../../cloud/model/refusal"

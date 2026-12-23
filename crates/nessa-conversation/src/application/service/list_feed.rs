@@ -4,8 +4,8 @@ use crate::application::{
     Reader,
 };
 use nessa_auth::domain::{Owner, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::ConversationListEntry;
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::view::ConversationListEntry;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ListChange {

@@ -23,7 +23,7 @@ sources:
   - crates/nessa-conversation/src/application/service/thread_reports.rs
   - crates/nessa-conversation-stores/src/infrastructure/named_file_nudge_audit.rs
   - crates/nessa-conversation-stores/src/infrastructure/folder_files.rs
-  - crates/nessa-protocol/src/conversation/nudge.rs
+  - crates/nessa-session-view/src/nudge.rs
   - crates/nessa-conversation/src/application/service/background_tasks.rs
   - crates/nessa-conversation/src/application/service.rs
   - crates/nessa-conversation/src/application/service/turn_origins.rs

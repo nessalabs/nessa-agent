@@ -4,14 +4,12 @@ use crate::application::{ConversationModelRequestState, SelectionRecord};
 use crate::conversation_test_support::{access_policy, mode_fixture};
 use crate::infrastructure::LocalConversationStore;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::view::{
-    ConversationModelChangeEffect, ConversationModelChangeStatus,
-};
 use nessa_sdk::application::agent_execution::providers::{
     ExecutionReport, ObservationFailure, ObservationFailureCause, ProviderExecutionReply,
     ProviderOperationFailure, ProviderSessionState,
 };
 use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_session_view::view::{ConversationModelChangeEffect, ConversationModelChangeStatus};
 use std::time::Duration;
 
 fn caller() -> ConversationCaller {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type { ConversationView, ConversationViewCursor } from "@nessa/client"
+import type { ConversationView, ConversationViewCursor } from "@nessa/client/internal"
 import { listedModels, otherModel } from "../pages/listed-models.ts"
 import {
   advancedMode,

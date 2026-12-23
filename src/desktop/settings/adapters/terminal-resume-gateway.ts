@@ -8,7 +8,7 @@ import {
   type TerminalApi,
   type TerminalResumeSettings,
   type TerminalResumeState,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { RuleRefused, type RefusedPart } from "../model/terminal-resume"
 
 /** What Settings asks of the window's gateway client. */

@@ -16,11 +16,11 @@ use crate::application::background_tasks::{
     MAX_CONVERSATION_BACKGROUND_TASKS,
 };
 use crate::domain::{BackgroundTaskId, TaskInitiator};
+use nessa_conversation_core::ConversationId;
 use nessa_local_database::{
     rusqlite::{params, Connection, OptionalExtension},
     OpenError, Schema,
 };
-use nessa_protocol::conversation::domain::ConversationId;
 use std::{
     path::Path,
     sync::{Arc, Mutex, PoisonError},

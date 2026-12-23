@@ -12,7 +12,7 @@ import {
   type NessaClient,
   type QuestionDetail,
   type ReviewDetail,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { ConversationView } from "../../application/view"
 import {
   ControlFailedError,

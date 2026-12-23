@@ -1,6 +1,6 @@
 use super::super::ConversationCaller;
 use crate::domain::{BackgroundCommand, BackgroundTaskId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 
 /// Source facts resolved once at admission, not overwritten by a retry.
 #[derive(Clone, Debug, PartialEq, Eq)]

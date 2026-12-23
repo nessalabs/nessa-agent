@@ -1,6 +1,6 @@
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
-import type { NessaCloudProvider, NessaCloudStatus } from "@nessa/client"
+import type { NessaCloudProvider, NessaCloudStatus } from "@nessa/client/internal"
 import {
   NESSA_CLOUD_PROVIDERS,
   nessaCloudSignInElsewhere,

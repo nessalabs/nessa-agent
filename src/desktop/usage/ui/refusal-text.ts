@@ -1,4 +1,4 @@
-import { NessaRpcError, type BudgetErrorCode } from "@nessa/client"
+import { NessaRpcError, type BudgetErrorCode } from "@nessa/client/internal"
 import type { LimitRefusal } from "../model/limit-editor"
 
 const retry = "That didn’t go through. Try again."

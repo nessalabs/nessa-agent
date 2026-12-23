@@ -3,7 +3,7 @@ import {
   type ChangesApi,
   type ChangesFileResult,
   type ChangesReadResult,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { ChangesSource } from "../../application/ports"
 import type {
   ChangedFile,

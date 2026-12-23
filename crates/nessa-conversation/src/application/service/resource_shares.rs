@@ -13,7 +13,7 @@ use crate::domain::ChannelId;
 use nessa_auth::application::org_link::OrgLink;
 use nessa_auth::application::resource_shares::SharedKind;
 use nessa_auth::domain::{AppNamespace, OwnerRef, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::future::Future;
 use std::sync::Arc;
 

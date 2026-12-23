@@ -1,6 +1,6 @@
 use crate::agents::domain::SignInVersion;
 pub use nessa_agent_credentials::{AgentCredential, AgentCredentialKind};
-use nessa_protocol::agents::AgentId;
+use nessa_types::agents::AgentId;
 use std::sync::Arc;
 
 /// Why a configured credential could not be read.

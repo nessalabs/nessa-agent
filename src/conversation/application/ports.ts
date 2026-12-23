@@ -4,7 +4,7 @@ import type {
   PermissionTarget,
   QuestionTarget,
   QuestionChoice,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { ConversationListing, ConversationView, SubmissionReceipt } from "./view"
 import {
   type ApprovalMode,

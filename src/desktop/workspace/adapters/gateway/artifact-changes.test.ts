@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { following, Refusal, type ArtifactFollowed } from "@nessa/client"
+import { following, Refusal, type ArtifactFollowed } from "@nessa/client/internal"
 import { FakeFollowGateway } from "../../../../../packages/nessa-client/src/ports/follow-link-fake"
 import { artifactIn, type ArtifactChange } from "../../model/artifacts"
 import { qualifyEntityId } from "../../model/gateway-id"

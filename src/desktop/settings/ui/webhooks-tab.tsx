@@ -18,7 +18,7 @@ import {
   type NessaCloudHookSummary,
   type NessaCloudHooksListResult,
   type NessaCloudHooksQuotaResult,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { useClipboardWrite } from "../../../conversation"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import { ErrorCode } from "../../cloud"

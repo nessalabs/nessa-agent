@@ -1,0 +1,21 @@
+[package]
+name = "nessa-session-view"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+autotests = false
+description = "What a conversation is to whoever reads it: the view, the summary a list shows, a catalogue entry and the scope of a read"
+
+[dependencies]
+async-trait = "0.1"
+nessa-auth-core = { path = "../nessa-auth-core" }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-sync = { workspace = true }
+nessa-types = { path = "../nessa-types" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[lints]
+workspace = true

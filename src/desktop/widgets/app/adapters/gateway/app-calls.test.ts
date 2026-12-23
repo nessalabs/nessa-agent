@@ -3,7 +3,7 @@
  * C1–C9 of the state table on #384. That the widget ids are the transcript's
  * own is held beside the transcript's reader (`tool-widget.test.ts`).
  */
-import type { ConversationTool, McpAppsApi } from "@nessa/client"
+import type { ConversationTool, McpAppsApi } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import { createWidgetRegistry } from "../../../application/registry"
 import type { WidgetPlugin } from "../../../ui/plugin"

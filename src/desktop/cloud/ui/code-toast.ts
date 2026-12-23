@@ -1,4 +1,4 @@
-import { errorCode } from "@nessa/client"
+import { errorCode } from "@nessa/client/internal"
 import type { Failure } from "../../toasts/model/toasts"
 import { runOf, type CloudRefusal } from "../model/refusal"
 

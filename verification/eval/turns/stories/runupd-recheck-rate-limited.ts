@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import type {
   AgentRuntimeRateLimitedDetails,
   AgentsRuntimeStatusResult,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { gateway, mock, story } from "../../src/index.ts"
 
 async function recheck(

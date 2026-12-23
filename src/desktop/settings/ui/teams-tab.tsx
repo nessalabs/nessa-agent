@@ -40,7 +40,7 @@ import {
 } from "../../workspace"
 import { gatewayModels } from "../../workspace/application/workspace-state"
 import { moveRefusal } from "../../workspace/ui/move-refusal"
-import { groupRefusal, modelAccountRefusal, NessaRpcError } from "@nessa/client"
+import { groupRefusal, modelAccountRefusal, NessaRpcError } from "@nessa/client/internal"
 import { useNow } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { CostLimitSection, useLimitEditor, type LimitScope } from "../../usage"

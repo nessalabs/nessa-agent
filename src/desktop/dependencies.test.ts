@@ -17,9 +17,9 @@ import type {
   McpAppsApi,
   McpServersApi,
   PairingApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
-import type { AgentsDescribeResult } from "@nessa/client"
+import type { AgentsDescribeResult } from "@nessa/client/internal"
 import described from "../../protocol/defaults/agents-described.json"
 import { agentChoices, learnAgents } from "../onboarding/model/onboarding"
 import { sampleWorkspace } from "./sample-workspace"
@@ -40,32 +40,32 @@ const settingsParts = {
   auth: {} as AuthApi,
   github: {} as GithubApi,
   voice: {} as VoiceApi,
-  vault: {} as import("@nessa/client").VaultApi,
-  docs: {} as import("@nessa/client").DocsApi,
-  copies: {} as import("@nessa/client").CopiesApi,
-  library: {} as import("@nessa/client").LibraryApi,
+  vault: {} as import("@nessa/client/internal").VaultApi,
+  docs: {} as import("@nessa/client/internal").DocsApi,
+  copies: {} as import("@nessa/client/internal").CopiesApi,
+  library: {} as import("@nessa/client/internal").LibraryApi,
   // The Devices page is not opened here.
-  devices: {} as import("@nessa/client").DevicesApi,
-  boat: {} as import("@nessa/client").BoatApi,
-  agent37: {} as import("@nessa/client").Agent37Api,
-  compute: {} as import("@nessa/client").ComputeApi,
-  cloud: {} as import("@nessa/client").CloudApi,
-  remote: {} as import("@nessa/client").RemoteApi,
-  replyStyle: {} as import("@nessa/client").ReplyStyleApi,
-  apps: {} as import("@nessa/client").AppsApi,
+  devices: {} as import("@nessa/client/internal").DevicesApi,
+  boat: {} as import("@nessa/client/internal").BoatApi,
+  agent37: {} as import("@nessa/client/internal").Agent37Api,
+  compute: {} as import("@nessa/client/internal").ComputeApi,
+  cloud: {} as import("@nessa/client/internal").CloudApi,
+  remote: {} as import("@nessa/client/internal").RemoteApi,
+  replyStyle: {} as import("@nessa/client/internal").ReplyStyleApi,
+  apps: {} as import("@nessa/client/internal").AppsApi,
   // Read back only for a file a view names; none here does.
   attachments: {} as AttachmentApi,
   agents: {
     list: () => Promise.resolve(fakeGateway().agentsCatalog),
   } as unknown as AgentsApi,
   // Settings › Teams is not opened here.
-  groups: {} as import("@nessa/client").GroupApi,
-  people: {} as import("@nessa/client").PeopleApi,
-  shares: {} as import("@nessa/client").ShareApi,
-  org: {} as import("@nessa/client").OrgApi,
-  enterprise: {} as import("@nessa/client").EnterpriseApi,
-  issues: {} as import("@nessa/client").IssueApi,
-  agentAccounts: {} as import("@nessa/client").AgentAccountsApi,
+  groups: {} as import("@nessa/client/internal").GroupApi,
+  people: {} as import("@nessa/client/internal").PeopleApi,
+  shares: {} as import("@nessa/client/internal").ShareApi,
+  org: {} as import("@nessa/client/internal").OrgApi,
+  enterprise: {} as import("@nessa/client/internal").EnterpriseApi,
+  issues: {} as import("@nessa/client/internal").IssueApi,
+  agentAccounts: {} as import("@nessa/client/internal").AgentAccountsApi,
 }
 
 describe("the window's widget plugins", () => {

@@ -46,7 +46,8 @@ use crate::{
     },
     core::RunError,
 };
-use nessa_protocol::{agents::AgentId, conversation::domain::ConversationApprovalMode};
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_types::agents::AgentId;
 
 pub(super) const RESOLUTION_DEADLINE: Duration = Duration::from_secs(5);
 
@@ -1318,7 +1319,7 @@ impl nessa_sdk::application::agent_execution::permissions::PermissionRules
         let tool_source = if source == "gateway" {
             nessa_conversation::domain::ToolSource::Gateway
         } else {
-            nessa_conversation::domain::ToolSource::Agent(nessa_protocol::agents::AgentId::parse(
+            nessa_conversation::domain::ToolSource::Agent(nessa_types::agents::AgentId::parse(
                 source,
             )?)
         };

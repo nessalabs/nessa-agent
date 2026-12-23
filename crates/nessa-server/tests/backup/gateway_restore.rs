@@ -36,10 +36,8 @@ use nessa_backup::domain::{credentials_imported_on_restore, IDENTITY_BODY, REPLA
 use nessa_backup::infrastructure::snapshot::SESSION_EXPORT_LIMIT;
 use nessa_backup::infrastructure::{CedarInventoryPolicy, DirectoryPublisher, FileDeletionLog};
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
+use nessa_types::agents::AgentId;
 
 struct Clock(u64);
 

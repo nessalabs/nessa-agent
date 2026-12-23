@@ -26,7 +26,7 @@ import type {
   WorkspaceAnswerParams,
   WorkspaceApi,
   WorkspaceCommand,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { WindowCommandInbox, WindowPublisher } from "../../application/ports"
 import type { WindowChange, WindowChangeOutcome } from "../../model/window-change"
 

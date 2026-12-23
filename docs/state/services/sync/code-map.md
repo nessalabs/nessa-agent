@@ -51,7 +51,7 @@ A host calls the library. The library calls `ScopeAuthorizer`, `RecordSource` or
 | `crates/nessa-gateway/src/product/record_read/dispatch.rs` | product dispatch | `conversation.recordsHead` and `conversation.recordsPage`. |
 | `crates/nessa-gateway/src/product/catalogue_read/dispatch.rs` | product dispatch | Catalogue head, manifest, and resolve. |
 | `crates/nessa-protocol/src/product/generated.rs` | `CONVERSATION_RECORDS_HEAD`, `CONVERSATION_RECORDS_PAGE`, `CONVERSATION_CATALOGUE_*` | Method name constants. |
-| `crates/nessa-protocol/src/conversation/read_scope.rs` | `validate_record_selector`, `validate_catalogue_selector` | Owner, receiver, and epoch checks. |
+| `crates/nessa-session-view/src/read_scope.rs` | `validate_record_selector`, `validate_catalogue_selector` | Owner, receiver, and epoch checks. |
 | `crates/nessa-protocol/src/product/record_read.rs` | page encode | Gateway-side `validate_page` before a response is written. |
 
 ## Followers

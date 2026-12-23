@@ -5,7 +5,7 @@ import {
   type PageRelease as WireRelease,
   type PageStandingResult,
   type PageSummary as WireSummary,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { qualifyEntityId } from "../../../workspace/model/gateway-id"
 import type { PageClash } from "../../model/clash"
 import {

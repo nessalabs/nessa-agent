@@ -1,4 +1,4 @@
-import type { ConversationView } from "@nessa/client"
+import type { ConversationView } from "@nessa/client/internal"
 import { readFileSync } from "node:fs"
 import type { RecordSourceFactory } from "../../src/api.ts"
 import { nessaClient } from "../../src/index.ts"

@@ -3,7 +3,7 @@ use super::{
     NativePhoneStamp, NativeReadFailure, NativeReadStop,
 };
 use nessa_client_core::retained::{JoinedRecordDisposition, RecordPilotEndpoint};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_session_view::domain::ConversationId;
 use std::{net::SocketAddr, sync::Arc};
 
 #[doc(hidden)]

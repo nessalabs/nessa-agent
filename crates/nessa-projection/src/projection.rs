@@ -20,14 +20,11 @@ use nessa_agent_engine::agent_execution::{
 use nessa_agent_launch::protocol::{
     BudgetPeriodKind, BudgetScopeKind, PayerKind, TurnFactsRecord, TurnOutcomeRecord,
 };
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, LATEST_TIME_MS,
-};
-use nessa_protocol::conversation::nudge;
-use nessa_protocol::conversation::plan::{
-    checked, finished, ConversationAgentPlan, ConversationPlanStep,
-};
-use nessa_protocol::conversation::view::{
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, LATEST_TIME_MS};
+use nessa_session_view::nudge;
+use nessa_session_view::plan::{checked, finished, ConversationAgentPlan, ConversationPlanStep};
+use nessa_session_view::view::{
     ConversationAnswerOption, ConversationApprovalModeChangeView, ConversationArtifactAsk,
     ConversationAsked, ConversationBound, ConversationBudgetExhausted, ConversationBudgetPeriod,
     ConversationBudgetScope, ConversationCapabilities, ConversationEarlier,
@@ -86,10 +83,10 @@ pub const MAX_VIEW_NOTES: usize = 64;
 /// Most handoffs the view lists: as many as a conversation keeps.
 pub const MAX_VIEW_HANDOFFS: usize =
     nessa_agent_engine::agent_execution::sessions::HandoffRecord::MAX_PER_CONVERSATION;
-pub use nessa_protocol::conversation::view::MAX_VIEW_BYTES;
 pub use nessa_protocol::product::generated::{
     MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_TOOL_NAME_BYTES,
 };
+pub use nessa_session_view::view::MAX_VIEW_BYTES;
 /// The most one review entry takes of a view, encoded, with the comma that
 /// separates it from the next.
 pub const MAX_REVIEW_ENTRY_BYTES: usize = 160;
@@ -265,13 +262,6 @@ pub use nessa_projection_core::cursor::CommittedCursor;
 
 /// Stored semantic facts are changed through their projection-owned operations.
 /// External callers can inspect the immutable view but cannot revise it directly.
-///
-/// ```compile_fail
-/// use nessa_protocol::conversation::projection::Projection;
-/// use nessa_protocol::conversation::view::ConversationCapabilities;
-/// let mut projection = Projection::new("conversation".into(), ConversationCapabilities::read_only(), None);
-/// projection.view.selection = None;
-/// ```
 pub struct Projection {
     view: ConversationView,
     turns: HashMap<String, u32>,
@@ -723,9 +713,9 @@ fn authentication_independent_failure(record: &InvocationRecord) -> bool {
 }
 fn turn_facts(
     facts: &nessa_agent_domain::agent_execution::executions::HostTurnFacts,
-) -> Option<nessa_protocol::conversation::view::ConversationTurnFacts> {
+) -> Option<nessa_session_view::view::ConversationTurnFacts> {
     let record = TurnFactsRecord::decode(facts.as_bytes())?;
-    use nessa_protocol::conversation::view::{ConversationPayerKind, ConversationTurnFacts};
+    use nessa_session_view::view::{ConversationPayerKind, ConversationTurnFacts};
     Some(ConversationTurnFacts {
         initiator_id: record.initiator,
         owning_group_id: record.owning_team,
@@ -959,7 +949,7 @@ pub fn retained_activity(snapshot: Option<&SessionSnapshot>) -> (u64, u64) {
 /// is one this product has an agent for. A mode the fold did not record stays
 /// ask, which is the mode a new conversation is opened in.
 fn selection_of_snapshot(snapshot: &SessionSnapshot) -> Option<ConversationSelectionView> {
-    let agent = nessa_protocol::agents::of_session_provider(snapshot.provider.name())?;
+    let agent = nessa_types::agents::vendors::of_session_provider(snapshot.provider.name())?;
     let approval_mode = snapshot
         .current_configuration
         .as_ref()
@@ -1424,13 +1414,6 @@ impl Projection {
         self
     }
     /// Inspect stored facts without bypassing their replacement/revision owner.
-    ///
-    /// ```compile_fail
-    /// use nessa_protocol::conversation::projection::Projection;
-    /// use nessa_protocol::conversation::view::ConversationCapabilities;
-    /// let mut projection = Projection::new("conversation".into(), ConversationCapabilities::read_only(), None);
-    /// projection.view().selection = None;
-    /// ```
     pub fn view(&self) -> &ConversationView {
         &self.view
     }

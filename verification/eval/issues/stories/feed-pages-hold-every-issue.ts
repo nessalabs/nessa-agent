@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import type { IssueCard } from "@nessa/client"
+import type { IssueCard } from "@nessa/client/internal"
 import { story } from "../../src/index.ts"
 import { asOwner, everyIssue, inAnotherWindow } from "../client.ts"
 import { follow } from "../feed.ts"

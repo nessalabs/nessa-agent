@@ -102,7 +102,7 @@ impl Tools {
 
 async fn client(fixture: &Published) -> Tools {
     let tools = ConversationTools::new(std::sync::Arc::new(
-        nessa_protocol::agents::AgentRegistry::compiled(),
+        nessa_types::agents::AgentRegistry::compiled(),
     ));
     tools.attach(fixture.service.clone());
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
@@ -1412,8 +1412,8 @@ async fn spec_dhlp_001_the_helper_reads_the_start_of_an_artifact_and_says_when_i
     use crate::application::ConversationSummaries;
     use crate::domain::{Conversation, ConversationRole, Creation};
     use nessa_auth::domain::{Owner, PrincipalId};
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+    use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+    use nessa_types::agents::AgentId;
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;

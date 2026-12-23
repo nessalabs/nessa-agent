@@ -7,7 +7,7 @@ use crate::agents::application::ports::AgentProbe;
 use crate::agents::application::readiness::ReadAgentReadiness;
 use crate::agents::application::GatewayCatalog;
 use crate::agents::domain::Readiness;
-use nessa_protocol::agents::{AgentId, AgentRegistry};
+use nessa_types::agents::{AgentId, AgentRegistry};
 
 pub const READINESS_DEADLINE: Duration = Duration::from_secs(5);
 pub const UNSETTLED_RECHECK_FIRST: Duration = Duration::from_secs(10);

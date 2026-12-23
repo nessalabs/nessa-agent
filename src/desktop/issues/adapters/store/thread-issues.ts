@@ -1,6 +1,6 @@
 import { boardGateway } from "../../model/board-key"
 import { createSelector } from "@reduxjs/toolkit"
-import type { IssueCard } from "@nessa/client"
+import type { IssueCard } from "@nessa/client/internal"
 import { qualifyEntityId } from "../../../workspace/model/gateway-id"
 import { boardCards } from "../../model/issue-copy"
 import { isEveryProject } from "../../model/feed-key"

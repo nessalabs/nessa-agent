@@ -1,5 +1,5 @@
 use super::{QuotedMessage, QuotedPassage};
-use crate::conversation::domain::{ConversationPreview, ConversationTitle};
+use crate::domain::{ConversationPreview, ConversationTitle};
 
 #[derive(serde::Deserialize)]
 struct Shared {
@@ -21,7 +21,7 @@ struct Passage {
 }
 
 fn shared() -> Shared {
-    serde_json::from_str(include_str!("../fixtures/quoted-message.json")).unwrap()
+    serde_json::from_str(include_str!("quoted-message.json")).unwrap()
 }
 
 #[test]

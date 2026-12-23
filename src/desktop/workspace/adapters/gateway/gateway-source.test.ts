@@ -22,7 +22,7 @@ import {
   type ConversationPermission,
   type AgentsDescribeResult,
   type AgentsListResult,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import { conversationView } from "../../../../../packages/nessa-client/src/protocol/conversation-validate"
 import { HostRefusalError } from "../../../../host/startup-refusals"

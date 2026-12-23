@@ -1,4 +1,4 @@
-import { artifactBounds, type ArtifactsApi } from "@nessa/client"
+import { artifactBounds, type ArtifactsApi } from "@nessa/client/internal"
 import { CloudRefused } from "../../../cloud/model/refusal"
 
 type LibraryAnswer = Awaited<ReturnType<ArtifactsApi["library"]>>

@@ -8,15 +8,16 @@ use nessa_conversation_core::project_rules::{
     RuleSnapshot, RuleState, RuleWriteError, MAX_RULE_ID_BYTES, MAX_RULE_SOURCE_LABEL_BYTES,
     MAX_RULE_TEXT_BYTES,
 };
-use nessa_protocol::conversation::domain::{ConversationId, ConversationSummary, SettledAsk};
-use nessa_protocol::conversation::view::{
+use nessa_conversation_core::ConversationId;
+use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
+use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_sdk::domain::agent_execution::prompts::ProjectRuleContext;
+use nessa_session_view::domain::{ConversationSummary, SettledAsk};
+use nessa_session_view::view::{
     is_interaction_key, AssumptionBasis, AutoPick, DecisionActor, OwnerAsk, OwnerAskChoice,
     OwnerAskKind, OwnerDecisionOutcome, MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_BYTES,
     MAX_AUTO_PICK_SECONDS, MIN_AUTO_PICK_SECONDS,
 };
-use nessa_sdk::application::agent_execution::sessions::NoteDelivery;
-use nessa_sdk::domain::agent_execution::executions::Initiator;
-use nessa_sdk::domain::agent_execution::prompts::ProjectRuleContext;
 use serde_json::{json, Value};
 
 use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};

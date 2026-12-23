@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs"
-import type { IssueCard, IssueCursor, NessaClient } from "@nessa/client"
+import type { IssueCard, IssueCursor, NessaClient } from "@nessa/client/internal"
 import type { GatewayEndpoint, Person, PersonClient } from "../src/api.ts"
 import { connectPerson } from "../src/person.ts"
 

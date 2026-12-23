@@ -26,9 +26,7 @@ use nessa_attachments::{
     infrastructure::ModelImageNormalizer,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_protocol::conversation::view::{ConversationAttachment, ConversationMessageStatus};
-use nessa_protocol::{agents::AgentId, conversation::domain::ConversationId};
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::domain::model_metadata::value_objects::ImageInputLimits;
 use nessa_sdk::{
     application::agent_execution::{
@@ -44,6 +42,9 @@ use nessa_sdk::{
     },
     infrastructure::session_storage::InMemoryStorage,
 };
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::view::{ConversationAttachment, ConversationMessageStatus};
+use nessa_types::agents::AgentId;
 use std::sync::{atomic::Ordering, Arc};
 use tokio::sync::oneshot;
 

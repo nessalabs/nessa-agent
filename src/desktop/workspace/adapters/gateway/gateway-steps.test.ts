@@ -1,6 +1,6 @@
 /** A gateway tool call as a step of its message: kind, status, times on this device's clock, input, and an edit's diff. */
 import { describe, expect, it } from "vitest"
-import type { ConversationTool } from "@nessa/client"
+import type { ConversationTool } from "@nessa/client/internal"
 import { askedReason, lineDelta, toolStep } from "./gateway-steps"
 
 const tool = (change: Partial<ConversationTool> = {}): ConversationTool => ({
