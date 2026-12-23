@@ -30,6 +30,9 @@ once. When Nessa can't tell whether a change arrived, it says so and never says
   Required scenarios: a-reach-is-signed-and-checked-as-the-contract-says, a-device-says-where-it-is-reached-and-others-can-check-it, signing-out-is-done-also-when-its-answer-was-lost, signing-out-believes-only-the-services-own-answer, signing-out-without-network-is-told, a-device-removes-another-one-by-its-sign-in
 - **CLOUDCALL-008**: A token that is 30 days old is renewed before the next call. Other calls go on with the old token, which still counts, so nobody waits for a renewal but the call that makes it, and that one for 10 seconds at most. A renewal that fails is tried again after an hour. Only a token for the same sign-in is kept.
   Required scenarios: an-old-token-is-renewed-before-anything-else-and-once, a-renewal-that-fails-holds-nothing-up, a-renewal-that-hangs-holds-nothing-up, a-token-for-another-sign-in-is-not-kept, a-token-that-cannot-be-kept-holds-nothing-up, a-removed-device-hears-it-from-the-renewal, a-wrong-clock-does-not-renew-forever
+- **CLOUDCALL-009**: A socket is opened with a signed request, under the same rules as any call, and carries text. It belongs to the sign-in it was opened with: when that ends, nothing more is told or sent and the connection is dropped, also when it is still opening. It closes once and keeps saying the same reason: the sign-in ended, the service closed it and with which code, the connection broke, nothing answered, or a message was no text or too long. The client sends the text `ping` every 25 seconds as long as each one is answered, as the [live contract](https://github.com/nessalabs/nessa-pages/blob/build/nessa-cloud/contract/live/live.md) asks, and closes a socket that hears not one byte for 50 seconds after one, with more time for a large message on its way out. What had arrived is told before the end, also when sending broke. A message is taken whole or not at all, and only reading says why a socket closed. Opening another socket is the caller's decision.
+  Required scenarios: a-socket-is-opened-with-a-signed-request, an-opening-that-fails-is-told-like-any-call, a-socket-ends-with-its-sign-in, another-sign-in-never-takes-it-over, a-renewed-token-keeps-it-open, a-socket-that-opens-too-late-is-dropped, a-socket-says-once-why-it-closed, a-removed-device-loses-its-sockets, a-quiet-socket-stays-open-while-it-is-answered, a-service-that-stops-answering-closes-it, a-busy-socket-still-pings, a-socket-lives-on-while-nobody-reads, a-reader-that-falls-behind-loses-nothing, a-reader-can-stop-waiting-and-lose-nothing, a-socket-works-over-a-real-connection, only-a-real-agreement-opens-a-socket, a-message-is-taken-whole-or-not-at-all, a-line-that-takes-nothing-ends-however-it-is-read, a-large-message-has-time-to-leave, what-arrived-is-told-although-sending-failed, closing-never-waits-for-long, a-socket-never-asks-for-http-2, a-message-that-arrives-slowly-is-waited-for, a-long-message-on-a-slow-line-is-no-silence, a-large-message-on-its-way-is-no-silence, it-listens-while-a-message-waits-to-leave, sending-never-waits-forever, what-arrived-is-told-before-silence-ends-it, nothing-that-arrived-is-told-after-the-sign-in-ended, closing-sends-nothing-after-the-sign-in-ended, a-pong-that-cannot-leave-hides-nothing, a-goodbye-is-answered, what-arrived-is-told-although-the-connection-was-reset, closing-cuts-nothing-off, a-flood-of-messages-does-not-hold-back-what-is-sent, a-socket-that-ended-keeps-no-connection
+  Model rules: gateway-cloud-socket#OnlyForItsSignIn, gateway-cloud-socket#ClosedForGood, gateway-cloud-socket#ArrivedIsTold, gateway-cloud-socket#FewPings, gateway-cloud-socket#NeverStuck, gateway-cloud-socket#SilenceEnds, gateway-cloud-socket#NothingStaysOpen
 
 ## Who owns what
 
@@ -39,6 +42,8 @@ once. When Nessa can't tell whether a change arrived, it says so and never says
 | Bytes of what is signed and locked | `nessa-cloud-sealing` |
 | Try again, wait or stop; whether a change may have happened | `nessa-cloud-client-core` |
 | Signing, sending, renewing, the clock's difference | `nessa-cloud-client` |
+| When a socket pings and when silence ends it | `nessa-cloud-client-core` |
+| When to open a socket again after it closed | the caller |
 | Whether a sign-in still counts, and where its token and key are kept | the caller, behind the `SignIn` and `DeviceKey` ports. One `SignIn` is one sign-in for good: the next one gets its own |
 | One renewal at a time, and telling the owner once | the `SignedInClient`. Composition makes one for each sign-in, and features share its clones |
 | The highest reach sequence seen from a device | the caller that keeps the device list. This client checks only the signature |
@@ -50,17 +55,17 @@ once. When Nessa can't tell whether a change arrived, it says so and never says
 - [ ] `gateway` Sign in and out with the device's token. One reader of the service's address: `parse_service_base` gives way to `ServiceAddress`.
 - [ ] `guard` A check that only this client's adapter sends to the service, with a list of today's own adapters that each later step makes shorter until it is empty.
 - [ ] `callers` Publishing, copies, account key, builders, shared documents, directory, usage and webhooks move one at a time. Each move deletes that crate's HTTP client and its own tries: publishing also loses `PAUSES` and `maybe_done`, and account key, copies and publishing keep their request ids as this `RequestId`. Publishing's calls are then logged as `nessa-cloud`, and the story that reads that log moves with it.
-- [ ] `socket` Open a socket with a signed request that ends with its sign-in.
+- [x] `socket` Open a socket with a signed request that ends with its sign-in.
 - [x] `phone` The phone's core uses this client in place of its own.
 
 ## Left out
 
 - One pause per account across calls. `slow_down` holds for the call that heard it.
 - A clock without tokio. The client's own clock sleeps with tokio's timer; a phone that has none hands in its own `Clock`.
-- Streams. Events and live documents keep their own connections until they move.
+- Events and live documents keep their own connections until they move to this client's socket.
 
 ## Verification
 
-- State and model: [One call to Nessa Cloud](../../../docs/state/services/gateway/cloud-call.md), with controls that break each rule.
-- Kani: `crates/nessa-cloud-client-core/src/*_proofs.rs` for CLOUDCALL-002, 003 and 004.
+- State and model: [One call to Nessa Cloud](../../../docs/state/services/gateway/cloud-call.md), and [One socket to Nessa Cloud](../../../docs/state/services/gateway/cloud-socket.md), with controls that break each rule.
+- Kani: `crates/nessa-cloud-client-core/src/*_proofs.rs` for CLOUDCALL-002, 003, 004 and 009.
 - `crates/nessa-cloud-client/tests/client/`: the contract's vectors, every rule over the stand-in service, and the HTTP adapter over a real socket. `breaking.rs` runs every order of three failures, and ends the sign-in at every moment of two.

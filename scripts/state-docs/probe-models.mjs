@@ -36,6 +36,9 @@ import { probes as artifactThreadWorking } from "./probes/artifact-thread-workin
 import { probes as namedFileNudge } from "./probes/named-file-nudge.mjs"
 import { probes as cloudCall } from "./probes/cloud-call.mjs"
 import { probes as phoneCloudAccount } from "./probes/phone-cloud-account.mjs"
+import { probes as webhookHandOver } from "./probes/webhook-hand-over.mjs"
+import { probes as webhookTurn } from "./probes/webhook-turn.mjs"
+import { probes as cloudSocket } from "./probes/cloud-socket.mjs"
 import { probes as pageBuilders } from "./probes/page-builders.mjs"
 import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
 import { probes as artifactStore } from "./probes/artifact-store.mjs"
@@ -230,6 +233,9 @@ const probes = [
   ...artifactRecents,
   ...cloudCall,
   ...phoneCloudAccount,
+  ...webhookHandOver,
+  ...webhookTurn,
+  ...cloudSocket,
   ...pageBuilders,
   ...artifactStore,
   ...artifactFollow,

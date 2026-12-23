@@ -13,7 +13,9 @@ use nessa_cloud_contract::{Refusal, Refused};
 use nessa_timer::{timeout, Moment, Timer};
 use serde::{de::DeserializeOwned, Deserialize};
 
-use super::{Arrival, Clock, Entropy, Outgoing, SignIn, SignedInClient, Transport, Undelivered};
+use super::{
+    Arrival, Clock, Entropy, Line, Opened, Outgoing, SignIn, SignedInClient, Transport, Undelivered,
+};
 use crate::domain::{
     Applied, CallError, CallProblem, CloudRequest, Patience, RequestId, ServiceAddress,
 };
@@ -155,14 +157,23 @@ impl CloudClient {
         })
     }
 
-    pub(crate) async fn try_once(&self, outgoing: Outgoing) -> Told {
+    pub(crate) async fn try_once(&self, outgoing: Outgoing) -> Told<Vec<u8>> {
         let longest = outgoing.arrives_within + TO_HAND_OVER;
         let sent = self.within(longest, self.inner.transport.send(outgoing));
         match sent.await.unwrap_or(Err(Undelivered::NoAnswer)) {
-            Ok(arrival) => self.understood(arrival),
-            Err(Undelivered::NeverLeft) => Told::Heard(Heard::NeverLeft),
-            Err(Undelivered::NoAnswer) => Told::Heard(Heard::NoAnswer),
-            Err(Undelivered::AnswerTooLarge) => Told::Unusable(CallProblem::AnswerTooLarge),
+            Ok(arrival) if (200..300).contains(&arrival.status) => Told::Answer(arrival.body),
+            Ok(arrival) => self.refused(&arrival),
+            Err(undelivered) => not_delivered(undelivered),
+        }
+    }
+
+    pub(crate) async fn open_once(&self, outgoing: Outgoing) -> Told<Box<dyn Line>> {
+        let longest = outgoing.arrives_within + TO_HAND_OVER;
+        let opened = self.within(longest, self.inner.transport.open(outgoing));
+        match opened.await.unwrap_or(Err(Undelivered::NoAnswer)) {
+            Ok(Opened::Line(line)) => Told::Answer(line),
+            Ok(Opened::Refused(arrival)) => self.refused(&arrival),
+            Err(undelivered) => not_delivered(undelivered),
         }
     }
 
@@ -181,10 +192,7 @@ impl CloudClient {
             .with_more_time(whole_ms(request.travels_within()))
     }
 
-    fn understood(&self, arrival: Arrival) -> Told {
-        if (200..300).contains(&arrival.status) {
-            return Told::Answer(arrival.body);
-        }
+    fn refused<Answer>(&self, arrival: &Arrival) -> Told<Answer> {
         let refusal = match (arrival.status, read_refusal(&arrival.body)) {
             (500.., _) => return Told::Heard(Heard::Unavailable),
             (400.., Some(CallProblem::Refused(refusal))) => CallProblem::Refused(refusal),
@@ -245,15 +253,23 @@ impl CloudClient {
     }
 }
 
-pub(crate) enum Told {
-    Answer(Vec<u8>),
+fn not_delivered<Answer>(undelivered: Undelivered) -> Told<Answer> {
+    match undelivered {
+        Undelivered::NeverLeft => Told::Heard(Heard::NeverLeft),
+        Undelivered::NoAnswer => Told::Heard(Heard::NoAnswer),
+        Undelivered::AnswerTooLarge => Told::Unusable(CallProblem::AnswerTooLarge),
+    }
+}
+
+pub(crate) enum Told<Answer> {
+    Answer(Answer),
     Heard(Heard),
     Refused(CallProblem),
     Unusable(CallProblem),
 }
 
-pub(crate) enum Then {
-    Answered(Vec<u8>),
+pub(crate) enum Then<Answer> {
+    Answered(Answer),
     Again { after: Duration },
     Ends(CallError),
 }
@@ -270,9 +286,9 @@ impl Trying<'_> {
         CallError::new(problem, self.call.applied())
     }
 
-    pub(crate) fn after(&mut self, told: Told) -> Then {
+    pub(crate) fn after<Answer>(&mut self, told: Told<Answer>) -> Then<Answer> {
         let (heard, refusal) = match told {
-            Told::Answer(body) => return Then::Answered(body),
+            Told::Answer(answer) => return Then::Answered(answer),
             Told::Unusable(problem) => {
                 return Then::Ends(CallError::new(problem, Applied::Unknown))
             }

@@ -19,14 +19,15 @@ use sha2::{Digest, Sha256};
 use url::{Position, Url};
 use zeroize::Zeroizing;
 
-use super::Fault;
+use super::{lines::StandInLines, Fault};
 use crate::{
-    application::{Arrival, Outgoing, Transport, Undelivered},
+    application::{Arrival, LineEnd, Opened, Outgoing, Transport, Undelivered},
     domain::{DeviceCard, DeviceToken, Method, ServiceAddress},
 };
 
 const SENT_WITHIN_MS: u64 = 2 * 60 * 1_000;
 const CODE_WORKS_MS: u64 = 60 * 1_000;
+const CLOSED_BY_POLICY: u16 = 1_008;
 const TOKEN_CONTEXT: &[u8] = b"nessa-device-token-v1\0";
 
 type Now = Box<dyn Fn() -> u64 + Send + Sync>;
@@ -71,6 +72,7 @@ struct Service {
     token_key: SigningSecret,
     now: Now,
     serves: Serves,
+    lines: StandInLines,
     state: Mutex<State>,
 }
 
@@ -124,6 +126,7 @@ impl StandInCloud {
             token_key: SigningSecret::from_bytes(Zeroizing::new([1; 32])),
             now: Box::new(now),
             serves: Box::new(serves),
+            lines: StandInLines::default(),
             state: Mutex::default(),
         }))
     }
@@ -154,9 +157,60 @@ impl StandInCloud {
     }
 
     pub fn remove(&self, sign_in: &str) {
-        self.state()
-            .rows
-            .retain(|(_, device)| device.sign_in != sign_in);
+        self.end_sign_ins(|_, device| device.sign_in == sign_in);
+    }
+
+    fn end_sign_ins(&self, which: impl Fn(&str, &Device) -> bool) {
+        let mut ended = Vec::new();
+        self.state().rows.retain(|(owner, device)| {
+            let ends = which(owner, device);
+            if ends {
+                ended.push(device.sign_in.clone());
+            }
+            !ends
+        });
+        let why = LineEnd::ByService {
+            code: Some(CLOSED_BY_POLICY),
+        };
+        self.0
+            .lines
+            .end(|of| ended.iter().any(|sign_in| sign_in == of), why);
+    }
+
+    pub fn say(&self, target: &str, text: &str) {
+        self.0.lines.say(target, text);
+    }
+
+    pub fn end_sockets(&self, why: LineEnd) {
+        self.0.lines.end(|_| true, why);
+    }
+
+    pub fn fall_silent(&self) {
+        self.0.lines.fall_silent();
+    }
+
+    pub fn takes_messages(&self, takes: bool) {
+        self.0.lines.has_room(takes);
+    }
+
+    pub fn say_a_part(&self, bytes: u64) {
+        self.0.lines.say_a_part(bytes);
+    }
+
+    pub fn break_sending(&self) {
+        self.0.lines.break_sending();
+    }
+
+    pub fn politely_closed_sockets(&self) -> usize {
+        self.0.lines.closed_politely()
+    }
+
+    pub fn heard_on_sockets(&self) -> Vec<String> {
+        self.0.lines.heard()
+    }
+
+    pub fn open_sockets(&self) -> usize {
+        self.0.lines.count()
     }
 
     pub fn deliver_what_is_late(&self) {
@@ -225,6 +279,7 @@ impl StandInCloud {
 
     fn add(&self, account: &str, card: &DeviceCard) -> DeviceSignedIn {
         let now = (self.0.now)();
+        self.end_sign_ins(|owner, row| owner == account && row.device == card.device);
         let mut state = self.state();
         state.made += 1;
         let device = Device {
@@ -239,9 +294,6 @@ impl StandInCloud {
             signed_in_at_ms: now,
             seen_at_ms: now,
         };
-        state
-            .rows
-            .retain(|(owner, row)| owner != account || row.device != card.device);
         state.rows.push((account.to_owned(), device.clone()));
         drop(state);
         DeviceSignedIn {
@@ -454,9 +506,7 @@ impl StandInCloud {
             .trim_start_matches("devices/sign-ins/")
             .trim_end_matches("/end")
             .to_owned();
-        self.state()
-            .rows
-            .retain(|(owner, row)| *owner != asked.account || row.sign_in != sign_in);
+        self.end_sign_ins(|owner, row| owner == asked.account && row.sign_in == sign_in);
         success(&SignInEnded {
             sign_in,
             left: vec![EndedPart::Live],
@@ -534,5 +584,16 @@ impl Transport for StandInCloud {
                 Ok(answer)
             }
         }
+    }
+
+    async fn open(&self, request: Outgoing) -> Result<Opened, Undelivered> {
+        let asked = self.checked(&request);
+        let arrival = self.send(request).await?;
+        Ok(match asked {
+            Ok(asked) if arrival.status < 300 => {
+                Opened::Line(self.0.lines.open(&asked.sign_in, &asked.target))
+            }
+            _ => Opened::Refused(arrival),
+        })
     }
 }
