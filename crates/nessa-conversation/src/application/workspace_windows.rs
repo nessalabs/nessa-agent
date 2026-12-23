@@ -35,7 +35,7 @@
 //! are bounded by their connections, so there is no count to keep here.
 use crate::domain::{PaneContent, WindowAction, WindowShowing, WorkspaceWindow};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::{
     collections::{BTreeMap, HashMap},
     sync::{

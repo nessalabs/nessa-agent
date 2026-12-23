@@ -10,7 +10,7 @@ import {
   SegmentedControlOption,
 } from "@nessa-ui/react/segmented-control"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
-import { issueRefusal, type IssueCard } from "@nessa/client"
+import { issueRefusal, type IssueCard } from "@nessa/client/internal"
 import { AgentMark } from "../../../onboarding/ui/agent-mark"
 import { agentName } from "../../workspace/model/workspace-index"
 import { DesktopIcon } from "../../ui/icons/icon-provider"

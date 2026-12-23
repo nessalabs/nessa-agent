@@ -1,4 +1,4 @@
-import { DocEndReason, DocErrorCode, type DocsApi } from "@nessa/client"
+import { DocEndReason, DocErrorCode, type DocsApi } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import { joinBytes } from "../../model/delivery"
 import { refused, unanswered } from "../../testing/docs-room"

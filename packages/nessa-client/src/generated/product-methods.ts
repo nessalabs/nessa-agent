@@ -718,17 +718,72 @@ export interface ProductMethods {
       | "group_capacity"
       | "group_store_unavailable"
   }
-  "person.rename": { params: PersonRenameParams; result: PersonRenameResult }
-  "person.membership": { params: Record<string, never>; result: PersonMembershipResult }
-  "person.invite": { params: PersonInviteParams; result: PersonInviteResult }
-  "person.invites": { params: PersonInvitesParams; result: PersonInvitesResult }
+  "person.rename": {
+    params: PersonRenameParams
+    result: PersonRenameResult
+    errors: "person_not_found" | "person_capacity" | "person_store_unavailable"
+  }
+  "person.membership": {
+    params: Record<string, never>
+    result: PersonMembershipResult
+    errors: never
+  }
+  "person.invite": {
+    params: PersonInviteParams
+    result: PersonInviteResult
+    errors:
+      | "person_capacity"
+      | "person_store_unavailable"
+      | "membership_managed_by_provider"
+      | "person_standing_conflict"
+  }
+  "person.invites": {
+    params: PersonInvitesParams
+    result: PersonInvitesResult
+    errors: "person_store_unavailable" | "membership_managed_by_provider"
+  }
   "person.withdrawInvite": {
     params: PersonWithdrawInviteParams
     result: PersonChangeResult
+    errors:
+      | "person_capacity"
+      | "person_store_unavailable"
+      | "membership_managed_by_provider"
+      | "invite_not_found"
+      | "person_standing_conflict"
   }
-  "person.remove": { params: PersonRemoveParams; result: PersonChangeResult }
-  "person.restore": { params: PersonRestoreParams; result: PersonChangeResult }
-  "person.setRole": { params: PersonSetRoleParams; result: PersonChangeResult }
+  "person.remove": {
+    params: PersonRemoveParams
+    result: PersonChangeResult
+    errors:
+      | "person_not_found"
+      | "person_capacity"
+      | "person_store_unavailable"
+      | "membership_managed_by_provider"
+      | "person_standing_conflict"
+      | "person_last_admin"
+  }
+  "person.restore": {
+    params: PersonRestoreParams
+    result: PersonChangeResult
+    errors:
+      | "person_not_found"
+      | "person_capacity"
+      | "person_store_unavailable"
+      | "membership_managed_by_provider"
+      | "person_standing_conflict"
+  }
+  "person.setRole": {
+    params: PersonSetRoleParams
+    result: PersonChangeResult
+    errors:
+      | "person_not_found"
+      | "person_capacity"
+      | "person_store_unavailable"
+      | "membership_managed_by_provider"
+      | "person_standing_conflict"
+      | "person_last_admin"
+  }
   "group.rename": {
     params: GroupRenameParams
     result: GroupChangeResult
@@ -1276,8 +1331,12 @@ export interface ProductMethods {
     result: OwnerTransferResult
     requestId: true
   }
-  "owner.choices": { params: Record<string, never>; result: OwnerChoicesResult }
-  "owner.people": { params: OwnerPeopleParams; result: OwnerPeopleResult }
+  "owner.choices": {
+    params: Record<string, never>
+    result: OwnerChoicesResult
+    errors: never
+  }
+  "owner.people": { params: OwnerPeopleParams; result: OwnerPeopleResult; errors: never }
   "channel.list": { params: ChannelListParams; result: ChannelListResult }
   "channel.setCoordinator": {
     params: Omit<ChannelSetCoordinatorParams, "requestId">
@@ -1699,26 +1758,51 @@ export interface ProductMethods {
     change: ArtifactFollowed
     errors: "follow_limit_reached" | "artifact_not_found"
   }
-  "folder.list": { params: FolderListParams; result: FolderListResult }
+  "folder.list": {
+    params: FolderListParams
+    result: FolderListResult
+    errors: "library_storage_unavailable"
+  }
   "folder.create": {
     params: Omit<FolderCreateParams, "requestId">
     result: FolderChangeResult
     requestId: true
+    errors:
+      | "folder_not_found"
+      | "project_not_found"
+      | "different_owner"
+      | "library_limit_reached"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "folder.rename": {
     params: Omit<FolderRenameParams, "requestId">
     result: FolderChangeResult
     requestId: true
+    errors:
+      | "folder_not_found"
+      | "stale_change"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "folder.move": {
     params: Omit<FolderMoveParams, "requestId">
     result: FolderChangeResult
     requestId: true
+    errors:
+      | "folder_not_found"
+      | "project_not_found"
+      | "folder_cycle"
+      | "different_owner"
+      | "library_limit_reached"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "folder.delete": {
     params: Omit<FolderDeleteParams, "requestId">
     result: LibraryChangeResult
     requestId: true
+    errors: "folder_not_found" | "request_conflict" | "library_storage_unavailable"
   }
   "doc.join": { params: DocJoinParams; result: DocJoinResult }
   "doc.keep": { params: DocKeepParams; result: DocKeepResult }

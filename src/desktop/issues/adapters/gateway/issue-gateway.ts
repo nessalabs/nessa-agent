@@ -3,7 +3,7 @@ import {
   type GithubApi,
   type IssueApi,
   type IssueSlotCall,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   channelIdFrom,
   gatewayChannelRef,

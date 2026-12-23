@@ -3,7 +3,7 @@ import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { AgentsListResult } from "@nessa/client"
+import type { AgentsListResult } from "@nessa/client/internal"
 import { ComposerModelPicker } from "./composer-model-picker"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true

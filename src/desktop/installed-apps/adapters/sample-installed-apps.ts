@@ -4,7 +4,7 @@ import {
   type AppCatalogueEntry,
   type CheckedAppPackage,
   type InstalledApp,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import sideChatHtml from "../../../../packages/nessa-client/examples/side-chat/index.html?raw"
 import sideChatManifest from "../../../../packages/nessa-client/examples/side-chat/manifest.json?raw"
 import studentHtml from "../../../../packages/nessa-client/examples/student-workspace/index.html?raw"

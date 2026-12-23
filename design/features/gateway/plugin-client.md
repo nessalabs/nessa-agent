@@ -22,16 +22,24 @@ Sources:
   method added to the client is in every page with nothing written for plugins.
 - The window relays as before ([PLUGIN-003](plugins.md)): on the app's own
   session, with Cedar's one decision at the gateway. The page's client keeps no
-  list of methods and checks no right. It never sees a credential.
+  list of methods and checks no right. What `nessa.calls` leaves out comes from
+  the manifest, and the gateway refuses it as well. It never sees a credential.
 - The rest of what a page and the window say to each other is beside the client:
   `context`, `onContext`, `onCommand`, `open`, `theme`, `onTheme`. The names on the
-  wire have one owner, `pageMessages` in `@nessa/client`, which the window reads.
+  wire have one owner, `pageMessages` in `@nessa/client/internal`, which the window reads.
 - The page says it listens (`nessa/ready`) only once something subscribes to its
   context or commands. The window hands a picked command to the first document
   that listens, so a page that speaks the messages itself would otherwise lose
   its command to a client it does not use.
 - A refusal carries the gateway's message and details beside its code, since the
   client's own errors read them. `error.message` on the wire stays the code.
+- A refusal also carries `applied`, `no` or `unknown`. The window's bridge decides
+  it for its own refusals, since only the bridge knows whether it had sent the
+  call. A page that reads none takes `unknown`.
+- `nessa.calls` is for now. In one step it becomes `nessa.client` and every plugin
+  moves ([the plan](../client/groups.md#plan)), so no plugin is written for it.
+- A lost app session is a refusal, `app_session_closed`, and not a lost connection,
+  so the page does not repeat the call by itself.
 - A request says how long it may take (`atLeastMs`), as it does over a socket.
   Otherwise the window would give up on starting a chat in its project while the
   gateway is still at it.
@@ -48,7 +56,10 @@ Sources:
   `conversation.peek`, which is not open to an app.
 - `client.productSession` throws, since the page has no handshake of its own.
 - An upload or an MCP app's resource needs the network, which a page has not.
-- The client adds about 550 KB of script to each page, parsed as it opens. A test holds it
+- The window holds 16 calls of a page at a time. A call that the page gave up on, by
+  its time limit or a cancel, keeps its place until the gateway answers or the
+  window's own limit passes, because the page has no way to call it back.
+- The client adds about 590 KB of script to each page, parsed as it opens. A test holds it
   under a limit ([CALL-009](../client/calls.md)).
 
 ## Requirements
@@ -83,6 +94,13 @@ Sources:
   plugin's session, one piece after another, and the last answer is what the chat
   keeps. A refusal has the code the same upload has elsewhere.
   Required scenarios: uploads-in-pieces, upload-refusal-named, page-works-with-artifacts
+- **PAGECLIENT-008**: `nessa.calls` has a plugin's calls by topic
+  ([GROUPS-006](../client/groups.md)), and each keeps the rules of every call
+  ([calls](../client/calls.md)) over the page's session. A refusal says whether the
+  change may have happened: as the gateway said, `no` when the window never sent
+  it on, and `unknown` when it was sent and the answer lost, or when the window
+  cannot tell whether it left.
+  Required scenarios: call-is-relayed, request-id-in-the-page, wait-reaches-the-window, window-waits-as-usual, refusal-says-applied, close-ends-the-calls, page-works-through-the-calls
 
 ## Order
 
@@ -98,6 +116,10 @@ Sources:
 
 - PAGECLIENT-002, 003, 004, 005, 006, 007:
   `packages/nessa-client/src/entrances/page-client.test.ts`.
+- PAGECLIENT-008: the same file, the bridge's exhaustive check in
+  `src/desktop/installed-apps/model/frame-bridge.test.ts`,
+  `src/session/adapters/client/dev-session.test.ts`, and
+  `verification/eval/desktop/stories/app-page-calls.ts`.
 - PAGECLIENT-001: `src/desktop/widgets/app/sandbox/page-client.test.ts` (the script
   as the window ships it, run in a page) and
   `src/desktop/widgets/app/ui/sandboxed-document-frame.test.tsx`.

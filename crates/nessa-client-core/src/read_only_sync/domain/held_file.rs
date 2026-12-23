@@ -1,5 +1,5 @@
 use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_session_view::domain::ConversationId;
 use std::num::NonZeroU64;
 
 /// The most bytes one range asks for: the maximum of `ArtifactReadParams.maxBytes`

@@ -221,9 +221,9 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
     use crate::conversation::domain::{
         ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
     };
-    use nessa_protocol::conversation::domain::ConversationApprovalMode::Auto;
-    use nessa_protocol::conversation::domain::ConversationId;
     use nessa_sdk::domain::agent_execution::executions::Initiation;
+    use nessa_session_view::domain::ConversationApprovalMode::Auto;
+    use nessa_session_view::domain::ConversationId;
 
     let phone = fixture().await;
     let directory = tempfile::tempdir().unwrap();
@@ -266,9 +266,8 @@ async fn a_lead_thread_the_phone_starts_or_names_keeps_its_creation_and_viewer_c
                 name: ChannelName::new("auto-project").unwrap(),
                 folder: None,
                 defaults: ChannelDefaults {
-                    agent: nessa_protocol::agents::AgentId::CLAUDE,
-                    model: nessa_protocol::conversation::domain::ConversationModelId::new("test")
-                        .unwrap(),
+                    agent: nessa_types::agents::AgentId::CLAUDE,
+                    model: nessa_session_view::domain::ConversationModelId::new("test").unwrap(),
                     mode: Auto,
                 },
                 notes: ChannelNotes::new("").unwrap(),

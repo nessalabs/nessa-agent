@@ -1,4 +1,4 @@
-import type { AgentsDescribeResult, AgentsListResult } from "@nessa/client"
+import type { AgentsDescribeResult, AgentsListResult } from "@nessa/client/internal"
 import described from "../../../../../protocol/defaults/agents-described.json"
 import listed from "../../../../../protocol/defaults/agents-listed-fixture.json"
 import { learnAgents } from "../../../../onboarding/model/onboarding"

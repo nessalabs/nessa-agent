@@ -5,7 +5,7 @@ use super::fold_catalogue_page;
 use crate::application::ConversationError;
 use crate::domain::Creation;
 use nessa_conversation_core::selection::Cause;
-use nessa_protocol::agents::AgentId;
+use nessa_types::agents::AgentId;
 use tokio::sync::Notify;
 
 #[test]
@@ -79,13 +79,13 @@ use crate::conversation_test_support::{
 };
 use crate::domain::ContinuationCause;
 use crate::infrastructure::LocalScheduledMessages;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationModelId, ConversationSummary,
-};
-use nessa_protocol::conversation::view::ConversationModelChangeEffect;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
 use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_session_view::domain::{
+    ConversationApprovalMode, ConversationModelId, ConversationSummary,
+};
+use nessa_session_view::view::ConversationModelChangeEffect;
 use std::path::Path;
 
 fn caller_as(action: &str) -> ConversationCaller {
@@ -802,7 +802,7 @@ impl ConversationListing for TwoOwners {
     }
     fn listed(
         &self,
-        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: &[nessa_conversation_core::ConversationId],
         _: bool,
         _: &Reader,
     ) -> ConversationFuture<'_, Vec<ListedConversation>> {
@@ -2224,7 +2224,7 @@ async fn a_model_request_records_absence_even_without_a_committed_session() {
                 1,
             )
             .unwrap(),
-            Some(nessa_protocol::agents::AgentId::CLAUDE),
+            Some(nessa_types::agents::AgentId::CLAUDE),
             ConversationModelId::new("opus").unwrap(),
             ConversationApprovalMode::Ask,
         )
@@ -2447,7 +2447,7 @@ impl ConversationListing for SettleThenFail {
     }
     fn listed(
         &self,
-        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: &[nessa_conversation_core::ConversationId],
         _: bool,
         _: &Reader,
     ) -> ConversationFuture<'_, Vec<ListedConversation>> {
@@ -2883,7 +2883,7 @@ impl ConversationListing for FailThenPlan {
     }
     fn listed(
         &self,
-        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: &[nessa_conversation_core::ConversationId],
         _: bool,
         _: &Reader,
     ) -> ConversationFuture<'_, Vec<ListedConversation>> {

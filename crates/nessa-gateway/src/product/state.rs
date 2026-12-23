@@ -39,8 +39,8 @@ use nessa_mcp_authorization::application::team_owner::TeamConnectorOwner;
 use nessa_mcp_authorization::infrastructure::central_callback::ConsentCallbackHost;
 use nessa_peer_gateways::infrastructure::PeerCommands;
 use nessa_protocol::clock::Clock as UptimeClock;
-use nessa_protocol::conversation::fence_capture::FenceCapture;
 use nessa_protocol::product::generated::AgentsListResult;
+use nessa_session_view::fence_capture::FenceCapture;
 use nessa_telemetry::Runs;
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
@@ -151,13 +151,6 @@ pub struct BrowserRoutes {
     /// people in, as `GET /.well-known/nessa-identity` publishes it.
     pub hosted_sign_in: Option<Arc<nessa_auth::application::identity_verifier::SignInDescriptor>>,
     pub served: crate::core::served_origin::ServedOrigin,
-}
-
-#[derive(Clone)]
-pub struct HostedPeopleRoutes {
-    pub people: Arc<dyn nessa_auth::application::hosted_people::HostedPeople>,
-    pub source: nessa_auth::application::identity_verifier::MembershipSource,
-    pub epoch: u64,
 }
 
 /// How the owner's own phone is told apart and what it may reach.
@@ -323,7 +316,6 @@ pub struct AccountRoutes {
     pub windows: Option<Arc<dyn nessa_auth::application::credential_admin::WindowCredentials>>,
     pub groups: Option<Arc<dyn GroupAdmin>>,
     pub people: Option<Arc<dyn nessa_auth::application::people_admin::PersonAdmin>>,
-    pub hosted_people: Option<HostedPeopleRoutes>,
     pub budgets: Option<Arc<super::budgets::BudgetRoutes>>,
     pub usage: Option<Arc<super::usage::UsageRoutes>>,
     pub model_accounts: Option<Arc<super::model_accounts::ModelAccountRoutes>>,
@@ -605,10 +597,8 @@ impl ProductRouteState {
     pub fn with_hosted_sign_in(
         mut self,
         descriptor: nessa_auth::application::identity_verifier::SignInDescriptor,
-        people: HostedPeopleRoutes,
     ) -> Self {
         self.browser.hosted_sign_in = Some(Arc::new(descriptor));
-        self.accounts.hosted_people = Some(people);
         self
     }
 

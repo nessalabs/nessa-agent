@@ -12,7 +12,7 @@ import {
   type AppUpdateApproval,
   type CheckedAppPackage,
   type InstalledApp,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { appName } from "../model/app-name"
 
 /** What Settings asks of the window's gateway client. */

@@ -1,7 +1,8 @@
 {
   "entryPoints": [
     "packages/nessa-client/src/index.ts",
-    "packages/nessa-client/src/entrances/node.ts"
+    "packages/nessa-client/src/entrances/node.ts",
+    "packages/nessa-client/src/entrances/internal.ts"
   ],
   "tsconfig": "packages/nessa-client/tsconfig.json",
   "readme": "packages/nessa-client/README.md",

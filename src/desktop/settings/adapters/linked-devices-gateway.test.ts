@@ -7,7 +7,7 @@ import {
   nessaRelay,
   workPermissions,
   type ConnectionState,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import {
   failureOf,

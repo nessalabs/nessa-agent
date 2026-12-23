@@ -141,7 +141,7 @@
     },
     "nessa-session-view": {
       "layer": "domain",
-      "only": ["nessa-conversation-core", "nessa-product-values"]
+      "only": ["nessa-auth-core", "nessa-conversation-core", "nessa-types"]
     },
     "nessa-shared-docs-core": {
       "layer": "domain"
@@ -228,7 +228,7 @@
     },
     "nessa-backup": {
       "layer": "use cases",
-      "beside": ["nessa-auth", "nessa-protocol"],
+      "beside": ["nessa-auth"],
       "whole": true
     },
     "nessa-browser-contracts": {
@@ -455,6 +455,7 @@
         "nessa-contract-work",
         "nessa-gateway-follows",
         "nessa-gateway-frame",
+        "nessa-mcp-protocol",
         "nessa-product-values",
         "nessa-projection-core",
         "nessa-protocol",
@@ -555,8 +556,7 @@
     "nessa-contract-people": "C",
     "nessa-contract-sessions": "C",
     "nessa-contract-work": "C",
-    "nessa-gateway-cloud": "cloud",
-    "nessa-session-view": "C"
+    "nessa-gateway-cloud": "cloud"
   },
   "toRemove": [
     {
@@ -851,16 +851,6 @@
       "piece": "M"
     },
     {
-      "from": "nessa-github-provider",
-      "to": "nessa-sdk",
-      "piece": "M"
-    },
-    {
-      "from": "nessa-mcp-authorization",
-      "to": "nessa-sdk",
-      "piece": "M"
-    },
-    {
       "from": "nessa-mcp-client",
       "to": "nessa-agent-engine",
       "piece": "S"
@@ -869,11 +859,6 @@
       "from": "nessa-projection",
       "to": "nessa-agent-engine",
       "piece": "S"
-    },
-    {
-      "from": "nessa-protocol",
-      "to": "nessa-conversation-core",
-      "piece": "C"
     },
     {
       "from": "nessa-session-records",

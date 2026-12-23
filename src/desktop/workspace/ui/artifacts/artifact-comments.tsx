@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
 import { ArrowUp, MessageSquare, Sparkle, X } from "lucide-react"
-import { artifactBounds } from "@nessa/client"
+import { artifactBounds } from "@nessa/client/internal"
 import { ResizeEdge } from "../../../ui/resize-edge"
 import { selectionPlace } from "../../../ui/selection-place"
 import { WorkingWords } from "../chrome/working-words"

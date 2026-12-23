@@ -33,7 +33,8 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const { asImageAttachment, permissionTargets } = await import("@nessa/client")
+    const { asImageAttachment, permissionTargets } =
+      await import("@nessa/client/internal")
     const kiro = world.agent("kiro")
     const { conversationId } = await client.conversation.create({
       agent: "kiro",

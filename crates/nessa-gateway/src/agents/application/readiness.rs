@@ -1,6 +1,6 @@
 use crate::agents::application::ports::{AgentProbe, ProbeFailure};
 use crate::agents::domain::{HostAnswer, Readiness};
-use nessa_protocol::agents::{AgentId, AgentRegistry};
+use nessa_types::agents::{AgentId, AgentRegistry};
 
 /// Report what stands between each agent and running.
 ///

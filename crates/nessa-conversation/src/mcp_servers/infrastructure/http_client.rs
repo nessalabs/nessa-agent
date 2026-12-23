@@ -7,7 +7,7 @@
 use async_trait::async_trait;
 use futures_util::StreamExt;
 use nessa_https_archives::infrastructure::https_archives::install_tls_backend;
-use nessa_sdk::infrastructure::mcp::{
+use nessa_sdk::application::agent_execution::mcp_servers::{
     HttpBody, HttpChunks, HttpExchange, HttpFailure, HttpMethod, HttpRequest, HttpResponse,
 };
 use std::{pin::Pin, time::Duration};

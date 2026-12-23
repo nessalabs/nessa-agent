@@ -8,7 +8,6 @@ use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_gateway_sessions::stand_ins::{Asked, Chat, Fault, KeptUpkeep, StandInDoor};
 use nessa_gateway_sessions::{Shut, UpkeepArea};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
     ConversationArchiveParams, ConversationDeleteParams, ConversationMutationResult,
     ConversationRenameParams,
@@ -18,6 +17,7 @@ use nessa_protocol::product::methods::{
     UnlistedCode,
 };
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_session_view::domain::ConversationId;
 
 const CHAT: &str = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
 

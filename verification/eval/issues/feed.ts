@@ -4,7 +4,7 @@ import type {
   IssueFollowed,
   IssuesFollowed,
   NessaClient,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { waitFor } from "../src/index.ts"
 import { CLOSED } from "./invariants/cards.ts"
 

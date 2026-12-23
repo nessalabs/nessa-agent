@@ -9,7 +9,7 @@ use crate::application::{
     RequestShape,
 };
 use crate::domain::ChannelId;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::domain::agent_execution::leases::EnvironmentRef;
 use std::collections::HashMap;
 use std::path::PathBuf;

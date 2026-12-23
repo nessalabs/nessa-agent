@@ -10,7 +10,7 @@ import {
   type CredentialSource,
   type NessaClient,
   type Stage,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { supportsOrgGuestReach } from "../../org-link"
 import type { ReachedPorts, GuestSource } from "../application/reached-gateways"
 import { readChats, readReceived } from "./shares-gateway"

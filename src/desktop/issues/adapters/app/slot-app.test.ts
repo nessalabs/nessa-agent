@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { NessaRpcError, type IssueSlotCall } from "@nessa/client"
+import { NessaRpcError, type IssueSlotCall } from "@nessa/client/internal"
 import { slotAppCalls, slotAppServer, type SlotPageRead } from "./slot-app"
 
 const read: SlotPageRead = {

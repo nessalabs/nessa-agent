@@ -11,6 +11,7 @@ export const PORTABLE_RUST_PACKAGES = Object.freeze([
   "nessa-app-package",
   "nessa-server",
   "nessa-protocol",
+  "nessa-session-view",
   "nessa-projection",
   "nessa-types",
   "nessa-product-values",
@@ -24,6 +25,17 @@ export const PORTABLE_RUST_PACKAGES = Object.freeze([
   "nessa-images",
   "nessa-mcp",
   "nessa-timer",
+])
+
+const ONE_END_ONLY = Object.freeze([
+  "axum",
+  "hyper",
+  "reqwest",
+  "tokio-rustls",
+  "tungstenite",
+  "tokio-tungstenite",
+  "tower",
+  ...SDK_CRATES,
 ])
 
 /**
@@ -45,16 +57,8 @@ export const PACKAGE_DENYLISTS = Object.freeze({
     "nessa-conversation-stores",
     "nessa-gateway",
   ]),
-  "nessa-protocol": Object.freeze([
-    "axum",
-    "hyper",
-    "reqwest",
-    "tokio-rustls",
-    "tungstenite",
-    "tokio-tungstenite",
-    "tower",
-    ...SDK_CRATES,
-  ]),
+  "nessa-protocol": ONE_END_ONLY,
+  "nessa-session-view": Object.freeze([...ONE_END_ONLY, "nessa-protocol"]),
   "nessa-types": Object.freeze([...SDK_CRATES, "nessa-protocol", "tokio"]),
   "nessa-product-values": Object.freeze([
     ...SDK_CRATES,

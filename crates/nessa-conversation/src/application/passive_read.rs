@@ -16,10 +16,8 @@ use nessa_auth::{
     },
     domain::{Action, CredentialId, OwnerRef, Resource},
 };
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::read_scope::{
-    CatalogueReadScope, ReadRefusal, ReceiverReadScope,
-};
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::read_scope::{CatalogueReadScope, ReadRefusal, ReceiverReadScope};
 use std::{future::Future, pin::Pin, sync::Arc};
 
 /// Server-owned authority accompanies a published scope without changing its wire ABI.

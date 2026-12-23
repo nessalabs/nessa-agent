@@ -1,4 +1,4 @@
-import { NessaRpcError, Refusal, following, issueBounds } from "@nessa/client"
+import { NessaRpcError, Refusal, following, issueBounds } from "@nessa/client/internal"
 import type {
   Issue,
   IssueCard,
@@ -9,7 +9,7 @@ import type {
   FollowHeard,
   FollowLink,
   LinkHeard,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { IssuesGateway, StartLead } from "../../application/ports"
 import { gatewayText, utf8Bytes } from "../../model/issue-text"
 import { isEveryProject } from "../../model/feed-key"

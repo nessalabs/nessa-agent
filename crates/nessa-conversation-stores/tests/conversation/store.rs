@@ -19,19 +19,20 @@ use crate::{
 };
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{OrganizationId, PrincipalId, MAX_IDENTIFIER_BYTES};
+use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{params, Connection, StatementStatus};
 use nessa_local_database::{OpenError, Schema};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::conversation_catalogue_schema;
-use nessa_protocol::conversation::domain::{
-    conversation_catalogue_stream, ConversationApprovalMode, ConversationId, ConversationModelId,
+use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
+use nessa_session_view::domain::conversation_catalogue_schema;
+use nessa_session_view::domain::{
+    conversation_catalogue_stream, ConversationApprovalMode, ConversationModelId,
     ConversationPreview, ConversationSummary, ConversationTitle,
 };
-use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_sync::replication::{
     catalogue::{CataloguePass, EntryKey, ManifestRequest, MAX_CATALOGUE_ENTRIES},
     domain::{Id, Scope},
 };
+use nessa_types::agents::AgentId;
 use nessa_types::app_identity::MAX_EXTENSION_APP_ID_BYTES;
 use std::path::{Path, PathBuf};
 use std::{
@@ -5821,7 +5822,7 @@ fn a_conversation_row_is_as_wide_as_the_columns_it_names() {
 
 #[tokio::test]
 async fn spec_dset_005_more_than_a_hundred_decisions_are_kept() {
-    use nessa_protocol::conversation::view::{RaisedAccess, MAX_DECISIONS_LISTED};
+    use nessa_session_view::view::{RaisedAccess, MAX_DECISIONS_LISTED};
     let Opened {
         _directory,
         path,
@@ -5866,9 +5867,7 @@ async fn spec_dset_005_more_than_a_hundred_decisions_are_kept() {
 
 #[tokio::test]
 async fn spec_dset_009_chat_delete_keeps_project_decision_log_and_project_delete_drops_it() {
-    use nessa_protocol::conversation::view::{
-        AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, Settlement,
-    };
+    use nessa_session_view::view::{AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, Settlement};
     let Opened {
         _directory, store, ..
     } = opened();
@@ -5911,7 +5910,7 @@ async fn spec_dset_009_chat_delete_keeps_project_decision_log_and_project_delete
         asked_at_ms,
         shown_at_ms: Some(asked_at_ms),
         call_pause_ended_at_ms: None,
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -6005,9 +6004,7 @@ async fn spec_dset_009_chat_delete_keeps_project_decision_log_and_project_delete
 
 #[tokio::test]
 async fn spec_dovr_001_decision_log_pages_newest_first_and_filters_group_asked_of() {
-    use nessa_protocol::conversation::view::{
-        AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, Settlement,
-    };
+    use nessa_session_view::view::{AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, Settlement};
     let Opened {
         _directory, store, ..
     } = opened();
@@ -6048,7 +6045,7 @@ async fn spec_dovr_001_decision_log_pages_newest_first_and_filters_group_asked_o
         asked_at_ms: u64::from(index) * 1_000,
         shown_at_ms: Some(u64::from(index) * 1_000),
         call_pause_ended_at_ms: None,
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,

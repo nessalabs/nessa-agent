@@ -1,18 +1,3 @@
-//! The relay socket: where stand-ins reach the gateway's one connection to
-//! each server.
-//!
-//! ```text
-//! nessa mcp-relay ──hello {server, configuration}──▶ Relay::serve
-//!                 ◀─{accepted} or {refused, message}─┘   │ admit against McpServers::configured, then open_as what was admitted
-//!                 ◀═══ MCP frames, both ways ═══════════▶ StandIn::serve
-//! ```
-//!
-//! One line each way, then the stand-in's bytes. A hello naming the server
-//! the gateway serves itself ([`BuiltInServer`]) is admitted against that
-//! server's digest ([`built_in_digest`]) and served here
-//! (`built_in::serve`), never relayed to a process. A hello that is not one
-//! JSON line of at most [`MAX_HELLO_BYTES`] within [`HELLO_TIMEOUT`] is closed
-//! without an answer.
 use super::built_in::{serve, Served};
 use super::grants::ConversationGrants;
 use super::TeamRelay;
@@ -24,11 +9,11 @@ use crate::mcp_servers::domain::{
 #[cfg(unix)]
 use crate::timer::clock;
 use nessa_mcp_authorization::application::team_connectors::ConnectorId;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::mcp::{
-    reaches_server, CallGate, McpError, McpOwner, McpServerLaunch, McpServers, McpSession,
-    RemoteMcpServer, INITIALIZE_TIMEOUT,
+use nessa_sdk::application::agent_execution::mcp_servers::{
+    reaches_server, CallGate, McpConfigured, McpError, McpOpener, McpOwner, McpServerLaunch,
+    OpenMcpSession, RemoteMcpServer, INITIALIZE_TIMEOUT,
 };
+use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_telemetry::Runs;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -221,9 +206,8 @@ impl StandInOrigin {
 
 /// The gateway's side of the relay socket.
 pub struct Relay {
-    /// The live set, whose digests each hello is admitted against as they
-    /// are then, and where its session is opened.
-    servers: McpServers,
+    servers: Arc<dyn McpConfigured>,
+    opener: Arc<dyn McpOpener>,
     /// The tokens issued to open conversations' harnesses.
     grants: ConversationGrants,
     /// This process's key for each configuration's digest.
@@ -236,8 +220,13 @@ pub struct Relay {
     runs: Runs,
 }
 impl Relay {
-    pub fn new(servers: McpServers, grants: ConversationGrants, key: ConfigurationKey) -> Self {
+    pub fn new(
+        servers: Arc<impl McpConfigured + McpOpener + 'static>,
+        grants: ConversationGrants,
+        key: ConfigurationKey,
+    ) -> Self {
         Self {
+            opener: servers.clone(),
             servers,
             grants,
             key,
@@ -317,19 +306,14 @@ impl Relay {
             .ok_or(StandInRefusal::UnknownServer)
     }
 
-    /// One session, and one server process, on `admitted` for `owner`'s
-    /// stand-in alone: its harness session's, ended with it or with its
-    /// grant. Opened only on the configuration the stand-in was admitted
-    /// against: a set replaced since is refused as the admission would refuse
-    /// it now ([`McpServers::open_as`]).
     pub async fn open_admitted(
         &self,
         admitted: &AdmittedServer,
         owner: McpOwner,
-    ) -> Result<McpSession, (StandInRefusal, String)> {
+    ) -> Result<Box<dyn OpenMcpSession>, (StandInRefusal, String)> {
         match admitted {
-            AdmittedServer::Stdio(launch) => self.servers.open_as(launch, owner).await,
-            AdmittedServer::Remote(remote) => self.servers.open_remote_as(remote, owner).await,
+            AdmittedServer::Stdio(launch) => self.opener.open_as(launch, owner).await,
+            AdmittedServer::Remote(remote) => self.opener.open_remote_as(remote, owner).await,
         }
         .map_err(opening_refused)
     }
@@ -337,13 +321,13 @@ impl Relay {
     /// Serve one stand-in's connection until it, or its server, ends. Its end —
     /// a clean close, a broken socket, a relay killed outright — closes its
     /// session and stops its server's process group.
-    pub async fn serve(&self, connection: impl AsyncRead + AsyncWrite + Unpin) {
+    pub async fn serve(&self, connection: impl AsyncRead + AsyncWrite + Unpin + Send) {
         self.serve_from(connection, None).await;
     }
 
     pub async fn serve_from(
         &self,
-        connection: impl AsyncRead + AsyncWrite + Unpin,
+        connection: impl AsyncRead + AsyncWrite + Unpin + Send,
         origin: Option<&StandInOrigin>,
     ) {
         let (input, mut output) = tokio::io::split(connection);
@@ -441,7 +425,7 @@ impl Relay {
                         session.close().await;
                         return;
                     }
-                    session.serve(input, output).await;
+                    session.serve(Box::new(input), Box::new(output)).await;
                 }
                 Err((reason, message)) => {
                     let _ = write_line(&mut output, &refused(reason, message)).await;
@@ -484,7 +468,7 @@ impl Relay {
             return;
         }
         // The reader keeps whatever it buffered past the hello.
-        session.serve(input, output).await;
+        session.serve(Box::new(input), Box::new(output)).await;
     }
 
     /// A team chat's stand-in: one of its profile's connectors as they are
@@ -496,7 +480,7 @@ impl Relay {
         owner: McpOwner,
         team: Arc<dyn TeamRelay>,
         stand_ins: &[TeamStandIn],
-    ) -> Result<McpSession, (StandInRefusal, String)> {
+    ) -> Result<Box<dyn OpenMcpSession>, (StandInRefusal, String)> {
         let Some(stand_in) = stand_ins
             .iter()
             .find(|stand_in| stand_in.name == hello.server)

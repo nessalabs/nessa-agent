@@ -7,7 +7,7 @@ import {
   Refusal,
   type FollowState,
   type IssueCard,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   inMemoryIssues,
   type InMemoryIssues,

@@ -5,7 +5,7 @@ import {
   Refusal,
   type IssueGithubMark,
   type FollowState,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { detailNeedsRead } from "../../model/issue-copy"
 import { childRowsNeedRead } from "../../model/sub-issues"
 import { doneColumnDays } from "../../model/board"

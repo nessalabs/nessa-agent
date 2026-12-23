@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react"
-import { mcpServerInspect, type NessaCloudStatus } from "@nessa/client"
+import { mcpServerInspect, type NessaCloudStatus } from "@nessa/client/internal"
 import { previewGrants } from "../../permissions/fixture/preview-grants"
 import { PermissionGrantsProvider } from "../../permissions/ui/permission-grants-context"
 import { configureStore } from "@reduxjs/toolkit"
@@ -67,7 +67,7 @@ import { TeamsProvider } from "../ui/teams-context"
 import type { CookieHelpersSource } from "../adapters/cookie-helpers-source"
 import { learnAgents } from "../../../onboarding/model/onboarding"
 import describedAgents from "../../../../protocol/defaults/agents-described.json"
-import type { AgentsDescribeResult } from "@nessa/client"
+import type { AgentsDescribeResult } from "@nessa/client/internal"
 import type { TeamPerson, WaitingInvite } from "../../teams"
 
 const params = new URLSearchParams(window.location.search)

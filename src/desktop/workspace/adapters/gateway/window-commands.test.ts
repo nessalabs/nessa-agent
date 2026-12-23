@@ -1,4 +1,4 @@
-import type { WorkspaceAnswerParams, WorkspaceCommand } from "@nessa/client"
+import type { WorkspaceAnswerParams, WorkspaceCommand } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { settle } from "../../testing"
 import type { WindowChange, WindowChangeOutcome } from "../../model/window-change"

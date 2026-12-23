@@ -4,7 +4,7 @@
  * build.
  */
 import { useEffect, useState } from "react"
-import type { Cloud as GatewayCloud } from "@nessa/client"
+import type { Cloud as GatewayCloud } from "@nessa/client/internal"
 import type { CloudState } from "../../devices/adapters/devices-gateway"
 import { useAgent37Gateway, useBoatGateway } from "../../settings/ui/settings-wiring"
 import type { Cloud } from "../model/clouds"

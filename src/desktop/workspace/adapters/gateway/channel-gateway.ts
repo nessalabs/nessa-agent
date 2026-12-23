@@ -14,7 +14,7 @@ import {
   channelRefusal,
   type AgentsListResult,
   type ChannelApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { agentForProvider } from "../../../model/composer-options"
 import { ChannelCreationError, type ChannelSource } from "../../application/ports"
 import { channelName, type ChannelFailure } from "../../model/channel-draft"

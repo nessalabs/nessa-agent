@@ -6,7 +6,7 @@ use super::{
     ConversationRepository, ReviewNoticeClaim,
 };
 use crate::domain::Conversation;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::StorageError;
 use std::sync::Arc;
 

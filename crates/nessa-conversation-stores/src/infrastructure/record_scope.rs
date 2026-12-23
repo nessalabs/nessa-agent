@@ -1,10 +1,10 @@
 //! Translate an admitted receiver into the exact SDK record source scope.
 
 use crate::application::PrincipalRecordScope;
-use nessa_protocol::conversation::read_scope::{
+use nessa_sdk::infrastructure::session_storage::{NessaRecordSource, RecordStreamIdentity};
+use nessa_session_view::read_scope::{
     passive_read_selector, validate_record_selector, ReadRefusal, ReceiverReadScope,
 };
-use nessa_sdk::infrastructure::session_storage::{NessaRecordSource, RecordStreamIdentity};
 use nessa_sync::replication::domain::{Id, Scope};
 
 /// The SDK source owns origin, stream, incarnation and schema. The gateway
@@ -84,7 +84,7 @@ pub(super) fn exact_principal_record_scope(
 mod tests {
     use super::*;
     use nessa_auth::domain::{OrganizationId, PrincipalId};
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_conversation_core::ConversationId;
 
     #[test]
     fn exact_record_tuple_is_compared_before_source_read() {

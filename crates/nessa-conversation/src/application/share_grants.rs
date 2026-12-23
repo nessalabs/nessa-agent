@@ -58,11 +58,11 @@ use crate::domain::{
 };
 use nessa_auth::application::ports::{AccessHold, AccessReader};
 use nessa_auth::domain::{AuthContext, CredentialId, PrincipalId, Resource};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::fence_capture::FenceCapture;
-use nessa_protocol::conversation::read_scope::ReadRefusal;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{NoteCandidates, NoteRecord};
 use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_session_view::fence_capture::FenceCapture;
+use nessa_session_view::read_scope::ReadRefusal;
 use std::sync::Arc;
 use tokio::sync::Notify;
 

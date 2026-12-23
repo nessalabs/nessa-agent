@@ -2,9 +2,9 @@ use async_trait::async_trait;
 use nessa_conversation::application::{AccessAction, ConversationCaller};
 use nessa_gateway_frame::{Caller, Refused};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::methods::UnlistedCode;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_session_view::domain::ConversationId;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Opened {

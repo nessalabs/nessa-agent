@@ -171,7 +171,7 @@ Initialize local access and provision the surface using the repository's
 gateway when `url` is. Pass your own `credentialSource` or `endpointSource` to
 replace either. `@nessa/client` itself reads no files and runs in any host.
 A plugin's own server is already given the Node client under the name
-`@nessa/client`. The desktop
+`@nessa/client`. `@nessa/client/internal` is for Nessa's own apps and may change at any time. The desktop
 panel uses injected native endpoint and credential sources. Before loading a
 credential, both hosts read the stage and instance's private
 `logs/gateway-endpoint.json` publication and require its process identity to agree
@@ -320,6 +320,7 @@ document.querySelector("#start")?.addEventListener("click", async () => {
 | Member | What it does |
 | --- | --- |
 | `client` | This client, ready at once. `appRecords` keeps the plugin's own data; writing a key at another revision than `ifRevision` is refused `app_record_conflict`. |
+| `calls` | The calls a plugin may make, [by topic](#calls-by-topic). For now beside `client`, whose place they take when our own plugins move. |
 | `refusal` | The code a call was refused with, whichever error it rejected with. Undefined when nothing refused it. |
 | `context`, `onContext` | The page's view, place and project; `projectId` is absent until the window has read the plugin's setup. A subscriber is given the current one, then each change. |
 | `onCommand` | A command of the plugin's that the person picked. One picked before anyone listened goes to the first listener. |
@@ -338,9 +339,9 @@ the window answers these:
 | Code | Did the call run? |
 | --- | --- |
 | `too_many_requests`, `request_too_large` | No. |
-| `app_session_closed` | Unknown. The next call opens a new session. |
+| `app_session_closed` | Unknown, or no when the error's `applied` says so. The next call opens a new session. |
 | `app_unavailable` | Unknown for a call already out. The plugin was removed or blocked. |
-| `unavailable` | Unknown. It may have run out of time and still run. |
+| `unavailable` | Unknown, or no when the error's `applied` says so. It may have run out of time and still run. |
 
 `artifacts` reads and changes artifacts as far as the plugin's permissions reach:
 its project's with `artifacts.read` or `artifacts.change`, all the person's with
@@ -498,7 +499,7 @@ requests, and releases subscriptions. It is safe to call repeatedly.
   addresses it is reached at beyond the local network, and `client.server.activity()` how
   much is at work on it.
 - `client.conversation.create({ conversationId? })` creates or reopens an agent conversation.
-- `client.conversation.prepare(id, text, attachments, files, { mode? })` captures one immutable message before any effects. `submit(prepared)` sends it; mode is `queued` by default or `steering`. The wrapper fills omitted execution/action IDs and delegates to the same `prepareSubmission` owner used by optimistic surfaces.
+- `client.conversation.prepare(id, text, attachments, files, { mode? })` captures one immutable message before any effects. `submit(prepared)` sends it; mode is `queued` by default or `steering`. The wrapper fills omitted execution/action IDs and prepares a message the way our own optimistic surfaces do.
 - `client.attachments.begin(id, file)` and `client.attachments.upload(ticket, file)` stage bytes so a message can refer to them by digest.
 - `client.mcpApps.callTool`, `readResource`, `fetchResource`, and `releaseApp` make an MCP App's calls to its own server, fetch its HTML, and release a mount of it; `sendMessage` and `updateModelContext` let it speak in its conversation (MCP Apps `ui/message`, `ui/update-model-context`).
 - `client.mcpServers.list`, `save`, `remove`, `inspect`, `authorize`, and `revoke` manage the gateway's stored MCP servers. `carriesMcpServersGrant(client.productSession)` reports whether the credential carries the grant those methods ask for on this session's organization and gateway: the action `protocol/product/manifest.json` publishes, and the resource Cedar compares. Every failure is a `NessaMcpServersError`, whose `refusal` is the typed code with its details for that code, and whose `forbidden` says the session refused the caller — that answer is decisive even when the grant is present. Variable values go out on `save` and are never listed.

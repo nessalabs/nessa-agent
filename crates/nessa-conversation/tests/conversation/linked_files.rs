@@ -15,8 +15,7 @@ use crate::{
     infrastructure::DurableConversationFileLinkAudit,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::ConversationMessageStatus;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::{
     application::agent_execution::sessions::{
         CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
@@ -25,6 +24,7 @@ use nessa_sdk::{
     domain::agent_execution::sessions::SessionId,
     infrastructure::session_storage::InMemoryStorage,
 };
+use nessa_session_view::view::ConversationMessageStatus;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,

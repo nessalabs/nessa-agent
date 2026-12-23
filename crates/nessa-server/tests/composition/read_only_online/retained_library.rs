@@ -19,9 +19,10 @@ use nessa_client_core::{
     },
 };
 use nessa_protocol::{
-    clock::Clock as MonotonicClock, conversation::domain::ConversationId,
-    pairing::wire::NativePairingStatus, product::generated::ConversationViewCursor,
+    clock::Clock as MonotonicClock, pairing::wire::NativePairingStatus,
+    product::generated::ConversationViewCursor,
 };
+use nessa_session_view::domain::ConversationId;
 use serde_json::Value;
 use std::{
     net::{SocketAddr, TcpStream},

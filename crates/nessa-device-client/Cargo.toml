@@ -19,6 +19,7 @@ name = "nessa-device-bindgen"
 path = "src/bindgen.rs"
 required-features = ["bindgen"]
 [dependencies]
+nessa-session-view = { path = "../nessa-session-view" }
 nessa-timer = { path = "../nessa-timer" }
 nessa-client-core = { path = "../nessa-client-core", default-features = false }
 nessa-auth = { path = "../nessa-auth" }

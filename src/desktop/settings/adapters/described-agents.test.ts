@@ -1,4 +1,4 @@
-import type { AgentDescription, AgentsDescribeResult } from "@nessa/client"
+import type { AgentDescription, AgentsDescribeResult } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import compiled from "../../../../protocol/defaults/agents-described.json"
 import { windowAgents, type DescribedStamp } from "../../../onboarding/model/onboarding"

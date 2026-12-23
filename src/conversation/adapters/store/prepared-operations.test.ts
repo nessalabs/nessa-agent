@@ -4,7 +4,7 @@ import {
   questionTargets,
   executionTargets,
   type PreparedSubmission,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import { createDependencies } from "../../../composition/dependencies"
 import { makeStore } from "../../../store"

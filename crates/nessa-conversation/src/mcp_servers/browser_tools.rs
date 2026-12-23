@@ -3,7 +3,7 @@ use nessa_browser_contracts::bridge::{ActBatch, ActStep};
 use nessa_browser_contracts::caps::MAX_ACT_STEPS;
 use nessa_browser_contracts::identity::{DocumentToken, RequestId, TabId};
 use nessa_browser_contracts::page::PageUrl;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::watch;

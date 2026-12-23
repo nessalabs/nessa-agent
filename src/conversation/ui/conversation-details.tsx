@@ -1,5 +1,5 @@
 import { useId, useState, type ReactElement, type ReactNode } from "react"
-import { conversationLeasePlace, conversationLeaseStatus } from "@nessa/client"
+import { conversationLeasePlace, conversationLeaseStatus } from "@nessa/client/internal"
 import { Info, Pencil } from "lucide-react"
 import {
   ContextMenu,

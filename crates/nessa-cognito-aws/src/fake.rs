@@ -65,11 +65,18 @@ struct Service {
     page_size: usize,
     made: u64,
     throttled: bool,
-    failing: Vec<(String, u16, String)>,
+    failing: Vec<Failing>,
     calls: Vec<String>,
     call_times: Vec<std::time::Instant>,
     accepting: Vec<(String, String)>,
     invitations: Vec<String>,
+}
+
+struct Failing {
+    operation: String,
+    passes: usize,
+    status: u16,
+    kind: String,
 }
 
 type Shared = Arc<Mutex<Service>>;
@@ -656,16 +663,19 @@ impl Service {
         if self.throttled {
             return Err(named(THROTTLED));
         }
-        if let Some(at) = self
+        let failing = self
             .failing
             .iter()
-            .position(|(failing, _, _)| failing == operation)
-        {
-            let (_, status, kind) = self.failing.remove(at);
-            return Err((
-                StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
-                kind,
-            ));
+            .position(|one| one.operation == operation);
+        if let Some(at) = failing {
+            if self.failing[at].passes == 0 {
+                let Failing { status, kind, .. } = self.failing.remove(at);
+                return Err((
+                    StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+                    kind,
+                ));
+            }
+            self.failing[at].passes -= 1;
         }
         self.run(operation, body).map_err(named)
     }
@@ -819,9 +829,16 @@ impl FakeCognito {
     }
 
     pub fn fail_next(&self, operation: &str, status: u16, kind: &str) {
-        held(&self.service)
-            .failing
-            .push((operation.to_owned(), status, kind.to_owned()));
+        self.fail_after(0, operation, status, kind);
+    }
+
+    pub fn fail_after(&self, passes: usize, operation: &str, status: u16, kind: &str) {
+        held(&self.service).failing.push(Failing {
+            operation: operation.to_owned(),
+            passes,
+            status,
+            kind: kind.to_owned(),
+        });
     }
 
     pub fn calls(&self) -> Vec<String> {

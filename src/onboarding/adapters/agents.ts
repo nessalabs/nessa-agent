@@ -1,4 +1,4 @@
-import { agentsDescribe, type AgentsDescribeResult } from "@nessa/client"
+import { agentsDescribe, type AgentsDescribeResult } from "@nessa/client/internal"
 import {
   agentChoice,
   agentChoices,

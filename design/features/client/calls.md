@@ -28,7 +28,8 @@ Sources:
   gateway remembers its own requests, so another one would do the work again.
 - After an unanswered send, a refusal of the repeat is reported as `unknown`.
 - One time limit covers the call with its waits and repeats. On this path the
-  wire keeps no timer of its own.
+  wire keeps no timer of its own. In a plugin's page the window asks for the page,
+  and the window's request has its own limit, told by `atLeastMs`.
 - The same person means the same gateway, organization and principal in the
   session the gateway confirmed.
 - `applied` speaks for this call only. A caller who repeats by hand with an ID
@@ -70,6 +71,8 @@ Sources:
   Required scenarios: fake-wire, web-socket
 - **CALL-009**: Each layer uses only the layers below it, and only an entrance picks the real parts. The page entrance loads nothing that needs Node and stays under its size limit.
   Required scenarios: page-has-no-node, page-size
+- **CALL-010**: What only our own apps use is behind `@nessa/client/internal`. They import that entrance, never `@nessa/client`, and nothing outside them imports it.
+  Required scenarios: internal-adds-to-the-public-one, each-side-keeps-its-entrance
 
 ## Plan
 
@@ -87,9 +90,11 @@ Sources:
   says what is repeated. The state pages follow the screens as
   they move (piece D), because they describe what a screen calls.
 - [x] `entrances` `@nessa/client`, `/node` and `/page`, and the size check.
-- [ ] `internal` What only our own apps may use goes behind `/internal`, once the
-  groups say what a plugin may reach (pieces K and N). It leaves the page too, and
-  the size limit comes down with it.
+- [x] `internal` `/internal` for our own apps. `@nessa/client` keeps connecting, the
+  groups, the contract's types and the errors.
+- [ ] `old-api` The old class and its error files go once the screens use the groups
+  (piece D). Its methods leave the plugin page with the page's switch to the groups
+  (piece K), and the size limit comes down.
 
 ## Verification
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { NessaConnectionClosedError } from "@nessa/client"
+import { NessaConnectionClosedError } from "@nessa/client/internal"
 import { createSessionHandle } from "../client/handle"
 import { SessionHealthError, type EstablishedDevSession } from "../client/dev-session"
 import { superviseSession } from "./supervisor"

@@ -44,7 +44,7 @@ import {
   mcpAppRequestProblem,
   NessaMcpAppError,
   type McpAppsApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { appMessageText } from "../../application/app-message"
 import type { ConversationAnswer, McpAppConversation } from "../../application/ports"
 import { contentText } from "../../model/messages"

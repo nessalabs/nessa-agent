@@ -18,7 +18,7 @@ import type {
   IssueSlotCall,
   IssueSlotCallResult,
   IssueSlotRead,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { McpAppPorts } from "../../widgets"
 
 export interface StartLead {

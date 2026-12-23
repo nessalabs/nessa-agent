@@ -3452,9 +3452,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::OwnerTransfer => {
             Box::pin(async move { super::channel::dispatch(state, session, frame).await })
         }
-        ProductMethod::OwnerChoices | ProductMethod::OwnerPeople => {
-            Box::pin(async move { super::owners::dispatch(state, session, method, frame).await })
-        }
         ProductMethod::ProfileList
         | ProductMethod::ProfileSave
         | ProductMethod::ProfileRemove
@@ -3473,16 +3470,6 @@ fn dispatch_authorized<'a>(
         }
         super::areas::answered_by_an_area!() => {
             Box::pin(async move { failure(&frame.id, "unknown_method") })
-        }
-        ProductMethod::PersonRename
-        | ProductMethod::PersonMembership
-        | ProductMethod::PersonInvite
-        | ProductMethod::PersonInvites
-        | ProductMethod::PersonWithdrawInvite
-        | ProductMethod::PersonRemove
-        | ProductMethod::PersonRestore
-        | ProductMethod::PersonSetRole => {
-            Box::pin(async move { super::people::dispatch(state, session, method, frame).await })
         }
         ProductMethod::BudgetList
         | ProductMethod::BudgetSet
@@ -4828,12 +4815,7 @@ mod tests {
         AudienceId, AuthContext, Credential, CredentialId, Grant, Membership, MembershipId,
         MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
     };
-    use nessa_protocol::agents::AgentId;
     use nessa_protocol::clock::Clock as UptimeClock;
-    use nessa_protocol::conversation::domain::{
-        ConversationApprovalMode, ConversationId, ConversationModelId,
-    };
-    use nessa_protocol::conversation::read_scope::{ReadRefusal, ReceiverReadScope};
     use nessa_protocol::product::generated::{
         ConversationRecordsPageResult, RecordPageRequest, RecordScope, RecordWireRecord,
         MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
@@ -4853,7 +4835,11 @@ mod tests {
     use nessa_sdk::infrastructure::session_storage::{
         RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES as SDK_MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
     };
+    use nessa_session_view::domain::ConversationId;
+    use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+    use nessa_session_view::read_scope::{ReadRefusal, ReceiverReadScope};
     use nessa_sync::replication::domain::Id;
+    use nessa_types::agents::AgentId;
     use serde_json::Value;
     use std::future::Future;
     use std::pin::Pin;
@@ -11145,8 +11131,8 @@ mod tests {
         };
         use crate::agents::infrastructure::LaunchSourcePreferences;
         use crate::core::self_restart::{Scheduled, SelfRestart};
-        use nessa_protocol::agents::AgentId;
         use nessa_telemetry::RunId;
+        use nessa_types::agents::AgentId;
 
         #[derive(Default)]
         struct Restarts {

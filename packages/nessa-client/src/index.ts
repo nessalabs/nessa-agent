@@ -1,67 +1,21 @@
-export {
-  NessaClient,
-  connect,
-  guestReaches,
-  guestReachPorts,
-  type GuestReachOptions,
-} from "./entrances/nessa-client.js"
+export { NessaClient, connect } from "./entrances/nessa-client.js"
 export type { ConnectedClient } from "./entrances/connected-client.js"
-export type { ClientGroups } from "./presentation/client-groups.js"
+export type { ClientGroups, PluginGroups } from "./presentation/client-groups.js"
 export {
-  type GatewayClient,
-  createSubscriptionGate,
   createConversationReadTools,
   type ConversationReadToolDescriptor,
   type ConversationReadTools,
   type ConversationReadToolsOptions,
-  type SubscriptionGate,
-  type AuthApi,
-  type CredentialApi,
-  type CredentialGrant,
-  type CredentialMetadata,
-  type IssueCredentialParams,
-  type IssueCredentialResult,
-  type ServerApi,
-  type WorkspaceApi,
-  type TerminalApi,
-  terminalInputLimit,
-  type ChannelApi,
-  type AppRecordsApi,
-  type AppRelayApi,
   type NessaPage,
   type PageOpenOptions,
-  type AppsApi,
-  channelRefusal,
-  type AgentEnablementChoice,
-  type AgentsApi,
-  type AgentAccountsApi,
-  type RecordReadApi,
-  type ListSubscriptionHandlers,
-  type Subscription,
-  type SubscriptionApi,
-  type SubscriptionEnd,
-  type ViewFrame,
-  type ViewSubscriptionHandlers,
-  type EventSubscriptionHandlers,
-  type IssueApi,
-  type IssuesFollowed,
-  type IssueSlotOpened,
-  type IssueSlotRead,
 } from "./presentation/index.js"
 export {
-  pageMessages,
-  pageTokensCss,
-  pageTokensStyleId,
   type PageCommand,
   type PageContext,
-  type PageHostContext,
   type PageReference,
   type PageTheme,
 } from "./protocol/page-messages.js"
-export { longestTimerMs } from "./domain/longest-timer.js"
 export { refusalCode } from "./application/refusal-code.js"
-export { issueRefusal } from "./application/issue-error.js"
-export { issueBounds, credentialBounds } from "./presentation/index.js"
 export {
   AgentRuntimeCommandErrorCode,
   AgentRuntimeInvalidReason,
@@ -110,43 +64,26 @@ export type {
 export type { NessaClientEvents } from "./application/index.js"
 export { errorCode } from "./protocol/run-id.js"
 export {
-  isLoopbackWebSocketUrl,
-  isStage,
   NessaRpcError,
   NessaProtocolCompatibilityError,
   NessaConnectionClosedError,
   RetryableConnectError,
   NessaEndpointDiscoveryError,
-  resolveConnectOptions,
-  stageAllowsDefaultUrl,
   StageConfigError,
-  STAGES,
   Stage,
 } from "./application/index.js"
 export type {
   ClientInfo,
-  EventFrame,
-  Frame,
   GatewayError,
   HealthResult,
-  ReqFrame,
-  ResFrame,
-  ShortcutArgs,
-  ShortcutBinding,
-  ShortcutsDocument,
   SurfaceInfo,
   ProductSessionReady,
-  SessionAuthenticateParams,
   SessionChallenge,
 } from "./protocol/index.js"
-export type { EventName, MethodName } from "./protocol/index.js"
-export { Event, Method } from "./protocol/index.js"
+export type { EventName } from "./protocol/index.js"
 export { ProductEvent, ProductMethod } from "./protocol/index.js"
-
 export type { ProductConnectRetryOptions } from "./application/connect-retry.js"
-
 export { NessaClientConfig, type NessaClientConfigOptions } from "./application/index.js"
-
 export {
   PrincipalKind,
   MembershipRole,
@@ -158,18 +95,8 @@ export {
   NessaSessionUnavailableError,
   type ConnectionState,
 } from "./application/managed-session.js"
-
-export {
-  ClientRole,
-  ClientPlatform,
-  SurfaceKind,
-  Scope,
-  ShortcutAction,
-  ShortcutScope,
-  ShortcutSurface,
-} from "./generated/protocol.js"
+export { ClientRole, ClientPlatform, SurfaceKind, Scope } from "./generated/protocol.js"
 export const ConnectionProfile = { Product: "product" } as const
-
 export type { CommonConnectOptions } from "./application/options.js"
 export type { EventHandler } from "./application/events.js"
 export {
@@ -178,32 +105,12 @@ export {
   type PermissionTarget,
 } from "./domain/permission-target.js"
 export {
-  interactionDetails,
-  questionDetails,
-  reviewDetails,
-  REVIEW_RETRY_FIRST_MS,
-  REVIEW_RETRY_MOST_MS,
-  type InteractionDetail,
-  type QuestionDetail,
-  type QuestionDetails,
-  type ReviewDetail,
-  type ReviewDetails,
-  type ReviewDetailsTimer,
-} from "./domain/review-details.js"
-
-export {
   captureQuestionChoices,
   questionTargets,
   questionTargetConversation,
   type QuestionTarget,
   type QuestionChoice,
 } from "./domain/question-target.js"
-export type { ClientEventMap } from "./protocol/types.js"
-export type { ResolvedConnectRetryOptions } from "./application/connect-retry.js"
-export type {
-  ResolvedConnectOptions,
-  ResolvedProductConnectOptions,
-} from "./application/resolve-options.js"
 export type {
   ProductGrant,
   ProductCredentialMetadata,
@@ -216,7 +123,6 @@ export type {
   CredentialListResult,
   CredentialRevokeResult,
 } from "./generated/product.js"
-
 export type { ArtifactChanged, SessionTermination } from "./generated/product.js"
 export type {
   EnterpriseOrganization,
@@ -252,7 +158,6 @@ export type {
   RecordScope,
   RecordPageRequest,
 } from "./generated/product.js"
-export type { DecodedRecord, DecodedRecordPage } from "./protocol/record-read-validate.js"
 export {
   ConversationSubscriptionEndReason,
   ConversationSubscriptionErrorCode,
@@ -260,84 +165,25 @@ export {
   nessaRelay,
 } from "./generated/product.js"
 export type { ConversationViewCursor } from "./generated/product.js"
-
 export { NessaMutationError } from "./application/mutation-error.js"
 export type {
   ProductMembership,
   ProductPrincipal,
   ProductResource,
 } from "./generated/product.js"
-
 export {
   NessaCredentialUnavailableError,
   type CredentialSource,
 } from "./ports/credential-source.js"
-export {
-  HostedSignIn,
-  HostedSignInError,
-  MemoryHostedTokenStore,
-  HOSTED_REDIRECT_REFUSED_MESSAGE,
-  HOSTED_REFRESH_LEAD_SECONDS,
-  discoverHostedSignIn,
-  gatewayOrigin,
-  tokenTimes,
-  type HostedTokens,
-  type HostedTokenStore,
-  type HostedRedirectProbe,
-  type HostedRedirectProbeAnswer,
-  type PendingHostedSignIn,
-  type HostedAuthorizationRequest,
-} from "./application/hosted-sign-in.js"
 export type {
   IdentityProviderDiscovery,
   AuthorizeParameter,
 } from "./generated/product.js"
-
-export type {
-  ConversationApi,
-  ConversationActionOptions,
-  ConversationCreateOptions,
-  ConversationDeleteOptions,
-  ConversationListOptions,
-  ConversationPrepareOptions,
-  ConversationSubmitOptions,
-  PreparedSubmission,
-  SubmissionInput,
-  ConversationShareOptions,
-  ConversationSubmission,
-} from "./presentation/conversation-api.js"
-export type {
-  AttachmentApi,
-  AttachmentBeginning,
-  AttachmentDescription,
-} from "./presentation/attachment-api.js"
 export {
   NessaAttachmentError,
   type AttachmentBeginRefusal,
   type AttachmentFailureCode,
 } from "./application/attachment-upload.js"
-export {
-  HELD_FILE_BUSY_RETRY_DELAYS_MS,
-  HELD_FILE_RANGE_BYTES,
-  NessaHeldFileError,
-  type HeldFileFailureCode,
-} from "./application/held-file-read.js"
-export {
-  mcpAppDeadlines,
-  type McpAppsApi,
-  type McpResourceDescription,
-} from "./presentation/mcp-apps-api.js"
-export { NessaMcpAppError } from "./application/mcp-app-call.js"
-export {
-  carriesMcpServersGrant,
-  type McpServersApi,
-} from "./presentation/mcp-servers-api.js"
-export { type GithubApi } from "./presentation/github-api.js"
-export {
-  GithubRefusalCode,
-  NessaGithubError,
-  type GithubMethod,
-} from "./application/github-error.js"
 export {
   GithubConnectEnd,
   GithubConnectState,
@@ -362,13 +208,6 @@ export {
   type GithubUnreactCommentResult,
 } from "./generated/product.js"
 export {
-  type AppSetupChoice,
-  type AppUpdate,
-  type AppUpdateApproval,
-  type AppVersionApproval,
-  type CheckedAppPackage,
-} from "./presentation/apps-api.js"
-export {
   AppsErrorCode,
   AppRight,
   appRightsIncluded,
@@ -389,8 +228,6 @@ export {
   type AppsPermissionsResult,
   type InstalledApp,
 } from "./generated/product.js"
-export { type ComputeApi } from "./presentation/compute-api.js"
-export { ComputeRefusalCode, NessaComputeError } from "./application/compute-error.js"
 export {
   ComputeCloud,
   ComputeErrorCode,
@@ -419,12 +256,6 @@ export {
   type ComputeStartParams,
   type ComputeStopResult,
 } from "./generated/product.js"
-export { type VoiceApi } from "./presentation/voice-api.js"
-export {
-  NessaVoiceError,
-  VoiceRefusalCode,
-  type VoiceMethod,
-} from "./application/voice-error.js"
 export {
   VoiceErrorCode,
   VoiceReadTool,
@@ -435,24 +266,12 @@ export {
   type VoiceReadResult,
   type VoiceStatus,
 } from "./generated/product.js"
-export { type PairingApi } from "./presentation/pairing-api.js"
-export { pairingWaiting } from "./protocol/pairing-validate.js"
 export type {
   NessaCloudDirectoryState,
   PairingIntroduction,
   PairingOwnerStatus,
   PairingWaiting,
 } from "./generated/product.js"
-export {
-  NessaPairingError,
-  PairingRefusalCode,
-  type PairingMethod,
-} from "./application/pairing-error.js"
-export {
-  NessaMcpServersError,
-  type McpServersMethod,
-  type McpServersRefusal,
-} from "./application/mcp-servers-error.js"
 export {
   McpServerKind,
   McpServerProblemCode,
@@ -478,27 +297,13 @@ export type {
   McpServersWriteResult,
 } from "./generated/product.js"
 export { CallFailed, Refusal } from "./application/call-errors.js"
-export { following, type Following, type FollowOptions } from "./application/following.js"
-export type { FollowHeard, FollowLink, LinkHeard } from "./ports/follow-link.js"
-export { FOLLOW_STEADY_MS, type FollowState, type Taken } from "./domain/model/follow.js"
+export type { Following, FollowOptions } from "./application/following.js"
+export type { FollowState, Taken } from "./domain/model/follow.js"
 export { isRefusal } from "./application/product-refusal.js"
 export type { Applied, CallFailure } from "./domain/model/call.js"
-export type { CallOptions, Requester } from "./ports/requester.js"
+export type { CallOptions } from "./ports/requester.js"
 export type { ProductMethods } from "./generated/product-methods.js"
 export { NessaRequestTooLargeError } from "./ports/request-too-large-error.js"
-export {
-  NessaMcpResourceError,
-  type McpResourceFailureCode,
-} from "./application/mcp-resource-fetch.js"
-export {
-  MAX_MCP_ARGUMENTS_BYTES,
-  MAX_MCP_CONTEXT_BYTES,
-  MAX_MCP_MESSAGE_BYTES,
-  MAX_MCP_RESOURCE_BYTES,
-  MAX_MCP_RESULT_BYTES,
-  mcpAppRequestProblem,
-  type McpAppModelContext,
-} from "./protocol/mcp-app-validate.js"
 export type {
   McpAppReference,
   McpCallToolResult,
@@ -510,23 +315,11 @@ export type {
 } from "./generated/product.js"
 export {
   asImageAttachment,
-  imageAttachmentsProblem,
-  linkedFileProblem,
-  linkedFilesProblem,
   IMAGE_ATTACHMENT_TYPES,
-  MAX_FILE_PATH_BYTES,
   MAX_IMAGE_ATTACHMENT_BYTES,
-  MAX_MESSAGE_FILES,
   MAX_MESSAGE_IMAGE_BYTES,
   MAX_MESSAGE_IMAGES,
-  MAX_UPLOAD_BYTES,
-  type StoredAttachment,
-  uploadedFileName,
-  uploadMediaType,
-  validUploadedFileName,
 } from "./protocol/attachment-validate.js"
-export { clientDueAtMs, deadlinePendingLine } from "./protocol/deadline-pending.js"
-export { agentsDescribe } from "./protocol/agents-validate.js"
 export {
   AgentLaunchSource,
   AgentStartedSource,
@@ -692,30 +485,13 @@ export {
   ConversationToolPreset,
   RuleChangeAction,
 } from "./generated/product.js"
-export {
-  decisionWordsKept,
-  ruleChanged,
-  sharePage,
-  toolPolicyBounds,
-  viewEntryBounds,
-} from "./protocol/conversation-validate.js"
 export { conversationErrorCode } from "./domain/conversation-error-code.js"
 export type { ConversationLease } from "./generated/product.js"
-export {
-  conversationLeasePlace,
-  environmentPlace,
-  isPairedEnvironment,
-  conversationLeaseStatus,
-} from "./domain/conversation-lease.js"
 export {
   NessaConversationMutationError,
   NessaConversationControlError,
 } from "./application/conversation-mutation-error.js"
-
 export { isRetryableConnectionError } from "./application/connect-retry.js"
-
-export type { CatalogueReadApi } from "./presentation/catalogue-read-api.js"
-export type { DecodedCatalogueResolve } from "./protocol/catalogue-read-validate.js"
 export type {
   CataloguePass,
   CatalogueDescriptor,
@@ -729,30 +505,11 @@ export type {
   ConversationCatalogueResolveResult,
 } from "./generated/product.js"
 export { CatalogueReadErrorCode } from "./generated/product.js"
-
-export {
-  conversationTitle,
-  prepareSubmission,
-  preparedSubmissionFields,
-} from "./presentation/conversation-api.js"
 export {
   executionTargets,
   executionTargetConversation,
   type ExecutionTarget,
 } from "./domain/execution-target.js"
-export type {
-  SendMessageOptions,
-  ThreadMessageMode,
-  ThreadMessageReceipt,
-  StopThreadOptions,
-  StopThreadResult,
-} from "./presentation/thread-api.js"
-export {
-  NessaThreadSubscriptionError,
-  type ThreadEventBatch,
-  type ThreadSubscribeOptions,
-  type ThreadSubscription,
-} from "./presentation/thread-subscription.js"
 export type {
   ConversationEvent,
   ConversationEventKind,
@@ -798,9 +555,6 @@ export type {
   TerminalSummary,
   TerminalViewParams,
 } from "./generated/product.js"
-
-export { type VaultApi } from "./presentation/vault-api.js"
-export { NessaVaultError } from "./application/vault-error.js"
 export {
   VaultErrorCode,
   VaultState,
@@ -809,12 +563,6 @@ export {
   type VaultPassphraseChangeStatus,
   type VaultRecoveryCode,
 } from "./generated/product.js"
-
-export type { DevicesApi } from "./presentation/devices-api.js"
-export type { RemoteApi } from "./presentation/remote-api.js"
-export type { ReplyStyleApi } from "./presentation/reply-style-api.js"
-export { type BudgetApi, budgetRefusal } from "./presentation/budget-api.js"
-export { type AwsSetupApi, awsSetupRefusal } from "./presentation/aws-setup-api.js"
 export { AwsSetupErrorCode } from "./generated/product.js"
 export type {
   AwsChange,
@@ -824,41 +572,6 @@ export type {
   AwsSetupView,
 } from "./generated/product.js"
 export { BudgetErrorCode } from "./generated/product.js"
-export { type UsageApi } from "./presentation/usage-api.js"
-export {
-  type ModelAccountApi,
-  modelAccountRefusal,
-} from "./presentation/model-account-api.js"
-export { type GroupApi, groupRefusal } from "./presentation/group-api.js"
-export {
-  type ConnectorDraft,
-  type ProfileDraft,
-  type ProfileTarget,
-  type TeamApi,
-  teamRefusal,
-} from "./presentation/team-api.js"
-export {
-  type PeopleApi,
-  type PersonInviteFault,
-  personInviteFault,
-  personRefusal,
-} from "./presentation/people-api.js"
-export { type ShareApi, shareRefusal } from "./presentation/share-api.js"
-export { type OrgApi, orgRefusal, orgLinkRefusal } from "./presentation/org-api.js"
-export { type EnterpriseApi, enterpriseRefusal } from "./presentation/enterprise-api.js"
-export { type GuestApi, guestDialRefusal } from "./presentation/guest-api.js"
-export {
-  GuestReaches,
-  guestReachOutcome,
-  GUEST_AWAY_PAUSE_MS,
-  GUEST_REFRESH_MIN_MS,
-  guestRefreshDelay,
-  GUEST_RETRY_MAX_MS,
-  type GuestReachOutcome,
-  type GuestReachPorts,
-  type GuestReachShown,
-  type GuestReachView,
-} from "./application/guest-reach.js"
 export {
   DirectoryErrorCode,
   EnterpriseErrorCode,
@@ -888,11 +601,6 @@ export {
   type GroupView,
 } from "./generated/product.js"
 export { PersonErrorCode, type PersonRenameResult } from "./generated/product.js"
-export type { ChangesApi } from "./presentation/changes-api.js"
-export { artifactBounds } from "./presentation/artifacts-api.js"
-export type { ArtifactsApi } from "./presentation/artifacts-api.js"
-export type { LibraryApi } from "./presentation/library-api.js"
-export { NessaLibraryError } from "./presentation/library-api.js"
 export {
   LibraryErrorCode,
   type ArtifactFolder,
@@ -932,11 +640,6 @@ export type {
   ReplyStyleRoles,
   ReplyStyles,
 } from "./generated/product.js"
-export type { Agent37Api } from "./presentation/agent37-api.js"
-export { NessaAgent37Error } from "./presentation/agent37-api.js"
-export type { CloudApi, CloudBoxesApi } from "./presentation/cloud-api.js"
-export { NessaCloudError, NessaCloudBoxError } from "./presentation/cloud-api.js"
-export type { BoatApi } from "./presentation/boat-api.js"
 export {
   BoatErrorCode,
   type BoatStatus,
@@ -959,22 +662,12 @@ export {
   vmLifetimeSeconds,
   type BoatSaveParams,
 } from "./generated/product.js"
-
-export { NessaBoatError } from "./presentation/boat-api.js"
-export type { AccountKeyApi } from "./presentation/account-key-api.js"
-export { NessaAccountKeyError } from "./presentation/account-key-api.js"
-export type { DocsApi, DocsListener, JoinedDoc } from "./presentation/docs-api.js"
-export { NessaDocError } from "./presentation/docs-api.js"
 export {
   DocEndReason,
   DocErrorCode,
   DocPersonKind,
   type DocPerson,
 } from "./generated/product.js"
-export type { CopiesApi } from "./presentation/copies-api.js"
-export { copiesBounds, NessaCopiesError } from "./presentation/copies-api.js"
-export type { PagesApi, PagesFailure } from "./presentation/pages-api.js"
-export { NessaPagesError, pageBounds } from "./presentation/pages-api.js"
 export {
   PageErrorCode,
   type Page,
@@ -984,13 +677,6 @@ export {
   type PageStandingResult,
   type PageSummary,
 } from "./generated/product.js"
-export type { NessaCloudApi } from "./presentation/nessa-cloud-api.js"
-export {
-  NessaCloudAccountError,
-  NessaCloudUsageError,
-} from "./presentation/nessa-cloud-api.js"
-export type { NessaCloudHooksApi } from "./presentation/nessa-cloud-hooks-api.js"
-export { NessaCloudHooksError } from "./presentation/nessa-cloud-hooks-api.js"
 export {
   AccountDeviceKind,
   AccountKeyErrorCode,
@@ -1033,3 +719,47 @@ export {
   type NessaCloudStatus,
 } from "./generated/product.js"
 export { conversationWorkspaceTimeoutMs } from "./domain/agent-budgets.js"
+export { NessaHeldFileError } from "./application/held-file-read.js"
+export { NessaMcpAppError } from "./application/mcp-app-call.js"
+export { NessaGithubError } from "./application/github-error.js"
+export { NessaComputeError } from "./application/compute-error.js"
+export { NessaVoiceError } from "./application/voice-error.js"
+export { NessaPairingError } from "./application/pairing-error.js"
+export { NessaMcpServersError } from "./application/mcp-servers-error.js"
+export { NessaMcpResourceError } from "./application/mcp-resource-fetch.js"
+export { NessaThreadSubscriptionError } from "./presentation/thread-subscription.js"
+export { NessaVaultError } from "./application/vault-error.js"
+export { NessaLibraryError } from "./presentation/library-api.js"
+export { NessaAgent37Error } from "./presentation/agent37-api.js"
+export { NessaCloudError, NessaCloudBoxError } from "./presentation/cloud-api.js"
+export { NessaBoatError } from "./presentation/boat-api.js"
+export { NessaAccountKeyError } from "./presentation/account-key-api.js"
+export { NessaDocError } from "./presentation/docs-api.js"
+export { NessaCopiesError } from "./presentation/copies-api.js"
+export { NessaPagesError } from "./presentation/pages-api.js"
+export {
+  NessaCloudAccountError,
+  NessaCloudUsageError,
+} from "./presentation/nessa-cloud-api.js"
+export { NessaCloudHooksError } from "./presentation/nessa-cloud-hooks-api.js"
+export { isLoopbackWebSocketUrl } from "./application/index.js"
+export type { ConversationApi } from "./presentation/conversation-api.js"
+export { type HeldFileFailureCode } from "./application/held-file-read.js"
+export { mcpAppDeadlines } from "./presentation/mcp-apps-api.js"
+export { carriesMcpServersGrant } from "./presentation/mcp-servers-api.js"
+export { GithubRefusalCode } from "./application/github-error.js"
+export { ComputeRefusalCode } from "./application/compute-error.js"
+export { VoiceRefusalCode } from "./application/voice-error.js"
+export { PairingRefusalCode } from "./application/pairing-error.js"
+export { type McpServersRefusal } from "./application/mcp-servers-error.js"
+export { type McpResourceFailureCode } from "./application/mcp-resource-fetch.js"
+export {
+  MAX_MCP_ARGUMENTS_BYTES,
+  MAX_MCP_CONTEXT_BYTES,
+  MAX_MCP_MESSAGE_BYTES,
+  MAX_MCP_RESOURCE_BYTES,
+  MAX_MCP_RESULT_BYTES,
+  mcpAppRequestProblem,
+} from "./protocol/mcp-app-validate.js"
+export { type StoredAttachment } from "./protocol/attachment-validate.js"
+export type { PagesFailure } from "./presentation/pages-api.js"

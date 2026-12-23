@@ -3,6 +3,8 @@ import type { Applied as AppliedWords } from "../../generated/protocol.js"
 export type Repeat = "safe" | "remembered" | "once"
 export type Applied = (typeof AppliedWords)[keyof typeof AppliedWords]
 
+export const appliedOf = (said: unknown): Applied => (said === "no" ? "no" : "unknown")
+
 export type CallFailure =
   "not_connected" | "too_large" | "lost" | "unreadable" | "cancelled" | "timed_out"
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaConnectionClosedError, NessaRpcError } from "@nessa/client"
+import { NessaConnectionClosedError, NessaRpcError } from "@nessa/client/internal"
 import type { TerminalProtocolMessage } from "../../application/ports"
 import type { TerminalEntry } from "../../model/terminal"
 import { settle } from "../../testing"

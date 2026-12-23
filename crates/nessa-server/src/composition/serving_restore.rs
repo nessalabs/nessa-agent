@@ -17,8 +17,8 @@ use nessa_artifacts::{
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, PrincipalId};
 use nessa_local_database::rusqlite::{params, Connection, TransactionBehavior};
 use nessa_local_storage::create_directory;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
+use nessa_session_view::domain::ConversationId;
 
 use nessa_backup::domain::{
     decode_deferred, decode_identity, deferred_session_name, Fingerprint, StoreKind, JOURNAL_HEADER,

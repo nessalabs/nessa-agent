@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import type { GithubRepositoriesResult } from "@nessa/client"
+import type { GithubRepositoriesResult } from "@nessa/client/internal"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { ItemRow, Choice } from "../../settings/ui/settings-controls"

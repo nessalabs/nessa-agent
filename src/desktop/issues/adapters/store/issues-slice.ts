@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
-import type { Issue, IssueCard, IssueEntry } from "@nessa/client"
+import type { Issue, IssueCard, IssueEntry } from "@nessa/client/internal"
 import { githubSheetActions } from "./github-sheet-slice"
 import {
   detailClosed,
