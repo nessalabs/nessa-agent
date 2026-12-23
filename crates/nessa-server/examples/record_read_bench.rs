@@ -22,21 +22,18 @@
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_stores::infrastructure::NessaRecordReadSource;
 use nessa_sdk::{
-    application::agent_execution::{
-        executions::{ExecutionEvent, ExecutionRequest, ExecutionUpdate},
-        permissions::ActionContext,
-        providers::ProviderIdentity,
-        sessions::{
-            InvocationRecord, SessionChange, SessionSaveUnit, SessionStorage,
-            SubmissionAcknowledgement,
-        },
+    executions::{
+        ExecutionEvent, ExecutionId, ExecutionOutcome, ExecutionRequest, ExecutionUpdate,
+        Initiation, MessageChunk, SubmissionMode,
     },
-    domain::agent_execution::{
-        executions::{ExecutionId, ExecutionOutcome, Initiation, MessageChunk, SubmissionMode},
-        prompts::{PromptText, UserMessage},
-        sessions::{ExecutionSessionId, ProviderContext, SessionId},
+    permissions::ActionContext,
+    prompts::{PromptText, UserMessage},
+    providers::ProviderIdentity,
+    session_storage::{RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES},
+    sessions::{
+        ExecutionSessionId, InvocationRecord, ProviderContext, SessionChange, SessionId,
+        SessionSaveUnit, SessionStorage, SubmissionAcknowledgement,
     },
-    infrastructure::session_storage::{RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES},
 };
 use nessa_server::conversation::application::{
     RecordReadError, RecordReadLease, RecordReadOperation, RecordReadSource, RecordReadValue,

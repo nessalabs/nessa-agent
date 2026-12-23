@@ -1385,9 +1385,9 @@ async fn report_modes_keep_final_and_suspend_pending_work_semantics() {
             let agent = agent.clone();
             async move {
                 if suspend {
-                    agent.suspend_report(actor()).await
+                    agent.close_report(Close::ForRestart, actor()).await
                 } else {
-                    agent.close_report(actor()).await
+                    agent.close_report(Close::Now, actor()).await
                 }
             }
         });
@@ -1429,7 +1429,7 @@ async fn report_retains_failed_pending_cancellation_separately_from_cleanup() {
         .unwrap();
     let closing = tokio::spawn({
         let agent = agent.clone();
-        async move { agent.close_report(actor()).await }
+        async move { agent.close_report(Close::Now, actor()).await }
     });
     waiting.await.unwrap();
     drop(invocation);
@@ -1444,7 +1444,7 @@ async fn report_retains_failed_pending_cancellation_separately_from_cleanup() {
     assert_eq!(audit.attempts.lock().unwrap().len(), 2);
     assert!(first.wait().await.is_err());
     assert_eq!(second.wait().await, Err(AgentError::Closed));
-    let retried = agent.close_report(actor()).await.unwrap();
+    let retried = agent.close_report(Close::Now, actor()).await.unwrap();
     assert!(
         retried.scheduling().is_ok(),
         "actual original audit receipt is now acknowledged"
@@ -1464,7 +1464,7 @@ async fn report_retains_failed_pending_cancellation_separately_from_cleanup() {
         .unwrap()
         .acknowledged()));
     assert!(agent
-        .close_report(actor())
+        .close_report(Close::Now, actor())
         .await
         .unwrap()
         .scheduling()
@@ -1509,7 +1509,7 @@ async fn close_report_bounds_bulk_cancellation_debt_without_releasing_its_facts(
     }
     let closing = tokio::spawn({
         let agent = agent.clone();
-        async move { agent.close_report(actor()).await }
+        async move { agent.close_report(Close::Now, actor()).await }
     });
     for receipt in receipts {
         assert!(
@@ -1647,4 +1647,30 @@ fn close_report_decline_and_sdk_evidence_are_independent_and_retry_keeps_both() 
         joined.into_result(),
         Err(AgentError::MultipleOperationFailures { .. })
     ));
+}
+
+#[tokio::test]
+async fn spec_embed_007_an_agent_stays_closed_until_every_caller_of_the_close_is_done() {
+    let audit = Arc::new(PausingSettlementAudit {
+        settlements: Mutex::default(),
+        gate: Mutex::default(),
+    });
+    let agent = prepared(Arc::new(InMemoryStorage::new()), audit).await;
+    let (slow, attempt) = agent.inner.lifecycle.start_close(actor(), false);
+    let quick = tokio::spawn({
+        let agent = agent.clone();
+        async move { agent.close_report(Close::Now, actor()).await }
+    });
+    let slow_report = agent.finish_stop(attempt).await.unwrap();
+    for _ in 0..32 {
+        tokio::task::yield_now().await;
+    }
+    assert!(!quick.is_finished());
+    let early = agent.enqueue(request("early"), Submitter::owner(actor()));
+    assert!(matches!(early.await, Err(AgentError::Closed)));
+
+    slow.leave().await;
+    assert_eq!(quick.await.unwrap().unwrap(), slow_report);
+    let next = agent.enqueue(request("next"), Submitter::owner(actor()));
+    assert!(next.await.is_ok());
 }

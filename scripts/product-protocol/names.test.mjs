@@ -342,7 +342,10 @@ test("[NAMES-006|test|two-sessions] a sign-in never keeps the word session", () 
 test("[NAMES-005|test|reading-sources] calls are read, and an unknown one is not skipped", () => {
   const methods = new Set(["issue.read", "conversation.create"])
   const flat = { createThread: ["conversation.create"] }
-  const byTopic = { "sessions.create": "conversation.create" }
+  const byTopic = {
+    "sessions.create": "conversation.create",
+    "sessions.delete": "conversation.delete",
+  }
   const read = (source) => [...callsIn(source, methods, flat, byTopic)]
   assert.deepEqual(read('call("issue.read"); x("a.b")'), ["issue.read"])
   assert.deepEqual(read("nessa.open(chat)"), ["reference.open"])
@@ -355,8 +358,8 @@ test("[NAMES-005|test|reading-sources] calls are read, and an unknown one is not
   assert.deepEqual(read("client.createThread()"), ["conversation.create"])
   assert.deepEqual(read("let{issues:n}=e.client;n.read();n.bind()"), ["issue.read"])
   assert.deepEqual(
-    read("{let{issues:n}=e.client;n.read({})}{let n=new Map;n.create()}"),
-    ["issue.read"],
+    read("{let{sessions:n}=e.client;n.create()}{let n=new Set;n.delete()}"),
+    ["conversation.create"],
   )
   assert.deepEqual(read("e.open({kind:`chat`})"), ["reference.open"])
   assert.throws(() => read("const { other } = client"), /other/)

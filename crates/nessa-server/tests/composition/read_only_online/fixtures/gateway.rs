@@ -38,14 +38,10 @@ use nessa_client_core::{
 };
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
 use nessa_protocol::pairing::wire::NativePairingStatus;
-use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
-use nessa_sdk::application::agent_execution::sessions::{
-    SessionChange, SessionSaveUnit, SessionStorage,
-};
-use nessa_sdk::domain::agent_execution::sessions::{
-    ExecutionSessionId, ProviderContext, SessionId,
-};
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_sdk::providers::ProviderIdentity;
+use nessa_sdk::session_storage::RecordStorage;
+use nessa_sdk::sessions::{ExecutionSessionId, ProviderContext, SessionId};
+use nessa_sdk::sessions::{SessionChange, SessionSaveUnit, SessionStorage};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::read_scope::ReceiverReadScope;
@@ -1076,17 +1072,15 @@ async fn change_device_grants(
 
 /// Stored metadata for the native reader; this fixture claims no file delivery.
 fn stored_phone_file(owner: &str) -> SessionChange {
-    use nessa_sdk::application::agent_execution::{
+    use nessa_sdk::{
+        executions::{ExecutionId, Initiation},
+        prompts::{UploadedFileReference, UserMessage},
+        values::{MediaType, Sha256Digest},
+    };
+    use nessa_sdk::{
         executions::{ExecutionRequest, SubmissionMode},
         permissions::ActionContext,
         sessions::{InvocationRecord, SubmissionAcknowledgement},
-    };
-    use nessa_sdk::domain::{
-        agent_execution::{
-            executions::{ExecutionId, Initiation},
-            prompts::{UploadedFileReference, UserMessage},
-        },
-        common::value_objects::{MediaType, Sha256Digest},
     };
     let reference = UploadedFileReference::new(
         Sha256Digest::from_bytes([7; 32]),

@@ -68,7 +68,7 @@ async fn owned_close_after_refused_lease_keeps_refusal_without_opening_provider(
         .unwrap();
     let before = storage.snapshot().lease.unwrap();
     assert!(backend.receiver.lock().unwrap().is_some());
-    bounded(agent.close_report(actor()))
+    bounded(agent.close_report(Close::Now, actor()))
         .await
         .unwrap()
         .into_result()

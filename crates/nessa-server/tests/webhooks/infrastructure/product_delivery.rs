@@ -9,12 +9,9 @@ use async_trait::async_trait;
 use nessa_auth::domain::Resource;
 use nessa_conversation_stores::infrastructure::NessaRecordReadSource;
 use nessa_sdk::{
-    application::agent_execution::{
-        providers::ProviderIdentity,
-        sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage},
-    },
-    domain::agent_execution::sessions::SessionId,
-    infrastructure::session_storage::RecordStorage,
+    providers::ProviderIdentity,
+    session_storage::RecordStorage,
+    sessions::{ProviderContext, SessionChange, SessionId, SessionSaveUnit, SessionStorage},
 };
 use nessa_sync::replication::domain::Id;
 use nessa_webhooks::application::{

@@ -6,18 +6,18 @@ use crate::agent_warm_up::application::{
     WarmUpRecords, WarmUpSessionPorts,
 };
 use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
-use nessa_agent_engine::agent_execution::agents::{
+use nessa_agent_ports::agent_execution::agents::{
     AgentError, AgentFuture, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
 };
-use nessa_agent_engine::agent_execution::executions::{
+use nessa_agent_ports::agent_execution::executions::{
     AttachmentAuditStage, ExecutionAudit, ExecutionAuditRecord,
 };
-use nessa_agent_engine::agent_execution::providers::HarnessHostIdentity;
-use nessa_agent_engine::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::providers::HarnessHostIdentity;
+use nessa_agent_ports::agent_execution::providers::{
     AgentProvider, CleanupFuture, CleanupReport, CloseOutcome, ProviderCleanup, ProviderIdentity,
     ProviderOpenError, ProviderOpenFuture, ProviderOpenRequest, SessionCloseRequest,
 };
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     ProviderContext, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
 };
@@ -110,7 +110,7 @@ fn fixture_with(
             WarmUpSessionPorts {
                 storage,
                 message_commit_clock: Arc::new(
-                    nessa_agent_engine::agent_execution::sessions::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
             },
             records.clone(),
@@ -428,7 +428,7 @@ async fn provider_open_failure_reports_retained_cleanup_handle_ownership() {
         WarmUpSessionPorts {
             storage: Arc::new(InMemoryStorage::new()),
             message_commit_clock: Arc::new(
-                nessa_agent_engine::agent_execution::sessions::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
         },
         records.clone(),
@@ -474,7 +474,7 @@ async fn provider_open_failure_without_resources_reports_confirmed_absence() {
         WarmUpSessionPorts {
             storage: Arc::new(InMemoryStorage::new()),
             message_commit_clock: Arc::new(
-                nessa_agent_engine::agent_execution::sessions::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
         },
         records.clone(),
