@@ -145,9 +145,6 @@ export default function AgentsOverview({
     sameGlance,
   )
   const order = useMemo(() => readingOrder(glance), [glance])
-  // The mount paints the title. The card fills on the next frame, and the
-  // filter and one row follow, one frame each: the fill sharing a frame with a
-  // row, or several rows at once, missed the budget (`overview.test.tsx`).
   const [filled, setFilled] = useState(false)
   useEffect(() => {
     if (filled) return
@@ -179,7 +176,6 @@ export default function AgentsOverview({
     (next: AgentsFilter) => dispatch(filterOverview({ filter: next })),
     [dispatch],
   )
-  // A heading shows its group alone; pressed again, every group.
   const toggleGroup = useCallback(
     (chosen: AgentsGroup) =>
       dispatch(showOverviewGroup({ group: chosen === group ? null : chosen })),
@@ -869,11 +865,6 @@ function listedThrough(
 /** What Show All chooses: every session, at any time, under any tag. */
 const everySession: AgentsFilter = { scope: "all", range: "any", tags: [] }
 
-/**
- * A group's heading: its name and how many it holds. Pressed, it shows its
- * group alone; pressed again, every group. Shown alone at nought it stays, so
- * it can be let go where it was chosen.
- */
 function GroupHeading({
   group,
   glance,

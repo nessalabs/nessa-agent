@@ -27,16 +27,6 @@ import {
   type HeaderImageRefusal,
 } from "../../../model/header-image"
 
-/**
- * A pane's title bar: the session's mark, title and state, the button that
- * shows its Chat context beside the chat (`ChatContextButton`, where what
- * each widget plugin draws for the session now lives), then its "…" menu
- * and ×. At the top of a conversation the heading below already says it all,
- * so the name shows only once the heading has scrolled away; a new session's
- * home speaks for itself when alone, and says "New chat" beside others. With one pane the bar moves the window; with more
- * it carries the pane to another place. The × keeps its room when there is
- * nothing to close, so the menu never moves.
- */
 export const PaneHeader = memo(function PaneHeader({
   pane,
   sessionId,
@@ -74,9 +64,6 @@ export const PaneHeader = memo(function PaneHeader({
   const session = useRememberedSession(sessionId)
   const own = offers("conversation", useViewer(sessionId)).own
   const title = session?.title ?? "New chat"
-  // A conversation names itself once its heading scrolls away. A new
-  // session's home is its own greeting alone, but beside other panes every
-  // pane says what it is, so it reads "New chat".
   const shown = session !== undefined ? titleShown : multi
   const menu = useAfterMenuCloses()
   const header = useRef<HTMLElement>(null)

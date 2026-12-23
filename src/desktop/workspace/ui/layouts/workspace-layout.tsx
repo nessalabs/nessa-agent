@@ -175,8 +175,8 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                           />
                         )}
                         {/* The cluster's fourth control: the session list's toggle
-                            where there is a list — whose head holds New Chat —
-                            else New Chat itself. The expanded panel stands for
+                            where there is a list — whose head holds New Session —
+                            else New Session itself. The expanded panel stands for
                             its chat: no column to show, no new chat under it. */}
                         {covered || onPage ? null : region.sessionList ? (
                           <IconButton

@@ -44,7 +44,6 @@ import "./item-row.css"
  *     │
  *     ├── Row ─── one catalogued setting: name, description and control
  *     └── ItemRow  something listed rather than catalogued (an agent, a key)
- *   SettingGroup  one catalogued setting that is a card of its own
  * ```
  */
 

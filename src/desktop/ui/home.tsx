@@ -70,7 +70,6 @@ export function Home({
   /** What the call shows above the composer while it talks to this chat. */
   voiceDock?: ReactNode
   profile?: ComposerProfile
-  /** Whether it draws its picture and greeting: not beside another pane. */
   greets?: boolean
 }) {
   const [page, setPage] = useState(false)

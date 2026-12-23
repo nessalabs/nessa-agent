@@ -134,12 +134,10 @@ const dayFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
 })
 
-/** "Wed, Dec 10", in the person's time zone. */
 export function dayLabel(ms: number): string {
   return dayFormat.format(ms)
 }
 
-/** What a share row says on its right: "Can use · until Wed, Dec 10", "Ended Mon, Dec 1". */
 export function shareStatus(share: Share): string {
   if (share.ended && share.endsAtMs !== undefined)
     return `Ended ${dayLabel(share.endsAtMs)}`

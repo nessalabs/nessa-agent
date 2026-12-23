@@ -939,7 +939,6 @@ describe("the agents overview", () => {
     await act(async () => entry()?.click())
     await act(async () => settle(10))
     expect(host.querySelector(".agents-overview")).toBeNull()
-    // Glass, cover, title, card, then the leading row. "first" follows.
     for (let frame = 0; frame < 5; frame++) await nextFrame()
     expect(host.querySelector('[data-overview-item="a"]')).not.toBeNull()
     expect(card("first")).toBeNull()

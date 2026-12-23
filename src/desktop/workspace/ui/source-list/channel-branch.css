@@ -116,7 +116,7 @@
   background: color-mix(in oklab, var(--foreground) 8%, transparent);
 }
 
-/* Every row beneath a channel: its sessions, and "Show all" or "Start a chat". */
+/* Every row beneath a channel: its sessions, and "Show all" or "Start a session". */
 .workspace-branch-sessions :is(.workspace-thread-row, .workspace-more) {
   padding-left: var(--workspace-disclosure-width);
   font-size: var(--desktop-row-text);

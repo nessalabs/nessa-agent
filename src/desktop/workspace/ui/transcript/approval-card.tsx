@@ -111,9 +111,6 @@ export const ApprovalCard = memo(function ApprovalCard({
         </div>
         {approval.deadline ? <DeadlineRing deadline={approval.deadline} /> : null}
       </div>
-      {/* The agent's own title for a command says again what the trace above
-          and the command below say; the reason it gave Nessa's shell, and an
-          app's title, say what it is for. */}
       {approval.browser ||
       (approval.why === undefined &&
         (approval.origin.kind === "agent" || repeatsCommand(approval, gist))) ? null : (

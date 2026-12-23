@@ -95,7 +95,6 @@
  * are the values the list used before the swap (32px, 12px corner, 13px type,
  * 5% rest, 8.5% hover). The inset line is the list's own.
  */
-/* The kit's field grows to 16px under 48rem, for a phone's keyboard; this window has none. */
 .workspace-search [data-slot="search-field-input"] {
   font-size: var(--desktop-text-body);
 }

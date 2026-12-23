@@ -148,7 +148,6 @@ const nessaShellNames = new Set([
   "nessa/shell",
 ])
 
-/** `shellReason` for a review, which names its tool as the agent does. */
 export function askedReason(toolName: string, argumentsJson: string): string | undefined {
   const input = jsonObject(argumentsJson)
   const wrapped =

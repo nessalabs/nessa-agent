@@ -1,7 +1,7 @@
 /**
  * A channel's +: a new session, and — where the window has terminals — a new
  * terminal in that channel, each with its key. Where there are no terminals
- * the + is the plain New Chat button it always was.
+ * the + is the plain New Session button it always was.
  */
 import { useState, type ComponentProps, type ReactNode } from "react"
 import { newSession } from "../../adapters/store/commands"

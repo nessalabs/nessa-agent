@@ -723,7 +723,7 @@ describe("the index read again: the resync", () => {
     expect(streamed.panes).toBeNull()
     expect(streamed.sessions.a).toBeUndefined()
 
-    // With a channel listed again, New Chat opens a pane from nothing.
+    // With a channel listed again, New Session opens a pane from nothing.
     const relisted = { ...streamed, channels: loaded().channels }
     for (const beside of [undefined, "right"] as const)
       expect(

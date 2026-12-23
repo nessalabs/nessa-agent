@@ -31,23 +31,6 @@ import { overviewKeys } from "./overview-keys"
 import { SessionPeek } from "./session-peek"
 import type { OnAnswer, Settling } from "./settling"
 
-/**
- * One session waiting on the person, as a row of the list: its title and
- * one line under it. For an agent's command that line is the reason it gave
- * (`Approval.why`), or without one the command itself (the only monospace on
- * the page); the peek shows the whole command. For an
- * app's tool it is who asks for what; a refusal or a failed read takes its
- * place.
- * The review's answers wait at its end until the row is pointed at or has
- * the keyboard; with the keyboard on the row, Allow once is its default,
- * drawn as pressed-to-be, and ↩ answers with it. Where the review offers always as well as once, holding ⌥
- * turns the once button into that answer, as ⌥ shows the other choice in a
- * Mac menu. The buttons say what they do and carry no tooltip; each names
- * its chord to assistive technology (`aria-keyshortcuts`). Answered and
- * taken, the row waits, quiet, for the session to move on; then it
- * is placed in its current group, and the rows after it close the gap.
- * What became of it is said to a screen reader by the overview.
- */
 export const RequestRow = memo(function RequestRow({
   sessionId,
   current,

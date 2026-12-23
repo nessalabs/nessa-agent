@@ -51,7 +51,7 @@ function Highlight({ text, hits }: { text: string; hits: readonly number[] }) {
 }
 
 /**
- * Jump to a chat or project, or start one, by typing (⌘K); in `split`
+ * Jump to a session or channel, or start one, by typing (⌘K); in `split`
  * mode, what is picked opens beside the focused pane. The rows and their
  * order are the model's (`model/session-search.ts`); this only draws them
  * and moves through them. Modal: focus stays in the field.
