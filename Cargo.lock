@@ -5796,6 +5796,7 @@ dependencies = [
  "nessa-model-egress",
  "nessa-peer-gateways",
  "nessa-postgres",
+ "nessa-product-values",
  "nessa-projection",
  "nessa-protocol",
  "nessa-publish",

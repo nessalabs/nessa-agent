@@ -45,6 +45,7 @@ nessa-gateway-people = { path = "../nessa-gateway-people" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }
 nessa-gateway-work = { path = "../nessa-gateway-work" }
+nessa-product-values = { path = "../nessa-product-values" }
 nessa-gateway-desk = { path = "../nessa-gateway-desk" }
 nessa-compute = { path = "../nessa-compute" }
 nessa-gateway = { path = "../nessa-gateway" }

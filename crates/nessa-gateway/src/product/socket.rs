@@ -3784,13 +3784,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ArtifactUnlink => {
             Box::pin(async move { super::artifacts::dispatch(state, session, frame).await })
         }
-        ProductMethod::FolderList
-        | ProductMethod::FolderCreate
-        | ProductMethod::FolderRename
-        | ProductMethod::FolderMove
-        | ProductMethod::FolderDelete => {
-            Box::pin(async move { super::folders::dispatch(state, session, frame).await })
-        }
         ProductMethod::DocJoin
         | ProductMethod::DocPart
         | ProductMethod::DocChange
