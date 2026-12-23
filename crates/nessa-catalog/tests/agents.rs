@@ -611,7 +611,11 @@ fn spec_agent_037_an_unreadable_store_refuses_every_change() {
     let layer = Arc::new(Layer(Mutex::new(OverrideRead::Present(quokka_layer()))));
     let enablements = Arc::new(Enablements::default());
     *enablements.unreadable.lock().unwrap() = true;
-    let (_directory, service) = started(layer, enablements.clone(), Arc::default());
+    let told = nessa_telemetry::testing::Told::new();
+    let start = told.begin();
+    let (_directory, service) =
+        start.within(|| started(layer, enablements.clone(), Arc::default()));
+    assert_eq!(told.in_run(&start), ["catalog.enabled_agents_unreadable"]);
     assert!(service.catalog().current().agents().get(quokka()).is_none());
     assert!(matches!(
         enable(&service, quokka()),
