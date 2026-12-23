@@ -1,8 +1,5 @@
 import { errorEnumByMethod } from "./method-errors.mjs"
 
-/** @typedef {{ params: string | null, result: string | string[] | null, lane: string, grant: string | null }} MethodSpec */
-
-/** `group.rename` as a type name: `GroupRename`. @param {string} method */
 export function methodTypeName(method) {
   return method
     .split(".")
@@ -10,13 +7,6 @@ export function methodTypeName(method) {
     .join("")
 }
 
-/**
- * Whether each method may change something. A method outside the CLI and MCP
- * has no `readOnly` hint and counts as changing.
- *
- * @param {string[]} methods
- * @param {Record<string, { readOnly: boolean }>} hints
- */
 export function methodChanges(methods, hints) {
   return Object.fromEntries(
     methods.map((method) => [
@@ -26,18 +16,6 @@ export function methodChanges(methods, hints) {
   )
 }
 
-/**
- * One marker type per method, implementing `nessa_product_values::Method`.
- *
- * @param {{
- *   methods: Record<string, MethodSpec>,
- *   hints: Record<string, { readOnly: boolean }>,
- *   defs: Record<string, { enum?: string[] }>,
- *   sharedEnums: Set<string>,
- *   externalTypes: Record<string, string>,
- *   errorTable?: Record<string, string[]>,
- * }} input
- */
 export function rustMethodTypes({
   methods,
   hints,
@@ -50,10 +28,9 @@ export function rustMethodTypes({
   const errors = errorEnumByMethod(names, defs, errorTable)
   const changes = methodChanges(names, hints)
   const used = [...new Set(Object.values(errors).filter((name) => name !== null))].sort()
-  const path = (/** @type {string} */ name) =>
+  const path = (name) =>
     Object.hasOwn(externalTypes, name) ? externalTypes[name] : `dto::${name}`
-  const errorPath = (/** @type {string} */ name) =>
-    `${sharedEnums.has(name) ? "outcomes" : "dto"}::${name}`
+  const errorPath = (name) => `${sharedEnums.has(name) ? "outcomes" : "dto"}::${name}`
   let unions = ""
   const markers = names.map((method) => {
     const { params, result, lane, grant } = methods[method]
@@ -80,16 +57,13 @@ impl Method for ${name} {
 }
 `
   })
-  return `//! Generated from protocol/product/manifest.json. Do not edit.
-//! One type per product method: its name, params, answer and errors.
-use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane};
+  return `use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane};
 use serde::Serialize;
 use serde_json::Value;
 
 use super::generated as dto;
 use crate::product_contract::generated as outcomes;
 
-/// A refusal of a method whose errors the manifest does not list yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UnlistedCode(pub &'static str);
 impl ErrorCode for UnlistedCode {
@@ -101,11 +75,6 @@ ${used.map((name) => `impl ErrorCode for ${errorPath(name)} { fn code(&self) -> 
 ${unions}${markers.join("")}`
 }
 
-/**
- * The client's map from a method's wire name to its params and result.
- *
- * @param {Record<string, MethodSpec>} methods
- */
 export function typescriptMethodMap(methods) {
   const specs = Object.values(methods)
   const imports = new Set(
@@ -124,15 +93,6 @@ ${rows.join("\n")}
 `
 }
 
-/** @typedef {{ name: string, code: string, meaning: string }} SharedError */
-
-/**
- * The refusals any method may give. `wire` is how today's answers spell one
- * whose name is still to come on the wire.
- *
- * @param {unknown} declared
- * @returns {SharedError[]}
- */
 export function sharedErrorEntries(declared) {
   if (!declared || typeof declared !== "object" || Array.isArray(declared))
     throw new Error("Product manifest sharedErrors must be an object")
@@ -155,10 +115,8 @@ export function sharedErrorEntries(declared) {
   return entries
 }
 
-/** @param {SharedError[]} errors @param {string[]} lanes */
 export function rustValues(errors, lanes) {
-  const variant = (/** @type {string} */ name) =>
-    methodTypeName(name.replaceAll("_", "."))
+  const variant = (name) => methodTypeName(name.replaceAll("_", "."))
   return `//! Generated from protocol/product/manifest.json. Do not edit.
 use crate::ErrorCode;
 
@@ -198,7 +156,6 @@ impl ErrorCode for SharedRefusal {
 `
 }
 
-/** @param {SharedError[]} errors */
 export function typescriptSharedErrors(errors) {
   return `
 /** The codes any method may be refused with. */

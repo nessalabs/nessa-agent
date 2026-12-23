@@ -1,5 +1,3 @@
-//! Generated from protocol/product/manifest.json. Do not edit.
-//! One type per product method: its name, params, answer and errors.
 use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane};
 use serde::Serialize;
 use serde_json::Value;
@@ -7,7 +5,6 @@ use serde_json::Value;
 use super::generated as dto;
 use crate::product_contract::generated as outcomes;
 
-/// A refusal of a method whose errors the manifest does not list yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UnlistedCode(pub &'static str);
 impl ErrorCode for UnlistedCode {
@@ -30,12 +27,12 @@ impl ErrorCode for dto::AgentRuntimeCommandErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::AwsSetupErrorCode {
+impl ErrorCode for dto::AppsErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
 }
-impl ErrorCode for dto::BoatErrorCode {
+impl ErrorCode for dto::AwsSetupErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -146,6 +143,11 @@ impl ErrorCode for dto::OrgErrorCode {
     }
 }
 impl ErrorCode for dto::OrgLinkErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::OrgPolicyErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -1439,7 +1441,7 @@ impl Method for AppsStarter {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::AppsStarterParams;
     type Answer = dto::AppsPackageResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsReview;
 impl Method for AppsReview {
@@ -1449,7 +1451,7 @@ impl Method for AppsReview {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::AppsReviewParams;
     type Answer = dto::AppReview;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsInstall;
 impl Method for AppsInstall {
@@ -1459,7 +1461,7 @@ impl Method for AppsInstall {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::AppsInstallParams;
     type Answer = dto::AppsInstallResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsUpdate;
 impl Method for AppsUpdate {
@@ -1469,7 +1471,7 @@ impl Method for AppsUpdate {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::AppsUpdateParams;
     type Answer = dto::AppsUpdateResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsInstalled;
 impl Method for AppsInstalled {
@@ -1479,7 +1481,7 @@ impl Method for AppsInstalled {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::AppsInstalledResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsRead;
 impl Method for AppsRead {
@@ -1489,7 +1491,7 @@ impl Method for AppsRead {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::AppsReadParams;
     type Answer = dto::AppsPackageResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsCatalogue;
 impl Method for AppsCatalogue {
@@ -1499,7 +1501,7 @@ impl Method for AppsCatalogue {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::AppsCatalogueResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsCatalogueRead;
 impl Method for AppsCatalogueRead {
@@ -1509,7 +1511,7 @@ impl Method for AppsCatalogueRead {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::AppsCatalogueReadParams;
     type Answer = dto::AppsPackageResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsUninstall;
 impl Method for AppsUninstall {
@@ -1519,7 +1521,7 @@ impl Method for AppsUninstall {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::AppsUninstallParams;
     type Answer = dto::AppsUninstallResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsApproveVersion;
 impl Method for AppsApproveVersion {
@@ -1529,7 +1531,7 @@ impl Method for AppsApproveVersion {
     const GRANT: Option<&'static str> = Some("org.policy.set");
     type Params = dto::AppsApproveVersionParams;
     type Answer = dto::AppsApproveVersionResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsBlockSource;
 impl Method for AppsBlockSource {
@@ -1539,7 +1541,7 @@ impl Method for AppsBlockSource {
     const GRANT: Option<&'static str> = Some("org.policy.set");
     type Params = dto::AppsBlockSourceParams;
     type Answer = dto::AppsBlockSourceResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsSetMounted;
 impl Method for AppsSetMounted {
@@ -1549,7 +1551,7 @@ impl Method for AppsSetMounted {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::AppsSetMountedParams;
     type Answer = dto::AppsSetMountedResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsPermissions;
 impl Method for AppsPermissions {
@@ -1559,7 +1561,7 @@ impl Method for AppsPermissions {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::AppsPermissionsParams;
     type Answer = dto::AppsPermissionsResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsSetPermission;
 impl Method for AppsSetPermission {
@@ -1569,7 +1571,7 @@ impl Method for AppsSetPermission {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::AppsSetPermissionParams;
     type Answer = dto::AppsSetPermissionResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsIssueCredential;
 impl Method for AppsIssueCredential {
@@ -1579,7 +1581,7 @@ impl Method for AppsIssueCredential {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::AppsIssueCredentialParams;
     type Answer = dto::AppsIssueCredentialResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsRevokeCredentials;
 impl Method for AppsRevokeCredentials {
@@ -1589,7 +1591,7 @@ impl Method for AppsRevokeCredentials {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::AppsRevokeCredentialsParams;
     type Answer = dto::AppsRevokeCredentialsResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsStop;
 impl Method for AppsStop {
@@ -1599,7 +1601,7 @@ impl Method for AppsStop {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::AppsStopParams;
     type Answer = dto::AppsStopResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsTransferBegin;
 impl Method for AppsTransferBegin {
@@ -1609,7 +1611,7 @@ impl Method for AppsTransferBegin {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::AppsTransferBeginParams;
     type Answer = dto::AppsTransferBeginResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsTransferWrite;
 impl Method for AppsTransferWrite {
@@ -1619,7 +1621,7 @@ impl Method for AppsTransferWrite {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::AppsTransferWriteParams;
     type Answer = dto::AppsTransferWriteResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct AppsTransferRead;
 impl Method for AppsTransferRead {
@@ -1629,7 +1631,7 @@ impl Method for AppsTransferRead {
     const GRANT: Option<&'static str> = Some("conversation.read");
     type Params = dto::AppsTransferReadParams;
     type Answer = dto::AppsTransferReadResult;
-    type Error = UnlistedCode;
+    type Error = dto::AppsErrorCode;
 }
 pub struct PhoneEndpoint;
 impl Method for PhoneEndpoint {
@@ -2479,7 +2481,7 @@ impl Method for BoatStatus {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::BoatStatus;
-    type Error = dto::BoatErrorCode;
+    type Error = UnlistedCode;
 }
 pub struct BoatSave;
 impl Method for BoatSave {
@@ -2489,7 +2491,7 @@ impl Method for BoatSave {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::BoatSaveParams;
     type Answer = dto::BoatStatus;
-    type Error = dto::BoatErrorCode;
+    type Error = UnlistedCode;
 }
 pub struct BoatSignIn;
 impl Method for BoatSignIn {
@@ -2499,7 +2501,7 @@ impl Method for BoatSignIn {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::BoatStatus;
-    type Error = dto::BoatErrorCode;
+    type Error = UnlistedCode;
 }
 pub struct BoatCancelSignIn;
 impl Method for BoatCancelSignIn {
@@ -2509,7 +2511,7 @@ impl Method for BoatCancelSignIn {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::BoatStatus;
-    type Error = dto::BoatErrorCode;
+    type Error = UnlistedCode;
 }
 pub struct BoatDisconnect;
 impl Method for BoatDisconnect {
@@ -2519,7 +2521,7 @@ impl Method for BoatDisconnect {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::BoatStatus;
-    type Error = dto::BoatErrorCode;
+    type Error = UnlistedCode;
 }
 pub struct Agent37Status;
 impl Method for Agent37Status {
@@ -3559,7 +3561,7 @@ impl Method for OrgPolicyGet {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = NoParams;
     type Answer = dto::OrgPolicyGetResult;
-    type Error = UnlistedCode;
+    type Error = dto::OrgPolicyErrorCode;
 }
 pub struct OrgPolicySet;
 impl Method for OrgPolicySet {
@@ -3569,7 +3571,7 @@ impl Method for OrgPolicySet {
     const GRANT: Option<&'static str> = Some("org.policy.set");
     type Params = dto::OrgPolicySetParams;
     type Answer = dto::OrgPolicySetResult;
-    type Error = UnlistedCode;
+    type Error = dto::OrgPolicyErrorCode;
 }
 pub struct DirectorySearch;
 impl Method for DirectorySearch {

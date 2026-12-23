@@ -60,7 +60,7 @@ pub enum SharedRefusal {
     NotAllowed,
     /// The caller's sign-in is missing or over.
     NotSignedIn,
-    /// The request or its answer is larger than one call may carry.
+    /// The answer is larger than one call may carry.
     TooLarge,
     /// The gateway is doing as much as it can. Try again later.
     Busy,
@@ -98,7 +98,7 @@ impl ErrorCode for SharedRefusal {
             Self::TooLarge => "response_too_large",
             Self::Busy => "temporarily_unavailable",
             Self::Unavailable => "temporarily_unavailable",
-            Self::NotSupported => "method_unavailable",
+            Self::NotSupported => "unknown_method",
             Self::RevisionMoved => "revision_conflict",
             Self::RequestReused => "request_reused",
         }

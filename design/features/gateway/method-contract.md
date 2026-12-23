@@ -19,11 +19,19 @@ of the wire, and the compiler should tell them when they disagree.
   generated from those two and `surface-hints.json`.
 - Nothing on the wire changes. A shared refusal has its new name in code and is
   spelled as today's answers spell it, so `busy` and `unavailable` are still one
-  code on the wire.
+  code on the wire. Handlers spell three of them in more ways than one: a reused
+  request id is also `invalid_request`, `idempotency_conflict` or
+  `request_conflict`, a full lane also `server_busy`, and a request too large for
+  one frame closes the socket. A handler that spells a refusal otherwise keeps
+  its own code until it goes through the shared frame.
 - The manifest does not list each method's own errors yet. A method whose
   handler answers from one error enum has that enum. Such an enum can name codes
   the method never gives, and a handler can still give a shared code outside it.
-  Every other method has `UnlistedCode`.
+  Every other method has `UnlistedCode`. No error carries its typed details yet:
+  `ErrorCode::details` answers nothing until the manifest lists each method's
+  errors with them.
+- Four handlers decode through `decode_params` today. The others decode by hand
+  and move to it with the shared frame.
 - Whether a method changes something is known for methods offered to the CLI and
   MCP (`readOnly`). Any other method counts as changing something, which is the
   safe side: a refused call is then not said to have changed nothing.
@@ -34,7 +42,7 @@ of the wire, and the compiler should tell them when they disagree.
 
 - **CONTRACT-001**: Every manifest method has exactly one Rust type with its wire name, params, answer, grant and lane as the manifest declares them.
   Required scenarios: every-method-once, one-of-several-answers
-- **CONTRACT-002**: The gateway decodes a method's params as the type its method type names, so the two cannot differ.
+- **CONTRACT-002**: `decode_params` decodes a method's params as the type its method type names, so the two cannot differ.
   Required scenarios: every-method-decodes
 - **CONTRACT-003**: A method without params takes an empty object and nothing else.
   Required scenarios: only-an-empty-object

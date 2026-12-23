@@ -8,11 +8,12 @@ import {
   rustMethodTypes,
   sharedErrorEntries,
   typescriptMethodMap,
+  typescriptSharedErrors,
 } from "./method-types.mjs"
 import { productOutputs } from "./outputs.mjs"
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")
-const { methods } = JSON.parse(read("protocol/product/manifest.json"))
+const { methods, sharedErrors } = JSON.parse(read("protocol/product/manifest.json"))
 const { $defs } = JSON.parse(read("protocol/product/v1.json"))
 const hints = JSON.parse(read("protocol/product/surface-hints.json"))
 const names = Object.keys(methods)
@@ -52,6 +53,21 @@ test("[CONTRACT-001|test|every-method-once] each manifest method has one type wi
     assert.equal(method.params, spec.params === null ? "NoParams" : shape(spec.params))
     if (typeof spec.result === "string") assert.equal(method.answer, shape(spec.result))
     if (spec.result === null) assert.equal(method.answer, "Value")
+    if (Array.isArray(spec.result)) {
+      assert.equal(method.answer, `${method.struct}Answer`)
+      const union = read(productOutputs.rustMethods).match(
+        new RegExp(
+          `#\\[serde\\(untagged\\)\\]\\npub enum ${method.answer} \\{([^}]*)\\}`,
+        ),
+      )
+      assert.deepEqual(
+        [...union[1].matchAll(/(\w+)\(([\w:]+)\)/g)].map(([, option, type]) => [
+          option,
+          type,
+        ]),
+        spec.result.map((option) => [option, shape(option)]),
+      )
+    }
   }
 })
 
@@ -123,9 +139,14 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
     }),
     { "a.x": "AErrorCode", "a.y": "BErrorCode", "ab.z": null },
   )
-  const groups = published.filter(({ name }) => name.startsWith("group."))
-  assert.ok(groups.length > 0)
-  for (const { error } of groups) assert.equal(error, "dto::GroupErrorCode")
+  const expected = errorEnumByMethod(names, $defs)
+  for (const { name, error } of published)
+    assert.equal(error.split("::").at(-1), expected[name] ?? "UnlistedCode", name)
+  assert.equal(expected["group.rename"], "GroupErrorCode")
+  assert.equal(expected["org.policy.set"], "OrgPolicyErrorCode")
+  assert.equal(expected["apps.install"], "AppsErrorCode")
+  assert.equal(expected["apps.trusted"], null)
+  assert.equal(expected["boat.save"], null)
 })
 
 test("[CONTRACT-008|test|a-stale-entry-is-refused] an entry must name an enum and a method", () => {
@@ -135,6 +156,24 @@ test("[CONTRACT-008|test|a-stale-entry-is-refused] an entry must name an enum an
   refuses({ Shape: ["a.x"] }, /not an enum/)
   refuses({ AErrorCode: ["b."] }, /covers no manifest method/)
   refuses({ AErrorCode: ["a.x"], BErrorCode: ["a.x"] }, /twice/)
+})
+
+test("[CONTRACT-004|test|todays-spelling] the client lists each spelling once", () => {
+  assert.match(
+    typescriptSharedErrors([
+      { name: "busy", code: "full", meaning: "Later." },
+      { name: "away", code: "full", meaning: "Later." },
+      { name: "gone", code: "gone", meaning: "Gone." },
+    ]),
+    /sharedRefusals = \["full","gone"\] as const/,
+  )
+  const listed = read(productOutputs.methodMap).match(
+    /sharedRefusals = \[([^\]]*)\] as const/,
+  )[1]
+  assert.deepEqual(
+    [...listed.matchAll(/"(\w+)"/g)].map(([, code]) => code),
+    [...new Set(sharedErrorEntries(sharedErrors).map(({ code }) => code))],
+  )
 })
 
 test("[CONTRACT-004|test|a-bad-declaration-is-refused] a shared refusal has a name, a meaning and no more", () => {

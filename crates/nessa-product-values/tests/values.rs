@@ -26,7 +26,7 @@ fn spec_contract_004_todays_spelling() {
         spelled(SharedRefusal::Unavailable),
         "temporarily_unavailable"
     );
-    assert_eq!(spelled(SharedRefusal::NotSupported), "method_unavailable");
+    assert_eq!(spelled(SharedRefusal::NotSupported), "unknown_method");
     assert_eq!(spelled(SharedRefusal::RevisionMoved), "revision_conflict");
     assert_eq!(spelled(SharedRefusal::RequestReused), "request_reused");
     assert_eq!(SharedRefusal::ALL.len(), 9);

@@ -43,8 +43,8 @@ use nessa_auth::application::session::{
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{Action, AudienceId, CredentialId};
-#[cfg(test)]
 use nessa_product_values::ProductLane;
+#[cfg(test)]
 use nessa_protocol::product::generated::wire_shape_product_session_ready;
 use nessa_protocol::product::generated::{
     action_for_method, product_event, product_method, CredentialIssueParams,

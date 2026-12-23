@@ -1,9 +1,3 @@
-/**
- * Which error enum of the product schema each method's handler answers from,
- * until the manifest lists every method's own errors (#2634). A key ending in
- * a dot covers the methods under it and the longest key wins. A method with
- * no entry gets `UnlistedCode`.
- */
 export const methodErrorEnums = {
   AccountKeyErrorCode: ["accountKey."],
   Agent37ErrorCode: ["agent37."],
@@ -12,8 +6,29 @@ export const methodErrorEnums = {
     "agents.setExecutablePath",
     "agents.setEnabled",
   ],
+  AppsErrorCode: [
+    "apps.starter",
+    "apps.review",
+    "apps.install",
+    "apps.update",
+    "apps.installed",
+    "apps.read",
+    "apps.catalogue",
+    "apps.catalogueRead",
+    "apps.uninstall",
+    "apps.approveVersion",
+    "apps.blockSource",
+    "apps.setMounted",
+    "apps.permissions",
+    "apps.setPermission",
+    "apps.issueCredential",
+    "apps.revokeCredentials",
+    "apps.stop",
+    "apps.transferBegin",
+    "apps.transferWrite",
+    "apps.transferRead",
+  ],
   AwsSetupErrorCode: ["cloud.aws."],
-  BoatErrorCode: ["boat."],
   BudgetErrorCode: ["budget.", "modelUsage.", "usage."],
   CatalogueReadErrorCode: [
     "conversation.catalogueHead",
@@ -55,6 +70,7 @@ export const methodErrorEnums = {
     "share.offerRevoke",
     "share.offers",
   ],
+  OrgPolicyErrorCode: ["org.policy."],
   OrgLinkErrorCode: ["org.link", "org.unlink", "org.linkStatus", "org.gatewayProof"],
   PageErrorCode: ["page."],
   PairingErrorCode: ["pairing.", "phone."],
@@ -67,14 +83,7 @@ export const methodErrorEnums = {
   VaultErrorCode: ["vault."],
 }
 
-/**
- * @param {string[]} methods
- * @param {Record<string, { enum?: string[] }>} defs
- * @param {Record<string, string[]>} [table]
- * @returns {Record<string, string | null>}
- */
 export function errorEnumByMethod(methods, defs, table = methodErrorEnums) {
-  /** @type {Map<string, string>} */
   const owners = new Map()
   for (const [name, keys] of Object.entries(table)) {
     if (!Object.hasOwn(defs, name) || !Array.isArray(defs[name].enum))
@@ -96,7 +105,6 @@ export function errorEnumByMethod(methods, defs, table = methodErrorEnums) {
   )
 }
 
-/** @param {string} key @param {string} method */
 function covers(key, method) {
   return key.endsWith(".") ? method.startsWith(key) : method === key
 }

@@ -10,7 +10,7 @@
     },
     "too_large": {
       "wire": "response_too_large",
-      "meaning": "The request or its answer is larger than one call may carry."
+      "meaning": "The answer is larger than one call may carry."
     },
     "busy": {
       "wire": "temporarily_unavailable",
@@ -21,7 +21,7 @@
       "meaning": "Something the method needs did not answer. Try again later."
     },
     "not_supported": {
-      "wire": "method_unavailable",
+      "wire": "unknown_method",
       "meaning": "This gateway does not offer the method."
     },
     "revision_moved": {

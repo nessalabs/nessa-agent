@@ -1490,7 +1490,7 @@ export const sharedRefusals = [
   "unauthorized",
   "response_too_large",
   "temporarily_unavailable",
-  "method_unavailable",
+  "unknown_method",
   "revision_conflict",
   "request_reused",
 ] as const
