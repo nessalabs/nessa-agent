@@ -519,7 +519,7 @@ fn catalogue() -> &'static [Limit] {
             id: "peer.read_budget",
             tier: "fixed",
             owner: "READ_BUDGET in crates/nessa-peer-gateways/src/infrastructure/poller.rs",
-            meaning: "the longest the first pass of one peer read runs, on the injected clock, before an Active grant follow is up; a read that reaches it having saved something ends incomplete and continues on the next cycle, and one that saved nothing is unreachable and backs off. Once that subscription is up the read stays until the peer stops or the subscription ends. Each peer has this timeout of its own, so a slow or failing peer is reported and the others are read without waiting it out",
+            meaning: "the longest the first pass of one peer read runs, on the injected clock, before an Active follow of grants is up; a read that reaches it having saved something ends incomplete and continues on the next cycle, and one that saved nothing is unreachable and backs off. Once that follow is up the read stays until the peer stops or the follow ends. Each peer has this timeout of its own, so a slow or failing peer is reported and the others are read without waiting it out",
         },
         Limit {
             id: "peer.preempt",
@@ -537,7 +537,7 @@ fn catalogue() -> &'static [Limit] {
             id: "peer.reads_at_once",
             tier: "fixed",
             owner: "READS_AT_ONCE in crates/nessa-peer-gateways/src/infrastructure/poller.rs",
-            meaning: "how many peer gateways are read at once; one more stays due until a read finishes and frees a place, and is not failed or skipped. An Active follow frees its place when the first grant snapshot is stored, and holds that peer's turn until the peer stops or the subscription ends",
+            meaning: "how many peer gateways are read at once; one more stays due until a read finishes and frees a place, and is not failed or skipped. An Active follow frees its place when the first grant snapshot is stored, and holds that peer's turn until the peer stops or the follow ends",
         },
         Limit {
             id: "peer.withdrawn_per_read",

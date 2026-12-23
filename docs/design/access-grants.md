@@ -229,7 +229,7 @@ policy engine, a new crate, or a grant-by-list.
 | Remembered permission rules | Stay the owner's. `rules.cedar` already refuses a grant. |
 | `#797` targets | Stay a caller contract. |
 | `#811` owner phone | Left to that issue. Pairing classes are unchanged here. |
-| `PeerPoller` timer for an Active peer | Deleted. Grant add, revoke, and epoch changes arrive on a grant subscription, paged inside the 64 KiB frame bound. Chat views arrive on `conversation.subscribe`. The record copy stays `conversation.recordsHead` and `recordsPage`, woken by a record-hint frame on that subscription. |
+| `PeerPoller` timer for an Active peer | Deleted. Grant add, revoke, and epoch changes arrive on `grants.follow`, [FOLLOW-028 and FOLLOW-029](../../design/features/gateway/following.md). Chat views arrive on `conversation.subscribe`. The record copy stays `conversation.recordsHead` and `recordsPage`, woken by a record-hint frame on that subscription. |
 | Grant by channel, folder-of-chats, or default sync | Already refused. Stays refused. |
 | A webhook-only access list | Not added. The webhook's share grant is the list. |
 | Nessa copies of Claude or Codex hooks | Not added. |
@@ -470,56 +470,23 @@ A lagging subscriber resumes from `lastDelivered`
 admitted on `conversation.read` by `admit_paired_follow`, and the
 conversation is the share check.
 
-The live-follow slice opens two subscriptions on the grantor, both on the
-subscription machinery #851 already uses. Resume with `after`, replacement
-on a new incarnation, `cursor_ahead` refused, `lagging` resumed from
-`lastDelivered`. A chat subscription keeps the view cursor
-`{incarnation, position}` from #851. The grant subscription's position is
-an opaque counter for this receiver only. It advances when that receiver's
-grants change, in the same write as the grant. A removal is a tombstone
-in that log. The subscription task reads the log and does not invent a
-position. It is not an owner catalogue revision, so a gap from the
-owner's other work does not appear in it.
+The live-follow slice opens a follow of this receiver's grants and a
+subscription for each open chat. A chat subscription keeps the view cursor
+`{incarnation, position}` from #851.
 
-- **Grants.** A grant subscription for this receiver. Each frame is a
-  prefix of that receiver's grants in cursor order: a grant added, a grant
-  revoked, or a grant epoch changed. It is not a catalogue watch. Such a
-  watch would fire on the owner's whole catalogue, which a peer must not
-  see. This stream names only the receiver's own grants, so
-  the timing of ungranted work stays on the grantor. A frame that would
-  pass the 64 KiB product-frame bound is cut on a grant boundary and
-  marked `complete: false`. The decision is that an incomplete frame does
-  not advance the stream cursor. `after` stays the last complete snapshot
-  the follower applied. The frame names the last grant in its prefix as
-  `page`. The first incomplete frame mints `snapshotId`. The follower
-  sends that `page` and `snapshotId` with the same `after` to receive
-  the next prefix of that pinned snapshot. A grant change during paging
-  is the next snapshot. The stream cursor advances when a
-  frame is `complete: true`. That advance names every staged page of the
-  snapshot as the replica and stores `after` in the same write. It does
-  not insert the grant bodies again. An incomplete prefix is one staging
-  page of at most 64 KiB and is not the replica. The follower does not
-  hold the snapshot in process memory. The log keeps `grant.log_retained` records per receiver,
-  1024, a row the subscription slice adds to [limits](../limits.md). A
-  cursor older than the oldest retained position takes a full snapshot.
-  A grant left out of an incomplete prefix stays
-  ahead of the stream cursor and is sent before that advance. The follower
-  does not walk the owner's catalogue. The
-subscription is not ended `too_large` because the set did not fit. Every
-stored grant already fits in one frame with the frame overhead, so one
-directory grant does not end this subscription either.
+- **Grants.** `grants.follow` tells this receiver's own grants: what is held
+  now, then each one given, changed or taken away. It is not a catalogue
+  watch, which would tell a peer when the owner's other work moves. The place
+  it goes on from, its fresh starts and its bounds are [FOLLOW-028 and FOLLOW-029](../../design/features/gateway/following.md). The log keeps
+  `grant.log_retained` records per receiver, 1024 ([limits](../limits.md)).
 - **Chats.** `conversation.subscribe` for each shared chat the follower has
   opened and chosen to follow, up to the connection's conversation cap. A
   refused chat subscribe withdraws that local replica.
 
 `socket.conversation_subscriptions` is 8
 ([limits](../limits.md)). A ninth `conversation.subscribe` on one socket
-is refused `subscription_capacity`. The grant subscription is not a
-conversation target, and it does not take a catalogue list slot
-(`listTargets` stays the two catalogue lists, which a peer does not
-subscribe to). The slice adds one grant target per connection beside the
-eight and does not raise the conversation cap. A second grant subscription
-on that socket is refused `subscription_capacity`.
+is refused `subscription_capacity`. The follow of grants is not a
+conversation target and does not count towards the eight.
 
 Peer gateways store the follow rule with `peer.follow` (default none, local only).
 The poller replicates the intersection into the retained cache. Replacing
@@ -599,7 +566,7 @@ last applied, the same way the sync engine resumes a pass.
 Two waits are not that timer:
 
 - **Before the peer is Active.** An enrollment that is still pending has
-  no session and no grant stream. The status dial already used to finish
+  no session and no follow of grants. The status dial already used to finish
   pairing runs until the enrollment is Active or Revoked. It stops once the
   subscriptions can open.
 - **A connect that fails.** The follower waits on the existing connect
@@ -1232,94 +1199,50 @@ models the decision and the effect, with its invariants and negative
 controls. The earlier marker lifecycle (rows D1 to D14) was dropped with
 the marker.
 
-### Grant subscription stream and cursor
+### The grant log and the record cache
 
-**Source of truth.** The grant rows for this receiver are the grants. The
-stream is that receiver's grant log. Each record is the next position,
-committed in the same write as the grant change, and a removal is a
-tombstone `absent`. The follower's durable cursor is `after`, the last
-complete snapshot it applied: an opaque `{incarnation, position}` for
-this receiver, not an owner catalogue revision. A complete frame names
-every staged page of that snapshot as the replica and stores `after` in
-the same write. It does not insert the grant bodies again. Each incomplete
-page is at most 64 KiB and is not the replica.
-Each log record stores the capabilities and constraints of that commit.
-Resume sends those stored contents. The log retains
-`grant.log_retained` records per receiver. A cursor older than the oldest
-retained position takes a full snapshot. The server's snapshot
-pin is process memory for that connection. It is not a second catalogue.
-The subscription task reads the log. It does not invent a position. A
-chat subscription's `after` is the view cursor. The record-cache cursor
+**Source of truth.** The grant rows for this receiver are the grants. Each
+change to one also writes a record at the next position of this receiver's
+grant log, in the same write; a removal is a tombstone `absent`. How a
+follower is told, where it goes on after a cut and what it keeps is [FOLLOW-028 and FOLLOW-029](../../design/features/gateway/following.md), and
+is not repeated here.
+
+A chat subscription's `after` is the view cursor. The record-cache cursor
 is local to the follower. The published record cache is the records that
 cursor names. Reset staging is a prefix of a later scope and is not that
 cache. The pass records one head before the first page. Publish names
-that head. A later same-scope head is paged after publish. Open and reconnect send the current record-head
-hint: every reset-relevant scope field and the head position. The grantor does not treat that `after` as the record-cache cursor.
+that head. A later same-scope head is paged after publish. Open and
+reconnect send the current record-head hint: every reset-relevant scope
+field and the head position. The grantor does not treat that `after` as the
+record-cache cursor.
 
 **Invariants.**
 
-1. **U1.** `socket.conversation_subscriptions` is 8. A ninth `conversation.subscribe` on that socket is refused `subscription_capacity` and closes no existing subscription. The follower may unsubscribe one chat it opened before it subscribes another. That close is the follower's request. The least recently opened chat is the follower's local choice, by an explicit open, and stays a cold replica. The server does not choose the victim. The grant subscription is one target per connection and is not a conversation slot. A second grant subscription is refused `subscription_capacity`. Rows: U-cap, U-local-close, U-grant-cap.
-2. **U2.** The grant cursor position is opaque and per receiver. It is not an owner catalogue revision. A gap from the owner's other work does not appear in it. Rows: U-cursor.
-3. **U3.** A frame cut on a grant boundary at the 64 KiB product-frame bound is `complete: false`. It does not advance the stream cursor. `after` stays the last complete snapshot. The frame names the last grant in its prefix as `page`. Rows: U-page.
-4. **U4.** The first incomplete frame mints `snapshotId`. The follower sends `page` and `snapshotId` with the same `after`. The server serves the next prefix of that pinned snapshot. Rows: U-page, U-continue.
-5. **U5.** A grant change during paging is the next snapshot. It does not change the pinned snapshot. Rows: U-change.
-6. **U6.** The pin lasts until the snapshot completes, the follower disconnects, or the server process stops. A lost pin discards `page`. The follower resumes from `after`. Rows: U-lost, U-drop.
-7. **U7.** Every stored grant fits in one frame with the frame overhead. `conversation.share` refuses a grant past that cap and writes nothing. The subscription is not ended `too_large`. Rows: U-fit.
-8. **U8.** A record-hint frame on `conversation.subscribe` is the wake. It carries the subscription id, every field of the scope `recordsHead` returns (receiver, origin, stream, incarnation, schema, accessEpoch), and the head position. The hint changes when any of those fields changes. Open and reconnect always send the current head hint. The grantor does not read the follower's cache cursor. `after` on that subscribe is the view cursor and is not the record-cache cursor. The follower compares every field of the hint with the scope and position on its cache cursor. Same scope is every scope field equal. A same-scope head that is ahead calls `recordsHead`, then `recordsPage`. Any other difference, including schema or accessEpoch while incarnation and position stay put, or a head behind the downloaded cursor, retains the old checkpoint, does not page it, and is reset-required. A later move of any of those fields sends the hint whether or not the bounded view changed. The record cache is not replaced until an explicit later open copies the new scope from its initial checkpoint. That open takes U-fix and stores one head. Each `recordsPage` of that copy, at most 128 KiB, is U-stage and does not pass that head. A later same-scope head does not move it. U-reset publishes when staging reaches that head. Records after it are U-hint. The old checkpoint stays the cache until U-reset. Restart does not approve that reset, does not replace the head, and does not publish a partial staging. A view frame is not the wake. Rows: U-hint, U-fix, U-stage, U-reset.
-9. **U9.** An Active peer has no `PeerPoller` timer. Two waits remain: the status dial until Active or Revoked, and the connect backoff. Neither reads the catalogue. Rows: U-dial, U-backoff.
-10. **U10.** Reconnect resumes from the cursors last applied and does not move a cursor backwards in the same incarnation. `cursor_ahead` is refused. A grant-stream `after` whose incarnation is not the server's current incarnation is refused. The follower drops that `after` and takes a full snapshot. The server does not merge the two incarnations. A conversation view still follows #851: a new incarnation replaces the view. A follower with no `after` receives a full snapshot and replaces its local grant replica. A frame does not write a grant row. Rows: U-resume, U-ahead, U-full.
-11. **U11.** The follower's durable `after` is written only when a frame is `complete: true`. That write names every staged page of the snapshot as the replica and stores `after`. It does not insert the grant bodies again and does not hold the snapshot in process memory. `page` and `snapshotId` are not required to be durable. An incomplete frame persists its prefix as one staging page of at most 64 KiB and writes neither the replica nor `after`. Rows: U-done, U-page, U-full.
-12. **U12.** A receiver's grant change and its grant-log record commit in the same write. The record is the next position and either `active` at that epoch with the capabilities and constraints of that commit, or a tombstone `absent`. Resume sends the contents stored in the record. It does not read the current grant row for an older position. A follower that reconnects with an older `after` in the same incarnation, at or after the oldest retained position, receives every later record, including a tombstone. A cursor older than that floor is U-stale and takes a full snapshot. The subscription task does not publish a change that has no log record. Rows: U-log, G-share, G-revoke, U-resume, U-stale.
-13. **U13.** A completing frame names every staged page of that snapshot as the replica and stores the new `after` in the same write. It does not insert the grant bodies again. A crash before that write resumes from the previous `after` and the previous replica and does not publish staging. A revoke or capability change from any staged page of that snapshot is in the replica when `after` names it. Rows: U-done, U-page, U-full, C-U-apply.
-14. **U14.** The grant log retains `grant.log_retained` records per receiver, 1024. When appending the next record would pass that ceiling, the same write deletes records at or below the new position minus that ceiling. A follower `after` whose position is older than the oldest retained position is refused. The follower drops that `after` and takes a full snapshot. The server does not replay a hole and does not merge. Trimming does not bump the incarnation. Rows: U-trim, U-stale, U-full.
-15. **U15.** The record-cache cursor is not `after`. `after` on a chat subscription is the view cursor. On open or reconnect the grantor sends the current head hint, every reset-relevant scope field and the head position, and does not read the cache cursor. The follower compares every field of its cache scope and cursor to that hint. A reset starts at the new scope's initial checkpoint. U-fix stores one head before the first page. Each page of the copy is stored in staging and does not pass that head. The publish write names the staged records as the cache and sets the cursor to that head. A crash before that write leaves the old checkpoint. Staging is not the cache. Rows: U-hint, U-fix, U-stage, U-reset, C-U-reset.
-16. **U16.** One reset pass has one head. U-fix records that head and the initiator before the first staging page. U-stage does not adopt a later same-scope head. U-reset publishes when staging reaches the recorded head. Records after that head are U-hint. Restart does not replace the head and does not publish a partial prefix. Rows: U-fix, U-stage, U-reset, U-prec-head, C-U-reset.
-17. **U17.** The record hint carries every reset-relevant field. Those fields are the scope `recordsHead` returns (receiver, origin, stream, incarnation, schema, accessEpoch) and the head position. The follower stores that same scope on its cache cursor. Same scope is every scope field equal. A difference in any field, including schema or accessEpoch while incarnation and position stay put, or a head behind the downloaded cursor, changes the hint and is reset-required. The follower does not call `recordsPage` on the old checkpoint. A stored cache cursor that omits any of those fields is not same scope. Rows: U-hint, U-prec-scope.
-18. **U18.** Every multi-frame follower copy is staged in bounded pages and published by one write that names those pages. A grant snapshot's incomplete prefix is one staging page of at most 64 KiB. Staging is not the replica and does not advance `after`. U-done names those pages as the replica and stores `after` in one write. It does not insert the grant bodies again and does not hold the snapshot in process memory. A crash before that write leaves the previous replica. A lost pin discards staging and does not publish. `grant.log_retained` bounds the grant log, not the active grants. There is no aggregate ceiling that refuses a grant the owner already shared. Rows: U-page, U-continue, U-done, U-lost, C-U-follower, C-U-apply.
+1. **U1.** `socket.conversation_subscriptions` is 8. A ninth `conversation.subscribe` on that socket is refused `subscription_capacity` and closes no existing subscription. The follower may unsubscribe one chat it opened before it subscribes another. That close is the follower's request. The least recently opened chat is the follower's local choice, by an explicit open, and stays a cold replica. The server does not choose the victim. The follow of grants is not a conversation slot. Rows: U-cap, U-local-close.
+2. **U7.** Every stored grant fits in one frame with the frame overhead. `conversation.share` refuses a grant past that cap and writes nothing. Rows: U-fit.
+3. **U8.** A record-hint frame on `conversation.subscribe` is the wake. It carries the subscription id, every field of the scope `recordsHead` returns (receiver, origin, stream, incarnation, schema, accessEpoch), and the head position. The hint changes when any of those fields changes. Open and reconnect always send the current head hint. The grantor does not read the follower's cache cursor. `after` on that subscribe is the view cursor and is not the record-cache cursor. The follower compares every field of the hint with the scope and position on its cache cursor. Same scope is every scope field equal. A same-scope head that is ahead calls `recordsHead`, then `recordsPage`. Any other difference, including schema or accessEpoch while incarnation and position stay put, or a head behind the downloaded cursor, retains the old checkpoint, does not page it, and is reset-required. A later move of any of those fields sends the hint whether or not the bounded view changed. The record cache is not replaced until an explicit later open copies the new scope from its initial checkpoint. That open takes U-fix and stores one head. Each `recordsPage` of that copy, at most 128 KiB, is U-stage and does not pass that head. A later same-scope head does not move it. U-reset publishes when staging reaches that head. Records after it are U-hint. The old checkpoint stays the cache until U-reset. Restart does not approve that reset, does not replace the head, and does not publish a partial staging. A view frame is not the wake. Rows: U-hint, U-fix, U-stage, U-reset.
+4. **U9.** An Active peer has no `PeerPoller` timer. Two waits remain: the status dial until Active or Revoked, and the connect backoff. Neither reads the catalogue. Rows: U-dial, U-backoff.
+5. **U10.** Reconnect resumes a conversation view from the cursor last applied and does not move it backwards in the same incarnation; a new incarnation replaces the view, as in #851. Rows: U-resume.
+6. **U12.** A receiver's grant change and its grant-log record commit in the same write. The record is the next position and either `active` at that epoch with the capabilities of that commit, or a tombstone `absent`. Nothing is told that has no log record. Rows: U-log, G-share, G-revoke.
+7. **U14.** The grant log retains `grant.log_retained` records per receiver, 1024. When appending the next record would pass that ceiling, the same write deletes records at or below the new position minus that ceiling. Trimming does not bump the incarnation. A place older than that gets a fresh start ([FOLLOW-028 and FOLLOW-029](../../design/features/gateway/following.md)). Rows: U-trim.
+8. **U15.** The record-cache cursor is not `after`. `after` on a chat subscription is the view cursor. On open or reconnect the grantor sends the current head hint, every reset-relevant scope field and the head position, and does not read the cache cursor. The follower compares every field of its cache scope and cursor to that hint. A reset starts at the new scope's initial checkpoint. U-fix stores one head before the first page. Each page of the copy is stored in staging and does not pass that head. The publish write names the staged records as the cache and sets the cursor to that head. A crash before that write leaves the old checkpoint. Staging is not the cache. Rows: U-hint, U-fix, U-stage, U-reset, C-U-reset.
+9. **U16.** One reset pass has one head. U-fix records that head and the initiator before the first staging page. U-stage does not adopt a later same-scope head. U-reset publishes when staging reaches the recorded head. Records after that head are U-hint. Restart does not replace the head and does not publish a partial prefix. Rows: U-fix, U-stage, U-reset, U-prec-head, C-U-reset.
+10. **U17.** The record hint carries every reset-relevant field. Those fields are the scope `recordsHead` returns (receiver, origin, stream, incarnation, schema, accessEpoch) and the head position. The follower stores that same scope on its cache cursor. Same scope is every scope field equal. A difference in any field, including schema or accessEpoch while incarnation and position stay put, or a head behind the downloaded cursor, changes the hint and is reset-required. The follower does not call `recordsPage` on the old checkpoint. A stored cache cursor that omits any of those fields is not same scope. Rows: U-hint, U-prec-scope.
 
 | Row | State | Event | Guard | Next state | Who may cause it | Durable write in the same commit | Audit record |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| U-open | closed | Grant subscribe | The socket has no grant subscription. `after` is the last complete snapshot, or absent on the first subscribe. | open at that `after` | The follower | None on a grant row. The follower keeps `after`. | None |
-| U-cursor | open | A frame is built | The position is this receiver's grant-log counter from U-log | open. Owner catalogue revisions are not positions in this stream. | The grantor's subscription task | None. The log record already committed with the grant. | None |
 | U-log | receiver grant log at position N | A grant for this receiver is inserted, its epoch changes, or it is removed | The grant write commits. The subject kind is `receiver`. | Position N+1. An insert or epoch change stores active, the epoch, and the capabilities and constraints of this commit. Those contents do not change when a later commit updates the grant row. A removal stores a tombstone absent for that grant key, and no capabilities. | The owner's grant write | The grant change and this log record in the same write. Retention past the ceiling is U-trim in this same write. The subscription task is not in this commit. | The grant row's audit. This record names the position, the grant key, active or absent, and, when active, the capabilities and constraints of this commit. |
 | U-trim | grant log holds `grant.log_retained` records, 1024 | U-log appends the next record | N+1 would exceed `grant.log_retained` | The log holds the newest `grant.log_retained` records. The oldest retained position is the floor. | The owner's grant write | This same write deletes every record at or below N+1 minus `grant.log_retained`. The incarnation is not bumped. | None. The grant row's audit is U-log. |
-| U-stale | closed or open | Reconnect presents `after` | `after` is the server's current incarnation and `after.position` is older than the oldest retained position | The presented `after` is refused. The follower drops it and takes U-full. The server does not replay a hole and does not merge. | The follower | Nothing on the server. The follower's next write is U-full. | Refusal, cause grant log floor, initiator the follower |
-| U-page | open | The next prefix would pass 64 KiB | The cut is on a grant boundary. This is the first incomplete frame of the snapshot. | paging. Stream cursor stays at `after`. | The grantor's subscription task | The follower commits this prefix, at most 64 KiB, as the next grant-snapshot staging page. The replica and `after` are not in this write. Staging is not the replica. The server keeps `snapshotId` in process memory. The frame carries `complete: false`, `page`, and `snapshotId`. | None |
-| U-continue | paging | The follower sends `page` and `snapshotId` with the same `after` | The server still holds that pin | paging, or open if this prefix finishes the snapshot | The follower | This prefix is committed as the next staging page, at most 64 KiB. None on the replica and none on `after`. A page already staged for this pin is not staged again. When the prefix finishes, the next row is U-done. | None |
-| U-change | paging | A grant row changes | A pin is held | paging. The pin is unchanged. The grant change is the next snapshot. | The owner's grant write, which is the grant table's commit | The grant write is U-log, including the log record. The pin is not rewritten. | The grant table's audit. None on the pin. |
-| U-done | paging or open | A frame is `complete: true` | The frame names every grant of this snapshot through the new cursor | open. The stream cursor advances to this snapshot. The pin is dropped. | The grantor's subscription task | If this completing frame is not already a staging page, this write commits it as one page of at most 64 KiB. The same write names every staged page of this snapshot as the replica and stores the new `after`. It does not insert a grant body an earlier page already stored. A grant or tombstone from any staged page is in the replica when `after` names the snapshot. A revoke removes the local row. An epoch or capability change replaces the local row. Neither the replica nor `after` lands without the other. Staging is not the replica until this write. An incomplete frame is not this row. | None on the grantor's grant row. The frame did not write a grantor grant. |
-| U-lost | paging | The server no longer holds the pin | Restart, or the pin was dropped | open at `after`. `page` and grant-snapshot staging are discarded. Staging is not published. | The follower | Delete the staging pages of that pin. The replica and `after` stay. | None |
-| U-drop | paging | The follower disconnects | A pin is held | closed. The pin is dropped. | The connection | None on the replica and none on `after`. Grant-snapshot staging for that pin is discarded and is not published. The follower's `after` stays the last complete snapshot. | None |
-| U-full | closed or open | Subscribe with no `after`, or U-stale | The follower has no durable cursor, or the cursor is older than the retained floor | open, after the full snapshot is applied. The local grant replica is replaced by that snapshot. | The follower | The follower replaces the replica and stores `after` in the same write, at U-done | None. No grantor grant row is written. |
-| U-resume | closed | Reconnect | The follower has a grant-stream `after` for the server's current incarnation, `after.position` is at or after the oldest retained position, and the record cursor it last applied. A grant-stream `after` from another incarnation is refused. The follower drops that `after` and takes U-full. An `after` older than the log floor takes U-stale. The server does not merge. | open at the matching grant-stream `after`. The server sends each stored log record with position greater than `after`, including a tombstone. It sends the capabilities and constraints stored in that record. It does not read the current grant row to fill an older position. It does not skip a removal. A conversation view follows #851, which replaces the view on a new incarnation. A cursor does not move backwards in the same incarnation. | The follower | None until U-done | Refusal when the grant-stream incarnation differs, cause incarnation changed, initiator the follower. None when the incarnation matches. |
-| U-ahead | open | The follower presents a cursor ahead of the stream | `cursor_ahead` | open. The presented cursor is refused. | The follower | Nothing | Refusal, cause cursor ahead, initiator the follower |
-| U-cap | eight conversation subscriptions | A ninth `conversation.subscribe` | The socket already holds `socket.conversation_subscriptions` | The ninth is refused `subscription_capacity`. No existing subscription is closed. The grant subscription stays. | The server | Nothing | Refusal, cause subscription capacity, initiator the subscriber |
+| U-resume | closed | Reconnect | The follower has the view cursor it last applied | open at that view cursor. A conversation view follows #851, which replaces the view on a new incarnation. A cursor does not move backwards in the same incarnation. | The follower | None | None |
+| U-cap | eight conversation subscriptions | A ninth `conversation.subscribe` | The socket already holds `socket.conversation_subscriptions` | The ninth is refused `subscription_capacity`. No existing subscription is closed. | The server | Nothing | Refusal, cause subscription capacity, initiator the subscriber |
 | U-local-close | eight conversation subscriptions | The follower unsubscribes one chat before it subscribes another | The follower names the subscription. The least recently opened chat is the follower's choice, by its own explicit open, not by frame arrival. | That named chat is unsubscribed and stays a cold replica. The server closes only the subscription the follower named. | The follower | The follower records which chat is cold | None on a grant row |
-| U-grant-cap | one grant subscription | A second grant subscribe on that socket | One grant target is already open | closed for the second target. The first stays. | The follower | Nothing | Refusal, cause subscription capacity, initiator the follower |
-| U-fit | absent or active | `conversation.share` or an epoch bump | The encoded grant would not fit in one frame with the frame overhead | Unchanged | The owner | Nothing | Refusal, cause grant frame, initiator the owner. The subscription is not ended `too_large`. |
+| U-fit | absent or active | `conversation.share` or an epoch bump | The encoded grant would not fit in one frame with the frame overhead | Unchanged | The owner | Nothing | Refusal, cause grant frame, initiator the owner. |
 | U-hint | a chat subscription opens, reconnects, or is open | Subscribe, reconnect, or any reset-relevant field of the committed head moves | On open or reconnect the grantor sends the current head hint. The hint is the subscription id, the scope `recordsHead` returns (receiver, origin, stream, incarnation, schema, accessEpoch), and the head position. It does not read the follower's cache cursor. `after` is the view cursor and is not the record-cache cursor. The follower compares every field of that hint with the scope and position stored on its cache cursor. On a later move, any of those fields changed, whether or not the bounded view changed and whether or not incarnation and position stayed put. | The subscription stays. The grantor sends that hint. Same scope, every scope field equal, and the position ahead, or no cache cursor: the follower calls `recordsHead`, then `recordsPage` from the cache cursor. Any other difference, including schema or accessEpoch while incarnation and position are unchanged, or a head behind the downloaded cursor: the follower retains the old checkpoint and does not page it. The cache cursor is marked reset-required. The conversation view may still be replaced. The record cache is not. | The grantor's subscription task | None on the grantor. The record already committed. The hint is not the cursor. The follower writes the records it applies only from a same-scope page, and the cache cursor it writes stores that page's scope (receiver, origin, stream, incarnation, schema, accessEpoch) and position. | None |
 | U-fix | reset-required, no fixed head stored | The follower's explicit open calls `recordsHead` for the new scope | This open is the approval. Restart does not take this row. No fixed head is stored yet. | reset-required. H is the head this call returned. The published cache is the old checkpoint. | The follower's explicit open | H, the scope (receiver, origin, stream, incarnation, schema, and accessEpoch), the cause, and the initiator. No page is stored. The published cache and its cursor are not in this write. A later same-scope head does not replace H. | Target the chat, before no fixed head, after H, cause a reset-relevant scope field changed, initiator the record source. The open is the approval, not a new cause. |
 | U-stage | reset-required, H stored by U-fix | A `recordsPage` of the new scope returns | The page is one response, at most 128 KiB, and it is the next contiguous prefix from the new scope's initial checkpoint, or from the last record this staging already stores, and it does not pass H. A later same-scope head is not a new H. The published cache is still the old checkpoint. A page of the old checkpoint is not this row. A head behind H, or a different scope field, discards this staging and H and does not publish. | reset-required. Staging holds that prefix, ending at or before H. The published cache is unchanged. | The follower's explicit open | That page's records and the staging cursor set to the last record of that page. H stays. The published cache and its cursor are not in this write. A crash leaves the prefix the last staging write committed. | None. The cache did not change. U-fix recorded the initiator. U-reset records the publish. |
 | U-reset | reset-required, and staging has reached H, or H has no page to copy | The last staged record is H, or U-fix found the initial checkpoint is already H | H is the head U-fix stored. A later same-scope head does not replace H and does not delay this write. Restart does not publish. Staging, when any page was copied, is a contiguous prefix from the initial checkpoint through H. The published cursor is not set past H. | The cache is the staged records. The cache cursor names H. reset-required is clear. Records committed after H are U-hint. | The follower's explicit open | One write names the staged pages as the cache and sets the cache cursor to H. It does not insert the record bodies again. The old checkpoint is replaced only in this write. The initiator is the one U-fix stored. A crash before the write leaves the old checkpoint, H, and staging unpublished. | Target the chat, before the old cursor, after H, cause the cause U-fix stored, initiator the initiator U-fix stored. The open is the approval, not a new cause. |
 | U-dial | peer phase Pending | Wait until the enrollment finishes | The phase is not Active | Pending, until Active or Revoked | The status dial | None. The dial does not read the catalogue. | None |
 | U-backoff | connect failed | Wait, then resume | The connect backoff | The subscriptions resume from U-resume | The follower | None. The wait does not read the catalogue or the records. | None |
-
-```mermaid
-sequenceDiagram
-  participant Follower
-  participant Stream as Grant stream
-  participant Pin as Snapshot pin
-  Follower->>Stream: subscribe with after
-  Stream->>Pin: the first incomplete frame mints snapshotId
-  Note over Stream: the stream cursor stays at after
-  Follower->>Follower: persist this prefix as a staging page, at most 64 KiB
-  Follower->>Stream: page and snapshotId with the same after
-  Stream->>Follower: the next prefix of that pin
-  Note over Pin: a grant change is the next snapshot
-  Note over Stream: the grant commit appends that receiver log record
-  Follower->>Follower: U-done names the staged pages and stores after
-  Note over Pin: a lost pin discards staging and resumes from after
-```
 
 ```mermaid
 sequenceDiagram
@@ -1339,9 +1262,7 @@ sequenceDiagram
 
 | Row | Crash point | On disk | Restart |
 | --- | --- | --- | --- |
-| C-U-follower | The follower stops while paging | `after` and the replica at the last U-done, if that write committed. Staging may hold a prefix of the pinned snapshot. That prefix is not the replica. `page` and `snapshotId` may be absent. | U-continue if the follower still has `page` and `snapshotId` and the server still holds the pin. A page already staged is not staged again. Otherwise U-lost. Staging is not published. |
-| C-U-apply | During U-done, before the replica and `after` commit | The previous `after` and the previous replica. Staging pages that committed are not the replica. | Restart resumes from that previous pair. It does not publish a partial snapshot and does not leave a new `after` on an old replica. |
-| C-U-server | The server stops while paging, or after a grant commit and before the task publishes | Grant rows and their log records as the grant commits left them. The pin is gone. | The follower takes U-lost, U-resume, or U-stale. A follower with `after` at or after the oldest retained position receives every later log record, including a tombstone. |
+| C-U-server | The server stops after a grant commit and before the follow tells it | Grant rows and their log records as the grant commits left them. | The follower goes on from its place and receives every later record, including a tombstone, or a fresh start ([FOLLOW-029](../../design/features/gateway/following.md)). |
 | C-U-hint | The follower stops after a hint and before `recordsPage` commits | The last committed record cursor | `recordsPage` resumes from that cursor. The hint did not advance it. |
 | C-U-hint-miss | The grantor stops after a record commit and before the live hint | The record is committed. No hint was delivered. | The follower's next subscribe or reconnect takes U-hint from the committed head. A mismatch is reset-required and is not paged. The view frame is not that hint. |
 | C-U-reset | After U-fix commits, or during U-stage, before U-reset commits | The old checkpoint is the cache. The cache cursor is reset-required. H is stored when U-fix committed. Staging may hold a prefix that does not pass H. That prefix is not the cache. | Restart does not approve the reset, does not replace H, and does not publish a partial prefix. The next explicit open continues U-stage toward that same H. A newer same-scope head waits for U-hint after U-reset. No stored H means the next explicit open takes U-fix. A different scope field, or a head behind H, discards H and staging without publishing and starts at the scope just read. A page from a head later than H is not this copy. |
@@ -1350,8 +1271,6 @@ sequenceDiagram
 
 | Row | Pair | Winner |
 | --- | --- | --- |
-| U-pin-race | A grant change against a held pin | U-change. The pin stays. The change is the next snapshot. |
-| U-cap-race | A ninth `conversation.subscribe` against the grant subscription | U-cap. The grant target stays. No chat is evicted. |
 | U-hint-race | An unchanged bounded view against a moved record head, or any scope field that differs, including schema or accessEpoch while incarnation and position stay put | U-hint. The hint carries every reset-relevant field. A mismatch is reset-required. The follower does not page the old checkpoint. The view frame is not the wake. |
 | U-stage-race | A different scope field against staging for the scope this open is copying, or a later same-scope head against the fixed H | A scope change discards H and staging without publishing. The published cache stays the old checkpoint. The cache stays reset-required. This open does not retarget. A later same-scope head leaves H in place. U-reset publishes at H, and U-hint pages the records after it. |
 
@@ -1359,18 +1278,13 @@ sequenceDiagram
 
 | Row | Higher | Lower | Result |
 | --- | --- | --- | --- |
-| U-prec-pin | The pinned snapshot | A live grant change, until the snapshot completes | U-change, then the next snapshot |
-| U-prec-after | `after` | A `page` whose pin is gone | U-lost. `page` is discarded. |
-| U-prec-cursor | This receiver's opaque cursor | An owner catalogue revision | U-cursor. Catalogue gaps are not stream gaps. |
 | U-prec-hint | The record-hint frame | "No frame when the view is unchanged" | U-hint |
 | U-prec-open | The follower's explicit unsubscribe | A ninth subscribe, for which chat goes cold | U-local-close. The server does not rank open order. U-cap closes nothing. |
-| U-prec-grant | The grant rows | A replayed frame | The frame writes nothing. U-full replaces the local replica from the rows. |
 | U-prec-stage | The published cache and its cursor | Reset staging | Readers see the old checkpoint until U-reset. A staging cursor is not the cache cursor. |
 | U-prec-head | The head U-fix stored | A later same-scope head, until U-reset commits | U-stage and U-reset use H. The later head is U-hint after publish. |
 | U-prec-scope | Every reset-relevant field of the hint | A comparison of incarnation and position alone | U-hint. Schema or accessEpoch can change while those two stay put. That hint is reset-required. The follower does not page the old checkpoint. |
-| U-prec-grant-stage | The published replica and `after` | Grant-snapshot staging | Readers see the previous replica until U-done. A staging page is not the replica. |
 
-**Rejected.** Ending the subscription `too_large`, advancing `after` on `complete: false`, and keeping `PeerPoller` as the Active peer's grant path are each a second cursor. Advancing `after` without naming every staged page in that same write would omit a grant or tombstone from an earlier page. Filling an older log position from the current grant row would send a later capability set under an earlier cursor. Treating the bounded view as the record wake would leave a committed record unwoken after a crash between the commit and the live hint. Treating an incarnation, schema, or epoch change as a cursor that is behind would page a checkpoint the source has replaced. Setting the cache cursor to the new head and only then calling `recordsPage` would miss that incarnation's transcript. Treating `after` as the record-cache cursor would compare the view cursor to the record head. Restart approving that reset would replace the record cache without the explicit open. An unbounded grant log would promise replay of a cursor the server no longer holds. Waking the copy from a record watch beside the subscription would be a second wake path, and the product-socket watch was deleted for that reason (#257). The server unsubscribing a chat the follower did not name, to make room for a ninth subscribe, would close a slot the follower still holds. Merging a grant-stream `after` from another incarnation would keep a cursor the server has replaced. Publishing a grant change from the subscription task without a log record in the grant commit would drop a revocation after `PeerPoller` is gone. Holding every downloaded `recordsPage` for one write of the whole transcript would make that commit unbounded: a response is at most 128 KiB, the encoded record-response ceiling in [authorized record reads](authorized-record-reads.md), and a history takes repeated pages. Publishing each new-scope page into the visible cache before the captured head is staged would show a partial new scope, or move the cache cursor onto records that are not yet the cache. Restart publishing a partial prefix would replace the cache without the open's completed copy. Discarding a matching staged prefix on the next open would download those pages again after a crash. Paging from the new head, instead of from the initial checkpoint or the last staged record of that copy, would skip the transcript. Replacing the fixed head with each newer same-scope head would keep the old cache visible for as long as the conversation stays busy. Fragmenting one `recordsPage` response is a different proposal. Each page here is still one bounded response. Holding every grant prefix in process memory, and applying that buffer in one write, would make the follower's snapshot commit unbounded: each frame is at most 64 KiB, and `grant.log_retained` bounds history, not the active grants. Refusing a share because the receiver's active grants would pass an aggregate ceiling would refuse a grant the owner already shared. Staging each frame and naming those pages in the publish write keeps each write bounded without that refusal. Comparing a hint of only incarnation and position would keep an old schema or access epoch, because those fields can change while incarnation and position stay put.
+**Rejected.** Keeping `PeerPoller` as the Active peer's grant path is a second cursor. Treating the bounded view as the record wake would leave a committed record unwoken after a crash between the commit and the live hint. Treating an incarnation, schema, or epoch change as a cursor that is behind would page a checkpoint the source has replaced. Setting the cache cursor to the new head and only then calling `recordsPage` would miss that incarnation's transcript. Treating `after` as the record-cache cursor would compare the view cursor to the record head. Restart approving that reset would replace the record cache without the explicit open. An unbounded grant log would promise replay of a cursor the server no longer holds. Waking the copy from a record watch beside the subscription would be a second wake path, and the product-socket watch was deleted for that reason (#257). The server unsubscribing a chat the follower did not name, to make room for a ninth subscribe, would close a slot the follower still holds. Merging a grant-stream `after` from another incarnation would keep a cursor the server has replaced. Publishing a grant change from the subscription task without a log record in the grant commit would drop a revocation after `PeerPoller` is gone. Holding every downloaded `recordsPage` for one write of the whole transcript would make that commit unbounded: a response is at most 128 KiB, the encoded record-response ceiling in [authorized record reads](authorized-record-reads.md), and a history takes repeated pages. Publishing each new-scope page into the visible cache before the captured head is staged would show a partial new scope, or move the cache cursor onto records that are not yet the cache. Restart publishing a partial prefix would replace the cache without the open's completed copy. Discarding a matching staged prefix on the next open would download those pages again after a crash. Paging from the new head, instead of from the initial checkpoint or the last staged record of that copy, would skip the transcript. Replacing the fixed head with each newer same-scope head would keep the old cache visible for as long as the conversation stays busy. Fragmenting one `recordsPage` response is a different proposal. Each page here is still one bounded response. Holding every grant prefix in process memory, and applying that buffer in one write, would make the follower's snapshot commit unbounded: each frame is at most 64 KiB, and `grant.log_retained` bounds history, not the active grants. Refusing a share because the receiver's active grants would pass an aggregate ceiling would refuse a grant the owner already shared. Staging each frame and naming those pages in the publish write keeps each write bounded without that refusal. Comparing a hint of only incarnation and position would keep an old schema or access epoch, because those fields can change while incarnation and position stay put.
 
 ### Pairing and discovery
 
@@ -1403,7 +1317,7 @@ pin. The LAN section does not add a discovery step.
 
 | Row | State | Event | Guard | Next state | Who may cause it | Durable write in the same commit | Audit record |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P-pending | no enrollment | Enrollment starts | The one-use code | Pending. No session and no grant stream. | Pairing | The peer record at `Pending`, and the invitation's same-person choice. The choice is true or false and does not change after this commit. No link row. The gateway principal is not known yet. | Target the invitation, before none, after Pending, cause enrollment, initiator the owner. The choice is part of that record. |
+| P-pending | no enrollment | Enrollment starts | The one-use code | Pending. No session and no follow of grants. | Pairing | The peer record at `Pending`, and the invitation's same-person choice. The choice is true or false and does not change after this commit. No link row. The gateway principal is not known yet. | Target the invitation, before none, after Pending, cause enrollment, initiator the owner. The choice is part of that record. |
 | P-active | Pending | Enrollment completes | The credential id and the receiver are stored. The invitation's choice is the one P-pending stored. No link for this gateway key remains after a revoke. A remaining link is G-unlink-retry, and this commit waits. | Active. No phase is added. Subscriptions can open. Discovery field is `none` until P-key or P-accept. | Enrollment | The phase `Active`, the credential id, and the receiver, in the same write of the credential store. When the choice is true, the link row is the next grant-store write, as G-link. A failure of that next write is G-link-retry. Admission does not report the person until the link commits. When the choice is false, no link is written. A false choice does not clear a stale link by omission. The choice is not asked again. No phase besides `Pending`, `Active`, and `Revoked`. | Target the peer, before Pending, after Active, cause enrollment complete, initiator the owner |
 | P-revoke | Pending or Active | Enrollment revoke | The owner's revoke | Revoked. No announcement. | The owner | The phase `Revoked` commits in the credential store. The link removal is the next grant-store write, G-unlink. A failure of that next write is G-unlink-retry. The two stores are not one commit. | Target the peer, before Pending or Active, after Revoked, cause revoke, initiator the owner |
 | P-key | none, phase Active, enrollment created with discovery enabled | The dialer mints one generation | This side is the dialer. The phase is Active. No generation is unfinished. A new generation does not start while one is unfinished. | keyed | The dialer | The generation id, 32 bytes, and this side's X25519 private key (RFC 7748), 32 bytes. The public half is X25519(private, basepoint 9), the 32-byte little-endian u-coordinate, not an encoding of the private key, and it is sent only after this commit. No peer public. No discovery byte is sent in this commit. | Target the peer, before none, after keyed, cause local key, initiator this gateway |
@@ -1483,7 +1397,7 @@ not add a rule.
 **Invariant.**
 
 1. **X1.** Issues `#889` through `#897` are filed. A fence states the slice delta and the gate. A fence does not add a lifecycle state. Rows: X-filed.
-2. **X2.** Inside one store, a change a peer can observe, the cursor that names every part of it, and the audit record that transition requires commit in the same write. A cursor does not advance over a part that write did not apply. A snapshot split across frames is one part: each incomplete prefix is one staging page of at most 64 KiB, and the completing write names those pages as the replica and stores `after`. The follower does not hold the snapshot in process memory. A non-terminal gap is the uncommitted part: a grant-store effect after a credential-store commit, or an audit record whose cleanup already committed. Every effect still owed after another store has committed is that same gap, including a registration stop. The next successful write of the owing store finishes it while the process stays up. The retry does not wait for an unrelated row and does not wait for process exit. Restart uses that same reconciler. Process exit is not the reconciler. The retry writes the original target, before, after, cause, and initiator. The retrying process is not a new initiator. A retained operational log has a ceiling. A terminal row is deleted only after its audit has committed. A nonterminal webhook backlog has that same ceiling. At the ceiling the next insert does not commit, and the replay cursor stays at the last checkpoint whose row committed. A cursor is not set to a head the stored records do not include. Reset staging stores each bounded page before the cache swap. Staging is not the cache. The cache cursor moves in the publish write, and only to the last staged record. A reset pass records one fixed head and its initiator before the first staging page. Publish runs when staging reaches that head. A later same-scope head is the ordinary page path after publish. An expiry stop copies the initiator stored before the stop. Restart as the first reader is that stored initiator. A stopped registration is deleted with its URL, mac key, and replay cursors once no nonterminal row remains and every terminal audit has committed. A stopped registration is not a second retained log. A peer reads the committed record the cursor names. An older grant-log position stores the grant contents of that write. A lost live hint is recovered when subscribe or reconnect compares the cache cursor to the committed head. A record hint carries every reset-relevant scope field and the head position. An equal subset of those fields is not same scope. That mismatch is reset-required. It is not a cursor that is behind. Every multi-frame follower copy is staged in bounded pages. The published replica and its cursor move only in the write that names those pages. An external identity byte string has a fixed length. The read is bounded to that length. Any other length is a typed refusal and is not migrated. An announcement requires a current credential. Phase Active does not replace that check. The conversation store and the outbox are not one store. The grant store and the conversation file are not one store. The credential store and the grant store are not one store. The audit sink is not the grant store. The filesystem and the audit sink are not one store. Rows: U-done, U-page, U-lost, U-log, U-resume, U-hint, U-fix, U-stage, U-reset, W-observe, W-issue-expired, W-cred, W-retire-reg, G-link-retry, G-unlink-retry, D-adopt, D-adopt-bad, D-audit-retry, D-cleanup-retry, P-revoke, P-announce, P-quiet, W-reconcile, W-rescan, W-cred-retry, W-trim, W-backlog, W-retire, P-rekey.
+2. **X2.** Inside one store, a change a peer can observe, the cursor that names every part of it, and the audit record that transition requires commit in the same write. A cursor does not advance over a part that write did not apply. Grants told together are one part: their sessions are copied first, then the grants and the place are stored in one write. A non-terminal gap is the uncommitted part: a grant-store effect after a credential-store commit, or an audit record whose cleanup already committed. Every effect still owed after another store has committed is that same gap, including a registration stop. The next successful write of the owing store finishes it while the process stays up. The retry does not wait for an unrelated row and does not wait for process exit. Restart uses that same reconciler. Process exit is not the reconciler. The retry writes the original target, before, after, cause, and initiator. The retrying process is not a new initiator. A retained operational log has a ceiling. A terminal row is deleted only after its audit has committed. A nonterminal webhook backlog has that same ceiling. At the ceiling the next insert does not commit, and the replay cursor stays at the last checkpoint whose row committed. A cursor is not set to a head the stored records do not include. Reset staging stores each bounded page before the cache swap. Staging is not the cache. The cache cursor moves in the publish write, and only to the last staged record. A reset pass records one fixed head and its initiator before the first staging page. Publish runs when staging reaches that head. A later same-scope head is the ordinary page path after publish. An expiry stop copies the initiator stored before the stop. Restart as the first reader is that stored initiator. A stopped registration is deleted with its URL, mac key, and replay cursors once no nonterminal row remains and every terminal audit has committed. A stopped registration is not a second retained log. A peer reads the committed record the cursor names. A lost live hint is recovered when subscribe or reconnect compares the cache cursor to the committed head. A record hint carries every reset-relevant scope field and the head position. An equal subset of those fields is not same scope. That mismatch is reset-required. It is not a cursor that is behind. A reset copy is staged in bounded pages. The published replica and its cursor move only in the write that names those pages. An external identity byte string has a fixed length. The read is bounded to that length. Any other length is a typed refusal and is not migrated. An announcement requires a current credential. Phase Active does not replace that check. The conversation store and the outbox are not one store. The grant store and the conversation file are not one store. The credential store and the grant store are not one store. The audit sink is not the grant store. The filesystem and the audit sink are not one store. Rows: U-log, U-resume, U-hint, U-fix, U-stage, U-reset, W-observe, W-issue-expired, W-cred, W-retire-reg, G-link-retry, G-unlink-retry, D-adopt, D-adopt-bad, D-audit-retry, D-cleanup-retry, P-revoke, P-announce, P-quiet, W-reconcile, W-rescan, W-cred-retry, W-trim, W-backlog, W-retire, P-rekey.
 
 | Row | State | Event | Guard | Next state | Who may cause it | Durable write in the same commit | Audit record |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1509,13 +1423,13 @@ not add a rule.
 | 4276883443 | G-share, G1 |
 | 4276883449 | W-cred, W-refuse, W14 |
 | 4277036045 | U-hint, U8 |
-| 4277036049 | U-page, U-fit, U3, U7 |
+| 4277036049 | U-fit, U7 |
 | 4277036055 | W-audit-fail, W-unknown, W7, W10 |
 | 4277051005 | U-hint, U8 |
 | 4277238726 | G-share, G-link, G2 |
 | 4277238738 | U-fit, U7 |
 | 4277238746 | P-offer, P-install, C-P-offered, C-P-installed, P5, P6 |
-| 4277251455 | U-cursor, U2 |
+| 4277251455 | FOLLOW-028, FOLLOW-029 |
 | 4277416501 | D-exec-root, D-exec-none, D11 |
 | 4277416507 | W-queue, W5 |
 | 4277416511 | D-create, D1 |
@@ -1530,10 +1444,10 @@ not add a rule.
 | 4278163262 | W-cursor-race, W3 |
 | 4278163268 | D-open-bad, D-audit-down, D12 |
 | 4278227077 | D-exec-hide, D-name, D11 |
-| 4278227081 | U-page, U-done, U3, U11 |
+| 4278227081 | FOLLOW-028, FOLLOW-029 |
 | 4278227087 | W-audit-fail, W7 |
 | 4278227090 | X1 |
-| 4278447582 | U-page, U-continue, U-change, U-lost, U4, U5, U6 |
+| 4278447582 | FOLLOW-028, FOLLOW-029 |
 | 4278447592 | W-deadline-queued, W-audit-race, W8 |
 | 4278447598 | D-exec-hide, D11 |
 | 4278447611 | W-post, W13 |
@@ -1553,15 +1467,15 @@ not add a rule.
 | 4278952343 | P-pending, P-active, P-link, G-link, C-P-choice |
 | 4278952347 | W-reconcile, W-unknown, W-deadline-known, W20 |
 | 4278952353 | P-announce, P7 |
-| 4279054325 | U-done, U-full, C-U-apply, U13 |
-| 4279054331 | U-trim, U-stale, U-full, U14 |
+| 4279054325 | FOLLOW-028, FOLLOW-029 |
+| 4279054331 | U-trim, U14 |
 | 4279054335 | G-unlink-retry, C-G-unlink, G11 |
 | 4279068029 | G-refuse-old, G-current, G10 |
 | 4279299634 | P-key, P-publish, P-accept, P-cross, P14 |
 | 4279299640 | G-link-retry, C-G-link, P-active, P10 |
 | 4279334719 | D-name, D10 |
 | 4279334725 | W-retry, W-unknown, W9 |
-| 4279475116 | U-done, U-page, C-U-apply, U11, U13 |
+| 4279475116 | FOLLOW-028, FOLLOW-029 |
 | 4279475120 | G-link-retry, G-unlink-retry, X2 |
 | 4279475123 | D-audit-retry, C-D-audit, D-audit-down, D12 |
 | 4279475125 | P-revoke, G-unlink, G-unlink-retry, X2 |
@@ -1583,7 +1497,7 @@ not add a rule.
 | 4280968726 | W-observe, W-cred, W-cred-retry, W-prec-initiator, W24 |
 | 4280968733 | W-retire-reg, W-retire, C-W-retire-reg, W25 |
 | 4281173067 | U-hint, U8, U17 |
-| 4281173079 | U-page, U-continue, U-done, U-lost, C-U-apply, U18 |
+| 4281173079 | FOLLOW-028, FOLLOW-029 |
 | 4281173086 | D-adopt, D-adopt-bad, D6, D14 |
 | 4281436518 | P-retry-offered, P-publish, C-P-offered, P5 |
 | 4281436527 | W-incarnation, W-incarnation-race, C-W-incarnation, C-W-reset, W18 |
@@ -1596,7 +1510,7 @@ a procedure.
 - An orphan `.nessa-binding` that is not exactly 32 bytes is refused (D-adopt-bad). The read stops at 33 bytes. The file is not rewritten and not migrated.
 - A copied `.nessa-binding` at another path is refused (D-copy). No
   generation is added. The existing resource stays on its stored path.
-- A grant snapshot larger than one frame is staged one page at a time (U-page, U-done). `grant.log_retained` bounds the log, not the active grants.
+- `grant.log_retained` bounds the log, not the active grants.
 - `unknown` means the POST may have left (W-unknown). There is no receiver
   acknowledgement.
 - The due time is `due_at` on the outbox row (W-due). There is no second
@@ -1608,8 +1522,6 @@ a procedure.
 - A command a harness runs without asking Nessa is outside this gate.
 - Cloud agents and the owner phone are later principals. No slice here
   builds them.
-- The snapshot pin is server process memory (U-lost). A restart loses it,
-  and the follower resumes from `after`.
 - A sandbox that cannot hide `.nessa-binding` is refused `exec`
   (D-exec-hide). This proposal does not name a profile that hides one file.
 - The record inside a webhook body is the `recordsPage` encoding (W13).
@@ -1617,7 +1529,7 @@ a procedure.
 - The conversation store and the webhook outbox are not one transaction
   (C-W-gap).
 - The grant log retains `grant.log_retained` records per receiver
-  (U-trim). An older cursor takes a full snapshot (U-stale).
+  (U-trim). An older place gets a fresh start.
 - Refusing or deleting the grant store leaves the conversation metadata
   file in place (G-refuse-old). The credential store and the link row
   are not one transaction. The live retry closes a removal (G-unlink-retry), a missing insert (G-link-retry), a missing mismatch audit (D-audit-retry), a registration stop (W-cred-retry), and a marker cleanup with its audit (D-cleanup-retry). The retry keeps the original initiator. Admission does not report the person until a true choice's link commits.
@@ -1822,7 +1734,7 @@ enforces a filesystem sandbox, the audit names the profile it applied, and
 a path outside that profile's roots is refused. A denied program is
 refused and the audit names the matcher. A command-rule list whose
 encoding would not fit in one grant frame is refused and the row is
-unchanged. The grant subscription stays open. Deleting the directory
+unchanged. The follow of grants stays open. Deleting the directory
 and creating another at the same path does not keep the grant. The reuse
 test does that on a filesystem that reuses device and inode numbers and
 does not copy `.nessa-binding`. The open is refused and the grants are
@@ -1896,19 +1808,11 @@ This slice adds `grant.log_retained` to `docs/limits.md`.
 
 ## Gate
 
-A new share, a revoke, and an epoch change each arrive on the grant
-subscription with no `catalogueHead` from `peer.poll_interval`. A revoke
-commits a tombstone on that receiver's grant log in the same write. A
-follower that reconnects with the old `after` in the same incarnation
-receives that tombstone. A complete frame names the staged pages and stores
-`after` in the same write. An incomplete prefix is one staging page of at
-most 64 KiB and is not the replica. The follower does not hold the snapshot
-in process memory. Each grant-log record stores the capabilities and constraints of that commit, and reconnect sends those stored contents. Opening or reconnecting a chat sends the current head hint, every reset-relevant scope field and the head position. A hint equal only in incarnation and position is not same scope. The view cursor in `after` is not the record-cache cursor. A mismatch stays reset-required until an explicit later open copies the new scope from its initial checkpoint. That open records one head. Each page of that copy is staged up to that head. One write then publishes that staging as the cache. A later same-scope head is paged after that publish. The old cache stays visible until that write. An `after` older than the grant-log floor
-takes a full snapshot. A grant
-set larger than 64 KiB arrives as frames cut inside that bound. An
-incomplete frame keeps the stream cursor and resumes with `page` and
-`snapshotId`. The
-subscription stays open. A new
+A new share, a revoke, and an epoch change each arrive on `grants.follow`
+with no `catalogueHead` from `peer.poll_interval`. A revoke commits a
+tombstone on that receiver's grant log in the same write. What a follower
+is told after a cut is [FOLLOW-028](../../design/features/gateway/following.md).
+Opening or reconnecting a chat sends the current head hint, every reset-relevant scope field and the head position. A hint equal only in incarnation and position is not same scope. The view cursor in `after` is not the record-cache cursor. A mismatch stays reset-required until an explicit later open copies the new scope from its initial checkpoint. That open records one head. Each page of that copy is staged up to that head. One write then publishes that staging as the cache. A later same-scope head is paged after that publish. The old cache stays visible until that write. A new
 message on an opened chat arrives on `conversation.subscribe` the same
 way. A commit that leaves the bounded view unchanged still sends the
 record-hint frame, and the copy that follows it puts the new records in
@@ -1920,7 +1824,7 @@ enrollment still completes through the status dial, and that dial stops
 at Active.
 The follower unsubscribes one chat it opened before it subscribes
 another. A raw ninth `conversation.subscribe` is refused
-`subscription_capacity` and closes nothing. The grant subscription
+`subscription_capacity` and closes nothing. The follow of grants
 is still open while eight chats are live.
 
 ## Depends on

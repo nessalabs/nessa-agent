@@ -44,6 +44,7 @@ fn transport_outage_releases_product_until_new_live_acceptance() {
     );
     assert!(!schedule.owns("chat"));
     assert_eq!(schedule.retry_at_ms, Some(600));
+    assert!(!schedule.gave_up(&schedule.selection));
 
     schedule.worker = Some(worker(false));
     assert!(!schedule.owns("chat"));
@@ -52,6 +53,7 @@ fn transport_outage_releases_product_until_new_live_acceptance() {
     assert_eq!(schedule.finish_attempt(ReadFailure::Refused, 600), Ok(()));
     assert!(schedule.owns("chat"));
     assert!(schedule.blocked);
+    assert!(!schedule.gave_up(&schedule.selection));
     assert_eq!(schedule.retry_at_ms, None);
 }
 
@@ -77,9 +79,17 @@ fn accepted_live_worker_forwards_replica_failures_to_the_poller() {
 fn rejected_or_malformed_carrier_leaves_the_product_route_available() {
     let mut schedule = accepted_schedule();
     schedule.worker = Some(worker(false));
+    let selected = schedule.selection.clone();
+    assert!(!schedule.gave_up(&selected));
     assert_eq!(schedule.finish_attempt(ReadFailure::Refused, 0), Ok(()));
     assert!(!schedule.owns("chat"));
     assert_eq!(schedule.retry_at_ms, None);
+    assert!(schedule.gave_up(&selected));
+    let again = GrantLiveSelection {
+        lifetime: ReadStop::new(),
+        ..selected
+    };
+    assert!(!schedule.gave_up(&again));
 
     for failure in [
         ReadFailure::Protocol,

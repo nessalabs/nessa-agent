@@ -905,7 +905,7 @@ impl PendingGrant {
         let (mut merged, mut previous) =
             earlier.map_or_else(Default::default, |frame| (frame.entries, frame.copies));
         merged.retain(|(id, ..)| !entries.iter().any(|(told, ..)| told == id));
-        merged.extend(entries);
+        merged.extend(entries.into_iter().filter(|(_, removed, ..)| !removed));
         let entries = merged;
         let copies = last_present(&entries)
             .into_iter()
@@ -1403,9 +1403,15 @@ impl RetainedCache {
                 .as_ref()
                 .map(|selected| selected.scope.stream().as_str().to_owned());
             #[cfg(not(feature = "joined-record-pilot"))]
-            let uses_backfill = false;
+            let (live_lane, uses_backfill) = (false, false);
             #[cfg(feature = "joined-record-pilot")]
-            let uses_backfill = focused.is_some() && follow.conversations().len() > 1;
+            let live_lane = selected.as_ref().is_some_and(|selected| {
+                !scheduled
+                    .as_ref()
+                    .is_some_and(|running| running.gave_up(selected))
+            });
+            #[cfg(feature = "joined-record-pilot")]
+            let uses_backfill = live_lane && follow.conversations().len() > 1;
             let ready_lane = !chats.views.is_empty()
                 || chats.opening.is_some()
                 || focused.is_some()
@@ -1587,7 +1593,7 @@ impl RetainedCache {
             #[cfg(feature = "joined-record-pilot")]
             let reserves_backfill =
                 backfill.reserve_slot(uses_backfill || copying, &mut chats.views);
-            let chat_slots = native_follow_chat_slots(focused.is_some(), reserves_backfill);
+            let chat_slots = native_follow_chat_slots(live_lane, reserves_backfill);
             chats.trim_to_slots(chat_slots, focused.as_deref());
             #[cfg(feature = "joined-record-pilot")]
             if selector.is_some() {

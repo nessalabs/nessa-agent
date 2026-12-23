@@ -137,6 +137,14 @@ async fn spec_follow_028_only_a_paired_gateway_follows_and_only_while_it_is_let_
     assert_eq!(refusal(&told), "forbidden");
     client.close().await;
 
+    let policy = nessa_conversation_stores::infrastructure::CedarOwnerPhonePolicyEvaluator::new();
+    let feed = super::issues::phone_feed(Arc::new(policy.unwrap())).await;
+    let mut client = connect(feed.state.clone(), &feed.phone.session);
+    client.follow_grants("mine", None).await;
+    let told = client.told("mine").await;
+    assert_eq!(refusal(&told), "forbidden");
+    client.close().await;
+
     let fixture = fixture.with_devices(this_device(true));
     let session = fixture.session.clone();
     let mut fixture = fixture.signed_in_as_peer(&PEER).await;

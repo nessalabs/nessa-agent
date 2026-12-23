@@ -1629,6 +1629,8 @@ fn spec_follow_029_any_order_of_grants_and_copies_ends_with_what_is_held_now() {
                 &current,
                 pending.take(),
             ));
+            let waiting = &pending.as_ref().unwrap().entries;
+            assert!(waiting.iter().all(|(_, removed, ..)| !removed));
             finish(store, &mut pending);
         }
         while let Some(frame) = &mut pending {

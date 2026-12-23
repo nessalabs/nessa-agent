@@ -205,12 +205,10 @@ A failure after an earlier commit leaves that commit in the cache. The next
 operation reads the durable position. The existing Direct and Relay selections
 still request an ordinary fixed-target Page.
 
-A desktop with an existing native peer enrollment asks for LivePage support
-when it opens its authenticated Product grant subscription. By default the
-origin advertises its mounted carrier only to an enrolled peer credential.
-An older origin rejects the new option. The follower opens the ordinary
-grant subscription once on the same connection and keeps copying through
-Product until a later authenticated connection reports support.
+A desktop with an existing native peer enrollment asks for a LivePage binding
+when a conversation is selected. By default the origin accepts one only from
+an enrolled peer credential. When it refuses, the follower keeps copying that
+selection through Product, and asks again at the next selection.
 
 An admitted conversation view can lease its exact retained scope while the
 same socket's window publication shows that conversation in the focused

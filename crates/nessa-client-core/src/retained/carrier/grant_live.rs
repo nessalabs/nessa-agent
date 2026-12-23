@@ -37,9 +37,20 @@ impl GrantLiveSchedule {
         self.selection.scope.stream().as_str() == conversation
     }
 
-    pub(in crate::retained) fn can_park(&self, selected: &GrantLiveSelection) -> bool {
+    fn serves(&self, selected: &GrantLiveSelection) -> bool {
         self.selection.scope == selected.scope
             && Arc::ptr_eq(&self.selection.lifetime, &selected.lifetime)
+    }
+
+    pub(in crate::retained) fn gave_up(&self, selected: &GrantLiveSelection) -> bool {
+        self.serves(selected)
+            && self.worker.is_none()
+            && self.retry_at_ms.is_none()
+            && !self.blocked
+    }
+
+    pub(in crate::retained) fn can_park(&self, selected: &GrantLiveSelection) -> bool {
+        self.serves(selected)
             && !selected.lifetime.is_stopped()
             && self
                 .worker
@@ -97,10 +108,9 @@ impl RetainedCache {
             *schedule = None;
             return Ok(());
         };
-        let same = schedule.as_ref().is_some_and(|running| {
-            running.selection.scope == selected.scope
-                && Arc::ptr_eq(&running.selection.lifetime, &selected.lifetime)
-        });
+        let same = schedule
+            .as_ref()
+            .is_some_and(|running| running.serves(&selected));
         if !same {
             *schedule = None;
             if !self.has_live_grant(&selected.scope)? {
