@@ -2492,6 +2492,18 @@ both inside the existing physical worker/permit. Current reader/product selectio
 uses the same freshly reloaded, correlated issued record. Generated Apple bindings
 and app Send remain consuming integration work.
 
+### One type per gateway method
+
+`crates/nessa-product-values` holds what a gateway method is: `Method`,
+`ErrorCode`, `SharedRefusal`, `Applied`, `ProductLane` and `NoParams`. It has no
+IO, no runtime and none of our own crates below it.
+`crates/nessa-protocol/src/product/methods.rs` implements `Method` once per
+manifest method, and `packages/nessa-client/src/generated/product-methods.ts` is
+the client's map of the same methods. `scripts/generate-product-protocol.mjs`
+writes all three generated files through `scripts/product-protocol/method-types.mjs`;
+`method-errors.mjs` there names each method's error enum until the manifest lists
+them. Rules: [method contract](../design/features/gateway/method-contract.md).
+
 ### Shared product contract values
 
 `crates/nessa-protocol/src/product_contract/generated.rs` publishes the pure typed

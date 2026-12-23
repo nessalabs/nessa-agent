@@ -43,6 +43,7 @@ use nessa_auth::application::session::{
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{Action, AudienceId, CredentialId};
+use nessa_product_values::ProductLane;
 #[cfg(test)]
 use nessa_protocol::product::generated::wire_shape_product_session_ready;
 use nessa_protocol::product::generated::{
@@ -50,8 +51,8 @@ use nessa_protocol::product::generated::{
     CredentialIssueWindowParams, CredentialListParams, CredentialListResult,
     CredentialRevokeParams, CredentialRevokeResult, ExistingCredentialResult,
     IssuedCredentialResult, PairingWaiting, PermissionReviewNotice, PermissionReviewWaiting,
-    ProductLane, ProductMethod, ProductSessionReady, RuleChanged, SessionAuthenticateParams,
-    SessionChallenge, SessionTermination, WorkspaceCommand, MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES,
+    ProductMethod, ProductSessionReady, RuleChanged, SessionAuthenticateParams, SessionChallenge,
+    SessionTermination, WorkspaceCommand, MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES,
     MAX_LISTED_CREDENTIALS, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
     MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES,
     MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS, MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS,

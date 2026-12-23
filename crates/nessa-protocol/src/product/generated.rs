@@ -2,11 +2,13 @@
 //! Bounds are validated at the transport boundary; these are payload types only.
 //! Variant names are the schema's wire spellings, so a shared prefix is the wire's.
 #![allow(dead_code, clippy::enum_variant_names)]
+use super::methods;
 use crate::product_contract::generated::SessionCloseReason;
 use nessa_auth::application::dto::{
     CredentialGrantDto, CredentialMetadataDto, MembershipInputDto, PrincipalInputDto,
 };
 use nessa_auth::domain::pairing::{ConsentIntentId, DeviceKey, InvitationId};
+use nessa_product_values::{Method, ProductLane};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -14977,52 +14979,6 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
 pub fn action_for_method(method: &str) -> Option<&'static str> {
     ProductMethod::parse(method).and_then(ProductMethod::grant)
 }
-/// An admission lane: the capacity a method waits in on the gateway.
-///
-/// Generated from the `lane` of each method in
-/// `protocol/product/manifest.json`. Each lane has its own capacity, so a
-/// burst of one kind of request never takes another lane's place. How many
-/// permits each lane holds is `OperationalLimits`'s.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ProductLane {
-    Requests,
-    Controls,
-    RecordReads,
-    AppCalls,
-    Deletions,
-    UploadBegins,
-    ArtifactReads,
-    ChangeReads,
-}
-
-impl ProductLane {
-    /// Every lane, in manifest order.
-    pub const ALL: &'static [ProductLane] = &[
-        ProductLane::Requests,
-        ProductLane::Controls,
-        ProductLane::RecordReads,
-        ProductLane::AppCalls,
-        ProductLane::Deletions,
-        ProductLane::UploadBegins,
-        ProductLane::ArtifactReads,
-        ProductLane::ChangeReads,
-    ];
-
-    /// The lane's manifest spelling.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            ProductLane::Requests => "requests",
-            ProductLane::Controls => "controls",
-            ProductLane::RecordReads => "recordReads",
-            ProductLane::AppCalls => "appCalls",
-            ProductLane::Deletions => "deletions",
-            ProductLane::UploadBegins => "uploadBegins",
-            ProductLane::ArtifactReads => "artifactReads",
-            ProductLane::ChangeReads => "changeReads",
-        }
-    }
-}
-
 /// A method `protocol/product/manifest.json` declares.
 ///
 /// Generated: the manifest is the only list of methods, and this enum is
@@ -18671,1432 +18627,1486 @@ impl ProductMethod {
     /// whose manifest params are `null` takes an empty object.
     pub fn decode_params(self, params: Value) -> Result<ProductParams, ParamsRefused> {
         Ok(match self {
-            ProductMethod::SessionAuthenticate => ProductParams::SessionAuthenticate(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AuthSession => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::AuthSession,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::SessionRefresh => ProductParams::SessionRefresh(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ServerHealth => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::ServerHealth,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::ServerReach => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::ServerReach,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::ProvidersCloseIssue => ProductParams::ProvidersCloseIssue(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ProvidersProbe => ProductParams::ProvidersProbe(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ServerActivity => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::ServerActivity,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::ServerDrain => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::ServerDrain,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::ServerReopen => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::ServerReopen,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::CredentialIssue => ProductParams::CredentialIssue(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CredentialIssueWindow => ProductParams::CredentialIssueWindow(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CredentialList => ProductParams::CredentialList(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CredentialRevoke => ProductParams::CredentialRevoke(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::GroupList => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::GroupList,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::GroupMembers => ProductParams::GroupMembers(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::GroupCreate => ProductParams::GroupCreate(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PersonRename => ProductParams::PersonRename(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PersonMembership => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::PersonMembership,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::PersonInvite => ProductParams::PersonInvite(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PersonInvites => ProductParams::PersonInvites(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PersonWithdrawInvite => ProductParams::PersonWithdrawInvite(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PersonRemove => ProductParams::PersonRemove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PersonRestore => ProductParams::PersonRestore(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PersonSetRole => ProductParams::PersonSetRole(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::GroupRename => ProductParams::GroupRename(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::GroupMove => {
-                ProductParams::GroupMove(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            ProductMethod::SessionAuthenticate => {
+                ProductParams::SessionAuthenticate(decode::<methods::SessionAuthenticate>(params)?)
             }
-            ProductMethod::GroupDelete => ProductParams::GroupDelete(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::GroupAddMember => ProductParams::GroupAddMember(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::GroupRemoveMember => ProductParams::GroupRemoveMember(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::BrowserLoginCode => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::BrowserLoginCode,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::ConversationCreate => ProductParams::ConversationCreate(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationRead => ProductParams::ConversationRead(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::AuthSession => {
+                decode::<methods::AuthSession>(params)?;
+                ProductParams::AuthSession
+            }
+            ProductMethod::SessionRefresh => {
+                ProductParams::SessionRefresh(decode::<methods::SessionRefresh>(params)?)
+            }
+            ProductMethod::ServerHealth => {
+                decode::<methods::ServerHealth>(params)?;
+                ProductParams::ServerHealth
+            }
+            ProductMethod::ServerReach => {
+                decode::<methods::ServerReach>(params)?;
+                ProductParams::ServerReach
+            }
+            ProductMethod::ProvidersCloseIssue => {
+                ProductParams::ProvidersCloseIssue(decode::<methods::ProvidersCloseIssue>(params)?)
+            }
+            ProductMethod::ProvidersProbe => {
+                ProductParams::ProvidersProbe(decode::<methods::ProvidersProbe>(params)?)
+            }
+            ProductMethod::ServerActivity => {
+                decode::<methods::ServerActivity>(params)?;
+                ProductParams::ServerActivity
+            }
+            ProductMethod::ServerDrain => {
+                decode::<methods::ServerDrain>(params)?;
+                ProductParams::ServerDrain
+            }
+            ProductMethod::ServerReopen => {
+                decode::<methods::ServerReopen>(params)?;
+                ProductParams::ServerReopen
+            }
+            ProductMethod::CredentialIssue => {
+                ProductParams::CredentialIssue(decode::<methods::CredentialIssue>(params)?)
+            }
+            ProductMethod::CredentialIssueWindow => {
+                ProductParams::CredentialIssueWindow(decode::<methods::CredentialIssueWindow>(
+                    params,
+                )?)
+            }
+            ProductMethod::CredentialList => {
+                ProductParams::CredentialList(decode::<methods::CredentialList>(params)?)
+            }
+            ProductMethod::CredentialRevoke => {
+                ProductParams::CredentialRevoke(decode::<methods::CredentialRevoke>(params)?)
+            }
+            ProductMethod::GroupList => {
+                decode::<methods::GroupList>(params)?;
+                ProductParams::GroupList
+            }
+            ProductMethod::GroupMembers => {
+                ProductParams::GroupMembers(decode::<methods::GroupMembers>(params)?)
+            }
+            ProductMethod::GroupCreate => {
+                ProductParams::GroupCreate(decode::<methods::GroupCreate>(params)?)
+            }
+            ProductMethod::PersonRename => {
+                ProductParams::PersonRename(decode::<methods::PersonRename>(params)?)
+            }
+            ProductMethod::PersonMembership => {
+                decode::<methods::PersonMembership>(params)?;
+                ProductParams::PersonMembership
+            }
+            ProductMethod::PersonInvite => {
+                ProductParams::PersonInvite(decode::<methods::PersonInvite>(params)?)
+            }
+            ProductMethod::PersonInvites => {
+                ProductParams::PersonInvites(decode::<methods::PersonInvites>(params)?)
+            }
+            ProductMethod::PersonWithdrawInvite => {
+                ProductParams::PersonWithdrawInvite(decode::<methods::PersonWithdrawInvite>(
+                    params,
+                )?)
+            }
+            ProductMethod::PersonRemove => {
+                ProductParams::PersonRemove(decode::<methods::PersonRemove>(params)?)
+            }
+            ProductMethod::PersonRestore => {
+                ProductParams::PersonRestore(decode::<methods::PersonRestore>(params)?)
+            }
+            ProductMethod::PersonSetRole => {
+                ProductParams::PersonSetRole(decode::<methods::PersonSetRole>(params)?)
+            }
+            ProductMethod::GroupRename => {
+                ProductParams::GroupRename(decode::<methods::GroupRename>(params)?)
+            }
+            ProductMethod::GroupMove => {
+                ProductParams::GroupMove(decode::<methods::GroupMove>(params)?)
+            }
+            ProductMethod::GroupDelete => {
+                ProductParams::GroupDelete(decode::<methods::GroupDelete>(params)?)
+            }
+            ProductMethod::GroupAddMember => {
+                ProductParams::GroupAddMember(decode::<methods::GroupAddMember>(params)?)
+            }
+            ProductMethod::GroupRemoveMember => {
+                ProductParams::GroupRemoveMember(decode::<methods::GroupRemoveMember>(params)?)
+            }
+            ProductMethod::BrowserLoginCode => {
+                decode::<methods::BrowserLoginCode>(params)?;
+                ProductParams::BrowserLoginCode
+            }
+            ProductMethod::ConversationCreate => {
+                ProductParams::ConversationCreate(decode::<methods::ConversationCreate>(params)?)
+            }
+            ProductMethod::ConversationRead => {
+                ProductParams::ConversationRead(decode::<methods::ConversationRead>(params)?)
+            }
             ProductMethod::ConversationRecordsHead => ProductParams::ConversationRecordsHead(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::ConversationRecordsHead>(params)?,
             ),
             ProductMethod::ConversationRecordsPage => ProductParams::ConversationRecordsPage(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::ConversationRecordsPage>(params)?,
             ),
-            ProductMethod::ConversationList => ProductParams::ConversationList(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationObserve => ProductParams::ConversationObserve(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationSend => ProductParams::ConversationSend(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationSteer => ProductParams::ConversationSteer(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationRemove => ProductParams::ConversationRemove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationStop => ProductParams::ConversationStop(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationReceipt => ProductParams::ConversationReceipt(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationMessage => ProductParams::ConversationMessage(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationMessageStatus => ProductParams::ConversationMessageStatus(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationAnswer => ProductParams::ConversationAnswer(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::ConversationList => {
+                ProductParams::ConversationList(decode::<methods::ConversationList>(params)?)
+            }
+            ProductMethod::ConversationObserve => {
+                ProductParams::ConversationObserve(decode::<methods::ConversationObserve>(params)?)
+            }
+            ProductMethod::ConversationSend => {
+                ProductParams::ConversationSend(decode::<methods::ConversationSend>(params)?)
+            }
+            ProductMethod::ConversationSteer => {
+                ProductParams::ConversationSteer(decode::<methods::ConversationSteer>(params)?)
+            }
+            ProductMethod::ConversationRemove => {
+                ProductParams::ConversationRemove(decode::<methods::ConversationRemove>(params)?)
+            }
+            ProductMethod::ConversationStop => {
+                ProductParams::ConversationStop(decode::<methods::ConversationStop>(params)?)
+            }
+            ProductMethod::ConversationReceipt => {
+                ProductParams::ConversationReceipt(decode::<methods::ConversationReceipt>(params)?)
+            }
+            ProductMethod::ConversationMessage => {
+                ProductParams::ConversationMessage(decode::<methods::ConversationMessage>(params)?)
+            }
+            ProductMethod::ConversationMessageStatus => {
+                ProductParams::ConversationMessageStatus(decode::<
+                    methods::ConversationMessageStatus,
+                >(params)?)
+            }
+            ProductMethod::ConversationAnswer => {
+                ProductParams::ConversationAnswer(decode::<methods::ConversationAnswer>(params)?)
+            }
             ProductMethod::ConversationPermissionReview => {
-                ProductParams::ConversationPermissionReview(
-                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-                )
+                ProductParams::ConversationPermissionReview(decode::<
+                    methods::ConversationPermissionReview,
+                >(params)?)
             }
-            ProductMethod::ConversationQuestionReview => ProductParams::ConversationQuestionReview(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationAnswerQuestion => ProductParams::ConversationAnswerQuestion(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationCancel => ProductParams::ConversationCancel(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationClose => ProductParams::ConversationClose(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationArchive => ProductParams::ConversationArchive(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationUnarchive => ProductParams::ConversationUnarchive(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationRename => ProductParams::ConversationRename(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationDecisions => ProductParams::ConversationDecisions(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationPauseAutoPick => ProductParams::ConversationPauseAutoPick(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::DecisionExplain => ProductParams::DecisionExplain(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::DecisionLog => ProductParams::DecisionLog(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::DecisionOverview => ProductParams::DecisionOverview(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::ConversationQuestionReview => {
+                ProductParams::ConversationQuestionReview(decode::<
+                    methods::ConversationQuestionReview,
+                >(params)?)
+            }
+            ProductMethod::ConversationAnswerQuestion => {
+                ProductParams::ConversationAnswerQuestion(decode::<
+                    methods::ConversationAnswerQuestion,
+                >(params)?)
+            }
+            ProductMethod::ConversationCancel => {
+                ProductParams::ConversationCancel(decode::<methods::ConversationCancel>(params)?)
+            }
+            ProductMethod::ConversationClose => {
+                ProductParams::ConversationClose(decode::<methods::ConversationClose>(params)?)
+            }
+            ProductMethod::ConversationArchive => {
+                ProductParams::ConversationArchive(decode::<methods::ConversationArchive>(params)?)
+            }
+            ProductMethod::ConversationUnarchive => {
+                ProductParams::ConversationUnarchive(decode::<methods::ConversationUnarchive>(
+                    params,
+                )?)
+            }
+            ProductMethod::ConversationRename => {
+                ProductParams::ConversationRename(decode::<methods::ConversationRename>(params)?)
+            }
+            ProductMethod::ConversationDecisions => {
+                ProductParams::ConversationDecisions(decode::<methods::ConversationDecisions>(
+                    params,
+                )?)
+            }
+            ProductMethod::ConversationPauseAutoPick => {
+                ProductParams::ConversationPauseAutoPick(decode::<
+                    methods::ConversationPauseAutoPick,
+                >(params)?)
+            }
+            ProductMethod::DecisionExplain => {
+                ProductParams::DecisionExplain(decode::<methods::DecisionExplain>(params)?)
+            }
+            ProductMethod::DecisionLog => {
+                ProductParams::DecisionLog(decode::<methods::DecisionLog>(params)?)
+            }
+            ProductMethod::DecisionOverview => {
+                ProductParams::DecisionOverview(decode::<methods::DecisionOverview>(params)?)
+            }
             ProductMethod::DecisionHelperSettings => ProductParams::DecisionHelperSettings(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::DecisionHelperSettings>(params)?,
             ),
-            ProductMethod::DecisionSetHelper => ProductParams::DecisionSetHelper(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::DecisionHelperQueue => ProductParams::DecisionHelperQueue(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::DecisionShowAnyway => ProductParams::DecisionShowAnyway(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::DecisionForgetNote => ProductParams::DecisionForgetNote(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ProjectRules => ProductParams::ProjectRules(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::RuleChange => ProductParams::RuleChange(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationDelete => ProductParams::ConversationDelete(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationReorder => ProductParams::ConversationReorder(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactRead => ProductParams::ArtifactRead(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactGet => ProductParams::ArtifactGet(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactVersions => ProductParams::ArtifactVersions(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactLibrary => ProductParams::ArtifactLibrary(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactOpened => ProductParams::ArtifactOpened(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactRevise => ProductParams::ArtifactRevise(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactSave => ProductParams::ArtifactSave(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::TabOpen => {
-                ProductParams::TabOpen(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            ProductMethod::DecisionSetHelper => {
+                ProductParams::DecisionSetHelper(decode::<methods::DecisionSetHelper>(params)?)
             }
-            ProductMethod::RecordList => ProductParams::RecordList(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::RecordRead => ProductParams::RecordRead(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::RecordWrite => ProductParams::RecordWrite(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::RecordDelete => ProductParams::RecordDelete(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ReferenceOpen => ProductParams::ReferenceOpen(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactComments => ProductParams::ArtifactComments(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactReplies => ProductParams::ArtifactReplies(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactComment => ProductParams::ArtifactComment(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactReply => ProductParams::ArtifactReply(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactResolve => ProductParams::ArtifactResolve(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AttachmentBegin => ProductParams::AttachmentBegin(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AttachmentWrite => ProductParams::AttachmentWrite(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AgentAccountList => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::AgentAccountList,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::AgentAccountAdd => ProductParams::AgentAccountAdd(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AgentAccountRename => ProductParams::AgentAccountRename(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::DecisionHelperQueue => {
+                ProductParams::DecisionHelperQueue(decode::<methods::DecisionHelperQueue>(params)?)
+            }
+            ProductMethod::DecisionShowAnyway => {
+                ProductParams::DecisionShowAnyway(decode::<methods::DecisionShowAnyway>(params)?)
+            }
+            ProductMethod::DecisionForgetNote => {
+                ProductParams::DecisionForgetNote(decode::<methods::DecisionForgetNote>(params)?)
+            }
+            ProductMethod::ProjectRules => {
+                ProductParams::ProjectRules(decode::<methods::ProjectRules>(params)?)
+            }
+            ProductMethod::RuleChange => {
+                ProductParams::RuleChange(decode::<methods::RuleChange>(params)?)
+            }
+            ProductMethod::ConversationDelete => {
+                ProductParams::ConversationDelete(decode::<methods::ConversationDelete>(params)?)
+            }
+            ProductMethod::ConversationReorder => {
+                ProductParams::ConversationReorder(decode::<methods::ConversationReorder>(params)?)
+            }
+            ProductMethod::ArtifactRead => {
+                ProductParams::ArtifactRead(decode::<methods::ArtifactRead>(params)?)
+            }
+            ProductMethod::ArtifactGet => {
+                ProductParams::ArtifactGet(decode::<methods::ArtifactGet>(params)?)
+            }
+            ProductMethod::ArtifactVersions => {
+                ProductParams::ArtifactVersions(decode::<methods::ArtifactVersions>(params)?)
+            }
+            ProductMethod::ArtifactLibrary => {
+                ProductParams::ArtifactLibrary(decode::<methods::ArtifactLibrary>(params)?)
+            }
+            ProductMethod::ArtifactOpened => {
+                ProductParams::ArtifactOpened(decode::<methods::ArtifactOpened>(params)?)
+            }
+            ProductMethod::ArtifactRevise => {
+                ProductParams::ArtifactRevise(decode::<methods::ArtifactRevise>(params)?)
+            }
+            ProductMethod::ArtifactSave => {
+                ProductParams::ArtifactSave(decode::<methods::ArtifactSave>(params)?)
+            }
+            ProductMethod::TabOpen => ProductParams::TabOpen(decode::<methods::TabOpen>(params)?),
+            ProductMethod::RecordList => {
+                ProductParams::RecordList(decode::<methods::RecordList>(params)?)
+            }
+            ProductMethod::RecordRead => {
+                ProductParams::RecordRead(decode::<methods::RecordRead>(params)?)
+            }
+            ProductMethod::RecordWrite => {
+                ProductParams::RecordWrite(decode::<methods::RecordWrite>(params)?)
+            }
+            ProductMethod::RecordDelete => {
+                ProductParams::RecordDelete(decode::<methods::RecordDelete>(params)?)
+            }
+            ProductMethod::ReferenceOpen => {
+                ProductParams::ReferenceOpen(decode::<methods::ReferenceOpen>(params)?)
+            }
+            ProductMethod::ArtifactComments => {
+                ProductParams::ArtifactComments(decode::<methods::ArtifactComments>(params)?)
+            }
+            ProductMethod::ArtifactReplies => {
+                ProductParams::ArtifactReplies(decode::<methods::ArtifactReplies>(params)?)
+            }
+            ProductMethod::ArtifactComment => {
+                ProductParams::ArtifactComment(decode::<methods::ArtifactComment>(params)?)
+            }
+            ProductMethod::ArtifactReply => {
+                ProductParams::ArtifactReply(decode::<methods::ArtifactReply>(params)?)
+            }
+            ProductMethod::ArtifactResolve => {
+                ProductParams::ArtifactResolve(decode::<methods::ArtifactResolve>(params)?)
+            }
+            ProductMethod::AttachmentBegin => {
+                ProductParams::AttachmentBegin(decode::<methods::AttachmentBegin>(params)?)
+            }
+            ProductMethod::AttachmentWrite => {
+                ProductParams::AttachmentWrite(decode::<methods::AttachmentWrite>(params)?)
+            }
+            ProductMethod::AgentAccountList => {
+                decode::<methods::AgentAccountList>(params)?;
+                ProductParams::AgentAccountList
+            }
+            ProductMethod::AgentAccountAdd => {
+                ProductParams::AgentAccountAdd(decode::<methods::AgentAccountAdd>(params)?)
+            }
+            ProductMethod::AgentAccountRename => {
+                ProductParams::AgentAccountRename(decode::<methods::AgentAccountRename>(params)?)
+            }
             ProductMethod::AgentAccountSetDefault => ProductParams::AgentAccountSetDefault(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::AgentAccountSetDefault>(params)?,
             ),
-            ProductMethod::AgentAccountSetKey => ProductParams::AgentAccountSetKey(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AgentAccountRemove => ProductParams::AgentAccountRemove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AgentAccountSignInCommand => ProductParams::AgentAccountSignInCommand(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AgentsList => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::AgentsList,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::AgentsDescribe => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::AgentsDescribe,
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::AgentAccountSetKey => {
+                ProductParams::AgentAccountSetKey(decode::<methods::AgentAccountSetKey>(params)?)
+            }
+            ProductMethod::AgentAccountRemove => {
+                ProductParams::AgentAccountRemove(decode::<methods::AgentAccountRemove>(params)?)
+            }
+            ProductMethod::AgentAccountSignInCommand => {
+                ProductParams::AgentAccountSignInCommand(decode::<
+                    methods::AgentAccountSignInCommand,
+                >(params)?)
+            }
+            ProductMethod::AgentsList => {
+                decode::<methods::AgentsList>(params)?;
+                ProductParams::AgentsList
+            }
+            ProductMethod::AgentsDescribe => {
+                decode::<methods::AgentsDescribe>(params)?;
+                ProductParams::AgentsDescribe
+            }
             ProductMethod::AgentsApplyLaunchSources => ProductParams::AgentsApplyLaunchSources(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::AgentsApplyLaunchSources>(params)?,
             ),
-            ProductMethod::AgentsSetLaunchSource => ProductParams::AgentsSetLaunchSource(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AgentsSetNativeHooks => ProductParams::AgentsSetNativeHooks(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AgentsSubscribe => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::AgentsSubscribe,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::AgentsUnsubscribe => ProductParams::AgentsUnsubscribe(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AgentsRuntimeStatus => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::AgentsRuntimeStatus,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::AgentsRecheckRuntimes => ProductParams::AgentsRecheckRuntimes(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::AgentsSetLaunchSource => {
+                ProductParams::AgentsSetLaunchSource(decode::<methods::AgentsSetLaunchSource>(
+                    params,
+                )?)
+            }
+            ProductMethod::AgentsSetNativeHooks => {
+                ProductParams::AgentsSetNativeHooks(decode::<methods::AgentsSetNativeHooks>(
+                    params,
+                )?)
+            }
+            ProductMethod::AgentsSubscribe => {
+                decode::<methods::AgentsSubscribe>(params)?;
+                ProductParams::AgentsSubscribe
+            }
+            ProductMethod::AgentsUnsubscribe => {
+                ProductParams::AgentsUnsubscribe(decode::<methods::AgentsUnsubscribe>(params)?)
+            }
+            ProductMethod::AgentsRuntimeStatus => {
+                decode::<methods::AgentsRuntimeStatus>(params)?;
+                ProductParams::AgentsRuntimeStatus
+            }
+            ProductMethod::AgentsRecheckRuntimes => {
+                ProductParams::AgentsRecheckRuntimes(decode::<methods::AgentsRecheckRuntimes>(
+                    params,
+                )?)
+            }
             ProductMethod::AgentsSetExecutablePath => ProductParams::AgentsSetExecutablePath(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::AgentsSetExecutablePath>(params)?,
             ),
-            ProductMethod::AgentsSetEnabled => ProductParams::AgentsSetEnabled(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::AgentsSetEnabled => {
+                ProductParams::AgentsSetEnabled(decode::<methods::AgentsSetEnabled>(params)?)
+            }
             ProductMethod::ConversationSetApprovalMode => {
-                ProductParams::ConversationSetApprovalMode(
-                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-                )
+                ProductParams::ConversationSetApprovalMode(decode::<
+                    methods::ConversationSetApprovalMode,
+                >(params)?)
             }
             ProductMethod::ConversationSetUsageLimitAutoContinue => {
-                ProductParams::ConversationSetUsageLimitAutoContinue(
-                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-                )
+                ProductParams::ConversationSetUsageLimitAutoContinue(decode::<
+                    methods::ConversationSetUsageLimitAutoContinue,
+                >(params)?)
             }
-            ProductMethod::ConversationCatalogueHead => ProductParams::ConversationCatalogueHead(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::ConversationCatalogueHead => {
+                ProductParams::ConversationCatalogueHead(decode::<
+                    methods::ConversationCatalogueHead,
+                >(params)?)
+            }
             ProductMethod::ConversationCatalogueManifest => {
-                ProductParams::ConversationCatalogueManifest(
-                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-                )
+                ProductParams::ConversationCatalogueManifest(decode::<
+                    methods::ConversationCatalogueManifest,
+                >(params)?)
             }
             ProductMethod::ConversationCatalogueResolve => {
-                ProductParams::ConversationCatalogueResolve(
-                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-                )
+                ProductParams::ConversationCatalogueResolve(decode::<
+                    methods::ConversationCatalogueResolve,
+                >(params)?)
             }
-            ProductMethod::McpCallTool => ProductParams::McpCallTool(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::McpReadResource => ProductParams::McpReadResource(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::McpReleaseApp => ProductParams::McpReleaseApp(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::McpSendMessage => ProductParams::McpSendMessage(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::McpUpdateModelContext => ProductParams::McpUpdateModelContext(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::McpServersList => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::McpServersList,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::McpServersSave => ProductParams::McpServersSave(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::McpServersRemove => ProductParams::McpServersRemove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::McpServersInspect => ProductParams::McpServersInspect(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::McpServersAuthorize => ProductParams::McpServersAuthorize(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::McpServersRevoke => ProductParams::McpServersRevoke(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AppsTrusted => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::AppsTrusted,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::AppsUntrust => ProductParams::AppsUntrust(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AppsStarter => ProductParams::AppsStarter(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AppsReview => ProductParams::AppsReview(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AppsInstall => ProductParams::AppsInstall(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AppsUpdate => ProductParams::AppsUpdate(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AppsInstalled => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::AppsInstalled,
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::McpCallTool => {
+                ProductParams::McpCallTool(decode::<methods::McpCallTool>(params)?)
+            }
+            ProductMethod::McpReadResource => {
+                ProductParams::McpReadResource(decode::<methods::McpReadResource>(params)?)
+            }
+            ProductMethod::McpReleaseApp => {
+                ProductParams::McpReleaseApp(decode::<methods::McpReleaseApp>(params)?)
+            }
+            ProductMethod::McpSendMessage => {
+                ProductParams::McpSendMessage(decode::<methods::McpSendMessage>(params)?)
+            }
+            ProductMethod::McpUpdateModelContext => {
+                ProductParams::McpUpdateModelContext(decode::<methods::McpUpdateModelContext>(
+                    params,
+                )?)
+            }
+            ProductMethod::McpServersList => {
+                decode::<methods::McpServersList>(params)?;
+                ProductParams::McpServersList
+            }
+            ProductMethod::McpServersSave => {
+                ProductParams::McpServersSave(decode::<methods::McpServersSave>(params)?)
+            }
+            ProductMethod::McpServersRemove => {
+                ProductParams::McpServersRemove(decode::<methods::McpServersRemove>(params)?)
+            }
+            ProductMethod::McpServersInspect => {
+                ProductParams::McpServersInspect(decode::<methods::McpServersInspect>(params)?)
+            }
+            ProductMethod::McpServersAuthorize => {
+                ProductParams::McpServersAuthorize(decode::<methods::McpServersAuthorize>(params)?)
+            }
+            ProductMethod::McpServersRevoke => {
+                ProductParams::McpServersRevoke(decode::<methods::McpServersRevoke>(params)?)
+            }
+            ProductMethod::AppsTrusted => {
+                decode::<methods::AppsTrusted>(params)?;
+                ProductParams::AppsTrusted
+            }
+            ProductMethod::AppsUntrust => {
+                ProductParams::AppsUntrust(decode::<methods::AppsUntrust>(params)?)
+            }
+            ProductMethod::AppsStarter => {
+                ProductParams::AppsStarter(decode::<methods::AppsStarter>(params)?)
+            }
+            ProductMethod::AppsReview => {
+                ProductParams::AppsReview(decode::<methods::AppsReview>(params)?)
+            }
+            ProductMethod::AppsInstall => {
+                ProductParams::AppsInstall(decode::<methods::AppsInstall>(params)?)
+            }
+            ProductMethod::AppsUpdate => {
+                ProductParams::AppsUpdate(decode::<methods::AppsUpdate>(params)?)
+            }
+            ProductMethod::AppsInstalled => {
+                decode::<methods::AppsInstalled>(params)?;
+                ProductParams::AppsInstalled
+            }
             ProductMethod::AppsRead => {
-                ProductParams::AppsRead(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::AppsRead(decode::<methods::AppsRead>(params)?)
             }
-            ProductMethod::AppsCatalogue => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::AppsCatalogue,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::AppsCatalogueRead => ProductParams::AppsCatalogueRead(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AppsUninstall => ProductParams::AppsUninstall(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AppsApproveVersion => ProductParams::AppsApproveVersion(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AppsBlockSource => ProductParams::AppsBlockSource(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AppsSetMounted => ProductParams::AppsSetMounted(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AppsPermissions => ProductParams::AppsPermissions(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AppsSetPermission => ProductParams::AppsSetPermission(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AppsIssueCredential => ProductParams::AppsIssueCredential(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AppsRevokeCredentials => ProductParams::AppsRevokeCredentials(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::AppsCatalogue => {
+                decode::<methods::AppsCatalogue>(params)?;
+                ProductParams::AppsCatalogue
+            }
+            ProductMethod::AppsCatalogueRead => {
+                ProductParams::AppsCatalogueRead(decode::<methods::AppsCatalogueRead>(params)?)
+            }
+            ProductMethod::AppsUninstall => {
+                ProductParams::AppsUninstall(decode::<methods::AppsUninstall>(params)?)
+            }
+            ProductMethod::AppsApproveVersion => {
+                ProductParams::AppsApproveVersion(decode::<methods::AppsApproveVersion>(params)?)
+            }
+            ProductMethod::AppsBlockSource => {
+                ProductParams::AppsBlockSource(decode::<methods::AppsBlockSource>(params)?)
+            }
+            ProductMethod::AppsSetMounted => {
+                ProductParams::AppsSetMounted(decode::<methods::AppsSetMounted>(params)?)
+            }
+            ProductMethod::AppsPermissions => {
+                ProductParams::AppsPermissions(decode::<methods::AppsPermissions>(params)?)
+            }
+            ProductMethod::AppsSetPermission => {
+                ProductParams::AppsSetPermission(decode::<methods::AppsSetPermission>(params)?)
+            }
+            ProductMethod::AppsIssueCredential => {
+                ProductParams::AppsIssueCredential(decode::<methods::AppsIssueCredential>(params)?)
+            }
+            ProductMethod::AppsRevokeCredentials => {
+                ProductParams::AppsRevokeCredentials(decode::<methods::AppsRevokeCredentials>(
+                    params,
+                )?)
+            }
             ProductMethod::AppsStop => {
-                ProductParams::AppsStop(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::AppsStop(decode::<methods::AppsStop>(params)?)
             }
-            ProductMethod::AppsTransferBegin => ProductParams::AppsTransferBegin(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AppsTransferWrite => ProductParams::AppsTransferWrite(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AppsTransferRead => ProductParams::AppsTransferRead(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PhoneEndpoint => ProductParams::PhoneEndpoint(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PhoneAuthorize => ProductParams::PhoneAuthorize(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PhoneStatus => ProductParams::PhoneStatus(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PairingCreate => ProductParams::PairingCreate(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PairingPending => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::PairingPending,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::PairingStatus => ProductParams::PairingStatus(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PairingApprove => ProductParams::PairingApprove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PairingDeny => ProductParams::PairingDeny(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PairingCancel => ProductParams::PairingCancel(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PairingSetLinking => ProductParams::PairingSetLinking(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PairingSetTunnel => ProductParams::PairingSetTunnel(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PairingTunnel => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::PairingTunnel,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::GithubLiveEvents => ProductParams::GithubLiveEvents(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::GithubStatus => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::GithubStatus,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::GithubConnect => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::GithubConnect,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::DevicesList => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::DevicesList,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::GithubCancel => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::GithubCancel,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::GithubDisconnect => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::GithubDisconnect,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::GithubRepositories => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::GithubRepositories,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::GithubFeed => ProductParams::GithubFeed(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::GithubComments => ProductParams::GithubComments(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::GithubAddComment => ProductParams::GithubAddComment(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::GithubReactComment => ProductParams::GithubReactComment(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::GithubUnreactComment => ProductParams::GithubUnreactComment(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PeerEnroll => ProductParams::PeerEnroll(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PeerList => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::PeerList,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::PeerForget => ProductParams::PeerForget(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::AppsTransferBegin => {
+                ProductParams::AppsTransferBegin(decode::<methods::AppsTransferBegin>(params)?)
+            }
+            ProductMethod::AppsTransferWrite => {
+                ProductParams::AppsTransferWrite(decode::<methods::AppsTransferWrite>(params)?)
+            }
+            ProductMethod::AppsTransferRead => {
+                ProductParams::AppsTransferRead(decode::<methods::AppsTransferRead>(params)?)
+            }
+            ProductMethod::PhoneEndpoint => {
+                ProductParams::PhoneEndpoint(decode::<methods::PhoneEndpoint>(params)?)
+            }
+            ProductMethod::PhoneAuthorize => {
+                ProductParams::PhoneAuthorize(decode::<methods::PhoneAuthorize>(params)?)
+            }
+            ProductMethod::PhoneStatus => {
+                ProductParams::PhoneStatus(decode::<methods::PhoneStatus>(params)?)
+            }
+            ProductMethod::PairingCreate => {
+                ProductParams::PairingCreate(decode::<methods::PairingCreate>(params)?)
+            }
+            ProductMethod::PairingPending => {
+                decode::<methods::PairingPending>(params)?;
+                ProductParams::PairingPending
+            }
+            ProductMethod::PairingStatus => {
+                ProductParams::PairingStatus(decode::<methods::PairingStatus>(params)?)
+            }
+            ProductMethod::PairingApprove => {
+                ProductParams::PairingApprove(decode::<methods::PairingApprove>(params)?)
+            }
+            ProductMethod::PairingDeny => {
+                ProductParams::PairingDeny(decode::<methods::PairingDeny>(params)?)
+            }
+            ProductMethod::PairingCancel => {
+                ProductParams::PairingCancel(decode::<methods::PairingCancel>(params)?)
+            }
+            ProductMethod::PairingSetLinking => {
+                ProductParams::PairingSetLinking(decode::<methods::PairingSetLinking>(params)?)
+            }
+            ProductMethod::PairingSetTunnel => {
+                ProductParams::PairingSetTunnel(decode::<methods::PairingSetTunnel>(params)?)
+            }
+            ProductMethod::PairingTunnel => {
+                decode::<methods::PairingTunnel>(params)?;
+                ProductParams::PairingTunnel
+            }
+            ProductMethod::GithubLiveEvents => {
+                ProductParams::GithubLiveEvents(decode::<methods::GithubLiveEvents>(params)?)
+            }
+            ProductMethod::GithubStatus => {
+                decode::<methods::GithubStatus>(params)?;
+                ProductParams::GithubStatus
+            }
+            ProductMethod::GithubConnect => {
+                decode::<methods::GithubConnect>(params)?;
+                ProductParams::GithubConnect
+            }
+            ProductMethod::DevicesList => {
+                decode::<methods::DevicesList>(params)?;
+                ProductParams::DevicesList
+            }
+            ProductMethod::GithubCancel => {
+                decode::<methods::GithubCancel>(params)?;
+                ProductParams::GithubCancel
+            }
+            ProductMethod::GithubDisconnect => {
+                decode::<methods::GithubDisconnect>(params)?;
+                ProductParams::GithubDisconnect
+            }
+            ProductMethod::GithubRepositories => {
+                decode::<methods::GithubRepositories>(params)?;
+                ProductParams::GithubRepositories
+            }
+            ProductMethod::GithubFeed => {
+                ProductParams::GithubFeed(decode::<methods::GithubFeed>(params)?)
+            }
+            ProductMethod::GithubComments => {
+                ProductParams::GithubComments(decode::<methods::GithubComments>(params)?)
+            }
+            ProductMethod::GithubAddComment => {
+                ProductParams::GithubAddComment(decode::<methods::GithubAddComment>(params)?)
+            }
+            ProductMethod::GithubReactComment => {
+                ProductParams::GithubReactComment(decode::<methods::GithubReactComment>(params)?)
+            }
+            ProductMethod::GithubUnreactComment => {
+                ProductParams::GithubUnreactComment(decode::<methods::GithubUnreactComment>(
+                    params,
+                )?)
+            }
+            ProductMethod::PeerEnroll => {
+                ProductParams::PeerEnroll(decode::<methods::PeerEnroll>(params)?)
+            }
+            ProductMethod::PeerList => {
+                decode::<methods::PeerList>(params)?;
+                ProductParams::PeerList
+            }
+            ProductMethod::PeerForget => {
+                ProductParams::PeerForget(decode::<methods::PeerForget>(params)?)
+            }
             ProductMethod::PeerRelay => {
-                ProductParams::PeerRelay(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::PeerRelay(decode::<methods::PeerRelay>(params)?)
             }
-            ProductMethod::PeerFollow => ProductParams::PeerFollow(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::RemoteList => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::RemoteList,
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::PeerFollow => {
+                ProductParams::PeerFollow(decode::<methods::PeerFollow>(params)?)
+            }
+            ProductMethod::RemoteList => {
+                decode::<methods::RemoteList>(params)?;
+                ProductParams::RemoteList
+            }
             ProductMethod::RemoteAdd => {
-                ProductParams::RemoteAdd(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::RemoteAdd(decode::<methods::RemoteAdd>(params)?)
             }
-            ProductMethod::RemoteRemove => ProductParams::RemoteRemove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::RemoteCredential => ProductParams::RemoteCredential(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::GrantsSubscribe => ProductParams::GrantsSubscribe(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::GrantsPage => ProductParams::GrantsPage(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::GrantsUnsubscribe => ProductParams::GrantsUnsubscribe(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationSubscribe => ProductParams::ConversationSubscribe(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationSubscribeList => ProductParams::ConversationSubscribeList(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::RemoteRemove => {
+                ProductParams::RemoteRemove(decode::<methods::RemoteRemove>(params)?)
+            }
+            ProductMethod::RemoteCredential => {
+                ProductParams::RemoteCredential(decode::<methods::RemoteCredential>(params)?)
+            }
+            ProductMethod::GrantsSubscribe => {
+                ProductParams::GrantsSubscribe(decode::<methods::GrantsSubscribe>(params)?)
+            }
+            ProductMethod::GrantsPage => {
+                ProductParams::GrantsPage(decode::<methods::GrantsPage>(params)?)
+            }
+            ProductMethod::GrantsUnsubscribe => {
+                ProductParams::GrantsUnsubscribe(decode::<methods::GrantsUnsubscribe>(params)?)
+            }
+            ProductMethod::ConversationSubscribe => {
+                ProductParams::ConversationSubscribe(decode::<methods::ConversationSubscribe>(
+                    params,
+                )?)
+            }
+            ProductMethod::ConversationSubscribeList => {
+                ProductParams::ConversationSubscribeList(decode::<
+                    methods::ConversationSubscribeList,
+                >(params)?)
+            }
             ProductMethod::ConversationUnsubscribe => ProductParams::ConversationUnsubscribe(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::ConversationUnsubscribe>(params)?,
             ),
-            ProductMethod::ConversationShare => ProductParams::ConversationShare(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationUnshare => ProductParams::ConversationUnshare(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationShares => ProductParams::ConversationShares(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::DirectoryShare => ProductParams::DirectoryShare(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::DirectoryRevoke => ProductParams::DirectoryRevoke(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::DirectoryGrants => ProductParams::DirectoryGrants(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::ConversationShare => {
+                ProductParams::ConversationShare(decode::<methods::ConversationShare>(params)?)
+            }
+            ProductMethod::ConversationUnshare => {
+                ProductParams::ConversationUnshare(decode::<methods::ConversationUnshare>(params)?)
+            }
+            ProductMethod::ConversationShares => {
+                ProductParams::ConversationShares(decode::<methods::ConversationShares>(params)?)
+            }
+            ProductMethod::DirectoryShare => {
+                ProductParams::DirectoryShare(decode::<methods::DirectoryShare>(params)?)
+            }
+            ProductMethod::DirectoryRevoke => {
+                ProductParams::DirectoryRevoke(decode::<methods::DirectoryRevoke>(params)?)
+            }
+            ProductMethod::DirectoryGrants => {
+                ProductParams::DirectoryGrants(decode::<methods::DirectoryGrants>(params)?)
+            }
             ProductMethod::ConversationPermissionRules => {
-                ProductParams::ConversationPermissionRules(
-                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-                )
+                ProductParams::ConversationPermissionRules(decode::<
+                    methods::ConversationPermissionRules,
+                >(params)?)
             }
             ProductMethod::ConversationRevokePermissionRule => {
-                ProductParams::ConversationRevokePermissionRule(
-                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-                )
+                ProductParams::ConversationRevokePermissionRule(decode::<
+                    methods::ConversationRevokePermissionRule,
+                >(params)?)
             }
-            ProductMethod::WorkspacePublish => ProductParams::WorkspacePublish(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::WorkspaceAnswer => ProductParams::WorkspaceAnswer(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::WorkspaceArrange => ProductParams::WorkspaceArrange(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::WorkspaceClosePane => ProductParams::WorkspaceClosePane(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ChannelCreate => ProductParams::ChannelCreate(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::OwnerTransfer => ProductParams::OwnerTransfer(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::OwnerChoices => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::OwnerChoices,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::OwnerPeople => ProductParams::OwnerPeople(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ChannelList => ProductParams::ChannelList(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ChannelSetCoordinator => ProductParams::ChannelSetCoordinator(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ChannelSetDefaults => ProductParams::ChannelSetDefaults(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ChannelSetHome => ProductParams::ChannelSetHome(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ChannelFolderPack => ProductParams::ChannelFolderPack(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ChannelFolderRead => ProductParams::ChannelFolderRead(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ChannelIcon => ProductParams::ChannelIcon(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ChannelFolderSeed => ProductParams::ChannelFolderSeed(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ReplyStyleRead => ProductParams::ReplyStyleRead(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ReplyStyleSet => ProductParams::ReplyStyleSet(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::WorkspacePublish => {
+                ProductParams::WorkspacePublish(decode::<methods::WorkspacePublish>(params)?)
+            }
+            ProductMethod::WorkspaceAnswer => {
+                ProductParams::WorkspaceAnswer(decode::<methods::WorkspaceAnswer>(params)?)
+            }
+            ProductMethod::WorkspaceArrange => {
+                ProductParams::WorkspaceArrange(decode::<methods::WorkspaceArrange>(params)?)
+            }
+            ProductMethod::WorkspaceClosePane => {
+                ProductParams::WorkspaceClosePane(decode::<methods::WorkspaceClosePane>(params)?)
+            }
+            ProductMethod::ChannelCreate => {
+                ProductParams::ChannelCreate(decode::<methods::ChannelCreate>(params)?)
+            }
+            ProductMethod::OwnerTransfer => {
+                ProductParams::OwnerTransfer(decode::<methods::OwnerTransfer>(params)?)
+            }
+            ProductMethod::OwnerChoices => {
+                decode::<methods::OwnerChoices>(params)?;
+                ProductParams::OwnerChoices
+            }
+            ProductMethod::OwnerPeople => {
+                ProductParams::OwnerPeople(decode::<methods::OwnerPeople>(params)?)
+            }
+            ProductMethod::ChannelList => {
+                ProductParams::ChannelList(decode::<methods::ChannelList>(params)?)
+            }
+            ProductMethod::ChannelSetCoordinator => {
+                ProductParams::ChannelSetCoordinator(decode::<methods::ChannelSetCoordinator>(
+                    params,
+                )?)
+            }
+            ProductMethod::ChannelSetDefaults => {
+                ProductParams::ChannelSetDefaults(decode::<methods::ChannelSetDefaults>(params)?)
+            }
+            ProductMethod::ChannelSetHome => {
+                ProductParams::ChannelSetHome(decode::<methods::ChannelSetHome>(params)?)
+            }
+            ProductMethod::ChannelFolderPack => {
+                ProductParams::ChannelFolderPack(decode::<methods::ChannelFolderPack>(params)?)
+            }
+            ProductMethod::ChannelFolderRead => {
+                ProductParams::ChannelFolderRead(decode::<methods::ChannelFolderRead>(params)?)
+            }
+            ProductMethod::ChannelIcon => {
+                ProductParams::ChannelIcon(decode::<methods::ChannelIcon>(params)?)
+            }
+            ProductMethod::ChannelFolderSeed => {
+                ProductParams::ChannelFolderSeed(decode::<methods::ChannelFolderSeed>(params)?)
+            }
+            ProductMethod::ReplyStyleRead => {
+                ProductParams::ReplyStyleRead(decode::<methods::ReplyStyleRead>(params)?)
+            }
+            ProductMethod::ReplyStyleSet => {
+                ProductParams::ReplyStyleSet(decode::<methods::ReplyStyleSet>(params)?)
+            }
             ProductMethod::ConversationSubscribeEvents => {
-                ProductParams::ConversationSubscribeEvents(
-                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-                )
+                ProductParams::ConversationSubscribeEvents(decode::<
+                    methods::ConversationSubscribeEvents,
+                >(params)?)
             }
             ProductMethod::ConversationReadEarlier => ProductParams::ConversationReadEarlier(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::ConversationReadEarlier>(params)?,
             ),
-            ProductMethod::ConversationWhoami => ProductParams::ConversationWhoami(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationReadTranscript => ProductParams::ConversationReadTranscript(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationSearchTranscript => {
-                ProductParams::ConversationSearchTranscript(
-                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-                )
+            ProductMethod::ConversationWhoami => {
+                ProductParams::ConversationWhoami(decode::<methods::ConversationWhoami>(params)?)
             }
-            ProductMethod::ConversationReadAttachment => ProductParams::ConversationReadAttachment(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationPeek => ProductParams::ConversationPeek(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationSetModel => ProductParams::ConversationSetModel(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::ConversationReadTranscript => {
+                ProductParams::ConversationReadTranscript(decode::<
+                    methods::ConversationReadTranscript,
+                >(params)?)
+            }
+            ProductMethod::ConversationSearchTranscript => {
+                ProductParams::ConversationSearchTranscript(decode::<
+                    methods::ConversationSearchTranscript,
+                >(params)?)
+            }
+            ProductMethod::ConversationReadAttachment => {
+                ProductParams::ConversationReadAttachment(decode::<
+                    methods::ConversationReadAttachment,
+                >(params)?)
+            }
+            ProductMethod::ConversationPeek => {
+                ProductParams::ConversationPeek(decode::<methods::ConversationPeek>(params)?)
+            }
+            ProductMethod::ConversationSetModel => {
+                ProductParams::ConversationSetModel(decode::<methods::ConversationSetModel>(
+                    params,
+                )?)
+            }
             ProductMethod::ConversationSwitchAgent => ProductParams::ConversationSwitchAgent(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::ConversationSwitchAgent>(params)?,
             ),
             ProductMethod::ConversationStartFresh => ProductParams::ConversationStartFresh(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::ConversationStartFresh>(params)?,
             ),
-            ProductMethod::ConversationFork => ProductParams::ConversationFork(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::VaultStatus => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::VaultStatus,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::VaultSetup => ProductParams::VaultSetup(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::VaultUnlock => ProductParams::VaultUnlock(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::VaultChangePassphrase => ProductParams::VaultChangePassphrase(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::VaultMakeRecoveryCode => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::VaultMakeRecoveryCode,
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::ConversationFork => {
+                ProductParams::ConversationFork(decode::<methods::ConversationFork>(params)?)
+            }
+            ProductMethod::VaultStatus => {
+                decode::<methods::VaultStatus>(params)?;
+                ProductParams::VaultStatus
+            }
+            ProductMethod::VaultSetup => {
+                ProductParams::VaultSetup(decode::<methods::VaultSetup>(params)?)
+            }
+            ProductMethod::VaultUnlock => {
+                ProductParams::VaultUnlock(decode::<methods::VaultUnlock>(params)?)
+            }
+            ProductMethod::VaultChangePassphrase => {
+                ProductParams::VaultChangePassphrase(decode::<methods::VaultChangePassphrase>(
+                    params,
+                )?)
+            }
+            ProductMethod::VaultMakeRecoveryCode => {
+                decode::<methods::VaultMakeRecoveryCode>(params)?;
+                ProductParams::VaultMakeRecoveryCode
+            }
             ProductMethod::VaultConfirmRecoveryCode => ProductParams::VaultConfirmRecoveryCode(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::VaultConfirmRecoveryCode>(params)?,
             ),
             ProductMethod::VaultUnlockWithRecoveryCode => {
-                ProductParams::VaultUnlockWithRecoveryCode(
-                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-                )
+                ProductParams::VaultUnlockWithRecoveryCode(decode::<
+                    methods::VaultUnlockWithRecoveryCode,
+                >(params)?)
             }
-            ProductMethod::VaultLock => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::VaultLock,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::BoatStatus => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::BoatStatus,
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::VaultLock => {
+                decode::<methods::VaultLock>(params)?;
+                ProductParams::VaultLock
+            }
+            ProductMethod::BoatStatus => {
+                decode::<methods::BoatStatus>(params)?;
+                ProductParams::BoatStatus
+            }
             ProductMethod::BoatSave => {
-                ProductParams::BoatSave(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::BoatSave(decode::<methods::BoatSave>(params)?)
             }
-            ProductMethod::BoatSignIn => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::BoatSignIn,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::BoatCancelSignIn => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::BoatCancelSignIn,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::BoatDisconnect => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::BoatDisconnect,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::Agent37Status => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::Agent37Status,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::Agent37Save => ProductParams::Agent37Save(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::Agent37Disconnect => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::Agent37Disconnect,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::CloudRead => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::CloudRead,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::CloudChoose => ProductParams::CloudChoose(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PreviewOpen => ProductParams::PreviewOpen(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CloudAwsProfiles => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::CloudAwsProfiles,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::CloudAwsBegin => ProductParams::CloudAwsBegin(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CloudAwsRead => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::CloudAwsRead,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::CloudAwsPlan => ProductParams::CloudAwsPlan(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CloudAwsBack => ProductParams::CloudAwsBack(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CloudAwsApprove => ProductParams::CloudAwsApprove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CloudAwsRemove => ProductParams::CloudAwsRemove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CloudAwsAgain => ProductParams::CloudAwsAgain(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CloudAwsClose => ProductParams::CloudAwsClose(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CloudAwsGateway => ProductParams::CloudAwsGateway(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CloudBoxesList => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::CloudBoxesList,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::CloudBoxesCreate => ProductParams::CloudBoxesCreate(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CloudBoxesEnsure => ProductParams::CloudBoxesEnsure(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CloudBoxesWake => ProductParams::CloudBoxesWake(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CloudBoxesSleep => ProductParams::CloudBoxesSleep(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CloudBoxesRename => ProductParams::CloudBoxesRename(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CloudBoxesDelete => ProductParams::CloudBoxesDelete(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConversationWebhookCursor => ProductParams::ConversationWebhookCursor(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::BoatSignIn => {
+                decode::<methods::BoatSignIn>(params)?;
+                ProductParams::BoatSignIn
+            }
+            ProductMethod::BoatCancelSignIn => {
+                decode::<methods::BoatCancelSignIn>(params)?;
+                ProductParams::BoatCancelSignIn
+            }
+            ProductMethod::BoatDisconnect => {
+                decode::<methods::BoatDisconnect>(params)?;
+                ProductParams::BoatDisconnect
+            }
+            ProductMethod::Agent37Status => {
+                decode::<methods::Agent37Status>(params)?;
+                ProductParams::Agent37Status
+            }
+            ProductMethod::Agent37Save => {
+                ProductParams::Agent37Save(decode::<methods::Agent37Save>(params)?)
+            }
+            ProductMethod::Agent37Disconnect => {
+                decode::<methods::Agent37Disconnect>(params)?;
+                ProductParams::Agent37Disconnect
+            }
+            ProductMethod::CloudRead => {
+                decode::<methods::CloudRead>(params)?;
+                ProductParams::CloudRead
+            }
+            ProductMethod::CloudChoose => {
+                ProductParams::CloudChoose(decode::<methods::CloudChoose>(params)?)
+            }
+            ProductMethod::PreviewOpen => {
+                ProductParams::PreviewOpen(decode::<methods::PreviewOpen>(params)?)
+            }
+            ProductMethod::CloudAwsProfiles => {
+                decode::<methods::CloudAwsProfiles>(params)?;
+                ProductParams::CloudAwsProfiles
+            }
+            ProductMethod::CloudAwsBegin => {
+                ProductParams::CloudAwsBegin(decode::<methods::CloudAwsBegin>(params)?)
+            }
+            ProductMethod::CloudAwsRead => {
+                decode::<methods::CloudAwsRead>(params)?;
+                ProductParams::CloudAwsRead
+            }
+            ProductMethod::CloudAwsPlan => {
+                ProductParams::CloudAwsPlan(decode::<methods::CloudAwsPlan>(params)?)
+            }
+            ProductMethod::CloudAwsBack => {
+                ProductParams::CloudAwsBack(decode::<methods::CloudAwsBack>(params)?)
+            }
+            ProductMethod::CloudAwsApprove => {
+                ProductParams::CloudAwsApprove(decode::<methods::CloudAwsApprove>(params)?)
+            }
+            ProductMethod::CloudAwsRemove => {
+                ProductParams::CloudAwsRemove(decode::<methods::CloudAwsRemove>(params)?)
+            }
+            ProductMethod::CloudAwsAgain => {
+                ProductParams::CloudAwsAgain(decode::<methods::CloudAwsAgain>(params)?)
+            }
+            ProductMethod::CloudAwsClose => {
+                ProductParams::CloudAwsClose(decode::<methods::CloudAwsClose>(params)?)
+            }
+            ProductMethod::CloudAwsGateway => {
+                ProductParams::CloudAwsGateway(decode::<methods::CloudAwsGateway>(params)?)
+            }
+            ProductMethod::CloudBoxesList => {
+                decode::<methods::CloudBoxesList>(params)?;
+                ProductParams::CloudBoxesList
+            }
+            ProductMethod::CloudBoxesCreate => {
+                ProductParams::CloudBoxesCreate(decode::<methods::CloudBoxesCreate>(params)?)
+            }
+            ProductMethod::CloudBoxesEnsure => {
+                ProductParams::CloudBoxesEnsure(decode::<methods::CloudBoxesEnsure>(params)?)
+            }
+            ProductMethod::CloudBoxesWake => {
+                ProductParams::CloudBoxesWake(decode::<methods::CloudBoxesWake>(params)?)
+            }
+            ProductMethod::CloudBoxesSleep => {
+                ProductParams::CloudBoxesSleep(decode::<methods::CloudBoxesSleep>(params)?)
+            }
+            ProductMethod::CloudBoxesRename => {
+                ProductParams::CloudBoxesRename(decode::<methods::CloudBoxesRename>(params)?)
+            }
+            ProductMethod::CloudBoxesDelete => {
+                ProductParams::CloudBoxesDelete(decode::<methods::CloudBoxesDelete>(params)?)
+            }
+            ProductMethod::ConversationWebhookCursor => {
+                ProductParams::ConversationWebhookCursor(decode::<
+                    methods::ConversationWebhookCursor,
+                >(params)?)
+            }
             ProductMethod::ConversationWebhookReset => ProductParams::ConversationWebhookReset(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::ConversationWebhookReset>(params)?,
             ),
             ProductMethod::ConversationResetSandbox => ProductParams::ConversationResetSandbox(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::ConversationResetSandbox>(params)?,
             ),
-            ProductMethod::VoiceStatus => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::VoiceStatus,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::VoiceSaveKey => ProductParams::VoiceSaveKey(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::VoiceForgetKey => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::VoiceForgetKey,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::VoiceStartCall => ProductParams::VoiceStartCall(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::VoiceRead => {
-                ProductParams::VoiceRead(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            ProductMethod::VoiceStatus => {
+                decode::<methods::VoiceStatus>(params)?;
+                ProductParams::VoiceStatus
             }
-            ProductMethod::VoiceRenewCall => ProductParams::VoiceRenewCall(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::VoiceEndCall => ProductParams::VoiceEndCall(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::TerminalOpen => ProductParams::TerminalOpen(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::TerminalList => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::TerminalList,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::TerminalAttach => ProductParams::TerminalAttach(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::TerminalFocus => ProductParams::TerminalFocus(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::TerminalFit => ProductParams::TerminalFit(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::TerminalDetach => ProductParams::TerminalDetach(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::TerminalInput => ProductParams::TerminalInput(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::TerminalHistory => ProductParams::TerminalHistory(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::TerminalClose => ProductParams::TerminalClose(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::TerminalRename => ProductParams::TerminalRename(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::TerminalResumeSettings => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::TerminalResumeSettings,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::TerminalSetResumeSettings => ProductParams::TerminalSetResumeSettings(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::TerminalForgetSaved => ProductParams::TerminalForgetSaved(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::IssueCreate => ProductParams::IssueCreate(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::VoiceSaveKey => {
+                ProductParams::VoiceSaveKey(decode::<methods::VoiceSaveKey>(params)?)
+            }
+            ProductMethod::VoiceForgetKey => {
+                decode::<methods::VoiceForgetKey>(params)?;
+                ProductParams::VoiceForgetKey
+            }
+            ProductMethod::VoiceStartCall => {
+                ProductParams::VoiceStartCall(decode::<methods::VoiceStartCall>(params)?)
+            }
+            ProductMethod::VoiceRead => {
+                ProductParams::VoiceRead(decode::<methods::VoiceRead>(params)?)
+            }
+            ProductMethod::VoiceRenewCall => {
+                ProductParams::VoiceRenewCall(decode::<methods::VoiceRenewCall>(params)?)
+            }
+            ProductMethod::VoiceEndCall => {
+                ProductParams::VoiceEndCall(decode::<methods::VoiceEndCall>(params)?)
+            }
+            ProductMethod::TerminalOpen => {
+                ProductParams::TerminalOpen(decode::<methods::TerminalOpen>(params)?)
+            }
+            ProductMethod::TerminalList => {
+                decode::<methods::TerminalList>(params)?;
+                ProductParams::TerminalList
+            }
+            ProductMethod::TerminalAttach => {
+                ProductParams::TerminalAttach(decode::<methods::TerminalAttach>(params)?)
+            }
+            ProductMethod::TerminalFocus => {
+                ProductParams::TerminalFocus(decode::<methods::TerminalFocus>(params)?)
+            }
+            ProductMethod::TerminalFit => {
+                ProductParams::TerminalFit(decode::<methods::TerminalFit>(params)?)
+            }
+            ProductMethod::TerminalDetach => {
+                ProductParams::TerminalDetach(decode::<methods::TerminalDetach>(params)?)
+            }
+            ProductMethod::TerminalInput => {
+                ProductParams::TerminalInput(decode::<methods::TerminalInput>(params)?)
+            }
+            ProductMethod::TerminalHistory => {
+                ProductParams::TerminalHistory(decode::<methods::TerminalHistory>(params)?)
+            }
+            ProductMethod::TerminalClose => {
+                ProductParams::TerminalClose(decode::<methods::TerminalClose>(params)?)
+            }
+            ProductMethod::TerminalRename => {
+                ProductParams::TerminalRename(decode::<methods::TerminalRename>(params)?)
+            }
+            ProductMethod::TerminalResumeSettings => {
+                decode::<methods::TerminalResumeSettings>(params)?;
+                ProductParams::TerminalResumeSettings
+            }
+            ProductMethod::TerminalSetResumeSettings => {
+                ProductParams::TerminalSetResumeSettings(decode::<
+                    methods::TerminalSetResumeSettings,
+                >(params)?)
+            }
+            ProductMethod::TerminalForgetSaved => {
+                ProductParams::TerminalForgetSaved(decode::<methods::TerminalForgetSaved>(params)?)
+            }
+            ProductMethod::IssueCreate => {
+                ProductParams::IssueCreate(decode::<methods::IssueCreate>(params)?)
+            }
             ProductMethod::IssueList => {
-                ProductParams::IssueList(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::IssueList(decode::<methods::IssueList>(params)?)
             }
             ProductMethod::IssueRead => {
-                ProductParams::IssueRead(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::IssueRead(decode::<methods::IssueRead>(params)?)
             }
             ProductMethod::IssueSlot => {
-                ProductParams::IssueSlot(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::IssueSlot(decode::<methods::IssueSlot>(params)?)
             }
-            ProductMethod::IssueSlotCall => ProductParams::IssueSlotCall(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::IssueSlotClose => ProductParams::IssueSlotClose(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::IssueReadText => ProductParams::IssueReadText(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::IssueUpdate => ProductParams::IssueUpdate(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::IssueSetStatus => ProductParams::IssueSetStatus(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::IssueHandOff => ProductParams::IssueHandOff(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::IssueSetHelper => ProductParams::IssueSetHelper(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::IssueComment => ProductParams::IssueComment(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::IssueLinkExternal => ProductParams::IssueLinkExternal(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ChangesRead => ProductParams::ChangesRead(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ChangesFile => ProductParams::ChangesFile(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ChangesGuideRead => ProductParams::ChangesGuideRead(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ChangesGuideSet => ProductParams::ChangesGuideSet(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::IssueReadSource => ProductParams::IssueReadSource(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::IssueSetSource => ProductParams::IssueSetSource(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::IssueSlotCall => {
+                ProductParams::IssueSlotCall(decode::<methods::IssueSlotCall>(params)?)
+            }
+            ProductMethod::IssueSlotClose => {
+                ProductParams::IssueSlotClose(decode::<methods::IssueSlotClose>(params)?)
+            }
+            ProductMethod::IssueReadText => {
+                ProductParams::IssueReadText(decode::<methods::IssueReadText>(params)?)
+            }
+            ProductMethod::IssueUpdate => {
+                ProductParams::IssueUpdate(decode::<methods::IssueUpdate>(params)?)
+            }
+            ProductMethod::IssueSetStatus => {
+                ProductParams::IssueSetStatus(decode::<methods::IssueSetStatus>(params)?)
+            }
+            ProductMethod::IssueHandOff => {
+                ProductParams::IssueHandOff(decode::<methods::IssueHandOff>(params)?)
+            }
+            ProductMethod::IssueSetHelper => {
+                ProductParams::IssueSetHelper(decode::<methods::IssueSetHelper>(params)?)
+            }
+            ProductMethod::IssueComment => {
+                ProductParams::IssueComment(decode::<methods::IssueComment>(params)?)
+            }
+            ProductMethod::IssueLinkExternal => {
+                ProductParams::IssueLinkExternal(decode::<methods::IssueLinkExternal>(params)?)
+            }
+            ProductMethod::ChangesRead => {
+                ProductParams::ChangesRead(decode::<methods::ChangesRead>(params)?)
+            }
+            ProductMethod::ChangesFile => {
+                ProductParams::ChangesFile(decode::<methods::ChangesFile>(params)?)
+            }
+            ProductMethod::ChangesGuideRead => {
+                ProductParams::ChangesGuideRead(decode::<methods::ChangesGuideRead>(params)?)
+            }
+            ProductMethod::ChangesGuideSet => {
+                ProductParams::ChangesGuideSet(decode::<methods::ChangesGuideSet>(params)?)
+            }
+            ProductMethod::IssueReadSource => {
+                ProductParams::IssueReadSource(decode::<methods::IssueReadSource>(params)?)
+            }
+            ProductMethod::IssueSetSource => {
+                ProductParams::IssueSetSource(decode::<methods::IssueSetSource>(params)?)
+            }
             ProductMethod::IssueSync => {
-                ProductParams::IssueSync(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::IssueSync(decode::<methods::IssueSync>(params)?)
             }
-            ProductMethod::IssueReadGithub => ProductParams::IssueReadGithub(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::IssueSubscribe => ProductParams::IssueSubscribe(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::IssueReadGithub => {
+                ProductParams::IssueReadGithub(decode::<methods::IssueReadGithub>(params)?)
+            }
+            ProductMethod::IssueSubscribe => {
+                ProductParams::IssueSubscribe(decode::<methods::IssueSubscribe>(params)?)
+            }
             ProductMethod::IssuePage => {
-                ProductParams::IssuePage(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::IssuePage(decode::<methods::IssuePage>(params)?)
             }
-            ProductMethod::IssueUnsubscribe => ProductParams::IssueUnsubscribe(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ShareGrant => ProductParams::ShareGrant(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ShareRevoke => ProductParams::ShareRevoke(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::IssueUnsubscribe => {
+                ProductParams::IssueUnsubscribe(decode::<methods::IssueUnsubscribe>(params)?)
+            }
+            ProductMethod::ShareGrant => {
+                ProductParams::ShareGrant(decode::<methods::ShareGrant>(params)?)
+            }
+            ProductMethod::ShareRevoke => {
+                ProductParams::ShareRevoke(decode::<methods::ShareRevoke>(params)?)
+            }
             ProductMethod::ShareList => {
-                ProductParams::ShareList(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::ShareList(decode::<methods::ShareList>(params)?)
             }
-            ProductMethod::ShareReceived => ProductParams::ShareReceived(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ShareChats => ProductParams::ShareChats(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ShareCandidates => ProductParams::ShareCandidates(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::OrgKeys => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::OrgKeys,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::OrgAttestGateway => ProductParams::OrgAttestGateway(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::OrgAttestSession => ProductParams::OrgAttestSession(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ShareOffer => ProductParams::ShareOffer(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ShareOfferRevoke => ProductParams::ShareOfferRevoke(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ShareOffers => ProductParams::ShareOffers(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::OrgLink => {
-                ProductParams::OrgLink(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            ProductMethod::ShareReceived => {
+                ProductParams::ShareReceived(decode::<methods::ShareReceived>(params)?)
             }
-            ProductMethod::OrgGatewayProof => ProductParams::OrgGatewayProof(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::OrgUnlink => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::OrgUnlink,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::EnterpriseStatus => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::EnterpriseStatus,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::EnterpriseLeave => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::EnterpriseLeave,
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::ShareChats => {
+                ProductParams::ShareChats(decode::<methods::ShareChats>(params)?)
+            }
+            ProductMethod::ShareCandidates => {
+                ProductParams::ShareCandidates(decode::<methods::ShareCandidates>(params)?)
+            }
+            ProductMethod::OrgKeys => {
+                decode::<methods::OrgKeys>(params)?;
+                ProductParams::OrgKeys
+            }
+            ProductMethod::OrgAttestGateway => {
+                ProductParams::OrgAttestGateway(decode::<methods::OrgAttestGateway>(params)?)
+            }
+            ProductMethod::OrgAttestSession => {
+                ProductParams::OrgAttestSession(decode::<methods::OrgAttestSession>(params)?)
+            }
+            ProductMethod::ShareOffer => {
+                ProductParams::ShareOffer(decode::<methods::ShareOffer>(params)?)
+            }
+            ProductMethod::ShareOfferRevoke => {
+                ProductParams::ShareOfferRevoke(decode::<methods::ShareOfferRevoke>(params)?)
+            }
+            ProductMethod::ShareOffers => {
+                ProductParams::ShareOffers(decode::<methods::ShareOffers>(params)?)
+            }
+            ProductMethod::OrgLink => ProductParams::OrgLink(decode::<methods::OrgLink>(params)?),
+            ProductMethod::OrgGatewayProof => {
+                ProductParams::OrgGatewayProof(decode::<methods::OrgGatewayProof>(params)?)
+            }
+            ProductMethod::OrgUnlink => {
+                decode::<methods::OrgUnlink>(params)?;
+                ProductParams::OrgUnlink
+            }
+            ProductMethod::EnterpriseStatus => {
+                decode::<methods::EnterpriseStatus>(params)?;
+                ProductParams::EnterpriseStatus
+            }
+            ProductMethod::EnterpriseLeave => {
+                decode::<methods::EnterpriseLeave>(params)?;
+                ProductParams::EnterpriseLeave
+            }
             ProductMethod::EnterpriseInspectInvite => ProductParams::EnterpriseInspectInvite(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::EnterpriseInspectInvite>(params)?,
             ),
-            ProductMethod::EnterpriseJoin => ProductParams::EnterpriseJoin(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::EnterpriseRepin => ProductParams::EnterpriseRepin(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::EnterpriseInvites => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::EnterpriseInvites,
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::EnterpriseJoin => {
+                ProductParams::EnterpriseJoin(decode::<methods::EnterpriseJoin>(params)?)
+            }
+            ProductMethod::EnterpriseRepin => {
+                ProductParams::EnterpriseRepin(decode::<methods::EnterpriseRepin>(params)?)
+            }
+            ProductMethod::EnterpriseInvites => {
+                decode::<methods::EnterpriseInvites>(params)?;
+                ProductParams::EnterpriseInvites
+            }
             ProductMethod::EnterprisePrepareAdmin => ProductParams::EnterprisePrepareAdmin(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::EnterprisePrepareAdmin>(params)?,
             ),
-            ProductMethod::EnterpriseInvite => ProductParams::EnterpriseInvite(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::EnterpriseInvite => {
+                ProductParams::EnterpriseInvite(decode::<methods::EnterpriseInvite>(params)?)
+            }
             ProductMethod::EnterpriseWithdrawInvite => ProductParams::EnterpriseWithdrawInvite(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::EnterpriseWithdrawInvite>(params)?,
             ),
-            ProductMethod::EnterpriseRemoveOrg => ProductParams::EnterpriseRemoveOrg(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::EnterpriseSetPolicy => ProductParams::EnterpriseSetPolicy(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::EnterpriseSetIdentity => ProductParams::EnterpriseSetIdentity(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::EnterpriseAdminsSet => ProductParams::EnterpriseAdminsSet(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::EnterpriseRemoveOrg => {
+                ProductParams::EnterpriseRemoveOrg(decode::<methods::EnterpriseRemoveOrg>(params)?)
+            }
+            ProductMethod::EnterpriseSetPolicy => {
+                ProductParams::EnterpriseSetPolicy(decode::<methods::EnterpriseSetPolicy>(params)?)
+            }
+            ProductMethod::EnterpriseSetIdentity => {
+                ProductParams::EnterpriseSetIdentity(decode::<methods::EnterpriseSetIdentity>(
+                    params,
+                )?)
+            }
+            ProductMethod::EnterpriseAdminsSet => {
+                ProductParams::EnterpriseAdminsSet(decode::<methods::EnterpriseAdminsSet>(params)?)
+            }
             ProductMethod::EnterprisePersonRename => ProductParams::EnterprisePersonRename(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::EnterprisePersonRename>(params)?,
             ),
             ProductMethod::EnterprisePersonSuspend => ProductParams::EnterprisePersonSuspend(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::EnterprisePersonSuspend>(params)?,
             ),
             ProductMethod::EnterprisePersonRemove => ProductParams::EnterprisePersonRemove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::EnterprisePersonRemove>(params)?,
             ),
             ProductMethod::EnterprisePersonRestore => ProductParams::EnterprisePersonRestore(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::EnterprisePersonRestore>(params)?,
             ),
-            ProductMethod::EnterprisePeople => ProductParams::EnterprisePeople(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::OrgPolicyGet => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::OrgPolicyGet,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::OrgPolicySet => ProductParams::OrgPolicySet(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::DirectorySearch => ProductParams::DirectorySearch(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::DirectoryTeams => ProductParams::DirectoryTeams(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::OrgLinkStatus => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::OrgLinkStatus,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::GuestRefresh => ProductParams::GuestRefresh(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::GuestKey => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::GuestKey,
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::EnterprisePeople => {
+                ProductParams::EnterprisePeople(decode::<methods::EnterprisePeople>(params)?)
+            }
+            ProductMethod::OrgPolicyGet => {
+                decode::<methods::OrgPolicyGet>(params)?;
+                ProductParams::OrgPolicyGet
+            }
+            ProductMethod::OrgPolicySet => {
+                ProductParams::OrgPolicySet(decode::<methods::OrgPolicySet>(params)?)
+            }
+            ProductMethod::DirectorySearch => {
+                ProductParams::DirectorySearch(decode::<methods::DirectorySearch>(params)?)
+            }
+            ProductMethod::DirectoryTeams => {
+                ProductParams::DirectoryTeams(decode::<methods::DirectoryTeams>(params)?)
+            }
+            ProductMethod::OrgLinkStatus => {
+                decode::<methods::OrgLinkStatus>(params)?;
+                ProductParams::OrgLinkStatus
+            }
+            ProductMethod::GuestRefresh => {
+                ProductParams::GuestRefresh(decode::<methods::GuestRefresh>(params)?)
+            }
+            ProductMethod::GuestKey => {
+                decode::<methods::GuestKey>(params)?;
+                ProductParams::GuestKey
+            }
             ProductMethod::GuestDial => {
-                ProductParams::GuestDial(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::GuestDial(decode::<methods::GuestDial>(params)?)
             }
-            ProductMethod::GuestHangUp => ProductParams::GuestHangUp(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::VisitorStatement => ProductParams::VisitorStatement(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::BudgetList => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::BudgetList,
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::GuestHangUp => {
+                ProductParams::GuestHangUp(decode::<methods::GuestHangUp>(params)?)
+            }
+            ProductMethod::VisitorStatement => {
+                ProductParams::VisitorStatement(decode::<methods::VisitorStatement>(params)?)
+            }
+            ProductMethod::BudgetList => {
+                decode::<methods::BudgetList>(params)?;
+                ProductParams::BudgetList
+            }
             ProductMethod::BudgetSet => {
-                ProductParams::BudgetSet(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::BudgetSet(decode::<methods::BudgetSet>(params)?)
             }
-            ProductMethod::BudgetRemove => ProductParams::BudgetRemove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ModelUsageList => ProductParams::ModelUsageList(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::UsageSummary => ProductParams::UsageSummary(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ModelAccountGet => ProductParams::ModelAccountGet(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ModelAccountSetKey => ProductParams::ModelAccountSetKey(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ModelAccountClearKey => ProductParams::ModelAccountClearKey(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ProfileList => ProductParams::ProfileList(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ProfileSave => ProductParams::ProfileSave(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ProfileRemove => ProductParams::ProfileRemove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::BudgetRemove => {
+                ProductParams::BudgetRemove(decode::<methods::BudgetRemove>(params)?)
+            }
+            ProductMethod::ModelUsageList => {
+                ProductParams::ModelUsageList(decode::<methods::ModelUsageList>(params)?)
+            }
+            ProductMethod::UsageSummary => {
+                ProductParams::UsageSummary(decode::<methods::UsageSummary>(params)?)
+            }
+            ProductMethod::ModelAccountGet => {
+                ProductParams::ModelAccountGet(decode::<methods::ModelAccountGet>(params)?)
+            }
+            ProductMethod::ModelAccountSetKey => {
+                ProductParams::ModelAccountSetKey(decode::<methods::ModelAccountSetKey>(params)?)
+            }
+            ProductMethod::ModelAccountClearKey => {
+                ProductParams::ModelAccountClearKey(decode::<methods::ModelAccountClearKey>(
+                    params,
+                )?)
+            }
+            ProductMethod::ProfileList => {
+                ProductParams::ProfileList(decode::<methods::ProfileList>(params)?)
+            }
+            ProductMethod::ProfileSave => {
+                ProductParams::ProfileSave(decode::<methods::ProfileSave>(params)?)
+            }
+            ProductMethod::ProfileRemove => {
+                ProductParams::ProfileRemove(decode::<methods::ProfileRemove>(params)?)
+            }
             ProductMethod::ProfileAttachConnector => ProductParams::ProfileAttachConnector(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::ProfileAttachConnector>(params)?,
             ),
             ProductMethod::ProfileDetachConnector => ProductParams::ProfileDetachConnector(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::ProfileDetachConnector>(params)?,
             ),
-            ProductMethod::ConnectorList => ProductParams::ConnectorList(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConnectorCreate => ProductParams::ConnectorCreate(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConnectorRemove => ProductParams::ConnectorRemove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::ConnectorList => {
+                ProductParams::ConnectorList(decode::<methods::ConnectorList>(params)?)
+            }
+            ProductMethod::ConnectorCreate => {
+                ProductParams::ConnectorCreate(decode::<methods::ConnectorCreate>(params)?)
+            }
+            ProductMethod::ConnectorRemove => {
+                ProductParams::ConnectorRemove(decode::<methods::ConnectorRemove>(params)?)
+            }
             ProductMethod::ConversationSetProfile => ProductParams::ConversationSetProfile(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::ConversationSetProfile>(params)?,
             ),
-            ProductMethod::ConnectorAuthorize => ProductParams::ConnectorAuthorize(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ConnectorRevoke => ProductParams::ConnectorRevoke(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::GithubAppRead => ProductParams::GithubAppRead(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::GithubAppRegister => ProductParams::GithubAppRegister(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::NessaCloudStatus => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::NessaCloudStatus,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::NessaCloudSignIn => ProductParams::NessaCloudSignIn(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::NessaCloudCancelSignIn => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::NessaCloudCancelSignIn,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::NessaCloudDisconnect => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::NessaCloudDisconnect,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::NessaCloudHooksList => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::NessaCloudHooksList,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::NessaCloudHooksCreate => ProductParams::NessaCloudHooksCreate(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::NessaCloudHooksRevoke => ProductParams::NessaCloudHooksRevoke(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::NessaCloudHooksQuota => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::NessaCloudHooksQuota,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::NessaCloudHooksDeadLetters => match params {
-                Value::Object(fields) if fields.is_empty() => {
-                    ProductParams::NessaCloudHooksDeadLetters
-                }
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::ConnectorAuthorize => {
+                ProductParams::ConnectorAuthorize(decode::<methods::ConnectorAuthorize>(params)?)
+            }
+            ProductMethod::ConnectorRevoke => {
+                ProductParams::ConnectorRevoke(decode::<methods::ConnectorRevoke>(params)?)
+            }
+            ProductMethod::GithubAppRead => {
+                ProductParams::GithubAppRead(decode::<methods::GithubAppRead>(params)?)
+            }
+            ProductMethod::GithubAppRegister => {
+                ProductParams::GithubAppRegister(decode::<methods::GithubAppRegister>(params)?)
+            }
+            ProductMethod::NessaCloudStatus => {
+                decode::<methods::NessaCloudStatus>(params)?;
+                ProductParams::NessaCloudStatus
+            }
+            ProductMethod::NessaCloudSignIn => {
+                ProductParams::NessaCloudSignIn(decode::<methods::NessaCloudSignIn>(params)?)
+            }
+            ProductMethod::NessaCloudCancelSignIn => {
+                decode::<methods::NessaCloudCancelSignIn>(params)?;
+                ProductParams::NessaCloudCancelSignIn
+            }
+            ProductMethod::NessaCloudDisconnect => {
+                decode::<methods::NessaCloudDisconnect>(params)?;
+                ProductParams::NessaCloudDisconnect
+            }
+            ProductMethod::NessaCloudHooksList => {
+                decode::<methods::NessaCloudHooksList>(params)?;
+                ProductParams::NessaCloudHooksList
+            }
+            ProductMethod::NessaCloudHooksCreate => {
+                ProductParams::NessaCloudHooksCreate(decode::<methods::NessaCloudHooksCreate>(
+                    params,
+                )?)
+            }
+            ProductMethod::NessaCloudHooksRevoke => {
+                ProductParams::NessaCloudHooksRevoke(decode::<methods::NessaCloudHooksRevoke>(
+                    params,
+                )?)
+            }
+            ProductMethod::NessaCloudHooksQuota => {
+                decode::<methods::NessaCloudHooksQuota>(params)?;
+                ProductParams::NessaCloudHooksQuota
+            }
+            ProductMethod::NessaCloudHooksDeadLetters => {
+                decode::<methods::NessaCloudHooksDeadLetters>(params)?;
+                ProductParams::NessaCloudHooksDeadLetters
+            }
             ProductMethod::NessaCloudHooksDismissDeadLetter => {
-                ProductParams::NessaCloudHooksDismissDeadLetter(
-                    serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-                )
+                ProductParams::NessaCloudHooksDismissDeadLetter(decode::<
+                    methods::NessaCloudHooksDismissDeadLetter,
+                >(params)?)
             }
-            ProductMethod::ArtifactCreate => ProductParams::ArtifactCreate(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactRename => ProductParams::ArtifactRename(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactMove => ProductParams::ArtifactMove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactDelete => ProductParams::ArtifactDelete(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactChats => ProductParams::ArtifactChats(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactLink => ProductParams::ArtifactLink(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactUnlink => ProductParams::ArtifactUnlink(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactSubscribe => ProductParams::ArtifactSubscribe(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::ArtifactUnsubscribe => ProductParams::ArtifactUnsubscribe(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::FolderList => ProductParams::FolderList(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::FolderCreate => ProductParams::FolderCreate(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::FolderRename => ProductParams::FolderRename(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::FolderMove => ProductParams::FolderMove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::FolderDelete => ProductParams::FolderDelete(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::DocJoin => {
-                ProductParams::DocJoin(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            ProductMethod::ArtifactCreate => {
+                ProductParams::ArtifactCreate(decode::<methods::ArtifactCreate>(params)?)
             }
-            ProductMethod::DocKeep => {
-                ProductParams::DocKeep(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            ProductMethod::ArtifactRename => {
+                ProductParams::ArtifactRename(decode::<methods::ArtifactRename>(params)?)
             }
-            ProductMethod::DocPersonKey => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::DocPersonKey,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::DocPart => {
-                ProductParams::DocPart(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            ProductMethod::ArtifactMove => {
+                ProductParams::ArtifactMove(decode::<methods::ArtifactMove>(params)?)
             }
+            ProductMethod::ArtifactDelete => {
+                ProductParams::ArtifactDelete(decode::<methods::ArtifactDelete>(params)?)
+            }
+            ProductMethod::ArtifactChats => {
+                ProductParams::ArtifactChats(decode::<methods::ArtifactChats>(params)?)
+            }
+            ProductMethod::ArtifactLink => {
+                ProductParams::ArtifactLink(decode::<methods::ArtifactLink>(params)?)
+            }
+            ProductMethod::ArtifactUnlink => {
+                ProductParams::ArtifactUnlink(decode::<methods::ArtifactUnlink>(params)?)
+            }
+            ProductMethod::ArtifactSubscribe => {
+                ProductParams::ArtifactSubscribe(decode::<methods::ArtifactSubscribe>(params)?)
+            }
+            ProductMethod::ArtifactUnsubscribe => {
+                ProductParams::ArtifactUnsubscribe(decode::<methods::ArtifactUnsubscribe>(params)?)
+            }
+            ProductMethod::FolderList => {
+                ProductParams::FolderList(decode::<methods::FolderList>(params)?)
+            }
+            ProductMethod::FolderCreate => {
+                ProductParams::FolderCreate(decode::<methods::FolderCreate>(params)?)
+            }
+            ProductMethod::FolderRename => {
+                ProductParams::FolderRename(decode::<methods::FolderRename>(params)?)
+            }
+            ProductMethod::FolderMove => {
+                ProductParams::FolderMove(decode::<methods::FolderMove>(params)?)
+            }
+            ProductMethod::FolderDelete => {
+                ProductParams::FolderDelete(decode::<methods::FolderDelete>(params)?)
+            }
+            ProductMethod::DocJoin => ProductParams::DocJoin(decode::<methods::DocJoin>(params)?),
+            ProductMethod::DocKeep => ProductParams::DocKeep(decode::<methods::DocKeep>(params)?),
+            ProductMethod::DocPersonKey => {
+                decode::<methods::DocPersonKey>(params)?;
+                ProductParams::DocPersonKey
+            }
+            ProductMethod::DocPart => ProductParams::DocPart(decode::<methods::DocPart>(params)?),
             ProductMethod::DocChange => {
-                ProductParams::DocChange(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::DocChange(decode::<methods::DocChange>(params)?)
             }
-            ProductMethod::DocPresence => ProductParams::DocPresence(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::DocDone => {
-                ProductParams::DocDone(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+            ProductMethod::DocPresence => {
+                ProductParams::DocPresence(decode::<methods::DocPresence>(params)?)
             }
+            ProductMethod::DocDone => ProductParams::DocDone(decode::<methods::DocDone>(params)?),
             ProductMethod::DocLeave => {
-                ProductParams::DocLeave(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::DocLeave(decode::<methods::DocLeave>(params)?)
             }
             ProductMethod::PageList => {
-                ProductParams::PageList(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::PageList(decode::<methods::PageList>(params)?)
             }
             ProductMethod::PageFind => {
-                ProductParams::PageFind(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::PageFind(decode::<methods::PageFind>(params)?)
             }
             ProductMethod::PageRead => {
-                ProductParams::PageRead(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::PageRead(decode::<methods::PageRead>(params)?)
             }
-            ProductMethod::PageReleases => ProductParams::PageReleases(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::PageReleases => {
+                ProductParams::PageReleases(decode::<methods::PageReleases>(params)?)
+            }
             ProductMethod::PageSaves => {
-                ProductParams::PageSaves(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::PageSaves(decode::<methods::PageSaves>(params)?)
             }
-            ProductMethod::PageVisits => ProductParams::PageVisits(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PagePublish => ProductParams::PagePublish(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PageRestore => ProductParams::PageRestore(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PageRestoreSave => ProductParams::PageRestoreSave(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PageSetAccess => ProductParams::PageSetAccess(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PageSetOptions => ProductParams::PageSetOptions(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PageSetLive => ProductParams::PageSetLive(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PageSetServerUnlock => ProductParams::PageSetServerUnlock(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PageTakeDown => ProductParams::PageTakeDown(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PageDelete => ProductParams::PageDelete(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PageInvite => ProductParams::PageInvite(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PageSetRole => ProductParams::PageSetRole(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PageRemovePerson => ProductParams::PageRemovePerson(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PagePublishDraft => ProductParams::PagePublishDraft(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PageCloseDraft => ProductParams::PageCloseDraft(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PagePeople => ProductParams::PagePeople(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::PageVisits => {
+                ProductParams::PageVisits(decode::<methods::PageVisits>(params)?)
+            }
+            ProductMethod::PagePublish => {
+                ProductParams::PagePublish(decode::<methods::PagePublish>(params)?)
+            }
+            ProductMethod::PageRestore => {
+                ProductParams::PageRestore(decode::<methods::PageRestore>(params)?)
+            }
+            ProductMethod::PageRestoreSave => {
+                ProductParams::PageRestoreSave(decode::<methods::PageRestoreSave>(params)?)
+            }
+            ProductMethod::PageSetAccess => {
+                ProductParams::PageSetAccess(decode::<methods::PageSetAccess>(params)?)
+            }
+            ProductMethod::PageSetOptions => {
+                ProductParams::PageSetOptions(decode::<methods::PageSetOptions>(params)?)
+            }
+            ProductMethod::PageSetLive => {
+                ProductParams::PageSetLive(decode::<methods::PageSetLive>(params)?)
+            }
+            ProductMethod::PageSetServerUnlock => {
+                ProductParams::PageSetServerUnlock(decode::<methods::PageSetServerUnlock>(params)?)
+            }
+            ProductMethod::PageTakeDown => {
+                ProductParams::PageTakeDown(decode::<methods::PageTakeDown>(params)?)
+            }
+            ProductMethod::PageDelete => {
+                ProductParams::PageDelete(decode::<methods::PageDelete>(params)?)
+            }
+            ProductMethod::PageInvite => {
+                ProductParams::PageInvite(decode::<methods::PageInvite>(params)?)
+            }
+            ProductMethod::PageSetRole => {
+                ProductParams::PageSetRole(decode::<methods::PageSetRole>(params)?)
+            }
+            ProductMethod::PageRemovePerson => {
+                ProductParams::PageRemovePerson(decode::<methods::PageRemovePerson>(params)?)
+            }
+            ProductMethod::PagePublishDraft => {
+                ProductParams::PagePublishDraft(decode::<methods::PagePublishDraft>(params)?)
+            }
+            ProductMethod::PageCloseDraft => {
+                ProductParams::PageCloseDraft(decode::<methods::PageCloseDraft>(params)?)
+            }
+            ProductMethod::PagePeople => {
+                ProductParams::PagePeople(decode::<methods::PagePeople>(params)?)
+            }
             ProductMethod::PageCopy => {
-                ProductParams::PageCopy(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::PageCopy(decode::<methods::PageCopy>(params)?)
             }
-            ProductMethod::PageCheckOut => ProductParams::PageCheckOut(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::PageStanding => ProductParams::PageStanding(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CopiesStatus => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::CopiesStatus,
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::PageCheckOut => {
+                ProductParams::PageCheckOut(decode::<methods::PageCheckOut>(params)?)
+            }
+            ProductMethod::PageStanding => {
+                ProductParams::PageStanding(decode::<methods::PageStanding>(params)?)
+            }
+            ProductMethod::CopiesStatus => {
+                decode::<methods::CopiesStatus>(params)?;
+                ProductParams::CopiesStatus
+            }
             ProductMethod::CopiesSet => {
-                ProductParams::CopiesSet(serde_json::from_value(params).map_err(|_| ParamsRefused)?)
+                ProductParams::CopiesSet(decode::<methods::CopiesSet>(params)?)
             }
-            ProductMethod::CopiesSetArtifact => ProductParams::CopiesSetArtifact(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CopiesComputers => ProductParams::CopiesComputers(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CopiesList => ProductParams::CopiesList(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CopiesFind => ProductParams::CopiesFind(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::CopiesRead => ProductParams::CopiesRead(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AccountKeyStatus => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::AccountKeyStatus,
-                _ => return Err(ParamsRefused),
-            },
-            ProductMethod::AccountKeyCreate => ProductParams::AccountKeyCreate(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AccountKeyRequestApproval => ProductParams::AccountKeyRequestApproval(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::CopiesSetArtifact => {
+                ProductParams::CopiesSetArtifact(decode::<methods::CopiesSetArtifact>(params)?)
+            }
+            ProductMethod::CopiesComputers => {
+                ProductParams::CopiesComputers(decode::<methods::CopiesComputers>(params)?)
+            }
+            ProductMethod::CopiesList => {
+                ProductParams::CopiesList(decode::<methods::CopiesList>(params)?)
+            }
+            ProductMethod::CopiesFind => {
+                ProductParams::CopiesFind(decode::<methods::CopiesFind>(params)?)
+            }
+            ProductMethod::CopiesRead => {
+                ProductParams::CopiesRead(decode::<methods::CopiesRead>(params)?)
+            }
+            ProductMethod::AccountKeyStatus => {
+                decode::<methods::AccountKeyStatus>(params)?;
+                ProductParams::AccountKeyStatus
+            }
+            ProductMethod::AccountKeyCreate => {
+                ProductParams::AccountKeyCreate(decode::<methods::AccountKeyCreate>(params)?)
+            }
+            ProductMethod::AccountKeyRequestApproval => {
+                ProductParams::AccountKeyRequestApproval(decode::<
+                    methods::AccountKeyRequestApproval,
+                >(params)?)
+            }
             ProductMethod::AccountKeyConfirmRequest => ProductParams::AccountKeyConfirmRequest(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::AccountKeyConfirmRequest>(params)?,
             ),
             ProductMethod::AccountKeyCancelRequest => ProductParams::AccountKeyCancelRequest(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::AccountKeyCancelRequest>(params)?,
             ),
-            ProductMethod::AccountKeyApprovals => ProductParams::AccountKeyApprovals(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AccountKeyApprove => ProductParams::AccountKeyApprove(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AccountKeyDeny => ProductParams::AccountKeyDeny(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AccountKeyRecover => ProductParams::AccountKeyRecover(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AccountKeyDevices => ProductParams::AccountKeyDevices(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::AccountKeyApprovals => {
+                ProductParams::AccountKeyApprovals(decode::<methods::AccountKeyApprovals>(params)?)
+            }
+            ProductMethod::AccountKeyApprove => {
+                ProductParams::AccountKeyApprove(decode::<methods::AccountKeyApprove>(params)?)
+            }
+            ProductMethod::AccountKeyDeny => {
+                ProductParams::AccountKeyDeny(decode::<methods::AccountKeyDeny>(params)?)
+            }
+            ProductMethod::AccountKeyRecover => {
+                ProductParams::AccountKeyRecover(decode::<methods::AccountKeyRecover>(params)?)
+            }
+            ProductMethod::AccountKeyDevices => {
+                ProductParams::AccountKeyDevices(decode::<methods::AccountKeyDevices>(params)?)
+            }
             ProductMethod::AccountKeyRemoveDevice => ProductParams::AccountKeyRemoveDevice(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::AccountKeyRemoveDevice>(params)?,
             ),
-            ProductMethod::AccountKeyReplaceCode => ProductParams::AccountKeyReplaceCode(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
+            ProductMethod::AccountKeyReplaceCode => {
+                ProductParams::AccountKeyReplaceCode(decode::<methods::AccountKeyReplaceCode>(
+                    params,
+                )?)
+            }
             ProductMethod::AccountKeyAcceptReplaced => ProductParams::AccountKeyAcceptReplaced(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                decode::<methods::AccountKeyAcceptReplaced>(params)?,
             ),
-            ProductMethod::AccountKeySetServerAccess => ProductParams::AccountKeySetServerAccess(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::AccountKeyUnlocks => ProductParams::AccountKeyUnlocks(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
-            ),
-            ProductMethod::NessaCloudUsage => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::NessaCloudUsage,
-                _ => return Err(ParamsRefused),
-            },
+            ProductMethod::AccountKeySetServerAccess => {
+                ProductParams::AccountKeySetServerAccess(decode::<
+                    methods::AccountKeySetServerAccess,
+                >(params)?)
+            }
+            ProductMethod::AccountKeyUnlocks => {
+                ProductParams::AccountKeyUnlocks(decode::<methods::AccountKeyUnlocks>(params)?)
+            }
+            ProductMethod::NessaCloudUsage => {
+                decode::<methods::NessaCloudUsage>(params)?;
+                ProductParams::NessaCloudUsage
+            }
         })
     }
+}
+
+fn decode<M: Method>(params: Value) -> Result<M::Params, ParamsRefused> {
+    serde_json::from_value(params).map_err(|_| ParamsRefused)
 }
 
 /// Params that do not decode into their method's declared type.

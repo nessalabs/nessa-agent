@@ -13,6 +13,7 @@ export const PORTABLE_RUST_PACKAGES = Object.freeze([
   "nessa-protocol",
   "nessa-projection",
   "nessa-types",
+  "nessa-product-values",
   "nessa-client-core",
   "nessa-device-client",
   ...SDK_CRATES,
@@ -54,6 +55,12 @@ export const PACKAGE_DENYLISTS = Object.freeze({
     ...SDK_CRATES,
   ]),
   "nessa-types": Object.freeze([...SDK_CRATES, "nessa-protocol", "tokio"]),
+  "nessa-product-values": Object.freeze([
+    ...SDK_CRATES,
+    "nessa-protocol",
+    "nessa-types",
+    "tokio",
+  ]),
 })
 
 function isTauriDesktopFramework(packageName) {

@@ -4796,6 +4796,7 @@ dependencies = [
  "nessa-model-egress",
  "nessa-peer-gateways",
  "nessa-policy-table",
+ "nessa-product-values",
  "nessa-projection",
  "nessa-protocol",
  "nessa-publish",
@@ -5171,6 +5172,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-product-values"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "nessa-projection"
 version = "0.1.0"
 dependencies = [
@@ -5201,6 +5210,7 @@ dependencies = [
  "nessa-auth",
  "nessa-conversation-core",
  "nessa-local-storage",
+ "nessa-product-values",
  "nessa-sync",
  "nessa-types",
  "ring",
