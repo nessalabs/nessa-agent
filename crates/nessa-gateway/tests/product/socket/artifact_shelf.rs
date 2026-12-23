@@ -1,5 +1,5 @@
 use super::*;
-use nessa_artifacts::application::ArtifactStore;
+use nessa_artifacts::{application::ArtifactStore, domain::FolderId};
 use nessa_builders::{
     application::{Added, Caller as Builder, Filed, Filing, Made, Place, Shelf},
     domain::{digest_of, BuildersProblem, NewFile},
@@ -12,8 +12,16 @@ use nessa_docs::{
     stand_ins::{MemoryAccess, MemoryDocLog},
 };
 use nessa_docs_core::edits::Splice;
+use nessa_sdk::application::agent_execution::sessions::ArtifactName;
 
-use crate::conversation::application::ConversationLimits;
+use crate::conversation::application::{
+    ConversationCaller, ConversationLimits, ConversationService, LibraryChange,
+};
+use crate::conversation::domain::{
+    ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
+};
+use crate::conversation::infrastructure::{LocalChannelFolders, LocalChannelStore};
+use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use crate::conversation_test_support::{bind_artifact_store, fixture as chats};
 use crate::nessa_cloud::builders::ArtifactShelf;
 
@@ -21,6 +29,7 @@ struct Here {
     publishing: Publishing,
     ledger: Arc<SqliteLedger>,
     shelf: Arc<ArtifactShelf>,
+    conversations: Arc<ConversationService>,
     store: ArtifactStore,
     docs: Arc<LiveDocs>,
     typists: MemoryAccess,
@@ -42,6 +51,17 @@ fn app(html: &str) -> NewFile {
         media_type: "text/html",
         digest: digest_of(html.as_bytes()),
         bytes: html.as_bytes().to_vec(),
+    }
+}
+
+fn calling(who: &str, request: &str) -> ConversationCaller {
+    let who = person(who);
+    ConversationCaller {
+        organization_id: OrganizationId::new(&who.organization_id).unwrap(),
+        principal_id: nessa_auth::domain::PrincipalId::new(&who.principal_id).unwrap(),
+        surface_id: who.credential_id,
+        action_id: request.into(),
+        person: None,
     }
 }
 
@@ -83,9 +103,14 @@ impl Here {
             document_bytes: 1 << 20,
         }));
         conversations.bind_live_docs(docs.clone());
+        conversations.bind_channels(
+            Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap()),
+            Arc::new(LocalChannelFolders::new(&private, None).unwrap()),
+        );
         bind_artifact_store(&conversations, store.clone());
+        let conversations = Arc::new(conversations);
         let shelf = Arc::new(ArtifactShelf::new(
-            Arc::new(conversations),
+            conversations.clone(),
             pages,
             Arc::new(|| 7),
         ));
@@ -93,6 +118,7 @@ impl Here {
             publishing,
             ledger,
             shelf,
+            conversations,
             store,
             docs,
             typists,
@@ -153,6 +179,44 @@ impl Here {
             .artifact_of(&person("ana"), &self.page)
             .await
             .unwrap()
+    }
+
+    async fn change(&self, who: &str, request: &str, change: LibraryChange) -> String {
+        let caller = calling(who, request);
+        let done = self.conversations.change_library(caller, change).await;
+        done.unwrap().item
+    }
+
+    async fn project(&self, who: &str, name: &str) -> String {
+        let caller = calling(who, name);
+        let asked = ChannelRequest {
+            name: ChannelName::new(name).unwrap(),
+            folder: None,
+            defaults: ChannelDefaults {
+                agent: nessa_protocol::agents::AgentId::CLAUDE,
+                model: ConversationModelId::new("test").unwrap(),
+                mode: ConversationApprovalMode::Auto,
+            },
+            notes: ChannelNotes::new("").unwrap(),
+            resources: ChannelResources::new(vec![]).unwrap(),
+            coordinator_on: false,
+            twin_of: None,
+            made_for: None,
+        };
+        let owner = caller.owner();
+        let made = self
+            .conversations
+            .create_channel(caller, owner, name.into(), asked)
+            .await;
+        made.unwrap().id().to_string()
+    }
+
+    async fn folder(&self, who: &str, name: &str) -> String {
+        let change = LibraryChange::NewFolder {
+            name: ArtifactName::new(name).unwrap(),
+            place: nessa_artifacts::domain::Place::Top,
+        };
+        self.change(who, name, change).await
     }
 
     async fn everything(&self, who: &str) -> usize {
@@ -459,16 +523,74 @@ async fn spec_pagebuild_022_a_copy_is_made_once_and_has_no_page() {
     assert_eq!(anothers.unwrap(), None);
     assert_eq!(here.bytes(&copy).await, b"<p>one</p>");
     assert_eq!((here.everything("ana").await, here.linked().await), (1, None));
-    let in_a_folder = Place {
-        folder: Some("work".into()),
+}
+
+#[tokio::test]
+async fn spec_pagebuild_012_a_copy_is_made_in_the_folder_that_was_chosen_or_not_at_all() {
+    let here = Here::new().await;
+    let ana = person("ana");
+    let mine = here.folder("ana", "Trips").await;
+    let theirs = here.folder("kai", "Private").await;
+    let gone = here.folder("ana", "Old").await;
+    let id = FolderId::parse(&gone).unwrap();
+    here.change("ana", "drop", LibraryChange::DeleteFolder { id })
+        .await;
+    let in_folder = |id: &str| Place {
+        folder: Some(id.into()),
         project: None,
     };
-    let refused = here.shelf.make(&ana, "copy-2", &in_a_folder, app("<p>one</p>"));
-    assert_eq!(
-        refused.await.err(),
-        Some(BuildersProblem::PlaceNotFound { project: false })
-    );
-    assert_eq!(here.everything("ana").await, 1);
+    let in_project = |id: &str| Place {
+        folder: None,
+        project: Some(id.into()),
+    };
+    let refused = [
+        (in_folder(&theirs), false),
+        (in_folder(&gone), false),
+        (in_folder("not an id"), false),
+        (in_project("ch_aaaaaaaaaa"), true),
+        (in_project(&here.project("kai", "Kais").await), true),
+        (in_project("not an id"), true),
+    ];
+    for (at, (place, project)) in refused.iter().enumerate() {
+        let request = format!("copy-{at}");
+        let answer = here.shelf.make(&ana, &request, place, app("<p>one</p>"));
+        let project = *project;
+        assert_eq!(
+            answer.await.err(),
+            Some(BuildersProblem::PlaceNotFound { project })
+        );
+        let found = here.shelf.filed(&ana, &request, Filing::New).await;
+        assert_eq!(found.unwrap(), None);
+    }
+    assert_eq!(here.everything("ana").await, 0);
+    let place = in_folder(&mine);
+    let copy = here.shelf.make(&ana, "copy", &place, app("<p>one</p>"));
+    let copy = copy.await.unwrap();
+    let id = FolderId::parse(&mine).unwrap();
+    let held = ArtifactId::read(&copy.artifact).unwrap();
+    let held = here.store.artifact(held).await.unwrap().unwrap();
+    assert_eq!(held.place, nessa_artifacts::domain::Place::Folder(id));
+    assert_eq!(here.bytes(&copy).await, b"<p>one</p>");
+    let again = here.shelf.make(&ana, "copy", &place, app("<p>one</p>"));
+    assert_eq!(again.await.unwrap(), copy);
+    here.change("ana", "drop too", LibraryChange::DeleteFolder { id })
+        .await;
+    let found = here.shelf.filed(&ana, "copy", Filing::New).await;
+    assert_eq!(found.unwrap(), Some(copy));
+    let project = here.project("ana", "Trips").await;
+    let place = in_project(&project);
+    let copy = here
+        .shelf
+        .make(&ana, "in a project", &place, app("<p>two</p>"));
+    let held = ArtifactId::read(&copy.await.unwrap().artifact).unwrap();
+    let held = here.store.artifact(held).await.unwrap().unwrap();
+    assert_eq!(held.place.project().unwrap().as_str(), project);
+    let empty = here
+        .shelf
+        .make(&ana, "empty", &Place::default(), app(""))
+        .await;
+    assert_eq!(empty.err(), Some(BuildersProblem::NotOneFile));
+    assert_eq!(here.everything("ana").await, 2);
 }
 
 #[tokio::test]

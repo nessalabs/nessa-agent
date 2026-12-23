@@ -9790,7 +9790,7 @@ pub use event_read::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,
 };
-pub use library_places::{FoldersPage, LibraryChange};
+pub use library_places::{library_place, FoldersPage, LibraryChange, NewArtifact};
 pub use resumption::{FailureBackoff, FailureRetry};
 
 mod app_calls;

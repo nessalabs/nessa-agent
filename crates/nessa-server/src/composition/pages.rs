@@ -122,7 +122,7 @@ pub(super) fn compose(
                 directory.join("audit").join("page-builders"),
                 now,
             )),
-            hosts: PageHosts::new(pages_url.host_str().unwrap_or_default()),
+            hosts: PageHosts::new(pages_url.clone()),
             most_file_bytes: PublishedFile::MAX_BYTES,
         }));
         gate.bind(&builders);

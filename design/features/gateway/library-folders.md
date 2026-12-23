@@ -78,8 +78,8 @@ and their store are [artifacts in a store of their own](artifact-store.md).
   Required scenarios: project-follows-the-folder, listed-by-folder, stays-in-the-project-without-its-chat
 - **FOLDER-008**: An owner has at most 1,024 folders, at most 16 inside each other. A folder and what it holds moves only where all of it fits.
   Required scenarios: too-many-folders, too-deep, a-tall-folder-into-a-deep-one
-- **FOLDER-009**: A new artifact needs no chat. It is a Markdown document with one empty line. It belongs to the owner of the folder or project it is made in, and to the person elsewhere.
-  Required scenarios: made-empty, made-in-a-teams-project
+- **FOLDER-009**: A new artifact needs no chat. It is a Markdown document with one empty line, or a copy of a page ([PAGEBUILD-012](page-builders.md)). It belongs to the owner of the folder or project it is made in, and to the person elsewhere.
+  Required scenarios: made-empty, made-in-a-teams-project, a-file-made-outside-a-chat-follows-the-same-rules
 - **FOLDER-010**: Every change keeps who made it, when, and the place or name before and after, in the transaction that makes it.
   Required scenarios: each-change-is-kept
 
@@ -113,7 +113,7 @@ person. The record of changes only grows, a few hundred bytes each.
 - A window learns of another window's change when it reads the Library again: on
   its own changes, every half minute while the Library is open, and when the person
   comes back to the window.
-- A new artifact starts empty. Making one from a file needs an upload that belongs
+- A new document starts empty. Making one from a file on the computer needs an upload that belongs
   to no chat, and uploads belong to one today.
 
 ## Plan

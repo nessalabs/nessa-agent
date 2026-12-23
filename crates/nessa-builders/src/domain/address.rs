@@ -2,7 +2,7 @@ use url::{Host, Url};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageHosts {
-    domain: String,
+    pages: Url,
 }
 
 fn is_address(text: &str) -> bool {
@@ -17,10 +17,8 @@ fn is_address(text: &str) -> bool {
 
 impl PageHosts {
     #[must_use]
-    pub fn new(domain: impl Into<String>) -> Self {
-        Self {
-            domain: domain.into(),
-        }
+    pub fn new(pages: Url) -> Self {
+        Self { pages }
     }
 
     #[must_use]
@@ -30,18 +28,50 @@ impl PageHosts {
         let Some(Host::Domain(host)) = url.host() else {
             return None;
         };
-        let plain = url.scheme() == "https"
-            && url.port().is_none()
+        let domain = self.pages.host_str()?;
+        let plain = url.scheme() == self.pages.scheme()
+            && url.port() == self.pages.port()
             && url.username().is_empty()
             && url.password().is_none();
         if !plain {
             return None;
         }
-        let address = if host == self.domain {
+        let address = if host == domain {
             url.path().strip_prefix("/p/")?.trim_end_matches('/')
         } else {
-            host.strip_suffix(self.domain.as_str())?.strip_suffix('.')?
+            host.strip_suffix(domain)?.strip_suffix('.')?
         };
         is_address(address).then(|| address.to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn found(pages: &str, link: &str) -> Option<String> {
+        PageHosts::new(Url::parse(pages).unwrap()).address_in(link)
+    }
+
+    #[test]
+    fn spec_pagebuild_011_a_link_is_of_the_pages_service_this_gateway_uses() {
+        let trip = Some("trip-dana".to_owned());
+        for (pages, link) in [
+            ("https://nessa.page", "https://trip-dana.nessa.page/"),
+            ("https://nessa.page/", "https://nessa.page:443/p/trip-dana"),
+            ("http://localhost:8787", "http://trip-dana.localhost:8787/"),
+        ] {
+            assert_eq!(found(pages, link), trip, "{link}");
+        }
+        for (pages, link) in [
+            ("https://nessa.page", "http://trip-dana.nessa.page/"),
+            ("https://nessa.page", "https://trip-dana.nessa.page:8787/"),
+            ("https://nessa.page", "http://trip-dana.localhost:8787/"),
+            ("http://localhost:8787", "http://trip-dana.localhost/"),
+            ("http://localhost:8787", "https://trip-dana.localhost:8787/"),
+            ("http://localhost:8787", "https://trip-dana.nessa.page/"),
+        ] {
+            assert_eq!(found(pages, link), None, "{link}");
+        }
     }
 }

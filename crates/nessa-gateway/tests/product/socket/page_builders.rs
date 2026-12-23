@@ -107,7 +107,7 @@ impl Gateway {
                 disk.path().join("audit"),
                 Arc::new(|| 7),
             )),
-            hosts: PageHosts::new("nessa.page"),
+            hosts: PageHosts::new("https://nessa.page".parse().unwrap()),
             most_file_bytes: 1000,
         }));
         let (state, session) = signed_in(grants).await;
