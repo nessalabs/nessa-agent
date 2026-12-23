@@ -1,6 +1,6 @@
 import { NessaClientConfig } from "../application/client-config.js"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { NessaClient } from "../presentation/nessa-client.js"
+import { NessaClient } from "./nessa-client.js"
 import { NessaProtocolCompatibilityError } from "../application/protocol-compatibility-error.js"
 import { NessaEndpointDiscoveryError } from "../ports/gateway-endpoint.js"
 import {

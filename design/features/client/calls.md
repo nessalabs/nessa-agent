@@ -76,7 +76,6 @@ Sources:
 - [x] `model` The state page, the TLA+ model and its negative controls.
 - [x] `step` The pure step, explored in full and replayed against the model.
 - [x] `layers` Files moved into the layers, with no change in behaviour.
-  `composition` and `nessa-client.ts` move with `entrances`.
 - [x] `ports` `Wire`, `Clock` and `Ids`, with the shared tests. Hosted sign-in,
   guest reach and review details still read their own timers. They move with the
   groups.
@@ -86,9 +85,12 @@ Sources:
   the generated `product-method-rules.ts`.
 - [ ] `groups` (piece K) The API objects use typed requests. With each group,
   update what says nothing is ever repeated: the commands state page, the client
-  README, `options.ts`, `nessa-client.ts`, and the state page on authenticating and
+  README, `options.ts`, `gateway-client.ts`, and the state page on authenticating and
   reconnecting a surface session.
-- [ ] `entrances` The four entrances and the size check.
+- [x] `entrances` `@nessa/client`, `/node` and `/page`, and the size check.
+- [ ] `internal` What only our own apps may use goes behind `/internal`, once the
+  groups say what a plugin may reach (pieces K and N). It leaves the page too, and
+  the size limit comes down with it.
 
 ## Verification
 
