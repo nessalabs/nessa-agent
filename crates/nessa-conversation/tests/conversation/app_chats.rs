@@ -117,6 +117,22 @@ impl Chats {
             .map(|_| id)
     }
 
+    async fn project_of(&self, app: &str) -> Channel {
+        self.fixture
+            .service
+            .create_channel(
+                caller("person", app),
+                caller("person", app).owner(),
+                app.into(),
+                ChannelRequest {
+                    made_for: Some(PrincipalId::new(app).unwrap()),
+                    ..request(None)
+                },
+            )
+            .await
+            .unwrap()
+    }
+
     async fn persons(&self, mode: ConversationApprovalMode) -> ConversationId {
         self.started("person", None, mode).await.unwrap()
     }
@@ -254,6 +270,37 @@ async fn spec_appchats_002_an_app_without_either_permission_reaches_only_its_own
         chats.sends(&persons, "other").await,
         Err(ConversationError::NotFound)
     ));
+}
+
+#[tokio::test]
+async fn spec_plugin_016_an_app_lists_the_chats_in_its_own_project_and_no_other() {
+    let auto = ConversationApprovalMode::Auto;
+    for allowed in [AppCapability::List, AppCapability::AllChats] {
+        let chats = Chats::with(allowed);
+        let project = chats.project_of(APP).await;
+        let other = chats.project_of("app:person:other").await;
+        let mut own = Vec::new();
+        for (who, channel) in [
+            (APP, Some(&project)),
+            ("person", Some(&project)),
+            (APP, None),
+        ] {
+            let id = chats.started(who, channel, auto).await.unwrap();
+            chats.says(who, &id, &id.to_string()).await.unwrap();
+            own.push(id.to_string());
+        }
+        for channel in [Some(&other), None] {
+            let id = chats.started("person", channel, auto).await.unwrap();
+            chats.says("person", &id, &id.to_string()).await.unwrap();
+            if allowed == AppCapability::AllChats {
+                own.push(id.to_string());
+            }
+        }
+        let mut listed = chats.listed().await;
+        listed.sort();
+        own.sort();
+        assert_eq!(listed, own);
+    }
 }
 
 #[tokio::test]
@@ -1042,20 +1089,7 @@ async fn spec_appchats_003_an_agent_in_an_apps_own_chat_keeps_its_tools() {
             AppCapability::Create,
             &[AppCapability::Send],
         )));
-        let project = chats
-            .fixture
-            .service
-            .create_channel(
-                caller("person", "project"),
-                caller("person", "project").owner(),
-                "project".into(),
-                ChannelRequest {
-                    made_for: Some(PrincipalId::new(APP).unwrap()),
-                    ..request(None)
-                },
-            )
-            .await
-            .unwrap();
+        let project = chats.project_of(APP).await;
         let id = chats
             .started(
                 APP,

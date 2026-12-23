@@ -177,6 +177,7 @@ export default story(
       abort,
       "EXPERIMENTS-002: the lead and its helper to work",
     )
+    await app.getByText("2 at work", { exact: true }).waitFor()
     await press("Stop")
     await press("Stop it")
     await app.getByText(/^Finished/).waitFor()
