@@ -124,6 +124,10 @@ const steerTurn: Action = {
     const token = `steer-${random.int(1_000_000)}`
     const view = await client.conversation.read(conversationId).catch(() => null)
     if (!view) return
+    const resuming = view.messages.some(
+      (message) => message.status === "unresolved" && !cutOffInsideTurn(message),
+    )
+    if (resuming) return
     const running = view.messages.some((message) => message.status === "running")
     const prepared = client.conversation.prepare(
       conversationId,

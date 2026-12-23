@@ -114,6 +114,7 @@ fi
 
 if [ "$SKIP_KANI" != "1" ] && [ "${#proved[@]}" -gt 0 ]; then
   ensure_kani
+  rm -f "$out"/kani-*.json
   prove_crates
 fi
 for receipt in "$out"/kani-*.json; do
