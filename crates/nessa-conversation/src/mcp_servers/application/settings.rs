@@ -137,13 +137,6 @@ pub struct ServerList {
     pub servers: Vec<ListedServer>,
 }
 
-/// Whether `mcpServers.list` can answer this list in one frame, for any
-/// request id: the product layer's measure, which owns the wire
-/// (`product::mcp_servers::list_fits`). A save whose resulting list would
-/// not fit is refused [`McpServerSettingsError::ConfigTooLarge`]; a remove
-/// only shortens the list, so it is never refused for this, and stays the
-/// way out of a list that does not fit
-/// (`w1_a_save_whose_list_would_not_fit_is_refused_and_a_remove_recovers`).
 pub type ListFits = fn(&ServerList) -> bool;
 
 /// What a published `mcpServers.save` or `mcpServers.remove` answers: the

@@ -31,10 +31,32 @@ owns which crate may name which.
   Required scenarios: lost-answer, store-away, a-list-changes-nothing
 - **WORKAREA-007**: Every folder method first asks the area's door whether this caller may use the Library. A caller it refuses reaches nothing. A change is made as the caller, under the request's id.
   Required scenarios: the-door-refuses, as-the-caller, a-paired-device-through-the-real-gate, no-library
+- **WORKAREA-008**: Each of the six MCP server methods answers what the owner of the stored servers or of the sign-ins says, typed, and no answer or refusal carries a variable's value. A caller the gate refuses reaches neither owner.
+  Required scenarios: each-server-method, names-only, typed-inspection, went-live, the-gate-refuses
+- **WORKAREA-009**: An MCP server method refuses only with its own codes and the shared ones, and says whether the change may have happened. A gateway that manages no servers says so. Only a remote server at the listed revision is signed in or out.
+  Required scenarios: whether-it-may-have-happened, nothing-to-manage, a-sign-in-that-did-not-begin, which-server
+- **WORKAREA-010**: An answer fits one frame for the longest request id. An inspection drops tools from the end and says so. A list is refused with its revision, so that a remove still works, and a save whose list would not fit with every remote server signed in is refused before it is written.
+  Required scenarios: drops-tools, whole-up-to-the-last-byte, a-list-past-the-frame, once-signed-in, a-remove-recovers
 - **WORKAREA-011**: What connecting, keeping, using and ending a GitHub sign-in does, for a person and for a team's app, is decided in `nessa-github-access`. It reaches GitHub, the vault, the audit and the signing key only through ports.
   Required scenarios: the-border-check
 - **WORKAREA-012**: Work on a GitHub sign-in that outlives the request that asked for it (waiting for the person at GitHub, renewing a token, finishing a team app's registration) runs in the run of that request.
   Required scenarios: the-spawner-keeps-its-run, waiting, renewing, registering
+- **WORKAREA-013**: On a gateway without a GitHub sign-in, or while its vault is locked, every `github.*` method refuses before it does anything: GitHub, the live events and the audit are not touched.
+  Required scenarios: each-method
+- **WORKAREA-014**: Connecting, cancelling and signing out are done, and recorded, as the caller. Signing out turns live events off before the sign-in is deleted.
+  Required scenarios: connect-and-cancel, choose-and-sign-out, no-live-events
+- **WORKAREA-015**: A sign-in method refuses with its own codes, and says that nothing happened only when that is sure. An answer that can't be put together after a change leaves the change unknown.
+  Required scenarios: each-live-refusal, live-events-unreadable, connect-refused, cancel-unrecorded, sign-out-fails
+- **WORKAREA-016**: A `github.*` request works within the vault's unlock that admitted it. After another unlock it changes nothing more, and what it read is not told. A write that GitHub was already asked for is unknown.
+  Required scenarios: a-queued-sign-out, a-lock-during-the-live-choice, a-lock-during-each-read-and-write
+- **WORKAREA-017**: What a caller got wrong never reaches GitHub. When GitHub refuses a write because of who asks, how often or for what, nothing happened. After any other failure the write is unknown.
+  Required scenarios: each-github-failure-on-each-method, each-bad-request, an-unreadable-write
+- **WORKAREA-018**: Repositories and comments are told as GitHub has them, cut to what one answer holds, and say when they were cut. Comments and reactions are written as asked; removing a reaction that is gone succeeds.
+  Required scenarios: every-installation, a-long-list, long-comments, each-write
+- **WORKAREA-019**: A feed joins a pull request to the issue it closes, is told as long as one repository could be read, and says when it was cut.
+  Required scenarios: joined, no-repositories-named, nothing-read, a-long-feed
+- **WORKAREA-020**: Only a plugin reaches `record.*`, and only its own records, whoever else the gate admits. A write or a delete that the store or the audit failed is unknown.
+  Required scenarios: only-a-plugin, no-plugins-here, a-full-store, who-is-audited, own-records, a-failed-audit, a-failed-write
 
 ## Plan
 
@@ -44,7 +66,10 @@ owns which crate may name which.
 | The plugins' store and audit | `nessa-gateway-work` | adapters |
 | GitHub sign-in, the team's app and its tokens, and the ports `GithubTokenStore`, `GithubAccess`, `GithubAudit`, `GithubAppRegistry`, `AppJwtSigner`, `Tasks` | `nessa-github-access` | use cases |
 | The sign-in in the vault, its audit, the app's RSA signature and background work | `nessa-gateway-work/src/github` | adapters |
+| Handlers of `record.*` | `nessa-gateway-work/src/records.rs` | adapters |
+| Handlers of `github.*`, and their port `LiveEvents` | `nessa-gateway-work/src/github` | adapters |
 | Handlers of `folder.*`, and their port `Library` | `nessa-gateway-work/src/folders` | adapters |
+| Handlers of `mcpServers.*`, and their ports `StoredServers` and `SignIns` | `nessa-gateway-work/src/mcp_servers` | adapters |
 | Putting them together | `nessa-server/src/composition/installed_apps.rs` and `work_area.rs` | composition |
 
 The store is synchronous, so its port has two parts: the work itself, and
@@ -67,15 +92,26 @@ A gateway without conversations has no Library, so after the door each method
 answers `unknown_method`: this gateway does not offer it. The methods of artifacts still say
 `conversations_not_configured` there.
 
+`mcp_servers/service.rs` is the only file of those handlers that names the two
+owners: `McpServerSettings` for the list, its changes and an inspection, and
+`AuthorizationOwner` for signing in and out. An app's CSP and permissions and a
+server's own error have their wire form in
+`nessa-conversation/src/mcp_apps_wire.rs`, because the methods of MCP Apps, still
+in the gateway, need it too.
+
+The `github.*` handlers share one lock for what changes the sign-in, so a sign-out
+that waited for a connect still knows which unlock admitted it. The live events of
+GitHub's webhooks stay in the gateway's `github_relay`; `nessa-server` puts them
+behind the port `LiveEvents` in `composition/github_live.rs`.
+
 What still sits in `nessa-gateway`, and why:
 
-- The handlers of `github.*`, which move next, and a `github` module that only
-  passes names on to `github_relay`. The webhook switch rewrites that relay,
-  so its files stay as they are until then.
+- A `github` module that only passes names on to `github_relay`. The webhook
+  switch rewrites that relay, so its files stay as they are until then.
 - The handlers of `apps.*`. They read and end transfers that belong to one
   connection, and the way in doesn't know the connection yet.
-- What a plugin itself calls (records, issues, artifacts). Plugins don't come
-  through the way in yet.
+- Issues and artifacts, which a plugin and a visitor call as well. They move next,
+  with the refusals each of them gives.
 - The words of `nessa-apps-core` in the `apps.*` handlers. The gateway reads them
   through `nessa-installed-apps`, and stops when the handlers move.
 - The tests of the use cases in `crates/nessa-gateway/tests/installed_apps`.
@@ -93,6 +129,15 @@ What still sits in `nessa-gateway`, and why:
   `spec_devrun_010_a_sign_in_is_saved_in_the_run_that_asked_for_it`,
   `unauthorized_read_refreshes_once_persists_and_retries` and
   `spec_workarea_012_a_registration_is_finished_in_the_run_that_asked`.
+- WORKAREA-020: `spec_workarea_020_…`, `spec_plugrec_003_…` and `spec_plugrec_007_…` in
+  `crates/nessa-gateway-work/tests/records.rs`.
+- WORKAREA-013 to 019: tests named `spec_workarea_<number>_…` in
+  `crates/nessa-gateway-work/tests/github_methods.rs`. They ask through the way in,
+  over the real `GithubConnections` with a scripted GitHub, vault, store, audit and
+  live events. What the real relay's refusals become is checked in
+  `crates/nessa-server/tests/composition/github_live.rs`, and that the relay refuses
+  a choice of an earlier unlock in
+  `crates/nessa-gateway/tests/product/socket/vault.rs`.
 - WORKAREA-002: `store_work_keeps_its_run_and_a_broken_one_is_lost` in
   `crates/nessa-gateway-work/src/installed_apps/store.rs` for the real store, and
   `crates/nessa-installed-apps/tests/store_work.rs`.
@@ -104,3 +149,10 @@ What still sits in `nessa-gateway`, and why:
   what that service can't be made to say. The paired device asks the gateway's own
   gate, in `crates/nessa-gateway/tests/product/socket/subscriptions/artifacts.rs`. That a repeat is remembered in the SQL
   store too is `spec_folder_004_every_folder_change_sent_again_gets_its_first_answer`.
+- WORKAREA-008 to 010: tests named `spec_workarea_<number>_…` in
+  `crates/nessa-gateway-work/tests/mcp_servers.rs`. They ask through the way in, over
+  the real settings with a real child process and a file in a temporary folder, and
+  over stand-ins for what those can't be made to say. That a member without the
+  grant is refused by the gateway's own gate is
+  `s1_mcp_servers_are_forbidden_without_credential_manage_before_params` in
+  `crates/nessa-gateway/src/product/socket.rs`.

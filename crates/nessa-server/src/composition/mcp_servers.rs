@@ -33,10 +33,10 @@ use crate::mcp_servers::{
         TicketEvent, TokenSource,
     },
 };
-use crate::product::mcp_servers::list_fits;
 use crate::timer::clock;
 use nessa_conversation_stores::infrastructure::CedarAppCallPolicyEvaluator;
 use nessa_deployment::SlotId;
+use nessa_gateway_work::mcp_servers::list_fits;
 use nessa_mcp_authorization::application::AuthorizationOwner;
 use nessa_mcp_authorization::infrastructure::{
     FileAuthorizationAudit, FileRecords, HttpsOAuth, LoopbackCallback, OsEntropy, SystemAuthClock,
