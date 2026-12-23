@@ -2,7 +2,7 @@ import { expect, expectTypeOf, it, vi } from "vitest"
 import { internalMethods, productGroups } from "../generated/product-groups.js"
 import type { ProductMethods } from "../generated/product-methods.js"
 import { ProductMethod } from "../generated/product.js"
-import type { Requester } from "../ports/requester.js"
+import type { ParamsOf, Requester } from "../ports/requester.js"
 import { clientGroups, type ClientGroups } from "./client-groups.js"
 
 type AnyCall = (params?: unknown, options?: unknown) => Promise<unknown>
@@ -63,6 +63,12 @@ it("[GROUPS-003|test|wrong-call] does not compile a wrong call", () => {
   expectTypeOf<Awaited<ReturnType<Send>>>().toEqualTypeOf<
     ProductMethods["conversation.send"]["result"]
   >()
+  type Loose = {
+    [M in keyof ProductMethods]: { colour: "red" } extends ParamsOf<ProductMethods, M>
+      ? M
+      : never
+  }[keyof ProductMethods]
+  expectTypeOf<Loose>().toEqualTypeOf<never>()
   const never = (groups: ClientGroups) => {
     void groups.sessions.get({ conversationId: "c" })
     // @ts-expect-error: no such group

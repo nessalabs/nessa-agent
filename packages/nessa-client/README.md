@@ -45,7 +45,7 @@ const { channels } = await client.projects.list({})
 try {
   await client.sessions.rename(
     { conversationId, title: "Release notes" },
-    { requestId, signal, timeoutMs: 10_000 },
+    { signal, timeoutMs: 10_000 },
   )
 } catch (error) {
   if (isRefusal(error, "conversation.rename")) console.log(error.code, error.applied)
@@ -55,12 +55,14 @@ client.close()
 ```
 
 - A call takes one object of parameters, then its options. `requestId` is an
-  option only where the gateway remembers requests.
+  option only of the methods that carry one. It makes a repeat by hand safe only
+  where the contract says `remembered`, such as `sessions.send`. After an
+  `"unknown"` from any other call, such as `sessions.rename`, read the state first.
 - A refusal is a `Refusal` with the gateway's code. A call that got no answer is a
   `CallFailed` with a reason. Both say in `applied` whether the change may have
   happened: `"no"` or `"unknown"`.
 - When the connection is lost, a call that is safe to repeat is repeated by
-  itself, with the same request ID. Others fail and say `"unknown"`.
+  itself, with the same request ID. A change that is not fails with `"unknown"`.
 - A call waits for the connection's `requestTimeoutMs`, or longer when its method
   needs it. `timeoutMs` replaces both. Pass
   `timeoutMs: conversationWorkspaceTimeoutMs` to `sessions.send` when the session's
@@ -407,6 +409,7 @@ transport closes. The reconnect budget resets after successful authentication.
 Set `retry.maxAttempts: 1` to disable initial retries and
 `reconnect.enabled: false` to disable established-session recovery. The config is
 validated and frozen; create a new config to change settings for a new client.
+A refused credential or protocol version is never retried.
 
 A temporary connection failure is a `RetryableConnectError`. It never contains a
 credential. `isLoopbackWebSocketUrl(url)` is true only when the host is a numeric

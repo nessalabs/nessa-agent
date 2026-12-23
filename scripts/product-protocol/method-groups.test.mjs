@@ -42,6 +42,30 @@ test("[GROUPS-001|test|every-method-once] the names of after the rename give the
   assert.deepEqual(actions(renamed), actions(groups))
 })
 
+test("[GROUPS-001|test|every-method-once] only signing in and following are internal", () => {
+  const { internal } = groupsOf()
+  assert.deepEqual(internal, {
+    "session.authenticate": "handshake",
+    ...Object.fromEntries(
+      [
+        "agents.subscribe",
+        "agents.unsubscribe",
+        "artifact.subscribe",
+        "artifact.unsubscribe",
+        "conversation.subscribe",
+        "conversation.subscribeEvents",
+        "conversation.subscribeList",
+        "conversation.unsubscribe",
+        "grants.page",
+        "grants.subscribe",
+        "grants.unsubscribe",
+        "issue.subscribe",
+        "issue.unsubscribe",
+      ].map((method) => [method, "following"]),
+    ),
+  })
+})
+
 test("a plugin's calls are the methods that name a right", () => {
   const { groups, plugins } = groupsOf()
   const open = Object.keys(manifest.methods).filter(

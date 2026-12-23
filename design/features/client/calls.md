@@ -84,7 +84,7 @@ Sources:
   outside the wire session sends. The rules come from
   the generated `product-method-rules.ts`.
 - [x] `groups` (piece K) [The groups](groups.md) use typed requests. The README
-  and `options.ts` say what is repeated. The state pages follow the screens as
+  says what is repeated. The state pages follow the screens as
   they move (piece D), because they describe what a screen calls.
 - [x] `entrances` `@nessa/client`, `/node` and `/page`, and the size check.
 - [ ] `internal` What only our own apps may use goes behind `/internal`, once the

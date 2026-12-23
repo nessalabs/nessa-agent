@@ -34,7 +34,7 @@ Sources:
   gets its own form ([following](../gateway/following.md)), and the entrance
   signs in.
 - How long a method may take is one table in `domain/method-waits.ts`. The class
-  of today and the groups both read it.
+  of today and the groups both read it, and so does opening a subscription.
 - `conversation.send` is not in that table. Whether it has to start a workspace
   is not in its parameters, so a caller who knows passes
   `timeoutMs: conversationWorkspaceTimeoutMs`.
@@ -77,5 +77,6 @@ Sources:
 
 - `node --test scripts/product-protocol/method-groups.test.mjs`
 - `node scripts/generate-product-protocol.mjs --check`
+- `pnpm client:typecheck`, for GROUPS-003
 - `pnpm client:test`
 - `pnpm eval --only GROUPS-005`

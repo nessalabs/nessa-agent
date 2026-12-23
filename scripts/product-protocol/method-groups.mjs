@@ -1,6 +1,6 @@
 import { clientCall } from "./names.mjs"
 
-const following = /follow/i
+const following = /\.(follow|unfollow|getFollowPage)(?![a-z])/
 
 export function methodGroups({ methods, handshakeMethod, names }) {
   const groups = {}

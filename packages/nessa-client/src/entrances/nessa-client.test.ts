@@ -6,6 +6,8 @@ import { CallFailed, Refusal } from "../application/call-errors.js"
 import { productGroups } from "../generated/product-groups.js"
 import { connect, NessaClient } from "./nessa-client.js"
 import { connect as connectFromNode, NessaClient as NodeClient } from "./node.js"
+import { NessaClientConfig } from "../application/client-config.js"
+import type { ComputeStartParams } from "../generated/product.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import gatewayPorts from "../../../../protocol/defaults/gateway-ports.json"
 
@@ -35,10 +37,12 @@ const CONVERSATION_ID = "00000000-0000-4000-8000-000000000001"
 describe("NessaClient", () => {
   let wss: WebSocketServer
   let port: number
+  let connections = 0
 
   beforeAll(async () => {
     wss = new WebSocketServer({ host: "127.0.0.1", port: 0 })
     wss.on("connection", (socket, request) => {
+      connections += 1
       let seq = 0
       let connected = false
       const product = request.url === "/session"
@@ -217,6 +221,8 @@ describe("NessaClient", () => {
           )
           return
         }
+
+        if (frame.method === "compute.start" || frame.method === "group.list") return
 
         if (frame.method === "server.health") {
           if (!connected) {
@@ -419,6 +425,7 @@ describe("NessaClient", () => {
     })
 
     it("[GROUPS-005|test|groups-over-the-connection] calls, is refused, and ends with its connection", async () => {
+      const before = connections
       const client = await open(options())
       const states: string[] = []
       const closed = vi.fn()
@@ -429,6 +436,7 @@ describe("NessaClient", () => {
       const refused = await client.projects.list({}).catch((error: unknown) => error)
       expect(refused).toBeInstanceOf(Refusal)
       expect(refused).toMatchObject({ method: "channel.list", code: "unknown_method" })
+      expect(connections).toBe(before + 1)
 
       client.close()
       expect(client.connectionState.status).toBe("closed")
@@ -439,6 +447,24 @@ describe("NessaClient", () => {
         .catch((error: unknown) => error)
       expect(late).toBeInstanceOf(CallFailed)
       expect(late).toMatchObject({ applied: "no" })
+    })
+
+    it("[GROUPS-004|test|waits-for-the-method] gives a slow method its own time", async () => {
+      const client = await open({
+        ...options(),
+        config: new NessaClientConfig({ requestTimeoutMs: 20 }),
+      })
+      const failure = (call: Promise<unknown>) =>
+        call.then(
+          () => undefined,
+          (error: unknown) => error,
+        )
+      const slow = failure(client.machines.startComputeGroup({} as ComputeStartParams))
+      expect(await failure(client.organization.listGroups({}))).toMatchObject({
+        reason: "timed_out",
+      })
+      client.close()
+      expect(await slow).toMatchObject({ method: "compute.start", reason: "lost" })
     })
 
     it("answers with the groups and its connection, and nothing else", async () => {
@@ -462,7 +488,7 @@ describe("NessaClient", () => {
   ])(
     "[GROUPS-005|test|class-and-groups-share] gives the class for %s the groups on its own connection",
     async (_name, Client) => {
-      const before = wss.clients.size
+      const before = connections
       const client = await Client.connect({
         stage: "ci",
         url: `ws://127.0.0.1:${port}`,
@@ -475,7 +501,7 @@ describe("NessaClient", () => {
       expect(await client.calls.connection.getGatewayHealth()).toMatchObject({
         uptimeMs: 42,
       })
-      expect(wss.clients.size).toBeLessThanOrEqual(before + 1)
+      expect(connections).toBe(before + 1)
       client.close()
       await expect(client.calls.connection.getGatewayHealth()).rejects.toBeInstanceOf(
         CallFailed,
