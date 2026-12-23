@@ -136,7 +136,7 @@ impl ConversationService {
         .map_err(|_| ConversationError::Unavailable)
     }
 
-    fn app_acts_for(
+    pub(super) fn app_acts_for(
         &self,
         caller: &ConversationCaller,
     ) -> Result<Option<Owner>, ConversationError> {

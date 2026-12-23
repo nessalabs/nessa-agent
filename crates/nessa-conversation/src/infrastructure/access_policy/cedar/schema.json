@@ -1161,7 +1161,7 @@
       "terminal.use": {
         "appliesTo": {
           "principalTypes": ["Person"],
-          "resourceTypes": ["Catalogue", "Conversation"],
+          "resourceTypes": ["Catalogue", "Conversation", "Channel"],
           "context": {
             "type": "Ask"
           }

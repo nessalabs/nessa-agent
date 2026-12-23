@@ -8,6 +8,7 @@
     "records": { "read": ["own"], "change": ["own"] },
     "workspace": { "read": ["everywhere"], "change": ["own", "everywhere"] },
     "devices": { "read": ["everywhere"], "change": ["everywhere"] },
+    "terminals": { "read": ["everywhere"], "change": ["everywhere"] },
     "sharing": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
     "usage": { "read": ["everywhere"], "change": ["everywhere"] },
     "agents": { "read": ["own"], "change": ["everywhere"] },
@@ -1684,12 +1685,14 @@
     "terminal.open": {
       "params": "TerminalOpenParams",
       "grant": "credential.manage",
+      "right": "terminals.change.everywhere",
       "lane": "requests",
       "result": "TerminalOpenResult"
     },
     "terminal.list": {
       "params": null,
       "grant": "credential.manage",
+      "right": "terminals.read.everywhere",
       "lane": "requests",
       "result": "TerminalListResult"
     },
@@ -1720,6 +1723,7 @@
     "terminal.input": {
       "params": "TerminalInputParams",
       "grant": "credential.manage",
+      "right": "terminals.change.everywhere",
       "lane": "requests",
       "result": "EmptyResult"
     },
@@ -1729,15 +1733,24 @@
       "lane": "requests",
       "result": "EmptyResult"
     },
+    "terminal.read": {
+      "params": "TerminalReadParams",
+      "grant": "credential.manage",
+      "right": "terminals.read.everywhere",
+      "lane": "requests",
+      "result": "TerminalReadResult"
+    },
     "terminal.close": {
       "params": "TerminalCloseParams",
       "grant": "credential.manage",
+      "right": "terminals.change.everywhere",
       "lane": "requests",
       "result": "EmptyResult"
     },
     "terminal.rename": {
       "params": "TerminalRenameParams",
       "grant": "credential.manage",
+      "right": "terminals.change.everywhere",
       "lane": "requests",
       "result": "EmptyResult"
     },

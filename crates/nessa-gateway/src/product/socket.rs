@@ -3355,6 +3355,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::TerminalDetach
         | ProductMethod::TerminalInput
         | ProductMethod::TerminalHistory
+        | ProductMethod::TerminalRead
         | ProductMethod::TerminalClose
         | ProductMethod::TerminalRename
         | ProductMethod::TerminalResumeSettings

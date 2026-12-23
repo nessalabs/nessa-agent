@@ -152,7 +152,8 @@ forbid (
         NessaConversation::Action::"attachment.keep",
         NessaConversation::Action::"share.grant",
         NessaConversation::Action::"share.manage",
-        NessaConversation::Action::"share.list"
+        NessaConversation::Action::"share.list",
+        NessaConversation::Action::"terminal.use"
     ],
     resource is NessaConversation::Conversation
 )
@@ -797,6 +798,48 @@ when {
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace &&
     !resource.deleted
+};
+
+@id("app.terminal_use")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"terminal.use",
+    resource is NessaConversation::Catalogue
+)
+when {
+    principal has app &&
+    principal.app.rights.contains("terminals.change.everywhere") &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace
+};
+
+@id("app.terminal_run")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"terminal.use",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.contains("terminals.change.everywhere") &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("app.terminal_use_channel")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"terminal.use",
+    resource is NessaConversation::Channel
+)
+when {
+    principal has app &&
+    principal.app.rights.contains("terminals.change.everywhere") &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization
 };
 
 // The owner reads what changed in the repository that holds one of their

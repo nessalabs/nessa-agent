@@ -4198,6 +4198,8 @@ export const AppRight = {
   WorkspaceChangeEverywhere: "workspace.change.everywhere",
   DevicesReadEverywhere: "devices.read.everywhere",
   DevicesChangeEverywhere: "devices.change.everywhere",
+  TerminalsReadEverywhere: "terminals.read.everywhere",
+  TerminalsChangeEverywhere: "terminals.change.everywhere",
   SharingRead: "sharing.read",
   SharingChange: "sharing.change",
   SharingReadEverywhere: "sharing.read.everywhere",
@@ -8460,6 +8462,24 @@ export interface TerminalHistoryParams {
   /** How many rows to read. */
   count: number
 }
+/** Read a terminal's lines as text (terminal.read), without showing it anywhere. Nothing about the terminal changes. */
+export interface TerminalReadParams {
+  /** The terminal. */
+  terminalId: TerminalId
+  /** The first line to read, counted from the oldest kept. Omitted, the newest lines are read, ending at the last one with text. */
+  start?: number
+  /** How many lines to read. */
+  count: number
+}
+/** A terminal's lines as text, without colours or trailing spaces. Fewer lines than asked for come back when they do not fit one message: read on from start plus the lines received. A terminal printing fast may drop its oldest lines while it is read. */
+export interface TerminalReadResult {
+  /** The first line answered, counted from the oldest kept. */
+  start: number
+  /** The lines, oldest first, one per row of the terminal: a long line wraps into several. */
+  lines: string[]
+  /** How many lines the terminal keeps now, its screen included. */
+  total: number
+}
 /** End a terminal and remove it from the list (terminal.close): its program is hung up, then killed after 5 s. */
 export interface TerminalCloseParams {
   /** The terminal. */
@@ -11112,7 +11132,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 386,
+  maxReadyMethods: 387,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -11623,6 +11643,7 @@ export const ProductMethod = {
   TerminalDetach: "terminal.detach",
   TerminalInput: "terminal.input",
   TerminalHistory: "terminal.history",
+  TerminalRead: "terminal.read",
   TerminalClose: "terminal.close",
   TerminalRename: "terminal.rename",
   TerminalResumeSettings: "terminal.resumeSettings",
@@ -11803,6 +11824,11 @@ export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> 
   ],
   "devices.read.everywhere": ["devices.read.everywhere"],
   "devices.change.everywhere": ["devices.read.everywhere", "devices.change.everywhere"],
+  "terminals.read.everywhere": ["terminals.read.everywhere"],
+  "terminals.change.everywhere": [
+    "terminals.read.everywhere",
+    "terminals.change.everywhere",
+  ],
   "sharing.read": ["sharing.read"],
   "sharing.change": ["sharing.read", "sharing.change"],
   "sharing.read.everywhere": ["sharing.read", "sharing.read.everywhere"],
@@ -11845,6 +11871,8 @@ export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> 
     "workspace.change.everywhere",
     "devices.read.everywhere",
     "devices.change.everywhere",
+    "terminals.read.everywhere",
+    "terminals.change.everywhere",
     "sharing.read",
     "sharing.change",
     "sharing.read.everywhere",
@@ -12132,6 +12160,7 @@ export const productReadyMethods = [
   "terminal.detach",
   "terminal.input",
   "terminal.history",
+  "terminal.read",
   "terminal.close",
   "terminal.rename",
   "terminal.resumeSettings",
@@ -12522,6 +12551,7 @@ export const productMethodGrants = {
   "terminal.detach": "credential.manage",
   "terminal.input": "credential.manage",
   "terminal.history": "credential.manage",
+  "terminal.read": "credential.manage",
   "terminal.close": "credential.manage",
   "terminal.rename": "credential.manage",
   "terminal.resumeSettings": "credential.manage",

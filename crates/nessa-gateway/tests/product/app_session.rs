@@ -18,7 +18,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 80);
+    assert_eq!(open.len(), 86);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -37,7 +37,7 @@ fn spec_appright_001_what_is_the_persons_alone_has_no_right() {
         "conversation.subscribe",
         "issue.update",
         "issue.comment",
-        "terminal.open",
+        "terminal.setResumeSettings",
         "workspace.publish",
         "owner.transfer",
         "channel.setHome",
@@ -129,6 +129,12 @@ fn spec_appright_007_what_has_no_own_part_is_asked_for_everywhere() {
         "server.health",
         "server.reach",
         "server.activity",
+        "terminal.list",
+        "terminal.read",
+        "terminal.open",
+        "terminal.input",
+        "terminal.close",
+        "terminal.rename",
         "devices.list",
         "remote.list",
         "remote.remove",
@@ -513,4 +519,44 @@ fn spec_appright_016_a_share_refused_for_its_work_or_its_person_is_journaled() {
         "share.list",
         &failure("1", "share_not_found")
     ));
+}
+
+#[test]
+fn spec_appright_017_a_terminal_change_names_the_terminal_or_where_it_starts() {
+    let id = "t_1";
+    for (method, params, named) in [
+        (
+            "terminal.input",
+            json!({ "terminalId": id, "data": "bHM=" }),
+            Some(id),
+        ),
+        ("terminal.close", json!({ "terminalId": id }), Some(id)),
+        (
+            "terminal.rename",
+            json!({ "terminalId": id, "title": "x" }),
+            Some(id),
+        ),
+        (
+            "terminal.open",
+            json!({ "conversationId": "c", "command": "ls" }),
+            Some("c"),
+        ),
+        ("terminal.open", json!({ "channelId": "ch" }), Some("ch")),
+        ("terminal.open", json!({}), None),
+    ] {
+        assert_eq!(target(&frame(method, params)).as_deref(), named, "{method}");
+        assert!(super::keeps_each_call(method));
+    }
+    for method in ["terminal.list", "terminal.read", "conversation.send"] {
+        assert!(!super::keeps_each_call(method), "{method}");
+    }
+    let opened = crate::product::socket::success("1", &json!({ "terminal": { "terminalId": id } }));
+    assert_eq!(
+        super::opened_terminal("terminal.open", &opened).as_deref(),
+        Some(id)
+    );
+    assert_eq!(super::opened_terminal("terminal.rename", &opened), None);
+    for method in ["terminal.attach", "terminal.setResumeSettings"] {
+        assert_eq!(right_of(method), None, "{method}");
+    }
 }

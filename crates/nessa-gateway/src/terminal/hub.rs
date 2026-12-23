@@ -747,12 +747,22 @@ impl TerminalHub {
 
     /// A place for one connection: what its views are sent through.
     pub fn connect(&self, owner: TerminalOwner) -> (TerminalLink, TerminalSignals) {
+        let by = owner.clone();
+        self.connect_as(owner, by)
+    }
+
+    pub fn connect_as(
+        &self,
+        owner: TerminalOwner,
+        by: TerminalOwner,
+    ) -> (TerminalLink, TerminalSignals) {
         let (out, output) = mpsc::channel(CONNECTION_QUEUE);
         let (listed, list_changes) = watch::channel(0);
         let link = TerminalLink {
             hub: self.me.clone(),
             connection: self.next_connection.fetch_add(1, Ordering::Relaxed),
             owner,
+            by,
             out,
             listed: Arc::new(listed),
             listening: AtomicBool::new(false),
@@ -1473,14 +1483,7 @@ impl TerminalHub {
     ) -> Result<(), TerminalError> {
         let key = link.key(view);
         self.with_terminal(&link.owner, id, |live| {
-            if !live.views.contains_key(&key) && live.views.len() >= MAX_VIEWS_PER_TERMINAL {
-                return Err(TerminalError::Limit);
-            }
-            live.running.send(EngineCommand::Attach {
-                key: key.clone(),
-                out: link.out.clone(),
-            })?;
-            live.views.insert(key.clone(), fit);
+            Self::show(live, link, &key, fit)?;
             // Nobody sizes it (its owner closed, or it was never focused):
             // this view does, so a pane that comes back after its old view
             // went is not left showing a grid sized for a box that is gone.
@@ -1488,6 +1491,33 @@ impl TerminalHub {
                 Self::take_size(live, key, fit)?;
             }
             Ok(())
+        })
+    }
+
+    fn show(
+        live: &mut Live,
+        link: &TerminalLink,
+        key: &ViewKey,
+        fit: GridSize,
+    ) -> Result<(), TerminalError> {
+        if !live.views.contains_key(key) && live.views.len() >= MAX_VIEWS_PER_TERMINAL {
+            return Err(TerminalError::Limit);
+        }
+        live.running.send(EngineCommand::Attach {
+            key: key.clone(),
+            out: link.out.clone(),
+        })?;
+        live.views.insert(key.clone(), fit);
+        Ok(())
+    }
+
+    fn look(&self, link: &TerminalLink, id: &str, view: &str) -> Result<(), TerminalError> {
+        self.with_terminal_tx(id, || {
+            let key = link.key(view);
+            self.with_terminal(&link.owner, id, |live| {
+                let size = live.size;
+                Self::show(live, link, &key, size)
+            })
         })
     }
 
@@ -1621,29 +1651,45 @@ impl TerminalHub {
     /// `terminal-close` and returns. That thread writes the forget, drops
     /// the resume lock, and posts the result back here.
     pub fn close(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
+        self.close_as(owner, owner, id)
+    }
+
+    fn close_as(
+        &self,
+        owner: &TerminalOwner,
+        by: &TerminalOwner,
+        id: &str,
+    ) -> Result<(), TerminalError> {
         if super::lane::on_this_thread() {
             let Some(me) = self.me.upgrade() else {
                 return Ok(());
             };
             let owner = owner.clone();
+            let by = by.clone();
             let id = id.to_owned();
             let _started = std::thread::Builder::new()
                 .name("terminal-close".into())
                 .spawn(move || {
                     let key = id.clone();
-                    let _ = me.with_terminal_tx(&key, || me.close_in(&owner, &id));
+                    let _ = me.with_terminal_tx(&key, || me.close_in(&owner, &by, &id));
                 });
             return Ok(());
         }
+        let by = by.clone();
         let owner = owner.clone();
         let id = id.to_owned();
         let key = id.clone();
-        self.with_terminal_tx(&key, || self.close_in(&owner, &id))
+        self.with_terminal_tx(&key, || self.close_in(&owner, &by, &id))
     }
 
     /// The close intent, before the shell is killed. The file stays until
     /// termination.
-    fn arm_close(&self, owner: &TerminalOwner, id: &str) -> Result<bool, TerminalError> {
+    fn arm_close(
+        &self,
+        owner: &TerminalOwner,
+        by: &TerminalOwner,
+        id: &str,
+    ) -> Result<bool, TerminalError> {
         let owned = self
             .lock()
             .terminals
@@ -1655,7 +1701,7 @@ impl TerminalHub {
         let outcome = self.apply_record(
             id,
             super::record::RecordEvent::CloseRequest {
-                initiator: resume::actor(owner),
+                initiator: resume::actor(by),
             },
         )?;
         Ok(outcome.wrote_pending)
@@ -1664,11 +1710,12 @@ impl TerminalHub {
     fn finish_close(
         &self,
         owner: &TerminalOwner,
+        by: &TerminalOwner,
         id: &str,
         outcome: Result<super::SessionClose, TerminalError>,
         armed: bool,
     ) -> Result<(), TerminalError> {
-        let initiator = resume::actor(owner);
+        let initiator = resume::actor(by);
         let confirmed = match outcome {
             Ok(close) => matches!(close, super::SessionClose::Confirmed),
             Err(error) => {
@@ -1715,15 +1762,21 @@ impl TerminalHub {
     /// Write the forget under the resume lock, drop that lock, ask the
     /// helper to end the session, then remove the row on the lane. The
     /// helper call is not a lane job: its acknowledgement is a lane input.
-    fn close_in(&self, owner: &TerminalOwner, id: &str) -> Result<(), TerminalError> {
-        let armed = self.arm_close(owner, id)?;
+    fn close_in(
+        &self,
+        owner: &TerminalOwner,
+        by: &TerminalOwner,
+        id: &str,
+    ) -> Result<(), TerminalError> {
+        let armed = self.arm_close(owner, by, id)?;
         let outcome = match &self.engine {
             Some(engine) => engine.close_session(id),
             None => Ok(super::SessionClose::Local),
         };
         let owner = owner.clone();
+        let by = by.clone();
         let id = id.to_owned();
-        self.on_lane(move |hub| hub.finish_close(&owner, &id, outcome, armed))
+        self.on_lane(move |hub| hub.finish_close(&owner, &by, &id, outcome, armed))
     }
 
     fn drop_saved_memory(&self, id: &str) {
@@ -1797,7 +1850,18 @@ impl TerminalHub {
         id: &str,
         title: String,
     ) -> Result<(), TerminalError> {
+        self.rename_as(owner, owner, id, title)
+    }
+
+    fn rename_as(
+        &self,
+        owner: &TerminalOwner,
+        by: &TerminalOwner,
+        id: &str,
+        title: String,
+    ) -> Result<(), TerminalError> {
         let owner = owner.clone();
+        let by = by.clone();
         let id = id.to_owned();
         if super::lane::on_this_thread() {
             let Some(me) = self.me.upgrade() else {
@@ -1806,26 +1870,28 @@ impl TerminalHub {
             std::thread::Builder::new()
                 .name("terminal-rename".into())
                 .spawn(move || {
-                    let _ = me.rename_in(owner, id, title);
+                    let _ = me.rename_in(owner, by, id, title);
                 })
                 .map_err(|error| TerminalError::Spawn(error.to_string()))?;
             return Ok(());
         }
-        self.rename_in(owner, id, title)
+        self.rename_in(owner, by, id, title)
     }
 
     fn rename_in(
         &self,
         owner: TerminalOwner,
+        by: TerminalOwner,
         id: String,
         title: String,
     ) -> Result<(), TerminalError> {
         let key = id.clone();
         self.with_terminal_tx(&key, || {
-            let initiator = resume::actor(&owner);
+            let initiator = resume::actor(&by);
             let plan = self.on_lane({
                 let id = id.clone();
-                move |hub| hub.write_rename_intent(&owner, &id, title)
+                let by = by.clone();
+                move |hub| hub.write_rename_intent(&owner, &by, &id, title)
             })?;
             let Some(title) = plan else {
                 return Ok(());
@@ -1854,6 +1920,7 @@ impl TerminalHub {
     fn write_rename_intent(
         &self,
         owner: &TerminalOwner,
+        by: &TerminalOwner,
         id: &str,
         title: String,
     ) -> Result<Option<String>, TerminalError> {
@@ -1884,7 +1951,7 @@ impl TerminalHub {
             id,
             super::record::RecordEvent::RenameRequest {
                 title: title.clone(),
-                initiator: resume::actor(owner),
+                initiator: resume::actor(by),
             },
         )?;
         Ok(match outcome.ask {
@@ -2039,6 +2106,7 @@ pub struct TerminalLink {
     hub: std::sync::Weak<TerminalHub>,
     connection: u64,
     owner: TerminalOwner,
+    by: TerminalOwner,
     out: mpsc::Sender<TerminalSignal>,
     listed: Arc<watch::Sender<u64>>,
     listening: AtomicBool,
@@ -2084,6 +2152,10 @@ impl TerminalLink {
         self.hub()?.attach(self, id, view, fit)
     }
 
+    pub(super) fn look(&self, id: &str, view: &str) -> Result<(), TerminalError> {
+        self.hub()?.look(self, id, view)
+    }
+
     pub fn focus(&self, id: &str, view: &str, fit: GridSize) -> Result<(), TerminalError> {
         self.hub()?.focus(self, id, view, fit)
     }
@@ -2111,11 +2183,11 @@ impl TerminalLink {
     }
 
     pub fn close(&self, id: &str) -> Result<(), TerminalError> {
-        self.hub()?.close(&self.owner, id)
+        self.hub()?.close_as(&self.owner, &self.by, id)
     }
 
     pub fn rename(&self, id: &str, title: String) -> Result<(), TerminalError> {
-        self.hub()?.rename(&self.owner, id, title)
+        self.hub()?.rename_as(&self.owner, &self.by, id, title)
     }
 }
 

@@ -437,6 +437,10 @@ requests, and releases subscriptions. It is safe to call repeatedly.
 
 ## Available product APIs
 
+- `client.terminals` opens, lists, types into and closes the person's terminals.
+  `client.terminals.read({ terminalId, count })` answers a terminal's newest lines as
+  text, or lines from `start` on. A plugin needs `terminals.read.everywhere` to list and
+  read and `terminals.change.everywhere` for the rest; views are the window's alone.
 - `client.server.health()` reads authorized gateway health, `client.server.reach()` the
   addresses it is reached at beyond the local network, and `client.server.activity()` how
   much is at work on it.

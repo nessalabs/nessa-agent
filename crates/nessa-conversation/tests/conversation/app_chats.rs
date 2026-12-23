@@ -1056,6 +1056,10 @@ fn spec_appchats_002_the_decision_helpers_chat_is_not_there_for_an_app() {
         (AppRight::SharingChangeEverywhere, AccessAction::ShareGrant),
         (AppRight::SharingChangeEverywhere, AccessAction::ShareManage),
         (AppRight::SharingChangeEverywhere, AccessAction::ShareList),
+        (
+            AppRight::TerminalsChangeEverywhere,
+            AccessAction::TerminalUse,
+        ),
     ] {
         *credentials.0.lock().unwrap() = Credential::Live(AppRights::new(right, &[]));
         for decision_helper in [false, true] {
@@ -1340,6 +1344,59 @@ async fn spec_appright_016_an_app_shares_its_own_work_or_its_persons_as_its_righ
     assert!(change(SharedKind::Conversation, &id, "kai", true).await);
     chats.now(Credential::Gone);
     assert!(!change(SharedKind::Channel, own.id().as_str(), "kai", true).await);
+}
+
+#[tokio::test]
+async fn spec_appright_017_an_app_opens_a_terminal_only_where_its_persons_work_is() {
+    use crate::application::TerminalOrigin;
+
+    let chats = Chats::with(AppRight::ChatsChange);
+    let auto = ConversationApprovalMode::Auto;
+    let service = &chats.fixture.service;
+    let mine = chats.fixture.channel("project", None).await;
+    let someones = service
+        .create_channel(
+            caller("someone", "theirs"),
+            caller("someone", "theirs").owner(),
+            "theirs".into(),
+            request(None),
+        )
+        .await
+        .unwrap();
+    let live = chats.persons(auto).await;
+    let removed = chats.persons_said(auto).await;
+    let their_chat = chats.started("someone", None, auto).await.unwrap();
+    service
+        .delete(removed.clone(), caller("person", "delete"))
+        .await
+        .unwrap();
+    let places = [
+        (TerminalOrigin::Channel(None), true),
+        (TerminalOrigin::Channel(Some(mine.id().clone())), true),
+        (TerminalOrigin::Conversation(live), true),
+        (TerminalOrigin::Channel(Some(someones.id().clone())), false),
+        (TerminalOrigin::Conversation(removed), false),
+        (TerminalOrigin::Conversation(their_chat), false),
+    ];
+    for held in AppRight::ALL {
+        chats.now(Credential::Live(AppRights::new(held, &[])));
+        for (origin, persons) in &places {
+            let placed = service.terminal_place(&caller(APP, "open"), origin).await;
+            let refused = matches!(
+                placed,
+                Err(ConversationError::NotFound | ConversationError::ChannelNotFound)
+            );
+            let allowed = *persons && held.includes(AppRight::TerminalsChangeEverywhere);
+            assert_eq!(!refused, allowed, "{held:?} {origin:?} {placed:?}");
+        }
+    }
+    chats.now(Credential::Gone);
+    for (origin, _) in &places {
+        assert!(service
+            .terminal_place(&caller(APP, "open"), origin)
+            .await
+            .is_err());
+    }
 }
 
 #[derive(Default)]
