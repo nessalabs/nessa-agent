@@ -1,5 +1,8 @@
+use serde::{Deserialize, Serialize};
+
 /// What a refused call may have done.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Applied {
     /// Nothing happened, so calling again is safe.
     No,

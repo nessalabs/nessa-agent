@@ -431,7 +431,10 @@ describe("MountedAppPage (MNTAPP-003)", () => {
           }),
         )
       })
-    await say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    await vi.waitFor(async () => {
+      await say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+      if (answers.length === 0) throw new Error("the page is not listening yet")
+    })
     const ask = async (id: number, asked: { conversationId: string; opens?: string }) => {
       await say({
         jsonrpc: "2.0",
@@ -439,7 +442,11 @@ describe("MountedAppPage (MNTAPP-003)", () => {
         method: pageOpen,
         params: { kind: "chat", ...asked },
       })
-      return answers.at(-1)
+      return vi.waitFor(() => {
+        const answer = answers.find((each) => (each as { id?: unknown }).id === id)
+        if (answer === undefined) throw new Error(`no answer to ${id} yet`)
+        return answer
+      })
     }
     return { frame, ask }
   }
