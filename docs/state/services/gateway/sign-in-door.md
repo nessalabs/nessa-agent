@@ -19,7 +19,7 @@ model:
   config: tla/services/gateway/SignInDoor.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T07:24:41.587Z
+  date: 2026-12-23T09:57:57.996Z
   config: tla/services/gateway/SignInDoor.cfg
   modelDigest: 9932a76a874f0655c8e041130cfd75c6793411fcdf423a27327e8063912c882e
   states: 389

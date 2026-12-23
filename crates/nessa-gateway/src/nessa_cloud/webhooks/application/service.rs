@@ -256,17 +256,6 @@ impl NessaCloudWebhooks {
             .await
             .map_err(|_| WebhooksError::AuditUnavailable)?;
 
-        if let Err(err) = still_here(&held) {
-            let cause = if err == WebhooksError::VaultLocked {
-                "vault_locked"
-            } else {
-                "not_connected"
-            };
-            self.audit_create_failed(&operation_id, &caller, provider, &conversation_id, cause)
-                .await;
-            return Err(err);
-        }
-
         let keys = match self.ensure_inbox_keys(generation, now_seconds).await {
             Ok(keys) => keys,
             Err(err) => {
@@ -296,6 +285,17 @@ impl NessaCloudWebhooks {
                 return Err(WebhooksError::StorageUnavailable);
             }
         };
+
+        if let Err(err) = still_here(&held) {
+            let cause = if err == WebhooksError::VaultLocked {
+                "vault_locked"
+            } else {
+                "not_connected"
+            };
+            self.audit_create_failed(&operation_id, &caller, provider, &conversation_id, cause)
+                .await;
+            return Err(err);
+        }
 
         let remote = match self
             .control
@@ -488,31 +488,16 @@ impl NessaCloudWebhooks {
             return Err(err);
         }
 
-        if let Err(control_err) = self
+        let revoking = self
             .control
-            .revoke_hook(held.connection.hooks_url(), &hook_id)
-            .await
-        {
-            let _ = self
-                .audit
-                .record(&CloudAuditRecord {
-                    operation_id,
-                    caller,
-                    event: CloudAuditEvent::HookRevokeFailed {
-                        hook_id: hook_id.as_str().to_owned(),
-                        cause: control_error_slug(control_err),
-                    },
-                })
-                .await;
-            return Err(map_control_error(control_err));
-        }
-
-        if let Err(err) = may_finish(&held) {
-            let cause = if err == WebhooksError::VaultLocked {
-                "vault_locked"
-            } else {
-                "not_connected"
-            };
+            .revoke_hook(held.connection.hooks_url(), &hook_id);
+        let refused = match held.holding.while_it_lasts(revoking).await {
+            Ok(Ok(())) => None,
+            Ok(Err(refused)) => Some((control_error_slug(refused), map_control_error(refused))),
+            Err(Over::VaultLocked) => Some(("vault_locked", WebhooksError::VaultLocked)),
+            Err(Over::SignedOut) => Some(("answer_unconfirmed", WebhooksError::NotConnected)),
+        };
+        if let Some((cause, error)) = refused {
             let _ = self
                 .audit
                 .record(&CloudAuditRecord {
@@ -524,7 +509,7 @@ impl NessaCloudWebhooks {
                     },
                 })
                 .await;
-            return Err(err);
+            return Err(error);
         }
 
         current_state.align_to_owner(&owner.user_id, &owner.hooks_url);
@@ -1105,6 +1090,9 @@ impl NessaCloudWebhooks {
         let primary_target = routed_conversation_id
             .as_deref()
             .unwrap_or(conversation_id.as_str());
+        if still_here(&held).is_err() {
+            return DeliveryDisposition::TransientPause;
+        }
         let (admitted_conversation_id, admission_result) = match self
             .admitter
             .admit_turn(
@@ -1170,10 +1158,6 @@ impl NessaCloudWebhooks {
             }
         };
 
-        if may_finish(&held).is_err() {
-            return DeliveryDisposition::TransientPause;
-        }
-
         if self
             .audit
             .record(&CloudAuditRecord {
@@ -1193,6 +1177,10 @@ impl NessaCloudWebhooks {
             .await
             .is_err()
         {
+            return DeliveryDisposition::TransientPause;
+        }
+
+        if may_finish(&held).is_err() {
             return DeliveryDisposition::TransientPause;
         }
 

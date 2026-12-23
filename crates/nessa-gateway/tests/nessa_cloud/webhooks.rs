@@ -653,6 +653,15 @@ struct Harness {
 }
 
 impl Harness {
+    fn recorded(&self, event: &str) -> usize {
+        let ending = format!("-{event}.json");
+        let audit = std::fs::read_dir(self._dir.path().join("audit")).unwrap();
+        audit
+            .map(|file| file.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name.ends_with(&ending))
+            .count()
+    }
+
     async fn setup() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let identity = Arc::new(CloudGatewayIdentity::from_seed(&[0x37u8; 32]).unwrap());
@@ -1397,6 +1406,11 @@ async fn spec_keyrun_014_a_hook_is_gone_here_exactly_when_the_service_took_it_ba
             panic!("step {step}: not connected");
         };
         assert_eq!(hooks.len(), at_the_service, "step {step}");
+        let asked = harness.recorded("hook-revoke-requested");
+        let gone = harness.recorded("hook-revoked");
+        let failed = harness.recorded("hook-revoke-failed");
+        assert_eq!(asked, gone + failed, "step {step}");
+        assert_eq!(gone, step + 1 - at_the_service, "step {step}");
         if run.signed_out == SignedOut::NotReached {
             assert!(step > 0);
             return;
