@@ -10,6 +10,7 @@ use crate::domain::{BuildersProblem, PageHosts};
 
 pub(super) const MOST_PAGES: usize = 200;
 
+#[derive(Clone)]
 pub struct BuildersParts {
     pub pages: Arc<dyn Pages>,
     pub shelf: Arc<dyn Shelf>,
@@ -59,6 +60,14 @@ fn operation_id() -> Result<String, BuildersProblem> {
 impl PageBuilders {
     #[must_use]
     pub fn new(parts: BuildersParts) -> Self {
+        Self { parts }
+    }
+
+    pub async fn for_one_sign_in(&self) -> Self {
+        let mut parts = self.parts.clone();
+        if let Some(pages) = parts.pages.for_one_sign_in().await {
+            parts.pages = pages;
+        }
         Self { parts }
     }
 

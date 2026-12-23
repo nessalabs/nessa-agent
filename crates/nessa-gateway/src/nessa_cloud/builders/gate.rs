@@ -21,11 +21,10 @@ impl BuildersGate {
         let _ = self.builders.set(Arc::downgrade(builders));
     }
 
-    fn builders(&self) -> Result<Arc<PageBuilders>, LedgerUnavailable> {
-        self.builders
-            .get()
-            .and_then(Weak::upgrade)
-            .ok_or(LedgerUnavailable)
+    async fn builders(&self) -> Result<PageBuilders, LedgerUnavailable> {
+        let builders = self.builders.get().and_then(Weak::upgrade);
+        let builders = builders.ok_or(LedgerUnavailable)?;
+        Ok(builders.for_one_sign_in().await)
     }
 }
 
@@ -68,7 +67,7 @@ fn unanswered(problem: BuildersProblem) -> PageProblem {
 #[async_trait]
 impl Builders for BuildersGate {
     async fn everyone(&self, page: &str) -> Vec<Builder> {
-        let Ok(builders) = self.builders() else {
+        let Ok(builders) = self.builders().await else {
             return Vec::new();
         };
         builders
@@ -95,7 +94,8 @@ impl Builders for BuildersGate {
         version: u32,
     ) -> Result<bool, PageProblem> {
         has_live(
-            self.builders()?
+            self.builders()
+                .await?
                 .may_go_live(&asking(caller), page, artifact, version)
                 .await,
         )
@@ -106,7 +106,8 @@ impl Builders for BuildersGate {
         page: &Page,
         release: &str,
     ) -> Result<bool, PageProblem> {
-        self.builders()?
+        self.builders()
+            .await?
             .draft_has_live(page, release)
             .await
             .map_err(unanswered)
@@ -119,21 +120,24 @@ impl Builders for BuildersGate {
         artifact: &str,
         release: &str,
     ) -> Result<Option<u32>, PageProblem> {
-        self.builders()?
+        self.builders()
+            .await?
             .version_with(&asking(caller), page, artifact, release)
             .await
             .map_err(unanswered)
     }
 
     async fn made(&self, page: &str, release: &str, digest: &str) -> Result<(), LedgerUnavailable> {
-        self.builders()?
+        self.builders()
+            .await?
             .made(page, release, digest)
             .await
             .map_err(|_| LedgerUnavailable)
     }
 
     async fn page_is_gone(&self, page: &str) -> Result<(), LedgerUnavailable> {
-        self.builders()?
+        self.builders()
+            .await?
             .forget_page(page)
             .await
             .map_err(|_| LedgerUnavailable)

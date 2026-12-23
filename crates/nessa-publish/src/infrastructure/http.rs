@@ -22,6 +22,7 @@ const SLOWEST_BYTES_A_SECOND: usize = 32 * 1024;
 const PAGES_AT_ONCE: u32 = 20;
 const ROWS_AT_ONCE: u32 = 40;
 
+#[derive(Clone)]
 pub struct HttpPages {
     http: Client,
     base: Url,
