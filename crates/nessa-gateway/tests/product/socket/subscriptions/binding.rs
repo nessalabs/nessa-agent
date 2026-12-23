@@ -716,6 +716,20 @@ async fn spec_provider_014_picker_admission() {
         assert_eq!(read["ok"], true);
         assert_eq!(read["payload"]["availableProvider"].as_str(), expected);
         assert!(!read.to_string().contains("synthetic-team"));
+        client.send(&format!("follow-{id}"), "issue.follow", json!({"followId":id,"projectId":"default"}));
+        let told = loop {
+            let message = client.next().await;
+            let payload = &message["payload"];
+            assert_ne!(message["event"], "follows.ended", "{message}");
+            if payload["followId"] == id && !payload["change"]["source"].is_null() {
+                break payload["change"]["source"].clone();
+            }
+        };
+        assert_eq!(told["availableProvider"].as_str(), expected);
+        assert_eq!(told["source"], read["payload"]["source"]);
+        assert!(!told.to_string().contains("synthetic-team"));
+        client.send(&format!("stop-{id}"), "follows.stop", json!({"followId":id}));
+        client.reply(&format!("stop-{id}")).await;
     }
     assert!(!root.path().join("audit").exists());
     assert_eq!(select(&mut client, selection(0)).await["ok"], true);
@@ -724,6 +738,38 @@ async fn spec_provider_014_picker_admission() {
     assert_eq!(after["payload"]["availableProvider"], "qa-tracker");
     assert_eq!(after["payload"]["source"]["kind"], "provider");
     client.close().await;
+}
+
+struct NoAccessNow;
+
+impl AccessReader for NoAccessNow {
+    fn read<'a>(&'a self, _: &'a CredentialId) -> PortFuture<'a, AccessSnapshot> {
+        Box::pin(async { Err(AccessError::Unavailable) })
+    }
+}
+
+#[tokio::test]
+async fn spec_provider_014_not_known_now_is_not_the_same_as_none_on_offer() {
+    let (_root, mut state, session, authority) = setup("board", "default").await;
+    let project = nessa_issues::domain::ProjectId::new("default").unwrap();
+    let owner = nessa_auth::domain::Owner::person(
+        session.context().organization_id().clone(),
+        session.context().principal_id().clone(),
+    );
+    let sources = state.issues.as_ref().unwrap().sources().unwrap();
+    let view = sources.view(owner, project.clone()).await.unwrap();
+    let offered = |state: ProductRouteState| {
+        let (session, project, view) = (&session, &project, &view);
+        async move {
+            crate::product::provider_probe::available(&state, session, "ask", project, view).await
+        }
+    };
+    let on_offer = offered(state.clone()).await;
+    assert_eq!(on_offer.ok().flatten().as_deref(), Some("qa-tracker"));
+    grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
+    assert!(matches!(offered(state.clone()).await, Ok(None)));
+    state.access = Arc::new(NoAccessNow);
+    assert!(offered(state).await.is_err());
 }
 
 #[tokio::test]
@@ -947,6 +993,15 @@ async fn spec_provider_023_gateway_discussion() {
 #[path = "close.rs"]
 mod close;
 
+async fn source_told(client: &mut Client) -> Value {
+    loop {
+        let told = client.next().await;
+        if told["event"] == "follows.changed" && !told["payload"]["change"]["source"].is_null() {
+            return told["payload"]["change"]["source"].clone();
+        }
+    }
+}
+
 #[tokio::test]
 async fn mounted_board_follows_complete_pages_without_exposing_checkpoint_data() {
     let (root, state, session, authority) = setup("board", "default").await;
@@ -960,10 +1015,12 @@ async fn mounted_board_follows_complete_pages_without_exposing_checkpoint_data()
     let scenario = root.path().join("scenario");
     fs::write(&scenario, "contract-feed").unwrap();
     let params = json!({"projectId":"default","providerSourceVersion":1});
-    let (id, _) = super::super::issues::subscribe(&mut viewer, None).await;
-    let changed = |frame: &Value| frame["event"] == "issue.sourceChanged";
-    viewer.until(&id, changed).await;
+    let follow = json!({"followId":"board","projectId":"default"});
+    viewer.send("follow", "issue.follow", follow);
+    assert_eq!(viewer.reply("follow").await.0["ok"], true);
+    source_told(&mut viewer).await;
     let mut complete = None;
+    let mut readings = Vec::new();
     for (step, mut expected) in [
         ("first", vec!["Original"]),
         ("second", vec!["Next", "Original"]),
@@ -974,17 +1031,18 @@ async fn mounted_board_follows_complete_pages_without_exposing_checkpoint_data()
             fs::write(&scenario, "contract-partial").unwrap();
             writer.send("failed", "issue.sync", params.clone());
             assert_eq!(writer.reply("failed").await.0["ok"], false);
-            viewer.quiet(&id).await;
+            assert!(viewer.within(QUIET).await.is_none());
             fs::write(&scenario, "contract-feed").unwrap();
         }
         writer.send(step, "issue.sync", params.clone());
         assert_eq!(writer.reply(step).await.0["ok"], true);
-        let events = viewer.until(&id, changed).await;
-        let payload = &events.last().unwrap()["payload"];
+        let payload = source_told(&mut viewer).await;
         assert!(!payload.to_string().contains("opaque"));
+        readings.push(payload["boardRevision"].as_u64().unwrap());
         if step != "first" {
             assert_eq!(payload["sync"]["lastOutcome"], "complete");
-            assert_eq!(complete.get_or_insert_with(|| payload.clone()), payload);
+            let sync = payload["sync"].clone();
+            assert_eq!(complete.get_or_insert_with(|| sync.clone()), &sync);
         }
         viewer.send(step, "issue.list", params.clone());
         let (reply, _) = viewer.reply(step).await;
@@ -998,6 +1056,7 @@ async fn mounted_board_follows_complete_pages_without_exposing_checkpoint_data()
         expected.sort_unstable();
         assert_eq!(titles, expected);
     }
+    assert!(readings.windows(2).all(|two| two[0] < two[1]), "{readings:?}");
     viewer.close().await;
     writer.close().await;
 }

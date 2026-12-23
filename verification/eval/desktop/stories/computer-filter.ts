@@ -70,8 +70,8 @@ export default story(
         "credential.list",
         "remote.list",
         "remote.credential",
-        "issue.subscribe",
-        "issue.page",
+        "issue.follow",
+        "follows.stop",
       ],
       beforeGoto: async (page) => {
         await page.addInitScript(() =>
@@ -111,25 +111,20 @@ export default story(
           },
         )
       },
-      handle: (method, _params, socket) => {
+      handle: (method, params, socket, tell) => {
         const onHost = socket.url().includes(String(LOCAL_PORT))
-        if (method === "issue.subscribe")
-          return {
-            ok: true,
-            payload: {
-              subscriptionId: onHost ? "2" : "1",
-              head: { incarnation: "eval", changeSeq: 1 },
-              resumed: false,
-            },
-          }
-        if (method === "issue.page")
-          return {
-            ok: true,
-            payload: {
-              issues: [onHost ? card(HOST_TASK, 2) : card(MAC_TASK, 1)],
-              complete: true,
-            },
-          }
+        if (method === "issue.follow") {
+          const { followId } = params
+          const issue = onHost ? card(HOST_TASK, 2) : card(MAC_TASK, 1)
+          tell("follows.changed", {
+            followId,
+            place: "eval.1",
+            whole: true,
+            change: { issue },
+          })
+          return { ok: true, payload: {} }
+        }
+        if (method === "follows.stop") return { ok: true, payload: {} }
         if (method === "remote.list")
           return {
             ok: true,

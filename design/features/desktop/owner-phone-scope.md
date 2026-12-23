@@ -35,7 +35,8 @@ Sources, each quoted where a rule below rests on it:
   `issue.sync`, `issue.linkExternal`, `issue.readGithub`, `issue.readSource`,
   `issue.setHelper`) and the methods the app does not call (`issue.list`,
   `issue.readText`) stay refused." The action each publishes is now `issues.read`
-  or `issues.change`.
+  or `issues.change`. `issue.follow` and `issue.children` replaced the first
+  three.
 
 ## Observations and assumptions
 
@@ -76,21 +77,15 @@ Sources, each quoted where a rule below rests on it:
   the issues board policy, the Ask-only creation check for a lead thread it
   starts, and the conversation viewer check for a lead thread it names, as it
   does for the owner's own desktop.
-- `issue.page` is answered by the feed `issue.subscribe` opened, and that
-  feed asks this policy about `issue.subscribe`, not `issue.page`, before each
-  page it reads; the rule lists `issue.page` as #2161 asks, and a phone that
-  loses `issue.subscribe` loses its pages with it. The feed sends
-  `issue.changed`, `issue.counts` and `issue.subscriptionEnded` under
-  `issue.subscribe`'s admission. It sends `issue.sourceChanged` only to a
-  session this policy (and the grant) admits to `issue.readSource`, and
-  `issue.githubChanged` only to one admitted to `issue.readGithub`, so a
-  phone's feed carries neither while those methods stay refused. Task cards
-  still carry each task's own outside references (`external`, `mirrorOf`),
-  as on the desktop; the source, its sync state and what GitHub says about a
-  linked issue are what stay with `issue.readSource` and `issue.readGithub`. Each of the
-  two events asks its method's admission and the issues handler's board
-  access for that method directly; every other event the feed sends goes
-  under the feed's own `issue.subscribe` admission.
+- `issue.follow` asks this policy, under its own name, when it opens, around
+  each read and each minute. It tells the project's source only to a session
+  this policy (and the grant) admits to `issue.readSource`, and GitHub work
+  only to one admitted to `issue.readGithub`, so a phone is told neither while
+  those methods stay refused. Task cards still carry each task's own outside
+  references (`external`, `mirrorOf`), as on the desktop; the source, its sync
+  state and what GitHub says about a linked issue are what stay with
+  `issue.readSource` and `issue.readGithub`. `issue.children`, which reads the
+  tasks inside a task, took over the reading half of #2161's `issue.page`.
 - A thread the phone names as a task's lead is checked by the shared
   conversation access policy for the phone's owner in the default app
   namespace, as for the desktop. An owner phone's session is always in the
@@ -101,12 +96,12 @@ Sources, each quoted where a rule below rests on it:
   as it is for its owner; no phone test covers a group board. A project
   another person shares with the owner is reached by the phone as by the
   owner's desktop: read under a Read share, commented on under a Comment
-  share, and sent that project's source or GitHub changes only if the issues
+  share, and told that project's source or GitHub work only if the issues
   handler's board access for `issue.readSource` or `issue.readGithub` reaches
   it, which a share does not. The feed half is tested for a
   desktop session; no phone test covers a shared project.
-- A feed of every project sends the phone `issue.counts` as well, under
-  `issue.subscribe`'s admission, as it does the owner's desktop.
+- A follow of every project tells the phone the open counts as well, under
+  `issue.follow`'s admission, as it does the owner's desktop.
 - A task the phone creates may carry the outside references
   (`external`) that `issue.create` takes, as a task the owner's desktop
   creates may. That is part of creating a task, not the board administration
@@ -123,7 +118,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: chat-methods, read-methods, session-and-agents, administration-refused
 - **OPHONE-003**: A chat a phone starts runs in Ask, as asked or by default; a phone's message links no file from the owner's computer; a phone never remembers a permission answer.
   Required scenarios: starts-in-ask, no-linked-files, never-remembers
-- **OPHONE-004**: A phone follows, opens, creates, moves, hands off, edits and comments on its owner's tasks (`issue.subscribe`, `issue.unsubscribe`, `issue.page`, `issue.read`, `issue.create`, `issue.setStatus`, `issue.handOff`, `issue.update`, `issue.comment`), each under the action its method publishes; every other task method, and a task method under another action, is refused.
+- **OPHONE-004**: A phone follows, opens, creates, moves, hands off, edits and comments on its owner's tasks (`issue.follow`, `issue.children`, `issue.read`, `issue.create`, `issue.setStatus`, `issue.handOff`, `issue.update`, `issue.comment`), each under the action its method publishes; every other task method, and a task method under another action, is refused.
   Required scenarios: tasks, task-administration-refused
 
 ## Expected outcomes
@@ -153,10 +148,9 @@ Saurav's sign-off.
   lead it releases is gone, and a lead it starts is refused in an Auto
   project and started in an Ask one, from `issue.create` and
   `issue.handOff` alike.
-- `crates/nessa-gateway/tests/product/socket/subscriptions/issues.rs`: a
-  phone's live feed carries its owner's task changes and neither the
-  project's source nor its GitHub changes, which the owner's feed carries; a
-  feed of a project shared by someone else carries neither; a phone's
-  feed ends `forbidden` once this policy stops admitting `issue.subscribe`,
-  and ends `temporarily_unavailable` when this policy cannot answer for
-  `issue.readSource`.
+- `crates/nessa-gateway/tests/product/socket/following/issues.rs`: a
+  phone is told its owner's task changes and neither the project's source nor
+  its GitHub work, which the owner's desktop is told; a follow of a project
+  shared by someone else tells neither; a phone's follow ends for good once
+  this policy stops admitting `issue.follow`, and asks to follow again when
+  this policy cannot answer for `issue.readSource`.

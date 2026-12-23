@@ -36,6 +36,12 @@ pub struct IssuePage {
     pub restarted: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OldClosed {
+    pub until: u64,
+    pub since: Option<i64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NumberPage {
     pub issues: Vec<Issue>,
@@ -113,17 +119,9 @@ pub trait IssueStore: Send + Sync {
         owner: Owner,
         project: Option<ProjectId>,
         after: u64,
+        closed: OldClosed,
         limit: usize,
     ) -> IssueFuture<'_, Vec<Issue>>;
-
-    fn by_number(
-        &self,
-        owner: Owner,
-        project: Option<ProjectId>,
-        above: u32,
-        closed_since: Option<i64>,
-        limit: usize,
-    ) -> IssueFuture<'_, NumberPage>;
 
     fn project_counts(&self, owner: Owner) -> IssueFuture<'_, Vec<ProjectCount>>;
 

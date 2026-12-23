@@ -9,25 +9,19 @@ import {
   detailReadSent,
   countsArrived,
   emptyCopy,
+  changesArrived,
   feedDown,
+  feedLive,
   feedRefused,
+  following,
   reopened,
-  frameArrived,
+  startArrived,
   moveSent,
   moveSettled,
-  pageArrived,
-  subscribed,
-  subscribing,
-  type FeedCursor,
 } from "../../model/issue-copy"
 import { childRowsFailed, childRowsPage, childRowsSent } from "../../model/sub-issues"
-import {
-  currentSource,
-  sourceAnswered,
-  sourceAsked,
-  sourceFrame,
-  sourceRefused,
-} from "../../model/issue-source"
+import { currentSource, sourceArrived, type KnownSource } from "../../model/issue-source"
+import { tellsItsSource } from "../../model/feed-key"
 
 import type {
   IssueDetailData,
@@ -36,7 +30,7 @@ import type {
   SourceSeen,
 } from "../../application/ports"
 
-export type { IssueDetailData, IssuesCopy }
+export type { IssueDetailData, IssuesCopy, KnownSource }
 
 export interface IssuesNotice {
   readonly id: number
@@ -47,8 +41,6 @@ export interface IssuesNotice {
 }
 
 export type IssueSourceKind = "nessa" | "github" | "provider"
-
-export type KnownSource = SourceSeen | "unreadable"
 
 export interface CopiesState {
   readonly projects: Readonly<Record<string, IssuesCopy>>
@@ -103,48 +95,28 @@ const copiesSlice = createSlice({
   name: "issues/copies",
   initialState,
   reducers: {
-    feedSubscribing: (state, { payload }: At<object>) =>
-      update(state, payload.project, subscribing(copyOf(state, payload.project))),
-    feedSubscribed: (
+    feedFollowing: (state, { payload }: At<object>) =>
+      update(state, payload.project, following(copyOf(state, payload.project))),
+    feedStart: (state, { payload }: At<{ feed: number; issues: readonly IssueCard[] }>) =>
+      update(
+        state,
+        payload.project,
+        startArrived(copyOf(state, payload.project), payload),
+      ),
+    feedChanges: (
       state,
-      { payload }: At<{ feed: number; head: FeedCursor; resumed: boolean }>,
-    ) =>
-      update(state, payload.project, subscribed(copyOf(state, payload.project), payload)),
-    feedPage: (
-      state,
-      {
-        payload,
-      }: At<{
-        feed: number
-        issues: readonly IssueCard[]
-        complete: boolean
-        cursor?: number
-      }>,
+      { payload }: At<{ feed: number; issues: readonly IssueCard[] }>,
     ) =>
       update(
         state,
         payload.project,
-        pageArrived(copyOf(state, payload.project), payload),
+        changesArrived(copyOf(state, payload.project), payload),
       ),
-    feedFrame: (
-      state,
-      {
-        payload,
-      }: At<{
-        feed: number
-        after: FeedCursor
-        cursor: FeedCursor
-        issues: readonly IssueCard[]
-      }>,
-    ) =>
-      update(
-        state,
-        payload.project,
-        frameArrived(copyOf(state, payload.project), payload),
-      ),
+    feedLive: (state, { payload }: At<{ feed: number }>) =>
+      update(state, payload.project, feedLive(copyOf(state, payload.project), payload)),
     feedDown: (
       state,
-      { payload }: At<{ feed: number; connectionLost: boolean; code?: string }>,
+      { payload }: At<{ feed: number; catchingUp?: boolean; code?: string }>,
     ) =>
       update(state, payload.project, feedDown(copyOf(state, payload.project), payload)),
     feedRefused: (state, { payload }: At<{ feed: number; code: string }>) => {
@@ -163,31 +135,12 @@ const copiesSlice = createSlice({
       return { ...next, notices }
     },
     feedReleased: (state, { payload }: At<{ feed: number }>) =>
+      update(state, payload.project, feedDown(copyOf(state, payload.project), payload)),
+    sourceArrived: (state, { payload }: At<{ feed: number; source: KnownSource }>) =>
       update(
         state,
         payload.project,
-        feedDown(copyOf(state, payload.project), { ...payload, connectionLost: false }),
-      ),
-    sourceAsked: (state, { payload }: At<{ feed: number }>) =>
-      update(
-        state,
-        payload.project,
-        sourceAsked(copyOf(state, payload.project), payload),
-      ),
-    sourceAnswered: (state, { payload }: At<{ feed: number; source: SourceSeen }>) =>
-      update(
-        state,
-        payload.project,
-        sourceAnswered(copyOf(state, payload.project), {
-          feed: payload.feed,
-          seen: payload.source,
-        }),
-      ),
-    sourceFrame: (state, { payload }: At<{ feed: number; source: SourceSeen }>) =>
-      update(
-        state,
-        payload.project,
-        sourceFrame(copyOf(state, payload.project), {
+        sourceArrived(copyOf(state, payload.project), {
           feed: payload.feed,
           seen: payload.source,
         }),
@@ -203,15 +156,6 @@ const copiesSlice = createSlice({
         payload.project,
         countsArrived(copyOf(state, payload.project), payload),
       ),
-    sourceRefused: (state, { payload }: At<{ feed: number; code: string }>) => {
-      const before = copyOf(state, payload.project)
-      const after = sourceRefused(before, payload)
-      if (after === before) return state
-      return withNotice(update(state, payload.project, after), {
-        project: payload.project,
-        code: payload.code,
-      })
-    },
     moveNotMade: (
       state,
       { payload }: At<{ issueId: string; code: string; text?: string }>,
@@ -358,19 +302,16 @@ export function issuesEvents(
 ): IssuesEvents {
   const a = copiesActions
   return {
-    feedSubscribing: (at) => void dispatch(a.feedSubscribing(at)),
-    feedSubscribed: (at) => void dispatch(a.feedSubscribed(at)),
-    feedPage: (at) => void dispatch(a.feedPage(at)),
-    feedFrame: (at) => void dispatch(a.feedFrame(at)),
+    feedFollowing: (at) => void dispatch(a.feedFollowing(at)),
+    feedStart: (at) => void dispatch(a.feedStart(at)),
+    feedChanges: (at) => void dispatch(a.feedChanges(at)),
+    feedLive: (at) => void dispatch(a.feedLive(at)),
     feedDown: (at) => void dispatch(a.feedDown(at)),
     feedRefused: (at) => void dispatch(a.feedRefused(at)),
     feedReopened: (at) => void dispatch(a.feedReopened(at)),
     feedReleased: (at) => void dispatch(a.feedReleased(at)),
-    sourceAsked: (at) => void dispatch(a.sourceAsked(at)),
-    sourceAnswered: (at) => void dispatch(a.sourceAnswered(at)),
-    sourceFrame: (at) => void dispatch(a.sourceFrame(at)),
+    sourceArrived: (at) => void dispatch(a.sourceArrived(at)),
     countsFrame: (at) => void dispatch(a.countsFrame(at)),
-    sourceRefused: (at) => void dispatch(a.sourceRefused(at)),
     moveSent: (at) => void dispatch(a.moveSent(at)),
     moveSettled: (at) => void dispatch(a.moveSettled(at)),
     detailReadSent: (at) => void dispatch(a.detailReadSent(at)),
@@ -394,7 +335,8 @@ export function selectProjectSource(
   state: WithCopies,
   project: string,
 ): KnownSource | undefined {
-  return currentSource(copyOf(state.issues.copies, project))
+  const source = currentSource(copyOf(state.issues.copies, project))
+  return source === "unreadable" && !tellsItsSource(project) ? undefined : source
 }
 
 export function selectSourceKind(

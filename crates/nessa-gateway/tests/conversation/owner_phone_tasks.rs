@@ -161,7 +161,7 @@ async fn owner_phone_changes_its_owners_tasks_and_nothing_it_is_not_listed_for()
         Err("issue_not_permitted".to_owned())
     );
 
-    for method in ["issue.subscribe", "issue.unsubscribe", "issue.page"] {
+    for method in ["issue.follow", "issue.children"] {
         assert!(
             crate::product::socket::admit_now(&state, session, method)
                 .await

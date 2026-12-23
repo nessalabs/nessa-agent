@@ -84,14 +84,13 @@ export type {
   ViewFrame,
   ViewSubscriptionHandlers,
   EventSubscriptionHandlers,
-  IssueChangesFrame,
-  IssueFeedHandlers,
-  IssueSourceFrame,
-  IssueCountsFrame,
-  IssueGithubFrame,
-  IssueFeedSubscription,
 } from "./subscription-api.js"
-export type { IssueApi, IssueSlotOpened, IssueSlotRead } from "./issue-api.js"
+export type {
+  IssueApi,
+  IssuesFollowed,
+  IssueSlotOpened,
+  IssueSlotRead,
+} from "./issue-api.js"
 export { issueBounds } from "./issue-api.js"
 export { credentialBounds } from "./credential-api.js"
 

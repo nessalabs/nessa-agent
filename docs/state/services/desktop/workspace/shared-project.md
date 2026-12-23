@@ -67,7 +67,7 @@ access the newest `share.received` answer gives for the project
 | Which tabs the page offers | the owner's page (`ProjectPage`) for the owner; `SharedProject` offers only Chats and Tasks | the tab strip |
 | What the chat and task views offer | `offers(viewer)` in `workspace/model/viewer.ts` | the chat view, `IssuesView` and `IssueDetail` (New task and moves only with `own`) |
 | Which chats the Chats tab lists | the window's shares state (`SharesProvider`), one entry per project from `projectChatsSettled` and `projectChatsKept`: the newest `share.chats` answer, whether the newest read that settled failed (the tab says so, with Try again), kept until a whole `share.received` read stops sharing the project; plus the lead | `ChatsList` through `listedChats`; guest chats in `GatewaySource.guests` only describe those rows, and one held after it left the list is not shown |
-| The tasks | the owner's board for the project, keyed `sharedBoard(owner, gateway, project)`, followed by `issue.subscribe` with the owner and the project ([8C](../../auth/auth-resource-shares.md#what-phase-8c-builds)); it reads no issue source, and a board refused when the share stopped opens again from nothing once the share is given back ([issues view](issues-view.md), rule 6) | the Tasks tab |
+| The tasks | the owner's board for the project, keyed `sharedBoard(owner, gateway, project)`, followed by `issue.follow` with the owner and the project ([8C](../../auth/auth-resource-shares.md#what-phase-8c-builds)); it reads no issue source, and a board refused when the share stopped opens again from nothing once the share is given back ([issues view](issues-view.md), rule 4) | the Tasks tab |
 
 ## share.chats
 

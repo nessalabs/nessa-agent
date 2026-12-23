@@ -2458,7 +2458,7 @@
       "right": "issues.change",
       "calledBy": ["student-workspace"]
     },
-    "issue.subscribe": {
+    "issue.follow": {
       "name": "issues.follow",
       "area": "work",
       "client": "issues.follow",
@@ -2500,7 +2500,7 @@
       "permission": "issues.read",
       "right": "issues.read"
     },
-    "issue.page": {
+    "issue.children": {
       "name": "issues.listChildren",
       "area": "work",
       "client": "issues.listChildren",
@@ -2554,13 +2554,6 @@
       "area": "work",
       "client": "issues.syncSource",
       "permission": "issues.change",
-      "right": null
-    },
-    "issue.unsubscribe": {
-      "name": "issues.unfollow",
-      "area": "work",
-      "client": "issues.unfollow",
-      "permission": "issues.read",
       "right": null
     },
     "issue.update": {
@@ -3715,11 +3708,6 @@
     "follows.ended": { "name": "follows.ended", "area": "desk" },
     "grants.changed": { "name": "grants.changed", "area": "people" },
     "grants.subscriptionEnded": { "name": "grants.followEnded", "area": "people" },
-    "issue.changed": { "name": "issues.changed", "area": "work" },
-    "issue.sourceChanged": { "name": "issues.sourceChanged", "area": "work" },
-    "issue.counts": { "name": "issues.countsChanged", "area": "work" },
-    "issue.githubChanged": { "name": "issues.githubChanged", "area": "work" },
-    "issue.subscriptionEnded": { "name": "issues.followEnded", "area": "work" },
     "permission.reviewWaiting": { "name": "reviews.waitingChanged", "area": "sessions" },
     "pairing.waiting": { "name": "pairings.waitingChanged", "area": "machines" },
     "workspace.command": { "name": "window.asked", "area": "desk" },
@@ -3738,25 +3726,19 @@
     "grants.page": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "grants.unsubscribe": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.unsubscribe": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
-    "issue.unsubscribe": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.view": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.listed": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.events": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.subscriptionEnded": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "grants.changed": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "grants.subscriptionEnded": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
-    "issue.changed": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
-    "issue.subscriptionEnded": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "artifact.changed": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "tab.open": "Gone from main: a page opens its own tabs through window.nessa.",
-    "issue.page": "Its following part goes. Reading the issues inside an issue stays.",
     "copies.computers": "The cloud area gets one noun, devices.",
     "accountKey.devices": "The cloud area gets one noun, devices.",
     "accountKey.removeDevice": "The cloud area gets one noun, devices."
   },
-  "connection": {
-    "/session": "/connection"
-  },
+  "connection": { "/session": "/connection" },
   "permissions": {
     "account.manage": {
       "means": "Administer model keys and the vault.",
@@ -3968,11 +3950,7 @@
     "CopiesReadParams.version": "The version to read.",
     "AccountKeyAcceptReplacedParams.version": "The key the person saw and accepts."
   },
-  "rightGroups": {
-    "chats": "sessions",
-    "workspace": "window",
-    "devices": "machines"
-  },
+  "rightGroups": { "chats": "sessions", "workspace": "window", "devices": "machines" },
   "types": {
     "EnterpriseStatusResult": "EnterpriseGetResult",
     "OrgDirectoryListing": "OrganizationDirectoryListing",
@@ -4489,13 +4467,12 @@
     "IssueSyncResult": "IssuesSyncSourceResult",
     "IssueReadTextParams": "IssuesGetTextParams",
     "IssueReadTextResult": "IssuesGetTextResult",
-    "IssueSubscribeParams": "IssuesFollowParams",
-    "IssueSubscribeResult": "IssuesFollowResult",
-    "IssuePageParams": "IssuesListChildrenParams",
-    "IssuePageResult": "IssuesListChildrenResult",
+    "IssueFollowParams": "IssuesFollowParams",
+    "IssueFollowed": "IssuesFollowed",
+    "IssueChildrenParams": "IssuesListChildrenParams",
+    "IssueChildrenResult": "IssuesListChildrenResult",
     "IssueReadGithubParams": "IssuesGetGithubParams",
     "IssueReadGithubResult": "IssuesGetGithubResult",
-    "IssueUnsubscribeParams": "IssuesUnfollowParams",
     "PreviewOpenParams": "PreviewsOpenParams",
     "DirectoryShareParams": "FolderGrantsSetParams",
     "DirectoryShareResult": "FolderGrantsSetResult",
@@ -5096,20 +5073,10 @@
     "IssueOpenedValues": { "leadThreadId": "leadSessionId" },
     "IssueEntryAck": { "at": "atMs" },
     "IssueReadTextParams": { "issue": "issueId" },
-    "IssueSubscribeResult": { "subscriptionId": "followId" },
-    "IssuePageParams": {
-      "subscriptionId": "followId",
-      "cursor": "after",
-      "parent": "parentIssueId"
-    },
-    "IssuePageResult": { "issues": "items", "cursor": "next" },
-    "IssueChanged": { "subscriptionId": "followId", "cursor": "place" },
-    "IssueCounts": { "subscriptionId": "followId" },
-    "IssueSourceChanged": { "subscriptionId": "followId" },
+    "IssueChildrenParams": { "issue": "parentIssueId", "cursor": "after" },
+    "IssueChildrenResult": { "issues": "items", "cursor": "next" },
     "IssueReadGithubParams": { "issue": "issueId" },
     "IssueReadGithubResult": { "readAt": "readAtMs", "retryAt": "retryAtMs" },
-    "IssueGithubChanged": { "subscriptionId": "followId" },
-    "IssueUnsubscribeParams": { "subscriptionId": "followId" },
     "PreviewOpenParams": { "conversationId": "sessionId" },
     "DirectoryGrantsResult": { "grants": "items" },
     "RemoteGateway": { "id": "remoteGatewayId", "addedAt": "addedAtSeconds" },

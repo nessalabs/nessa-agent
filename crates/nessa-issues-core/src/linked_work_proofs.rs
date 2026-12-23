@@ -1,6 +1,6 @@
 use crate::linked_work::{
-    decide_cache_lookup, has_change_gap, next_rate_limit_until, CacheDecision, FencedCacheCore,
-    HeldMeta, Refresh, SignInMark, MAX_CHANGES,
+    decide_cache_lookup, next_rate_limit_until, CacheDecision, FencedCacheCore, HeldMeta, Refresh,
+    SignInMark,
 };
 
 #[kani::proof]
@@ -89,17 +89,4 @@ fn proof_cache_decision_and_budget_arithmetic_never_overflow() {
     assert!(next_limit >= limited_until);
     assert!(next_limit >= now_ms);
     kani::cover!(now_ms == u64::MAX && next_limit == u64::MAX);
-
-    let first_seq: Option<u64> = kani::any();
-    let len: usize = kani::any();
-    let after: u64 = kani::any();
-    let gap = has_change_gap(first_seq, len, after);
-    if len < MAX_CHANGES {
-        assert!(!gap);
-    }
-    if after == u64::MAX {
-        assert!(!gap);
-        kani::cover!(first_seq.is_some() && len >= MAX_CHANGES);
-    }
-    kani::cover!(gap);
 }

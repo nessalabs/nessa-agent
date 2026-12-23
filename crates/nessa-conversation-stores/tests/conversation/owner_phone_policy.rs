@@ -54,7 +54,7 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
         "conversation.answerQuestion",
         "conversation.questionReview",
         "channel.list",
-        "issue.subscribe",
+        "issue.follow",
         "issue.setStatus",
         "issue.handOff",
         "attachment.begin",

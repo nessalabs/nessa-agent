@@ -25,6 +25,7 @@ import type { FollowLink, FollowTiming } from "../ports/follow-link.js"
 
 export interface FollowOptions {
   readonly after?: string
+  readonly shown?: boolean
   readonly signal?: AbortSignal
   readonly onState?: (state: FollowState, code?: string) => void
 }
@@ -83,6 +84,7 @@ class Loop<Change, Refusal> {
     this.follow = newFollow({
       connected: false,
       ...(options.after === undefined ? {} : { after: options.after }),
+      ...(options.shown === undefined ? {} : { shown: options.shown }),
     })
   }
 
