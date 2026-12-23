@@ -5,9 +5,9 @@ use crate::conversation::application::{
     PrincipalRecordReadSource, PrincipalRecordScope, RecordReadError, RecordReadFuture,
     RecordReadLease, RecordReadOperation, RecordReadResponse, RecordReadValue,
 };
-use crate::conversation::infrastructure::{NessaRecordReadSource, TestReadGate};
 use crate::webhooks::application::{ReadWebhookRecords, WebhookReadFailure};
 use nessa_auth::application::credential_admin::CredentialAdmin;
+use nessa_conversation_stores::infrastructure::{NessaRecordReadSource, TestReadGate};
 use nessa_protocol::product::generated::{
     MAX_PHYSICAL_RECORD_PAYLOAD_BYTES, MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS,
 };

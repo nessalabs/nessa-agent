@@ -82,5 +82,5 @@ refused one is shown not sent.
 - `spec_tturn_003_successor_keeps_its_facts` in `crates/nessa-conversation/tests/conversation/team_turn.rs`.
 - `spec_tturn_004_a_team_turn_shows_the_facts_its_record_fixed` in `crates/nessa-projection/tests/projection.rs`.
 - Model `gateway-team-profile` with probes in `scripts/state-docs/probes/team-profile.mjs`.
-- `spec_tturn_001_a_person_chooses_no_runtime_in_a_team_chat` in `crates/nessa-conversation/tests/conversation/profiles_policy.rs`.
+- `spec_tturn_001_a_person_chooses_no_runtime_in_a_team_chat` in `crates/nessa-conversation-stores/tests/conversation/profiles_policy.rs`.
 - Eval story `verification/eval/enterprise/stories/team-payer-fixed.ts` (messages typed into the window).

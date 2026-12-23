@@ -1,11 +1,11 @@
 //! File loading belongs to composition; consumers receive typed settings.
 use super::agent::AgentsConfig;
 use crate::{
-    conversation::infrastructure::BoatRuntimeConfig,
     core::RunError,
     product::{ConfiguredLimits, OperationalLimits, SessionSettings},
 };
 use nessa_auth::{adapters::local::LocalStoreConfig, domain::pairing::OwnerPhoneRequest};
+use nessa_conversation_stores::infrastructure::BoatRuntimeConfig;
 use nessa_device_pairing::tunnel::application::{TunnelMode, DEFAULT_TUNNEL_INGRESS};
 pub(super) use nessa_protocol::relay::RelayAddress;
 use nessa_protocol::tunnel::TunnelAddress;

@@ -1,15 +1,13 @@
 //! Public product commands through canonical storage and actual TLS POST bytes.
 use super::*;
-use crate::conversation::{
-    application::{
-        PrincipalRecordReadSource, PrincipalRecordScope, RecordReadError, RecordReadFuture,
-        RecordReadLease, RecordReadOperation, RecordReadResponse, ShareGrants,
-    },
-    infrastructure::NessaRecordReadSource,
+use crate::conversation::application::{
+    PrincipalRecordReadSource, PrincipalRecordScope, RecordReadError, RecordReadFuture,
+    RecordReadLease, RecordReadOperation, RecordReadResponse, ShareGrants,
 };
 use crate::webhooks::infrastructure::DeliveryDependencies;
 use async_trait::async_trait;
 use nessa_auth::domain::Resource;
+use nessa_conversation_stores::infrastructure::NessaRecordReadSource;
 use nessa_sdk::{
     application::agent_execution::{
         providers::ProviderIdentity,

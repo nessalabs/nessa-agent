@@ -2,9 +2,9 @@
 use super::tests::failure;
 use super::*;
 use crate::conversation::application::{RecordReadLease, RecordReadOperation, RecordReadSource};
-use crate::conversation::infrastructure::{NessaRecordReadSource, TestReadGate};
 use crate::core::{Outcome, ShutdownStage};
 use crate::product::HostProductFixture;
+use nessa_conversation_stores::infrastructure::{NessaRecordReadSource, TestReadGate};
 use nessa_sdk::application::agent_execution::sessions::SessionStorage;
 use nessa_sync::replication::domain::Id;
 use std::sync::atomic::{AtomicBool, Ordering};

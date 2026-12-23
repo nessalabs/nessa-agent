@@ -3,7 +3,7 @@ use crate::conversation::application::{
     ConversationError, ReviewNoticeAudit, ReviewNoticeAuditCause, ReviewNoticeAuditRecord,
     ReviewNoticeClock as AuditClock, ReviewNoticeSleep,
 };
-use crate::conversation::infrastructure::{DurableReviewNoticeAudit, PermissionMemory};
+use nessa_conversation_stores::infrastructure::{DurableReviewNoticeAudit, PermissionMemory};
 use crate::conversation_test_support::{ObservedPolicy, RecordingReviewNoticeAudit};
 use nessa_sdk::application::agent_execution::sessions::StorageError;
 #[cfg(unix)]

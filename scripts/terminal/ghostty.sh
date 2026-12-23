@@ -12,9 +12,9 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-rev="$(sed -n 's/^pty-runtime = .*rev = "\([0-9a-f]\{40\}\)".*/\1/p' "$root/crates/nessa-gateway/Cargo.toml")"
+rev="$(sed -n 's/^pty-runtime = .*rev = "\([0-9a-f]\{40\}\)".*/\1/p' "$root/crates/nessa-gateway-desk/Cargo.toml")"
 if [[ -z "$rev" ]]; then
-  echo "could not read the pty-runtime pin from crates/nessa-gateway/Cargo.toml" >&2
+  echo "could not read the pty-runtime pin from crates/nessa-gateway-desk/Cargo.toml" >&2
   exit 1
 fi
 if [[ "${1:-}" == --pin ]]; then

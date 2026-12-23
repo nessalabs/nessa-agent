@@ -24,7 +24,7 @@ async fn session(
         .with_people(store.clone());
     state = crate::product::groups::with_groups_area(state);
     state.reads.conversation_access = Some(std::sync::Arc::new(
-        crate::conversation::infrastructure::CedarConversationAccessPolicy::new()
+        nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy::new()
             .unwrap()
             .with_groups(store),
     ));

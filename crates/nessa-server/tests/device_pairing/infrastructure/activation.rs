@@ -28,6 +28,7 @@ use nessa_auth::{
     },
 };
 use nessa_client_core::pairing::{NativeClientError, NativeEnrollmentClient};
+use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::{
     application::{
         ActivationError, Approval, CleanupError, PairingReceivers, PublicationGuard,
@@ -44,10 +45,7 @@ use nessa_protocol::pairing::{
 use nessa_server::composition::conversation_receivers::ConversationReceivers;
 use nessa_server::{
     app::dependencies::RuntimeDependencies,
-    conversation::{
-        domain::{PairedReceiver, ReceiverBinding},
-        infrastructure::LocalReceiverAuthority,
-    },
+    conversation::domain::{PairedReceiver, ReceiverBinding},
 };
 use std::{
     net::{SocketAddr, TcpStream},

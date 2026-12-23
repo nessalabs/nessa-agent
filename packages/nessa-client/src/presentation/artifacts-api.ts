@@ -1,4 +1,7 @@
+import type { Follower } from "../application/connection-follows.js"
+import type { Following, FollowOptions } from "../application/following.js"
 import type { RpcRequester } from "../ports/session-port.js"
+import { checkedChange } from "../protocol/product-shape.js"
 import {
   bounds,
   ProductMethod,
@@ -9,6 +12,7 @@ import {
   type ArtifactCommentsParams,
   type ArtifactCommentsResult,
   type ArtifactDeleteParams,
+  type ArtifactFollowed,
   type ArtifactGetParams,
   type ArtifactGetResult,
   type ArtifactLibraryParams,
@@ -44,6 +48,10 @@ export const artifactBounds = {
 } as const
 
 export type ArtifactsApi = {
+  follow(
+    artifactId: string,
+    options?: Omit<FollowOptions, "after">,
+  ): Following<ArtifactFollowed>
   get(params: ArtifactGetParams): Promise<ArtifactGetResult>
   versions(params: ArtifactVersionsParams): Promise<ArtifactVersionsResult>
   library(params: ArtifactLibraryParams): Promise<ArtifactLibraryResult>
@@ -61,9 +69,18 @@ export type ArtifactsApi = {
   delete(params: ArtifactDeleteParams): Promise<LibraryChangeResult>
 }
 
-export function createArtifactsApi(port: RpcRequester): ArtifactsApi {
+export function createArtifactsApi(port: RpcRequester, follower: Follower): ArtifactsApi {
   const session = checkedRequests(port)
   return {
+    follow: (artifactId, options) =>
+      follower.follow(
+        {
+          method: ProductMethod.ArtifactFollow,
+          params: { artifactId },
+          read: (change) => checkedChange("artifact.follow", change) as ArtifactFollowed,
+        },
+        options,
+      ),
     get: async (params) =>
       (await session.request(ProductMethod.ArtifactGet, params)) as ArtifactGetResult,
     versions: async (params) =>

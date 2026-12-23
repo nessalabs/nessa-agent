@@ -13,7 +13,7 @@ sources:
   - "src/desktop/workspace/adapters/store/session-commands.ts"
   - "crates/nessa-conversation/tests/conversation/model_changes.rs"
   - "src/desktop/workspace/adapters/store/model-commands.test.ts"
-  - "crates/nessa-conversation/src/infrastructure/mode_audit.rs"
+  - "crates/nessa-conversation-stores/src/infrastructure/mode_audit.rs"
   - "crates/nessa-server/src/composition/current_agent.rs"
   - "crates/nessa-agent-engine/src/agent_execution/agents/agent.rs"
   - "crates/nessa-acp/src/sessions/thought_level.rs"
@@ -84,7 +84,7 @@ An applied model change invalidates the causal usage limit and reconciles its [s
 
 ## Further reading
 
-[Source](../../../../../crates/nessa-conversation/src/application/service.rs) · [Related source](../../../../../crates/nessa-conversation/src/infrastructure/mode_audit.rs) · [Related tests](../../../../../crates/nessa-conversation/tests/conversation/application.rs)
+[Source](../../../../../crates/nessa-conversation/src/application/service.rs) · [Related source](../../../../../crates/nessa-conversation-stores/src/infrastructure/mode_audit.rs) · [Related tests](../../../../../crates/nessa-conversation/tests/conversation/application.rs)
 
 ## Model coverage
 

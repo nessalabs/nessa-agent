@@ -7,9 +7,9 @@ summary: "Nessa starts its local chats again when their stores are from an older
   build, and refuses to touch stores from a newer one."
 parent: storage
 sources:
-  - crates/nessa-conversation/src/infrastructure/store_reset.rs
-  - crates/nessa-conversation/src/infrastructure/schema.sql
-  - crates/nessa-conversation/src/infrastructure/channels.sql
+  - crates/nessa-conversation-stores/src/infrastructure/store_reset.rs
+  - crates/nessa-conversation-stores/src/infrastructure/schema.sql
+  - crates/nessa-conversation-stores/src/infrastructure/channels.sql
   - crates/nessa-server/src/composition/leader.rs
 diagramLinks: {}
 model:

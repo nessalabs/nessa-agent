@@ -30,7 +30,7 @@ path = "src/backup_restore_main.rs"
 # Terminals in the gateway (docs/design/terminals.md). The helper that links
 # the pinned Ghostty library is a separate cargo invocation
 # (scripts/terminal/ghostty.sh).
-terminals = ["nessa-gateway/terminals"]
+terminals = ["nessa-gateway-desk/terminals"]
 eval = ["nessa-eval-control/active", "nessa-enterprise/eval"]
 
 [dependencies]
@@ -67,6 +67,7 @@ nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-backup = { path = "../nessa-backup" }
 nessa-conversation = { path = "../nessa-conversation" }
+nessa-conversation-stores = { path = "../nessa-conversation-stores" }
 nessa-changes = { path = "../nessa-changes" }
 # Issues (nessa-agent#1540), composed in composition/issues.rs.
 nessa-issues = { path = "../nessa-issues" }
@@ -145,6 +146,7 @@ jsonschema = { version = "0.60.2", default-features = false }
 nessa-gateway = { path = "../nessa-gateway", features = ["test-support"] }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 time = "0.3"
 # Online process tests drive the example's command entry point.
 nessa-client-core = { path = "../nessa-client-core", features = ["cli", "test-support"] }

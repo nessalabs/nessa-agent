@@ -1,0 +1,13 @@
+[package]
+name = "nessa-processes"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "What the operating system says about a process: its parent, start, account and folder"
+
+[dependencies]
+libc = "0.2"
+
+[lints]
+workspace = true

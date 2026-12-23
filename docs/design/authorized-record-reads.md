@@ -67,7 +67,7 @@ flowchart LR
 Arrows are calls, not ownership transfers. Composition injects the narrow async
 `RecordReadSource` port and its SDK adapter through the conversation dependency
 bundle. Ports and orchestration belong in `conversation/application/record_read/`;
-SDK adaptation in `conversation/infrastructure/record_read/`; the product codec
+SDK adaptation in `nessa-conversation-stores/src/infrastructure/record_read/`; the product codec
 in `product/record_read/`. Add maps and parallel test directories when these
 modules exist. Keep auth decisions in `AdmitPassiveRead`, record validity in
 sync-engine, frame interpretation in the SDK, and transport capacity in product.

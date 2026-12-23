@@ -8,7 +8,7 @@ use nessa_artifacts::infrastructure::{
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
-use nessa_conversation::infrastructure::CedarConversationAccessPolicy;
+use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
 use nessa_docs::application::{AccessAsk, DocAccess};
 use nessa_docs::domain::{Author, AuthorKind, Caller, DocId, PersonId};
 use nessa_sdk::application::agent_execution::permissions::ActionContext;

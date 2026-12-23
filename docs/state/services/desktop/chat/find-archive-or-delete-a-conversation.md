@@ -19,7 +19,7 @@ sources:
   - "src/panel/ui/use-messages-tab.test.ts"
   - "crates/nessa-conversation/tests/conversation/listing.rs"
   - "crates/nessa-conversation/tests/conversation/deletion.rs"
-  - "crates/nessa-conversation/tests/conversation/deletion_audit.rs"
+  - "crates/nessa-conversation-stores/tests/conversation/deletion_audit.rs"
 diagramLinks: {}
 ---
 
