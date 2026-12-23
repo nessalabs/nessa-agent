@@ -297,37 +297,37 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "artifact.library_apps",
             tier: "fixed",
-            owner: "LIBRARY_APPS in crates/nessa-conversation/src/application/service/artifact_library.rs",
+            owner: "LIBRARY_APPS in crates/nessa-conversation/src/application/service/publishing/artifact_library.rs",
             meaning: "the apps a first artifact.library page names as having saved an artifact; past it the page names no apps",
         },
         Limit {
             id: "artifact.library_scan",
             tier: "fixed",
-            owner: "LIBRARY_SCAN_BUDGET in crates/nessa-conversation/src/application/service/artifact_library.rs",
+            owner: "LIBRARY_SCAN_BUDGET in crates/nessa-conversation/src/application/service/publishing/artifact_library.rs",
             meaning: "the artifacts one artifact.library page reads; a page that reaches it may be short or empty with next set",
         },
         Limit {
             id: "artifact.library_facets",
             tier: "fixed",
-            owner: "LIBRARY_FACETS in crates/nessa-conversation/src/application/service/artifact_library.rs",
+            owner: "LIBRARY_FACETS in crates/nessa-conversation/src/application/service/publishing/artifact_library.rs",
             meaning: "the distinct owners, chats, media types and apps of the artifacts that match the name query, readable or not, that a first artifact.library page reads and admits to name kinds and apps; past it the page names neither",
         },
         Limit {
             id: "artifact.library_kinds_chats",
             tier: "fixed",
-            owner: "LIBRARY_KINDS_CHATS in crates/nessa-conversation/src/application/service/artifact_library.rs",
+            owner: "LIBRARY_KINDS_CHATS in crates/nessa-conversation/src/application/service/publishing/artifact_library.rs",
             meaning: "the chats holding an artifact that matches the name query, readable or not, that a first artifact.library page admits to name kinds and apps; past it the page names neither",
         },
         Limit {
             id: "artifact.library_kinds_artifacts",
             tier: "fixed",
-            owner: "LIBRARY_KINDS_ARTIFACTS in crates/nessa-conversation/src/application/service/artifact_library.rs",
+            owner: "LIBRARY_KINDS_ARTIFACTS in crates/nessa-conversation/src/application/service/publishing/artifact_library.rs",
             meaning: "the artifacts of the whole gateway, whatever the name query matches, that a first artifact.library page may read to name kinds; a gateway holding more names no kinds, so a query that matches nothing reads at most this many",
         },
         Limit {
             id: "artifact.opened_mark_forward",
             tier: "fixed",
-            owner: "OPENED_MARK_FORWARD_MS in crates/nessa-conversation/src/application/service/artifact_opened.rs",
+            owner: "OPENED_MARK_FORWARD_MS in crates/nessa-conversation/src/application/service/publishing/artifact_opened.rs",
             meaning: "how far forward, in milliseconds, artifact.opened must move a person's opened mark before it is written again; a sooner open, or a gateway clock behind the mark, writes nothing",
         },
         Limit {
@@ -586,19 +586,19 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "directory.read_bytes",
             tier: "fixed",
-            owner: "MAX_DIRECTORY_READ_BYTES in crates/nessa-conversation/src/application/service/directory_tools.rs",
+            owner: "MAX_DIRECTORY_READ_BYTES in crates/nessa-conversation/src/application/service/tools/directory_tools.rs",
             meaning: "a directory_read of a file larger than this is refused too_large; smaller files are answered in pages that each fit one tool answer",
         },
         Limit {
             id: "directory.write_bytes",
             tier: "fixed",
-            owner: "MAX_DIRECTORY_WRITE_BYTES in crates/nessa-conversation/src/application/service/directory_tools.rs",
+            owner: "MAX_DIRECTORY_WRITE_BYTES in crates/nessa-conversation/src/application/service/tools/directory_tools.rs",
             meaning: "a directory_write of more content than this is refused too_large; the built-in MCP message limit is sized to carry it",
         },
         Limit {
             id: "directory.list_entries",
             tier: "fixed",
-            owner: "MAX_DIRECTORY_LIST_ENTRIES in crates/nessa-conversation/src/application/service/directory_tools.rs",
+            owner: "MAX_DIRECTORY_LIST_ENTRIES in crates/nessa-conversation/src/application/service/tools/directory_tools.rs",
             meaning: "a directory_list answers at most this many entries of a folder, in pages that each fit one tool answer",
         },
         Limit {

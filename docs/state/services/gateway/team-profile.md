@@ -16,8 +16,8 @@ sources:
   - crates/nessa-server/src/composition/mcp_servers.rs
   - design/features/gateway/team-profiles.md
   - crates/nessa-conversation/src/application/agent_profiles.rs
-  - crates/nessa-conversation/src/application/service/team_profiles.rs
-  - crates/nessa-conversation/src/application/service/team_registry.rs
+  - crates/nessa-conversation/src/application/service/sharing/team_profiles.rs
+  - crates/nessa-conversation/src/application/service/sharing/team_registry.rs
   - crates/nessa-conversation-stores/src/infrastructure/agent_profiles/mod.rs
   - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/profiles.cedar
   - crates/nessa-mcp-authorization/src/application/team_connectors.rs

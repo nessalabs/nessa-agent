@@ -1,119 +1,15 @@
-mod agent_tools;
-mod artifacts;
-mod live_documents;
-mod publish_page;
-pub use artifacts::{
-    artifact_view, AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise,
-    EditArtifactError, MAX_APP_ARTIFACT_BYTES,
-};
-pub use host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
-use nessa_artifacts::application::ChatArtifacts;
-use nessa_auth::application::owner_moves::OwnerMoves;
-mod auto_picks;
-mod background_tasks;
-pub(super) mod browser_act;
-mod browser_card;
-mod browser_reads;
-mod changes;
-mod channels;
-mod creation;
-mod decision_helper;
-pub use decision_helper::{
-    DecisionScreenInput, DecisionScreenOutcome, HelperNotesEditInput, HelperProposeRuleInput,
-    DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL, HELPER_NOTES_EDIT_TOOL,
-    HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL, HELPER_READ_PROJECT_ARTIFACT_TOOL,
-    HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
-};
-mod decision_log;
-pub use decision_log::{
-    cut_decision_reason, decision_change_records, fold_overview, is_against_recommendation,
-    DecisionAgentGuess, DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry,
-    DecisionLogPageResult, DecisionOverview, DecisionOverviewTotals, DecisionProjectSummary,
-    DecisionRecentActor, DecisionRecentRow, DecisionRuleQuestionView, ProjectOverviewMeta,
-    MAX_DECISION_TAUGHT_BYTES, MAX_LOG_LIMIT, MAX_OVERVIEW_PROJECTS, MAX_OVERVIEW_RECENT,
-    OVERVIEW_DAYS,
-};
-#[cfg(test)]
-pub(crate) use decision_log::{MAX_DECISION_CURSOR_CHARS, MAX_DECISION_PROJECT_ID_CHARS};
-mod decision_traces;
-mod directory_tools;
-mod folder_copies;
-mod group_owners;
-mod list_feed;
-pub use group_owners::{
-    ChannelWork, ChannelWorkStore, ChannelWorkStores, OwnerTransferred, TransferredWork,
-};
-pub use list_feed::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
-pub use shared_chats::{SharedChats, MAX_SHARED_CHATS};
-mod model_changes;
-mod mutation;
-mod opening_resources;
-mod owned_threads;
-use opening_resources::OpeningResources;
-pub use owned_threads::CREATE_STEP;
-mod named_file_nudge;
-mod parent_stop;
-mod plans;
-mod principals;
-mod project_rules;
-mod publish_file;
-pub use principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
-pub use project_rules::{
-    format_stale_rule_basis, DecisionExplainedEvent, DecisionHelperHook, ProjectRuleProposalView,
-    ProjectRulesRead, RuleChangeNotice, RuleChangeOutcome, RuleChangeRequest, RuleConfirmedEvent,
-    PROJECT_RULES_TOOL, RULE_QUESTION_CONFIRM_LABEL, RULE_QUESTION_DECLINE_LABEL,
-    RULE_QUESTION_ONCE_LABEL,
-};
-mod artifact_comments;
-mod artifact_readers;
-pub use artifact_readers::{ArtifactAdmission, ArtifactReach};
-mod artifact_reads;
-pub use artifact_reads::{ArtifactRow, ArtifactText, ArtifactsPage, ReadArtifactError};
-mod artifact_library;
-mod artifact_opened;
-pub use artifact_library::{
-    LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort, LIBRARY_APPS,
-    LIBRARY_FACETS, LIBRARY_KINDS_ARTIFACTS, LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET,
-    OWNER_ARTIFACT_READ, SHARE_READ,
-};
-pub use artifact_opened::OPENED_MARK_FORWARD_MS;
+mod creating;
+mod ending;
+mod moving;
+mod publishing;
+pub(super) mod reading;
 mod records;
-mod reply_styles;
-mod resource_shares;
-mod running;
-mod scheduled_messages;
-mod settle;
-mod settled_turns;
-mod submission_settlement;
-pub use artifact_comments::{
-    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
-    ShownThread,
-};
-pub use mutation::SubmittedCommand;
-pub use submission_settlement::SubmissionSettled;
-mod shared_chats;
-mod shared_use;
-pub use resource_shares::{LinkOrgError, SharedWork};
-pub use shared_use::{CommandStanding, SharedRefusal, SharedUse};
-mod sign_in;
-mod team_connector_use;
-mod team_profiles;
-mod team_registry;
-pub use team_registry::{
-    ConversationProfiles, ListedConnector, ListedProfile, ProfileTarget, RegistryApplied,
-    RegistryCaller, TeamRegistryError,
-};
-mod terminals;
-mod thread_report_admission;
-mod thread_reports;
-mod turn_origins;
-mod turn_outcomes;
-pub use turn_outcomes::TurnOutcomeWrite;
-mod voice_reads;
-pub use voice_reads::{DecisionForCall, VoiceRead, VoiceReadAnswer, VoiceReadFailure};
-mod workspace_windows;
-use self::mutation::SubmissionPermit;
+mod reviewing;
+mod sending;
+mod sharing;
+pub(super) mod tools;
 use self::records::SelectionHeld;
+use self::sending::mutation::SubmissionPermit;
 use super::background_tasks::BackgroundTarget;
 use super::metadata_target::{load_conversation, validate_target};
 use super::session_key::conversation_session;
@@ -148,23 +44,18 @@ use crate::domain::{
     Conversation, ConversationDeletion, Creation, ProviderSessionErasure, ProviderSessionLink,
     ToolSource,
 };
-pub use agent_tools::{
-    AccessRequestOutcome, ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, EDIT_ARTIFACT_TOOL,
-    LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL,
-    READ_CHANGES_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL,
-    SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
-};
-pub use changes::{ChangesFailure, ConversationChanges};
-pub use channels::{
+use creating::opening_resources::OpeningResources;
+pub use creating::owned_threads::CREATE_STEP;
+pub use creating::reply_styles::{PinnedStart, ReplyStyleStore};
+use futures_util::{future::join_all, FutureExt};
+pub use moving::channels::{
     AgentBrief, AgentPlace, ChannelError, ChannelFolders, ChannelListing, ChannelStore,
     CopyRefusal, DefaultChannel, FolderPack, FolderRefusal, HomeBoxHold, HomeBoxes, PlaceWrite,
     PlacedChannel, SeedChunk, SeedState,
 };
-pub use directory_tools::{
-    DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,
-    MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
+pub use moving::group_owners::{
+    ChannelWork, ChannelWorkStore, ChannelWorkStores, OwnerTransferred, TransferredWork,
 };
-use futures_util::{future::join_all, FutureExt};
 use nessa_agent_domain::agent_execution::{
     executions::{
         AgentSource, ExecutionId, ExecutionOutcome, GrantInitiator, Initiation, Initiator,
@@ -216,6 +107,8 @@ use nessa_agent_ports::agent_execution::{
         MessageCommitClock, SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
     },
 };
+use nessa_artifacts::application::ChatArtifacts;
+use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AppNamespace, AuthContext, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::ConversationId;
@@ -243,17 +136,80 @@ use nessa_session_view::view::{
 };
 use nessa_types::agents::AgentId;
 use nessa_types::app_identity::ExtensionAppId;
-pub use plans::PlanWriteError;
-pub use publish_file::{
+pub use publishing::artifact_comments::{
+    ArtifactCommentsView, ArtifactRepliesView, CommentAnswer, CommentAsk, CommentReader,
+    ShownThread,
+};
+pub use publishing::artifact_library::{
+    LibraryAsk, LibraryCursor, LibraryPage, LibraryReach, LibraryRow, LibrarySort, LIBRARY_APPS,
+    LIBRARY_FACETS, LIBRARY_KINDS_ARTIFACTS, LIBRARY_KINDS_CHATS, LIBRARY_SCAN_BUDGET,
+    OWNER_ARTIFACT_READ, SHARE_READ,
+};
+pub use publishing::artifact_opened::OPENED_MARK_FORWARD_MS;
+pub use publishing::artifact_readers::{ArtifactAdmission, ArtifactReach};
+pub use publishing::artifact_reads::{ArtifactRow, ArtifactText, ArtifactsPage, ReadArtifactError};
+pub use publishing::artifacts::{
+    artifact_view, AppArtifactSave, ArtifactIndexEntry, ArtifactListing, ArtifactRevise,
+    EditArtifactError, MAX_APP_ARTIFACT_BYTES,
+};
+pub use publishing::publish_file::{
     PublishFileError, PublishOver, PublishedFileAnswer, MAX_DOCUMENT_BYTES, PUBLISH_READ,
 };
-pub use reply_styles::{PinnedStart, ReplyStyleStore};
-pub use scheduled_messages::FENCE_LEASE_MS;
-pub use scheduled_messages::{
+pub use reading::changes::{ChangesFailure, ConversationChanges};
+pub use reading::list_feed::{ChangePage, ListChange, ListChanges, ListScope, LiveRows};
+pub use reviewing::decision_helper::{
+    DecisionScreenInput, DecisionScreenOutcome, HelperNotesEditInput, HelperProposeRuleInput,
+    DECISION_SCREEN_TOOL, HELPER_LIST_PROJECT_ARTIFACTS_TOOL, HELPER_NOTES_EDIT_TOOL,
+    HELPER_PROPOSE_RULE_TOOL, HELPER_READ_CHAT_TOOL, HELPER_READ_PROJECT_ARTIFACT_TOOL,
+    HELPER_READ_PROJECT_CONTEXT_TOOL, MAX_CHAT_READ_TURNS,
+};
+pub use reviewing::decision_log::{
+    cut_decision_reason, decision_change_records, fold_overview, is_against_recommendation,
+    DecisionAgentGuess, DecisionDayBucket, DecisionExplainOutcome, DecisionLogEntry,
+    DecisionLogPageResult, DecisionOverview, DecisionOverviewTotals, DecisionProjectSummary,
+    DecisionRecentActor, DecisionRecentRow, DecisionRuleQuestionView, ProjectOverviewMeta,
+    MAX_DECISION_TAUGHT_BYTES, MAX_LOG_LIMIT, MAX_OVERVIEW_PROJECTS, MAX_OVERVIEW_RECENT,
+    OVERVIEW_DAYS,
+};
+#[cfg(test)]
+pub(crate) use reviewing::decision_log::{
+    MAX_DECISION_CURSOR_CHARS, MAX_DECISION_PROJECT_ID_CHARS,
+};
+pub use reviewing::project_rules::{
+    format_stale_rule_basis, DecisionExplainedEvent, DecisionHelperHook, ProjectRuleProposalView,
+    ProjectRulesRead, RuleChangeNotice, RuleChangeOutcome, RuleChangeRequest, RuleConfirmedEvent,
+    PROJECT_RULES_TOOL, RULE_QUESTION_CONFIRM_LABEL, RULE_QUESTION_DECLINE_LABEL,
+    RULE_QUESTION_ONCE_LABEL,
+};
+pub use reviewing::voice_reads::{DecisionForCall, VoiceRead, VoiceReadAnswer, VoiceReadFailure};
+pub use sending::host_notes::{HostNoteError, HostNoteGate, HostNoteVerdicts};
+pub use sending::mutation::SubmittedCommand;
+pub use sending::plans::PlanWriteError;
+pub use sending::scheduled_messages::FENCE_LEASE_MS;
+pub use sending::scheduled_messages::{
     HistoryGeneration, PlanToken, PreferenceCommandOutcome, PreferenceCommandReceipt,
     PreferenceReading, PreferenceUpdate, ReconcileRetry, RecordedPreference, ScheduleActor,
     ScheduleDraft, ScheduleSettlement, ScheduledCommandEvidence, ScheduledMessage,
     ScheduledMessageStore, SelectionChange, SelectionRequest, UnsettledEnable, UsageLimitSnapshot,
+};
+pub use sending::submission_settlement::SubmissionSettled;
+#[cfg(test)]
+pub use sending::thread_reports::{report_outcomes_for_test, report_text_for_test};
+pub use sending::thread_reports::{
+    AwaitedTurn, PendingReport, ReportRegistration, ThreadReport, ThreadReportStore, ThreadTurn,
+};
+pub use sending::turn_origins::{
+    ChainEnd, Device, TurnChain, TurnOrigin, TurnReading, EVENT_SURFACE_PREFIX, MAX_EARLIER_TURNS,
+    MAX_TURN_HOPS,
+};
+pub use sending::turn_outcomes::TurnOutcomeWrite;
+pub use sharing::principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
+pub use sharing::resource_shares::{LinkOrgError, SharedWork};
+pub use sharing::shared_chats::{SharedChats, MAX_SHARED_CHATS};
+pub use sharing::shared_use::{CommandStanding, SharedRefusal, SharedUse};
+pub use sharing::team_registry::{
+    ConversationProfiles, ListedConnector, ListedProfile, ProfileTarget, RegistryApplied,
+    RegistryCaller, TeamRegistryError,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -267,17 +223,18 @@ use std::{
     },
     time::Duration,
 };
-pub use terminals::{ConversationFolder, TerminalOrigin, TerminalPlace};
-#[cfg(test)]
-pub use thread_reports::{report_outcomes_for_test, report_text_for_test};
-pub use thread_reports::{
-    AwaitedTurn, PendingReport, ReportRegistration, ThreadReport, ThreadReportStore, ThreadTurn,
+pub use tools::agent_tools::{
+    AccessRequestOutcome, ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, EDIT_ARTIFACT_TOOL,
+    LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL,
+    READ_CHANGES_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL,
+    SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
 };
-pub use turn_origins::{
-    ChainEnd, Device, TurnChain, TurnOrigin, TurnReading, EVENT_SURFACE_PREFIX, MAX_EARLIER_TURNS,
-    MAX_TURN_HOPS,
+pub use tools::directory_tools::{
+    DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,
+    MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
 };
-pub use workspace_windows::{
+pub use tools::terminals::{ConversationFolder, TerminalOrigin, TerminalPlace};
+pub use tools::workspace_windows::{
     PaneConversation, WindowControlError, WindowControlled, WindowReading, WindowTarget,
     WINDOW_ANSWER_TIMEOUT,
 };
@@ -1135,7 +1092,7 @@ struct LiveConversation {
     admitted_policies: Arc<AdmittedPolicies>,
     /// The reviews its last raise to Full could not answer
     /// (`raised_access.rs`), for a replay of that raise.
-    unsettled_raise: raised_access::UnsettledRaise,
+    unsettled_raise: reviewing::raised_access::UnsettledRaise,
     /// The agent this opening runs, which every turn it settles belongs to.
     opened_agent: AgentId,
 }
@@ -1330,7 +1287,7 @@ struct Inner {
     /// What each person's open desktop windows show, for their agents.
     workspace_windows: Arc<super::WorkspaceWindows>,
     /// Where each open conversation's agent works, for a Run in it.
-    workplaces: terminals::AgentWorkplaces,
+    workplaces: tools::terminals::AgentWorkplaces,
     /// What changed in each conversation's repository; unbound, every
     /// changes call is refused as unavailable.
     changes: OnceLock<Arc<nessa_changes::application::ChangesService>>,
@@ -1339,24 +1296,24 @@ struct Inner {
     changes_audit: OnceLock<Arc<dyn super::ChangesAudit>>,
     /// Where each window change is recorded; unbound, every change is refused.
     window_control_audit: OnceLock<Arc<dyn super::WindowControlAudit>>,
-    browser_reads: OnceLock<browser_reads::BrowserReadBinding>,
+    browser_reads: OnceLock<tools::browser_reads::BrowserReadBinding>,
     agent_pages: OnceLock<Arc<dyn super::AgentPages>>,
     /// Agent sends waiting to report their thread's finished turn.
-    thread_reports: thread_reports::ThreadReports,
-    ownership: OnceLock<owned_threads::Ownership>,
+    thread_reports: sending::thread_reports::ThreadReports,
+    ownership: OnceLock<creating::owned_threads::Ownership>,
     thread_admission: Arc<Mutex<()>>,
-    ownership_preparations: Mutex<HashMap<SessionId, owned_threads::PendingPreparation>>,
+    ownership_preparations: Mutex<HashMap<SessionId, creating::owned_threads::PendingPreparation>>,
 
-    background_tasks: OnceLock<Arc<background_tasks::BackgroundTasks>>,
+    background_tasks: OnceLock<Arc<sending::background_tasks::BackgroundTasks>>,
     /// Where channels, and which conversation is in which, are kept.
-    channels: channels::ChannelBinding,
+    channels: moving::channels::ChannelBinding,
     /// How agents talk; unbound, no agent is told a style.
-    reply_styles: reply_styles::ReplyStyleBinding,
+    reply_styles: creating::reply_styles::ReplyStyleBinding,
     /// Held across a channel coordinator switch's read, audit and write.
     channel_switches: tokio::sync::Mutex<()>,
     /// One-shot continuations after a provider usage limit.
-    scheduled_messages: OnceLock<Arc<dyn scheduled_messages::ScheduledMessageStore>>,
-    artifact_store: OnceLock<artifacts::BoundArtifacts>,
+    scheduled_messages: OnceLock<Arc<dyn sending::scheduled_messages::ScheduledMessageStore>>,
+    artifact_store: OnceLock<publishing::artifacts::BoundArtifacts>,
     live_docs: OnceLock<Arc<nessa_docs::application::LiveDocs>>,
     publishing: tokio::sync::Semaphore,
     /// Where telemetry goes. Unbound, or bound off, emits nothing.
@@ -1364,7 +1321,7 @@ struct Inner {
     /// What each credential was issued to, for telling which device sent a
     /// turn. Unbound reads every device as unknown.
     credential_devices: OnceLock<Arc<dyn nessa_auth::application::pairing::CredentialDeviceSource>>,
-    browser_acts: OnceLock<Arc<browser_act::BrowserActs>>,
+    browser_acts: OnceLock<Arc<tools::browser_act::BrowserActs>>,
     /// The one read of group membership, for lists of work a group owns.
     /// Unbound, a person reaches only their own.
     group_closure: OnceLock<Arc<dyn nessa_auth::application::group_admin::GroupClosureReader>>,
@@ -1395,7 +1352,7 @@ struct Inner {
     /// transfer's check of that work and its move are one step.
     owner_moves: OwnerMoves,
     /// Stores that keep work under a channel's project for its owner.
-    channel_work: OnceLock<group_owners::ChannelWorkStores>,
+    channel_work: OnceLock<moving::group_owners::ChannelWorkStores>,
     /// Where each settled turn's sign-in outcome goes. Unbound reports nothing.
     sign_in_reports: OnceLock<Arc<dyn super::sign_in_reports::AgentSignInReports>>,
     /// Cedar for the gateway usage-limit preference. Unbound refuses the change.
@@ -1413,7 +1370,7 @@ struct Inner {
     /// tries failed: kept here only, so a restart tries each at once.
     auto_pick_failures: std::sync::Mutex<HashMap<String, (u64, u32)>>,
     /// One open `decision` span per waiting ask (`decision_traces.rs`).
-    decision_traces: decision_traces::DecisionTraces,
+    decision_traces: reviewing::decision_traces::DecisionTraces,
     /// Settlement plans that did not commit. The schedule database holds the
     /// same debt when it accepted the write. This map is the copy written
     /// when that write failed, so this process still retries it. A crash
@@ -1482,9 +1439,9 @@ struct Inner {
     /// The marks as they were read once after this start, into `records`:
     /// by resumption, or by a principal's gate first if it is used sooner
     /// (`resumption::load_unfinished_marks`).
-    loaded_marks: tokio::sync::OnceCell<resumption::LoadedMarks>,
+    loaded_marks: tokio::sync::OnceCell<sending::resumption::LoadedMarks>,
     /// How long a failure's retry waits (`resumption`), bound with the marks.
-    failure_backoff: OnceLock<resumption::FailureBackoff>,
+    failure_backoff: OnceLock<sending::resumption::FailureBackoff>,
     /// Woken when a failure retry is scheduled, so the retry loop waits for
     /// the new earliest one.
     retry_scheduled: tokio::sync::Notify,
@@ -1508,7 +1465,7 @@ struct Inner {
     fence_capture: Arc<OnceLock<Arc<dyn FenceCapture>>>,
     /// Governed principals' gates: what each keeps and runs, and whether it
     /// is fenced (`principals`).
-    principals: principals::Principals,
+    principals: sharing::principals::Principals,
 }
 /// Fetches one conversation's restored history before its serving session exists.
 pub trait OpenPreparation: Send + Sync {
@@ -2077,7 +2034,7 @@ impl ConversationService {
                 scheduled_messages: OnceLock::new(),
                 artifact_store: OnceLock::new(),
                 live_docs: OnceLock::new(),
-                publishing: tokio::sync::Semaphore::new(publish_file::MAX_PUBLISHES),
+                publishing: tokio::sync::Semaphore::new(publishing::publish_file::MAX_PUBLISHES),
                 credential_devices: OnceLock::new(),
                 browser_acts: OnceLock::new(),
                 group_closure: OnceLock::new(),
@@ -2101,7 +2058,7 @@ impl ConversationService {
                 owed_helper_turns_wakeup: Notify::new(),
                 helper_creation: tokio::sync::Mutex::new(()),
                 auto_pick_failures: std::sync::Mutex::default(),
-                decision_traces: decision_traces::DecisionTraces::default(),
+                decision_traces: reviewing::decision_traces::DecisionTraces::default(),
                 reconcile_retry_owed: std::sync::Mutex::default(),
                 submit_retry_owed: std::sync::Mutex::default(),
                 access_policy,
@@ -2118,7 +2075,7 @@ impl ConversationService {
                 tool_uis,
                 mcp_apps,
                 live_changes: Arc::default(),
-                app_calls: Arc::new(Semaphore::new(app_calls::MAX_APP_CALLS)),
+                app_calls: Arc::new(Semaphore::new(tools::app_calls::MAX_APP_CALLS)),
                 commands: Arc::new(OnceLock::new()),
                 note_authors: Arc::new(OnceLock::new()),
                 note_gate: Arc::new(OnceLock::new()),
@@ -2135,7 +2092,7 @@ impl ConversationService {
                 setup: OnceLock::new(),
                 permission_rules: Arc::new(OnceLock::new()),
                 fence_capture: Arc::new(OnceLock::new()),
-                principals: principals::Principals::default(),
+                principals: sharing::principals::Principals::default(),
             }),
         })
     }
@@ -2585,7 +2542,7 @@ impl ConversationService {
         id: &ConversationId,
         caller: &ConversationCaller,
         open: bool,
-        switch: Option<handoffs::SwitchOpening>,
+        switch: Option<moving::handoffs::SwitchOpening>,
     ) -> Result<(Arc<Slot>, Arc<LiveConversation>), Halt> {
         let actor = match &switch {
             Some(authorization) => authorization.actor()?,
@@ -2706,7 +2663,7 @@ impl ConversationService {
         owned_preparation: Option<Arc<dyn OwnedLifetime>>,
         // Opened by a chat's creation, for no message yet.
         for_creation: bool,
-        switch: Option<handoffs::SwitchOpening>,
+        switch: Option<moving::handoffs::SwitchOpening>,
     ) {
         let service = self.clone();
         let owner = slot.clone();
@@ -2911,7 +2868,7 @@ impl ConversationService {
                                 manager.expect_handoff(handoff);
                             }
                             let tool_source = checked_source(agent);
-                            let workspace = channels::working_folder(opening.workspace.as_ref(), configured.workspace.as_ref(), place.place.as_ref(), service.inner.workspace.as_ref());
+                            let workspace = moving::channels::working_folder(opening.workspace.as_ref(), configured.workspace.as_ref(), place.place.as_ref(), service.inner.workspace.as_ref());
                             service.note_workplace(&id, &opening.terms.environment, workspace.as_ref());
                             let background_target = match &opening.terms.environment {
                                 EnvironmentRef::Here => workspace.clone().map(BackgroundTarget::Local),
@@ -2956,19 +2913,19 @@ impl ConversationService {
                                     conversation: id.to_string(),
                                     admitted: admitted_policies.clone(),
                                     source,
-                                    shared: Arc::new(shared_use::ServiceSharedCalls::new(
+                                    shared: Arc::new(sharing::shared_use::ServiceSharedCalls::new(
                                         Arc::downgrade(&service.inner),
                                     )),
                                     is_helper: place.is_decision_helper,
                                 }));
                             }
                             if let Some(hold) = &opening.hold {
-                                agent.add_invocation_hook(Arc::new(sandboxes::LeaseTurnHook {
+                                agent.add_invocation_hook(Arc::new(creating::sandboxes::LeaseTurnHook {
                                     hold: Arc::downgrade(hold),
                                 }));
                             }
                             agent.add_invocation_hook(Arc::new(
-                                settled_turns::SettledTurnHook {
+                                sending::settled_turns::SettledTurnHook {
                                     service: Arc::downgrade(&service.inner),
                                     conversation: id.clone(),
                                     lease: opening.lease.clone(),
@@ -3034,7 +2991,7 @@ impl ConversationService {
                             });
                             projection.lifecycle(lifecycle_view(&agent));
                             // Where its agent works, said in its view.
-                            if let Some(workspace) = channels::working_folder(
+                            if let Some(workspace) = moving::channels::working_folder(
                                 opening.workspace.as_ref(),
                                 configured.workspace.as_ref(),
                                 place.place.as_ref(),
@@ -3129,7 +3086,7 @@ impl ConversationService {
                                 app_epoch,
                                 tool_source,
                                 admitted_policies,
-                                unsettled_raise: raised_access::UnsettledRaise::default(),
+                                unsettled_raise: reviewing::raised_access::UnsettledRaise::default(),
                                 opened_agent,
                             });
                             Ok(live)
@@ -3624,7 +3581,7 @@ impl ConversationService {
                     let slot = service.inner.conversations.lock().await.get(&id).cloned();
                     if let Some(slot) = slot {
                         if let Ok(live) = service.wait_for_slot(&id, slot).await {
-                            let allowed = raised_access::replay_unsettled(
+                            let allowed = reviewing::raised_access::replay_unsettled(
                                 &id,
                                 &live,
                                 &actor,
@@ -3821,7 +3778,7 @@ impl ConversationService {
                 if terminal.requested == ConversationApprovalMode::Full
                     && terminal.prior != ConversationApprovalMode::Full
                 {
-                    let allowed = raised_access::allow_waiting_reviews(
+                    let allowed = reviewing::raised_access::allow_waiting_reviews(
                         &id,
                         &live,
                         &actor,
@@ -4072,7 +4029,7 @@ impl ConversationService {
         // Every review waiting is listed from its live owner, never from
         // history: an answer by a person or a remembered choice leaves no
         // event there, so only the owner knows it is settled.
-        let view = app_calls::with_reviews(
+        let view = tools::app_calls::with_reviews(
             view,
             agent_review_entries(&live.agent, committed.snapshot()),
             live.app_reviews.entries(),
@@ -5116,7 +5073,7 @@ impl ConversationService {
                 {
                     None
                 } else if live.agent.awaits_close()
-                    || (resumption::stuck(&live).await && service.settles(&live).await)
+                    || (sending::resumption::stuck(&live).await && service.settles(&live).await)
                 {
                     Some(Reopen::Ended)
                 } else if service.reach_moved(&id, &owner, &live, &execution).await {
@@ -5646,7 +5603,7 @@ impl ConversationService {
             let spoken = sent_from.as_ref().is_some_and(|from| from.spoken);
             let settler = (writer.is_person() && !follows_up)
                 .then(|| {
-                    settle::settlement_of(
+                    reviewing::settle::settlement_of(
                         origin.as_ref().and_then(|o| o.as_ref()),
                         expected_ask_id.as_deref(),
                         spoken,
@@ -5658,7 +5615,7 @@ impl ConversationService {
                 Some(settler) => match service
                     .settle_waiting_ask(
                         &id,
-                        settle::SettleAttempt {
+                        reviewing::settle::SettleAttempt {
                             settlement: settler,
                             caller: &caller,
                             initiator: initiation.initiator(),
@@ -7717,7 +7674,7 @@ impl ConversationService {
         }
         let actor = deletion_actor(&deletion)?;
         if let Err(error) = self
-            .stop_background_tasks(background_tasks::CommandStop::Deleted(&id), &actor)
+            .stop_background_tasks(sending::background_tasks::CommandStop::Deleted(&id), &actor)
             .await
         {
             return Err(ConversationError::DeletionIncomplete(Box::new(
@@ -8341,7 +8298,7 @@ impl ConversationService {
         // (`retirement_waits_for_abandoned_agent_deletions_to_settle`).
         self.inner.provider_sessions.settled().await;
         let background = self
-            .stop_background_tasks(background_tasks::CommandStop::Gateway, actor)
+            .stop_background_tasks(sending::background_tasks::CommandStop::Gateway, actor)
             .await;
         if let Err(error) = background {
             tracing::error!(?error, "background task cleanup remains unconfirmed");
@@ -9793,31 +9750,17 @@ fn awaits_uploaded_input(snapshot: Option<&SessionSnapshot>) -> bool {
     })
 }
 
-mod activity;
-mod event_read;
-mod handoffs;
-mod host_notes;
-mod identity;
-mod notes;
-mod parking;
-mod raised_access;
-pub(crate) mod transcript;
-use parking::ParkWhen;
-mod artifact_changes;
-mod library_places;
-mod resumption;
-mod sandboxes;
-pub use activity::{Drain, GatewayActivity};
-pub use artifact_changes::{ArtifactChatRow, ArtifactChatsPage};
-pub use event_read::{
+use ending::parking::ParkWhen;
+pub use publishing::artifact_changes::{ArtifactChatRow, ArtifactChatsPage};
+pub use publishing::library_places::{library_place, FoldersPage, LibraryChange, NewArtifact};
+pub use reading::activity::{Drain, GatewayActivity};
+pub use reading::event_read::{
     event_error_code, project_events, validate_event_cursor, ConversationEventError, EventProgress,
     ThreadEvent,
 };
-pub use library_places::{library_place, FoldersPage, LibraryChange, NewArtifact};
-pub use resumption::{FailureBackoff, FailureRetry};
+pub use sending::resumption::{FailureBackoff, FailureRetry};
 
-mod app_calls;
-pub use app_calls::{
+pub use tools::app_calls::{
     McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppResource, MAX_APP_CALLS,
     MAX_RESOURCE_META_BYTES,
 };

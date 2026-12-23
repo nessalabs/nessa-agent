@@ -13,7 +13,7 @@ sources:
   - src/desktop/workspace/application/usecases/updates.ts
   - src/desktop/workspace/application/workspace-state.ts
   - src/desktop/workspace/adapters/store/place-commands.ts
-  - crates/nessa-conversation/src/application/service/channels.rs
+  - crates/nessa-conversation/src/application/service/moving/channels.rs
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ProjectPlaceStarts.tla

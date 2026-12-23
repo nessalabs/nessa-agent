@@ -1,6 +1,8 @@
 use super::*;
 use crate::application::lease_tests::Host;
-use crate::application::service::{stop_release_tests::OpeningLog, team_profiles::ChangedBy};
+use crate::application::service::{
+    sharing::team_profiles::ChangedBy, stop_release_tests::OpeningLog,
+};
 use crate::application::Environment;
 use crate::application::{
     ConversationAgentSwitchState, ConversationModelApplication, ConversationModelRequest,
