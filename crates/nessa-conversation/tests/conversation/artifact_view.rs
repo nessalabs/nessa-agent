@@ -17,6 +17,7 @@ fn shown(source: ArtifactSource, comment: Option<ArtifactId>) -> serde_json::Val
         recorded_at_ms: 1_700_000_000_000,
         replaced: None,
         comment,
+        heading: None,
     };
     let artifact = Artifact {
         id: ArtifactId::from_bytes([0; 16]),
@@ -28,6 +29,7 @@ fn shown(source: ArtifactSource, comment: Option<ArtifactId>) -> serde_json::Val
             app: AppNamespace::DEFAULT,
         },
         name: ArtifactName::new("file.txt").unwrap(),
+        renamed: false,
         place: nessa_artifacts::domain::Place::Top,
         made_in: None,
         created_at_ms: 1,

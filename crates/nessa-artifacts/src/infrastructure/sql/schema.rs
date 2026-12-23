@@ -14,6 +14,7 @@ CREATE TABLE artifacts(
     app TEXT NOT NULL,
     name TEXT NOT NULL,
     name_folded TEXT NOT NULL,
+    renamed INTEGER NOT NULL CHECK(renamed IN (0, 1)),
     folder TEXT,
     project TEXT,
     made_in TEXT,
@@ -78,6 +79,8 @@ CREATE TABLE versions(
     recorded_at INTEGER NOT NULL,
     replaced TEXT,
     comment TEXT,
+    heading TEXT,
+    heading_folded TEXT,
     PRIMARY KEY(artifact, number));
 CREATE TABLE version_people(
     artifact TEXT NOT NULL,
@@ -195,6 +198,7 @@ CREATE TABLE artifacts(
     app text NOT NULL,
     name text NOT NULL,
     name_folded text NOT NULL,
+    renamed bigint NOT NULL CHECK(renamed IN (0, 1)),
     folder text,
     project text,
     made_in text,
@@ -259,6 +263,8 @@ CREATE TABLE versions(
     recorded_at bigint NOT NULL,
     replaced text,
     comment text,
+    heading text,
+    heading_folded text,
     PRIMARY KEY(artifact, number));
 CREATE TABLE version_people(
     artifact text NOT NULL,

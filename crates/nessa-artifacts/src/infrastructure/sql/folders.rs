@@ -7,7 +7,7 @@ use crate::application::{
     owner_text, Arrange, ArrangeAsk, Arranged, AuditAction, Changed, Folder, FolderAction,
     FolderAuditEntry, FolderWalk, ListedFolder, RecordsError,
 };
-use crate::domain::{FoldedName, FolderId, Place, ProjectId, Refusal, MAX_RECEIPTS};
+use crate::domain::{shown_title, FoldedName, FolderId, Place, ProjectId, Refusal, MAX_RECEIPTS};
 use nessa_artifacts_core::{
     decide_folder_move, decide_name, decide_new_folder, decide_place, Arrangement, FolderSeen,
     NameFacts, PlaceFacts,
@@ -663,11 +663,15 @@ fn rename_artifact(
     same_kind: bool,
 ) -> Result<Arranged, RecordsError> {
     let head = lock_artifact(tx, id)?;
+    let titled = match &head {
+        Some(head) => shown_title(head.renamed, rows::newest_heading(tx, head)?.as_ref()).is_some(),
+        None => false,
+    };
     let decision = decide_name(NameFacts {
         there: head.is_some(),
         as_read: head.as_ref().is_some_and(|head| &head.name == expected),
         same_kind,
-        same_name: head.as_ref().is_some_and(|head| &head.name == name),
+        same_name: head.as_ref().is_some_and(|head| &head.name == name) && !titled,
     });
     match (decision, head) {
         (Arrangement::Refused(refusal), _) => refused(refusal),
@@ -675,7 +679,7 @@ fn rename_artifact(
         (Arrangement::Unchanged, Some(head)) => Ok(shown(head, false)),
         (Arrangement::Change, Some(head)) => {
             tx.execute(
-                "UPDATE artifacts SET name = ?, name_folded = ? WHERE id = ?",
+                "UPDATE artifacts SET name = ?, name_folded = ?, renamed = 1 WHERE id = ?",
                 params![
                     name.as_str(),
                     FoldedName::of(name.as_str()).as_str(),
@@ -693,6 +697,7 @@ fn rename_artifact(
             Ok(shown(
                 Head {
                     name: name.clone(),
+                    renamed: true,
                     change: changed.change,
                     ..head
                 },
