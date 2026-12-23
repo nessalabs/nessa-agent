@@ -14,7 +14,10 @@ import {
   pairingValueSchema,
 } from "./product-protocol/pairing-values.mjs"
 import { rustWireShapes } from "./product-protocol/rust-wire-shapes.mjs"
-import { validateExternalRustTypes, validateRefusedNulls } from "./product-protocol/rust-types.mjs"
+import {
+  validateExternalRustTypes,
+  validateRefusedNulls,
+} from "./product-protocol/rust-types.mjs"
 import { eventMetadataRules } from "./product-protocol/event-metadata.mjs"
 import { pairingDirectory, productOutputs } from "./product-protocol/outputs.mjs"
 import {
