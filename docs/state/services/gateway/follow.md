@@ -9,14 +9,14 @@ summary: A caller loops over the changes of one thing. Lost connections, a slow
 sources:
   - design/features/gateway/following.md
   - crates/nessa-gateway/src/product/subscription/target.rs
-  - packages/nessa-client/src/presentation/subscription-api.ts
+  - packages/nessa-client/src/domain/model/follow.ts
 diagramLinks: {}
 model:
   spec: tla/services/gateway/FollowChanges.tla
   config: tla/services/gateway/FollowChanges.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T08:32:05.202Z
+  date: 2026-12-23T09:17:09.813Z
   config: tla/services/gateway/FollowChanges.cfg
   modelDigest: 825ac84d86c5d196ece381b48d737a1e37412e0ae72232136da0e019423b66c3
   states: 1491
@@ -81,7 +81,7 @@ one fresh start, marked `whole`, which replaces what the caller holds and what w
 | Is it this history? | The store was recreated or restored, or what the caller may read of it is different |
 | Are the changes after it still kept? | Old changes were trimmed |
 
-A restored store must get a new name. Without one, new changes can pass the old
+After a restore the history must have a new name. Without one, new changes can pass the old
 place, and then nothing tells the two histories apart. A control shows it. A source also turns down a place newer than its newest
 change. That catches a store put back by hand without a new name for as long as it is
 behind, and the model does not need it.
