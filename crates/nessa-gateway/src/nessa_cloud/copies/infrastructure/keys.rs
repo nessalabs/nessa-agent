@@ -9,6 +9,7 @@ use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
 use nessa_cloud_contract::{KeyRef, KeyUse};
 use nessa_copies::application::{CopyKey, CopyKeys, Signature, Unsigned};
 use nessa_copies::domain::{KeyProblem, Place};
+use nessa_telemetry::Run;
 use tokio::sync::watch;
 
 pub struct AccountCopyKeys {
@@ -49,10 +50,10 @@ impl AccountCopyKeys {
     {
         let under_way = UnderWay::on(&self.under_way);
         let work = work(self.keeper.clone());
-        let ended = tokio::spawn(async move {
+        let ended = tokio::spawn(Run::here().carry(async move {
             let _under_way = under_way;
             work.await
-        });
+        }));
         ended
             .await
             .map_err(|_| KeyProblem::Unavailable)?

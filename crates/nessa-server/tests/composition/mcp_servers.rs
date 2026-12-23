@@ -272,6 +272,7 @@ async fn the_agents_get_stand_ins_and_the_relay_is_bound_privately() {
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -305,6 +306,7 @@ async fn the_agents_get_stand_ins_and_the_relay_is_bound_privately() {
             BTreeMap::new(),
             false,
             Vec::new(),
+            Default::default(),
         )
         .await
         .unwrap();
@@ -368,6 +370,7 @@ async fn the_agents_grants_are_the_ones_the_composed_relay_lets_through() {
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -432,6 +435,7 @@ async fn a_relay_that_cannot_be_bound_leaves_mcp_servers_off() {
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap();
@@ -448,7 +452,8 @@ async fn a_relay_that_cannot_be_bound_leaves_mcp_servers_off() {
         Path::new("/nessa"),
         BTreeMap::new(),
         false,
-        Vec::new()
+        Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -483,6 +488,7 @@ async fn servers_that_cannot_be_launched_as_configured_are_an_agent_error_naming
             BTreeMap::new(),
             false,
             Vec::new(),
+            Default::default(),
         )
         .await;
         match refused {
@@ -576,6 +582,7 @@ async fn s18_with_no_server_configured_the_relay_exists_and_a_server_added_reach
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -615,6 +622,7 @@ async fn s11_to_s13_a_replaced_set_reaches_the_next_open_and_old_stand_ins_are_r
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -724,6 +732,7 @@ async fn stored_entries_parse_with_their_defaults_and_a_disabled_one_is_not_laun
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -769,6 +778,7 @@ async fn composed_settings_publish_privately_under_the_lock_and_audit_without_va
         BTreeMap::new(),
         true,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -961,6 +971,7 @@ async fn composed_in(
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -1689,6 +1700,7 @@ async fn a_composed_gateways_apps_drops_are_written_to_its_audit_before_it_exits
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -1822,6 +1834,7 @@ async fn a_composed_gateways_dropped_context_is_written_by_its_recorder() {
         BTreeMap::new(),
         false,
         Vec::new(),
+        Default::default(),
     )
     .await
     .unwrap()
@@ -1891,6 +1904,7 @@ async fn duplicate_built_in_names_are_refused_before_configured_servers_are_take
         BTreeMap::new(),
         false,
         vec![tools.clone(), tools],
+        Default::default(),
     )
     .await;
     assert!(matches!(result, Err(RunError::Agent(_))));

@@ -1,0 +1,109 @@
+# Feature: Every piece of work has a run
+
+## User intent
+
+Saurav, 2026-12-22: a private link once failed to load and nobody could make it
+happen again, so critical problems need proper records on the person's computer
+and in Nessa's cloud. One emitter, with adapters: storage is the first, PostHog
+or another may follow. Every run has a context, and the events of our own domain
+say what happened, so a problem is easy to look up by its id.
+
+## How it works
+
+A run is one piece of work with a random id: a request to the gateway, or a pass
+of background work. Code raises facts in it (`page.changed`). A failure is told
+with the steps the run went through before.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Running: a request arrives, or work begins
+    Running --> Running: fact raised (told, and a step of the trail)
+    Running --> Running: call to our cloud (a step, carries the run's id)
+    Running --> Failed: call failed, error line, panic, or an outage as the answer
+    Failed --> Failed: another failure, told with what came before it
+    Running --> [*]
+    Failed --> [*]
+```
+
+```mermaid
+sequenceDiagram
+    participant W as Window
+    participant G as Gateway
+    participant L as logs/runs.log
+    participant P as nessa.page
+    Note over W: run 7K2MQ4RT9XWB
+    W->>G: page.publish, with that id
+    G->>L: page.change_requested
+    G->>P: POST pages, x-request-id 7K2MQ4RT9XWB
+    P-->>G: 503 (kept there under the same id)
+    G->>L: failed: nessa-pages, POST /pages, 503, what came before
+    G-->>W: publish_unconfirmed
+```
+
+| Part | Where |
+| --- | --- |
+| Run, fact, failure, the trail, the dispatcher | `crates/nessa-telemetry` |
+| Storage, the first adapter: `runs.log` beside `gateway.log` | `RunLog` in that crate |
+| A call to our cloud | `send_to(service, request)` in that crate |
+| The window makes the id of each request it sends, so an error it gets has the run's id (`NessaRpcError.runId`) | `packages/nessa-client/src/protocol/run-id.ts` |
+| A request's run, and an outage as its answer | `crates/nessa-gateway/src/product/request_runs.rs` |
+| Error lines and panics | `crates/nessa-gateway/src/core/logging.rs` |
+| Which adapters run | `crates/nessa-server/src/composition/telemetry.rs` |
+
+Nessa's cloud has the same thing with the same ids
+([run events](https://github.com/nessalabs/nessa-pages/blob/build/nessa-cloud/design/features/events/run-events.md)).
+
+**To raise a fact:** `Run::here().raise(Fact::new("page.changed").id("page", id))`,
+after it is true and after its audit record is written. The run is found by
+itself. `tokio::spawn` starts without one, so give it one:
+`tokio::spawn(run.carry(work))`.
+
+Whoever begins runs is given a `Runs` by the composition: the requests in
+`ProductRouteState::with_runs`, the agent tools in `Relay::with_runs`. An error
+line, a panic and work without a run can be handed nothing. They use the one the
+process was given, as `tracing` does for the lines themselves.
+
+**To add an adapter:** implement `Sink` and add it in `composition/telemetry.rs`.
+One that sends anything off this computer is off until the person's
+configuration turns it on.
+
+An audit record is something else. It must not be lost and can stop what it
+records. A fact may be lost and never stops anything.
+
+## Rules
+
+| ID | Rule | Check |
+| --- | --- | --- |
+| DEVRUN-001 | A failure names its run, what started it, the part, the step, the problem and the latest 30 steps before it. An answer that refuses is no failure. An answer that is an outage is one, told once, also when a full lane gives it. | `spec_devrun_001_*` |
+| DEVRUN-002 | Work belongs to the run it was given, and to no other. Work without one gets its own. A request that names its run by a well-formed id keeps that id. | `spec_devrun_002_*` |
+| DEVRUN-003 | Every call to our cloud carries the run's id as `x-request-id`. A service that isn't reached, is too slow, breaks off or answers 500 or above is a failure of the run. So is a call its caller stopped waiting for after two seconds or more. A call fails once at most. | `spec_devrun_003_*` |
+| DEVRUN-004 | No document or message text, key, password, code, sign-in or link is in a record. A word is written in the program. An id is told only when it looks like one and is shorter than a key. In a path only plain words are told. An error line tells its place in the program, not its words. | `spec_devrun_004_*` |
+| DEVRUN-005 | The records are one private file and the one before it, 4 MiB each. The newest lines are there and whole after any order of short and long lines, restarts and lines cut off. | `spec_devrun_005_*`, every order of 6 steps |
+| DEVRUN-006 | In ten minutes, 20 failures alike are kept when somebody waited, and one when nobody did. Those left out are counted in the next, unless more than 128 different failures repeat in those ten minutes. | `spec_devrun_006_*`, every order of 9 steps |
+| DEVRUN-007 | Nothing leaves this computer. The records never slow or stop the work: a full queue or a full disk loses them. | `a_full_queue_drops_and_counts`, `a_run_log_keeps_no_spans`, composition tests |
+
+## Reading the records
+
+```sh
+grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
+```
+
+## Plan
+
+- The two parts that hold state, the bounded file and the count of repeats, are
+  searched through every order of their steps instead of a TLA+ model: they run
+  on one thread, so there are no interleavings to search. The tests compare the
+  file with what was written, and fail when a cut-off line isn't ended or a
+  repeat is told too early.
+- Raising is O(1). A failure copies at most 30 steps.
+- In a real conversation: the story `run-log-lost-answer` loses the cloud's
+  answer while an agent publishes, and finds the failure by the cloud's id.
+
+## Left for the next pull requests
+
+- The window shows the error code, and its own crashes are told as failures.
+- Named runs for background work. Until then its failures are told as
+  `background`.
+- Facts for private links, shared docs, copies, sign-in and the vault, then for
+  the rest of the gateway.
+- Reads on the record lane have no run yet, unless the lane is full.

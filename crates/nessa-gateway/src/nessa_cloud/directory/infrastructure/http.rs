@@ -10,6 +10,7 @@ use nessa_protocol::nessa_cloud::{
     },
     encode_hex,
 };
+use nessa_telemetry::{send_to, ServiceAnswer};
 use url::Url;
 use zeroize::Zeroizing;
 
@@ -20,6 +21,7 @@ use crate::nessa_cloud::infrastructure::{
     SERVICE_ANSWERS_WITHIN,
 };
 
+const SERVICE: &str = "devices";
 const MAX_RESPONSE_BYTES: usize = 16 * 1024;
 const MAX_LIST_BYTES: usize = 256 * 1024;
 
@@ -82,9 +84,8 @@ impl SignedDevicesHttpClient {
     ) -> Result<Vec<ListedDevice>, DevicesError> {
         let mut url = service_url(devices_url, LIST_PATH)?;
         url.set_query(Some("kind=gateway"));
-        let response = self
-            .request(reqwest::Method::GET, url, token, Vec::new())?
-            .send()
+        let request = self.request(reqwest::Method::GET, url, token, Vec::new())?;
+        let response = send_to(SERVICE, request)
             .await
             .map_err(|_| DevicesError::Offline)?;
         let status = response.status().as_u16();
@@ -118,14 +119,13 @@ impl DevicesControlClient for SignedDevicesHttpClient {
             Some(native_signature),
         ))
         .map_err(|_| DevicesError::InvalidResponse)?;
-        let response = self
-            .request(
-                reqwest::Method::PUT,
-                service_url(devices_url, SELF_PATH)?,
-                token,
-                body,
-            )?
-            .send()
+        let request = self.request(
+            reqwest::Method::PUT,
+            service_url(devices_url, SELF_PATH)?,
+            token,
+            body,
+        )?;
+        let response = send_to(SERVICE, request)
             .await
             .map_err(|_| DevicesError::Offline)?;
         let status = response.status().as_u16();
@@ -147,14 +147,13 @@ impl DevicesControlClient for SignedDevicesHttpClient {
         devices_url: &str,
         token: &AdmissionToken,
     ) -> Result<(), DevicesError> {
-        let response = self
-            .request(
-                reqwest::Method::DELETE,
-                service_url(devices_url, SELF_PATH)?,
-                token,
-                Vec::new(),
-            )?
-            .send()
+        let request = self.request(
+            reqwest::Method::DELETE,
+            service_url(devices_url, SELF_PATH)?,
+            token,
+            Vec::new(),
+        )?;
+        let response = send_to(SERVICE, request)
             .await
             .map_err(|_| DevicesError::Offline)?;
         let status = response.status().as_u16();
@@ -205,7 +204,7 @@ fn code_slug(code: &str) -> &'static str {
     }
 }
 
-async fn bounded(response: reqwest::Response, most: usize) -> Result<Vec<u8>, DevicesError> {
+async fn bounded(response: ServiceAnswer, most: usize) -> Result<Vec<u8>, DevicesError> {
     bounded_body(response, most)
         .await
         .map_err(|unread| match unread {

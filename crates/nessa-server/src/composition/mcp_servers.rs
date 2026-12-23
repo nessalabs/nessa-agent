@@ -47,6 +47,7 @@ use nessa_sdk::infrastructure::{
     clock::RuntimeClock,
     mcp::McpServers,
 };
+use nessa_telemetry::Runs;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashSet},
@@ -415,6 +416,7 @@ pub(super) async fn compose(
     environment: BTreeMap<OsString, OsString>,
     bundled: bool,
     built_in: Vec<Arc<dyn BuiltInServer>>,
+    runs: Runs,
 ) -> Result<Option<McpComposition>, RunError> {
     let mut names = HashSet::new();
     if built_in.iter().any(|server| !names.insert(server.name())) {
@@ -496,10 +498,14 @@ pub(super) async fn compose(
     agents.stand_ins = StandInSessions::granted_by(Arc::new(grants.clone()));
     let (ticket_ends, ticket_events) = unbounded_channel();
     Ok(Some(McpComposition {
-        relay: Arc::new(built_in.into_iter().fold(
-            Relay::new(servers.clone(), grants, key.clone()).with_team(team.clone()),
-            |relay, server| relay.with_built_in(server),
-        )),
+        relay: Arc::new(
+            built_in.into_iter().fold(
+                Relay::new(servers.clone(), grants, key.clone())
+                    .with_team(team.clone())
+                    .with_runs(runs),
+                |relay, server| relay.with_built_in(server),
+            ),
+        ),
         team,
         key,
         servers,
