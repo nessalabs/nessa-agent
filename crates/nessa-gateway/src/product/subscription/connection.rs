@@ -16,8 +16,8 @@ use crate::product::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
-    product_method, ConversationSubscribeEventsParams,
-    ConversationSubscribeResult, ConversationSubscriptionErrorCode, ConversationUnsubscribeParams,
+    product_method, ConversationSubscribeEventsParams, ConversationSubscribeResult,
+    ConversationSubscriptionErrorCode, ConversationUnsubscribeParams,
     MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_EVENT_SUBSCRIPTION_KINDS,
     MIN_EVENT_SUBSCRIPTION_KINDS, NON_NULL_EVENT_SUBSCRIPTION_OPTIONS,
     UNIQUE_EVENT_SUBSCRIPTION_KINDS,
@@ -132,8 +132,7 @@ impl ConnectionSubscriptions {
             return Some(invalid());
         }
         if let Some(kinds) = &params.kinds {
-            if !(MIN_EVENT_SUBSCRIPTION_KINDS..=MAX_EVENT_SUBSCRIPTION_KINDS)
-                .contains(&kinds.len())
+            if !(MIN_EVENT_SUBSCRIPTION_KINDS..=MAX_EVENT_SUBSCRIPTION_KINDS).contains(&kinds.len())
                 || (UNIQUE_EVENT_SUBSCRIPTION_KINDS
                     && kinds
                         .iter()
@@ -164,7 +163,11 @@ impl ConnectionSubscriptions {
         if service.is_none() {
             return not_configured();
         }
-        if self.entries.iter().any(|entry| entry.target.conversation == target.conversation) {
+        if self
+            .entries
+            .iter()
+            .any(|entry| entry.target.conversation == target.conversation)
+        {
             return Some(nothing_done(
                 &frame.id,
                 ConversationSubscriptionErrorCode::SubscriptionDuplicate.as_str(),

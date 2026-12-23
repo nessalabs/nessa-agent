@@ -12270,6 +12270,8 @@ pub struct ArtifactLinkParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactFollowParams {
     pub follow_id: FollowId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
     pub artifact_id: ArtifactId,
 }
 #[derive(Deserialize, Serialize)]
@@ -18879,7 +18881,7 @@ impl ProductMethod {
             ProductMethod::ArtifactChats => false,
             ProductMethod::ArtifactLink => false,
             ProductMethod::ArtifactUnlink => false,
-            ProductMethod::ArtifactFollow => false,
+            ProductMethod::ArtifactFollow => true,
             ProductMethod::FolderList => false,
             ProductMethod::FolderCreate => false,
             ProductMethod::FolderRename => false,

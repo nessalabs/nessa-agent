@@ -31,7 +31,6 @@ import {
   NessaClient,
   NessaGatewayIdentityError,
   refusalAmong,
-  type ArtifactChanged,
   type ClientFiles,
   type ConnectionState,
   type NessaClient as NessaClientType,
@@ -158,7 +157,6 @@ export interface GatewayRegistryOptions {
   readonly newId?: () => string
   /** Attachment byte reader + digest for remote conversations (Codex P2). */
   readonly imageBytes?: ImageBytes
-  readonly onArtifactChanged?: (gatewayId: string, change: ArtifactChanged) => void
   /** Injectable connector seam for tests; defaults to `NessaClient.connect`. */
   readonly connectRemote?: RemoteClientConnector
   /** Optional wake provider seam for sleeping Cloud VM gateways (Phase 3). */
@@ -820,8 +818,6 @@ export function createGatewayRegistry(
       connect,
       clock: { now: options.now, after: options.after },
       imageBytes: options.imageBytes,
-      onArtifactChanged: (change) =>
-        options.onArtifactChanged?.(entry.record.gatewayId, change),
     })
     const mount: Mount = {
       version,

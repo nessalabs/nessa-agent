@@ -1,13 +1,12 @@
-import type { ArtifactChanged, NessaClient } from "@nessa/client/internal"
+import type { NessaClient } from "@nessa/client/internal"
 import { Refusal } from "@nessa/client/internal"
 import type { ArtifactChanges } from "../../application/ports"
 import {
   artifactIdentity,
-  artifactIn,
   type ArtifactChange,
   type ArtifactKey,
 } from "../../model/artifacts"
-import { qualifyEntityId } from "../../model/gateway-id"
+import { withOrWithoutChat } from "./without-chat"
 
 type Listener = (change: ArtifactChange) => void
 
@@ -21,25 +20,12 @@ export interface ArtifactFollowPorts {
   readonly retryMs: number
 }
 
-export interface ArtifactChangeHub extends ArtifactChanges {
-  take(gatewayId: string, change: ArtifactChanged): void
-}
-
 export const longestFollowWaitMs = 60_000
 
-export function artifactChangeOf(
-  gatewayId: string,
-  { conversationId, artifactId, kind, change }: ArtifactChanged,
-): ArtifactChange {
-  const key = artifactIn(qualifyEntityId(gatewayId, conversationId), artifactId)
-  return kind === "unpublished"
-    ? { kind: "removed", key }
-    : { kind: "changed", key, change }
-}
+const isGone = (error: unknown) =>
+  error instanceof Refusal && error.code === "artifact_not_found"
 
-const gone = "artifact_not_found"
-
-export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChangeHub {
+export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChanges {
   const listeners = new Map<string, Set<Listener>>()
   const follows = new Map<string, { users: number; stop: () => void }>()
   const tell = (change: ArtifactChange) => {
@@ -62,12 +48,21 @@ export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChangeHub
       try {
         const client = await ports.clientOf(gatewayId)
         if (signal.aborted) return
-        for await (const { changes } of client.artifacts.follow(artifactId, { signal })) {
-          wait = ports.retryMs
-          for (const { change } of changes) tell({ kind: "changed", key, change })
+        const through = async (options: { conversationId?: string }) => {
+          const steps = client.artifacts.follow(artifactId, { ...options, signal })
+          for await (const { changes } of steps) {
+            wait = ports.retryMs
+            for (const { change } of changes) tell({ kind: "changed", key, change })
+          }
         }
+        await withOrWithoutChat(
+          key,
+          (conversationId) => through({ conversationId }),
+          () => through({}),
+          isGone,
+        )
       } catch (cause) {
-        if (cause instanceof Refusal && cause.code === gone) {
+        if (isGone(cause)) {
           if (!signal.aborted) tell({ kind: "removed", key })
           return
         }
@@ -95,9 +90,6 @@ export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChangeHub
   }
 
   return {
-    take(gatewayId, wire) {
-      tell(artifactChangeOf(gatewayId, wire))
-    },
     follow(key, listener) {
       const id = artifactIdentity(key)
       const held = listeners.get(id) ?? new Set()

@@ -22,9 +22,10 @@ use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_follows::{Access, Followed, Follows, GatewayName, Limits, NotOpened, Opening};
 use nessa_product_values::{ErrorCode, SharedRefusal};
 use nessa_protocol::product::generated::{
-    product_method, AgentsFollowParams, ArtifactFollowParams, ConversationFollowListParams, ConversationFollowViewParams,
-    EmptyResult, FollowErrorCode, FollowsStopParams, GrantsFollowParams, IssueFollowParams,
-    FOLLOW_ASK_AGAIN_MS, MAX_CONNECTION_FOLLOWS, MAX_CONNECTION_FOLLOW_READS,
+    product_method, AgentsFollowParams, ArtifactFollowParams, ConversationFollowListParams,
+    ConversationFollowViewParams, EmptyResult, FollowErrorCode, FollowsStopParams,
+    GrantsFollowParams, IssueFollowParams, FOLLOW_ASK_AGAIN_MS, MAX_CONNECTION_FOLLOWS,
+    MAX_CONNECTION_FOLLOW_READS,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock;
@@ -119,11 +120,16 @@ impl ConnectionFollows {
             also,
         };
         if frame.method == product_method::ARTIFACT_FOLLOW {
+            none_is_null(frame, &["conversationId"])?;
             let follow: ArtifactFollowParams = params(frame)?;
             let artifact =
                 artifact(&follow.artifact_id).map_err(|_| SharedRefusal::InvalidRequest.code())?;
-            let source = OneArtifact::new(state, artifact);
-            let access = access(product_method::ARTIFACT_FOLLOW, Also::OwnSession);
+            let also = match follow.conversation_id {
+                Some(_) => Also::Nothing,
+                None => Also::OwnSession,
+            };
+            let source = OneArtifact::new(state, artifact, follow.conversation_id);
+            let access = access(product_method::ARTIFACT_FOLLOW, also);
             return self.open(follow.follow_id, None, source, access);
         }
         if frame.method == product_method::CONVERSATION_FOLLOW_LIST {

@@ -28249,9 +28249,16 @@
     "ArtifactFollowParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Follow one artifact, without following a chat. Where it stands is told at once and each time it changed. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended.",
+      "description": "Follow one artifact, without following a chat's messages. Where it stands is told at once and each time it changed. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended.",
       "properties": {
         "followId": { "$ref": "#/$defs/FollowId" },
+        "conversationId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The chat it is followed through, by whoever may read that chat. Absent, the gateway uses any way the caller may reach the artifact. Only a session signed in as a person on their own gateway may leave it out."
+        },
         "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." }
       },
       "required": ["followId", "artifactId"]

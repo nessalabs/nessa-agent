@@ -2447,6 +2447,7 @@
     },
     "artifact.follow": {
       "params": "ArtifactFollowParams",
+      "guest": true,
       "grant": "artifacts.read",
       "lane": "requests",
       "result": "EmptyResult",

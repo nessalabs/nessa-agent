@@ -2090,49 +2090,51 @@ fn submitted_artifact(
     })
 }
 
+pub(super) async fn reads_artifacts_in(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    conversation: &str,
+    writes: bool,
+) -> Result<Result<(ConversationId, CommentReader), &'static str>, ConversationError> {
+    let id = conversation_id(conversation)?;
+    if !writes {
+        if let Err(code) = super::read_access::admit_conversation(state, session, &id).await {
+            return Ok(Err(code));
+        }
+        return Ok(
+            match super::read_access::peer_artifact_read(state, session, &id).await {
+                Ok(Some(())) => Ok((id, CommentReader::AdmittedByGrant)),
+                Ok(None) => Ok((id, CommentReader::Checked)),
+                Err(code) => Err(code),
+            },
+        );
+    }
+    if let Err(code) = super::read_access::admit_command_target(
+        state,
+        session,
+        &id,
+        crate::conversation::application::AccessAction::Act,
+    )
+    .await
+    {
+        return Ok(Err(code));
+    }
+    super::shared_chat::refuse_write(state, session, &id).await?;
+    Ok(Ok((id, CommentReader::Checked)))
+}
+
 async fn artifact_answer(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     service: &ConversationService,
     frame: RequestFrame,
 ) -> Result<OutgoingMessage, ConversationError> {
-    async fn admitted(
-        state: &ProductRouteState,
-        session: &AuthenticatedSession,
-        conversation: &str,
-        writes: bool,
-    ) -> Result<Result<(ConversationId, CommentReader), &'static str>, ConversationError> {
-        let id = conversation_id(conversation)?;
-        if !writes {
-            if let Err(code) = super::read_access::admit_conversation(state, session, &id).await {
-                return Ok(Err(code));
-            }
-            return Ok(
-                match super::read_access::peer_artifact_read(state, session, &id).await {
-                    Ok(Some(())) => Ok((id, CommentReader::AdmittedByGrant)),
-                    Ok(None) => Ok((id, CommentReader::Checked)),
-                    Err(code) => Err(code),
-                },
-            );
-        }
-        if let Err(code) = super::read_access::admit_command_target(
-            state,
-            session,
-            &id,
-            crate::conversation::application::AccessAction::Act,
-        )
-        .await
-        {
-            return Ok(Err(code));
-        }
-        super::shared_chat::refuse_write(state, session, &id).await?;
-        Ok(Ok((id, CommentReader::Checked)))
-    }
     match frame.method.as_str() {
         "artifact.revise" => {
             let params: ArtifactReviseParams = serde_json::from_value(frame.params)
                 .map_err(|_| ConversationError::InvalidInput)?;
-            let id = match admitted(state, session, &params.conversation_id, true).await? {
+            let id = match reads_artifacts_in(state, session, &params.conversation_id, true).await?
+            {
                 Ok((id, _)) => id,
                 Err(code) => return Ok(failure(&frame.id, code)),
             };
@@ -2165,10 +2167,11 @@ async fn artifact_answer(
         _ => {
             let (conversation, artifact, after) = read_ask(&frame.method, frame.params)?;
             let conversation = conversation.ok_or(ConversationError::InvalidInput)?;
-            let (id, reader) = match admitted(state, session, &conversation, false).await? {
-                Ok(admitted) => admitted,
-                Err(code) => return Ok(failure(&frame.id, code)),
-            };
+            let (id, reader) =
+                match reads_artifacts_in(state, session, &conversation, false).await? {
+                    Ok(admitted) => admitted,
+                    Err(code) => return Ok(failure(&frame.id, code)),
+                };
             let reach = ArtifactReach::Chat(id, reader);
             artifact_read(
                 state,

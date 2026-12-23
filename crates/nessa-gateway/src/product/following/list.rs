@@ -251,7 +251,9 @@ impl Followed for ConversationList {
         let reach = reading.reach(&owners).await?;
         let at = after.and_then(|place| self.places.read(&reach, owners.len(), place));
         let since = at.as_ref();
-        let mut found = patiently(|| reading.found(&owners, since)).await.map_err(not_read)?;
+        let mut found = patiently(|| reading.found(&owners, since))
+            .await
+            .map_err(not_read)?;
         let live = patiently(|| reading.live()).await.map_err(not_read)?;
         let mut ids = row_ids(&found.told);
         ids.extend(live.iter().map(|chat| chat.conversation_id.clone()));

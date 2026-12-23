@@ -10980,9 +10980,11 @@ export interface ArtifactLinkParams {
   /** The chat to link or unlink. */
   conversationId: string
 }
-/** Follow one artifact, without following a chat. Where it stands is told at once and each time it changed. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+/** Follow one artifact, without following a chat's messages. Where it stands is told at once and each time it changed. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
 export interface ArtifactFollowParams {
   followId: FollowId
+  /** The chat it is followed through, by whoever may read that chat. Absent, the gateway uses any way the caller may reach the artifact. Only a session signed in as a person on their own gateway may leave it out. */
+  conversationId?: string
   /** The artifact. */
   artifactId: ArtifactId
 }

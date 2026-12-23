@@ -4644,6 +4644,7 @@
     "ArtifactReadParams": { "conversationId": "sessionId", "mimeType": "mediaType" },
     "ArtifactSource": { "app": "plugin" },
     "ArtifactActor": { "executionId": "turnId" },
+    "ArtifactFollowParams": { "conversationId": "sessionId" },
     "ArtifactGetParams": { "conversationId": "sessionId" },
     "ArtifactGetResult": { "change": "revision" },
     "ArtifactLibraryCursor": { "at": "atMs" },

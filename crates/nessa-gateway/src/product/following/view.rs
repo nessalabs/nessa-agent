@@ -120,10 +120,15 @@ impl ChatView {
 }
 
 fn kept(state: &ProductRouteState, conversation: &ConversationId) -> Result<Kept, NotRead> {
-    let not_offered = || NotRead::Refused(refusal(ConversationErrorCode::ConversationsNotConfigured));
+    let not_offered =
+        || NotRead::Refused(refusal(ConversationErrorCode::ConversationsNotConfigured));
     let unavailable = || NotRead::Again(Some(SharedRefusal::Unavailable.into()));
     let service = state.conversation.service.clone().ok_or_else(not_offered)?;
-    let watches = state.reads.record_watches.as_ref().ok_or_else(unavailable)?;
+    let watches = state
+        .reads
+        .record_watches
+        .as_ref()
+        .ok_or_else(unavailable)?;
     let peers = state.linking.peers.as_ref();
     Ok(Kept {
         records: watches.watch(conversation).map_err(|_| unavailable())?,
@@ -273,10 +278,14 @@ mod tests {
 
     #[test]
     fn spec_follow_034_the_same_view_is_told_once() {
-        let first = json!({"cursor": 1, "view": {"revision": "a:1", "serverNowMs": 1, "messages": [1]}});
-        let again = json!({"cursor": 1, "view": {"revision": "b:1", "serverNowMs": 9, "messages": [1]}});
-        let changed = json!({"cursor": 1, "view": {"revision": "a:1", "serverNowMs": 1, "messages": [2]}});
-        let further = json!({"cursor": 2, "view": {"revision": "a:1", "serverNowMs": 1, "messages": [1]}});
+        let first =
+            json!({"cursor": 1, "view": {"revision": "a:1", "serverNowMs": 1, "messages": [1]}});
+        let again =
+            json!({"cursor": 1, "view": {"revision": "b:1", "serverNowMs": 9, "messages": [1]}});
+        let changed =
+            json!({"cursor": 1, "view": {"revision": "a:1", "serverNowMs": 1, "messages": [2]}});
+        let further =
+            json!({"cursor": 2, "view": {"revision": "a:1", "serverNowMs": 1, "messages": [1]}});
         assert_eq!(what_is_seen(&first), what_is_seen(&again));
         assert_ne!(what_is_seen(&first), what_is_seen(&changed));
         assert_ne!(what_is_seen(&first), what_is_seen(&further));

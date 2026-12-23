@@ -253,7 +253,7 @@ pub(super) async fn admit_paired_read(
         method,
         "conversation.peek"
             | "conversation.readEarlier"
-            | "conversation.subscribe"
+            | "conversation.followView"
             | "conversation.subscribeEvents"
             | "conversation.list"
             | "conversation.observe"
@@ -493,7 +493,7 @@ const ADMITTED_BY_ITS_OWN_CHECK: [&str; 9] = [
     "conversation.readEarlier",
     "conversation.list",
     "conversation.observe",
-    "conversation.subscribe",
+    "conversation.followView",
     "conversation.subscribeEvents",
     "conversation.peek",
     "conversation.followList",

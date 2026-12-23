@@ -1,6 +1,11 @@
-use super::access::request_turn;
-use crate::conversation::application::{error_code, ArtifactIndexEntry, ConversationService};
-use crate::product::{conversation::caller, state::ProductRouteState};
+use super::access::{not_admitted, request_turn};
+use crate::conversation::application::{
+    error_code, ArtifactIndexEntry, ArtifactReach, ConversationService,
+};
+use crate::product::{
+    conversation::{caller, reads_artifacts_in},
+    state::ProductRouteState,
+};
 use async_trait::async_trait;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -23,16 +28,47 @@ pub(in crate::product) struct OneArtifact {
     state: ProductRouteState,
     kept: Option<Kept>,
     artifact: ArtifactId,
+    chat: Option<String>,
 }
 
 impl OneArtifact {
-    pub(in crate::product) fn new(state: &ProductRouteState, artifact: ArtifactId) -> Self {
+    pub(in crate::product) fn new(
+        state: &ProductRouteState,
+        artifact: ArtifactId,
+        chat: Option<String>,
+    ) -> Self {
         Self {
             state: state.clone(),
             kept: kept(state),
             artifact,
+            chat,
         }
     }
+
+    async fn reach(&self, session: &AuthenticatedSession) -> Result<ArtifactReach, NotRead> {
+        let Some(chat) = &self.chat else {
+            return Ok(ArtifactReach::Artifact);
+        };
+        let admitted = reads_artifacts_in(&self.state, session, chat, false)
+            .await
+            .map_err(|error| not_read(error_code(&error)))?;
+        match admitted {
+            Ok((chat, reader)) => Ok(ArtifactReach::Chat(chat, reader)),
+            Err(code) if no_such_chat(code) => {
+                Err(not_read(ConversationErrorCode::ConversationNotFound))
+            }
+            Err(code) => Err(not_admitted(code)),
+        }
+    }
+}
+
+fn no_such_chat(code: &str) -> bool {
+    [
+        ConversationErrorCode::ConversationDeleted,
+        ConversationErrorCode::ConversationNotFound,
+    ]
+    .iter()
+    .any(|gone| gone.as_str() == code)
 }
 
 fn kept(state: &ProductRouteState) -> Option<Kept> {
@@ -65,7 +101,11 @@ impl Followed for OneArtifact {
         let kept = self.kept.as_ref().ok_or(never)?;
         let _turn = request_turn(&self.state).await?;
         let caller = caller(session, product_method::ARTIFACT_FOLLOW.to_owned());
-        let read = kept.service.readable_artifact(&caller, self.artifact).await;
+        let reach = self.reach(session).await?;
+        let read = kept
+            .service
+            .artifact_through(&reach, &caller, self.artifact)
+            .await;
         let newest = read.map(ArtifactIndexEntry::from);
         let newest = newest.map_err(|error| not_read(error_code(&error)))?;
         let shown = ArtifactFollowed {
@@ -89,9 +129,12 @@ impl Followed for OneArtifact {
 
 fn not_read(code: ConversationErrorCode) -> NotRead {
     match code {
-        ConversationErrorCode::ArtifactNotFound | ConversationErrorCode::InvalidRequest => {
-            NotRead::Refused(refusal(code))
+        ConversationErrorCode::ArtifactNotFound
+        | ConversationErrorCode::ConversationDeleted
+        | ConversationErrorCode::ConversationNotFound => {
+            NotRead::Refused(refusal(ConversationErrorCode::ArtifactNotFound))
         }
+        ConversationErrorCode::InvalidRequest => NotRead::Refused(refusal(code)),
         _ => NotRead::Again(Some(refusal(code))),
     }
 }

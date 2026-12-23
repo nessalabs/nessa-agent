@@ -53,7 +53,7 @@ export type ArtifactVersionsWhole = Omit<ArtifactVersionsResult, "more">
 export type ArtifactsApi = {
   follow(
     artifactId: string,
-    options?: Omit<FollowOptions, "after">,
+    options?: Omit<FollowOptions, "after"> & { readonly conversationId?: string },
   ): Following<ArtifactFollowed>
   get(params: ArtifactGetParams): Promise<ArtifactGetResult>
   versions(params: Omit<ArtifactVersionsParams, "after">): Promise<ArtifactVersionsWhole>
@@ -75,11 +75,11 @@ export type ArtifactsApi = {
 export function createArtifactsApi(port: RpcRequester, follower: Follower): ArtifactsApi {
   const session = checkedRequests(port)
   return {
-    follow: (artifactId, options) =>
+    follow: (artifactId, { conversationId, ...options } = {}) =>
       follower.follow(
         {
           method: ProductMethod.ArtifactFollow,
-          params: { artifactId },
+          params: { artifactId, ...(conversationId !== undefined && { conversationId }) },
           read: (change) => checkedChange("artifact.follow", change) as ArtifactFollowed,
         },
         options,
