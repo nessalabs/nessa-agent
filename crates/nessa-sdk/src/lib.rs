@@ -15,7 +15,7 @@ pub mod infrastructure;
 ///
 /// The constructors only the engine's runner may use are not here:
 /// ```compile_fail
-/// use nessa_sdk::domain::runner::hook_refusal;
+/// use nessa_sdk::domain::runner;
 /// ```
 pub mod domain {
     pub use nessa_agent_domain::{
