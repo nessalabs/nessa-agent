@@ -7,14 +7,14 @@ permissions, prompts, and shared transport contracts.
 ## Composition and application boundary
 
 The host loads its model catalog and supplies a selected `ModelMetadata`, explicit
-`TokenLimits`, `infrastructure::acp::sessions::AcpConfig`, and an injected
+`TokenLimits`, `acp::sessions::AcpConfig`, and an injected
 `Arc<dyn ExecutionAudit>` to `AcpBinding<Claude>::new`. The factory is
 immutable. `Agent::prepare(provider, manager, audit)` loads durable evidence. A separate attributed attachment opens a new provider context or resumes
 the context saved under the manager's local session key. There are no global
 backend handles, environment reads in the adapter, or fallback models.
 
 `Agent` owns public invocation, controls, hooks, and automatic snapshot persistence.
-`application::agent_execution::providers` owns the adapter ports and its
+`providers` owns the adapter ports and its
 `OpenedProviderSession` return value: a `ProviderSession` control handle and one
 `ExecutionEventStream` reader consumed by Agent. JSON, subprocess handles, and ACP
 request IDs stay in infrastructure.

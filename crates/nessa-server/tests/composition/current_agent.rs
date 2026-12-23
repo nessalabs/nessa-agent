@@ -48,11 +48,9 @@ use nessa_gateway::agents::application::{
     RuntimeCommandRefusal,
 };
 use nessa_sdk::{
-    application::agent_execution::providers::{
-        ExecutableUseError, ExecutableUseSnapshot, UserImageFuture, UserImageSource,
-    },
-    domain::agent_execution::prompts::ImageReference,
-    infrastructure::session_storage::InMemoryStorage,
+    prompts::ImageReference,
+    providers::{ExecutableUseError, ExecutableUseSnapshot, UserImageFuture, UserImageSource},
+    session_storage::InMemoryStorage,
 };
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::view::ConversationLifecyclePhase;
@@ -268,7 +266,7 @@ fn fixed_agent() -> ConversationAgent {
         execution_audit: Arc::new(AcceptingAudit),
         reserved_output_tokens: 4096,
         readiness: None,
-        sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+        sandbox: nessa_sdk::leases::SandboxProfiles::HARNESS_DEFAULT,
     }
 }
 
@@ -396,7 +394,7 @@ fn resolver_keyed(
             Arc::new(SystemClock),
         ),
         telemetry: nessa_telemetry::Telemetry::off(),
-        agent_clock: Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        agent_clock: Arc::new(nessa_sdk::clock::RuntimeClock::new()),
         team_homes: None,
     })
 }
@@ -419,7 +417,7 @@ fn explicit_opencode(
     config.runtimes.insert(
         AgentId::OPENCODE.name().into(),
         AgentRuntime {
-            command: nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot::unmanaged(command),
+            command: nessa_sdk::providers::ExecutableUseSnapshot::unmanaged(command),
             staged_runtime: Vec::new(),
             args,
             model: model.into(),
@@ -731,7 +729,7 @@ fn opencode_is_registered_to_delete_sessions_only_when_configured() {
 #[tokio::test]
 async fn opencode_is_asked_to_delete_a_session_by_its_current_generation() {
     use crate::conversation::application::{ConversationError, ProviderSessionEraser};
-    use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
+    use nessa_sdk::sessions::ExecutionSessionId;
     let root = tempfile::tempdir().unwrap();
     let runtimes = Arc::new(Runtimes::new(RuntimeAnswer::Missing));
     let credentials = Arc::new(Credentials::new(CredentialAnswer::ApiKey("secret".into())));
@@ -1083,7 +1081,7 @@ fn service(root: &Path, resolver: Arc<CurrentAgentResolver>) -> ConversationServ
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_sdk::session_storage::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: nessa_conversation_stores::infrastructure::in_process_environment().into(),
@@ -1962,8 +1960,8 @@ async fn spec_catalog_036_a_model_the_account_does_not_offer_is_refused_before_t
     use nessa_catalog::application::{Catalog, CatalogInputs, CatalogSources};
     use nessa_catalog::domain::OverrideState;
     use nessa_catalog::infrastructure::CompiledBaseline;
-    use nessa_sdk::application::agent_execution::permissions::ActionContext;
-    use nessa_sdk::infrastructure::acp::vendors::discovery::read_model_choices;
+    use nessa_sdk::acp::vendors::discovery::read_model_choices;
+    use nessa_sdk::permissions::ActionContext;
 
     let agent = AgentId::CODEX;
     let root = tempfile::tempdir().unwrap();
@@ -2647,7 +2645,7 @@ async fn spec_agent_031_only_a_listed_compiled_agent_is_not_configured_every_oth
 fn spec_agent_038_only_an_opened_session_is_signed_in_and_only_authentication_required_signed_out()
 {
     use nessa_gateway::agents::application::StandardSignIn;
-    use nessa_sdk::application::agent_execution::agents::AgentError;
+    use nessa_sdk::agents::AgentError;
     assert_eq!(standard_sign_in(None), StandardSignIn::SignedIn);
     assert_eq!(
         standard_sign_in(Some(&AgentError::AuthenticationRequired {

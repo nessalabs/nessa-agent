@@ -184,6 +184,7 @@ mod drive_tools;
 mod environment;
 mod error;
 mod error_code;
+mod error_timing;
 #[cfg(unix)]
 mod launched_deletions;
 mod live_changes;
@@ -288,6 +289,7 @@ pub use error::{
     ConversationError, DeletionFailures, LibraryRefusal, RuleBasisRefusal, StopFailure,
 };
 pub use error_code::error_code;
+pub use error_timing::comes_before_the_work;
 pub use live_changes::{LiveChangePublisher, LiveChanges};
 pub use mcp_apps::{
     ContextDrop, DroppedContexts, HeldResource, McpAppAsk, McpAppAudit, McpAppAuditPhase,
