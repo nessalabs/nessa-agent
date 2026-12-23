@@ -751,6 +751,67 @@ when {
     !resource.deleted
 };
 
+@id("app.agent_tools")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"conversation.agent_tools",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    principal.organization == resource.organization &&
+    principal.ownerInitiated &&
+    !resource.deleted
+};
+
+@id("app.start_thread")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"conversation.start_thread",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    principal.organization == resource.organization &&
+    principal.ownerInitiated &&
+    !resource.deleted &&
+    context has threadAccess
+};
+
+@id("app.close_created")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"conversation.close_created",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    principal.organization == resource.organization &&
+    principal.ownerInitiated &&
+    resource has createdBy &&
+    resource.createdBy == principal.conversation &&
+    !resource.deleted
+};
+
+@id("app.agent_reads_and_plans")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action in [
+        NessaConversation::Action::"conversation.read_turns",
+        NessaConversation::Action::"plan.write"
+    ],
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    principal.organization == resource.organization &&
+    !resource.deleted
+};
+
 @id("agent.app_records")
 permit (
     principal is NessaConversation::AgentTurn,
