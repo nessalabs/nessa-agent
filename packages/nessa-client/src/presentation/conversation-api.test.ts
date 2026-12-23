@@ -21,6 +21,7 @@ import {
   type ConversationView,
 } from "../generated/product.js"
 
+const asLongAsAStart = { atLeastMs: 368_000 }
 const conversationId = "00000000-0000-4000-8000-000000000001"
 
 const view: ConversationView = {
@@ -138,11 +139,15 @@ it("correlates an acknowledged mode change and rejects a mismatched reply", asyn
     requestId: "mode-1",
     mode: "auto",
   })
-  expect(request).toHaveBeenCalledWith("conversation.setApprovalMode", {
-    conversationId,
-    requestId: "mode-1",
-    mode: "auto",
-  })
+  expect(request).toHaveBeenCalledWith(
+    "conversation.setApprovalMode",
+    {
+      conversationId,
+      requestId: "mode-1",
+      mode: "auto",
+    },
+    asLongAsAStart,
+  )
   request.mockResolvedValue({ requestId: "mode-1", mode: "ask" })
   await expect(
     api.setApprovalMode(conversationId, "auto", { requestId: "mode-1" }),
@@ -450,12 +455,16 @@ it("switches a conversation's agent under its own request identity", async () =>
   await expect(
     api.switchAgent(conversationId, "codex", "gpt-5.5-codex"),
   ).resolves.toEqual({ requestId: "switch", applied: true, approvalMode: "auto" })
-  expect(request).toHaveBeenCalledWith("conversation.switchAgent", {
-    conversationId,
-    requestId: "switch",
-    agent: "codex",
-    model: "gpt-5.5-codex",
-  })
+  expect(request).toHaveBeenCalledWith(
+    "conversation.switchAgent",
+    {
+      conversationId,
+      requestId: "switch",
+      agent: "codex",
+      model: "gpt-5.5-codex",
+    },
+    asLongAsAStart,
+  )
   expect(() => api.switchAgent("not-a-uuid", "codex", "m")).toThrow(TypeError)
   request.mockResolvedValueOnce({
     requestId: "other",
@@ -540,12 +549,16 @@ it("carries the intended agent and reports a stale selection as terminal", async
   await expect(
     api.setModel(conversationId, "m", { agent: "claude" }),
   ).rejects.toMatchObject({ uncertain: false, code: "selection_changed" })
-  expect(request).toHaveBeenCalledWith("conversation.setModel", {
-    conversationId,
-    requestId: "command",
-    model: "m",
-    agent: "claude",
-  })
+  expect(request).toHaveBeenCalledWith(
+    "conversation.setModel",
+    {
+      conversationId,
+      requestId: "command",
+      model: "m",
+      agent: "claude",
+    },
+    asLongAsAStart,
+  )
 })
 
 it("starts a conversation fresh under its own request identity", async () => {
@@ -558,10 +571,14 @@ it("starts a conversation fresh under its own request identity", async () => {
     requestId: "fresh",
     applied: true,
   })
-  expect(request).toHaveBeenCalledWith("conversation.startFresh", {
-    conversationId,
-    requestId: "fresh",
-  })
+  expect(request).toHaveBeenCalledWith(
+    "conversation.startFresh",
+    {
+      conversationId,
+      requestId: "fresh",
+    },
+    asLongAsAStart,
+  )
   expect(() => api.startFresh("not-a-uuid")).toThrow(TypeError)
   request.mockResolvedValueOnce({ requestId: "other", applied: true })
   await expect(api.startFresh(conversationId)).rejects.toThrow()
@@ -1351,6 +1368,7 @@ it("reorders an immutable full queue and accepts each typed outcome", async () =
       requestId: "reorder-action",
       executionIds: ["second", "first"],
     },
+    asLongAsAStart,
   ])
   finish({ requestId: "reorder-action", outcome: "applied" })
   expect(await pending).toEqual({ requestId: "reorder-action", outcome: "applied" })
@@ -2276,7 +2294,7 @@ it("reads a view's title as the gateway's, null before anything was said, and re
   await expect(reading(undefined)).rejects.toThrow(/title/)
 })
 
-it("waits out one delete's worst case, and only for delete", async () => {
+it("waits as long as each command may take, and no longer for the others", async () => {
   const request = vi.fn(
     async (_method: string, params: unknown, _deadline?: unknown) => ({
       requestId: (params as { requestId: string }).requestId,
@@ -2286,10 +2304,12 @@ it("waits out one delete's worst case, and only for delete", async () => {
   const api = createConversationApi({ request }, () => "action")
   await api.delete(conversationId)
   await api.close(conversationId)
-  expect(request.mock.calls[0]![2]).toEqual({
-    atLeastMs: longestWait("conversation.delete", {}),
-  })
-  expect(request.mock.calls[1]![2]).toBeUndefined()
+  await api.archive(conversationId)
+  expect(request.mock.calls.map((call) => call[2])).toEqual([
+    { atLeastMs: longestWait("conversation.delete", {}) },
+    asLongAsAStart,
+    undefined,
+  ])
 })
 
 const note = {
@@ -2792,11 +2812,15 @@ it("correlates a model switch and validates its whole acknowledged selection", a
   await expect(
     api.setModel(conversationId, selected.model, { requestId: selected.requestId }),
   ).resolves.toEqual(selected)
-  expect(request).toHaveBeenCalledExactlyOnceWith("conversation.setModel", {
-    conversationId,
-    requestId: selected.requestId,
-    model: selected.model,
-  })
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    "conversation.setModel",
+    {
+      conversationId,
+      requestId: selected.requestId,
+      model: selected.model,
+    },
+    asLongAsAStart,
+  )
   for (const bad of [
     { ...selected, requestId: "another-action" },
     { ...selected, model: "another-model" },
@@ -2963,11 +2987,15 @@ it.each([
     requestId: "original-model-control",
     cause,
   })
-  expect(request).toHaveBeenCalledExactlyOnceWith("conversation.setModel", {
-    conversationId,
-    requestId: "original-model-control",
-    model: "selected-model",
-  })
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    "conversation.setModel",
+    {
+      conversationId,
+      requestId: "original-model-control",
+      model: "selected-model",
+    },
+    asLongAsAStart,
+  )
 })
 
 const webhookScope = {
