@@ -5,6 +5,7 @@ import { changeGuideViewReplay } from "./change-guide-view.mjs"
 import { chatDetailsCardReplay } from "./chat-details-card.mjs"
 import { decisionReadsReplay } from "./decision-reads.mjs"
 import { desktopFailureToastsReplay } from "./desktop-failure-toasts.mjs"
+import { followReplay } from "./follow.mjs"
 import { githubSheetReplay } from "./github-sheet.mjs"
 import { issuesMovesReplay } from "./issues-moves.mjs"
 import { REPLAY_SOURCES } from "./manifest.mjs"
@@ -29,6 +30,7 @@ export const replays = [
   mcpAppViewLifecycleReplay,
   issuesMovesReplay,
   artifactThreadWorkingReplay,
+  followReplay,
 ]
 
 export { REPLAY_SOURCES }

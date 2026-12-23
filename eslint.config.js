@@ -361,7 +361,11 @@ export default tseslint.config(
     },
   },
   {
-    files: ["src/**/model/**/*.ts", "packages/**/model/**/*.ts"],
+    files: [
+      "src/**/model/**/*.ts",
+      "packages/**/model/**/*.ts",
+      "packages/nessa-client/src/domain/**/*.ts",
+    ],
     ignores: ["**/*.test.ts"],
     rules: {
       "no-restricted-imports": [

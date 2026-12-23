@@ -1,0 +1,224 @@
+export interface Part<Change> {
+  readonly change?: Change
+  readonly place?: string
+  readonly whole?: boolean
+  readonly more?: boolean
+}
+
+export interface Taken<Change> {
+  readonly start: boolean
+  readonly changes: readonly Change[]
+}
+
+export type FollowState = "opening" | "live" | "catching up" | "waiting"
+
+export type Ending<Refusal> =
+  | { readonly again: true; readonly code?: string }
+  | { readonly again: false; readonly refusal: Refusal }
+
+interface Waiting<Change> extends Taken<Change> {
+  readonly used: number
+  readonly place: string | undefined
+}
+
+type Phase<Refusal> =
+  | { readonly at: "between"; readonly resting?: { readonly code?: string } }
+  | { readonly at: "following"; readonly caughtUp: boolean }
+  | { readonly at: "refused"; readonly refusal: Refusal }
+  | { readonly at: "over" }
+
+export interface Follow<Change, Refusal> {
+  readonly room: number
+  readonly phase: Phase<Refusal>
+  readonly connected: boolean
+  readonly open: number
+  readonly tries: number
+  readonly waiting: Waiting<Change> | undefined
+  readonly starting: boolean
+  readonly shownWhole: boolean
+  readonly place: string | undefined
+}
+
+export const FOLLOW_ROOM = 16
+export const FOLLOW_STEADY_MS = 10_000
+const FIRST_PAUSE_MS = 250
+const LONGEST_PAUSE_MS = 10_000
+
+export function newFollow<Change, Refusal>(options: {
+  readonly after?: string
+  readonly connected: boolean
+  readonly room?: number
+}): Follow<Change, Refusal> {
+  return {
+    room: options.room ?? FOLLOW_ROOM,
+    phase: { at: "between" },
+    connected: options.connected,
+    open: 0,
+    tries: 0,
+    waiting: undefined,
+    starting: false,
+    shownWhole: options.after !== undefined,
+    place: options.after,
+  }
+}
+
+const holdsBack = (follow: Follow<unknown, unknown>) =>
+  follow.starting && follow.shownWhole
+
+export const canTake = (follow: Follow<unknown, unknown>): boolean =>
+  follow.phase.at !== "over" && follow.waiting !== undefined && !holdsBack(follow)
+
+export const canOpen = (follow: Follow<unknown, unknown>): boolean =>
+  follow.phase.at === "between" &&
+  follow.phase.resting === undefined &&
+  follow.connected &&
+  !canTake(follow)
+
+export const opensAfter = (follow: Follow<unknown, unknown>): string | undefined =>
+  follow.waiting ? follow.waiting.place : follow.place
+
+export function pauseMs(follow: Follow<unknown, unknown>): number {
+  return Math.min(LONGEST_PAUSE_MS, FIRST_PAUSE_MS * 2 ** Math.max(0, follow.tries - 1))
+}
+
+export function stateOf(follow: Follow<unknown, unknown>): {
+  readonly state: FollowState
+  readonly code?: string
+} {
+  const { phase } = follow
+  if (phase.at === "between" && (!follow.connected || phase.resting)) {
+    const code = follow.connected ? phase.resting?.code : undefined
+    return { state: "waiting", ...(code === undefined ? {} : { code }) }
+  }
+  if (phase.at === "following" && phase.caughtUp && !follow.starting)
+    return { state: "live" }
+  return { state: follow.shownWhole ? "catching up" : "opening" }
+}
+
+export const connected = <Change, Refusal>(
+  follow: Follow<Change, Refusal>,
+): Follow<Change, Refusal> => ({ ...follow, connected: true })
+
+export function lost<Change, Refusal>(
+  follow: Follow<Change, Refusal>,
+): Follow<Change, Refusal> {
+  const away = { ...follow, connected: false }
+  return follow.phase.at === "following" ? { ...away, phase: { at: "between" } } : away
+}
+
+export function opened<Change, Refusal>(
+  follow: Follow<Change, Refusal>,
+): Follow<Change, Refusal> {
+  if (!canOpen(follow)) return follow
+  return { ...follow, open: follow.open + 1, phase: { at: "following", caughtUp: false } }
+}
+
+export function rested<Change, Refusal>(
+  follow: Follow<Change, Refusal>,
+): Follow<Change, Refusal> {
+  return follow.phase.at === "between" ? { ...follow, phase: { at: "between" } } : follow
+}
+
+export const steady = <Change, Refusal>(
+  follow: Follow<Change, Refusal>,
+  open: number,
+): Follow<Change, Refusal> => (isServed(follow, open) ? { ...follow, tries: 0 } : follow)
+
+const isServed = (follow: Follow<unknown, unknown>, open: number) =>
+  follow.phase.at === "following" && follow.open === open
+
+export function received<Change, Refusal>(
+  follow: Follow<Change, Refusal>,
+  open: number,
+  part: Part<Change>,
+): { readonly follow: Follow<Change, Refusal>; readonly stop: boolean } {
+  if (!isServed(follow, open)) return { follow, stop: false }
+  const more = part.more === true
+  const inStart = part.whole === true || follow.starting
+  const changes = part.change === undefined ? [] : [part.change]
+  const before = part.whole ? undefined : follow.waiting
+  const used = inStart
+    ? Math.max(1, before?.used ?? 0)
+    : (before?.used ?? 0) + changes.length
+  if (!inStart && used > follow.room) {
+    return { follow: { ...follow, phase: { at: "between" } }, stop: true }
+  }
+  const place = part.whole ? part.place : (part.place ?? opensAfter(follow))
+  const waiting =
+    part.whole || before || changes.length > 0
+      ? {
+          start: part.whole === true || before?.start === true,
+          changes: [...(before?.changes ?? []), ...changes],
+          used,
+          place,
+        }
+      : undefined
+  const starting = inStart && more
+  return {
+    follow: {
+      ...follow,
+      waiting,
+      starting,
+      place: waiting ? follow.place : place,
+      shownWhole: follow.shownWhole || (!starting && waiting === undefined),
+      phase: { at: "following", caughtUp: !more || isCaughtUp(follow) },
+    },
+    stop: false,
+  }
+}
+
+const isCaughtUp = (follow: Follow<unknown, unknown>) =>
+  follow.phase.at === "following" && follow.phase.caughtUp
+
+export function take<Change, Refusal>(
+  follow: Follow<Change, Refusal>,
+):
+  | { readonly follow: Follow<Change, Refusal>; readonly taken: Taken<Change> }
+  | undefined {
+  if (!canTake(follow) || !follow.waiting) return undefined
+  const { start, changes, place } = follow.waiting
+  return {
+    follow: {
+      ...follow,
+      waiting: undefined,
+      place,
+      shownWhole: follow.shownWhole || !follow.starting,
+    },
+    taken: { start, changes },
+  }
+}
+
+export function ended<Change, Refusal>(
+  follow: Follow<Change, Refusal>,
+  open: number,
+  ending: Ending<Refusal>,
+): Follow<Change, Refusal> {
+  if (!isServed(follow, open)) return follow
+  if (!ending.again) {
+    return { ...follow, phase: { at: "refused", refusal: ending.refusal } }
+  }
+  const resting = ending.code === undefined ? {} : { code: ending.code }
+  return { ...follow, tries: follow.tries + 1, phase: { at: "between", resting } }
+}
+
+export function thrown<Change, Refusal>(
+  follow: Follow<Change, Refusal>,
+): { readonly follow: Follow<Change, Refusal>; readonly refusal: Refusal } | undefined {
+  if (follow.phase.at !== "refused" || canTake(follow)) return undefined
+  return { follow: over(follow), refusal: follow.phase.refusal }
+}
+
+export function left<Change, Refusal>(
+  follow: Follow<Change, Refusal>,
+): { readonly follow: Follow<Change, Refusal>; readonly stop: boolean } {
+  return { follow: over(follow), stop: follow.phase.at === "following" }
+}
+
+const over = <Change, Refusal>(
+  follow: Follow<Change, Refusal>,
+): Follow<Change, Refusal> => ({
+  ...follow,
+  phase: { at: "over" },
+  waiting: undefined,
+  starting: false,
+})
