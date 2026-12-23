@@ -91,6 +91,7 @@ nessa-agent-engine = { path = "../nessa-agent-engine", features = ["test-support
 nessa-agent-ports = { path = "../nessa-agent-ports", features = ["test-support"] }
 nessa-session-records = { path = "../nessa-session-records", features = ["test-support"] }
 nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 tokio = { version = "1", features = ["test-util", "io-util"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

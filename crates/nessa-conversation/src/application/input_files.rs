@@ -330,7 +330,7 @@ impl InputFileResolver for ConversationInputFiles {
                 .map_err(|_| AgentError::Busy)?;
             let deadline = this.timer.sleep(std::time::Duration::from_secs(120));
             let (mut answer, response) = tokio::sync::oneshot::channel();
-            tokio::spawn(async move {
+            nessa_telemetry::spawn(async move {
                 let _permit = permit;
                 let (cancel, stopping) = watch::channel(answer.is_closed());
                 let work = async {
