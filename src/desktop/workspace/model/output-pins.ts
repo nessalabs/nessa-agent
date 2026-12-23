@@ -12,9 +12,10 @@ export interface OutputPin {
 export const MAX_OUTPUT_PINS = 24
 
 type PinnedFile = Pick<FilePart, "artifactId">
+type ListedFile = Pick<FilePart, "artifactId" | "name" | "title">
 
 export interface PublishedListing {
-  readonly published?: readonly PinnedFile[]
+  readonly published?: readonly ListedFile[]
   readonly publishedTotal?: number
 }
 
@@ -57,27 +58,28 @@ export function unpinOutput(
     : pins
 }
 
-export type PinListing = "shown" | "unlisted"
-
-export function pinListing(pin: OutputPin, published: readonly PinnedFile[]): PinListing {
-  return published.some((file) => file.artifactId === pin.artifactId)
-    ? "shown"
-    : "unlisted"
-}
-
 export function keptPins(
   pins: readonly OutputPin[],
   removed: (sessionId: string) => boolean,
   listing: (sessionId: string) => PublishedListing | undefined,
 ): readonly OutputPin[] {
-  const kept = pins.filter((pin) => {
-    if (removed(pin.sessionId)) return false
+  const kept = pins.flatMap((pin) => {
+    if (removed(pin.sessionId)) return []
     const listed = listing(pin.sessionId)
-    if (!listed?.published) return true
-    if (pinListing(pin, listed.published) === "shown") return true
-    return listed.published.length < (listed.publishedTotal ?? 0)
+    if (!listed?.published) return [pin]
+    const file = listed.published.find((each) => each.artifactId === pin.artifactId)
+    if (file) return [calledAs(pin, file)]
+    return listed.published.length < (listed.publishedTotal ?? 0) ? [pin] : []
   })
-  return kept.length === pins.length ? pins : kept
+  return kept.length === pins.length && kept.every((pin, at) => pin === pins[at])
+    ? pins
+    : kept
+}
+
+function calledAs(pin: OutputPin, { name, title }: ListedFile): OutputPin {
+  if (pin.name === name && pin.title === title) return pin
+  const { title: _, ...rest } = pin
+  return { ...rest, name, ...(title === undefined ? {} : { title }) }
 }
 
 export function parsePins(text: string | null): readonly OutputPin[] {

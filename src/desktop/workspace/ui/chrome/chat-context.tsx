@@ -125,7 +125,7 @@ function Outputs({
               <button
                 type="button"
                 className="chat-context-output-open"
-                title={file.name}
+                title={file.title ?? file.name}
                 onClick={() => open(key)}
               >
                 <DesktopIcon name="file" size={16} aria-hidden="true" />
