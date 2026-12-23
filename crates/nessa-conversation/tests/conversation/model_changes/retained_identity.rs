@@ -1,5 +1,8 @@
 //! Retries and restored model effects use their retained authoritative records.
 use super::*;
+use crate::application::SubmittedMessage;
+use nessa_session_view::domain::ConversationModelId;
+use uuid::Uuid;
 
 #[tokio::test]
 async fn a_model_request_stays_pending_until_usage_limit_invalidation_commits() {

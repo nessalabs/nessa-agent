@@ -1,6 +1,6 @@
 export {
   enterpriseGateway,
-  type EnterpriseClient,
+  type EnterpriseCalls,
   type EnterpriseGateway,
 } from "./adapters/enterprise-gateway"
 export { EnterpriseProvider } from "./ui/enterprise-context"

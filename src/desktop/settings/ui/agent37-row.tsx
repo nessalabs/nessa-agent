@@ -1,18 +1,11 @@
 import { useContext, useEffect, useId, useRef, useState } from "react"
-import { NessaAgent37Error, type Agent37Status } from "@nessa/client/internal"
+import type { Agent37Status } from "@nessa/client/internal"
 import { Dialog } from "@nessa-ui/react/dialog"
-import type { Agent37Gateway } from "../adapters/agent37-gateway"
+import { agent37Failure, type Agent37Gateway } from "../adapters/agent37-gateway"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import { setting } from "../model/settings-catalogue"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
 import { useAgent37Gateway } from "./settings-wiring"
-
-function failure(cause: unknown): string {
-  const refusal = cause instanceof NessaAgent37Error ? cause.refusal : undefined
-  return refusal === "agent37_unavailable"
-    ? "Agent37 refused this key, or its runtime template is not published in this workspace."
-    : "Agent37 could not be connected. Check your key and connection, then try again."
-}
 
 /**
  * Agent37's connection, read and changed in one place. Every page that shows
@@ -76,7 +69,7 @@ export function useAgent37Connection() {
     readFailed,
     busy,
     error,
-    save: (key: string) => act((gateway) => gateway.save(key.trim()), failure),
+    save: (key: string) => act((gateway) => gateway.save(key.trim()), agent37Failure),
     disconnect: () =>
       act(
         (gateway) => gateway.disconnect(),

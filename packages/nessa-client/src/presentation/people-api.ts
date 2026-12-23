@@ -1,5 +1,5 @@
+import { refusalAmong } from "../application/refusal-code.js"
 import type { RpcRequester } from "../ports/session-port.js"
-import { NessaRpcError } from "../ports/rpc-error.js"
 import {
   PersonErrorCode,
   ProductMethod,
@@ -119,11 +119,4 @@ export function createPeopleApi(port: RpcRequester): PeopleApi {
   }
 }
 
-const refusals = new Set<string>(Object.values(PersonErrorCode))
-
-/** The typed reason a person method was refused, when it was one this build knows. */
-export function personRefusal(error: unknown): PersonErrorCode | undefined {
-  return error instanceof NessaRpcError && refusals.has(error.code)
-    ? (error.code as PersonErrorCode)
-    : undefined
-}
+export const personRefusal = refusalAmong(PersonErrorCode)

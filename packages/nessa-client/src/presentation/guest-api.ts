@@ -1,5 +1,5 @@
+import { refusalAmong } from "../application/refusal-code.js"
 import type { RpcRequester } from "../ports/session-port.js"
-import { NessaRpcError } from "../ports/rpc-error.js"
 import {
   GuestDialErrorCode,
   ProductMethod,
@@ -30,11 +30,4 @@ export function createGuestApi(port: RpcRequester): GuestApi {
   }
 }
 
-const refusals = new Set<string>(Object.values(GuestDialErrorCode))
-
-/** The typed reason a guest dial call was refused, when it was one this build knows. */
-export function guestDialRefusal(error: unknown): GuestDialErrorCode | undefined {
-  return error instanceof NessaRpcError && refusals.has(error.code)
-    ? (error.code as GuestDialErrorCode)
-    : undefined
-}
+export const guestDialRefusal = refusalAmong(GuestDialErrorCode)

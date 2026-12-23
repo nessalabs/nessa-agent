@@ -16,3 +16,8 @@ export {
   type MacLinkStatusState,
   type OrgLink,
 } from "./ui/org-link-context"
+export {
+  macClient,
+  organizationClient,
+  type SignedInClient,
+} from "./adapters/link-clients"

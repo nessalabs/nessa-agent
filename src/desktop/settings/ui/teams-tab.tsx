@@ -40,7 +40,7 @@ import {
 } from "../../workspace"
 import { gatewayModels } from "../../workspace/application/workspace-state"
 import { moveRefusal } from "../../workspace/ui/move-refusal"
-import { groupRefusal, modelAccountRefusal, NessaRpcError } from "@nessa/client/internal"
+import { groupRefusal, modelAccountRefusal, refusalCode } from "@nessa/client/internal"
 import { useNow } from "../../../clock"
 import { DesktopIcon } from "../../ui/icons"
 import { CostLimitSection, useLimitEditor, type LimitScope } from "../../usage"
@@ -49,7 +49,7 @@ import type { TeamsGateway } from "../adapters/teams-gateway"
 
 const keyRefusalCode = (error: unknown): string | undefined =>
   modelAccountRefusal(error) ??
-  (error instanceof NessaRpcError && error.code === "forbidden" ? "forbidden" : undefined)
+  (refusalCode(error) === "forbidden" ? "forbidden" : undefined)
 
 /** What a just-made team is called until it is renamed. */
 const newTeamName = "New team"

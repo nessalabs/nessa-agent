@@ -308,9 +308,7 @@ pub struct AccountRoutes {
     /// so no membership change, disable or group delete lands in between.
     pub group_admission: Option<Arc<dyn nessa_auth::application::ports::AccessAdmission>>,
     pub webhooks: Option<Arc<WebhookRuntime>>,
-    /// The GitHub sign-in (`github.*`). `None` — no agents run here —
-    /// answers `github_not_configured`.
-    pub github: Option<Arc<super::GithubRoutes>>,
+    pub github: Option<Arc<nessa_github_access::GithubConnections>>,
     /// The voice key and calls (`voice.*`). `None` answers
     /// `voice_not_configured`.
     pub voice: Option<Arc<crate::voice::application::VoiceCalls>>,
@@ -929,8 +927,7 @@ impl ProductRouteState {
         self
     }
 
-    /// Register the GitHub sign-in the github methods answer for.
-    pub fn with_github(mut self, github: Arc<super::GithubRoutes>) -> Self {
+    pub fn with_github(mut self, github: Arc<nessa_github_access::GithubConnections>) -> Self {
         self.accounts.github = Some(github);
         self
     }

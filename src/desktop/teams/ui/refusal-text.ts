@@ -1,5 +1,5 @@
 import {
-  NessaRpcError,
+  refusalCode,
   type GroupErrorCode,
   type PersonErrorCode,
 } from "@nessa/client/internal"
@@ -69,7 +69,7 @@ export function inviteRefusalText({ code, change }: InviteRefusal): string {
 }
 
 export function listRefusalText(error: unknown): string {
-  return error instanceof NessaRpcError && error.code === "forbidden"
+  return refusalCode(error) === "forbidden"
     ? "Only an admin of this organization manages teams."
     : retry
 }

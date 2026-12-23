@@ -1,4 +1,4 @@
-import { NessaRpcError, type BudgetErrorCode } from "@nessa/client/internal"
+import { refusalCode, type BudgetErrorCode } from "@nessa/client/internal"
 import type { LimitRefusal } from "../model/limit-editor"
 
 const retry = "That didn’t go through. Try again."
@@ -19,7 +19,7 @@ export function limitRefusalText({ code }: LimitRefusal): string {
 }
 
 export function forbidden(error: unknown): boolean {
-  return error instanceof NessaRpcError && error.code === "forbidden"
+  return refusalCode(error) === "forbidden"
 }
 
 export function usageRefusalText(error: unknown): string {
