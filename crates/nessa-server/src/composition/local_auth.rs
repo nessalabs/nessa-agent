@@ -909,12 +909,6 @@ pub(super) async fn product_state(
     let groups = store.clone();
     let people = store.clone();
     let group_admission = store.clone();
-    let people_area = super::areas::People {
-        groups: store.clone(),
-        owned_work: group_resources,
-        people: store.clone(),
-        clock: Arc::new(SystemClock),
-    };
     let catalogue_owner = store
         .catalogue_owner()
         .ok()
@@ -1618,8 +1612,9 @@ pub(super) async fn product_state(
             product = product.with_mcp_authorization(authorization);
         }
     }
-    let people_area = super::areas::people(people_area, product.live_docs.clone());
-    product = product.with_areas(people_area);
+    if let Some(people) = super::areas::people(&product, group_resources) {
+        product = product.with_areas(people);
+    }
     // The auth directory's parent is the stage namespace. Timings sit in its
     // logs folder, the same place `nessa doctor` reads, and stay on this machine.
     if let Some(namespace) = directory.parent() {
