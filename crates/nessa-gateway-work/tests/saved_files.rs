@@ -21,7 +21,7 @@ use nessa_protocol::protocol::{RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_types::app_identity::ExtensionAppId;
 use serde_json::{json, Value};
 
-const FILE: &str = "0f3c2b1a-5d4e-4f60-8a7b-9c0d1e2f3a4b";
+const FILE: &str = "0123456789abcdef0123456789abcdef";
 
 #[derive(Default)]
 struct Kept {
