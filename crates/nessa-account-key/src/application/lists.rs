@@ -41,7 +41,12 @@ impl List {
     }
 
     pub(super) fn is_in_use(&self, here: &Here) -> bool {
-        self.is_of_this_version(here) && (here.now.has_servers() || !has_servers(&self.record))
+        self.is_of_this_version(here) && (self.wants_servers(here) || !has_servers(&self.record))
+    }
+
+    fn wants_servers(&self, here: &Here) -> bool {
+        let ArtifactKey { key, r#use, .. } = &self.record;
+        here.now.wants_servers_on(&key.key, *r#use)
     }
 
     fn is_of_this_version(&self, here: &Here) -> bool {
@@ -281,7 +286,7 @@ impl AccountKeys {
         found: Option<&List>,
     ) -> Result<(), AccountKeyProblem> {
         let fits = found.is_none_or(|list| {
-            list.is_in_use(here) && has_servers(&list.record) == here.now.has_servers()
+            list.is_in_use(here) && has_servers(&list.record) == list.wants_servers(here)
         });
         if !fits {
             self.doubts(here).await?;
@@ -398,7 +403,7 @@ impl AccountKeys {
         for (account, person) in people {
             holders.push(self.holder(&secret, &key, owner, account, person)?);
         }
-        if now.has_servers() {
+        if now.wants_servers_on(&key.key, made_for) {
             holders.push(
                 self.server_holder(on, here, &secret, &key, &me.halves.signing)
                     .await?,
@@ -436,10 +441,40 @@ impl AccountKeys {
         list: &Changing<'_>,
         holders: Vec<LockedKey>,
     ) -> Result<List, AccountKeyProblem> {
-        let record = list.record();
         if !list.is_in_use(here) {
             return Err(AccountKeyProblem::KeyChanging);
         }
+        self.write_holders(on, here, list, holders).await
+    }
+
+    pub(super) async fn sign_again(
+        &self,
+        on: &Recorded,
+        here: &Here,
+        list: &Changing<'_>,
+        people: &[(String, Person)],
+    ) -> Result<List, AccountKeyProblem> {
+        let (secret, record) = (list.secret()?, list.record());
+        let owner = record.owner.as_str();
+        let me = Person {
+            version: here.now.version(),
+            halves: KeyPairs::of(&here.now.own.secret)?.halves(),
+        };
+        let mut holders = vec![self.holder(secret, &record.key, owner, owner, &me)?];
+        for (account, person) in people {
+            holders.push(self.holder(secret, &record.key, owner, account, person)?);
+        }
+        self.write_holders(on, here, list, holders).await
+    }
+
+    async fn write_holders(
+        &self,
+        on: &Recorded,
+        here: &Here,
+        list: &Changing<'_>,
+        holders: Vec<LockedKey>,
+    ) -> Result<List, AccountKeyProblem> {
+        let record = list.record();
         let keys = KeyPairs::of(&here.now.own.secret)?;
         let next = record.revision.saturating_add(1);
         let statement =

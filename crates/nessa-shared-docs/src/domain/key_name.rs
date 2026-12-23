@@ -1,3 +1,4 @@
+use nessa_account_key::domain::LINK_KEY_START;
 use nessa_cloud_sealing::{bound, Field};
 use ring::digest::{digest, SHA256};
 
@@ -15,7 +16,11 @@ fn hex(fields: &[Field<'_>], bytes: usize) -> String {
 #[must_use]
 pub fn key_for_room(room: &str) -> String {
     let fields = [Field::Text(FOR_ROOM), Field::Text(room)];
-    format!("key_{}", hex(&fields, 16))
+    let name = format!("key_{}", hex(&fields, 16));
+    match name.strip_prefix(LINK_KEY_START) {
+        Some(rest) => format!("key_0fff{rest}"),
+        None => name,
+    }
 }
 
 #[must_use]
@@ -26,12 +31,12 @@ pub fn key_for_link(page: &str, revision: u64) -> String {
         Field::Text(page),
         Field::Text(&revision),
     ];
-    format!("key_{revision}{}", hex(&fields, 12))
+    format!("{LINK_KEY_START}{revision}{}", hex(&fields, 10))
 }
 
 #[must_use]
 pub fn is_link_key(page: &str, key: &str) -> bool {
-    key.strip_prefix("key_")
+    key.strip_prefix(LINK_KEY_START)
         .and_then(|name| name.get(..REVISION_DIGITS))
         .and_then(|revision| u64::from_str_radix(revision, 16).ok())
         .is_some_and(|revision| key_for_link(page, revision) == key)

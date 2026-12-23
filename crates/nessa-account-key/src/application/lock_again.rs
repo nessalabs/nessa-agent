@@ -14,7 +14,7 @@ use super::{
     lists::{has_servers, owner_version, Before, Changing, List},
     AccountKeys, Action, Holding, Initiator, Order, Person, StillReads, Uploaded,
 };
-use crate::domain::{has_hex, AccountKeyProblem, KeyServiceProblem};
+use crate::domain::{has_hex, is_for_a_link, AccountKeyProblem, KeyServiceProblem};
 use nessa_cloud_sealing::random_id;
 
 const MOST_PASSES: usize = 16;
@@ -178,18 +178,15 @@ impl AccountKeys {
             return Ok(None);
         };
         let copies = here.line.ask(self.world.copies.of_key(key)).await?;
-        let older_locks: Vec<_> = match newest.r#use {
-            KeyUse::Copy => older.iter().map(lock_of).collect(),
-            KeyUse::Page => Vec::new(),
-        };
+        let older_locks: Vec<_> = older.iter().map(lock_of).collect();
         let earlier = here.now.earlier();
         let unread: Vec<_> = here.now.own.unread().collect();
         let wanted = Wanted {
             account_key_version: here.now.version(),
             earlier_account_keys: &earlier,
             unread_account_keys: &unread,
-            server_access: here.now.has_servers(),
-            new_key_for_new_account_key: true,
+            server_access: here.now.wants_servers_on(key, newest.r#use),
+            new_key_for_new_account_key: !is_for_a_link(key, newest.r#use),
         };
         let locked = LockAgain {
             newest: lock_of(newest),
@@ -198,9 +195,8 @@ impl AccountKeys {
             wanted,
         };
         Ok(match next_lock_again_step(&locked) {
-            Some(LockAgainStep::MakeKeyVersion | LockAgainStep::SignKeyAgain) => {
-                Some(Step::ReplaceKey)
-            }
+            Some(LockAgainStep::MakeKeyVersion) => Some(Step::ReplaceKey),
+            Some(LockAgainStep::SignKeyAgain) => Some(Step::SignKeyAgain),
             Some(LockAgainStep::SealCopyAgain(artifact)) => {
                 let from = copies
                     .iter()
@@ -251,6 +247,14 @@ impl AccountKeys {
                 versions.push(owned(&made)?);
                 self.tells_replaced();
             }
+            Step::SignKeyAgain => {
+                let newest = self.own_newest_to_change(here, key).await?;
+                let newest = newest.filter(|list| is_planned(list)).ok_or(gone)?;
+                let people = self.people_who_stay(here, &newest).await?;
+                let signed = self.sign_again(on, here, &newest, &people).await?;
+                versions.pop();
+                versions.push(owned(&signed)?);
+            }
             Step::SealCopyAgain { artifact, from } => {
                 let newest = self.own_newest(here, key).await?;
                 let to = newest.filter(is_planned).ok_or(gone)?.into_key()?;
@@ -268,6 +272,10 @@ impl AccountKeys {
             Step::RemoveKeyVersion { version } => {
                 let removed = self.remove_version(on, here, versions, version).await;
                 versions.retain(|one| one.key.version != version);
+                let in_use = AccountKeyProblem::Service(KeyServiceProblem::KeyInUse);
+                if planned.r#use == KeyUse::Page && removed == Err(in_use) {
+                    return Ok(false);
+                }
                 removed?;
             }
             Step::AddServers => {
@@ -394,6 +402,7 @@ impl AccountKeys {
 
 enum Step {
     ReplaceKey,
+    SignKeyAgain,
     SealCopyAgain { artifact: String, from: u32 },
     SignCopyAgain { artifact: String },
     RemoveKeyVersion { version: u32 },

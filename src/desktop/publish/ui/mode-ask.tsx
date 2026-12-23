@@ -50,8 +50,8 @@ export function AccessAsk({ asked, ...ask }: ModeAskProps & { asked: Asked }) {
 function NewLink({ sharing, page, onDone }: Omit<ModeAskProps, "people">) {
   const { pageId, name, change: over } = page
   const link = linkToSend(page)
-  const [before] = useState(link)
-  const isReplaced = link !== undefined && link !== before
+  const [before] = useState({ link, over })
+  const isReplaced = link === undefined ? over !== before.over : link !== before.link
   useEffect(() => {
     if (isReplaced) onDone()
   }, [isReplaced, onDone])

@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use nessa_account_key_core::{is_skipped, read_record, Following, Offered, Reading, Seen};
-use nessa_cloud_contract::{AccountKey, AccountKeyHolder, DeviceIntroduction, ServerAccess};
+use nessa_cloud_contract::{
+    AccountKey, AccountKeyHolder, DeviceIntroduction, KeyUse, ServerAccess,
+};
 use nessa_cloud_sealing::{
     open_account_secret, random_id, AccountKeys as KeyPairs, AccountSecret, AccountSecretFor,
     AccountSecretLock, Entropy, SealingProblem,
@@ -17,10 +19,10 @@ use super::{
     RecoveryCodes, Session, SignedIn, StoreProblem, TypedCode, VaultCode,
 };
 use crate::domain::{
-    code_of, devices_of, earlier_secret, first_record, names_each_device_once, next_version,
-    own_secret, same_key, staying, still_approved, with_device, Accepted, AccountKeyProblem,
-    Behind, CodeHalves, DeviceCard, Draft, Held, Kept, KeyServiceProblem, KnownKey, OwnKey,
-    Replacing, Settled,
+    code_of, devices_of, earlier_secret, first_record, is_for_a_link, names_each_device_once,
+    next_version, own_secret, same_key, staying, still_approved, with_device, Accepted,
+    AccountKeyProblem, Behind, CodeHalves, DeviceCard, Draft, Held, Kept, KeyServiceProblem,
+    KnownKey, OwnKey, Replacing, Settled,
 };
 
 pub(super) const MOST_TRIES: usize = 4;
@@ -189,6 +191,10 @@ struct Replacement<'a> {
 impl In {
     pub(super) fn version(&self) -> u32 {
         self.record.public_key.version
+    }
+
+    pub(super) fn wants_servers_on(&self, key: &str, made_for: KeyUse) -> bool {
+        self.has_servers() && !is_for_a_link(key, made_for)
     }
 
     pub(super) fn has_servers(&self) -> bool {
