@@ -1268,3 +1268,5 @@ async fn spec_appright_014_an_app_sees_and_arranges_its_persons_window_only_with
 #[cfg(unix)]
 #[path = "app_artifacts.rs"]
 mod app_artifacts;
+#[path = "app_projects.rs"]
+mod app_projects;

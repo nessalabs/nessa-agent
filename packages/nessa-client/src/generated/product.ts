@@ -4202,6 +4202,10 @@ export const AppRight = {
   UsageChangeEverywhere: "usage.change.everywhere",
   AgentsRead: "agents.read",
   AgentsChangeEverywhere: "agents.change.everywhere",
+  ProjectsRead: "projects.read",
+  ProjectsChange: "projects.change",
+  ProjectsReadEverywhere: "projects.read.everywhere",
+  ProjectsChangeEverywhere: "projects.change.everywhere",
 } as const
 export type AppRight = (typeof AppRight)[keyof typeof AppRight]
 /** Where a list of an app's records stopped. Give it back as it was answered. */
@@ -11798,6 +11802,15 @@ export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> 
   "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
   "agents.read": ["agents.read"],
   "agents.change.everywhere": ["agents.read", "agents.change.everywhere"],
+  "projects.read": ["projects.read"],
+  "projects.change": ["projects.read", "projects.change"],
+  "projects.read.everywhere": ["projects.read", "projects.read.everywhere"],
+  "projects.change.everywhere": [
+    "projects.read",
+    "projects.change",
+    "projects.read.everywhere",
+    "projects.change.everywhere",
+  ],
 }
 export const ProductHandshakeMethod = "session.authenticate" as const
 export const productReadyMethods = [

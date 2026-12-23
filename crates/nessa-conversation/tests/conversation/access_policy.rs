@@ -281,6 +281,7 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
             AccessAction::ChannelUse
+            | AccessAction::ChannelRead
             | AccessAction::ChannelSettings
             | AccessAction::RuleChange
             | AccessAction::HelperNotesWrite => AccessResource::Channel {
@@ -840,6 +841,15 @@ fn owner_channels_are_the_owners_own_and_nobody_elses() {
         ),
         (
             AccessAction::ChannelUse,
+            AccessResource::Channel {
+                id: None,
+                owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                made_for: None,
+            },
+            "owner.channel_use",
+        ),
+        (
+            AccessAction::ChannelRead,
             AccessResource::Channel {
                 id: None,
                 owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),

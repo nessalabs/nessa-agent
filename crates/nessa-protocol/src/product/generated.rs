@@ -4389,6 +4389,14 @@ pub enum AppRight {
     AgentsRead,
     #[serde(rename = "agents.change.everywhere")]
     AgentsChangeEverywhere,
+    #[serde(rename = "projects.read")]
+    ProjectsRead,
+    #[serde(rename = "projects.change")]
+    ProjectsChange,
+    #[serde(rename = "projects.read.everywhere")]
+    ProjectsReadEverywhere,
+    #[serde(rename = "projects.change.everywhere")]
+    ProjectsChangeEverywhere,
 }
 impl AppRight {
     pub fn as_str(self) -> &'static str {
@@ -4416,6 +4424,10 @@ impl AppRight {
             Self::UsageChangeEverywhere => "usage.change.everywhere",
             Self::AgentsRead => "agents.read",
             Self::AgentsChangeEverywhere => "agents.change.everywhere",
+            Self::ProjectsRead => "projects.read",
+            Self::ProjectsChange => "projects.change",
+            Self::ProjectsReadEverywhere => "projects.read.everywhere",
+            Self::ProjectsChangeEverywhere => "projects.change.everywhere",
         }
     }
 }
@@ -15533,7 +15545,11 @@ impl ProductMethod {
             ProductMethod::DecisionHelperQueue => None,
             ProductMethod::DecisionShowAnyway => None,
             ProductMethod::DecisionForgetNote => None,
-            ProductMethod::ProjectRules => None,
+            ProductMethod::ProjectRules => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
             ProductMethod::RuleChange => None,
             ProductMethod::ConversationDelete => None,
             ProductMethod::ConversationReorder => None,
@@ -15805,17 +15821,45 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
-            ProductMethod::ChannelCreate => None,
+            ProductMethod::ChannelCreate => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::OwnerTransfer => None,
             ProductMethod::OwnerChoices => None,
             ProductMethod::OwnerPeople => None,
-            ProductMethod::ChannelList => None,
-            ProductMethod::ChannelSetCoordinator => None,
-            ProductMethod::ChannelSetDefaults => None,
+            ProductMethod::ChannelList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ChannelSetCoordinator => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ChannelSetDefaults => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
             ProductMethod::ChannelSetHome => None,
-            ProductMethod::ChannelFolderPack => None,
-            ProductMethod::ChannelFolderRead => None,
-            ProductMethod::ChannelIcon => None,
+            ProductMethod::ChannelFolderPack => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ChannelFolderRead => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ChannelIcon => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
             ProductMethod::ChannelFolderSeed => None,
             ProductMethod::ReplyStyleRead => None,
             ProductMethod::ReplyStyleSet => None,
@@ -15949,10 +15993,26 @@ impl ProductMethod {
             ProductMethod::IssueSetHelper => None,
             ProductMethod::IssueComment => None,
             ProductMethod::IssueLinkExternal => None,
-            ProductMethod::ChangesRead => None,
-            ProductMethod::ChangesFile => None,
-            ProductMethod::ChangesGuideRead => None,
-            ProductMethod::ChangesGuideSet => None,
+            ProductMethod::ChangesRead => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ChangesFile => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ChangesGuideRead => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
+            ProductMethod::ChangesGuideSet => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Projects,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Own,
+            }),
             ProductMethod::IssueReadSource => None,
             ProductMethod::IssueSetSource => None,
             ProductMethod::IssueSync => None,
@@ -19382,6 +19442,14 @@ impl From<nessa_types::app_rights::AppRight> for AppRight {
             nessa_types::app_rights::AppRight::AgentsChangeEverywhere => {
                 Self::AgentsChangeEverywhere
             }
+            nessa_types::app_rights::AppRight::ProjectsRead => Self::ProjectsRead,
+            nessa_types::app_rights::AppRight::ProjectsChange => Self::ProjectsChange,
+            nessa_types::app_rights::AppRight::ProjectsReadEverywhere => {
+                Self::ProjectsReadEverywhere
+            }
+            nessa_types::app_rights::AppRight::ProjectsChangeEverywhere => {
+                Self::ProjectsChangeEverywhere
+            }
         }
     }
 }
@@ -19411,6 +19479,10 @@ impl From<AppRight> for nessa_types::app_rights::AppRight {
             AppRight::UsageChangeEverywhere => Self::UsageChangeEverywhere,
             AppRight::AgentsRead => Self::AgentsRead,
             AppRight::AgentsChangeEverywhere => Self::AgentsChangeEverywhere,
+            AppRight::ProjectsRead => Self::ProjectsRead,
+            AppRight::ProjectsChange => Self::ProjectsChange,
+            AppRight::ProjectsReadEverywhere => Self::ProjectsReadEverywhere,
+            AppRight::ProjectsChangeEverywhere => Self::ProjectsChangeEverywhere,
         }
     }
 }

@@ -1104,6 +1104,15 @@
           }
         }
       },
+      "channel.read": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Channel"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "owner.transfer": {
         "appliesTo": {
           "principalTypes": ["Person"],
