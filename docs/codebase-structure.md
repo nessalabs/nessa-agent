@@ -1328,6 +1328,21 @@ crate twice, with two sets of types. `scripts/architecture/crate-includes.json`
 counts those files and the number only falls. The stores' own tests are behind
 the `own-tests` feature, so they run in their crate only.
 
+The conversation service (`crates/nessa-conversation/src/application/service/`) has one
+folder per use case. A new method goes with the use case it serves.
+
+| Folder | What it does |
+| --- | --- |
+| `creating/` | Makes a chat, its threads and its first agent: who it is, how it talks, where it runs |
+| `sending/` | Takes a message to its turn and the turn to its end: receipts, schedules, notes, reports, carrying on after a restart |
+| `tools/` | Answers what an agent or an app calls during a turn: browser, folders, terminals, windows |
+| `reviewing/` | Asks the person and keeps the answer: decisions, project rules, auto-pick, voice |
+| `sharing/` | Lets other people, teams and apps use a chat, and keeps a team's profiles and connectors |
+| `moving/` | Changes a chat's agent, model, folder, channel or owner, and keeps the channels themselves |
+| `ending/` | Ends what a turn started and parks idle agents. The Stop command is a turn's own, in `sending/mutation.rs` |
+| `reading/` | Lists, follows and reads chats, their folder's changes with the guide to them, and what the gateway is doing |
+| `publishing/` | Artifacts: saving, comments, the library, documents and pages |
+
 The conversation's summary,
 the bounded view and its projection, catalogue metadata and the read-scope checks
 are the read model in `crates/nessa-session-view/src/`, which a device
@@ -1370,16 +1385,16 @@ source permission or socket capacity. Its lifecycle tests live beside it in
 `crates/nessa-local-storage/src/read_workers/tests.rs`; record-specific admission tests stay with their
 source adapter. Attachment adapters consume this owner when activated.
 
-`conversation/application/service/scheduled_messages.rs` owns continuation planning and delivery; `infrastructure/scheduled_messages.rs` and its SQL dataset own preference receipts, history fences, and per-selection-request causal invalidation. The submitting fence also retains bounded command identity and the canonical digest shared with ordinary submit. Deletion scrubs payload and grant identifiers while retaining these non-content facts for exact command-receipt recovery. `service/model_changes.rs` and `service/handoffs.rs` commit invalidation before marking a model or agent selection applied. The invalidation kind keeps model and agent requests in distinct namespaces; an old request retries its recorded invalidation rather than targeting a later limit. The dataset is new in #1075 and stays at version 1; earlier development copies are recreated, without a migration.
+`conversation/application/service/sending/scheduled_messages.rs` owns continuation planning and delivery; `infrastructure/scheduled_messages.rs` and its SQL dataset own preference receipts, history fences, and per-selection-request causal invalidation. The submitting fence also retains bounded command identity and the canonical digest shared with ordinary submit. Deletion scrubs payload and grant identifiers while retaining these non-content facts for exact command-receipt recovery. `service/moving/model_changes.rs` and `service/moving/handoffs.rs` commit invalidation before marking a model or agent selection applied. The invalidation kind keeps model and agent requests in distinct namespaces; an old request retries its recorded invalidation rather than targeting a later limit. The dataset is new in #1075 and stays at version 1; earlier development copies are recreated, without a migration.
 
 The scheduled-continuation application and durable-adapter recovery regressions
 live in `crates/nessa-conversation/tests/conversation/scheduled_messages.rs`, loaded by
 the service module so they can force its lease and retry boundaries.
 
-Conversation handoffs use `conversation/application/service/handoffs.rs` for
+Conversation handoffs use `conversation/application/service/moving/handoffs.rs` for
 switch and fork orchestration, `application/agent_switches.rs` for the durable
 switch contract and selection resolver, and `infrastructure/store/agent_switches.rs`
-for its metadata journal. `service/opening_resources.rs` keeps a failed
+for its metadata journal. `service/creating/opening_resources.rs` keeps a failed
 opening's lease, agent and actor until `application/environment.rs` confirms
 release and the end records. `service.rs` reads committed history through the
 first observed head for settlement, command replay and artifact lookup. Tests
@@ -1413,7 +1428,7 @@ follow owners apply fresh snapshots, with old subscription closes acknowledged
 before reopening. Workspace ordering regressions live in
 `gateway-source-usage-limit.test.ts`; panel regressions stay in `effects.test.ts`.
 
-`product/subscription/events.rs` follows committed semantic events through the same connection and delivery owners. `conversation/application/service/event_read.rs` owns target admission, shared `EventProgress` correlation of reader outputs with their start/prior checkpoint, and the metadata-only projection from the SDK reader; it never opens an Agent. Event consumers share that continuity validator before publishing data or retaining checkpoints. Event subscriptions retain a replay cursor rather than replacing a conversation view. Their socket regressions are `tests/product/socket/subscriptions/events.rs`, with delivery deadline tests in `tests/product/subscription_event_delivery.rs`; shared continuity and projection regressions are `tests/conversation/event_read.rs`.
+`product/subscription/events.rs` follows committed semantic events through the same connection and delivery owners. `conversation/application/service/reading/event_read.rs` owns target admission, shared `EventProgress` correlation of reader outputs with their start/prior checkpoint, and the metadata-only projection from the SDK reader; it never opens an Agent. Event consumers share that continuity validator before publishing data or retaining checkpoints. Event subscriptions retain a replay cursor rather than replacing a conversation view. Their socket regressions are `tests/product/socket/subscriptions/events.rs`, with delivery deadline tests in `tests/product/subscription_event_delivery.rs`; shared continuity and projection regressions are `tests/conversation/event_read.rs`.
 
 Share grants ([share grants](design/read-grants.md)): `conversation/domain/value_objects/share_access.rs` is what a grant lets its holder do — a capability set (`read`, `read+comment`, `read+comment+drive`) and, for drive, constraints checked for shape and size; `conversation/application/share_grants.rs` owns whether a reader may read a conversation — a session with a receiver binding is a paired device and reads only what it was granted, whatever its capabilities — and the owner's share commands; `nessa-conversation-stores/src/infrastructure/store/share_grants.rs` keeps the grant table and its journal in a separate versioned grant file attached to the metadata connection and states the one SQL predicate the catalogue pages with; `product/read_access.rs` asks it for `conversation.read` and every view subscription batch, admits a device's grant-scoped list and observation while preserving peer refusals, and serves `conversation.share`, `.unshare` and `.shares`, mapping capabilities and constraints between the wire and the domain. A Drive turn proceeds only while `hold_revision` still finds that grant at the admitted revision. The permit is that `(conversation, receiver)` pair and is removed when the last one drops. A native steer drops the first permit after the save, compares the revision again, and keeps the second until the provider operation starts, releasing it before the response wait.
 The live slot owns a prepared SDK `Agent` before provider attachment. It captures
@@ -1458,7 +1473,7 @@ tables of one private SQLite file, `conversations/metadata.sqlite3`, defined
 once in `infrastructure/schema.sql` and opened by `crates/nessa-local-database`
 ([ADR 196](adr/done/196-conversation-metadata-database.md)).
 A waiting decision in `owner_decisions` links an attempted answer to its
-execution and caller. `application/service/agent_tools.rs` reconciles that
+execution and caller. `application/service/tools/agent_tools.rs` reconciles that
 link with committed SDK history under the summary lock. The command
 coordinator owns [replay](design/agent-thread-tools.md).
 The receiver journal is a different file, `receiver-access/receiver-access.sqlite3`
@@ -1726,7 +1741,7 @@ environment, its fields chosen once by `infrastructure::launch_digest`. The poli
 `mcp_servers/domain/app_call.rs`, its session port's adapter
 `mcp_servers/infrastructure/apps.rs`; the calls' flow, and an app's
 messages and model context (#390), are the conversation service's
-(`conversation/application/service/app_calls.rs`, with the reviews, held
+(`conversation/application/service/tools/app_calls.rs`, with the reviews, held
 contexts and messages in flight in `app_reviews.rs` and the ports in
 `mcp_apps.rs`), their audit
 `nessa-conversation-stores/src/infrastructure/mcp_app_audit.rs` — with every held context's
@@ -2848,7 +2863,7 @@ progress in `nessa-agent-ports`, and their effect order in `nessa-agent-engine`.
 per-request stream for submit and exact-turn Stop. `infrastructure/session_storage/creation.rs`
 implements that lease, one stream per principal and request, with the existing SQLite runtime; it does not
 modify the conversation semantic record writer. The host consumers live under
-`conversation/application/service/creation.rs` and `service/mutation.rs`, sharing
+`conversation/application/service/creating/creation.rs` and `service/sending/mutation.rs`, sharing
 the existing creation helper, metadata/deletion authority and admission guard.
 The socket admits `conversation.create`, `conversation.send`, `conversation.steer`,
 `conversation.stop` and read-only `conversation.receipt` through that store.
@@ -3051,7 +3066,7 @@ dispatcher and `application/sink.rs` the `Sink` port, and
 with the run's id. Nessa's names
 for what is told live with what they describe: `nessa-conversation`'s
 `application/turn_telemetry.rs` (the `nessa.turn` span) and
-`application/service/decision_traces.rs` (the `decision` span), emitted by the
+`application/service/reviewing/decision_traces.rs` (the `decision` span), emitted by the
 submission path in `application/service.rs` and by
 `infrastructure/observed_audit.rs`, which wraps each agent's execution audit
 and emits only what was written. `infrastructure/gen_ai_telemetry.rs`
@@ -3069,13 +3084,13 @@ at exit; the gateway socket passes its handshake client id to each send
 
 `crates/nessa-conversation/src/mcp_servers/conversation_tools.rs` adapts the built-in MCP tools to the
 conversation application. Its sibling `transcript_tools.rs` binds transcript
-and attachment reads to the calling chat. `application/service/transcript.rs`
+and attachment reads to the calling chat. `application/service/reading/transcript.rs`
 serves these reads and the product methods from committed history, the
 public turn projection and conversation-scoped attachment holds.
 `crates/nessa-projection/src/transcript.rs` owns the page cursor, text
-search and bounded turn representation. `application/service/identity.rs`
+search and bounded turn representation. `application/service/creating/identity.rs`
 combines the same lineage with current settings and visible SDK delegation
-relationships for `whoami`. `conversation/application/service/agent_tools.rs`
+relationships for `whoami`. `conversation/application/service/tools/agent_tools.rs`
 resolves the source actor and calls the existing Cedar access evaluator before
 using ordinary target command/read paths. `application/agent_tools.rs` owns
 admission evidence and its audit port; `infrastructure/agent_tool_audit.rs`
@@ -3086,7 +3101,7 @@ windows `product/workspace.rs` holds for each connection — panes and the
 focused chat's right panel — in
 `application/workspace_windows.rs` (domain shape in
 `domain/value_objects/workspace_window.rs`), through
-`service/workspace_windows.rs`. The window tools (`arrange_window`,
+`service/tools/workspace_windows.rs`. The window tools (`arrange_window`,
 `show_panel_tab`, `open_thread`, `focus_pane`, `close_pane`) call
 `control_window` there, which sends a `WindowAction`
 (`domain/value_objects/window_action.rs`) to the window and records it with
@@ -3095,10 +3110,10 @@ persists it); see [the window an agent
 shares](design/agent-window.md).
 
 Gateway parent/child Stop orchestration lives in
-`conversation/application/service/owned_threads.rs` (ordinary empty-child
-preparation), `parent_stop.rs` (durable exact target selection, supervision and confirmed
+`conversation/application/service/creating/owned_threads.rs` (ordinary empty-child
+preparation), `service/ending/parent_stop.rs` (durable exact target selection, supervision and confirmed
 Stop history reconciliation after process loss),
-and `thread_report_admission.rs` (validated admitted delivery chains through SDK
+and `service/sending/thread_report_admission.rs` (validated admitted delivery chains through SDK
 canonical successors, exact Stop receipt facts, and person admission delivery fences).
 Stop checks the existing person Submit receipts across each complete chain before
 selecting its current execution; report settlement consumes that same chain view.
@@ -3148,7 +3163,7 @@ broker contract](design/github-connect.md).
 ## Background tasks
 
 `composition/background_tools.rs` exposes source-bound start, status and cancel
-through the existing MCP relay. `conversation/application/service/background_tasks.rs`
+through the existing MCP relay. `conversation/application/service/sending/background_tasks.rs`
 coordinates admission, native-call binding, detached execution and internal
 continuation. Its runner, store and argument-decoder ports live in
 `conversation/application/background_tasks`; immutable lifecycle transitions live
@@ -3299,7 +3314,7 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   audit files and the agent's question. `product/publish.rs` is the wire, and
   `crates/nessa-server/src/composition/pages.rs` builds it.
 - `crates/nessa-conversation/src/application/agent_pages.rs` is the port behind the
-  `publish_page` tool; `service/publish_page.rs` asks the person.
+  `publish_page` tool; `service/publishing/publish_page.rs` asks the person.
 
 ## Reusable local vault
 
@@ -3402,7 +3417,7 @@ People and agents edit one Markdown document at once through
 | `crates/nessa-docs/src/infrastructure` | The SQL change log, versions in the artifact store, the one text of a document in the engine's Yrs merge, and the wall clock |
 | `crates/nessa-docs/src/stand_ins` | An in-memory version of every port, with faults a test can order |
 | `crates/nessa-docs/src/application/tending.rs` | What runs beside open documents: recovery at start, and the tick |
-| `crates/nessa-conversation/src/application/service/live_documents.rs` | What a chat saves into a Markdown document: the caller's words for `LiveDocs::save`, and its refusals in the chat's. It also tells the chats that show a document of each new version |
+| `crates/nessa-conversation/src/application/service/publishing/live_documents.rs` | What a chat saves into a Markdown document: the caller's words for `LiveDocs::save`, and its refusals in the chat's. It also tells the chats that show a document of each new version |
 | `crates/nessa-gateway/src/live_docs` | One connection's open documents: their live ids, the parts of their state, and the events it is sent. `access.rs` asks the access policy about the artifact's owner |
 | `crates/nessa-server/src/composition/live_docs.rs` | Opens the change log and builds `LiveDocs` on the gateway's artifact store |
 | `crates/nessa-gateway/src/product/docs.rs` | The `doc.*` methods over that |

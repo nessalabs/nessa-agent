@@ -9,8 +9,8 @@ summary: The owner's revoke fences an app and stops everything it has at work,
   keeps.
 sourceRevision: "6ea46a19561d983d851c25789af5f97483a8c439"
 sources:
-  - crates/nessa-conversation/src/application/service/principals.rs
-  - crates/nessa-conversation/src/application/service/background_tasks.rs
+  - crates/nessa-conversation/src/application/service/sharing/principals.rs
+  - crates/nessa-conversation/src/application/service/sending/background_tasks.rs
   - crates/nessa-conversation/src/application/service.rs
   - crates/nessa-conversation/tests/conversation/principals.rs
   - crates/nessa-conversation/tests/conversation/resumption.rs

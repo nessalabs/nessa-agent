@@ -269,7 +269,7 @@ Who calls it:
 
 ### Switching account
 
-A switch is the existing handoff (`service/handoffs.rs`), generalised. The
+A switch is the existing handoff (`service/moving/handoffs.rs`), generalised. The
 pending row and `same_request` name `(agent, model, account)`. `switch`
 refuses only when agent and account are both unchanged (a model change alone
 stays `setModel`), and the `agent_switches` CHECK compares agent and account.
