@@ -258,7 +258,7 @@ impl Agent {
         actor: ActionContext,
     ) -> ProviderOperationResult<ModelChangeEffect> {
         let _scheduler = self.inner.scheduler.lock().await;
-        let permit = self.inner.lifecycle.accept_control().map_err(|error| {
+        let permit = self.inner.lifecycle.accept_setting().map_err(|error| {
             ProviderOperationFailure::before_effect_with_cause(error, ModelChangeCause::Interrupted)
         })?;
         let control = self.configuration_control(

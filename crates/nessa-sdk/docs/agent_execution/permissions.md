@@ -1,6 +1,6 @@
 # Permission review, attribution, and audit
 
-The required `ExecutionAudit` port lives in `application::agent_execution::executions`.
+The required `ExecutionAudit` port lives in `executions`.
 Its records cover permission cancellation, answer selection/delivery, and live
 session closure. A `SessionClosed` record retains the domain's open-to-closed
 transition, session identity, optional active execution, lifecycle reason, and

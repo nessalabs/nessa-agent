@@ -63,11 +63,11 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
   map lookup.
 - Each handler runs in its own task. That is what lets a panic be answered and
   work outlive its answer. A method in the app-call lane is stopped when its
-  caller goes, as today, and at its deadline. Its area must name that deadline,
-  since a person may take minutes to review such a call.
-- The deadline is two minutes unless the area names another for a method. The
-  client stops waiting after 30 seconds for an ordinary request, so this bounds
-  a stuck handler. A method that takes longer by design names its own.
+  caller goes, as today, and at its deadline. The contract must name that
+  deadline, since a person may take minutes to review such a call.
+- The deadline is the method's time limit in the contract, 25 seconds unless the
+  method names another ([CONTRACT-022](method-contract.md)). The client waits 5
+  seconds longer, so it gets the answer that the time is up.
 - A handler that can't tell whether its change happened says so, with its own
   error or a shared one. The group registry gives one error for a change that
   never started and for one that may be saved, so a group change it couldn't
@@ -137,8 +137,10 @@ file in `crates/nessa-gateway/src/product` at a time.
    happened. Match every error of the port by name, so that a new one doesn't compile
    until somebody has decided. When a store may have saved the change before it failed, answer
    `Unknown` or `UnknownShared`.
-6. **List the methods in `routes()`.** A method that may take longer than two
-   minutes, or is an app's call, names its deadline there with `on_within`.
+6. **List the methods in `routes()`.** Its time limit comes from the contract
+   ([CONTRACT-022](method-contract.md)). A method that may take longer than 25
+   seconds says so in `answeredWithin` in `protocol/product/method-facts.json`;
+   the client then waits for it too.
 7. **Change the owner in the gateway.** Add the methods to `answered_by_areas!`
    in `areas.rs`, take them out of the big match in `socket.rs`, and delete the
    old file with what only it used from `ProductRouteState`. Update what named
@@ -161,8 +163,9 @@ no area sets up fails the test that composes a real server.
 
 - A handler that breaks used to close the whole connection without an answer.
   Now that one request is refused and the connection stays.
-- A method of the people area that takes more than two minutes is now refused as unknown. It
-  used to stay unanswered for as long as it ran.
+- A method of the people area that takes more than 25 seconds is now refused as
+  unknown, and one that joins an enterprise or renews its pins after two minutes.
+  They used to stay unanswered for as long as they ran.
 - A gateway without groups refuses a group method as `unknown_method` instead of
   `group_store_unavailable`.
 - A list of groups, people or owners too large to send is refused as `response_too_large`. It used to

@@ -15,9 +15,11 @@ mod error_code;
 mod generated;
 mod method;
 mod no_params;
+mod time_limit;
 
 pub use applied::Applied;
 pub use error_code::ErrorCode;
-pub use generated::{ProductLane, SharedRefusal};
+pub use generated::{ProductLane, SharedRefusal, ORDINARY_TIME_LIMIT, TRAVEL_TIME};
 pub use method::Method;
 pub use no_params::NoParams;
+pub use time_limit::TimeLimit;

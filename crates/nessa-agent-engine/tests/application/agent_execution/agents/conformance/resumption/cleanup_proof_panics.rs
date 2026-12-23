@@ -210,7 +210,7 @@ async fn review_retirement_panic_probe(
     bounded(agent.start_attachment(authorization).unwrap().wait())
         .await
         .unwrap();
-    bounded(agent.close_report(actor()))
+    bounded(agent.close_report(Close::Now, actor()))
         .await
         .unwrap()
         .into_result()
@@ -235,7 +235,7 @@ async fn review_retirement_panic_probe(
         ReviewAttachmentAction::AuthorizedClose => {
             closing = Some(tokio::spawn({
                 let agent = agent.clone();
-                async move { agent.close_report(actor()).await }
+                async move { agent.close_report(Close::Now, actor()).await }
             }));
         }
         ReviewAttachmentAction::Start => {
@@ -293,7 +293,9 @@ async fn review_retirement_panic_probe(
     }
     assert!(agent.attachment_status().evidence_failure().is_some(), "retirement panic retains an attributed attachment evidence failure; mode={mode:?}, action={action:?}");
     assert!(!agent.may_hold_provider_resources());
-    let report = bounded(agent.close_report(actor())).await.unwrap();
+    let report = bounded(agent.close_report(Close::Now, actor()))
+        .await
+        .unwrap();
     assert!(report.cleanup().is_confirmed());
     assert!(report.cleanup().audit().is_err());
     drop(authorization);
