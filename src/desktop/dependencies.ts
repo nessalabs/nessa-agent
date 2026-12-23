@@ -11,6 +11,10 @@ import {
 } from "../provider-authentication/adapters/gateway-sign-in"
 import type { Stage } from "@nessa/client"
 import { agent37Gateway, type Agent37Gateway } from "./settings/adapters/agent37-gateway"
+import {
+  rentedMachinesGateway,
+  type RentedMachinesGateway,
+} from "./settings/adapters/rented-machines-gateway"
 import type { CookieHelpersSource } from "./settings/adapters/cookie-helpers-source"
 import {
   boatGateway,
@@ -78,6 +82,7 @@ import { openPlaceEvent } from "./workspace/adapters/open-place"
 import { gatewayVault, type VaultSource } from "../vault"
 import type {
   Agent37Api,
+  ComputeApi,
   CloudApi,
   RemoteApi,
   VaultApi,
@@ -313,6 +318,7 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   /** Keys for programs outside Nessa, for Settings › Apps; absent without a gateway. */
   readonly outsideKeys: OutsideKeysGateway | undefined
   readonly agent37: Agent37Gateway | undefined
+  readonly rentedMachines: RentedMachinesGateway | undefined
   readonly github: GithubGateway | undefined
   /** The gateway's side of a voice call; absent without a gateway. Provided by `main.tsx`. */
   readonly voice: VoiceGateway | undefined
@@ -806,6 +812,7 @@ export function createDesktopDependencies(
     reached,
     outsideKeys: source ? outsideKeysGateway(() => source.connected()) : undefined,
     agent37: source ? agent37Gateway(activeWorkspaceClient) : undefined,
+    rentedMachines: source ? rentedMachinesGateway(activeWorkspaceClient) : undefined,
     github: source ? githubGateway({ connected: activeWorkspaceClient }) : undefined,
     githubFeed: source
       ? githubFeedGateway({ connected: () => source.connected() })
@@ -971,6 +978,7 @@ type WindowGatewayClient = {
     readonly vault: VaultApi
     readonly boat: BoatApi
     readonly agent37: Agent37Api
+    readonly compute: ComputeApi
     readonly cloud: CloudApi
     readonly remote: RemoteApi
     readonly replyStyle: ReplyStyleApi

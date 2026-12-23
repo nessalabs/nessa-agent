@@ -551,6 +551,7 @@ export function RowAction({
   /** Resting for now, such as while the action it started is in flight. */
   disabled?: boolean
   icon?: DesktopIconRole
+  "aria-label"?: string
   "aria-describedby"?: string
   "aria-disabled"?: boolean
   "aria-expanded"?: boolean
