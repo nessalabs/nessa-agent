@@ -43,10 +43,10 @@ fn rejected_internal_updates_preserve_tool_identity_and_observation() {
 #[test]
 fn an_update_that_names_another_mcp_tool_leaves_the_observation_as_it_was() {
     let execution = ExecutionId::new("execution").unwrap();
-    let update = |tool| {
+    let update = |title: &str, tool| {
         ToolCallUpdate::new(
             ToolCallId::new("tool").unwrap(),
-            Some("retained".into()),
+            Some(title.into()),
             None,
             None,
             None,
@@ -54,19 +54,21 @@ fn an_update_that_names_another_mcp_tool_leaves_the_observation_as_it_was() {
         )
         .with_mcp_tool(McpTool::new("charts", tool).unwrap())
     };
-    let mut tool = ToolCall::new(execution.clone(), update("show"));
+    let mut tool = ToolCall::new(execution.clone(), update("retained", "show"));
     let before = tool.observation().clone();
     assert_eq!(
-        tool.apply_reversible(&execution, update("hide")).map(drop),
+        tool.apply_reversible(&execution, update("changed", "hide"))
+            .map(drop),
         Err(ExecutionError::DifferentMcpTool)
     );
     assert_eq!(tool.observation(), &before);
-    tool.apply_reversible(&execution, update("show")).unwrap();
+    tool.apply_reversible(&execution, update("retained", "show"))
+        .unwrap();
     assert_eq!(tool.observation(), &before);
 }
 
 #[test]
-fn the_predicted_payload_counts_what_an_update_replaces_and_what_it_leaves() {
+fn the_predicted_payload_is_the_size_after_the_update() {
     let execution = ExecutionId::new("execution").unwrap();
     let id = || ToolCallId::new("tool").unwrap();
     let nothing = || ToolCallUpdate::new(id(), None, None, None, None, None);
