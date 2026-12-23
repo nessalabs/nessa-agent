@@ -2576,7 +2576,7 @@ source files to it. Tests may cross layers.
 | --- | --- |
 | `generated/`, `protocol/` | The wire types and their checks |
 | `domain/` | Rules and values that need no connection, such as targets, stages and the [step of one call](state/services/client/call.md) |
-| `ports/` | What the client needs from outside, and the errors an adapter may raise |
+| `ports/` | What the client needs from outside, and the errors an adapter may raise. `ports/testing/` has the fakes, and the wire tests that the fake and the WebSocket both pass |
 | `application/` | Connecting, reconnecting, sign-in and what a refusal means |
 | `transport/` | The WebSocket, HTTP and private file adapters |
 | `presentation/` | The method groups and `NessaClient` |

@@ -7,7 +7,8 @@ import {
   type Frame,
 } from "../protocol/index.js"
 import { buildRequestFrame } from "../protocol/encode.js"
-import { newRunId } from "../protocol/run-id.js"
+import type { Clock } from "../ports/clock.js"
+import type { Wire } from "../ports/wire.js"
 import { NessaRequestTooLargeError } from "../ports/request-too-large-error.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
@@ -56,7 +57,7 @@ type PendingRequest = {
   method: string
   resolve: (payload: unknown) => void
   reject: (error: Error) => void
-  timer: ReturnType<typeof setTimeout>
+  stopTimer: () => void
 }
 
 /**
@@ -75,22 +76,18 @@ export class WireSession {
   private closedError: NessaConnectionClosedError | undefined
   private readonly requestTimeoutMs: number
   private readonly newRunId: () => string
+  private readonly clock: Clock
 
   constructor(
-    private readonly socket: WebSocket,
-    options?: { requestTimeoutMs?: number; newRunId?: () => string },
+    private readonly wire: Wire,
+    options: { clock: Clock; newRunId: () => string; requestTimeoutMs?: number },
   ) {
-    this.requestTimeoutMs = options?.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
-    this.newRunId = options?.newRunId ?? newRunId
-    // Node's ws adapter emits an error when a CONNECTING socket is closed.
-    // Keep an error listener through teardown, after the open waiter is removed.
-    // Close events or bounded request timers settle outstanding work.
-    socket.addEventListener("error", () => {})
-    socket.addEventListener("message", (event) => {
-      this.handleWireMessage(String(event.data))
-    })
-    socket.addEventListener("close", (event) => {
-      this.handleClose(event.code, event.reason)
+    this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
+    this.newRunId = options.newRunId
+    this.clock = options.clock
+    wire.listen({
+      text: (raw) => this.handleWireMessage(raw),
+      closed: (code, reason) => this.handleClose(code, reason),
     })
   }
 
@@ -108,7 +105,7 @@ export class WireSession {
   request(method: string, params: unknown, deadline?: RequestDeadline): Promise<unknown> {
     const timeoutMs = boundedTimeout(this.requestTimeoutMs, deadline)
     if (this.closedError) return Promise.reject(this.closedError)
-    if (this.socket.readyState !== WebSocket.OPEN) {
+    if (!this.wire.isOpen) {
       return Promise.reject(new RetryableConnectError("WebSocket is not open"))
     }
 
@@ -121,28 +118,28 @@ export class WireSession {
       return Promise.reject(new NessaRequestTooLargeError(method, bytes))
 
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const stopTimer = this.clock.after(timeoutMs, () => {
         if (!this.pending.delete(id)) return
         reject(new RetryableConnectError(`request timeout: ${method}`, id))
-      }, timeoutMs)
+      })
 
       this.pending.set(id, {
         method,
         resolve: (payload) => {
-          clearTimeout(timer)
+          stopTimer()
           resolve(payload)
         },
         reject: (error) => {
-          clearTimeout(timer)
+          stopTimer()
           reject(error)
         },
-        timer,
+        stopTimer,
       })
 
       try {
-        this.socket.send(text)
+        this.wire.send(text)
       } catch {
-        clearTimeout(timer)
+        stopTimer()
         this.pending.delete(id)
         reject(new RetryableConnectError("WebSocket send failed"))
       }
@@ -197,7 +194,7 @@ export class WireSession {
     if (!pending) return
 
     this.pending.delete(frame.id)
-    clearTimeout(pending.timer)
+    pending.stopTimer()
     if (frame.ok) {
       pending.resolve(frame.payload)
       return
@@ -219,14 +216,14 @@ export class WireSession {
 
   close(): void {
     this.handleClose(1000, "client closed connection")
-    this.socket.close()
+    this.wire.close()
   }
 
   private handleWireMessage(raw: string): void {
     const wireBytes = boundedUtf8Length(raw, bounds.maxRecordResponseBytes)
     if (wireBytes > bounds.maxRecordResponseBytes) {
       this.handleClose(1009, "response exceeds product byte bound")
-      this.socket.close()
+      this.wire.close()
       return
     }
     const frame = parseWireMessage(raw)
@@ -242,7 +239,7 @@ export class WireSession {
           pending.method !== ProductMethod.ConversationCatalogueResolve)
       ) {
         this.handleClose(1009, "unrelated response exceeds product byte bound")
-        this.socket.close()
+        this.wire.close()
         return
       }
     }
@@ -276,7 +273,7 @@ export class WireSession {
     this.eventListeners.clear()
     this.closeListeners.clear()
     for (const [id, pending] of this.pending) {
-      clearTimeout(pending.timer)
+      pending.stopTimer()
       pending.reject(new NessaConnectionClosedError(code, reason))
       this.pending.delete(id)
     }

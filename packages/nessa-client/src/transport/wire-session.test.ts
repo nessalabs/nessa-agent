@@ -4,6 +4,8 @@ import { failedRun } from "../application/failed-run.js"
 import { NessaRequestTooLargeError } from "../ports/request-too-large-error.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
+import { systemClock } from "./system-clock.js"
+import { WebSocketWire } from "./web-socket-wire.js"
 import { WireSession } from "./wire-session.js"
 import { bounds, ProductMethod } from "../generated/product.js"
 
@@ -33,7 +35,8 @@ describe("WireSession", () => {
       } as unknown as WebSocket
 
       // Raised by the floor: 25 ms configured, 10 s asked for.
-      const raised = new WireSession(socket, {
+      const raised = new WireSession(new WebSocketWire(socket, systemClock), {
+        clock: systemClock,
         requestTimeoutMs: 25,
         newRunId: counted(),
       })
@@ -47,7 +50,8 @@ describe("WireSession", () => {
       expect(raisedSettled).toHaveBeenCalledOnce()
 
       // Kept, not lowered: 10 s configured, only 25 ms asked for.
-      const configured = new WireSession(socket, {
+      const configured = new WireSession(new WebSocketWire(socket, systemClock), {
+        clock: systemClock,
         requestTimeoutMs: 10_000,
         newRunId: counted(),
       })
@@ -72,7 +76,11 @@ describe("WireSession", () => {
       close: () => {},
     } as unknown as WebSocket
 
-    const session = new WireSession(socket, { requestTimeoutMs: 25, newRunId: counted() })
+    const session = new WireSession(new WebSocketWire(socket, systemClock), {
+      clock: systemClock,
+      requestTimeoutMs: 25,
+      newRunId: counted(),
+    })
     const unanswered = await session.request("server.health", {}).catch(failedRun)
     expect(unanswered).toBe("1")
     await expect(session.request("server.health", {})).rejects.toThrow(
@@ -88,7 +96,11 @@ describe("WireSession", () => {
       close: () => {},
     } as unknown as WebSocket
 
-    const session = new WireSession(socket, { requestTimeoutMs: 25, newRunId: counted() })
+    const session = new WireSession(new WebSocketWire(socket, systemClock), {
+      clock: systemClock,
+      requestTimeoutMs: 25,
+      newRunId: counted(),
+    })
     const pending = session.request("connect", {})
     session.dispatchFrame({
       type: "res",
@@ -110,7 +122,8 @@ describe("WireSession", () => {
       close: () => {},
     } as unknown as WebSocket
 
-    const session = new WireSession(socket, {
+    const session = new WireSession(new WebSocketWire(socket, systemClock), {
+      clock: systemClock,
       requestTimeoutMs: 500,
       newRunId: counted(),
     })
@@ -126,7 +139,8 @@ describe("WireSession", () => {
       addEventListener: () => {},
       close: () => {},
     } as unknown as WebSocket
-    const session = new WireSession(socket, {
+    const session = new WireSession(new WebSocketWire(socket, systemClock), {
+      clock: systemClock,
       requestTimeoutMs: 500,
       newRunId: counted(),
     })
@@ -158,7 +172,8 @@ describe("WireSession", () => {
       close: () => {},
     } as unknown as WebSocket
 
-    const session = new WireSession(socket, {
+    const session = new WireSession(new WebSocketWire(socket, systemClock), {
+      clock: systemClock,
       requestTimeoutMs: 500,
       newRunId: counted(),
     })
@@ -185,7 +200,10 @@ describe("WireSession", () => {
       addEventListener: () => {},
       close: () => {},
     } as unknown as WebSocket
-    const session = new WireSession(socket, { newRunId: counted() })
+    const session = new WireSession(new WebSocketWire(socket, systemClock), {
+      clock: systemClock,
+      newRunId: counted(),
+    })
     const first = session.request("server.health", {})
     const second = session.request("credential.list", {})
 
@@ -208,7 +226,10 @@ describe("WireSession", () => {
       },
       close,
     } as unknown as WebSocket
-    const session = new WireSession(socket, { newRunId: counted() })
+    const session = new WireSession(new WebSocketWire(socket, systemClock), {
+      clock: systemClock,
+      newRunId: counted(),
+    })
     const payload = { content: "x".repeat(bounds.maxOrdinaryResponseBytes) }
     const wire = (id: string) => JSON.stringify({ type: "res", id, ok: true, payload })
     expect(new TextEncoder().encode(wire("1")).length).toBeLessThan(
@@ -236,7 +257,10 @@ describe("WireSession", () => {
       },
       close,
     } as unknown as WebSocket
-    const session = new WireSession(socket, { newRunId: counted() })
+    const session = new WireSession(new WebSocketWire(socket, systemClock), {
+      clock: systemClock,
+      newRunId: counted(),
+    })
     const pending = session.request(ProductMethod.ConversationRecordsPage, {})
     listeners.get("message")?.({
       data: "😀".repeat(Math.floor(bounds.maxRecordResponseBytes / 4) + 1),

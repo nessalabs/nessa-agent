@@ -77,7 +77,9 @@ Sources:
 - [x] `step` The pure step, explored in full and replayed against the model.
 - [x] `layers` Files moved into the layers, with no change in behaviour.
   `composition` and `nessa-client.ts` move with `entrances`.
-- [ ] `ports` `Wire`, `Clock` and `Ids`, with the shared tests.
+- [x] `ports` `Wire`, `Clock` and `Ids`, with the shared tests. Hosted sign-in,
+  guest reach and review details still read their own timers. They move with the
+  groups.
 - [ ] `requester` (needs the table from piece C) Requests typed by the contract, and the two errors.
 - [ ] `repeat` Repeats by the contract's `repeat`. Update what promises that
   nothing is ever repeated: the connection and commands state pages, the client

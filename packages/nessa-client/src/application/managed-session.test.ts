@@ -12,6 +12,9 @@ import type { SessionTransport } from "../ports/session-port.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import { createConversationApi } from "../presentation/conversation-api.js"
 import { conversationDeleteTimeoutMs } from "../domain/agent-budgets.js"
+import { systemClock } from "../transport/system-clock.js"
+import { systemIds } from "../transport/system-ids.js"
+import { WebSocketWire } from "../transport/web-socket-wire.js"
 import { WireSession } from "../transport/wire-session.js"
 
 class Transport implements SessionTransport {
@@ -538,12 +541,18 @@ describe("shared event registration across recovery", () => {
     stateVersion: 0,
   })
   const openWire = () =>
-    new WireSession({
-      readyState: 1,
-      send() {},
-      addEventListener() {},
-      close() {},
-    } as unknown as WebSocket)
+    new WireSession(
+      new WebSocketWire(
+        {
+          readyState: 1,
+          send() {},
+          addEventListener() {},
+          close() {},
+        } as unknown as WebSocket,
+        systemClock,
+      ),
+      { clock: systemClock, newRunId: systemIds.runId },
+    )
   const live = (wire: SessionTransport): ConnectedSession => ({
     wire,
     ready: { sessionId: "duplicate-recovery" } as unknown as ProductSessionReady,

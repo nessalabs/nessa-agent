@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import type { NessaClient } from "@nessa/client"
+import { systemClock } from "../../../../packages/nessa-client/src/transport/system-clock"
+import { systemIds } from "../../../../packages/nessa-client/src/transport/system-ids"
+import { WebSocketWire } from "../../../../packages/nessa-client/src/transport/web-socket-wire"
 import { WireSession } from "../../../../packages/nessa-client/src/transport/wire-session"
 import { createConversationApi } from "../../../../packages/nessa-client/src/presentation/conversation-api"
 import { makeStore } from "../../../store"
@@ -41,7 +44,11 @@ afterEach(() => vi.useRealTimers())
 
 it("uses the configured ordinary deadline when an admitted command never answers", async () => {
   const { socket, sent, deliver } = fakeSocket()
-  const wire = new WireSession(socket, { requestTimeoutMs: 25 })
+  const wire = new WireSession(new WebSocketWire(socket, systemClock), {
+    clock: systemClock,
+    newRunId: systemIds.runId,
+    requestTimeoutMs: 25,
+  })
   let next = 0
   const client = {
     conversation: createConversationApi(wire, () => `id-${next++}`),
