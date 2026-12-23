@@ -67,6 +67,7 @@ const hook = {
   url: "https://hooks.example/h",
   createdAt: 1,
   deliveredCount: 0,
+  needsSigningSecret: false,
 }
 const tunnel = {
   enabled: true,

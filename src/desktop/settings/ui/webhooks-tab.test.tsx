@@ -731,6 +731,9 @@ describe("WebhooksTab", () => {
 
     await opens("more-hook_1")
     await press("secret-hook_1")
+    await act(async () => {
+      await vi.waitFor(() => at("secret-input"))
+    })
     await type("secret-input", " whsec_12345678 ")
     await press("save-secret")
     expect(given).toEqual(["whsec_12345678"])
