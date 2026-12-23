@@ -1,5 +1,5 @@
 use std::{
-    io::Write,
+    io::{ErrorKind, Write},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -42,7 +42,12 @@ impl DurableNessaCloudAudit {
         let other_name = format!("{name}-{}", &digest[..16]);
         for record_id in [name, other_name] {
             let path = self.directory.join(format!("{record_id}.json"));
-            if self.publishes(&path, &record_id, &told).is_ok() || is_told_in(&path, &told) {
+            let is_told = match self.publishes(&path, &record_id, &told) {
+                Ok(()) => true,
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => is_told_in(&path, &told)?,
+                Err(_) => return Err(AuditUnavailable),
+            };
+            if is_told {
                 return sync_directory(&self.directory).map_err(|_| AuditUnavailable);
             }
         }
@@ -63,16 +68,14 @@ impl DurableNessaCloudAudit {
     }
 }
 
-fn is_told_in(path: &Path, told: &Value) -> bool {
-    let read = std::fs::read(path).ok();
-    let Some(Value::Object(mut fields)) =
-        read.and_then(|content| serde_json::from_slice(&content).ok())
-    else {
-        return false;
+fn is_told_in(path: &Path, told: &Value) -> Result<bool, AuditUnavailable> {
+    let content = std::fs::read(path).map_err(|_| AuditUnavailable)?;
+    let Ok(Value::Object(mut fields)) = serde_json::from_slice(&content) else {
+        return Ok(false);
     };
     fields.remove(RECORD_ID);
     fields.remove(OBSERVED_AT);
-    Value::Object(fields) == *told
+    Ok(Value::Object(fields) == *told)
 }
 
 #[async_trait]

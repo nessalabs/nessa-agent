@@ -54,7 +54,7 @@ fn everything() -> HooksState {
     state.chosen = Some(ChosenChat {
         order: 5,
         conversation_id: CHAT_B.to_owned(),
-        since_seconds: 7,
+        held_seconds: 7,
         tried_seconds: 8,
         last_tried_seconds: 9,
     });

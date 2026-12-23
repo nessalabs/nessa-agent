@@ -79,6 +79,10 @@ impl TestClock {
     pub fn goes_on(&self, seconds: u64) {
         self.0.fetch_add(seconds * 1_000, Ordering::SeqCst);
     }
+
+    pub fn goes_back(&self, seconds: u64) {
+        self.0.fetch_sub(seconds * 1_000, Ordering::SeqCst);
+    }
 }
 
 impl Clock for TestClock {

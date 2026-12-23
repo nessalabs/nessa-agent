@@ -51,7 +51,7 @@ struct StoredPlace {
 struct StoredChosen {
     order: u64,
     conversation_id: String,
-    since_seconds: u64,
+    held_seconds: u64,
     tried_seconds: u64,
     last_tried_seconds: u64,
 }
@@ -234,7 +234,7 @@ impl TryFrom<StoredState> for HooksState {
             chosen: stored.chosen.map(|chosen| ChosenChat {
                 order: chosen.order,
                 conversation_id: chosen.conversation_id,
-                since_seconds: chosen.since_seconds,
+                held_seconds: chosen.held_seconds,
                 tried_seconds: chosen.tried_seconds,
                 last_tried_seconds: chosen.last_tried_seconds,
             }),
@@ -271,7 +271,7 @@ impl From<&HooksState> for StoredState {
             chosen: state.chosen.as_ref().map(|chosen| StoredChosen {
                 order: chosen.order,
                 conversation_id: chosen.conversation_id.clone(),
-                since_seconds: chosen.since_seconds,
+                held_seconds: chosen.held_seconds,
                 tried_seconds: chosen.tried_seconds,
                 last_tried_seconds: chosen.last_tried_seconds,
             }),

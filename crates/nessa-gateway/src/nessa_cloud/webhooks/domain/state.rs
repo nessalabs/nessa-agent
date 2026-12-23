@@ -19,7 +19,7 @@ pub struct InboxOwner {
 pub struct ChosenChat {
     pub order: u64,
     pub conversation_id: String,
-    pub since_seconds: u64,
+    pub held_seconds: u64,
     pub tried_seconds: u64,
     pub last_tried_seconds: u64,
 }
@@ -29,7 +29,7 @@ impl ChosenChat {
         Self {
             order,
             conversation_id,
-            since_seconds: now_seconds,
+            held_seconds: 0,
             tried_seconds: 0,
             last_tried_seconds: now_seconds,
         }
@@ -39,6 +39,7 @@ impl ChosenChat {
         let since_last = now_seconds.saturating_sub(self.last_tried_seconds);
         let counted = since_last.min(MOST_BETWEEN_TRIES_SECONDS);
         Self {
+            held_seconds: self.held_seconds.saturating_add(since_last),
             tried_seconds: (self.tried_seconds + counted).min(LONGEST_HOLD_SECONDS),
             last_tried_seconds: now_seconds,
             ..self
@@ -46,8 +47,7 @@ impl ChosenChat {
     }
 
     pub fn has_held_too_long(&self) -> bool {
-        let held = self.last_tried_seconds.saturating_sub(self.since_seconds);
-        held >= LONGEST_HOLD_SECONDS && self.tried_seconds >= LEAST_TRYING_SECONDS
+        self.held_seconds >= LONGEST_HOLD_SECONDS && self.tried_seconds >= LEAST_TRYING_SECONDS
     }
 }
 

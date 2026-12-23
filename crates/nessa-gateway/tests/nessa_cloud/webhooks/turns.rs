@@ -279,6 +279,24 @@ fn spec_nchook_010_a_gateway_that_never_runs_long_still_gives_up_in_the_end() {
 }
 
 #[test]
+fn spec_nchook_010_a_clock_that_is_set_back_does_not_make_the_day_longer() {
+    let (world, hook) = World::with_a_hook();
+    *world.chats.always.lock().unwrap() = Some(NoTurn::Later);
+    world.clock.goes_on(10 * LONGEST_HOLD_SECONDS);
+    world.cloud.receives(&hook, github(None, "one"));
+    world.lives(None, async |_life| {
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        world.clock.goes_back(10 * LONGEST_HOLD_SECONDS);
+        for _ in 0..LONGEST_HOLD_SECONDS / 300 + 2 {
+            tokio::time::sleep(std::time::Duration::from_secs(300)).await;
+            world.clock.goes_on(300);
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(300)).await;
+        assert!(world.is_settled());
+    });
+}
+
+#[test]
 fn spec_nchook_009_a_stripe_secret_is_given_after_the_address_exists() {
     let world = World::new();
     world.lives(None, async |life| {

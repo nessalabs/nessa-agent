@@ -137,7 +137,10 @@ export function WebhookCreateDialog({
       ? created.hook.hookId
       : undefined
   useEffect(() => {
-    if (takesSecretFor && wasShownRef.current) secretInputRef.current?.focus()
+    const isElsewhere = document.activeElement?.matches("button, input")
+    if (takesSecretFor && wasShownRef.current && !isElsewhere) {
+      secretInputRef.current?.focus()
+    }
     wasShownRef.current = open
   }, [open, takesSecretFor])
 

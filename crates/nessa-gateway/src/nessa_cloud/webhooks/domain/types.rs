@@ -198,7 +198,8 @@ impl TurnBudget {
 
     pub fn try_admit(&mut self, now_seconds: u64) -> bool {
         let cutoff = now_seconds.saturating_sub(HOOK_TURN_WINDOW_SECONDS);
-        self.recent_timestamps.retain(|&ts| ts > cutoff);
+        self.recent_timestamps
+            .retain(|&ts| ts > cutoff && ts <= now_seconds);
         if self.recent_timestamps.len() >= HOOK_MAX_TURNS_PER_WINDOW {
             return false;
         }

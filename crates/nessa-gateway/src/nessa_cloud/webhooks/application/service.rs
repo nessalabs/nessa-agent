@@ -547,11 +547,12 @@ impl NessaCloudWebhooks {
 
     async fn saves(&self, held: &HeldInbox, state: &HooksState) -> Result<(), WebhooksError> {
         held.holding.still().map_err(no_longer)?;
-        self.ports
-            .store
-            .save(held.holding.generation(), state)
-            .await
-            .map_err(from_store)
+        let generation = held.holding.generation();
+        let Err(error) = self.ports.store.save(generation, state).await else {
+            return Ok(());
+        };
+        let is_saved = self.load(held).await.is_ok_and(|saved| saved == *state);
+        is_saved.then_some(()).ok_or_else(|| from_store(error))
     }
 
     async fn change(

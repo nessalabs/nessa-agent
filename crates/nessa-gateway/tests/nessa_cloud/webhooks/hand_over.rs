@@ -5,7 +5,7 @@ use nessa_auth::application::ports::Clock;
 
 use super::world::{badly_signed, github, person, waits_until, World};
 use crate::nessa_cloud::{
-    application::CloudConnectionWatcher,
+    application::{CloudAuditEvent, CloudConnectionWatcher},
     webhooks::{
         application::{NoTurn, NotOpened},
         domain::{DeadLetterReason, HooksStreamState, HOOK_MAX_TURNS_PER_WINDOW},
@@ -258,6 +258,13 @@ fn spec_nchook_004_missing_twice_in_one_inbox_is_told_twice() {
             waits_until("told", || world.vault.saved().place.after() >= order).await;
         });
     }
+    let missed = |first, through| CloudAuditEvent::HookDeliveriesMissed { first, through };
+    assert_eq!(
+        *world.audit.told.lock().unwrap(),
+        [missed(1, 2), missed(3, 5)]
+    );
+    let counts = world.vault.saved().dead_letters;
+    assert_eq!(counts.iter().map(|one| one.count()).sum::<u64>(), 5);
     world.cloud.receives(&hook, github(None, "after"));
     world.lives(None, async |_life| world.settles().await);
     assert_eq!(world.chats.turns().len(), 1);
