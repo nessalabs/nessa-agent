@@ -1,0 +1,15 @@
+[package]
+name = "nessa-mcp-protocol"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+description = "What Nessa's own MCP servers answer: the protocol revision and the skills methods"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+serde_json = "1"
+
+[lints]
+workspace = true

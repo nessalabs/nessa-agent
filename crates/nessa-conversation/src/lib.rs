@@ -38,6 +38,7 @@
 //! gateway starts.
 pub mod application;
 pub mod attachments;
+pub mod changes_wire;
 pub mod desktop_runtime;
 pub mod domain;
 pub mod infrastructure;
@@ -63,6 +64,10 @@ pub mod owner_phone_test_support;
 #[cfg(any(test, feature = "test-support"))]
 #[path = "../tests/conversation/catalogue_receiver/store.rs"]
 pub mod catalogue_receiver_store;
+
+#[cfg(test)]
+#[path = "../tests/conversation/told_facts.rs"]
+mod told_facts;
 
 #[cfg(test)]
 #[path = "../tests/conversation/agreement.rs"]

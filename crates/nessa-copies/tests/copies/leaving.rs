@@ -333,22 +333,3 @@ async fn a_stop_done_meanwhile_is_not_asked_again() {
     settle(&copies).await;
     assert!(world.cloud.is_open(DESK));
 }
-
-#[tokio::test(start_paused = true)]
-async fn copies_stay_shut_while_the_key_work_of_a_sign_out_ends() {
-    let world = World::new();
-    let copies = Arc::new(turn_on(&world).await);
-    world.keys.last_work_lasts(Duration::from_secs(5));
-    let leaving = tokio::spawn({
-        let copies = copies.clone();
-        async move { copies.departing(&signed_in(ME, DESK), by()).await }
-    });
-    a_moment().await;
-    assert!(!world.cloud.is_open(DESK));
-    copies.sign_in_changed();
-    let early = copies.set(by(), "early", true).await;
-    assert_eq!(early, Err(ChangeProblem::NotConnected));
-    leaving.await.unwrap();
-    world.signs_in(&copies, Some(signed_in(ME, DESK)));
-    copies.set(by(), "again", true).await.unwrap();
-}

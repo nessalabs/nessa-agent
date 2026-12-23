@@ -90,7 +90,7 @@ pub struct NessaCloudConnections {
     deadline: Duration,
     changes: Arc<tokio::sync::Mutex<()>>,
     tracker: Arc<StdMutex<AttemptTracker>>,
-    watchers: Arc<StdMutex<Vec<std::sync::Weak<dyn CloudConnectionWatcher>>>>,
+    watchers: Arc<Watchers>,
     departures: StdMutex<Vec<std::sync::Weak<dyn CloudDeparture>>>,
 }
 
@@ -161,7 +161,7 @@ impl NessaCloudConnections {
         self.read_status_for(admitted).await
     }
 
-    pub async fn current_connection(
+    async fn current_connection(
         &self,
     ) -> Result<Option<(u64, VerifiedCloudConnection)>, CloudError> {
         let admitted_generation = self.access.generation().ok_or(CloudError::VaultLocked)?;
@@ -178,7 +178,7 @@ impl NessaCloudConnections {
         Ok(loaded.map(|connection| (admitted_generation, connection)))
     }
 
-    pub async fn account_access(&self) -> Result<Option<(u64, AccountAccess)>, CloudError> {
+    pub(super) async fn account_access(&self) -> Result<Option<(u64, AccountAccess)>, CloudError> {
         Ok(self
             .current_connection()
             .await?
@@ -412,6 +412,7 @@ impl NessaCloudConnections {
             .map_err(|_| CloudError::AuditUnavailable)?;
 
         let told = TellsWatchers(&self.watchers);
+        told.connection_ends().await;
         let departures: Vec<_> = self
             .departures
             .lock()
@@ -599,7 +600,7 @@ struct WaitContext {
     verifier: Arc<dyn CloudTokenVerifier>,
     audit: Arc<dyn CloudAudit>,
     clock: Arc<dyn Clock>,
-    watchers: Arc<StdMutex<Vec<std::sync::Weak<dyn CloudConnectionWatcher>>>>,
+    watchers: Arc<Watchers>,
 }
 
 async fn run_wait_loop(ctx: WaitContext, pending: &mut dyn PendingCloudCallback) {
@@ -708,8 +709,9 @@ async fn settle_callback(ctx: &WaitContext, query: CloudCallbackQuery) -> CloudC
         }
     };
 
+    let told = TellsWatchers(&ctx.watchers);
+    told.connection_ends().await;
     let saved = ctx.store.save(ctx.admitted_generation, &verified).await;
-    notify_watchers(&ctx.watchers);
     match saved {
         Ok(()) => {}
         Err(StoreError::Locked) => {
@@ -746,7 +748,6 @@ async fn settle_callback(ctx: &WaitContext, query: CloudCallbackQuery) -> CloudC
                 let _ = ctx.store.delete(ctx.admitted_generation).await;
             }
         }
-        notify_watchers(&ctx.watchers);
         set_failed(
             &ctx.tracker,
             ctx.admitted_generation,
@@ -756,7 +757,6 @@ async fn settle_callback(ctx: &WaitContext, query: CloudCallbackQuery) -> CloudC
     }
 
     lock_tracker(&ctx.tracker).slot = AttemptSlot::Idle;
-    notify_watchers(&ctx.watchers);
     CloudCallbackPage::Connected
 }
 
@@ -834,30 +834,33 @@ fn lock_tracker(mutex: &StdMutex<AttemptTracker>) -> std::sync::MutexGuard<'_, A
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-struct TellsWatchers<'a>(&'a StdMutex<Vec<std::sync::Weak<dyn CloudConnectionWatcher>>>);
+type Watchers = StdMutex<Vec<std::sync::Weak<dyn CloudConnectionWatcher>>>;
 
-impl Drop for TellsWatchers<'_> {
-    fn drop(&mut self) {
-        notify_watchers(self.0);
+struct TellsWatchers<'a>(&'a Watchers);
+
+impl TellsWatchers<'_> {
+    fn live(&self) -> Vec<Arc<dyn CloudConnectionWatcher>> {
+        let mut watchers = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        watchers.retain(|one| one.strong_count() > 0);
+        watchers
+            .iter()
+            .filter_map(std::sync::Weak::upgrade)
+            .collect()
+    }
+
+    async fn connection_ends(&self) {
+        let watchers = self.live();
+        join_all(watchers.iter().map(|one| one.connection_ends())).await;
     }
 }
 
-fn notify_watchers(watchers: &StdMutex<Vec<std::sync::Weak<dyn CloudConnectionWatcher>>>) {
-    let upgraded: Vec<Arc<dyn CloudConnectionWatcher>> = {
-        let mut guard = watchers
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut live = Vec::with_capacity(guard.len());
-        guard.retain(|weak| match weak.upgrade() {
-            Some(strong) => {
-                live.push(strong);
-                true
-            }
-            None => false,
-        });
-        live
-    };
-    for watcher in upgraded {
-        watcher.connection_changed();
+impl Drop for TellsWatchers<'_> {
+    fn drop(&mut self) {
+        for watcher in self.live() {
+            watcher.connection_changed();
+        }
     }
 }

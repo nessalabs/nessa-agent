@@ -8,11 +8,11 @@ use nessa_builders::{
 };
 use nessa_conversation::application::ConversationService;
 use nessa_gateway::nessa_cloud::{
-    application::NessaCloudConnections,
+    application::HeldConnections,
     builders::{ArtifactShelf, BuildersGate, PublishedReleases, SignedInWire},
     publish::{
         AccountPageKeys, Approvers, ConversationArtifacts, DurablePagesAudit, PagesForAgents,
-        SignedInAccounts, SystemRandomness, TimerPauses,
+        PublishingAccounts, SignedInAccounts, SystemRandomness, TimerPauses,
     },
 };
 use nessa_gateway::product::{AccountKeyRoutes, PageBuilderRoutes, PublishedViews};
@@ -38,7 +38,7 @@ pub(super) struct Composed {
 
 pub(super) struct Inputs<'a> {
     pub(super) directory: &'a Path,
-    pub(super) connections: Arc<NessaCloudConnections>,
+    pub(super) connections: HeldConnections,
     pub(super) account_key: Option<&'a AccountKeyRoutes>,
     pub(super) pages_url: Url,
     pub(super) conversations: Arc<ConversationService>,
@@ -84,12 +84,11 @@ pub(super) fn compose(
     let gate = Arc::new(BuildersGate::default());
     let shared = shared(ledger.clone());
     let pages = Arc::new(Pages::new(World {
-        accounts: accounts.clone(),
+        accounts: Arc::new(PublishingAccounts::new(accounts.clone(), gate.clone())),
         artifacts: Arc::new(ConversationArtifacts::new(conversations.clone())),
         keys: Arc::new(AccountPageKeys::new(
             account_key.map(|routes| routes.keeper.clone()),
         )),
-        builders: gate.clone(),
         shared: shared.content,
         ledger,
         audit: Arc::new(DurablePagesAudit::new(

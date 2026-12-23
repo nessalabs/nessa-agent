@@ -1,3 +1,5 @@
+use std::future::Future;
+
 use crate::support::*;
 use nessa_cloud_contract::{
     AnyoneMay, Feature, LivePage, Mode, Page, PageAccess, PageOptions, PageStanding, Refusal,
@@ -1630,4 +1632,37 @@ async fn spec_pagepub_013_lost_live_settings_are_still_heard_of() {
     assert_eq!(told.0.lock().unwrap().len(), 1);
     fixture.pages.publish(&caller(), &publish).await.unwrap();
     assert_eq!(told.0.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn spec_pagepub_022_a_page_that_was_not_sent_is_not_sent_after_signing_out() {
+    let cloud = std::sync::Arc::new(nessa_publish::infrastructure::stand_in::PagesStandIn::new(
+        ACCOUNT,
+        Some("saurav"),
+    ));
+    let (service, signed_in) = served_while_signed_in(cloud.clone()).await;
+    let fixture = fixture_with(|_| service);
+    let answers = cloud.wait_once(Operation::Create, Stage::Answered);
+    let publish = first("request_first", "plan", PageAccess::Private);
+    let by = caller();
+    let publishing = fixture.pages.publish(&by, &publish);
+    let leaving = async {
+        while cloud.created() == 0 {
+            tokio::task::yield_now().await;
+        }
+        let ends = signed_in.ends();
+        tokio::pin!(ends);
+        assert!(std::future::poll_fn(|context| std::task::Poll::Ready(
+            ends.as_mut().poll(context)
+        ))
+        .await
+        .is_pending());
+        answers.send(()).unwrap();
+        ends.await;
+        signed_in.changes();
+    };
+    let (published, ()) = tokio::join!(publishing, leaving);
+    assert!(published.is_err());
+    assert_eq!(cloud.calls(), [Operation::Create]);
+    assert!(cloud.switches().is_empty());
 }

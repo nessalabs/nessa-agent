@@ -15,12 +15,12 @@ use nessa_agent_domain::agent_execution::executions::{
     MessageId, QueueMutation, Resumption, SchedulingCause,
 };
 use nessa_agent_domain::agent_execution::permissions::{
-    CustomPermissionCancellationReason, PendingQuestion, PendingReview, PermissionApplicationId,
-    PermissionCancellationReason, PermissionDecision, PermissionEffect, PermissionId,
-    PermissionOfferPolicy, PermissionOption, PermissionOptionId, PermissionOptions,
-    PermissionReviewDeadline, PermissionScope, PermissionSessionId, PermissionToolClass,
-    RefusalOutcome, ReviewContent, ReviewDecline, ReviewDeclineId, ReviewDeclineReason,
-    ReviewDeclineStage, MAX_OPEN_REVIEWS, STANDARD_DENY_REASON, STANDARD_STOP_REASON,
+    PendingQuestion, PendingReview, PermissionApplicationId, PermissionCancellationReason,
+    PermissionDecision, PermissionEffect, PermissionId, PermissionOfferPolicy, PermissionOption,
+    PermissionOptionId, PermissionOptions, PermissionReviewDeadline, PermissionScope,
+    PermissionSessionId, PermissionToolClass, RefusalOutcome, ReviewContent, ReviewDecline,
+    ReviewDeclineId, ReviewDeclineReason, ReviewDeclineStage, MAX_OPEN_REVIEWS,
+    STANDARD_DENY_REASON, STANDARD_STOP_REASON,
 };
 use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
 use nessa_agent_domain::agent_execution::questions::{
@@ -33,6 +33,7 @@ use nessa_agent_domain::agent_execution::tools::{
     FilePath, McpCallArguments, McpTool, ToolCallId, ToolCallInput, ToolCallUpdate, ToolContent,
     ToolObservation, ToolStatus,
 };
+use nessa_agent_domain::runner;
 use nessa_agent_engine::agent_execution::agents::{
     AgentError, ProviderDiagnostic, UsageLimitKind, UsageLimitProvider,
 };
@@ -2865,7 +2866,7 @@ fn a_hook_stop_names_the_tool_and_the_hook_reason() {
     let execution = ExecutionId::new("execution").unwrap();
     let permission = PermissionId::new("7").unwrap();
     let reason = PermissionCancellationReason::custom(
-        CustomPermissionCancellationReason::hook_refusal_for_test(
+        runner::hook_refusal(
             &session,
             &execution,
             &permission,
@@ -2909,7 +2910,7 @@ fn a_hook_stop_names_the_tool_and_the_hook_reason() {
     assert!(!notice.text.contains("{"));
 
     let continued = PermissionCancellationReason::custom(
-        CustomPermissionCancellationReason::hook_refusal_for_test(
+        runner::hook_refusal(
             &session,
             &execution,
             &permission,
@@ -2929,7 +2930,7 @@ fn a_hook_stop_names_the_tool_and_the_hook_reason() {
 
     let unnamed = PermissionId::new("not-a-notice").unwrap();
     let hidden = PermissionCancellationReason::custom(
-        CustomPermissionCancellationReason::hook_refusal_for_test(
+        runner::hook_refusal(
             &session,
             &execution,
             &unnamed,
@@ -3004,14 +3005,7 @@ fn hook_cancellation(outcome: RefusalOutcome, explanation: &str) -> ExecutionEve
     let execution = ExecutionId::new("execution").unwrap();
     let permission = PermissionId::new("7").unwrap();
     let reason = PermissionCancellationReason::custom(
-        CustomPermissionCancellationReason::hook_refusal_for_test(
-            &session,
-            &execution,
-            &permission,
-            outcome,
-            explanation,
-        )
-        .unwrap(),
+        runner::hook_refusal(&session, &execution, &permission, outcome, explanation).unwrap(),
     );
     cancelled_review(
         reason,

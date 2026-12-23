@@ -34,7 +34,7 @@ const real = {
 }
 const facts = methodFacts(real)
 
-const METHODS_WITHOUT_LISTED_ERRORS = 451
+const METHODS_WITHOUT_LISTED_ERRORS = 449
 const CHANGES_WITHOUT_REQUEST_ID = 171
 
 const small = (fact, { hint, name = "things.rename", requestId = {} } = {}) =>

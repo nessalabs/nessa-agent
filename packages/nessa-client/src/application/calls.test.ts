@@ -446,7 +446,7 @@ describe("a call over a connection that can be lost", () => {
     await expect(renamed).resolves.toEqual({ revision: 2 })
   })
 
-  it("is the only file outside the wire session that sends", () => {
+  it("is sent only by the files that send for a caller", () => {
     const root = new URL("..", import.meta.url)
     const users = readdirSync(root, { recursive: true, encoding: "utf8" })
       .filter((name) => /\.ts$/u.test(name) && !/\.test\.ts$/u.test(name))
@@ -454,6 +454,7 @@ describe("a call over a connection that can be lost", () => {
       .filter((name) => /\.send\(/u.test(readFileSync(new URL(name, root), "utf8")))
     expect(users.sort()).toEqual([
       "application/calls.ts",
+      "application/connection-follows.ts",
       "transport/web-socket-wire.ts",
       "transport/wire-session.ts",
     ])

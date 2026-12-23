@@ -5218,11 +5218,11 @@ export interface AgentsListResult {
   agents: AgentOption[]
   /** The agent a conversation runs on when nothing names one: the gateway's agents.selected, or its one configured agent. Always one of agents. A surface starts a new conversation in the default channel on this agent's defaultModel. */
   defaultAgent: string
-  /** The stored choice the next process start of Claude and Codex reads, whether or not that agent is in this catalog. This is the catalog's only copy of it: agent rows do not repeat it. OpenCode has no entry and stays suppressed. agents.subscribe reads the catalog again each time this choice changes. */
+  /** The stored choice the next process start of Claude and Codex reads, whether or not that agent is in this catalog. This is the catalog's only copy of it: agent rows do not repeat it. OpenCode has no entry and stays suppressed. agents.follow reads the catalog again each time this choice changes. */
   nativeHooks: AgentsNativeHooks
   /** The launch source stored now for every agent, read again each time it changes. The next start of the gateway reads it; each agent row's launchSource is what this run started with. */
   launchSources: AgentLaunchSourceChoice[]
-  /** Every agent's runtime status as agents.runtimeStatus answers it now. agents.subscribe reads the catalog again each time a status is published, so a window waiting on a Re-check or pin generation gets it here. */
+  /** Every agent's runtime status as agents.runtimeStatus answers it now. agents.follow reads the catalog again each time a status is published, so a window waiting on a Re-check or pin generation gets it here. */
   runtimes: AgentRuntimeStatus[]
   /** The catalog snapshot current when this answer was built: its models, prices and agent runtime rules, from the compiled catalog and the gateway's override.json. */
   catalog: AgentCatalogStatus
@@ -5379,7 +5379,7 @@ export interface AgentsSetEnabledResult {
   agent: string
   /** Whether the agent runs on this gateway now. */
   enabled: boolean
-  /** The catalog snapshot this enablement was applied in (on a retry, the one the first attempt applied it in). agents.listed reaches every window with it. */
+  /** The catalog snapshot this enablement was applied in (on a retry, the one the first attempt applied it in). agents.follow tells every window of it. */
   snapshotId: CatalogSnapshotId
   /** The gateway process this enablement was applied in (on a retry after a restart, the earlier process, so the answer names the snapshot of that process; read agents.describe for this process's state). A client orders answers by (gatewayEpoch, snapshotId). */
   gatewayEpoch: GatewayEpoch
@@ -5605,12 +5605,44 @@ export interface AgentAccountSetDefaultParams {
   /** The agent, as agents.describe names it. */
   agent: string
 }
-/** The agent catalog as it is now, read after a paired environment connected, disconnected or was revoked, and sent only when it differs from the last one sent. Replace what was held with it. The subscription ends with conversation.subscriptionEnded, as a conversation subscription does. */
-export interface AgentsListed {
-  subscriptionId: ConversationSubscriptionId
-  /** The same catalog agents.list returns, read again now. */
-  catalog: AgentsListResult
+/** The caller's name for one follow, unused on this connection while that follow is open. */
+export type FollowId = string
+/** Where a follower is in what it follows. Opaque: give back the last one taken. One that no longer counts starts afresh. */
+export type FollowPlace = string
+/** Follow the agent catalog, told whole at once and each time it differs. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface AgentsFollowParams {
+  followId: FollowId
 }
+/** Stop one follow of this connection. One that is not open is stopped already. */
+export interface FollowsStopParams {
+  followId: FollowId
+}
+/** One change of what a follow tells. */
+export interface FollowsChanged {
+  followId: FollowId
+  place?: FollowPlace
+  /** What was held no longer counts; this begins it anew. */
+  whole?: true
+  /** There was more to tell when this was read. Without it, the follower has everything. */
+  more?: true
+  /** What changed, in the shape the follow method names. Absent when only the place is told. */
+  change?: unknown
+}
+/** Why a follow ended, spelled as a refused call spells it. */
+export interface FollowRefusal {
+  code: string
+  details?: unknown
+}
+/** The last thing a follow says. */
+export interface FollowsEnded {
+  followId: FollowId
+  /** Whether to follow again after the last place taken. False: the caller may not go on. */
+  again: boolean
+  refusal?: FollowRefusal
+}
+/** Refusals of an open beside the shared ones. follow_limit_reached: this connection follows as much as it may. */
+export const FollowErrorCode = { FollowLimitReached: "follow_limit_reached" } as const
+export type FollowErrorCode = (typeof FollowErrorCode)[keyof typeof FollowErrorCode]
 /** Change a conversation approval preset using the native harness boundary; existing reviews are not answered by this command. */
 export interface ConversationSetApprovalModeParams {
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
@@ -6685,7 +6717,7 @@ export interface ConversationSubscribeListParams {
 export interface ConversationSubscribeResult {
   subscriptionId: ConversationSubscriptionId
 }
-/** Stop one subscription of this connection: conversation.unsubscribe stops one made by conversation.subscribe or conversation.subscribeList, agents.unsubscribe one made by agents.subscribe, and either answers unknown_subscription for the other's. A frame already being written may arrive before the reply; none arrives after it. */
+/** Stop one subscription of this connection: conversation.unsubscribe stops one made by conversation.subscribe or conversation.subscribeList and answers unknown_subscription for another kind's. A frame already being written may arrive before the reply; none arrives after it. */
 export interface ConversationUnsubscribeParams {
   subscriptionId: ConversationSubscriptionId
 }
@@ -6785,7 +6817,7 @@ export interface GrantsChanged {
   /** The commits in this frame, in log order. A complete snapshot's pages together are the set. */
   grants: GrantFrameEntry[]
 }
-/** Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target; the agent catalog is one target, so a connection follows it at most once. unknown_subscription: no such live subscription on this connection, or one the other unsubscribe stops. cursor_ahead: after names a position past the stored history. incarnation_changed: after names another grant-log incarnation. grant_log_floor: after is older than the oldest retained grant-log record. */
+/** Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target. unknown_subscription: no such live subscription on this connection. cursor_ahead: after names a position past the stored history. incarnation_changed: after names another grant-log incarnation. grant_log_floor: after is older than the oldest retained grant-log record. */
 export const ConversationSubscriptionErrorCode = {
   SubscriptionCapacity: "subscription_capacity",
   SubscriptionDuplicate: "subscription_duplicate",
@@ -12969,8 +13001,8 @@ export const ProductMethod = {
   AgentsApplyLaunchSources: "agents.applyLaunchSources",
   AgentsSetLaunchSource: "agents.setLaunchSource",
   AgentsSetNativeHooks: "agents.setNativeHooks",
-  AgentsSubscribe: "agents.subscribe",
-  AgentsUnsubscribe: "agents.unsubscribe",
+  AgentsFollow: "agents.follow",
+  FollowsStop: "follows.stop",
   AgentsRuntimeStatus: "agents.runtimeStatus",
   AgentsRecheckRuntimes: "agents.recheckRuntimes",
   AgentsSetExecutablePath: "agents.setExecutablePath",
@@ -13335,7 +13367,8 @@ export const ProductEvent = {
   SessionTerminated: "session.terminated",
   ConversationView: "conversation.view",
   ConversationListed: "conversation.listed",
-  AgentsListed: "agents.listed",
+  FollowsChanged: "follows.changed",
+  FollowsEnded: "follows.ended",
   ConversationSubscriptionEnded: "conversation.subscriptionEnded",
   GrantsChanged: "grants.changed",
   GrantsSubscriptionEnded: "grants.subscriptionEnded",
@@ -13540,8 +13573,8 @@ export const productReadyMethods = [
   "agents.applyLaunchSources",
   "agents.setLaunchSource",
   "agents.setNativeHooks",
-  "agents.subscribe",
-  "agents.unsubscribe",
+  "agents.follow",
+  "follows.stop",
   "agents.runtimeStatus",
   "agents.recheckRuntimes",
   "agents.setExecutablePath",
@@ -14002,8 +14035,8 @@ export const productMethodGrants = {
   "agents.applyLaunchSources": "credential.manage",
   "agents.setLaunchSource": "credential.manage",
   "agents.setNativeHooks": "credential.manage",
-  "agents.subscribe": "server.read",
-  "agents.unsubscribe": "server.read",
+  "agents.follow": "server.read",
+  "follows.stop": null,
   "agents.runtimeStatus": "server.read",
   "agents.recheckRuntimes": "runtime.manage",
   "agents.setExecutablePath": "runtime.manage",

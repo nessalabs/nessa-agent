@@ -43,10 +43,10 @@ A person changes one gateway's catalog through `<namespace>/catalog/override.jso
 - **CATALOG-006** [model]: Every publish has a new `SnapshotId`; a runtime status of an older id never admits a launch.
   Model rules: gateway-catalog-snapshot#SnapshotIdGrows, gateway-catalog-snapshot#AdmitMatchesCurrentRules
   Required scenarios: publish-raises-minimum
-- **CATALOG-007** [model]: A change reaches new provider builds, `agents.listed` and the egress without a restart; a model the snapshot no longer has is refused at the next build as `model_unavailable`.
+- **CATALOG-007** [model]: A change reaches new provider builds, `agents.follow` and the egress without a restart; a model the snapshot no longer has is refused at the next build as `model_unavailable`.
   Model rules: gateway-catalog-snapshot#SnapshotConverges
   Required scenarios: override-adds-a-model
-- **CATALOG-011**: `agents.list` carries each model's effort levels and fast mode and the catalog status (revision, source, override state and problem); `agents.listed` is sent on every new snapshot.
+- **CATALOG-011**: `agents.list` carries each model's effort levels and fast mode and the catalog status (revision, source, override state and problem); `agents.follow` tells every new snapshot.
   Required scenarios: list-carries-catalog-status
 - **CATALOG-012**: Every change to the published override state or members, refusals and returns to the accepted file included, is audited before the accepted copy is saved and before it is published; a failed audit publishes nothing and the next poll retries; a failed accepted-copy write is audited as withdrawn and published as invalid with the accepted members kept, until `override.json` changes or the gateway restarts.
   Required scenarios: audit-before-publish
@@ -97,7 +97,7 @@ Adversarial review. Recheck runtime identity after I/O, exclude registered accou
 
 ### Desktop (P1-C-desktop)
 
-- **CATALOG-020** [model]: The picker lists exactly the models the chat's gateway lists, with their effort levels and fast mode, and follows a new snapshot without a reload. A listing is taken only from the current `agents.subscribe` or from a read nothing was written after, never older than the one held by `(gatewayEpoch, snapshotId)`; nothing under `src/` names a catalog file.
+- **CATALOG-020** [model]: The picker lists exactly the models the chat's gateway lists, with their effort levels and fast mode, and follows a new snapshot without a reload. A listing is taken only from the current `agents.follow` or from a read nothing was written after, never older than the one held by `(gatewayEpoch, snapshotId)`; nothing under `src/` names a catalog file.
   Model rules: desktop-workspace-catalog-follow#NeverBackward, desktop-workspace-catalog-follow#Converges, desktop-workspace-catalog-follow#PickerFollowsChatGateway
   Required scenarios: picker-follows-catalog-change
 

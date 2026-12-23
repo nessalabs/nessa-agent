@@ -29,7 +29,8 @@ use nessa_agent_engine::agent_execution::{
         StorageError,
     },
 };
-use nessa_session_store::{physical_record_schema, RecordStorage};
+use nessa_session_records::physical_record_schema;
+use nessa_session_store::RecordStorage;
 use nessa_sync::replication::{
     application::{begin_pass, finish_pass, RecordSource, StoreError, SyncError},
     domain::{Id, Limits, Scope},

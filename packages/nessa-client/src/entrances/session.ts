@@ -15,8 +15,15 @@ import { productMethodRules } from "../generated/product-method-rules.js"
 import type { Requester } from "../ports/requester.js"
 import { longestWait } from "../domain/method-waits.js"
 import { sharedRefusals, type ProductMethods } from "../generated/product-methods.js"
-import { checkedAnswer } from "../protocol/product-shape.js"
+import { checkedAnswer, checkedEvent } from "../protocol/product-shape.js"
 import { Calls } from "../application/calls.js"
+import { ConnectionFollows } from "../application/connection-follows.js"
+import {
+  ProductEvent,
+  ProductMethod,
+  type FollowsChanged,
+  type FollowsEnded,
+} from "../generated/product.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import { attachmentUploadUrl } from "../application/attachment-upload.js"
 import type { AttachmentUploadRequest } from "../ports/attachment-upload.js"
@@ -129,8 +136,26 @@ export async function establishManagedSession(options: NessaClientConnectOptions
     longestWait,
     readAnswer: checkedAnswer,
   })
+  const follower = new ConnectionFollows({
+    connection: managed,
+    clock: systemClock,
+    chance: Math.random,
+    rules: productMethodRules,
+    sharedRefusals,
+    answerWithinMs: config.requestTimeoutMs,
+    words: {
+      changed: ProductEvent.FollowsChanged,
+      ended: ProductEvent.FollowsEnded,
+      stop: ProductMethod.FollowsStop,
+    },
+    readChanged: (payload) =>
+      checkedEvent(ProductEvent.FollowsChanged, payload) as FollowsChanged,
+    readEnded: (payload) =>
+      checkedEvent(ProductEvent.FollowsEnded, payload) as FollowsEnded,
+  })
   return {
     managed,
+    follower,
     profile: initial.session.profile,
     newRequestId: systemIds.requestId,
     requester,

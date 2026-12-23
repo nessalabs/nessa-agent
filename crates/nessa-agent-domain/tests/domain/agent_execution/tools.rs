@@ -445,6 +445,27 @@ fn a_structured_result_is_bounded_exact_json_text_beside_the_result_text() {
 }
 
 #[test]
+fn call_arguments_are_one_json_object_within_their_bound() {
+    let sized = |bytes: usize| format!("{{\"a\":\"{}\"}}", "x".repeat(bytes - 8));
+    let kept = sized(MAX_MCP_ARGUMENTS_BYTES);
+    assert_eq!(McpCallArguments::new(kept.clone()).unwrap().as_str(), kept);
+    assert_eq!(
+        McpCallArguments::new(sized(MAX_MCP_ARGUMENTS_BYTES + 1)),
+        Err(ExecutionError::ValueTooLong {
+            field: "mcp tool arguments",
+            max_bytes: MAX_MCP_ARGUMENTS_BYTES
+        })
+    );
+    for refused in ["", "[]", "{} {}", "{\"a\"}"] {
+        assert_eq!(
+            McpCallArguments::new(refused.to_owned()),
+            Err(ExecutionError::InvalidMcpCallArguments),
+            "{refused}"
+        );
+    }
+}
+
+#[test]
 fn a_live_tool_call_keeps_its_first_mcp_identity_and_refuses_another() {
     let execution = ExecutionId::new("execution").unwrap();
     let id = ToolCallId::new("tool").unwrap();

@@ -176,6 +176,7 @@ it("reads whether a refused call happened from the gateway's answer", async () =
 
 connectionContract("The managed connection", () => {
   const { session, wires, reconnected } = fixture()
+  let said = 1
   return {
     connection: session,
     down: async () => wires.at(-1)!.drop(),
@@ -183,6 +184,12 @@ connectionContract("The managed connection", () => {
     close: () => session.close(),
     answer: (id, payload) =>
       wires.at(-1)!.say(JSON.stringify({ type: "res", id, ok: true, payload })),
+    say: (event, payload) =>
+      wires
+        .at(-1)!
+        .say(
+          JSON.stringify({ type: "event", event, payload, seq: ++said, stateVersion: 0 }),
+        ),
   }
 })
 
@@ -198,5 +205,6 @@ connectionContract("The pretend connection", () => {
         payload,
         connection.sends.findIndex((send) => send.runId === runId) + 1,
       ),
+    say: (event, payload) => connection.say(event, payload),
   }
 })

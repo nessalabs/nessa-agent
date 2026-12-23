@@ -27,7 +27,7 @@ use nessa_artifacts_core::{
     Target, WriteDecision,
 };
 use nessa_auth::domain::Owner;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
     sync::{Mutex, MutexGuard, PoisonError},

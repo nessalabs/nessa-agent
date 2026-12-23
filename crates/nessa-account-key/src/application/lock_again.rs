@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use nessa_account_key_core::{
     copies_out_of_reach, next_lock_again_step, KeyVersionLock, LockAgain, LockAgainStep, Wanted,
@@ -11,7 +12,7 @@ use super::{
     keys::{hold, Here},
     line::Recorded,
     lists::{has_servers, owner_version, Before, Changing, List},
-    AccountKeys, Action, Initiator, Order, Person, StillReads, Uploaded,
+    AccountKeys, Action, Holding, Initiator, Order, Person, StillReads, Uploaded,
 };
 use crate::domain::{has_hex, new_id, AccountKeyProblem, KeyServiceProblem};
 
@@ -29,8 +30,11 @@ fn lock_of(one: &OwnedKey) -> KeyVersionLock {
 }
 
 impl AccountKeys {
-    pub(super) async fn lock_keys_again(&self) -> Result<(), AccountKeyProblem> {
-        let here = self.here().await?;
+    pub(super) async fn lock_keys_again(
+        &self,
+        holding: &Arc<Holding>,
+    ) -> Result<(), AccountKeyProblem> {
+        let here = self.here(holding).await?;
         for _ in 0..MOST_PASSES {
             let owned = self.owned_keys(&here).await?;
             let (mut changed, mut first_problem, mut in_a_row) = (false, None, 0);
@@ -39,7 +43,8 @@ impl AccountKeys {
                 .iter()
                 .partition(|(key, _)| last.as_ref().is_some_and(|last| *key <= last));
             for (key, listed) in after.into_iter().chain(before) {
-                self.may_go_on_by_itself(&here.line.session.account)?;
+                here.line.holding.may_go_on()?;
+                self.may_go_on_by_itself(&here.line.session().account)?;
                 match self.lock_key_again(&here, key, listed).await {
                     Ok(one) => {
                         changed |= one;
@@ -73,10 +78,10 @@ impl AccountKeys {
         order: Order,
         key: &str,
     ) -> Result<(), AccountKeyProblem> {
-        let (here, by) = self.here_for(&order).await?;
         let action = Action::RemoveArtifactKey {
             key: key.to_owned(),
         };
+        let (here, by) = self.here_for(&order, &action).await?;
         self.audited(&here.line, by, action, async |on| {
             let Some(mut versions) = self.owned_keys(&here).await?.remove(key) else {
                 return Ok(());
@@ -315,7 +320,7 @@ impl AccountKeys {
             let KeyHolder::Account { account, .. } = &one.holder else {
                 continue;
             };
-            if *account == here.line.session.account {
+            if *account == here.line.session().account {
                 continue;
             }
             let named = person_on(list, account)?.ok_or(KeyServiceProblem::Malformed)?;

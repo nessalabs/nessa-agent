@@ -2,9 +2,9 @@ use crate::outsider::Outsider;
 use crate::world::{ana, ports_over, Window};
 use async_trait::async_trait;
 use nessa_account_key::application::{
-    AccountKeys, Initiator, KeySecret, KeyServices, Session, Sessions, Status,
+    AccountKeys, Initiator, KeySecret, KeyServices, Session, SignIn, SignedIn, Status,
 };
-use nessa_account_key::infrastructure::http::{HttpKeyServices, ServiceAccess, ServiceAccesses};
+use nessa_account_key::infrastructure::{http::HttpKeyServices, stand_in::StandInSignIns};
 use nessa_cloud_contract::{EndReason, KeyRef, MemberPage, Mode, Page, PageRole};
 use nessa_docs::application::{AccessAsk, DocMerge, DocPorts, LiveDocs};
 use nessa_docs::domain::{DocId, PersonId};
@@ -41,25 +41,14 @@ struct Person {
     http: reqwest::Client,
 }
 
-impl Sessions for Person {
+impl Person {
     fn current(&self) -> Option<Session> {
         Some(Session {
             account: self.account.clone(),
             device: support::device(1),
         })
     }
-}
 
-impl ServiceAccesses for Person {
-    fn access(&self, _session: &Session) -> Option<ServiceAccess> {
-        Some(ServiceAccess {
-            base: self.base.clone(),
-            token: Zeroizing::new(self.token.clone()),
-        })
-    }
-}
-
-impl Person {
     async fn people(&self, page: &str) -> MemberPage {
         let path = format!("/live/pages/{page}/people");
         serde_json::from_slice(&self.asks("GET", &path, vec![]).await).unwrap()
@@ -116,7 +105,13 @@ impl Person {
     }
 
     fn live(self: &Arc<Self>) -> Arc<HttpLive> {
-        Arc::new(HttpLive::new(self.clone(), self.clone()).unwrap())
+        let sign_in = SignIn {
+            token: Zeroizing::new(self.token.clone()),
+            ..support::sign_in(self.current().unwrap())
+        };
+        let sign_ins = StandInSignIns::of(Some(sign_in));
+        let signed_in = Arc::new(SignedIn::new(Arc::new(sign_ins)));
+        Arc::new(HttpLive::new(self.base.clone(), signed_in).unwrap())
     }
 
     async fn account_keys(self: &Arc<Self>) -> Arc<AccountKeys> {
@@ -125,8 +120,8 @@ impl Person {
         device.account.clone_from(&self.account);
         device.sign_in();
         let session = self.current().unwrap();
-        let services = HttpKeyServices::new(self.clone()).unwrap();
-        let keys = device.keys_over(services.of(&session));
+        let services = HttpKeyServices::new(self.base.clone()).unwrap();
+        let keys = device.keys_over(services.of(&support::holding(session, &self.token)));
         if keys.status().await.unwrap().status == Status::NoneYet {
             keys.create(support::order(&keys)).await.unwrap();
             keys.keep_up().await.unwrap();

@@ -16,6 +16,7 @@ import {
   NessaRpcError,
   ProductMethod,
   createSubscriptionGate,
+  following,
   subscriptionLimits,
   viewEntryBounds,
   type AgentsListResult,
@@ -33,7 +34,6 @@ import {
   type ConversationView,
   type ConversationViewCursor,
   type ListSubscriptionHandlers,
-  type AgentsSubscriptionHandlers,
   type ArtifactSubscriptionHandlers,
   type Subscription,
   type SubscriptionEnd,
@@ -45,6 +45,7 @@ import {
   type WorkspaceWindow,
 } from "@nessa/client"
 import type { GatewayClient } from "./gateway-source"
+import { FakeFollowGateway } from "../../../../../packages/nessa-client/src/ports/follow-link-fake"
 import type { SharingClient } from "./sharing-gateway"
 import type { WindowPublishClient } from "./window-publisher"
 import type { WindowCommandClient } from "./window-commands"
@@ -123,7 +124,7 @@ export const gatewayConversationIds = {
 type Method =
   | "subscribe"
   | "subscribeList"
-  | "subscribeAgents"
+  | "followAgents"
   | "subscribeArtifact"
   | "unsubscribe"
   | "create"
@@ -210,7 +211,7 @@ export const fakeCallMethods = {
   listChannels: "channel.list",
   createChannel: "channel.create",
   listAgents: "agents.list",
-  subscribeAgents: "agents.subscribe",
+  followAgents: "agents.follow",
   subscribeArtifact: "artifact.subscribe",
   profilesFor: "profile.list",
   setProfile: "conversation.setProfile",
@@ -534,6 +535,8 @@ export interface FakeGateway {
   publishList(): void
   /** Ends every live subscription to `target` (a conversation id, or `"list"`) with `end`. */
   end(target: string, end: SubscriptionEnd): void
+  endAgents(again: boolean): void
+  followedAgents(): number
   /** The live subscriptions to `target` (a conversation id, or `"list"`). */
   live(target: string): number
   /** The cursor a frame of the conversation would carry now. */
@@ -565,11 +568,6 @@ type Live =
       readonly target: "list"
       readonly kind: "list"
       readonly handlers: ListSubscriptionHandlers
-    }
-  | {
-      readonly target: "agents"
-      readonly kind: "agents"
-      readonly handlers: AgentsSubscriptionHandlers
     }
   | {
       readonly target: string
@@ -638,7 +636,7 @@ export function fakeGateway(
     },
     set agentsCatalog(listing: AgentsListResult) {
       agentsCatalog = listing
-      for (const [id, live] of subscriptions) if (live.kind === "agents") sendAgents(id)
+      for (const link of agentLinks) tellAgents(link)
     },
   }
   let agentsCatalog: AgentsListResult = {
@@ -707,10 +705,6 @@ export function fakeGateway(
           view: options.now ? { ...held, serverNowMs: options.now() } : held,
         })
     })
-  const sendAgents = (id: string) =>
-    deliver(id, (live) => {
-      if (live.kind === "agents") live.handlers.catalog(agentsCatalog)
-    })
   const firstListSent = new Set<string>()
   const sendList = (id: string) =>
     deliver(id, (live) => {
@@ -746,6 +740,33 @@ export function fakeGateway(
         subscriptions.delete(id)
         return answer("unsubscribe", [id], () => undefined).then(() => undefined)
       },
+    }
+  }
+  type AgentsLink = FakeFollowGateway<AgentsListResult, unknown>
+  const agentLinks = new Set<AgentsLink>()
+  const tellAgents = (link: AgentsLink) =>
+    void Promise.resolve()
+      .then(() => undefined)
+      .then(() => link.tell({ whole: true, change: agentsCatalog }))
+  const agentsLink = (): AgentsLink => {
+    const link: AgentsLink = new FakeFollowGateway(state.status === "connected")
+    if (state.status === "closed") link.giveUp(state.error)
+    link.whenOpened = () => {
+      const open = link.newest()
+      answer("followAgents", [], () => tellAgents(link)).catch((refusal: unknown) => {
+        if (link.newest() === open) link.end({ again: false, refusal })
+      })
+    }
+    agentLinks.add(link)
+    return link
+  }
+  const soon = (run: () => void) => {
+    let over = false
+    void Promise.resolve().then(() => {
+      if (!over) run()
+    })
+    return () => {
+      over = true
     }
   }
   const endAll = (target: string | undefined, end: SubscriptionEnd) => {
@@ -1136,6 +1157,12 @@ export function fakeGateway(
     },
     agents: {
       list: () => answer("listAgents", [], () => fake.agentsCatalog) as never,
+      follow: (options) =>
+        following(
+          agentsLink(),
+          { after: (_ms, run) => soon(run), chance: () => 0 },
+          options,
+        ),
     },
     channels: {
       list: () =>
@@ -1289,17 +1316,6 @@ export function fakeGateway(
             openingViews -= 1
           })
         }) as never,
-      agents: (handlers, { signal } = {}) =>
-        gated(
-          "agents",
-          signal,
-          () =>
-            answer("subscribeAgents", [], () => {
-              const handle = opened({ target: "agents", kind: "agents", handlers })
-              sendAgents(handle.id)
-              return handle
-            }) as Promise<Subscription>,
-        ) as never,
       artifact: (artifactId, handlers, { signal } = {}) =>
         gated(
           `artifact:${artifactId}`,
@@ -1340,6 +1356,8 @@ export function fakeGateway(
     close() {
       closed = true
       endAll(undefined, { reason: "disconnected" })
+      const error = new Error("The client was closed")
+      for (const link of agentLinks) link.giveUp(error)
     },
   }
   return Object.assign(fake, {
@@ -1372,6 +1390,12 @@ export function fakeGateway(
     end(target: string, end: SubscriptionEnd) {
       endAll(target, end)
     },
+    endAgents(again: boolean) {
+      const refusal = new NessaRpcError("forbidden", "Not permitted")
+      for (const link of agentLinks) link.end(again ? { again } : { again, refusal })
+    },
+    followedAgents: () =>
+      [...agentLinks].reduce((held, link) => held + link.served.size, 0),
     live: (target: string) =>
       [...subscriptions.values()].filter((live) => live.target === target).length,
     cursor,
@@ -1381,7 +1405,12 @@ export function fakeGateway(
     setState(next: ConnectionState) {
       state = next
       // The client ends its subscriptions before anyone hears the state.
-      if (next.status !== "connected") endAll(undefined, { reason: "disconnected" })
+      if (next.status !== "connected") {
+        endAll(undefined, { reason: "disconnected" })
+      }
+      for (const link of agentLinks)
+        if (next.status === "closed") link.giveUp(next.error)
+        else link.connect(next.status === "connected")
       for (const observer of [...observers]) observer(next)
     },
     publishEvent: publish,

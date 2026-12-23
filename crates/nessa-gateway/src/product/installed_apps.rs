@@ -33,7 +33,9 @@ use crate::installed_apps::application::{
     CatalogueEntry, Checked, Installed, IssuedAppCredential, Review, SetupChoice, UpdateApproval,
     UpdateOutcome,
 };
-use crate::installed_apps::transfer::{TransferError, Transfers};
+use crate::installed_apps::transfer::{
+    TransferError, Transfers, MAX_TRANSFER_BYTES, MAX_TRANSFER_PART_BYTES,
+};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use nessa_app_package::{
@@ -57,12 +59,16 @@ use nessa_protocol::product::generated::{
     AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams, AppsUninstallResult,
     AppsUpdateParams, AppsUpdateResult, InstalledApp, ReferenceKind,
 };
+use nessa_protocol::product::generated::{MAX_APP_TRANSFER_BYTES, MAX_APP_TRANSFER_PART_BYTES};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::AppRight as GrantedRight;
 use serde::de::DeserializeOwned;
 use serde_json::json;
+
+const _: () = assert!(MAX_TRANSFER_BYTES == MAX_APP_TRANSFER_BYTES);
+const _: () = assert!(MAX_TRANSFER_PART_BYTES == MAX_APP_TRANSFER_PART_BYTES);
 
 /// Give a new connection its own held transfers, which end with it.
 pub(super) fn attach_transfers(state: &mut ProductRouteState) {

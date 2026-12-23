@@ -11,7 +11,7 @@ summary: A conversation's save is several facts, and a writer can die between
 sources:
   - docs/state/tla/services/sdk/SaveTakeover.tla
   - crates/nessa-session-store/src/record_writer.rs
-  - crates/nessa-session-store/src/save_group.rs
+  - crates/nessa-session-records/src/save_group.rs
   - crates/nessa-session-store/src/record.rs
   - crates/nessa-server/src/composition/leader.rs
   - verification/eval/enterprise/stories/pair-leader-kill-mid-save.ts

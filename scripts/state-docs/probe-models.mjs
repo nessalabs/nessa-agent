@@ -40,6 +40,9 @@ import { probes as artifactAsk } from "./probes/artifact-ask.mjs"
 import { probes as artifactThreadWorking } from "./probes/artifact-thread-working.mjs"
 import { probes as namedFileNudge } from "./probes/named-file-nudge.mjs"
 import { probes as cloudCall } from "./probes/cloud-call.mjs"
+import { probes as webhookHandOver } from "./probes/webhook-hand-over.mjs"
+import { probes as webhookTurn } from "./probes/webhook-turn.mjs"
+import { probes as cloudSocket } from "./probes/cloud-socket.mjs"
 import { probes as pageBuilders } from "./probes/page-builders.mjs"
 import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
 import { probes as artifactStore } from "./probes/artifact-store.mjs"
@@ -139,6 +142,7 @@ import { probes as accountKeyChoices } from "./probes/account-key-choices.mjs"
 import { probes as accountKeyKeeping } from "./probes/account-key-keeping.mjs"
 import { probes as accountKeyPeople } from "./probes/account-key-people.mjs"
 import { probes as accountKeyUpkeep } from "./probes/account-key-upkeep.mjs"
+import { probes as signInDoor } from "./probes/sign-in-door.mjs"
 import { probes as admissionAnswers } from "./probes/admission-answers.mjs"
 import { probes as gatewayCall } from "./probes/gateway-call.mjs"
 import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
@@ -239,6 +243,9 @@ const probes = [
   ...namedFileNudge,
   ...artifactRecents,
   ...cloudCall,
+  ...webhookHandOver,
+  ...webhookTurn,
+  ...cloudSocket,
   ...pageBuilders,
   ...artifactStore,
   ...artifactFollow,
@@ -335,6 +342,7 @@ const probes = [
   ...accountKeyKeeping,
   ...accountKeyPeople,
   ...accountKeyUpkeep,
+  ...signInDoor,
   ...admissionAnswers,
   ...gatewayCall,
   ...githubInstallationTokens,

@@ -122,7 +122,7 @@ past filtered facts. Cursors are opaque and belong to this conversation and stre
 incarnation; preserve them unchanged. A subscription opens no agent. Each iterator
 retains at most 16 batches while waiting for its single async consumer. All unanswered
 opens on a connection share a separate 16-batch buffer and an identity bound derived
-from the published conversation/list target limits plus the single agent catalogue.
+from the published limits of conversation, list, issue and artifact targets.
 Early semantic frames are validated before retention. An invalid early frame or
 buffer overflow ends every affected open explicitly and closes each actual handle
 when its reply arrives; an unanswered open cannot yet attribute unknown identities.

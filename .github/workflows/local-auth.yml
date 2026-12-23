@@ -341,10 +341,10 @@ jobs:
               'Cargo.lock',
               'crates/nessa-auth/src/domain/pairing/value_objects/wire-values.json',
               'crates/nessa-auth/src/domain/pairing/value_objects/wire_values.rs',
-              'crates/nessa-session-store/src/stream_fact.rs',
-              'crates/nessa-session-store/src/record_source.rs',
+              'crates/nessa-session-records/src/stream_fact.rs',
+              'crates/nessa-session-records/src/physical_record.rs',
               'crates/nessa-agent-engine/src/agent_execution/mcp_servers/server.rs',
-              'crates/nessa-mcp-client/src/servers.rs',
+              'crates/nessa-agent-engine/src/agent_execution/mcp_servers/launch.rs',
               'crates/nessa-conversation/src/domain/value_objects/channel.rs',
               'crates/nessa-conversation/src/domain/value_objects/vm_lifetime.rs',
               'crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/artifact_ask.rs',
@@ -723,6 +723,9 @@ jobs:
           node-version: 24
       - name: Compile every crate and its tests
         run: node scripts/rust-packages.mjs tested cargo check --locked -p nessa-gateway-endpoint -p nessa-local-database CRATES --all-targets
+      - name: Compile the session records alone
+        if: ${{ !cancelled() }}
+        run: cargo check --locked -p nessa-session-records
       - name: Compile the desktop app and its tests
         if: ${{ !cancelled() }}
         run: cargo check --locked -p nessa-app --no-default-features --all-targets
@@ -1128,6 +1131,13 @@ jobs:
         # and hit 45 twice on one PR the same night; 60 still ends a deadlock
         # long before the job does (#366).
         timeout-minutes: 60
+      - if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && runner.os == 'Linux' }}
+        env:
+          NESSA_REQUIRE_CONFORMANCE: "1"
+        run: node scripts/rust-packages.mjs linux cargo test CRATES
+        timeout-minutes: 30
+      - if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && runner.os == 'Linux' }}
+        run: node scripts/rust-packages.mjs linux cargo clippy CRATES --all-targets -- -D warnings
       # Passing libtest output is normally captured. Keep these bounded native
       # receipts visible even when a separate strict fixture precondition fails.
       - name: Capture native retained-file security query order
