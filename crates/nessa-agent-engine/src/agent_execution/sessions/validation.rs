@@ -517,7 +517,7 @@ pub(super) fn validate_decline(
     let preceding = prefix
         .last()
         .ok_or_else(|| corrupt("decline has no owed stop"))?;
-    if !crate::agent_execution::agents::decline_stop_is_owed(invocation, preceding) {
+    if !crate::agent_execution::agents::stopped_owed(invocation, prefix.len() - 1) {
         return Err(corrupt("decline preparation does not follow owed work"));
     }
     if event.kind != preceding.kind

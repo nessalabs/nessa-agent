@@ -65,9 +65,17 @@ test("an outsider names nessa-sdk and nothing else of ours", () => {
   assert.match(without, /does not name nessa-sdk/)
 })
 
-test("an outsider turns on no feature, however it is asked for", () => {
+test("an outsider turns on no feature beyond the default, however it is asked for", () => {
   const declared = [dep("nessa-sdk")]
   assert.deepEqual(outsiderFailures(example(declared, [SDK], ["default"])), [])
+  const usual = { ...SDK, features: { default: ["acp"], acp: ["dep:nessa-acp"] } }
+  assert.deepEqual(outsiderFailures(example(declared, [usual], ["acp", "default"])), [])
+  assert.match(
+    outsiderFailures(example(declared, [usual], ["acp", "default", "postgres"]))[0],
+    /turns on postgres of nessa-sdk/,
+  )
+  const [less] = outsiderFailures(example(declared, [usual], ["acp"]))
+  assert.match(less, /turns off the default features of nessa-sdk/)
   const others = example(declared, [SDK, pkg("tokio", REGISTRY)])
   others.resolve.nodes.at(-1).features = ["rt"]
   assert.deepEqual(outsiderFailures(others), [])

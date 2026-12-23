@@ -24,7 +24,7 @@ export async function bundleAppClient(outFile) {
     logLevel: "error",
     build: {
       lib: {
-        entry: resolve(root, "packages/nessa-client/src/index.ts"),
+        entry: resolve(root, "packages/nessa-client/src/entrances/node.ts"),
         formats: ["es"],
         fileName: () => basename(outFile),
       },
@@ -35,7 +35,7 @@ export async function bundleAppClient(outFile) {
       // One file: the app host embeds and writes only this one, so a chunk
       // split out for a dynamic import (Windows' private file reader) would
       // never reach the app.
-      rollupOptions: { output: { inlineDynamicImports: true } },
+      rollupOptions: { external: /^node:/, output: { inlineDynamicImports: true } },
       minify: true,
       copyPublicDir: false,
       reportCompressedSize: false,

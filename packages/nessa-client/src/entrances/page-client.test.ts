@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { conversationWorkspaceTimeoutMs } from "../domain/agent-budgets.js"
 import { NessaAnswerShapeError } from "../protocol/product-shape.js"
-import { openNessaPage } from "./page.js"
+import { openNessaPage } from "./page-client.js"
 
 interface Said {
   readonly id?: string

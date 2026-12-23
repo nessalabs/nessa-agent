@@ -8,9 +8,15 @@ const api = read("docs/generated/client-api.json")
 const normalize = (text) => text.replace(/\s+/g, " ").trim()
 const summary = (node) =>
   normalize((node?.comment?.summary ?? []).map((part) => part.text).join(""))
-const exported = (name) =>
-  api.children.find((node) => node.name === name && node.kind === 256)
+const nodes = api.children.flatMap((entrance) => entrance.children ?? [])
+const exported = (name) => nodes.find((node) => node.name === name && node.kind === 256)
+const classes = {
+  GatewayClient: 1,
+  NessaClient: 2,
+  NessaClientConfig: 1,
+}
 
+let interfaces = 0
 for (const path of [
   "protocol/product/v1.json",
   ...["common", "frames", "server", "shortcuts"].map(
@@ -20,6 +26,7 @@ for (const path of [
   for (const [name, definition] of Object.entries(read(path).$defs)) {
     const reflection = exported(name)
     if (!reflection) continue // Only public interfaces are part of this reference.
+    interfaces += 1
     assert(definition.description, `${name} needs a source description`)
     assert.equal(
       summary(reflection),
@@ -36,11 +43,17 @@ for (const path of [
     }
   }
 }
-for (const name of ["NessaClient", "NessaClientConfig"]) {
-  const reflection = api.children.find((node) => node.name === name)
+assert(interfaces > 300, `Only ${interfaces} protocol interfaces are in the reference`)
+const documented = Object.entries(classes).flatMap(([name, expected]) => {
+  const found = nodes.filter((node) => node.name === name && node.children)
+  assert.equal(found.length, expected, `${name} is missing from the reference`)
+  return found
+})
+for (const reflection of documented) {
+  const { name } = reflection
   assert(summary(reflection), `${name} needs an explanation`)
-  for (const member of reflection.children ?? []) {
-    if (member.inheritedFrom) continue
+  for (const member of reflection.children) {
+    if (member.inheritedFrom || member.flags?.isProtected) continue
     const candidates = [member, ...(member.signatures ?? []), member.getSignature].filter(
       Boolean,
     )

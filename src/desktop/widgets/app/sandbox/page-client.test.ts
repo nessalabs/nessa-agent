@@ -43,6 +43,14 @@ describe("the client as a page is given it", () => {
     ])
   })
 
+  it("[CALL-009|test|page-size] stays under its limit", () => {
+    expect(new TextEncoder().encode(script).length).toBeLessThan(562_000)
+  })
+
+  it("[CALL-009|test|page-has-no-node] opens no socket", () => {
+    expect(script).not.toMatch(/\bWebSocket\(|\bprocess\.env\b/u)
+  })
+
   it("[PAGECLIENT-001|test|script-cannot-end-early] leaves the page's own markup whole after it", () => {
     expect(openPage("light").after).toBe("page")
     const html = sandboxedDocument(

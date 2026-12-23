@@ -5,16 +5,16 @@ use crate::application::{
 };
 use crate::application::{Changed, RecordsError, StoredFile};
 use crate::domain::{BlobName, Place};
-use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, OwnerRef};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::{
-    permissions::ActionContext,
-    sessions::{ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, PublishedFile},
-};
-use nessa_sdk::domain::{
+use nessa_agent_domain::{
     agent_execution::{executions::ExecutionId, leases::LeaseId},
     common::value_objects::{MediaType, Sha256Digest},
 };
+use nessa_agent_engine::agent_execution::{
+    permissions::ActionContext,
+    sessions::{ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, PublishedFile},
+};
+use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, OwnerRef};
+use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sql::{params, Row, Tx};
 use nessa_types::app_identity::ExtensionAppId;
 use std::collections::HashMap;

@@ -235,7 +235,7 @@ only that surface's prior credentials. Other surface names default to `server.re
 `nessa mcp` signs in with it. Add `--expires-at` for temporary access. This is an offline OS-authorized operation, never a capability
 selected by remote `client.id` or `surface` metadata.
 
-The Node SDK loads `auth/surfaces/<client.id>.token` automatically when `auth` is
+The Node SDK (`@nessa/client/node`) loads `auth/surfaces/<client.id>.token` automatically when `auth` is
 omitted, using its stage and `NESSA_DATA_DIR` / `NESSA_INSTANCE` namespace. A custom
 `CredentialSource` can use another host's private storage. The desktop panel injects
 its native source. Browser callers must supply a source or explicit credential.

@@ -1,6 +1,6 @@
+use nessa_agent_domain::agent_execution::tools::McpTool;
+use nessa_agent_domain::mcp_apps::UiResourceUri;
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::agent_execution::tools::McpTool;
-use nessa_sdk::domain::mcp_apps::UiResourceUri;
 
 /// The UI an MCP tool declared, as its server last listed it (ADR 344).
 ///
