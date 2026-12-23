@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
+use nessa_account_key::application::Pass;
 use nessa_cloud_contract::{
     ChangePageModeRequest, ChangePageOptionsRequest, CreatePageRequest, DeletePageRequest,
     LivePage, LiveSettingsRequest, Page, PagePage, PageVisits, Refused, Release,
@@ -10,7 +11,6 @@ use nessa_telemetry::send_to;
 use reqwest::{header::CONTENT_TYPE, Client, Method, RequestBuilder};
 use serde::{de::DeserializeOwned, Serialize};
 use url::Url;
-use zeroize::Zeroizing;
 
 use crate::application::PagesService;
 use crate::domain::ServiceProblem;
@@ -22,10 +22,11 @@ const SLOWEST_BYTES_A_SECOND: usize = 32 * 1024;
 const PAGES_AT_ONCE: u32 = 20;
 const ROWS_AT_ONCE: u32 = 40;
 
+#[derive(Clone)]
 pub struct HttpPages {
     http: Client,
     base: Url,
-    token: Zeroizing<String>,
+    pass: Pass,
 }
 
 pub struct Answer {
@@ -33,9 +34,33 @@ pub struct Answer {
     pub body: Vec<u8>,
 }
 
+async fn answer_to(request: RequestBuilder, most_bytes: usize) -> Result<Answer, ServiceProblem> {
+    let mut response = send_to(SERVICE, request).await.map_err(|problem| {
+        if problem.is_connect() || problem.is_builder() {
+            ServiceProblem::NotSent
+        } else {
+            ServiceProblem::Lost
+        }
+    })?;
+    let status = response.status().as_u16();
+    let most_bytes = if response.status().is_success() {
+        most_bytes
+    } else {
+        MOST_ANSWER_BYTES
+    };
+    let mut body = Vec::new();
+    while let Some(part) = response.chunk().await.map_err(|_| ServiceProblem::Lost)? {
+        if part.len() > most_bytes - body.len() {
+            return Err(ServiceProblem::Lost);
+        }
+        body.extend_from_slice(&part);
+    }
+    Ok(Answer { status, body })
+}
+
 impl HttpPages {
-    pub fn new(http: Client, base: Url, token: Zeroizing<String>) -> Self {
-        Self { http, base, token }
+    pub fn new(http: Client, base: Url, pass: Pass) -> Self {
+        Self { http, base, pass }
     }
 
     fn address(&self, path: &[&str]) -> Result<Url, ServiceProblem> {
@@ -61,30 +86,12 @@ impl HttpPages {
         sending: usize,
         most_bytes: usize,
     ) -> Result<Answer, ServiceProblem> {
+        let holding = self.pass.holds().map_err(|_| ServiceProblem::NotSent)?;
         let request = request
             .timeout(within(sending.max(most_bytes)))
-            .bearer_auth(self.token.as_str());
-        let mut response = send_to(SERVICE, request).await.map_err(|problem| {
-            if problem.is_connect() || problem.is_builder() {
-                ServiceProblem::NotSent
-            } else {
-                ServiceProblem::Lost
-            }
-        })?;
-        let status = response.status().as_u16();
-        let most_bytes = if response.status().is_success() {
-            most_bytes
-        } else {
-            MOST_ANSWER_BYTES
-        };
-        let mut body = Vec::new();
-        while let Some(part) = response.chunk().await.map_err(|_| ServiceProblem::Lost)? {
-            if part.len() > most_bytes - body.len() {
-                return Err(ServiceProblem::Lost);
-            }
-            body.extend_from_slice(&part);
-        }
-        Ok(Answer { status, body })
+            .bearer_auth(holding.token().as_str());
+        let answered = holding.while_it_lasts(answer_to(request, most_bytes)).await;
+        answered.map_err(|_| ServiceProblem::Lost)?
     }
 
     pub async fn send(

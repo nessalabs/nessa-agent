@@ -133,6 +133,7 @@ import { probes as accountKeyChoices } from "./probes/account-key-choices.mjs"
 import { probes as accountKeyKeeping } from "./probes/account-key-keeping.mjs"
 import { probes as accountKeyPeople } from "./probes/account-key-people.mjs"
 import { probes as accountKeyUpkeep } from "./probes/account-key-upkeep.mjs"
+import { probes as signInDoor } from "./probes/sign-in-door.mjs"
 import { probes as admissionAnswers } from "./probes/admission-answers.mjs"
 import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
 import { probes as githubAppRegistration } from "./probes/github-app-registration.mjs"
@@ -322,6 +323,7 @@ const probes = [
   ...accountKeyKeeping,
   ...accountKeyPeople,
   ...accountKeyUpkeep,
+  ...signInDoor,
   ...admissionAnswers,
   ...githubInstallationTokens,
   ...githubAppRegistration,

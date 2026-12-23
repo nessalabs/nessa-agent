@@ -5,6 +5,7 @@ use std::sync::{
 };
 
 use async_trait::async_trait;
+use nessa_account_key::application::SignedIn;
 use nessa_auth::application::ports::Clock;
 use nessa_protocol::nessa_cloud::devices::DeviceRecord;
 use ring::signature::{Ed25519KeyPair, KeyPair};
@@ -13,15 +14,15 @@ use serde_json::json;
 use crate::nessa_cloud::{
     application::{
         AuditUnavailable, CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord,
-        CloudCallbackListener, CloudConnectionStore, NessaCloudConnections, PendingCloudCallback,
-        StoreError,
+        CloudCallbackListener, CloudConnectionStore, CloudConnectionWatcher, CloudSignIns,
+        HeldConnections, NessaCloudConnections, PendingCloudCallback, StoreError,
     },
     directory::{
         application::{DevicesControlClient, DevicesError, DirectoryStore, NativeRecordSigner},
         domain::DirectoryRecord,
     },
     domain::{
-        AdmissionToken, CloudAccount, CloudTier, GatewayPublicKey, IssuerPublicKey,
+        AccountToken, AdmissionToken, CloudAccount, CloudTier, GatewayPublicKey, IssuerPublicKey,
         VerifiedCloudConnection,
     },
     infrastructure::{ConfiguredCloudEndpoint, Ed25519CloudTokenVerifier, NessaCloudConfig},
@@ -166,6 +167,7 @@ pub fn connection(user: &str) -> VerifiedCloudConnection {
         AdmissionToken::new("admission.token".into()).unwrap(),
     )
     .unwrap()
+    .with_account_token(Some(AccountToken::new("account.token".into()).unwrap()))
 }
 
 pub struct Cloud {
@@ -174,6 +176,7 @@ pub struct Cloud {
     pub audit: Arc<Audit>,
     pub clock: Arc<Time>,
     pub connections: Arc<NessaCloudConnections>,
+    pub signed_in: Arc<SignedIn>,
 }
 
 pub fn cloud(signed_in_as: Option<&str>) -> Cloud {
@@ -193,12 +196,35 @@ pub fn cloud(signed_in_as: Option<&str>) -> Cloud {
         audit.clone(),
         clock.clone(),
     ));
+    let signed_in = Arc::new(SignedIn::new(Arc::new(CloudSignIns {
+        access: access.clone(),
+        connections: connections.clone(),
+    })));
+    let watcher: Arc<dyn CloudConnectionWatcher> = signed_in.clone();
+    connections.add_watcher(Arc::downgrade(&watcher));
     Cloud {
         access,
         store,
         audit,
         clock,
         connections,
+        signed_in,
+    }
+}
+
+impl Cloud {
+    pub fn held(&self) -> HeldConnections {
+        HeldConnections {
+            signed_in: self.signed_in.clone(),
+            store: self.store.clone(),
+        }
+    }
+
+    pub fn keeps(&self, person: &str, token: &str) {
+        let token = AccountToken::new(token.to_owned()).unwrap();
+        let connection = connection(person).with_account_token(Some(token));
+        self.store.entries.lock().unwrap().insert(7, connection);
+        self.signed_in.changes();
     }
 }
 

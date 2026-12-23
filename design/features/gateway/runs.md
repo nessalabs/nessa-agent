@@ -161,8 +161,6 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
 
 - Named runs for background work. Until then its failures are told as
   `background`.
-- What the sign-in and the account key save in the vault still has a run of its
-  own: the files in `NOT_YET` of `scripts/architecture/blocking-runs.mjs`.
 - A change whose audit record could not be kept at once is told in the run that
   keeps it later, often a background one: of the account key, or an app that was
   removed. So is a sign-in to GitHub that ended because the vault locked. The facts

@@ -9,12 +9,11 @@ use axum::routing::{get, post};
 use axum::Router;
 use nessa_account_key::application::{KeyDirectory, KeyServices, Session};
 use nessa_account_key::domain::KeyServiceProblem;
-use nessa_account_key::infrastructure::http::{HttpKeyServices, ServiceAccess, ServiceAccesses};
+use nessa_account_key::infrastructure::http::HttpKeyServices;
 use nessa_account_key::infrastructure::stand_in::StandInDirectory;
 use nessa_cloud_contract::{ApprovalPage, KeyRef};
 use serde::Serialize;
 use serde_json::json;
-use zeroize::Zeroizing;
 
 pub const TOKEN: &str = "stand-in-account-token";
 
@@ -205,24 +204,9 @@ pub fn signed_in_as() -> Session {
     }
 }
 
-struct Access(Option<(String, &'static str)>);
-
-impl ServiceAccesses for Access {
-    fn access(&self, session: &Session) -> Option<ServiceAccess> {
-        let mine = self.0.as_ref().filter(|_| *session == signed_in_as());
-        mine.map(|(base, token)| ServiceAccess {
-            base: base.parse().unwrap(),
-            token: Zeroizing::new((*token).to_owned()),
-        })
-    }
-}
-
-pub fn over_http(base: Option<(String, &'static str)>) -> Arc<dyn KeyDirectory> {
-    services(base).of(&signed_in_as())
-}
-
-pub fn services(base: Option<(String, &'static str)>) -> Arc<dyn KeyServices> {
-    Arc::new(HttpKeyServices::new(Arc::new(Access(base))).unwrap())
+pub fn over_http(base: &str, token: &str) -> Arc<dyn KeyDirectory> {
+    let services = HttpKeyServices::new(base.parse().unwrap()).unwrap();
+    services.of(&super::holding(signed_in_as(), token))
 }
 
 pub async fn serve(router: Router) -> String {
@@ -233,5 +217,5 @@ pub async fn serve(router: Router) -> String {
 }
 
 pub async fn served(directory: Arc<StandInDirectory>) -> Arc<dyn KeyDirectory> {
-    over_http(Some((serve(router(directory)).await, TOKEN)))
+    over_http(&serve(router(directory)).await, TOKEN)
 }

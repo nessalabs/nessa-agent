@@ -10,34 +10,15 @@ use nessa_cloud_contract::{KeyRef, KeyUse};
 use nessa_copies::application::{CopyKey, CopyKeys, Signature, Unsigned};
 use nessa_copies::domain::{KeyProblem, Place};
 use nessa_telemetry::Run;
-use tokio::sync::watch;
 
 pub struct AccountCopyKeys {
     keeper: Arc<AccountKeeper>,
-    under_way: watch::Sender<usize>,
-}
-
-struct UnderWay(watch::Sender<usize>);
-
-impl UnderWay {
-    fn on(works: &watch::Sender<usize>) -> Self {
-        works.send_modify(|count| *count += 1);
-        Self(works.clone())
-    }
-}
-
-impl Drop for UnderWay {
-    fn drop(&mut self) {
-        self.0.send_modify(|count| *count -= 1);
-    }
 }
 
 impl AccountCopyKeys {
+    #[must_use]
     pub fn new(keeper: Arc<AccountKeeper>) -> Self {
-        Self {
-            keeper,
-            under_way: watch::Sender::new(0),
-        }
+        Self { keeper }
     }
 
     async fn to_its_end<Made, Work>(
@@ -48,12 +29,7 @@ impl AccountCopyKeys {
         Made: Send + 'static,
         Work: Future<Output = Result<Made, AccountKeyProblem>> + Send + 'static,
     {
-        let under_way = UnderWay::on(&self.under_way);
-        let work = work(self.keeper.clone());
-        let ended = tokio::spawn(Run::here().carry(async move {
-            let _under_way = under_way;
-            work.await
-        }));
+        let ended = tokio::spawn(Run::here().carry(work(self.keeper.clone())));
         ended
             .await
             .map_err(|_| KeyProblem::Unavailable)?
@@ -80,7 +56,7 @@ impl CopyKeys for AccountCopyKeys {
         let key = key.to_owned();
         let made = self.to_its_end(|keeper| async move {
             let order = keeper.admits(Initiator::Upkeep).await?;
-            let keys = keeper.keys().await?;
+            let keys = keeper.keys();
             keys.artifact_key_for(order, &key, KeyUse::Copy).await
         });
         made.await.map(copy_key)
@@ -89,7 +65,7 @@ impl CopyKeys for AccountCopyKeys {
     async fn open_key(&self, owner: &str, key: &KeyRef) -> Result<CopyKey, KeyProblem> {
         let (owner, key) = (owner.to_owned(), key.clone());
         let opened = self.to_its_end(|keeper| async move {
-            let keys = keeper.keys().await?;
+            let keys = keeper.keys();
             keys.open_artifact_key(&owner, &key.key, KeyUse::Copy, Some(key.version))
                 .await
         });
@@ -100,16 +76,15 @@ impl CopyKeys for AccountCopyKeys {
         let key = key.to_owned();
         let removed = self.to_its_end(|keeper| async move {
             let order = keeper.admits(Initiator::Upkeep).await?;
-            keeper.keys().await?.remove_artifact_key(order, &key).await
+            keeper.keys().remove_artifact_key(order, &key).await
         });
         removed.await
     }
 
     async fn sign(&self, copy: Unsigned<'_>) -> Result<Signature, KeyProblem> {
         let copy = OwnCopy::of(copy);
-        let signed = self.to_its_end(|keeper| async move {
-            keeper.keys().await?.sign_copy(copy.unsigned()).await
-        });
+        let signed =
+            self.to_its_end(|keeper| async move { keeper.keys().sign_copy(copy.unsigned()).await });
         let signed = signed.await?;
         Ok(Signature {
             account_key_version: signed.account_key_version,
@@ -128,7 +103,7 @@ impl CopyKeys for AccountCopyKeys {
         };
         let copy = OwnCopy::of(copy);
         let answer = self.to_its_end(|keeper| async move {
-            let keys = keeper.keys().await?;
+            let keys = keeper.keys();
             keys.copy_is_signed(&copy.place.owner, copy.unsigned(), &signed)
                 .await
         });
@@ -136,11 +111,6 @@ impl CopyKeys for AccountCopyKeys {
             Err(KeyProblem::NotTrusted) => Ok(false),
             answer => answer,
         }
-    }
-
-    async fn all_ended(&self) {
-        let mut under_way = self.under_way.subscribe();
-        let _ = under_way.wait_for(|count| *count == 0).await;
     }
 }
 

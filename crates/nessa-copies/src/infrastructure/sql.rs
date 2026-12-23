@@ -616,7 +616,7 @@ impl SqlCopies {
         let permit = self.blocking.clone().acquire_owned().await;
         let permit = permit.map_err(|error| unavailable(error.to_string()))?;
         let store = self.store.clone();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let _permit = permit;
             work(&store)
         })
