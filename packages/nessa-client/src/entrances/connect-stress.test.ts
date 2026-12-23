@@ -2,7 +2,7 @@ import { NessaClientConfig } from "../application/client-config.js"
 import { afterEach, expect, it, vi } from "vitest"
 import { type AddressInfo } from "node:net"
 import { WebSocket, WebSocketServer } from "ws"
-import { NessaClient } from "../presentation/nessa-client.js"
+import { NessaClient } from "./nessa-client.js"
 
 let server: WebSocketServer | undefined
 const clients: NessaClient[] = []

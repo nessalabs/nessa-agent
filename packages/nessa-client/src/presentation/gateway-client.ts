@@ -23,8 +23,6 @@ import type { ProductSessionReady } from "../protocol/product-types.js"
 import type { ConnectionState } from "../application/managed-session.js"
 import type { ClientSession } from "../application/client-session.js"
 import type { EventHandler, NessaClientEvents } from "../application/events.js"
-import type { NessaClientConnectOptions } from "../application/options.js"
-import { establishManagedSession } from "../composition/root.js"
 import type { AttachmentUploadTransport } from "../ports/attachment-upload.js"
 import type { RequestTimer } from "../application/gateway-http.js"
 import type { McpResourceTransport } from "../ports/mcp-resource-fetch.js"
@@ -84,8 +82,15 @@ import type {
   ConversationMessageReceipt,
 } from "../generated/product.js"
 
+export type ClientHost = {
+  readonly newRequestId: () => string
+  readonly upload: AttachmentUploadTransport
+  readonly resources: McpResourceTransport
+  readonly httpTimer: RequestTimer
+}
+
 /**
- * Entry point for a connection to the Nessa gateway. Create one with {@link connect},
+ * Entry point for a connection to the Nessa gateway. Create one with `NessaClient.connect`,
  * then use its API namespaces to make typed requests over the same WebSocket.
  *
  * Composition validates options and opens the transport. The product handshake
@@ -104,23 +109,8 @@ import type {
  * client.close();
  * ```
  */
-export class NessaClient {
+export class GatewayClient {
   private readonly threadCommands: ReturnType<typeof createThreadCommands>
-  /**
-   * Default development gateway address. Non-development stages require an
-   * explicit URL.
-   *
-   * 7421 is the `dev` port in `protocol/defaults/gateway-ports.json`, not 7420:
-   * an installed Nessa owns 7420 through a launchd service that outlives the
-   * app, so the dev gateway listens next door rather than fighting it for the
-   * socket. This literal is checked against that table in `nessa-client.test.ts`
-   * — the package stays self-contained, and the number still cannot drift.
-   *
-   * When `url` is omitted, local Node clients first verify the gateway's private
-   * endpoint publication. This value remains the dev-only fallback when that
-   * publication is absent or unreadable.
-   */
-  static readonly defaultUrl = "ws://127.0.0.1:7421"
 
   /** Encrypted Boat connection setup for cloud workspaces. */
   readonly boat: BoatApi
@@ -233,15 +223,14 @@ export class NessaClient {
    */
   readonly appRelay: AppRelayApi
 
-  private constructor(
+  /** Authenticated connection profile. */
+  readonly profile = "product"
+
+  protected constructor(
     private readonly wire: ClientSession,
-    /** Authenticated connection profile. */
-    readonly profile: "product",
-    newRequestId: () => string,
-    upload: AttachmentUploadTransport,
-    resources: McpResourceTransport,
-    httpTimer: RequestTimer,
+    host: ClientHost,
   ) {
+    const { newRequestId, upload, resources, httpTimer } = host
     this.server = createServerApi(wire)
     this.remote = createRemoteApi(wire)
     this.boat = createBoatApi(wire)
@@ -297,39 +286,9 @@ export class NessaClient {
     this.appRelay = createAppRelayApi(wire)
   }
 
-  /** Validate options, authenticate, and resolve only when a session is ready.
-   * Product setup retries eligible transient failures according to config.retry.
-   * Authentication and version rejection stop immediately.
-   * @param options - Profile, caller metadata, credentials, and optional connection tuning.
-   * @returns A connected client that owns its transport and recovery lifecycle.
-   * @throws StageConfigError for invalid options, NessaProtocolCompatibilityError for
-   * incompatible versions, or an RPC/transport error when setup fails. */
-  static async connect(options: NessaClientConnectOptions): Promise<NessaClient> {
-    const { managed, ...host } = await establishManagedSession(
-      options,
-      NessaClient.defaultUrl,
-    )
-    return NessaClient.overSession(managed, host)
-  }
-
-  /** @internal A client over a session composition made; {@link connect} is the public way in. */
-  static overSession(
-    session: ClientSession,
-    host: {
-      readonly newRequestId: () => string
-      readonly upload: AttachmentUploadTransport
-      readonly resources: McpResourceTransport
-      readonly httpTimer: RequestTimer
-    },
-  ): NessaClient {
-    return new NessaClient(
-      session,
-      "product",
-      host.newRequestId,
-      host.upload,
-      host.resources,
-      host.httpTimer,
-    )
+  /** @internal A client over a session an entrance made. */
+  static overSession(session: ClientSession, host: ClientHost): GatewayClient {
+    return new GatewayClient(session, host)
   }
 
   /**

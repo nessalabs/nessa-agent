@@ -1,7 +1,8 @@
 //! What became of a message sent to an agent.
 //!
-//! Nothing in production reads this yet: nessa-agent-engine's `resumption.rs` decides, and
-//! a comparison in its tests holds the two to the same answers.
+//! The one place that decides whether its work is owed. nessa-agent-engine reads
+//! saved records as these steps (`saved_turns.rs`) and acts on the answer
+//! (`resumption.rs`).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 #![deny(missing_docs)]
 
