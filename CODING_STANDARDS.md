@@ -1228,9 +1228,13 @@ three runners if placed in the platform steps).
     leg compiles the workspace for feature unification; Linux runs only reached
     crates' tests. macOS always runs clippy and runs tests only when a
     reached file touches platform code. Windows only has to compile; its tests
-    run nightly. When adding a new server-reaching
-    `nessa-*-core` crate, register it in `RUST_TEST_PACKAGES` in
-    `scripts/ci-plan.mjs` and `.github/workflows/local-auth.yml`.
+    run nightly. A new folder in `crates/` is in the
+    workspace, and in the shared fmt, clippy, test and Windows steps, by itself.
+    A crate that must stay out of them (it does not lead to `nessa-server`, or
+    its tests need a service or features of their own) gets a CI step and an
+    entry with a reason in `NOT_SHARED` in `scripts/rust-packages.mjs`. A
+    workflow step or package script that needs the list calls that script; it
+    never spells the crates out.
   - **TypeScript (`scripts/ts-plan.mjs`).** Maps changed TS/JS files to affected
     `vitest related` suites plus `CROSS_BOUNDARY_TESTS` when shared contracts or
     configs change.
