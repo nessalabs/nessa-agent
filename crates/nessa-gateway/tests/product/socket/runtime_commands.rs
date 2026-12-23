@@ -1,11 +1,11 @@
 use super::*;
-use crate::agents::application::{
+use nessa_gateway_machines::agents::application::{
     AdmittedRuntime, CandidateRefusal, HostRuntimes,
     LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange, LaunchSourceEvidence,
     LaunchSourcePhase, LaunchSourceRestart, LaunchSourceRestartPhase,
     RuntimeCommandRefusal, RECHECKS_PER_WINDOW,
 };
-use crate::agents::infrastructure::LaunchSourcePreferences;
+use nessa_gateway_machines::agents::infrastructure::LaunchSourcePreferences;
 use nessa_catalog::application::CatalogAdmission;
 use nessa_types::agents::runtimes::{AgentRuntimeStatus, InvalidReason, RuntimeRefusal, RuntimeState};
 use nessa_types::agents::AgentId;
@@ -192,7 +192,7 @@ async fn setup(role: MembershipRole, runtimes: Arc<Runtimes>) -> Setup {
         .snapshot
         .lock()
         .unwrap_or_else(|error| error.into_inner()) =
-        snapshot_with(role, MembershipStatus::Active, &["server.read", "credential.manage"]);
+        snapshot_with(role, MembershipStatus::Active, &["machines.read", "agents.read", "credential.manage"]);
     let state = state
         .with_launch_sources(sources.clone())
         .with_host_runtimes(runtimes.clone());
@@ -487,7 +487,7 @@ async fn spec_runupd_007_a_managed_gateway_without_launch_sources_still_says_man
         .unwrap_or_else(|error| error.into_inner()) = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &["server.read", "credential.manage"],
+        &["machines.read", "agents.read", "credential.manage"],
     );
     let state = state.with_host_runtimes(Runtimes::new(true, None));
     let session = authenticate(&state).await;

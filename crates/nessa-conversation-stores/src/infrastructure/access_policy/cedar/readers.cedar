@@ -39,7 +39,7 @@ when {
     context has capabilities && context.capabilities.contains("read") &&
     context has target &&
     context.target.grants.contains({
-        action: "conversation.read",
+        action: "sessions.history",
         organization: context.target.gateway.organization,
         resource: context.target.gateway.resource
     })

@@ -7,7 +7,7 @@ const claimed: PairingOwnerStatus = {
   consentId: Array.from({ length: 16 }, () => 2),
   generation: 1,
   class: "gateway-conversation-read",
-  grant: { action: "conversation.read", resource: { organizationId: "o", id: "g" } },
+  grant: { action: "sessions.history", resource: { organizationId: "o", id: "g" } },
   createdAtMs: 10,
   expiresAtMs: 1_000,
   phase: "claimed",

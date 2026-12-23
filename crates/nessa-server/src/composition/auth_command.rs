@@ -16,7 +16,7 @@ use nessa_auth::{
     },
     domain::{Action, Grant, OrganizationId, PrincipalKind, Resource, ResourceId},
 };
-use nessa_types::permissions::work_and;
+use nessa_types::permissions::{person_and, GATEWAY_READER};
 use std::{
     fs::File,
     io::Write,
@@ -88,7 +88,7 @@ pub(super) fn execute_with_leader(
     let now = SystemClock.unix_seconds();
     let credential_id = Uuid::new_v4().to_string();
     let outcome = if recover {
-        store.recover_owner(credential_id, &work_and(&OWNER_GRANTS), now, expires_at)
+        store.recover_owner(credential_id, &person_and(&OWNER_GRANTS), now, expires_at)
     } else {
         let gateway_id = Uuid::new_v4().to_string();
         let organization_id = Uuid::new_v4().to_string();
@@ -117,7 +117,7 @@ pub(super) fn execute_with_leader(
             credential_id,
             issued_at: now,
             expires_at,
-            grants: work_and(&OWNER_GRANTS)
+            grants: person_and(&OWNER_GRANTS)
                 .into_iter()
                 .map(|action| CredentialGrantDto {
                     action: action.into(),
@@ -241,13 +241,11 @@ fn validate_options(args: &[String], allowed: &[&str]) -> Result<(), RunError> {
     }
     Ok(())
 }
-const OWNER_GRANTS: [&str; 3] = ["server.read", "conversation.read", "credential.manage"];
+const OWNER_GRANTS: [&str; 1] = ["credential.manage"];
 
 fn owner_grants() -> String {
-    work_and(&OWNER_GRANTS).join(",")
+    person_and(&OWNER_GRANTS).join(",")
 }
-
-const MCP_GRANTS: [&str; 2] = ["server.read", "conversation.read"];
 
 /// Each grant named once, and each one a surface may hold. Which actions that
 /// is belongs to the policy bundle (`credential.hold`), asked here for the
@@ -328,8 +326,8 @@ fn provision_command(
         option_value(args, "--surface-id")?.ok_or_else(|| failure("--surface-id is required"))?;
     let defaults = match surface {
         "nessa-panel" => owner_grants(),
-        "nessa-mcp" => work_and(&MCP_GRANTS).join(","),
-        _ => "server.read".to_owned(),
+        "nessa-mcp" => person_and(&[]).join(","),
+        _ => GATEWAY_READER.join(","),
     };
     let grants = option_value(args, "--grants")?.unwrap_or(&defaults);
     let policy = grant_policy()?;
@@ -480,8 +478,8 @@ mod tests {
     fn spec_authz_008_holds_all_work() {
         let browser = nessa_gateway::browser_session::domain::value_objects::browser_actions();
         for (who, held) in [
-            ("the owner and the window", work_and(&OWNER_GRANTS)),
-            ("nessa mcp", work_and(&MCP_GRANTS)),
+            ("the owner and the window", person_and(&OWNER_GRANTS)),
+            ("nessa mcp", person_and(&[])),
             ("a browser", browser),
         ] {
             for permission in nessa_types::permissions::WORK {
@@ -499,12 +497,12 @@ mod tests {
     fn a_surface_grant_the_policy_refuses_is_refused_before_anything_is_written() {
         let policy = grant_policy().unwrap();
         assert!(validate_grants(policy.as_ref(), &owner_grants()).is_ok());
-        assert!(validate_grants(policy.as_ref(), "server.read").is_ok());
+        assert!(validate_grants(policy.as_ref(), "machines.read").is_ok());
         for grants in [
-            "server.read,environment.serve",
+            "machines.read,environment.serve",
             "conversation.reed",
-            "server.read,server.read",
-            "server.read,",
+            "machines.read,machines.read",
+            "machines.read,",
         ] {
             assert!(
                 validate_grants(policy.as_ref(), grants).is_err(),

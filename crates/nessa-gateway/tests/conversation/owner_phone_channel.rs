@@ -2,7 +2,6 @@
 //! preset counts: naming a channel whose new conversations start in Auto,
 //! with no preset of its own, is refused before anything is created.
 use super::{fixture, ActualHolding};
-use crate::agents_test_support::StubAgentProbe;
 use crate::conversation::application::ConversationLimits;
 use crate::conversation::domain::{
     ChannelDefaults, ChannelName, ChannelNotes, ChannelPath, ChannelRequest, ChannelResources,
@@ -14,6 +13,7 @@ use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
+use nessa_gateway_machines::agents_test_support::StubAgentProbe;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};
 use std::sync::Arc;

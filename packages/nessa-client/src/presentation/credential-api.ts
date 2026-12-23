@@ -40,7 +40,10 @@ export type CredentialApi = {
   /** Issue once; retries with the same requestId return metadata without replaying the secret. */
   issue: (params: IssueCredentialParams) => Promise<IssueCredentialResult>
   /** List authorized credential metadata without secret evidence. */
-  list: () => Promise<{ credentials: CredentialMetadata[] }>
+  list: () => Promise<{
+    credentials: CredentialMetadata[]
+    outdated: ReadonlySet<string>
+  }>
   /** Revoke once. Reuse requestId after an uncertain failure; omit to generate a UUID. */
   revoke: (
     credentialId: string,
@@ -79,6 +82,7 @@ export function createCredentialApi(
     },
     list: async () => {
       const credentials: CredentialMetadata[] = []
+      const outdated = new Set<string>()
       let after: string | undefined
       for (;;) {
         const page = (await session.request(
@@ -86,7 +90,8 @@ export function createCredentialApi(
           after === undefined ? {} : { after },
         )) as CredentialListResult
         credentials.push(...page.credentials)
-        if (page.next === undefined) return { credentials }
+        for (const id of page.outdated ?? []) outdated.add(id)
+        if (page.next === undefined) return { credentials, outdated }
         after = page.next
       }
     },

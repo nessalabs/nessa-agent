@@ -49,6 +49,13 @@ export type AppResourceParams = {
   readonly sha256: string
 }
 
+export class FileMismatch extends Error {
+  constructor() {
+    super("The bytes are not the ones named")
+    this.name = "FileMismatch"
+  }
+}
+
 export interface ClientFiles {
   upload(file: FileUpload, options?: FileOptions): Promise<StoredAttachment>
   read(file: HeldFileParams, options?: FileOptions): Promise<Blob>
@@ -112,6 +119,9 @@ function refusedOverHttp(method: string, code: string, status: number, said?: un
 
 const unreadable = (method: string, applied: Applied, problem: string) =>
   failed(method, "unreadable", applied, new Error(problem))
+
+const mismatched = (method: string, applied: Applied) =>
+  failed(method, "unreadable", applied, new FileMismatch())
 
 function heldFile(file: HeldFileParams): HeldFileParams {
   const { conversationId, artifactId, digest, mimeType, size } = file
@@ -196,8 +206,7 @@ export function clientFiles({
       }
       const actual = `sha256:${await sha256Hex(bytes)}`
       if (signal?.aborted) throw failed(READ, "cancelled", "no", signal.reason)
-      if (actual !== digest)
-        throw unreadable(READ, "no", "The bytes are not the ones named")
+      if (actual !== digest) throw mismatched(READ, "no")
       return new Blob([bytes], { type: mimeType })
     },
     async readAppResource(
@@ -223,8 +232,7 @@ export function clientFiles({
         throw unreadable(RESOURCE, "unknown", `The gateway answered ${status}`)
       const asDescribed = bytes.byteLength === size && (await sha256Hex(bytes)) === sha256
       if (signal?.aborted) throw failed(RESOURCE, "cancelled", "unknown", signal.reason)
-      if (!asDescribed)
-        throw unreadable(RESOURCE, "unknown", "The bytes are not the ones described")
+      if (!asDescribed) throw mismatched(RESOURCE, "unknown")
       return bytes
     },
   })

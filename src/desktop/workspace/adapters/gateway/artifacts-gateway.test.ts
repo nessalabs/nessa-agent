@@ -2,7 +2,11 @@ import { NessaRpcError, type ArtifactLibraryParams } from "@nessa/client/interna
 import { describe, expect, it } from "vitest"
 import { LibraryRefused, type LibraryAsk } from "../../model/artifact-library"
 import { artifactIn } from "../../model/artifacts"
-import { artifactsGateway, type ArtifactsClient } from "./artifacts-gateway"
+import {
+  artifactsGateway,
+  asArtifactsClient,
+  type ArtifactsClient,
+} from "./artifacts-gateway"
 import { gatewayChannel } from "./gateway-views"
 
 const row = {
@@ -28,7 +32,8 @@ function gatewayAnswering(answer: (params: ArtifactLibraryParams) => Promise<unk
         return answer(params)
       },
     },
-    attachments: {},
+    calls: {},
+    files: {},
   } as unknown as ArtifactsClient
   const source = artifactsGateway(
     () => Promise.resolve(client),
@@ -124,7 +129,8 @@ describe("library through the gateway adapter", () => {
           return Promise.reject(new NessaRpcError("forbidden", "no"))
         },
       },
-      attachments: {},
+      calls: {},
+      files: {},
     } as unknown as ArtifactsClient
     const source = artifactsGateway(
       () => Promise.resolve(client),
@@ -148,7 +154,8 @@ describe("library through the gateway adapter", () => {
                   : Promise.reject(new NessaRpcError(code, "no"))
               },
             },
-            attachments: {},
+            calls: {},
+            files: {},
           } as unknown as ArtifactsClient),
         () => Promise.resolve(),
       )
@@ -211,7 +218,8 @@ describe("an artifact's newest version through the gateway adapter", () => {
           artifacts: {
             versions: () => Promise.resolve({ artifactId: "a1", versions, change: 7 }),
           },
-          attachments: {},
+          calls: {},
+          files: {},
         } as unknown as ArtifactsClient),
       () => Promise.resolve(),
     )
@@ -253,7 +261,8 @@ describe("an artifact's newest version through the gateway adapter", () => {
         () =>
           Promise.resolve({
             artifacts: { versions: () => Promise.reject(new NessaRpcError(code, "no")) },
-            attachments: {},
+            calls: {},
+            files: {},
           } as unknown as ArtifactsClient),
         () => Promise.resolve(),
       )
@@ -286,7 +295,8 @@ describe("an artifact's newest version through the gateway adapter", () => {
                 change: 1,
               }),
           },
-          attachments: {},
+          calls: {},
+          files: {},
         } as unknown as ArtifactsClient),
       () => Promise.resolve(),
     )
@@ -301,3 +311,14 @@ describe("an artifact's newest version through the gateway adapter", () => {
     expect(answer.version.commentId).toBe("c".repeat(32))
   })
 })
+
+it.each(["artifacts", "calls", "files"])(
+  "refuses a gateway whose client has no %s as unavailable",
+  (missing) => {
+    const whole = { artifacts: {}, calls: {}, files: {} }
+    expect(asArtifactsClient(whole)).toBe(whole)
+    expect(() => asArtifactsClient({ ...whole, [missing]: undefined })).toThrow(
+      expect.objectContaining({ refusal: "unavailable" }),
+    )
+  },
+)

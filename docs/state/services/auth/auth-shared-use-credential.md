@@ -12,8 +12,8 @@ parent: auth
 sourceRevision: 589bb9e0bd2db7ca9134e211de91fb548226c7ca
 sources:
   - docs/state/tla/services/auth/SharedUseCredential.tla
-  - crates/nessa-gateway/src/agents/infrastructure/launched_credentials.rs
-  - crates/nessa-gateway/src/agents/infrastructure/launched_provider.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/launched_credentials.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/launched_provider.rs
   - crates/nessa-gateway/src/local_team/infrastructure/run.rs
   - crates/nessa-agent-launch/src/spec.rs
   - crates/nessa-conversation/src/application/resource_shares.rs

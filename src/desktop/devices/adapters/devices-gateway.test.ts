@@ -1,7 +1,8 @@
-import type {
-  PairingOwnerStatus,
-  PairingWaiting,
-  ProductSessionReady,
+import {
+  pairedReaderPermissions,
+  type PairingOwnerStatus,
+  type PairingWaiting,
+  type ProductSessionReady,
 } from "@nessa/client/internal"
 import { answeringClient, losing, type Answers } from "@nessa/client/testing"
 import { describe, expect, it, vi } from "vitest"
@@ -50,12 +51,10 @@ const credential = (id: string, over: { revokedAt?: number } = {}) => ({
   principalId: "person",
   organizationId: "personal",
   audienceId: "gateway",
-  grants: [
-    {
-      action: "conversation.read" as const,
-      resource: { organizationId: "personal", id: "gateway" },
-    },
-  ],
+  grants: pairedReaderPermissions.map((action) => ({
+    action,
+    resource: { organizationId: "personal", id: "gateway" },
+  })),
   issuedAt: 1,
   expiresAt: null,
   revokedAt: null,
@@ -111,13 +110,14 @@ describe("devicesGateway list", () => {
                 credential("revoked", { revokedAt: 2 }),
                 credential("tablet"),
               ],
+              outdated: ["tablet"],
             },
     })
     expect(await gateway.linked()).toEqual({
       ok: true,
       value: [
         { credentialId: "phone", issuedAt: 1, access: "shared" },
-        { credentialId: "tablet", issuedAt: 1, access: "shared" },
+        { credentialId: "tablet", issuedAt: 1, access: "outdated" },
       ],
     })
     expect(asked.filter(({ method }) => method === "credential.list")).toEqual([
@@ -137,7 +137,7 @@ function waitingStatus(overrides: Partial<PairingOwnerStatus> = {}): PairingOwne
     generation: 1,
     class: "gateway-conversation-read",
     grant: {
-      action: "conversation.read",
+      action: "sessions.history",
       resource: { organizationId: "personal", id: "gateway" },
     },
     createdAtMs: 1_000,

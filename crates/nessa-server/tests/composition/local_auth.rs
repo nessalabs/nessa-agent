@@ -487,7 +487,7 @@ async fn startup_records_offline_credential_rotations_once() {
                 "panel",
                 request.into(),
                 credential.into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 now,
                 None,
             )
@@ -1329,9 +1329,9 @@ fn team_owned_chats_on_egress_gateway_are_billed_as_api_key_while_personal_chats
     );
 }
 
-fn uncaptured() -> nessa_gateway::agents::application::Capture {
-    use nessa_gateway::agents::application::HostEnvironment;
-    nessa_gateway::agents::application::UncapturedEnvironment::default().current()
+fn uncaptured() -> nessa_gateway_machines::agents::application::Capture {
+    use nessa_gateway_machines::agents::application::HostEnvironment;
+    nessa_gateway_machines::agents::application::UncapturedEnvironment::default().current()
 }
 
 #[test]
@@ -1652,7 +1652,7 @@ fn bind_restored_catalogue_owner_handles_ownerless_hosted_and_local_registries()
             issued_at: SystemClock.unix_seconds() - 1,
             expires_at: None,
             grants: vec![CredentialGrantDto {
-                action: "server.read".into(),
+                action: "machines.read".into(),
                 resource: ResourceDto {
                     organization_id: "org_local_restore".into(),
                     id: "gw_local_restore".into(),

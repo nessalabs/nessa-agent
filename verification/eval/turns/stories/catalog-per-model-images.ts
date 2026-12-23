@@ -33,9 +33,9 @@ export default story(
       "no OpenCode model takes images",
     )
     const begin = (conversationId: string, bytes = TINY_PNG) =>
-      client.attachments.begin(
-        conversationId,
+      client.calls.sessions.beginAttachmentUpload(
         {
+          conversationId,
           digest: "sha256:" + createHash("sha256").update(bytes).digest("hex"),
           mimeType: "image/png",
           size: bytes.length,
@@ -66,7 +66,9 @@ export default story(
       const original = agent === "codex" ? PNG_4096_BY_64 : TINY_PNG
       const beginning = await begin(chat.conversationId, original)
       assert.equal(beginning.state, "upload_required")
-      const uploaded = await client.attachments.upload(beginning.ticket, {
+      assert.ok(beginning.ticket)
+      const uploaded = await client.files.upload({
+        ticket: beginning.ticket,
         mimeType: "image/png",
         bytes: new Blob([original], { type: "image/png" }),
       })
@@ -110,8 +112,8 @@ export default story(
       false,
     )
     await assert.rejects(begin(imageless.conversationId), {
-      code: "begin_refused",
-      refusal: "image_input_unsupported",
+      name: "Refusal",
+      code: "image_input_unsupported",
     })
   },
 )

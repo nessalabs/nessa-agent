@@ -57,7 +57,7 @@ use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::read_scope::ReadRefusal;
-use nessa_types::permissions::WORK;
+use nessa_types::permissions::{PAIRED_READER, WORK};
 
 /// The paired receiver this session is bound to, when it is paired.
 pub(super) async fn paired_receiver(
@@ -606,7 +606,7 @@ pub(super) async fn admit_request(
         .map_err(|_| refusal_code(ReadRefusal::Unverifiable))
 }
 
-const PAIRING_GRANT: &str = "conversation.read";
+const PAIRING_GRANT: &str = PAIRED_READER[0];
 
 /// The command's request id, or the frame id when the command names none.
 fn command_request_id(frame: &RequestFrame) -> String {

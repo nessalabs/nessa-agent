@@ -179,26 +179,6 @@
       }
     },
     "actions": {
-      "server.read": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
       "person.manage": {
         "appliesTo": {
           "principalTypes": ["Actor"],
@@ -220,26 +200,6 @@
         }
       },
       "org.policy.set": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "visitor.statement": {
         "appliesTo": {
           "principalTypes": ["Actor"],
           "resourceTypes": ["Resource"],
@@ -420,26 +380,6 @@
         }
       },
       "appCredential.use": {
-        "appliesTo": {
-          "principalTypes": ["Actor"],
-          "resourceTypes": ["Resource"],
-          "context": {
-            "type": "Record",
-            "attributes": {
-              "permission": {
-                "type": "String",
-                "required": true
-              },
-              "standing": {
-                "type": "String",
-                "required": true
-              }
-            },
-            "additionalAttributes": false
-          }
-        }
-      },
-      "conversation.read": {
         "appliesTo": {
           "principalTypes": ["Actor"],
           "resourceTypes": ["Resource"],
@@ -820,6 +760,186 @@
         }
       },
       "window.read": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "agents.read": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "artifacts.read": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "docs.read": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "machines.read": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "plugins.read": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "records.read": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "sessions.history": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "voice.read": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "permission": {
+                "type": "String",
+                "required": true
+              },
+              "standing": {
+                "type": "String",
+                "required": true
+              }
+            },
+            "additionalAttributes": false
+          }
+        }
+      },
+      "organization.visit": {
         "appliesTo": {
           "principalTypes": ["Actor"],
           "resourceTypes": ["Resource"],
