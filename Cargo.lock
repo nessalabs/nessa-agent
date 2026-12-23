@@ -5077,6 +5077,7 @@ dependencies = [
  "nessa-conversation",
  "nessa-conversation-stores",
  "nessa-gateway-frame",
+ "nessa-gateway-frame-core",
  "nessa-gateway-sessions",
  "nessa-local-storage",
  "nessa-product-values",

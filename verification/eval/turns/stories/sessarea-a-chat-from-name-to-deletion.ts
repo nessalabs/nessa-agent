@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import { permissionTargets } from "@nessa/client"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { seedConversation, waitForTurn } from "../turns.ts"
 
@@ -22,6 +21,7 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
+    const { permissionTargets } = await import("@nessa/client")
     const chats = client.conversation
     const { conversationId } = await seedConversation(
       client,
@@ -60,16 +60,16 @@ export default story(
       steps: [
         {
           do: "permission",
-          title: "Report the rows",
-          kind: "execute",
-          rawInput: { command: "echo rows" },
+          title: "Edit the notes",
+          kind: "edit",
+          rawInput: { file_path: "notes.txt", old_string: "draft", new_string: "final" },
           allow: [{ do: "text", chunks: ["Done."] }],
           deny: [{ do: "text", chunks: ["Not done."] }],
         },
         { do: "end" },
       ],
     })
-    await chats.submit(chats.prepare(conversationId, "report the rows"))
+    await chats.submit(chats.prepare(conversationId, "finish the notes"))
     const asked = await waitFor(
       async () => (await chats.read(conversationId)).permissions?.[0],
       (found) => found !== undefined,
@@ -82,7 +82,7 @@ export default story(
     const [target] = permissionTargets({ conversationId, permissions: [review] })
     assert.ok(target)
     await chats.answer(target, REMEMBER_ALLOW)
-    await waitForTurn(client, conversationId, seen, "report the rows", abort, "the turn")
+    await waitForTurn(client, conversationId, seen, "finish the notes", abort, "the turn")
 
     const [remembered, ...others] = (await chats.permissionRules()).rules
     assert.ok(remembered)
