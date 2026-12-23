@@ -1,5 +1,5 @@
 use crate::application::{
-    ClaimedLog, DocLog, DocLogError, LogEntry, LoggedDoc, OwedRecord, Receipt, SavedChange,
+    ClaimedLog, DocLog, DocLogError, Draws, LogEntry, LoggedDoc, OwedRecord, Receipt, SavedChange,
 };
 use crate::domain::{
     Author, AuthorKind, DocId, PersonId, RequestId, SessionNumber, ThreadId, WriterId,
@@ -104,6 +104,7 @@ CREATE INDEX receipts_by_seq ON receipts(doc, seq);",
 #[derive(Clone)]
 pub struct SqlDocLog {
     store: SqlStore,
+    draws: Arc<dyn Draws>,
     blocking: Arc<Semaphore>,
 }
 
@@ -120,9 +121,10 @@ impl From<SqlError> for Failure {
 }
 
 impl SqlDocLog {
-    pub fn new(store: SqlStore) -> Self {
+    pub fn new(store: SqlStore, draws: Arc<dyn Draws>) -> Self {
         Self {
             store,
+            draws,
             blocking: Arc::new(Semaphore::new(MAX_BLOCKING)),
         }
     }
@@ -275,12 +277,14 @@ fn insert_change(tx: &mut dyn Tx, doc: &str, change: &SavedChange) -> Result<(),
     Ok(())
 }
 
-fn give_number(tx: &mut dyn Tx, doc: &str, person: Option<&str>) -> Result<WriterId, Failure> {
+fn give_number(
+    tx: &mut dyn Tx,
+    draws: &dyn Draws,
+    doc: &str,
+    person: Option<&str>,
+) -> Result<WriterId, Failure> {
     for _ in 0..NUMBER_DRAWS {
-        let mut drawn = [0; 4];
-        getrandom::fill(&mut drawn)
-            .map_err(|error| Failure(DocLogError::Unavailable(error.to_string())))?;
-        let number = number_from(u32::from_be_bytes(drawn), person.is_some());
+        let number = number_from(draws.draw().map_err(Failure)?, person.is_some());
         let given = tx.execute(
             "INSERT INTO writers(doc, writer, person) VALUES (?, ?, ?)
              ON CONFLICT(doc, writer) DO NOTHING",
@@ -293,7 +297,7 @@ fn give_number(tx: &mut dyn Tx, doc: &str, person: Option<&str>) -> Result<Write
     Err(corrupt("its writer numbers ran out"))
 }
 
-fn claim(tx: &mut dyn Tx, doc: &str) -> Result<ClaimedLog, Failure> {
+fn claim(tx: &mut dyn Tx, draws: &dyn Draws, doc: &str) -> Result<ClaimedLog, Failure> {
     let row = tx.query_one(
         "INSERT INTO docs(doc, dropped, session, head, versioned, copied, version)
          VALUES (?, 0, 1, 0, 0, 0, 0)
@@ -304,7 +308,7 @@ fn claim(tx: &mut dyn Tx, doc: &str) -> Result<ClaimedLog, Failure> {
     if row.get(0)? {
         return Err(Failure(DocLogError::Gone));
     }
-    let writer = give_number(tx, doc, None)?;
+    let writer = give_number(tx, draws, doc, None)?;
     let changes = tx.query(
         "SELECT seq, data, author_kind, author_person, author_surface, author_lease, author_turn,
              at
@@ -400,7 +404,8 @@ fn write_entry(tx: &mut dyn Tx, doc: &str, entry: LogEntry) -> Result<(), Failur
 impl DocLog for SqlDocLog {
     async fn claim(&self, doc: &DocId) -> Result<ClaimedLog, DocLogError> {
         let doc = doc.to_string();
-        self.run(move |store| store.write(|tx| claim(tx, &doc)))
+        let draws = self.draws.clone();
+        self.run(move |store| store.write(|tx| claim(tx, &*draws, &doc)))
             .await
     }
 
@@ -421,8 +426,9 @@ impl DocLog for SqlDocLog {
         person: &PersonId,
     ) -> Result<WriterId, DocLogError> {
         let person = person.to_string();
+        let draws = self.draws.clone();
         self.write_as(doc, session, move |tx, doc| {
-            give_number(tx, doc, Some(&person))
+            give_number(tx, &*draws, doc, Some(&person))
         })
         .await
     }

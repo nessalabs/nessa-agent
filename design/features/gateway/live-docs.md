@@ -85,7 +85,7 @@ Sources:
 - **LIVEDOC-018**: A version made for a comment thread names that thread, also when the gateway restarts before the version is made. A save naming a thread the document does not hold is refused and changes nothing. A replacement keeps the list of the blocks it overrode. When the last room goes after a save, its text joins the next version there is room for, made with whatever was typed since: that one names its writers, but no thread and no list.
   Required scenarios: the-thread-it-was-made-for, the-artifact-store-says-what-a-version-was-made-for
 - **LIVEDOC-020** [provable]: A writer number is given out once, also when the change log goes back to an earlier moment, as after a power cut or a restored backup. The gateway's own number is below every person's, so an agent's text comes before what someone typed at the same spot at the same time.
-  Required scenarios: the-log-went-back
+  Required scenarios: the-log-went-back, the-draw-was-given-out
 
 ## Cost
 

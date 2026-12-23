@@ -100,6 +100,10 @@ pub struct Receipt {
     pub version: Option<u32>,
 }
 
+pub trait Draws: Send + Sync {
+    fn draw(&self) -> Result<u32, DocLogError>;
+}
+
 #[async_trait]
 pub trait DocLog: Send + Sync {
     async fn claim(&self, doc: &DocId) -> Result<ClaimedLog, DocLogError>;

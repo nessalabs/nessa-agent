@@ -1,15 +1,16 @@
-use crate::world::{agent, asks, merges, person, sqlite_log, sqlite_log_in};
+use crate::world::{agent, asks, merges, person, sqlite_log, sqlite_log_in, sqlite_log_with};
 use nessa_docs::application::{
-    DocLog, DocLogError, DocMerge, LogEntry, LoggedDoc, MergeRefusal, OwedRecord, Receipt,
+    DocLog, DocLogError, DocMerge, Draws, LogEntry, LoggedDoc, MergeRefusal, OwedRecord, Receipt,
     SavedChange,
 };
 use nessa_docs::domain::{Author, AuthorKind, DocId, PersonId, RequestId, ThreadId, WriterId};
-use nessa_docs::infrastructure::{SqlDocLog, YrsMerge, SCHEMA};
+use nessa_docs::infrastructure::{OsDraws, SqlDocLog, YrsMerge, SCHEMA};
 use nessa_docs::stand_ins::MemoryDocLog;
 use nessa_docs_core::edits::Splice;
 use nessa_docs_core::saved_log::{OwedVersion, VersionBy};
 use nessa_sql::{BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlStore};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
+use std::sync::{Arc, Mutex};
 
 fn change(head: u64, author: Author) -> LogEntry {
     LogEntry {
@@ -244,7 +245,7 @@ async fn spec_livedoc_012_log_contract_postgres() {
         };
         SqlStore::postgres(&target, SCHEMA, Epoch::new(1).unwrap()).unwrap()
     });
-    log_contract(&SqlDocLog::new(store.await.unwrap())).await;
+    log_contract(&SqlDocLog::new(store.await.unwrap(), Arc::new(OsDraws))).await;
 }
 
 async fn numbers(log: &dyn DocLog) -> BTreeSet<WriterId> {
@@ -278,6 +279,40 @@ async fn spec_livedoc_020_the_log_went_back() {
     log.goes_back_to(&earlier);
     given.append(&mut numbers(&log).await);
     assert_eq!(given.len(), 12);
+}
+
+struct Drawn(Mutex<VecDeque<u32>>);
+
+impl Draws for Drawn {
+    fn draw(&self) -> Result<u32, DocLogError> {
+        let next = self.0.lock().unwrap().pop_front();
+        next.ok_or_else(|| DocLogError::Unavailable("nothing to draw".into()))
+    }
+}
+
+#[tokio::test]
+async fn spec_livedoc_020_the_draw_was_given_out() {
+    let (dir, log) = sqlite_log();
+    drop(log);
+
+    let draws = [&[7, 7, 7, 9][..], &[7; 8], &[7; 2]].concat();
+    let log = sqlite_log_with(&dir, Arc::new(Drawn(Mutex::new(draws.into()))));
+    let doc = DocId::new("d1");
+    let first = log.claim(&doc).await.unwrap();
+    assert_eq!(first.writer, WriterId::new(7));
+    let ana = PersonId::new("ana");
+    let writer = log.new_writer(&doc, first.session, &ana).await.unwrap();
+    assert_eq!(writer, WriterId::new((1 << 30) + 7));
+    let drawn_again = log.new_writer(&doc, first.session, &ana).await;
+    assert_eq!(drawn_again, Ok(WriterId::new((1 << 30) + 9)));
+
+    let full = log.claim(&doc).await;
+    assert!(matches!(full, Err(DocLogError::Corrupt(_))), "{full:?}");
+    let nothing = log.claim(&doc).await;
+    assert!(matches!(nothing, Err(DocLogError::Unavailable(_))));
+    log.write(&doc, first.session, change(1, person("ana")))
+        .await
+        .unwrap();
 }
 
 fn splice(at: usize, delete: usize, insert: &str) -> [Splice; 1] {
