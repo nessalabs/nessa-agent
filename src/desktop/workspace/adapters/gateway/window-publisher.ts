@@ -26,9 +26,9 @@
  * gateway could look up.
  */
 import {
-  NessaRpcError,
+  refusalCode,
+  type ClientGroups,
   type ConnectionState,
-  type WorkspaceApi,
   type WorkspacePaneItem,
   type WorkspaceWidget,
   type WorkspaceWindow,
@@ -38,7 +38,7 @@ import type { ShownItem, ShownPanel, ShownWindow } from "../../model/shown-windo
 
 /** What publishing asks of the window's gateway client. */
 export interface WindowPublishClient {
-  readonly workspace: Pick<WorkspaceApi, "publish">
+  readonly calls: { readonly window: Pick<ClientGroups["window"], "publish"> }
   onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
 }
 
@@ -116,15 +116,15 @@ export function windowPublisher(options: {
         const window: ShownWindow | null | undefined = latest
         revision += 1
         try {
-          const published = await client.workspace.publish(
+          const published = await client.calls.window.publish({
             windowId,
             revision,
-            window ? wire(window) : undefined,
-          )
+            ...(window ? { window: wire(window) } : {}),
+          })
           held = latest === window ? published.revision : undefined
         } catch (error) {
-          if (!(error instanceof NessaRpcError && refusedForGood.has(error.code)))
-            throw error
+          const code = refusalCode(error)
+          if (code === undefined || !refusedForGood.has(code)) throw error
           console.warn("The gateway refused what the window shows", error)
           // What it held before is not what the window shows now: withdrawn,
           // sent and sent again like any window, unless the window changes.

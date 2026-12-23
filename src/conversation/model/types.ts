@@ -314,6 +314,7 @@ export type UserTurn = {
   /** Latest published input observed when this local submission began. */
   observedInput?: string | null
   mode?: "queued" | "steering"
+  notSent?: { readonly words?: string }
   error?: string
   diagnostic?: SubmissionDiagnostic
   /**

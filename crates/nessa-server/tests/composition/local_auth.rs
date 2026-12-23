@@ -5,8 +5,6 @@ use crate::agents::infrastructure::LaunchedAgentCredentials;
 use crate::desktop_runtime::application::ConversationData;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::desktop_runtime::domain::RetirementRefusal;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-use crate::desktop_runtime::infrastructure::ConversationDirectory;
 use nessa_auth::{
     adapters::local::BootstrapRequest,
     application::dto::{
@@ -16,6 +14,8 @@ use nessa_auth::{
     application::ports::AccessAdmission,
     domain::{CredentialId, GroupId, Owner, OwnerRef, PrincipalId},
 };
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use nessa_conversation_local::desktop_runtime::ConversationDirectory;
 use nessa_enterprise::application::EnterpriseIdSource;
 use nessa_enterprise::link::infrastructure::RandomIds;
 use nessa_gateway::env::MockEnv;
