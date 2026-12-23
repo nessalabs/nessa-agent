@@ -14,6 +14,18 @@ diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactFollow.tla
   config: tla/services/gateway/ArtifactFollow.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-23T02:09:51.836Z
+  config: tla/services/gateway/ArtifactFollow.cfg
+  modelDigest: 6078f7526f9fc2f8765c7fc25c95039360ce2ad14343ea93c34fc31bd56a3a8d
+  states: 1815
+  held:
+    - ShowsTheNewest
+    - NothingToldAfterRevoke
+    - NeverAhead
+  broke: []
+  unchecked: []
 ---
 # A window follows one artifact
 
