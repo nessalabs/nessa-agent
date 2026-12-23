@@ -14836,8 +14836,8 @@
     },
     "FollowErrorCode": {
       "type": "string",
-      "enum": ["follow_limit_reached"],
-      "description": "Refusals of an open beside the shared ones. follow_limit_reached: this connection follows as much as it may."
+      "enum": ["follow_limit_reached", "artifact_not_found"],
+      "description": "What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read."
     },
     "ConversationSetApprovalModeParams": {
       "type": "object",

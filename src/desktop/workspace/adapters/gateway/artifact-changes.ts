@@ -54,25 +54,28 @@ export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChangeHub
     const { signal } = given
     let wait = ports.retryMs
     let stopWaiting: (() => void) | undefined
-    const ended = (cause: unknown) => {
+    let refused: ArtifactFollowClient | undefined
+    const later = () => {
       if (signal.aborted) return
-      if (cause instanceof Refusal && cause.code !== full) {
-        if (cause.code === gone) tell({ kind: "removed", key })
-        return
-      }
       stopWaiting = ports.after(wait, () => void begin())
       wait = Math.min(wait * 2, longestFollowWaitMs)
     }
     const begin = async () => {
+      let client: ArtifactFollowClient | undefined
       try {
-        const client = await ports.clientOf(gatewayId)
-        if (signal.aborted) return
+        client = await ports.clientOf(gatewayId)
+        if (signal.aborted || client === refused) return later()
         for await (const { changes } of client.artifacts.follow(artifactId, { signal })) {
           wait = ports.retryMs
           for (const { change } of changes) tell({ kind: "changed", key, change })
         }
       } catch (cause) {
-        ended(cause)
+        if (cause instanceof Refusal && cause.code === gone) {
+          if (!signal.aborted) tell({ kind: "removed", key })
+          return
+        }
+        if (cause instanceof Refusal && cause.code !== full) refused = client
+        later()
       }
     }
     void begin()

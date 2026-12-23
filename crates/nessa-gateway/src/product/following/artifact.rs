@@ -5,14 +5,16 @@ use crate::conversation::application::{
 use crate::product::{conversation::caller, state::ProductRouteState};
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_gateway_follows::{Followed, NotRead, Place, Read, Refusal, Woken};
-use nessa_protocol::product::generated::{product_method, ArtifactFollowed};
+use nessa_gateway_follows::{Followed, NotRead, Place, Read, Refusal, Then, Woken};
+use nessa_product_values::SharedRefusal;
+use nessa_protocol::product::generated::{product_method, ArtifactFollowed, FOLLOW_ASK_AGAIN_MS};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use std::{sync::Arc, time::Duration};
 use tokio::sync::watch;
 
 const GATHERS: Duration = Duration::from_millis(250);
+const ASKS_AGAIN: Duration = Duration::from_millis(FOLLOW_ASK_AGAIN_MS);
 
 struct Kept {
     service: Arc<ConversationService>,
@@ -21,7 +23,7 @@ struct Kept {
 
 pub(in crate::product) struct OneArtifact {
     state: ProductRouteState,
-    kept: Result<Kept, ConversationErrorCode>,
+    kept: Option<Kept>,
     artifact: ArtifactId,
 }
 
@@ -35,14 +37,10 @@ impl OneArtifact {
     }
 }
 
-fn kept(state: &ProductRouteState) -> Result<Kept, ConversationErrorCode> {
-    let service = state.conversation.service.clone();
-    let service = service.ok_or(ConversationErrorCode::ConversationsNotConfigured)?;
-    let store = service.artifact_store();
-    let changes = store
-        .ok_or_else(|| error_code(&ConversationError::Unavailable))?
-        .changes();
-    Ok(Kept { service, changes })
+fn kept(state: &ProductRouteState) -> Option<Kept> {
+    let service = state.conversation.service.clone()?;
+    let changes = service.artifact_store()?.changes();
+    Some(Kept { service, changes })
 }
 
 #[async_trait]
@@ -51,7 +49,7 @@ impl Followed for OneArtifact {
     type Change = ArtifactFollowed;
 
     async fn changed(&mut self) -> Woken {
-        let Ok(kept) = &mut self.kept else {
+        let Some(kept) = &mut self.kept else {
             return Woken::Closed;
         };
         match kept.changes.changed().await {
@@ -65,17 +63,25 @@ impl Followed for OneArtifact {
         session: &AuthenticatedSession,
         _: Option<&Place>,
     ) -> Result<Read<ArtifactFollowed>, NotRead> {
-        let kept = self.kept.as_ref();
-        let kept = kept.map_err(|code| NotRead::Refused(refusal(*code)))?;
+        let never = NotRead::Refused(SharedRefusal::NotSupported.into());
+        let kept = self.kept.as_ref().ok_or(never)?;
         let _turn = request_turn(&self.state).await?;
         let caller = caller(session, product_method::ARTIFACT_FOLLOW.to_owned());
         let read = kept.service.readable_artifact(&caller, self.artifact).await;
         let newest = read.map(ArtifactIndexEntry::from);
         let newest = newest.map_err(|error| not_read(error_code(&error)))?;
-        Ok(Read::picture(ArtifactFollowed {
+        let shown = ArtifactFollowed {
             version: u64::from(newest.version),
             change: newest.change,
-        }))
+        };
+        Ok(Read {
+            then: Then::Rest {
+                place: None,
+                facts: Vec::new(),
+                look_again: Some(ASKS_AGAIN),
+            },
+            ..Read::picture(shown)
+        })
     }
 
     fn gathers(&self) -> Duration {

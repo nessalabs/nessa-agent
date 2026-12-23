@@ -3,7 +3,11 @@ import { following, Refusal, type ArtifactFollowed } from "@nessa/client"
 import { FakeFollowGateway } from "../../../../../packages/nessa-client/src/ports/follow-link-fake"
 import { artifactIn, type ArtifactChange } from "../../model/artifacts"
 import { qualifyEntityId } from "../../model/gateway-id"
-import { artifactChangeHub, longestFollowWaitMs } from "./artifact-changes"
+import {
+  artifactChangeHub,
+  longestFollowWaitMs,
+  type ArtifactFollowClient,
+} from "./artifact-changes"
 
 const conversationId = "6f0c3c1e-6a8f-4f4e-9b38-1c5f1b0a2d11"
 const artifactId = "a".repeat(32)
@@ -17,21 +21,19 @@ function gateway() {
   const opened: { artifactId: string; link: Link }[] = []
   const waits: { ms: number; run: () => void }[] = []
   let answer: (link: Link) => void = (link) => stands(link, 1)
-  const hub = artifactChangeHub({
-    clientOf: async () => ({
-      artifacts: {
-        follow: (followed, options) => {
-          const link: Link = new FakeFollowGateway()
-          link.whenOpened = () => queueMicrotask(() => answer(link))
-          opened.push({ artifactId: followed, link })
-          return following(
-            link,
-            { after: () => () => undefined, chance: () => 0 },
-            options,
-          )
-        },
+  const connect = (): ArtifactFollowClient => ({
+    artifacts: {
+      follow: (followed, options) => {
+        const link: Link = new FakeFollowGateway()
+        link.whenOpened = () => queueMicrotask(() => answer(link))
+        opened.push({ artifactId: followed, link })
+        return following(link, { after: () => () => undefined, chance: () => 0 }, options)
       },
-    }),
+    },
+  })
+  let client = connect()
+  const hub = artifactChangeHub({
+    clientOf: async () => client,
     after: (ms, run) => {
       const wait = { ms, run }
       waits.push(wait)
@@ -47,6 +49,9 @@ function gateway() {
       answer = next
     },
     passWait: () => waits.shift()?.run(),
+    reconnect: () => {
+      client = connect()
+    },
   }
 }
 
@@ -123,6 +128,24 @@ describe("an artifact followed by itself", () => {
     expect(waits).toEqual([])
   })
 
+  it("[ARTIFACT-023|test|refused-until-the-next-connection] asks the next connection when one refused it for good, for everyone who looks", async () => {
+    const { hub, opened, waits, answers, passWait, reconnect } = gateway()
+    const heard: ArtifactChange[] = []
+    answers(refuses("unauthorized"))
+    hub.follow(alone, (change) => heard.push(change))
+    await vi.waitFor(() => expect(waits).toHaveLength(1))
+    hub.follow(alone, (change) => heard.push(change))
+    passWait()
+    await vi.waitFor(() => expect(waits).toHaveLength(1))
+    expect(opened).toHaveLength(1)
+    answers((link) => stands(link, 7))
+    reconnect()
+    passWait()
+    const change = { kind: "changed", key: alone, change: 7 }
+    await vi.waitFor(() => expect(heard).toEqual([change, change]))
+    expect(opened).toHaveLength(2)
+  })
+
   it("[ARTIFACT-023|test|gone] is not followed again once it is gone or out of reach", async () => {
     const { hub, opened, waits } = gateway()
     const heard: ArtifactChange[] = []
@@ -136,16 +159,18 @@ describe("an artifact followed by itself", () => {
     expect(waits).toEqual([])
   })
 
-  it("[ARTIFACT-023|test|heard-through-its-chat] a guest, who may not follow it, still hears what its chat tells and does not ask again", async () => {
-    const { hub, opened, waits, answers } = gateway()
-    answers(refuses("conversations_not_configured"))
+  it("[ARTIFACT-023|test|heard-through-its-chat] a guest, who may not follow it, still hears what its chat tells, and is not asked again on that connection", async () => {
+    const { hub, opened, waits, answers, passWait } = gateway()
+    answers(refuses("forbidden"))
     const gatewayId = "guest:k.1"
     const heard: ArtifactChange[] = []
     const key = artifactIn(qualifyEntityId(gatewayId, conversationId), artifactId)
     hub.follow(key, (change) => heard.push(change))
     await vi.waitFor(() => expect(opened).toHaveLength(1))
-    await settle()
-    expect(waits).toEqual([])
+    await vi.waitFor(() => expect(waits).toHaveLength(1))
+    passWait()
+    await vi.waitFor(() => expect(waits).toHaveLength(1))
+    expect(opened).toHaveLength(1)
     hub.take(gatewayId, {
       conversationId,
       artifactId,

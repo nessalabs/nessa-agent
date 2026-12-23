@@ -5640,8 +5640,11 @@ export interface FollowsEnded {
   again: boolean
   refusal?: FollowRefusal
 }
-/** Refusals of an open beside the shared ones. follow_limit_reached: this connection follows as much as it may. */
-export const FollowErrorCode = { FollowLimitReached: "follow_limit_reached" } as const
+/** What a follow is refused with or ends with, beside the shared refusals. follow_limit_reached: this connection follows as much as it may. artifact_not_found: it is gone, or not the caller's to read. */
+export const FollowErrorCode = {
+  FollowLimitReached: "follow_limit_reached",
+  ArtifactNotFound: "artifact_not_found",
+} as const
 export type FollowErrorCode = (typeof FollowErrorCode)[keyof typeof FollowErrorCode]
 /** Change a conversation approval preset using the native harness boundary; existing reviews are not answered by this command. */
 export interface ConversationSetApprovalModeParams {

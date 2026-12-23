@@ -583,7 +583,7 @@
     "artifact.follow": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["follow_limit_reached"]
+      "errors": ["follow_limit_reached", "artifact_not_found"]
     },
     "folder.list": { "changes": false, "repeat": "safe" },
     "folder.create": { "changes": true, "repeat": "once" },

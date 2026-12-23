@@ -3,6 +3,7 @@ use super::*;
 use crate::product::following::OneArtifact;
 use async_trait::async_trait;
 use nessa_gateway_follows::contract_tests::{whole_contract, SourceHarness};
+use nessa_gateway_follows::{Followed, Read, Then};
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use std::sync::atomic::AtomicUsize;
 
@@ -200,7 +201,21 @@ async fn spec_artstore_029_a_gateway_that_keeps_no_artifacts_says_so_for_good() 
     client.follow_artifact("plan", &artifact).await;
     assert_eq!(
         refusal(&client.told("plan").await),
-        "temporarily_unavailable"
+        "unknown_method"
     );
     client.close().await;
+}
+
+#[tokio::test]
+async fn spec_artstore_029_who_may_read_it_is_asked_again_each_minute() {
+    let fixture = ArtifactFixture::new().await;
+    let read = fixture.follow().await.read(&fixture.caller(), None).await;
+    let Ok(Read {
+        then: Then::Rest { look_again, .. },
+        ..
+    }) = read
+    else {
+        panic!("a readable artifact was not read");
+    };
+    assert_eq!(look_again, Some(Duration::from_secs(60)));
 }

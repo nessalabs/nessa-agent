@@ -368,7 +368,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     changes: false,
     repeat: "safe",
     requestId: false,
-    errors: ["follow_limit_reached"],
+    errors: ["follow_limit_reached", "artifact_not_found"],
   },
   "folder.list": { changes: false, repeat: "safe", requestId: false },
   "folder.create": { changes: true, repeat: "once", requestId: true },

@@ -5918,11 +5918,14 @@ pub struct FollowsEnded {
 pub enum FollowErrorCode {
     #[serde(rename = "follow_limit_reached")]
     FollowLimitReached,
+    #[serde(rename = "artifact_not_found")]
+    ArtifactNotFound,
 }
 impl FollowErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::FollowLimitReached => "follow_limit_reached",
+            Self::ArtifactNotFound => "artifact_not_found",
         }
     }
 }

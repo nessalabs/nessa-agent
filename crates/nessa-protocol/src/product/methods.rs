@@ -392,11 +392,13 @@ impl ErrorCode for FollowsStopError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArtifactFollowError {
     FollowLimitReached,
+    ArtifactNotFound,
 }
 impl ErrorCode for ArtifactFollowError {
     fn code(&self) -> &'static str {
         match *self {
             Self::FollowLimitReached => "follow_limit_reached",
+            Self::ArtifactNotFound => "artifact_not_found",
         }
     }
 }

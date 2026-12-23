@@ -1697,7 +1697,7 @@ export interface ProductMethods {
     params: ArtifactFollowParams
     result: EmptyResult
     change: ArtifactFollowed
-    errors: "follow_limit_reached"
+    errors: "follow_limit_reached" | "artifact_not_found"
   }
   "folder.list": { params: FolderListParams; result: FolderListResult }
   "folder.create": {
