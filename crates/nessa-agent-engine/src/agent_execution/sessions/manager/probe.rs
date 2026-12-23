@@ -9,6 +9,7 @@ use super::{
 };
 use crate::agent_execution::{executions::ExecutionEvent, sessions::RuntimeMessageCommitClock};
 use nessa_agent_domain::agent_execution::{executions::ExecutionId, sessions::SessionId};
+use nessa_agent_ports::host_context::NoHostContext;
 use std::{
     collections::HashMap,
     sync::{atomic::AtomicBool, Arc, OnceLock, RwLock},
@@ -63,6 +64,7 @@ impl SessionManagerProbe {
                 .expect("a pending batch follows the committed state");
         }
         Self(SessionManager {
+            host: Arc::new(NoHostContext),
             id,
             message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
             storage_lease: lease,

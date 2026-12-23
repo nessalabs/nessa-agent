@@ -241,7 +241,9 @@ impl Agent {
         let agent = self.clone();
         contain_caller_wake(
             CallerWaiter::ModelChange(self.inner.manager.id().clone()),
-            tokio::spawn(async move { agent.change_model(target, actor).await }),
+            self.inner
+                .manager
+                .start(async move { agent.change_model(target, actor).await }),
         )
         .await
         .unwrap_or_else(|_| {

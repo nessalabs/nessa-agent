@@ -3,6 +3,7 @@
 use nessa_agent_engine::agent_execution::providers::HarnessHostIdentity;
 use nessa_agent_engine::agent_execution::providers::NativeExecutionHandoff;
 use nessa_agent_engine::agent_execution::providers::{ProviderOpenFuture, ProviderOpenRequest};
+mod host_context;
 mod retries;
 use super::{agents::MemoryStorage, support::*};
 use nessa_agent_engine::agent_execution::hooks::{HookError, InvocationContext, InvocationHook};
@@ -16,6 +17,7 @@ struct Started {
     /// running turn does before it is released. Weak, so close still ends
     /// the stream by dropping the backend's sender.
     events: Option<mpsc::WeakUnboundedSender<ExecutionEvent>>,
+    caller: Option<&'static str>,
 }
 struct GatedProvider {
     started: mpsc::UnboundedSender<Started>,
@@ -24,6 +26,7 @@ struct GatedProvider {
     saved_before_steering: Mutex<Vec<InvocationRecord>>,
     storage: MemoryStorage,
     closed: AtomicUsize,
+    closed_for: Mutex<Vec<Option<&'static str>>>,
     steering_wait: Mutex<Option<oneshot::Receiver<()>>>,
     steering_started: Notify,
     /// Parked before the steer is recorded, so a test can see the save
@@ -115,6 +118,7 @@ impl ProviderSessionBackend for GatedBackend {
                                 .unwrap()
                                 .as_ref()
                                 .map(mpsc::UnboundedSender::downgrade),
+                            caller: host_context::caller(),
                         })
                         .unwrap();
                     let mut closing = self.closing.subscribe();
@@ -238,6 +242,11 @@ impl ProviderSessionBackend for GatedBackend {
             }
             let result: Result<CloseOutcome, AgentError> = {
                 async move {
+                    self.provider
+                        .closed_for
+                        .lock()
+                        .unwrap()
+                        .push(host_context::caller());
                     self.provider.closed.fetch_add(1, Ordering::SeqCst);
                     self.closing.send_replace(true);
                     // Closing the stream lets execution settle even before its Finished observation.
@@ -258,23 +267,18 @@ async fn within<T>(future: impl Future<Output = T>) -> T {
         .await
         .expect("deterministic gate completed")
 }
-async fn fixture(
+fn gated(
     steering: Result<SteeringOutcome, AgentError>,
-) -> (
-    Agent,
-    MemoryStorage,
-    Arc<GatedProvider>,
-    mpsc::UnboundedReceiver<Started>,
-) {
-    let storage = MemoryStorage::default();
+) -> (Arc<GatedProvider>, mpsc::UnboundedReceiver<Started>) {
     let (started, receiver) = mpsc::unbounded_channel();
     let provider = Arc::new(GatedProvider {
         started,
         steering,
         steered: Mutex::new(Vec::new()),
         saved_before_steering: Mutex::new(Vec::new()),
-        storage: storage.clone(),
+        storage: MemoryStorage::default(),
         closed: AtomicUsize::new(0),
+        closed_for: Mutex::default(),
         steering_wait: Mutex::new(None),
         steering_started: Notify::new(),
         hold_before_handoff: Mutex::new(None),
@@ -283,6 +287,18 @@ async fn fixture(
         close_hold: Mutex::new(None),
         close_entered: Notify::new(),
     });
+    (provider, receiver)
+}
+async fn fixture(
+    steering: Result<SteeringOutcome, AgentError>,
+) -> (
+    Agent,
+    MemoryStorage,
+    Arc<GatedProvider>,
+    mpsc::UnboundedReceiver<Started>,
+) {
+    let (provider, receiver) = gated(steering);
+    let storage = provider.storage.clone();
     let agent = attached_agent(
         Arc::new(GatedFactory(provider.clone())),
         storage.manager().await,

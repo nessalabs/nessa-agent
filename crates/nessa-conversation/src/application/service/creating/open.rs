@@ -10,13 +10,13 @@ use crate::application::environment::{
 use crate::application::mcp_apps::McpAppInitiator;
 use crate::application::metadata_target::load_conversation;
 use crate::application::session_key::conversation_session;
-use crate::application::{ConversationError, SwitchAuditPhase};
+use crate::application::{callers_run, ConversationError, SwitchAuditPhase};
 use futures_util::FutureExt;
 use nessa_agent_domain::agent_execution::leases::{
     AgentWork, EnvironmentRef, LeaseEndCause, SandboxProfile,
 };
 use nessa_agent_engine::agent_execution::agents::{Agent, AttachmentRequest};
-use nessa_agent_engine::agent_execution::sessions::{LeaseCommit, SessionManager};
+use nessa_agent_engine::agent_execution::sessions::LeaseCommit;
 use nessa_agent_ports::agent_execution::agents::{AgentError, AttachmentPhase, OwnedLifetime};
 use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_agent_ports::agent_execution::providers::OperationCapabilities;
@@ -194,8 +194,7 @@ impl ConversationService {
                                     let clock = clock.clone();
                                     let session_id = session_id.clone();
                                     async move {
-                                        SessionManager::open(Some(session_id), storage, clock)
-                                            .await
+                                        callers_run::open_session(session_id, storage, clock).await
                                     }
                                 }) => opened,
                                 _ = stops.changed() => {

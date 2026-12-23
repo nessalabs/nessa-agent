@@ -8,7 +8,7 @@ use nessa_compute::{
         SystemPrograms,
     },
 };
-use nessa_gateway::{
+use nessa_gateway_machines::{
     agents::application::{launch_search_path, HostEnvironment},
     compute::{
         application::{AccountMaker, ComputeAccount, ComputeDesk},

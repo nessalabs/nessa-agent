@@ -115,6 +115,7 @@ import {
 import { openPlaceEvent } from "./workspace/adapters/open-place"
 import { gatewayVault, type VaultSource } from "../vault"
 import type {
+  ClientFiles,
   ClientGroups,
   Agent37Api,
   ComputeApi,
@@ -149,10 +150,6 @@ import type {
  * `widgets/app/adapters/gateway/`). The fixture app stays with the sample
  * workspace.
  *
- * The files a conversation holds are read back on the same client
- * (`client.attachments`, `heldFiles`), verified, through the conversation
- * vertical's reader, which the panel reads them through too.
- *
  * ```ts
  * const dependencies = createDesktopDependencies({ gateway: () => connect(), apps })
  * const store = makeDesktopStore(dependencies)
@@ -165,7 +162,6 @@ import {
 import type {
   AgentsApi,
   ArtifactChanged,
-  AttachmentApi,
   McpAppsApi,
   OrgApi,
 } from "@nessa/client/internal"
@@ -712,11 +708,11 @@ export function createDesktopDependencies(
   const sampleArtifacts = samples?.artifacts
   const heldFiles: HeldFileReader = source
     ? heldFilesGateway(async (gatewayId) => {
-        if (gatewayId === LOCAL_GATEWAY_ID) return (await source.connected()).attachments
+        if (gatewayId === LOCAL_GATEWAY_ID) return (await source.connected()).files
         const guest = reachedClient(gatewayId)
-        if (guest) return (await guest).attachments
+        if (guest) return (await guest).files
         if (!gatewayRegistry) throw new HeldFileReadError("unavailable")
-        return gatewayRegistry.remoteAttachmentApi(gatewayId)
+        return gatewayRegistry.remoteFiles(gatewayId)
       })
     : async (_holder, file) => {
         const text = sampleArtifacts?.bytes(file.digest)
@@ -1188,7 +1184,7 @@ type WindowGatewayClient = {
   } & {
     readonly agents: AgentsApi
     readonly mcpApps: McpAppsApi
-    readonly attachments: AttachmentApi
+    readonly files: ClientFiles
   }
 
 /**

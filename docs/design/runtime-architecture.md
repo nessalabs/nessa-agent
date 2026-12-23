@@ -1371,13 +1371,14 @@ sequenceDiagram
 - **Not audited.** A read changes nothing and is admitted exactly as
   `conversation.read` is, which is not audited either.
 
-On the client, `attachments.fetch` in `@nessa/client` is the one reader:
+On the client, `files.read` in `@nessa/client` is the one reader:
 it asks for 32 KiB ranges from offset 0, one after another, holds each answer
 to the range asked (its offset, canonical base64, and exactly the bytes left,
 fewer only at the end), asks a busy range again after each of
 `HELD_FILE_BUSY_RETRY_DELAYS_MS`, and returns a `Blob` only once the whole
-has the named size and SHA-256 (`NessaHeldFileError` otherwise, `integrity`
-for bytes that are not the file). The panel and the desktop window read
+has the named size and SHA-256. Otherwise it ends as any call does, with a
+`Refusal` or a `CallFailed`; bytes that are not the file have `FileMismatch` as
+the cause. The panel and the desktop window read
 through the conversation vertical's `heldFileReader`, the one place the
 client's codes become the panel's `HeldFileFailure`. Its `HeldFilesProvider`
 reads a file when something first shows it, keeps one object URL per
@@ -1421,19 +1422,19 @@ sequenceDiagram
     participant T as Transcript card (panel or desktop)
     participant C as HeldFilesProvider (queue, 2 at a time, object URL per file shown)
     participant R as heldFileReader (conversation vertical)
-    participant A as attachments.fetch (@nessa/client)
+    participant A as files.read (@nessa/client)
     participant P as Product socket
     participant H as Host (src-tauri saving, desktop only)
     T->>C: show {conversation, digest, type, size}
     C->>R: read, once while it is shown, when its turn in the queue comes
-    R->>A: fetch(conversation, file, signal)
+    R->>A: read(conversation and file, signal)
     loop each 32 KiB range from 0
         A->>P: artifact.read{offset, maxBytes 32768}
         P-->>A: {offset, data} or temporarily_unavailable (asked again, bounded)
         A->>A: offset, base64 and length are the range asked
     end
     A->>A: size and SHA-256 of the whole
-    A-->>R: Blob, or NessaHeldFileError
+    A-->>R: Blob, or a Refusal or CallFailed
     R-->>C: Blob, or HeldFileReadError(not-held, deleted, damaged, unavailable)
     C-->>T: object URL, or the reason, revoked when nothing shows it
     Note over C: unavailable: asked again after a growing wait, or on Retry
