@@ -41,7 +41,7 @@ use nessa_protocol::pairing::{
     },
     EnrollmentChannel,
 };
-use nessa_server::device_pairing::ConversationReceivers;
+use nessa_server::composition::conversation_receivers::ConversationReceivers;
 use nessa_server::{
     app::dependencies::RuntimeDependencies,
     conversation::{

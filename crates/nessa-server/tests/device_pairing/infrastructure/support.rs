@@ -31,7 +31,7 @@ use nessa_device_pairing::{
         TcpEnrollmentAccept,
     },
 };
-use nessa_server::device_pairing::ConversationReceivers;
+use nessa_server::composition::conversation_receivers::ConversationReceivers;
 use nessa_server::{
     app::dependencies::RuntimeDependencies, conversation::infrastructure::LocalReceiverAuthority,
 };

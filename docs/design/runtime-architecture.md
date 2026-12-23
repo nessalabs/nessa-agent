@@ -1890,7 +1890,7 @@ proposed. What is added, and where:
 - Inside the gateway, the two authorities are module boundaries:
   `conversation/` is the conversation authority; the SDK composition,
   `agents/` and the environment adapters are the environment role;
-  `device_pairing/` and `product/` are the way in for surfaces and peers;
+  `product/`, with the `nessa-device-pairing` crate, is the way in for surfaces and peers;
   `attachments/` is artifacts; `mcp_servers/` and `mcp_authorization/` are
   extensions. No module moves.
 

@@ -39,7 +39,6 @@
 pub mod application;
 pub mod attachments;
 pub mod desktop_runtime;
-pub mod device_pairing;
 pub mod domain;
 pub mod infrastructure;
 pub mod limit_log;

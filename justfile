@@ -246,6 +246,10 @@ rebuild-cost *crates:
 rebuild-cost *crates:
     node scripts/architecture/rebuild-cost.mjs %*
 
+# Build and run the example that uses nessa-sdk from outside the workspace, and count its crates.
+outside-example:
+    node scripts/outside-example.mjs
+
 # Edit a crate or file, time `cargo check` and `cargo build` of nessa-server, and take the edit back.
 [unix]
 [positional-arguments]
