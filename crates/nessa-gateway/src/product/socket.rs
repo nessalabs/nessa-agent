@@ -7,6 +7,7 @@ use super::record_read::refusal_code;
 use super::request_runs::refused;
 use super::session_journal::SocketJournal;
 use super::state::{note_limit, ProductRouteState};
+use super::following::{ConnectionFollows, NoRoom};
 use super::subscription::{ConnectionSubscriptions, SubscriptionDeliveries, SubscriptionFrame};
 use super::wire::ready_frame;
 use crate::browser_session::application::{
@@ -1316,6 +1317,8 @@ async fn serve_authenticated<S>(
     let window = Arc::new(window);
     let focus = window.as_ref().as_ref().map(WindowSlot::focus);
     let mut subscriptions = ConnectionSubscriptions::new(sequence.clone(), focus);
+    let mut follows =
+        ConnectionFollows::new(state.follow_name.clone(), subscriptions.deliveries.clone());
     let limits = state.limits;
     let (control_send, control_receive) = mpsc::channel(limits.control_lane());
     let (close_send, close_receive) = oneshot::channel();
@@ -1709,6 +1712,12 @@ async fn serve_authenticated<S>(
         let Some((frame, received_at)) = admitted else {
             continue;
         };
+        if ConnectionFollows::method(&frame.method) {
+            if let Err(NoRoom) = follows.answer(&state, &session, &frame) {
+                break;
+            }
+            continue;
+        }
         let read_deadline = received_at + PASSIVE_READ_TIMEOUT;
         let request = Request::decode(frame);
         let class = ResponseClass::for_lane(request.lane());
@@ -1951,6 +1960,7 @@ async fn serve_authenticated<S>(
     for call in app_calls {
         call.abort();
     }
+    drop(follows);
     drop(subscriptions);
     drop(control_send);
     drop(refusal_send);
@@ -4257,14 +4267,14 @@ fn dispatch_authorized<'a>(
             }
         }),
         // Answered before this stage on a socket: the handshake and
-        // `auth.session` by `answer_request`, the agent subscriptions by the
-        // socket's subscription owner. Reached any other way, they are not
+        // `auth.session` by `answer_request`, follows and subscriptions by the
+        // socket's owners of them. Reached any other way, they are not
         // methods this stage serves.
         ProductMethod::SessionAuthenticate
         | ProductMethod::AuthSession
         | ProductMethod::SessionRefresh
-        | ProductMethod::AgentsSubscribe
-        | ProductMethod::AgentsUnsubscribe
+        | ProductMethod::AgentsFollow
+        | ProductMethod::FollowsStop
         | ProductMethod::GrantsSubscribe
         | ProductMethod::GrantsPage
         | ProductMethod::GrantsUnsubscribe

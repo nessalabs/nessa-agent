@@ -97,8 +97,12 @@
       "reason": "Follows one conversation's events by a stream after the acknowledgement. One call would drop the stream."
     },
     {
-      "method": "agents.subscribe",
-      "reason": "Follows the agent catalog by a stream of events after the acknowledgement. One call would drop the stream."
+      "method": "agents.follow",
+      "reason": "Follows the agent catalog by a stream of events after the answer. One call would drop the stream."
+    },
+    {
+      "method": "follows.stop",
+      "reason": "Stops a follow of the same connection. One call has none to stop."
     },
     {
       "method": "workspace.answer",
@@ -1005,13 +1009,6 @@
       "name": "agents.setNativeHooks",
       "params": "AgentsSetNativeHooksParams",
       "grant": "credential.manage",
-      "readOnly": false,
-      "destructive": false
-    },
-    {
-      "name": "agents.unsubscribe",
-      "params": "ConversationUnsubscribeParams",
-      "grant": "server.read",
       "readOnly": false,
       "destructive": false
     },

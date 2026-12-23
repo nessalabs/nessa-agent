@@ -21,10 +21,12 @@
 //! `mcp_servers` translates `mcpServers.list`, `.save`, `.remove` and
 //! `.inspect` into `mcp_servers::application::McpServerSettings` (#391).
 //!
-//! `subscription` serves `conversation.subscribe*` and `agents.subscribe`: the
-//! one live read path a client follows a conversation, its list or the agent
-//! catalog by. Its frames share the socket's one writer and its one event
-//! numbering (`event_sequence`) with permission review notices.
+//! `following` serves `agents.follow` and `follows.stop` with the engine in
+//! `nessa-gateway-follows` (`design/features/gateway/following.md`), where the
+//! other live reads are moving. Until then `subscription` serves
+//! `conversation.subscribe*`: a client follows a conversation or its list by
+//! it. Both share the socket's one writer and its one event numbering
+//! (`event_sequence`) with permission review notices.
 //!
 //! `turn_timing` notes, on this machine only, how long a send waited for the
 //! first reply text. `nessa doctor` reads that file; nothing is sent.
@@ -159,6 +161,7 @@ mod cloud_usage;
 pub mod copied_chats;
 mod copies;
 mod docs;
+mod following;
 mod folders;
 mod not_available;
 mod page_builds;

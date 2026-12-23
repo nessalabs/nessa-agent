@@ -30,7 +30,6 @@ use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock::Instant;
-use serde_json::json;
 use std::sync::Arc;
 use tokio::{sync::mpsc, sync::OwnedSemaphorePermit, task::AbortHandle};
 
@@ -53,9 +52,8 @@ impl ConnectionSubscriptions {
     /// Events continue `sequence`, the socket's one numbering.
     pub fn new(sequence: Arc<EventSequence>, focus: Option<WindowFocus>) -> Self {
         Self {
-            // One more for the agent catalog.
             entries: Vec::with_capacity(
-                MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS + MAX_CONNECTION_LIST_SUBSCRIPTIONS + 1,
+                MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS + MAX_CONNECTION_LIST_SUBSCRIPTIONS,
             ),
             minted: 0,
             focus,
@@ -71,8 +69,6 @@ impl ConnectionSubscriptions {
                 | product_method::CONVERSATION_SUBSCRIBE_EVENTS
                 | product_method::CONVERSATION_SUBSCRIBE_LIST
                 | product_method::CONVERSATION_UNSUBSCRIBE
-                | product_method::AGENTS_SUBSCRIBE
-                | product_method::AGENTS_UNSUBSCRIBE
                 | product_method::GRANTS_SUBSCRIBE
                 | product_method::GRANTS_PAGE
                 | product_method::GRANTS_UNSUBSCRIBE
@@ -98,7 +94,6 @@ impl ConnectionSubscriptions {
         matches!(
             method,
             product_method::CONVERSATION_UNSUBSCRIBE
-                | product_method::AGENTS_UNSUBSCRIBE
                 | product_method::GRANTS_UNSUBSCRIBE
                 | product_method::ISSUE_UNSUBSCRIBE
                 | product_method::ARTIFACT_UNSUBSCRIBE
@@ -327,12 +322,6 @@ impl ConnectionSubscriptions {
                 after,
                 request_live_page: params.request_live_page == Some(true),
             }
-        } else if frame.method == product_method::AGENTS_SUBSCRIBE {
-            // Asked as `agents.list` is: no parameters.
-            if frame.params != json!({}) {
-                return Some(invalid());
-            }
-            Target::Agents
         } else if frame.method == product_method::CONVERSATION_SUBSCRIBE_EVENTS {
             if NON_NULL_EVENT_SUBSCRIPTION_OPTIONS.iter().any(|field| {
                 frame
@@ -410,11 +399,8 @@ impl ConnectionSubscriptions {
                 ConversationErrorCode::ConversationsNotConfigured.as_str(),
             ))
         };
-        // The agent catalog reads no conversation, and is composed where
-        // conversations are, as `agents.list` answers.
         let service = state.conversation.service.clone();
         match target {
-            Target::Agents if state.agents.catalog.is_none() => return not_configured(),
             Target::View { .. }
             | Target::List { .. }
             | Target::Events { .. }
@@ -454,8 +440,6 @@ impl ConnectionSubscriptions {
                 ConversationSubscriptionErrorCode::SubscriptionCapacity.as_str(),
             )
         };
-        // The agent catalog is one target, so the duplicate refusal above is
-        // its bound: one per connection.
         let bound = match target {
             Target::View { .. } | Target::Events { .. } => Some((
                 MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS,
@@ -491,7 +475,7 @@ impl ConnectionSubscriptions {
                     .count(),
                 "socket.artifact_subscriptions",
             )),
-            Target::Agents | Target::Grants { .. } => None,
+            Target::Grants { .. } => None,
         };
         if let Some((limit, of_kind, named)) = bound {
             if of_kind >= limit {

@@ -71,6 +71,7 @@ pub struct ProductRouteState {
     /// One capacity pool per lane; which lane a method waits in is the
     /// manifest's, how many permits it holds [`OperationalLimits`]'s.
     pub admission: Admission,
+    pub follow_name: Arc<nessa_gateway_follows::GatewayName>,
     /// Becomes true once host cleanup begins. Every authenticated socket
     /// then closes `temporary_unavailable`, so a client reconnects after the
     /// restart instead of reading from a gateway that is stopping.
@@ -479,6 +480,10 @@ impl ProductRouteState {
             limits,
             runs: Runs::default(),
             admission: Admission::new(limits),
+            follow_name: Arc::new(
+                nessa_gateway_follows::GatewayName::new(uuid::Uuid::new_v4().simple().to_string())
+                    .expect("a random name has letters and digits"),
+            ),
             closing: Arc::new(tokio::sync::watch::Sender::new(false)),
             drains: Arc::new(tokio::sync::Mutex::new(())),
             gateway: Resource::new(gateway_organization_id, gateway_id),
