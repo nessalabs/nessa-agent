@@ -6,8 +6,8 @@ use super::*;
 use crate::read_only_sync::application::held_file::{HeldFileSource, RangeAnswer};
 use crate::read_only_sync::application::HeldFileRefusal;
 use crate::read_only_sync::domain::{HeldFile, HELD_FILE_RANGE_BYTES, MAX_HELD_FILE_BYTES};
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
 
 const CONVERSATION: &str = "00000000-0000-4000-8000-000000000001";
 

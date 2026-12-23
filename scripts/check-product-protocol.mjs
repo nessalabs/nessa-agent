@@ -807,6 +807,7 @@ const contractTests = spawnSync(
     "scripts/product-protocol/core-contract.test.mjs",
     "scripts/product-protocol/event-metadata.test.mjs",
     "scripts/product-protocol/method-facts.test.mjs",
+    "scripts/product-protocol/method-groups.test.mjs",
     "scripts/product-protocol/permissions.test.mjs",
     "scripts/product-protocol/method-types.test.mjs",
     "scripts/product-protocol/phone-wire.test.mjs",

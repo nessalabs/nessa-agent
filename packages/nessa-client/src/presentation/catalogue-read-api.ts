@@ -1,5 +1,5 @@
 import type { RpcRequester } from "../ports/session-port.js"
-import { passiveReadTiming, ProductMethod } from "../generated/product.js"
+import { ProductMethod } from "../generated/product.js"
 import type {
   ConversationCatalogueHeadParams,
   ConversationCatalogueHeadResult,
@@ -35,27 +35,21 @@ export function createCatalogueReadApi(port: RpcRequester): CatalogueReadApi {
     head: async (params) => {
       checkedCatalogueShape(params, "ConversationCatalogueHeadParams")
       const response = catalogueHead(
-        await session.request(ProductMethod.ConversationCatalogueHead, params, {
-          atLeastMs: passiveReadTiming.minRequestTimeoutMs,
-        }),
+        await session.request(ProductMethod.ConversationCatalogueHead, params),
       )
       return response
     },
     manifest: async (params) => {
       checkedCatalogueShape(params, "ConversationCatalogueManifestParams")
       const response = catalogueManifest(
-        await session.request(ProductMethod.ConversationCatalogueManifest, params, {
-          atLeastMs: passiveReadTiming.minRequestTimeoutMs,
-        }),
+        await session.request(ProductMethod.ConversationCatalogueManifest, params),
       )
       return response
     },
     resolve: async (params) => {
       checkedCatalogueShape(params, "ConversationCatalogueResolveParams")
       const response = catalogueResolved(
-        await session.request(ProductMethod.ConversationCatalogueResolve, params, {
-          atLeastMs: passiveReadTiming.minRequestTimeoutMs,
-        }),
+        await session.request(ProductMethod.ConversationCatalogueResolve, params),
       )
       return response
     },

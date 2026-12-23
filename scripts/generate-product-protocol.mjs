@@ -29,6 +29,7 @@ import {
   answerShapesTypescript,
 } from "./product-protocol/answer-shapes.mjs"
 import { errorEnumByMethod } from "./product-protocol/method-errors.mjs"
+import { methodGroups, typescriptGroups } from "./product-protocol/method-groups.mjs"
 import { methodFacts, typescriptMethodRules } from "./product-protocol/method-facts.mjs"
 import {
   methodTypeName,
@@ -133,7 +134,7 @@ const facts = methodFacts({
   errorEnums: errorEnumByMethod(Object.keys(productMethods), schema.$defs),
   defs: schema.$defs,
   hints: surfaceHints,
-  names: JSON.parse(readFileSync(resolve(root, "protocol/product/names.json"), "utf8")),
+  names,
 })
 const readyMethods = Object.keys(productMethods).filter(
   (method) => method !== manifest.handshakeMethod,
@@ -1443,6 +1444,13 @@ const surfaceCatalogJson = await format(JSON.stringify(surfaceCatalog), {
   ...(await resolveConfig(resolve(root, "prettier.config.js"))),
   parser: "json",
 })
+const methodGroupsTs = await format(
+  `/* eslint-disable */\n/* Generated from protocol/product/manifest.json and names.json. Do not edit. */\n${typescriptGroups(methodGroups({ methods: manifest.methods, handshakeMethod: manifest.handshakeMethod, names }))}`,
+  {
+    ...(await resolveConfig(resolve(root, "prettier.config.js"))),
+    parser: "typescript",
+  },
+)
 const outputs = [
   [productOutputs.surfaceCatalog, surfaceCatalogJson],
   [productOutputs.nativeVault, formattedNativeVault.stdout],
@@ -1459,6 +1467,7 @@ const outputs = [
   [productOutputs.answerShapes, answerShapesTs],
   [productOutputs.methodMap, methodMapTs],
   [productOutputs.methodRules, methodRulesTs],
+  [productOutputs.methodGroups, methodGroupsTs],
   [productOutputs.rust, formatted.stdout],
   [productOutputs.rustMethods, formattedMethods.stdout],
   [productOutputs.rustValues, formattedValues.stdout],

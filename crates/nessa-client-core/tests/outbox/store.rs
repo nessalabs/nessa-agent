@@ -7,11 +7,11 @@ use crate::outbox::domain::{
     ReceiptEffect, ReceiptStage, SendAnswer, UnknownCause, FOREGROUND_SENDS,
 };
 use crate::outbox::{OutboxError, PhoneGateway, PhoneView};
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
 use nessa_auth::application::ports::Clock;
 use nessa_local_database::rusqlite::{params, Connection};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};

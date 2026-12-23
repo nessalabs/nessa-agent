@@ -1,9 +1,9 @@
 use crate::read_only_sync::application::{CacheError, CachePolicy, CachedProgress};
+use nessa_agent_engine::agent_execution::sessions::CommittedTranscript;
 use nessa_local_database::rusqlite::{
     params, Connection, Error, ErrorCode, OptionalExtension, Row,
 };
-use nessa_sdk::application::agent_execution::sessions::CommittedTranscript;
-use nessa_sdk::infrastructure::session_storage::{
+use nessa_session_records::{
     TranscriptCheckpoint, TranscriptError, MAX_TRANSCRIPT_CHECKPOINT_CHUNK_BYTES,
 };
 use nessa_sync::replication::domain::{Id, Scope, MAX_ID_BYTES};

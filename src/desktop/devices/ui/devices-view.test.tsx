@@ -148,7 +148,7 @@ it("shows every device in one list, each saying what it is, and one Add device",
             ? "phone"
             : tile.getAttribute("data-devices-action"),
       ),
-  ).toEqual(["cloud", "phone"])
+  ).toEqual(["cloud", "phone", "phone"])
   expect(text(host, "[data-devices-cloud] .devices-tile-body .devices-muted")).toBe(
     "Cloud VMs",
   )

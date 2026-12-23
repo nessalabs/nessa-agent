@@ -1,5 +1,5 @@
 import type { ConversationMessageReceipt } from "../generated/product.js"
-import { passiveReadTiming, ProductMethod } from "../generated/product.js"
+import { ProductMethod } from "../generated/product.js"
 import { issueExecutionTarget } from "../domain/execution-target.js"
 import type { RpcRequester } from "../ports/session-port.js"
 import {
@@ -85,11 +85,9 @@ export function createThreadCommands(
       const id =
         executionId === undefined
           ? (conversationPeek(
-              await session.request(
-                ProductMethod.ConversationPeek,
-                { conversationId: threadId },
-                { atLeastMs: passiveReadTiming.minRequestTimeoutMs },
-              ),
+              await session.request(ProductMethod.ConversationPeek, {
+                conversationId: threadId,
+              }),
               threadId,
             ).executionId ?? undefined)
           : executionId
