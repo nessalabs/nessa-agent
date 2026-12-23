@@ -269,6 +269,46 @@ async fn spec_folder_004_a_request_sent_again_gets_its_first_answer() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_folder_004_every_folder_change_sent_again_gets_its_first_answer() {
+    for world in worlds() {
+        let shelf = make(&world, "shelf", Place::Top).await;
+        let folder = make(&world, "folder", Place::Top).await;
+        let changes = [
+            ("make", new_folder("more", Place::Folder(shelf))),
+            (
+                "rename",
+                Arrange::RenameFolder {
+                    id: folder,
+                    expected: name("folder"),
+                    name: name("renamed"),
+                },
+            ),
+            ("move", move_folder(folder, Place::Folder(shelf))),
+            ("delete", Arrange::DeleteFolder { id: folder }),
+        ];
+        let mut firsts = Vec::new();
+        for (request, change) in &changes {
+            let first = ask(&world, request, change.clone()).await.unwrap();
+            assert!(first.applied, "{request} {}", world.kind);
+            firsts.push(first);
+        }
+        let after = folders(&world, None).await;
+        for ((request, change), first) in changes.into_iter().zip(firsts) {
+            assert_eq!(
+                ask(&world, request, change).await.unwrap(),
+                Arranged {
+                    emptied: Vec::new(),
+                    ..first
+                },
+                "{request} {}",
+                world.kind
+            );
+        }
+        assert_eq!(folders(&world, None).await, after, "{}", world.kind);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn spec_folder_004_one_id_makes_an_artifact_or_arranges_never_both() {
     for world in worlds() {
         let make = |request: &str| {

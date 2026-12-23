@@ -7,17 +7,28 @@ publish = false
 description = "The gateway's handlers for what sessions work on"
 
 [dependencies]
+nessa-agent-engine = { path = "../nessa-agent-engine" }
 nessa-app-package = { path = "../nessa-app-package", features = ["disposable-store"] }
 nessa-apps-core = { path = "../nessa-apps-core" }
+nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-auth = { path = "../nessa-auth" }
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-protocol = { path = "../nessa-protocol" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-types = { path = "../nessa-types" }
+async-trait = "0.1"
 serde_json = "1"
 tracing = "0.1"
 
 [dev-dependencies]
+nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
+nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+nessa-gateway-frame-core = { path = "../nessa-gateway-frame-core" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt"] }

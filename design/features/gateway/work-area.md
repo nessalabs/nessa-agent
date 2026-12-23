@@ -23,6 +23,14 @@ owns which crate may name which.
   Required scenarios: keeps-its-run, breaks, never-ran
 - **WORKAREA-003**: The sizes a transfer allows are the sizes the wire contract publishes.
   Required scenarios: the-build
+- **WORKAREA-004**: Listing, making, renaming, moving and deleting a folder do what the Library's own rules say ([FOLDER-001 to 010](library-folders.md)), through a typed handler that asks one port, `Library`.
+  Required scenarios: each-method, a-list-goes-on
+- **WORKAREA-005**: A folder method refuses only with its own codes and the shared ones. Such a refusal says that nothing happened. What is not a folder, a name or a place is refused before the Library is asked.
+  Required scenarios: the-real-library, each-rule-on-each-method, a-bad-request
+- **WORKAREA-006**: A folder change that the store did not answer says that it may have happened. Asked again with the same request, it gets the answer of the first time and is made once.
+  Required scenarios: lost-answer, store-away, a-list-changes-nothing
+- **WORKAREA-007**: Folders are reached only by the person themselves, not by a paired device's grant or a guest. A change is made as the caller, under the request's id.
+  Required scenarios: a-grant-and-a-guest, as-the-caller
 
 ## Plan
 
@@ -30,12 +38,22 @@ owns which crate may name which.
 | --- | --- | --- |
 | Use cases of plugins, and the ports `AppStore`, `AppsAudit`, `AppCredentialAuthority`, `AppConversations`, `AppProjects` | `nessa-installed-apps` | use cases |
 | The plugins' store and audit | `nessa-gateway-work` | adapters |
+| Handlers of `folder.*`, and their port `Library` | `nessa-gateway-work/src/folders` | adapters |
 | Putting them together | `nessa-server/src/composition/installed_apps.rs` | composition |
 
 The store is synchronous, so its port has two parts: the work itself, and
 `runner`, which says how that work leaves the async threads. `HeldStore` owns
 the one lock and brings the answer back. Work that started finishes, also when
 nobody waits for it any more, so a runner may not stop it.
+
+`folders/service.rs` is the only file of the folder handlers that knows the
+conversation service. It names each refusal that comes before the service's one
+transaction or rolls it back. Any other error counts as lost. The wire's form of a
+place is in `nessa-conversation/src/library_wire.rs`, because the methods of
+artifacts, still in the gateway, need it too.
+
+Nobody reaches the folder handlers yet. The gateway answers these methods itself
+until [the one way in](gateway-call.md) hands them over.
 
 What still sits in `nessa-gateway`, and why:
 
@@ -58,3 +76,8 @@ What still sits in `nessa-gateway`, and why:
   `crates/nessa-installed-apps/tests/store_work.rs`.
 - WORKAREA-003: two compile-time assertions in
   `crates/nessa-gateway/src/product/installed_apps.rs`.
+- WORKAREA-004 to 007: tests named `spec_workarea_<number>_…` in
+  `crates/nessa-gateway-work/tests/folders.rs`. They ask through the way in, over the
+  real conversation service with its records in memory, and over a stand-in for
+  what that service can't be made to say. That a repeat is remembered in the SQL
+  store too is `spec_folder_004_every_folder_change_sent_again_gets_its_first_answer`.

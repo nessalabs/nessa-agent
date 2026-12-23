@@ -42,6 +42,7 @@ pub mod changes_wire;
 pub mod desktop_runtime;
 pub mod domain;
 pub mod infrastructure;
+pub mod library_wire;
 pub mod limit_log;
 pub mod mcp_servers;
 pub mod settings;
