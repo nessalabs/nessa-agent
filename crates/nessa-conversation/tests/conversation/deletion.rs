@@ -2,6 +2,11 @@
 //! agent is stopped before anything is erased, the deletion is recorded before
 //! its history goes, and a repeat finishes whatever did not.
 use super::*;
+use crate::application::provider_sessions::ProviderSessionHandler;
+use crate::application::AttachmentRelease;
+use crate::application::ConversationDeletionAuditRecord;
+use crate::application::ConversationOwnershipState;
+use crate::application::SubmittedMessage;
 use crate::application::{
     ConversationAgentSwitch, ConversationModelApplication, ConversationModelRequest,
     ConversationModelRequestState, SelectionRecord,
@@ -13,6 +18,8 @@ use crate::conversation_test_support::{
     DELETION_BUDGETS,
 };
 use crate::domain::Creation;
+use crate::domain::ProviderSessionErasure;
+use crate::domain::ProviderSessionLink;
 use crate::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
     ChannelPath, ChannelResources,
@@ -31,8 +38,13 @@ use crate::{
     },
 };
 use async_trait::async_trait;
+use nessa_agent_domain::agent_execution::prompts::PromptText;
+use nessa_agent_domain::agent_execution::prompts::UserMessage;
+use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
+use nessa_agent_ports::agent_execution::sessions::SessionStorageLease;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
 use nessa_agent_ports::agent_execution::sessions::StorageFuture;
 use nessa_agent_ports::agent_execution::sessions::{
     SessionLoad, SessionLoadState, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit,
@@ -40,6 +52,7 @@ use nessa_agent_ports::agent_execution::sessions::{
 use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_session_store::{InMemoryStorage, RecordStorage};
+use nessa_session_view::domain::ConversationSummary;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::fence_capture::{FenceCapture, FenceCaptureError};
 use nessa_session_view::view::ConversationMessageStatus;
@@ -53,6 +66,7 @@ use std::{
     },
 };
 use tokio::sync::oneshot;
+use uuid::Uuid;
 
 /// When the agent's own store was asked, relative to the rest of the delete.
 #[derive(Clone, Debug, PartialEq, Eq)]

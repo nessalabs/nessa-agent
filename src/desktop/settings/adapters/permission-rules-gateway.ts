@@ -1,16 +1,6 @@
-/**
- * The owner's remembered permission rules, for Settings › Access: the window's
- * client lists them and revokes one. A rule is one tool in one workspace.
- * Who may list or revoke is the gateway's to say, by its answers.
- */
-import type { AppsApi, ConversationApi, PermissionRule } from "@nessa/client/internal"
+import type { ClientGroups, PermissionRule } from "@nessa/client/internal"
 
-/** What Settings asks of the window's gateway client. */
-export interface PermissionRulesClient {
-  readonly conversation: Pick<ConversationApi, "permissionRules" | "revokePermissionRule">
-  /** Absent on a client that cannot list apps; they then read as unread. */
-  readonly apps?: Pick<AppsApi, "trusted" | "untrust">
-}
+export type PermissionRulesCalls = Pick<ClientGroups, "sessions" | "plugins">
 
 /** The apps the person always allows, or the word that they could not be read. */
 export type TrustedAppsRead =
@@ -46,13 +36,16 @@ export interface PermissionRulesGateway {
 }
 
 export function permissionRulesGateway(options: {
-  connected: () => Promise<PermissionRulesClient>
+  connected: () => Promise<PermissionRulesCalls>
+  newId: () => string
 }): PermissionRulesGateway {
-  const conversation = () => options.connected().then((client) => client.conversation)
   return {
     read: async () => {
       try {
-        const listed = await conversation().then((api) => api.permissionRules())
+        const { sessions } = await options.connected()
+        const listed = await sessions.listPermissionRules({
+          requestId: options.newId(),
+        })
         return { ok: true, rules: listed.rules }
       } catch {
         return { ok: false }
@@ -60,9 +53,8 @@ export function permissionRulesGateway(options: {
     },
     revoke: async (ruleId, requestId) => {
       try {
-        const result = await conversation().then((api) =>
-          api.revokePermissionRule(ruleId, { requestId }),
-        )
+        const { sessions } = await options.connected()
+        const result = await sessions.revokePermissionRule({ ruleId }, { requestId })
         return { ok: true, applied: result.applied }
       } catch {
         return { ok: false }
@@ -71,18 +63,17 @@ export function permissionRulesGateway(options: {
     trustedApps: {
       read: async () => {
         try {
-          const { apps } = await options.connected()
-          if (!apps) return { ok: false }
-          return { ok: true, servers: await apps.trusted() }
+          const { plugins } = await options.connected()
+          return { ok: true, servers: (await plugins.listTrusted()).servers }
         } catch {
           return { ok: false }
         }
       },
       untrust: async (server, requestId) => {
         try {
-          const { apps } = await options.connected()
-          if (!apps) return { ok: false }
-          return { ok: true, applied: await apps.untrust(server, requestId) }
+          const { plugins } = await options.connected()
+          const { applied } = await plugins.revokeTrust({ server }, { requestId })
+          return { ok: true, applied }
         } catch {
           return { ok: false }
         }

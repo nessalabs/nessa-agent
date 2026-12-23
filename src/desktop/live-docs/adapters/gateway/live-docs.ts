@@ -4,7 +4,7 @@ import type { DocName, KeptDoc, LiveDocs, Lost } from "../../application/ports"
 import { typingLock } from "../crypto/typing-lock"
 import { createCourier } from "./courier"
 import { createForgetting, keepingFor } from "./forgetting"
-import { gatewayDocLink, type DocClient, type DocLink } from "./doc-link"
+import { gatewayDocLink, type DocLink, type DocsConnection } from "./doc-link"
 import { createRechecks } from "./rechecks"
 import { gatewayDocSession, sendWhatIsLeft } from "./doc-session"
 import type { Standings } from "./standings"
@@ -28,7 +28,7 @@ export interface LastingNames extends Standings {
 }
 
 export interface LiveDocsOptions {
-  readonly client: (gatewayId: string) => Promise<DocClient>
+  readonly client: (gatewayId: string) => Promise<DocsConnection>
   readonly gateways: LastingNames
   readonly after: (ms: number, run: () => void) => () => void
   readonly retryMs: number

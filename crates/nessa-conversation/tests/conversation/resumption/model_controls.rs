@@ -1,11 +1,16 @@
 //! A startup resume settles retained model evidence before any successor runs, as an Open would.
 use super::*;
+use crate::application::session_key::conversation_session;
+use crate::application::SubmittedMessage;
 use crate::application::{
     ConversationModelRequest, ConversationModelRequestState, ConversationRepository,
 };
 use crate::conversation_test_support::mode_fixture;
 use crate::infrastructure::LocalConversationStore;
+use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
+use nessa_agent_ports::agent_execution::providers::CloseOutcome;
 use nessa_session_view::domain::ConversationModelId;
+use uuid::Uuid;
 
 fn start_model_run(
     metadata: Arc<LocalConversationStore>,

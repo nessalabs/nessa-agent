@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaRpcError, RetryableConnectError } from "@nessa/client/internal"
-import { createLibraryApi } from "../../../../../packages/nessa-client/src/presentation/library-api"
+import { CallFailed, NessaRpcError } from "@nessa/client/internal"
+import { answeringClient, losing, refusing, type Answers } from "@nessa/client/testing"
 import { cloudChangesMs } from "../../../cloud/adapters/gateway/follow"
 import { CloudRefused } from "../../../cloud/model/refusal"
 import {
@@ -11,7 +11,7 @@ import {
 } from "../../../cloud/testing/part-contract"
 import { standInWorld } from "../../../cloud/testing/stand-in-world"
 import type { FolderChange } from "../../model/library-folders"
-import { gatewayFolders, type GatewayFoldersPorts, type LibraryClient } from "./folders"
+import { gatewayFolders, type GatewayFoldersPorts, type LibraryCalls } from "./folders"
 import { foldersWhenUsed } from "./folders-when-used"
 
 const id = (index: number) => index.toString(16).padStart(32, "0")
@@ -145,22 +145,30 @@ function scriptedGateway(count = 1) {
     asked.push({ method, params })
     if (weather.kind === "slow")
       await new Promise<void>((resolve) => void ports.after(1, resolve))
+    if (weather.kind === "absent") throw refusing("not_available_yet")
     const answer = answers[method]
     const gave =
       "requestId" in params
         ? once(method, params, () => answer?.(params))
         : answer?.(params)
     if (weather.kind === "malformed") return { nonsense: true }
-    if (weather.kind === "lost") throw new Error("the socket closed")
+    if (weather.kind === "lost") throw losing()
     if (weather.kind === "outage")
       throw new NessaRpcError("library_storage_unavailable", "No.")
     return gave
   }
-  const connect = async (): Promise<LibraryClient> => {
+  const { calls } = answeringClient(
+    Object.fromEntries(
+      Object.keys(answers).map((method) => [
+        method,
+        (params: object) => request(method, params),
+      ]),
+    ) as Answers,
+  )
+  const connect = async (): Promise<LibraryCalls> => {
     if (weather.kind === "offline") throw new Error("not connected")
     if (weather.kind === "refused") throw new CloudRefused(weather.refusal)
-    if (weather.kind === "absent") return {}
-    return { library: createLibraryApi({ request }) }
+    return calls
   }
   return {
     asked,
@@ -206,17 +214,23 @@ partContract<FolderChange>("the gateway's folders", (): PartWorld<FolderChange> 
 })
 
 describe("the gateway's folders", () => {
-  it("[DEVRUN-008|test|library-outage] keeps the run of an outage and of a lost answer, not of a refusal", async () => {
+  it("[DEVRUN-008|test|library-outage] keeps the run of an outage, not of a refusal", async () => {
     const outOf = (code: string) =>
       new NessaRpcError(code, "No.", undefined, "7K2MQ4RT9XWB")
     const refusedWith = async (cause: Error) => {
-      const request = async () => {
-        throw cause
+      const { calls } = answeringClient({})
+      const failing: LibraryCalls = {
+        artifacts: {
+          ...calls.artifacts,
+          deleteFolder: async () => {
+            throw cause
+          },
+        },
       }
       const { newest, after } = scriptedGateway()
       const part = gatewayFolders({
         gatewayIds: () => ["local"],
-        clientOf: async () => ({ library: createLibraryApi({ request }) }),
+        clientOf: async () => failing,
         newest,
         changes: [],
         after,
@@ -227,11 +241,11 @@ describe("the gateway's folders", () => {
       kind: "unavailable",
       runId: "7K2MQ4RT9XWB",
     })
-    expect(await refusedWith(new RetryableConnectError("No.", "7K2MQ4RT9XWB"))).toEqual({
-      kind: "unanswered",
+    expect(await refusedWith(outOf("folder_not_found"))).toEqual({ kind: "gone" })
+    const late = new CallFailed("folder.delete", "timed_out", "unknown", {
       runId: "7K2MQ4RT9XWB",
     })
-    expect(await refusedWith(outOf("folder_not_found"))).toEqual({ kind: "gone" })
+    expect(await refusedWith(late)).toEqual({ kind: "unanswered", runId: "7K2MQ4RT9XWB" })
   })
 
   it("[LIBACT-011|test|every-folder-once] reads every page, with the project and owner the computer gives each folder", async () => {
@@ -275,17 +289,22 @@ describe("the gateway's folders", () => {
   it("[LIBACT-011|test|late-list] a list that arrives late never brings back an old folder", async () => {
     const held = { local: [] as (() => void)[], box: [] as (() => void)[] }
     let name = "Old"
-    const clientOf = async (gatewayId: string): Promise<LibraryClient> => ({
-      library: createLibraryApi({
-        request: async () => {
-          const folder = { folderId: id(1), name, place: {}, reach: "own", change: 1 }
+    const clientOf = async (gatewayId: string): Promise<LibraryCalls> =>
+      answeringClient({
+        "folder.list": async () => {
+          const folder = {
+            folderId: id(1),
+            name,
+            place: {},
+            reach: "own" as const,
+            change: 1,
+          }
           await new Promise<void>((resolve) =>
             held[gatewayId === "box" ? "box" : "local"].push(resolve),
           )
           return { folders: [folder] }
         },
-      }),
-    })
+      }).calls
     let localAway = false
     const { newest, after } = scriptedGateway()
     const part = gatewayFolders({

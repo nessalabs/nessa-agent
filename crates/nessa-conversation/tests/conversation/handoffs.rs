@@ -25,12 +25,17 @@ use nessa_agent_ports::agent_execution::providers::{
 };
 use nessa_agent_ports::agent_execution::sessions::HandoffKind;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::rusqlite::Connection;
 use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_session_store::RecordStorage;
+use nessa_session_view::domain::ConversationModelId;
+use nessa_session_view::domain::ConversationTitle;
+use nessa_session_view::nudge;
 use nessa_session_view::view::{ConversationHandoffKind, ConversationMessageStatus};
+use uuid::Uuid;
 
 const BOUND: Duration = Duration::from_secs(10);
 /// How long a wait in these tests rests between two looks. A wait that only

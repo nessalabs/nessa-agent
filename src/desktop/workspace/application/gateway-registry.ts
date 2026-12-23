@@ -18,13 +18,15 @@ export type GatewayRegistryFailure =
   | "cannot-remove-local"
   | "offline"
   | "cancelled"
+  | "said-on-row"
 
 export class GatewayRegistryError extends Error {
   constructor(
     readonly reason: GatewayRegistryFailure,
     message?: string,
+    options?: ErrorOptions,
   ) {
-    super(message ?? `Gateway registry error: ${reason}`)
+    super(message ?? `Gateway registry error: ${reason}`, options)
     this.name = "GatewayRegistryError"
   }
 }
