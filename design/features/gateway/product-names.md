@@ -32,11 +32,11 @@ second run, for as long as no plugin by others exists.
 
 ## What a plugin can call
 
-A plugin writes `nessa.client.sessions.send(…)`. There are 75 calls, in nine
+A plugin writes `nessa.client.sessions.send(…)`. There are 76 calls, in nine
 groups. A method a plugin may call names one right, and the person says yes to
 rights. Main has worked that way since 2026-12-23, and this page changes only the
-spelling. On this branch our own plugins and examples use 12 of the calls:
-`sessions.list`, `sessions.create`, `sessions.fork`, `sessions.send`, `issues.create`, `artifacts.create`, `records.list`, `records.get`, `records.set`, `records.delete`, `window.show`, `connection.getGatewayHealth`.
+spelling. Our own plugins and examples use 14 of the calls:
+`sessions.list`, `sessions.get`, `sessions.create`, `sessions.fork`, `sessions.send`, `sessions.stopTurn`, `issues.create`, `artifacts.create`, `records.list`, `records.get`, `records.set`, `records.delete`, `window.show`, `connection.getGatewayHealth`.
 
 ### Sessions
 
@@ -113,6 +113,7 @@ spelling. On this branch our own plugins and examples use 12 of the calls:
 | --- | --- | --- | --- |
 | `window.get` | Read what is on screen | `workspace.read` | `window.read.everywhere` |
 | `window.show` | Show a session in the window | `reference.open` | `window.change` |
+| `window.openTab` | Open a tab of its own | `tab.open` | `window.change` |
 | `window.arrange` | Arrange the window | `workspace.arrange` | `window.change.everywhere` |
 | `window.closePane` | Close a pane | `workspace.closePane` | `window.change.everywhere` |
 
@@ -157,10 +158,6 @@ spelling. On this branch our own plugins and examples use 12 of the calls:
 | `account.listBudgets` | List cost limits | `budget.list` | `usage.read.everywhere` |
 | `account.setBudget` | Set a limit | `budget.set` | `usage.change.everywhere` |
 | `account.deleteBudget` | Delete a limit | `budget.remove` | `usage.change.everywhere` |
-
-`window.get` comes with main and has no method on this branch yet. On main the
-right to delete an artifact stands at `artifact.unpublish`. The cloud work replaced
-that call with `artifact.delete`, so the merge has to move the right there.
 
 The right says what a call touches, and the group says where a program looks for
 it. They differ for the gateway's three calls (`connection`), usage (`account`),
@@ -216,7 +213,7 @@ call (`sessions.follow`, `voice.getStatus`) is no plugin call.
 
 ## The rest, in one minute
 
-There are 445 methods in 14 client groups:
+There are 459 methods in 14 client groups:
 
 | Group | What is in it |
 | --- | --- |
@@ -375,13 +372,9 @@ the place. `moving` in `names.json` lists them.
   person's Nessa Cloud account. It takes in `copies.listComputers`,
   `accountKey.listDevices` and `accountKey.removeDevice`. Approving a new device
   stays with the account key. The machines area doesn't use the word.
-
-- **What main brings.** `comingMethods` holds rows for `workspace.read` and the
-  thirteen `compute.*` calls. When main is merged, the check asks to move each
-  to `methods` and to compare every right with the one main declares. Four `compute` lists
-  then answer `items`, and main's type `AppRight` is `PluginRight`. A method
-  nobody has named yet fails the check with its name. `window.openTab` goes then,
-  because on main a page opens its own tabs through `window.nessa`.
+- **What another branch brings.** A row in `comingMethods` names a call before it is
+  here. When it arrives, the check asks to move the row to `methods`. A method nobody
+  has named yet fails the check with its name.
 
 ## What the rename script can't do alone
 

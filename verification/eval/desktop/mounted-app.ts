@@ -33,9 +33,9 @@ export async function saveStudySheetInWindow(
   const pkg = await loadStudentWorkspacePackage()
   const review = await installs.apps.review(pkg)
   assert.deepEqual([...review.requestedCapabilities].sort(), [
-    "artifacts",
-    "issues",
-    "tabs",
+    "artifacts.change",
+    "chats.change",
+    "issues.change",
   ])
   await installs.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
   await installs.apps.setMounted("student-workspace", true, `eval-${randomUUID()}`)

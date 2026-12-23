@@ -103,6 +103,32 @@ async fn a_failed_warm_up_records_the_startup_step_as_data() {
 }
 
 #[tokio::test]
+async fn spec_devrun_010_a_warm_up_is_told_with_the_kind_of_its_failure() {
+    use nessa_telemetry::Fact;
+    let root = tempfile::tempdir().unwrap();
+    let audit = DurableWarmUpAudit::new(root.path().join("warm-up")).unwrap();
+    let failed = || {
+        record(Some(ProviderFailure {
+            error: AgentError::Transport("a private path".into()),
+            cleanup_unconfirmed: false,
+        }))
+    };
+    let told = crate::told_facts::told_in(async {
+        audit.record(record(None)).await.unwrap();
+        audit.record(failed()).await.unwrap();
+    })
+    .await;
+    assert_eq!(told, ["agent.warmed_up", "agent.warm_up_failed"]);
+    assert_eq!(
+        super::fact(&failed()),
+        Fact::new("agent.warm_up_failed")
+            .word("cause", "automatic_runtime_warm_up")
+            .id("provider", "claude-acp")
+            .id("failure", "transport")
+    );
+}
+
+#[tokio::test]
 async fn every_failure_a_warm_up_can_reach_is_discriminated() {
     let root = tempfile::tempdir().unwrap();
     for (index, (error, kind)) in [

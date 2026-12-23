@@ -69,8 +69,7 @@ const OPERATIONS: [&str; 4] = [
 ];
 
 fn fact(record: &CloudAuditRecord) -> Fact {
-    let fact = Fact::new("cloud.event")
-        .word("act", event_slug(&record.event))
+    let fact = Fact::new(event_name(&record.event))
         .word("cause", cause_slug(&record.event))
         .id_some("hook", hook(&record.event));
     let fact = match &record.event {
@@ -132,30 +131,37 @@ fn failure(event: &CloudAuditEvent) -> Option<&'static str> {
     }
 }
 
-fn event_slug(event: &CloudAuditEvent) -> &'static str {
+fn event_name(event: &CloudAuditEvent) -> &'static str {
     match event {
-        CloudAuditEvent::ConnectRequested { .. } => "connect-requested",
-        CloudAuditEvent::Connected { .. } => "connected",
-        CloudAuditEvent::ConnectEnded { .. } => "connect-ended",
-        CloudAuditEvent::ConnectCancelled { .. } => "connect-cancelled",
-        CloudAuditEvent::DisconnectRequested { .. } => "disconnect-requested",
-        CloudAuditEvent::Disconnected => "disconnected",
-        CloudAuditEvent::DisconnectFailed => "disconnect-failed",
-        CloudAuditEvent::HookCreateRequested { .. } => "hook-create-requested",
-        CloudAuditEvent::HookCreated { .. } => "hook-created",
-        CloudAuditEvent::HookCreateFailed { .. } => "hook-create-failed",
-        CloudAuditEvent::HookRevokeRequested { .. } => "hook-revoke-requested",
-        CloudAuditEvent::HookRevoked { .. } => "hook-revoked",
-        CloudAuditEvent::HookRevokeFailed { .. } => "hook-revoke-failed",
-        CloudAuditEvent::HookDeliveryAdmitted { .. } => "hook-delivery-admitted",
-        CloudAuditEvent::HookDeliveryDeadLettered { .. } => "hook-delivery-dead-lettered",
-        CloudAuditEvent::PhoneIntroduced { .. } => "phone-introduced",
-        CloudAuditEvent::PhoneIntroductionRefused { .. } => "phone-introduction-refused",
-        CloudAuditEvent::DirectoryListed { .. } => "directory-listed",
-        CloudAuditEvent::DirectoryListFailed { .. } => "directory-list-failed",
-        CloudAuditEvent::DirectoryRemoved => "directory-removed",
-        CloudAuditEvent::DirectoryRemoveFailed { .. } => "directory-remove-failed",
+        CloudAuditEvent::ConnectRequested { .. } => "cloud.connect_requested",
+        CloudAuditEvent::Connected { .. } => "cloud.connected",
+        CloudAuditEvent::ConnectEnded { .. } => "cloud.connect_ended",
+        CloudAuditEvent::ConnectCancelled { .. } => "cloud.connect_cancelled",
+        CloudAuditEvent::DisconnectRequested { .. } => "cloud.disconnect_requested",
+        CloudAuditEvent::Disconnected => "cloud.disconnected",
+        CloudAuditEvent::DisconnectFailed => "cloud.disconnect_failed",
+        CloudAuditEvent::HookCreateRequested { .. } => "cloud.hook_create_requested",
+        CloudAuditEvent::HookCreated { .. } => "cloud.hook_created",
+        CloudAuditEvent::HookCreateFailed { .. } => "cloud.hook_create_failed",
+        CloudAuditEvent::HookRevokeRequested { .. } => "cloud.hook_revoke_requested",
+        CloudAuditEvent::HookRevoked { .. } => "cloud.hook_revoked",
+        CloudAuditEvent::HookRevokeFailed { .. } => "cloud.hook_revoke_failed",
+        CloudAuditEvent::HookDeliveryAdmitted { .. } => "cloud.hook_delivery_admitted",
+        CloudAuditEvent::HookDeliveryDeadLettered { .. } => "cloud.hook_delivery_dead_lettered",
+        CloudAuditEvent::PhoneIntroduced { .. } => "cloud.phone_introduced",
+        CloudAuditEvent::PhoneIntroductionRefused { .. } => "cloud.phone_introduction_refused",
+        CloudAuditEvent::DirectoryListed { .. } => "cloud.directory_listed",
+        CloudAuditEvent::DirectoryListFailed { .. } => "cloud.directory_list_failed",
+        CloudAuditEvent::DirectoryRemoved => "cloud.directory_removed",
+        CloudAuditEvent::DirectoryRemoveFailed { .. } => "cloud.directory_remove_failed",
     }
+}
+
+fn event_slug(event: &CloudAuditEvent) -> String {
+    let name = event_name(event);
+    name.strip_prefix("cloud.")
+        .unwrap_or(name)
+        .replace('_', "-")
 }
 
 fn caller_json(caller: &CloudCaller) -> Value {
@@ -309,8 +315,8 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::nessa_cloud::domain::ConnectEnd;
-    use crate::nessa_cloud::webhooks::domain::{DeadLetterReason, HookId};
+    use crate::nessa_cloud::domain::{CloudTier, ConnectEnd, MIN_EXPIRES_AT_SECONDS};
+    use crate::nessa_cloud::webhooks::domain::{DeadLetterReason, HookId, HookProvider};
     use crate::told_facts::told_in;
 
     fn record(operation_id: &str, event: CloudAuditEvent) -> CloudAuditRecord {
@@ -333,8 +339,7 @@ mod tests {
         };
         assert_eq!(
             fact(&record("q3XvT0b9Zr1mWc5sKd8yLw", ended)),
-            Fact::new("cloud.event")
-                .word("act", "connect-ended")
+            Fact::new("cloud.connect_ended")
                 .word("cause", "deadline_passed")
                 .id("request", "q3XvT0b9Zr1mWc5sKd8yLw")
                 .word("failure", "expired")
@@ -352,11 +357,143 @@ mod tests {
             (format!("directory-remove-{numbers}"), numbers.as_str()),
         ] {
             let told = fact(&record(&operation, CloudAuditEvent::Disconnected));
-            let expected = Fact::new("cloud.event")
-                .word("act", "disconnected")
+            let expected = Fact::new("cloud.disconnected")
                 .word("cause", "caller_requested")
                 .id("request", request);
             assert_eq!(told, expected, "{operation}");
+        }
+    }
+
+    #[test]
+    fn a_kept_record_keeps_its_name_when_the_events_are_renamed() {
+        let account = CloudAccount::new(
+            "user".into(),
+            None,
+            None,
+            CloudTier::Free,
+            MIN_EXPIRES_AT_SECONDS,
+        )
+        .unwrap();
+        let hook_id = String::from("whk");
+        let conversation_id = String::from("conversation");
+        let provider = HookProvider::Github;
+        let cause = "unavailable";
+        for (event, slug) in [
+            (
+                CloudAuditEvent::ConnectRequested { provider: None },
+                "connect-requested",
+            ),
+            (
+                CloudAuditEvent::Connected {
+                    account: account.clone(),
+                    provider: None,
+                },
+                "connected",
+            ),
+            (
+                CloudAuditEvent::ConnectEnded {
+                    end: ConnectEnd::Expired,
+                    cause: CloudEndCause::DeadlinePassed,
+                },
+                "connect-ended",
+            ),
+            (
+                CloudAuditEvent::ConnectCancelled {
+                    by: record("one", CloudAuditEvent::Disconnected).caller,
+                },
+                "connect-cancelled",
+            ),
+            (
+                CloudAuditEvent::DisconnectRequested { account },
+                "disconnect-requested",
+            ),
+            (CloudAuditEvent::Disconnected, "disconnected"),
+            (CloudAuditEvent::DisconnectFailed, "disconnect-failed"),
+            (
+                CloudAuditEvent::HookCreateRequested {
+                    provider,
+                    conversation_id: conversation_id.clone(),
+                },
+                "hook-create-requested",
+            ),
+            (
+                CloudAuditEvent::HookCreated {
+                    hook_id: hook_id.clone(),
+                    provider,
+                    conversation_id: conversation_id.clone(),
+                },
+                "hook-created",
+            ),
+            (
+                CloudAuditEvent::HookCreateFailed {
+                    provider,
+                    conversation_id: conversation_id.clone(),
+                    cause,
+                },
+                "hook-create-failed",
+            ),
+            (
+                CloudAuditEvent::HookRevokeRequested {
+                    hook_id: hook_id.clone(),
+                },
+                "hook-revoke-requested",
+            ),
+            (
+                CloudAuditEvent::HookRevoked {
+                    hook_id: hook_id.clone(),
+                },
+                "hook-revoked",
+            ),
+            (
+                CloudAuditEvent::HookRevokeFailed {
+                    hook_id: hook_id.clone(),
+                    cause,
+                },
+                "hook-revoke-failed",
+            ),
+            (
+                CloudAuditEvent::HookDeliveryAdmitted {
+                    hook_id: hook_id.clone(),
+                    conversation_id,
+                    seq: 1,
+                    execution_id: "execution".into(),
+                },
+                "hook-delivery-admitted",
+            ),
+            (
+                CloudAuditEvent::HookDeliveryDeadLettered {
+                    hook_id,
+                    seq: 1,
+                    reason: DeadLetterReason::UnknownKey,
+                },
+                "hook-delivery-dead-lettered",
+            ),
+            (
+                CloudAuditEvent::PhoneIntroduced {
+                    invitation: "invitation".into(),
+                    short_fingerprint: "fingerprint".into(),
+                },
+                "phone-introduced",
+            ),
+            (
+                CloudAuditEvent::PhoneIntroductionRefused { cause },
+                "phone-introduction-refused",
+            ),
+            (
+                CloudAuditEvent::DirectoryListed { seq: 1 },
+                "directory-listed",
+            ),
+            (
+                CloudAuditEvent::DirectoryListFailed { cause },
+                "directory-list-failed",
+            ),
+            (CloudAuditEvent::DirectoryRemoved, "directory-removed"),
+            (
+                CloudAuditEvent::DirectoryRemoveFailed { cause },
+                "directory-remove-failed",
+            ),
+        ] {
+            assert_eq!(event_slug(&event), slug);
         }
     }
 
@@ -372,8 +509,7 @@ mod tests {
         };
         assert_eq!(
             fact(&record(&operation, refused)),
-            Fact::new("cloud.event")
-                .word("act", "hook-delivery-dead-lettered")
+            Fact::new("cloud.hook_delivery_dead_lettered")
                 .word("cause", "webhook_delivered")
                 .id("hook", "whk_a1B2a1B2")
                 .number("seq", 9_007_199_254_740_991)
@@ -394,6 +530,6 @@ mod tests {
             assert!(lost.record(&done).await.is_err());
             assert!(kept.record(&done).await.is_ok());
         });
-        assert_eq!(told.await, ["cloud.event"]);
+        assert_eq!(told.await, ["cloud.disconnected"]);
     }
 }

@@ -118,12 +118,12 @@ export function ChannelCoordinatorControl({ channelId }: { channelId: string }) 
     setFailed(null)
     void dispatch(setChannelCoordinator({ channelId, on: next === "on" }))
       .then((changed) => {
-        if (!changed) setFailed("This window cannot change this channel.")
+        if (!changed) setFailed("This window cannot change this project.")
       })
       .catch((error: unknown) => {
         setFailed(
           channelFailure(error) === "forbidden"
-            ? "You can’t change this channel."
+            ? "You can’t change this project."
             : "Couldn’t save that. Try again in a moment.",
         )
       })
@@ -233,9 +233,9 @@ export default function ChannelSettingsSheet({
         event.preventDefault()
         onClosed()
       }}
-      title={`#${name}`}
+      title={name}
       description={
-        scope === undefined ? "Defaults for every channel" : "Channel settings"
+        scope === undefined ? "Defaults for every project" : "Project settings"
       }
       aside={
         <div role="tablist" aria-orientation="vertical" className="channel-settings-tabs">
@@ -326,7 +326,7 @@ const failedText: Record<PlaceFailure, string> = {
 function workingSentence(working: readonly WorkingElsewhere[]): string {
   const parts = working.map(
     ({ place, count }) =>
-      `${count} ${count === 1 ? "session is" : "sessions are"} working on ${place}`,
+      `${count} ${count === 1 ? "chat is" : "chats are"} working on ${place}`,
   )
   const all =
     parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0]
@@ -451,7 +451,7 @@ function WhereItRuns({ channelId }: { channelId: string }) {
               ? "Switch to your cloud box?"
               : `Switch to ${hereName}?`
           }
-          description={`${workingSentence(switching.working)} New sessions will start on ${
+          description={`${workingSentence(switching.working)} New chats will start on ${
             switching.target === "cloud" ? "your cloud box" : hereName
           }.`}
           showCloseButton={false}

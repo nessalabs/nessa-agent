@@ -45,6 +45,7 @@ fn fork(request: &str, turns: &[(&str, &str)]) -> HandoffRecord {
     HandoffRecord {
         id: HandoffId::of_request(&actor(request)),
         kind: HandoffKind::Fork {
+            side: false,
             root: SessionId::new("source").unwrap(),
             source: SessionId::new("source").unwrap(),
             history: history(turns),
@@ -231,6 +232,7 @@ fn a_fork_comes_first_and_never_from_itself() {
     assert_eq!(admit_saved(&empty, &fork("f", &[("a", "b")])), Ok(()));
     let mut itself = fork("f", &[]);
     itself.kind = HandoffKind::Fork {
+        side: false,
         root: empty.id.clone(),
         source: empty.id.clone(),
         history: CarriedHistory::default(),
@@ -488,6 +490,7 @@ fn the_fold_records_a_take_and_a_failed_unit_takes_it_back() {
 fn handoff_record_following_derives_id_clamps_time_and_tracks_last_turn() {
     let request_actor = ActionContext::new("person", "desktop", "req-follow").unwrap();
     let fork_kind = HandoffKind::Fork {
+        side: false,
         root: SessionId::new("source").unwrap(),
         source: SessionId::new("source").unwrap(),
         history: history(&[("hi", "hello")]),
@@ -547,6 +550,7 @@ fn correlate_handoff_returns_exact_kind_actor_triple_and_identities() {
     let fork_rec = HandoffRecord::following(
         None,
         HandoffKind::Fork {
+            side: false,
             root: SessionId::new("source").unwrap(),
             source: SessionId::new("source").unwrap(),
             history: history(&[("prev", "ans")]),

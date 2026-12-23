@@ -7,8 +7,8 @@ use crate::application::{
     is_record_tool, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource,
     AppHoldings, DecisionsRead, RequestShape, StoredHelperSettings, ThreadAccess,
+    LIST_RECORDS_TOOL, READ_RECORD_TOOL, WRITE_RECORD_TOOL,
 };
-use nessa_auth::application::app_credential::AppCapability;
 use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationSummary,
@@ -16,6 +16,7 @@ use nessa_protocol::conversation::domain::{
 use nessa_protocol::conversation::view::{OwnerAsk, RaisedAccess};
 use nessa_sdk::application::agent_execution::sessions::SubmissionEffect;
 use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_types::app_rights::AppRight;
 use std::sync::Arc;
 use tokio::sync::watch;
 use tokio::sync::OwnedMutexGuard;
@@ -84,15 +85,22 @@ pub(super) enum AnswerState {
     Answered,
 }
 
+fn app_needs(tool: &str) -> Option<AppRight> {
+    match tool {
+        CREATE_THREAD_TOOL | "send_message" | "stop_thread" | CLOSE_THREAD_TOOL => {
+            Some(AppRight::ChatsChange)
+        }
+        "subscribe" => Some(AppRight::ChatsRead),
+        _ => None,
+    }
+}
+
 impl ConversationService {
     pub fn bind_app_holdings(&self, holdings: Arc<dyn AppHoldings>) {
         let _ = self.inner.app_holdings.set(holdings);
     }
 
-    async fn app_holds(
-        &self,
-        source: &ConversationId,
-    ) -> Result<Vec<AppCapability>, ConversationError> {
+    async fn app_holds(&self, source: &ConversationId) -> Result<Vec<AppRight>, ConversationError> {
         let record = load_conversation(self.inner.metadata.as_ref(), source)
             .await?
             .ok_or(ConversationError::NotFound)?;
@@ -584,7 +592,8 @@ impl ConversationService {
             }
             None => true,
         };
-        let app_holds = if is_record_tool(&tool) {
+        let app_needs = app_needs(&tool);
+        let app_holds = if app_needs.is_some() || is_record_tool(&tool) {
             Some(self.app_holds(&source).await?)
         } else {
             None
@@ -644,13 +653,15 @@ impl ConversationService {
                     AccessAction::PublishFile
                 }
                 UPDATE_PLAN_TOOL => AccessAction::PlanWrite,
-                record if is_record_tool(record) => AccessAction::AppRecords,
+                LIST_RECORDS_TOOL | READ_RECORD_TOOL => AccessAction::AppRecordsRead,
+                WRITE_RECORD_TOOL => AccessAction::AppRecordsChange,
                 _ => AccessAction::AgentTools,
             },
             resource: AccessResource::of(&record),
             held: None,
             request: RequestShape {
                 app_holds: app_holds.as_deref(),
+                app_needs,
                 ..RequestShape::default()
             },
             target: None,

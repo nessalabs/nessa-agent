@@ -19,7 +19,7 @@ export const workspacePage = {
         {
           id: "show-session-list",
           layouts: ["columns"],
-          label: "Show session list",
+          label: "Show chat list",
           keywords: "column sidebar sessions",
         },
         {
@@ -32,13 +32,13 @@ export const workspacePage = {
     },
     {
       id: "sessions",
-      label: "Sessions",
-      keywords: "history archive conversations",
+      label: "Chats",
+      keywords: "sessions history archive conversations",
       settings: [
         {
           id: "running-first",
           layouts: ["columns"],
-          label: "Keep running sessions at the top",
+          label: "Keep running chats at the top",
           keywords: "sort order",
         },
       ],

@@ -12,6 +12,8 @@ import { SDK_CRATES } from "./sdk-crates.mjs"
 
 export const cleanRust = [
   "crates/nessa-issues/",
+  "crates/nessa-cloud-client/",
+  "crates/nessa-cloud-client-core/",
   "crates/nessa-copies-core/",
   "crates/nessa-copies/",
   "crates/nessa-builders/",
@@ -23,6 +25,8 @@ export const cleanRust = [
   "crates/nessa-github-provider/",
   "crates/nessa-server/src/composition/github_issue_provider.rs",
   "crates/nessa-catalog/",
+  "crates/nessa-compute/",
+  "crates/nessa-lambda-client/",
   "crates/nessa-deployment/",
   "crates/nessa-agent-launch/",
   "crates/nessa-sandbox/",
@@ -79,6 +83,7 @@ export const cleanCss = [
 ]
 
 export const cleanScripts = [
+  "packages/modal-client/",
   "src/desktop/issues/",
   "src/desktop/toasts/",
   "src/desktop/teams/",

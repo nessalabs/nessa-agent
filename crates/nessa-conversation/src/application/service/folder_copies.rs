@@ -1,6 +1,6 @@
 use super::channels::{ChannelError, CopyRefusal, FolderPack, SeedChunk, SeedState};
 use super::{ConversationCaller, ConversationError, ConversationService};
-use crate::application::{AccessAction, AccessResource};
+use crate::application::{AccessAction, AccessResource, SettingsChange};
 use crate::domain::{ChannelId, ChannelPath};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
@@ -31,7 +31,7 @@ impl ConversationService {
                 AccessAction::ChannelSettings,
                 AccessResource::Channel {
                     id: None,
-                    owner: &caller.owner(),
+                    owner: &self.catalogue_owner(caller)?,
                     made_for: None,
                 },
             )?;
@@ -71,10 +71,16 @@ impl ConversationService {
         let (folder, _) = self.copied_folder(caller, id).await?;
         let folders = self.copy_folders()?;
         let key = copy_key(caller, id);
-        nessa_telemetry::blocking(move || folders.pack(&key, &folder))
-            .await
-            .map_err(|_| ChannelError::Unavailable)?
-            .map_err(ChannelError::Copy)
+        let copied = SettingsChange::ChannelFolderCopied {
+            channel: id.clone(),
+        };
+        self.recorded_for_app(caller, copied, async {
+            nessa_telemetry::blocking(move || folders.pack(&key, &folder))
+                .await
+                .map_err(|_| ChannelError::Unavailable)?
+                .map_err(ChannelError::Copy)
+        })
+        .await
     }
 
     pub async fn read_channel_pack(
@@ -150,10 +156,10 @@ impl ConversationService {
         if id.is_default() {
             self.admit_channel(
                 caller,
-                AccessAction::ChannelUse,
+                AccessAction::ChannelRead,
                 AccessResource::Channel {
                     id: None,
-                    owner: &caller.owner(),
+                    owner: &self.catalogue_owner(caller)?,
                     made_for: None,
                 },
             )?;
@@ -168,7 +174,7 @@ impl ConversationService {
         }
         self.channel_store().ok_or(ChannelError::Forbidden)?;
         let found = match self
-            .channel_for_action(caller, id, AccessAction::ChannelUse)
+            .channel_for_action(caller, id, AccessAction::ChannelRead)
             .await
         {
             Ok(found) => found,

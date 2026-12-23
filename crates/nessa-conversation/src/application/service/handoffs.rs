@@ -16,7 +16,7 @@ use crate::application::{
 use crate::domain::Conversation;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationModelId, ConversationSummary,
+    ConversationApprovalMode, ConversationModelId, ConversationSummary, ConversationTitle,
 };
 use nessa_sdk::application::agent_execution::{
     agents::{AttachmentFailureCode, AttachmentPhase},
@@ -865,10 +865,12 @@ impl ConversationService {
         id: ConversationId,
         caller: ConversationCaller,
         source: ConversationId,
+        title: Option<ConversationTitle>,
+        side: bool,
     ) -> Result<CreationReceipt, CreationFailure<ConversationError>> {
         let asking = caller.clone();
         let created = self
-            .fork_conversation(storage, id.clone(), caller, source.clone())
+            .fork_conversation(storage, id.clone(), caller, source.clone(), title, side)
             .await?;
         self.inherit_profile(&asking, &source, &id)
             .await
@@ -882,6 +884,8 @@ impl ConversationService {
         id: ConversationId,
         caller: ConversationCaller,
         source: ConversationId,
+        title: Option<ConversationTitle>,
+        side: bool,
     ) -> Result<CreationReceipt, CreationFailure<ConversationError>> {
         let target = CreationFailure::Target;
         if id == source {
@@ -920,10 +924,10 @@ impl ConversationService {
                     // read again, so a source deleted, closed to the caller
                     // or moved to another model since cannot change it.
                     let channel = self.channel_id_of(&id).await.map_err(target)?;
-                    return self
+                    let created = self
                         .create_command(
                             storage,
-                            id,
+                            id.clone(),
                             caller,
                             RequestedConversation {
                                 agent: existing.agent().map(RequestedAgent::Known),
@@ -934,7 +938,10 @@ impl ConversationService {
                                 fork: true,
                             },
                         )
-                        .await;
+                        .await?;
+                    let at_ms = self.inner.clock.unix_milliseconds();
+                    self.list_fork(&id, None, title, side, at_ms).await;
+                    return Ok(created);
                 }
             }
         }
@@ -997,6 +1004,7 @@ impl ConversationService {
                 source: super::conversation_session(&source),
                 root,
                 history,
+                side,
                 actor,
                 at_ms,
             },
@@ -1050,25 +1058,42 @@ impl ConversationService {
         });
         drop(unused);
         let created = created?;
-        self.copy_summary(&source, &id, at_ms).await;
+        self.copy_summary(&source, &id, title, side, at_ms).await;
         Ok(created)
     }
 
-    /// List a new fork as its source is listed, unless it has a summary of
-    /// its own already: a retry after something was said in it.
-    async fn copy_summary(&self, source: &ConversationId, id: &ConversationId, at_ms: u64) {
+    async fn copy_summary(
+        &self,
+        source: &ConversationId,
+        id: &ConversationId,
+        title: Option<ConversationTitle>,
+        side: bool,
+        at_ms: u64,
+    ) {
         let copied = match self.inner.summaries.load(source).await {
-            Ok(Some(summary)) => summary,
-            Ok(None) => return,
+            Ok(copied) => copied,
             Err(error) => {
-                tracing::warn!(conversation_id = %id, %error, "a fork's source summary could not be read; it is listed once something is said");
-                return;
+                tracing::warn!(conversation_id = %id, %error, "a fork's source summary could not be read; it is listed by the title it was given, or once something is said");
+                None
             }
         };
+        self.list_fork(id, copied.as_ref(), title, side, at_ms)
+            .await;
+    }
+
+    async fn list_fork(
+        &self,
+        id: &ConversationId,
+        copied: Option<&ConversationSummary>,
+        title: Option<ConversationTitle>,
+        side: bool,
+        at_ms: u64,
+    ) {
         self.change_summary(id, None, |previous| {
-            previous
-                .is_none()
-                .then(|| ConversationSummary::after_forking(&copied, at_ms))
+            if previous.is_some() {
+                return None;
+            }
+            ConversationSummary::after_forking(copied, title, side, at_ms)
         })
         .await;
     }

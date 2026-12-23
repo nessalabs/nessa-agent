@@ -39,7 +39,7 @@ export function accessRefusalCopy(refusal: {
   return `Access didn’t change. ${failureCopy(refusal.reason)}`
 }
 
-export const confirmedAskCopy = `This conversation uses ${composerAccessModeLabels[shieldFor("ask")]}.`
+export const confirmedAskCopy = `This chat uses ${composerAccessModeLabels[shieldFor("ask")]}.`
 
 /** The shield's value, its change handler, and what it says of its last choice, for a session's composer. */
 export function useComposerAccess(sessionId: string): ComposerAccess {

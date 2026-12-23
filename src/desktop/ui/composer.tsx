@@ -352,7 +352,7 @@ export function Composer({
                         modelNote?.text ??
                           (onModelChange
                             ? "Model and thinking"
-                            : "Thinking. Start a new conversation to choose another model"),
+                            : "Thinking. Start a new chat to choose another model"),
                         { side: "above" },
                       )}
                     >
@@ -389,7 +389,7 @@ export function Composer({
                         ? undefined
                         : {
                             tone: "neutral",
-                            text: "Thinking. Start a new conversation to choose another model",
+                            text: "Thinking. Start a new chat to choose another model",
                           })
                     }
                     onModel={() => setPickerOpen(true)}

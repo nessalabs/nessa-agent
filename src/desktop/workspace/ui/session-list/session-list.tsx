@@ -147,7 +147,7 @@ export const SessionList = memo(function SessionList() {
           action={
             <IconButton
               icon="newSession"
-              label="New Session"
+              label="New Chat"
               shortcut={frame.shortcut("newSession")}
               onClick={() => dispatch(newSession())}
             />
@@ -156,8 +156,8 @@ export const SessionList = memo(function SessionList() {
           <SearchField
             className="workspace-search"
             size="md"
-            aria-label="Search sessions"
-            placeholder="Search sessions"
+            aria-label="Search chats"
+            placeholder="Search chats"
             value={query}
             onValueChange={setQuery}
             icon={<DesktopIcon name="search" />}
@@ -184,7 +184,7 @@ export const SessionList = memo(function SessionList() {
               className="workspace-list-empty desktop-pill-ink"
               variant="compact"
               // The composer beside the list already starts one.
-              title={query ? "No sessions match" : "No sessions yet"}
+              title={query ? "No chats match" : "No chats yet"}
             />
           ) : null}
           {/* Each group is a listbox of its sessions. */}

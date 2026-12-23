@@ -453,7 +453,7 @@ describe("Integrations", () => {
     await click(button("Remove", panel))
     // Asked as a row's Remove is, focus on the confirm's Cancel.
     expect(panel?.querySelector("[data-mcp-confirm]")?.textContent).toBe(
-      "Remove “bigg”? This removes the first server stored under that name. New conversations stop getting it. Open ones keep it until they close.",
+      "Remove “bigg”? This removes the first server stored under that name. New chats stop getting it. Open ones keep it until they close.",
     )
     expect(document.activeElement).toBe(button("Cancel", panel))
     await press(document.activeElement, "Escape")
@@ -1037,7 +1037,7 @@ describe("Integrations", () => {
       const ask = () => document.querySelector('[data-mcp-confirm="charts"]')
       expect(ask()?.textContent).toContain(`${action}?`)
       expect(ask()?.textContent).toContain(
-        "Remove the first server named “charts”, which runs /usr/bin/node first.mjs? New conversations stop getting it. Open ones keep it until they close.",
+        "Remove the first server named “charts”, which runs /usr/bin/node first.mjs? New chats stop getting it. Open ones keep it until they close.",
       )
       await click(button("Cancel", ask() ?? undefined))
       await settle()
@@ -1257,7 +1257,7 @@ describe("Integrations", () => {
       expect(ask()?.getAttribute("role")).toBe("dialog")
       expect(ask()?.textContent).toContain("Remove “charts”?")
       expect(ask()?.textContent).toContain(
-        "New conversations stop getting it. Open ones keep it until they close.",
+        "New chats stop getting it. Open ones keep it until they close.",
       )
       expect(ask()?.contains(active())).toBe(true)
       await click(button("Cancel", ask() ?? undefined))

@@ -128,8 +128,8 @@ chat links to them.
   Required scenarios: a-retried-comment-writes-nothing-more
 - **ARTSTORE-018**: A comment is taken only on an artifact that is there, on a version it has, and a reply or resolution only on a thread it holds. Comments stay when a chat goes and go with their artifact, also when the two happen at one moment.
   Required scenarios: a-comment-needs-its-thread-version-and-artifact, a-deleted-artifact-takes-its-comments-with-it, a-deletion-racing-a-comment-leaves-no-comment, a-deleted-chat-keeps-the-comments
-- **ARTSTORE-019**: An artifact holds at most 500 threads and a thread 50 replies. One person writes at most 20 comments a minute over all artifacts, also from several places at one moment.
-  Required scenarios: an-author-is-held-to-the-rate-window, one-author-racing-across-artifacts-stays-in-the-window, threads-and-replies-stop-at-their-caps
+- **ARTSTORE-019**: An artifact holds at most 500 threads and a thread 50 replies. One person writes at most 20 comments a minute over all artifacts, also from several places at one moment. A plugin is counted apart from its person, and from another plugin.
+  Required scenarios: an-author-is-held-to-the-rate-window, a-plugin-is-counted-apart-from-its-person, one-author-racing-across-artifacts-stays-in-the-window, threads-and-replies-stop-at-their-caps
 - **ARTSTORE-020**: The Library's walk gives each artifact once with every chat that links to it, in the order the newest versions were recorded, whatever a clock said. An artifact no chat links to is in it.
   Required scenarios: the-walk-gives-each-artifact-once-newest-first, a-place-past-every-row-reads-from-the-start, an-artifact-with-no-chat-stays-in-the-library
 - **ARTSTORE-021**: Recents orders a person's rows by the later of a version and that person's last opening. An opening moves a row for that person only, only forward, and only when it is at least the asked step later. Rows at one moment page without a repeat or a gap, and an artifact's openings go with it.

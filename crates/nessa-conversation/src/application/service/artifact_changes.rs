@@ -32,11 +32,11 @@ impl ConversationService {
         let service = self.clone();
         supervised(async move {
             let _admission = service.admit().await?;
-            let actor = caller.actor()?;
-            let _admitted = match service
-                .admit_artifact_change(AccessAction::ArtifactDelete, &caller, artifact)
-                .await
-            {
+            let actor = match service.writing_app(&caller)? {
+                Some(app) => Self::written_by(&caller, &app).actor()?,
+                None => caller.actor()?,
+            };
+            let _admitted = match service.admit_artifact_deletion(&caller, artifact).await {
                 Err(ConversationError::ArtifactNotFound)
                     if matches!(
                         service.artifact_there(artifact).await,
@@ -124,7 +124,7 @@ impl ConversationService {
         }
     }
 
-    async fn admit_chat_of_link(
+    pub(super) async fn admit_chat_of_link(
         &self,
         action: AccessAction,
         caller: &ConversationCaller,

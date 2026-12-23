@@ -1,24 +1,3 @@
-//! An installed app's own session on the Product socket.
-//!
-//! An app signs in with the credential the owner issued it
-//! (`apps.issueCredential`), on the same `/session` route and handshake as
-//! any client, so `@nessa/client` works unchanged. What it may then do is
-//! decided here and nowhere else:
-//!
-//! ```text
-//! request ──▶ a method the app dispatcher routes at all? ────────── no ──▶ forbidden
-//!         ──▶ its params decode? ─────────────────────────────────── no ──▶ invalid_request
-//!         ──▶ AdmitAppCall: credential still current? ──────────── no ──▶ close
-//!             Cedar `appCredential.call` admits the method, with
-//!             what the request asks for (`full`, a channel, an
-//!             environment, linked files), for the operations
-//!             the owner approved? ─────────────────────────────── no ──▶ forbidden
-//!         ──▶ conversation handler, as the app's own principal
-//! ```
-//!
-//! How much an app may keep and run is not decided here: the conversation
-//! service asks Cedar (`appCredential.use`) where a create or a send takes
-//! effect, and answers `app_limit_reached` itself (`principals`).
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -28,51 +7,39 @@ use futures_util::{Sink, Stream, StreamExt};
 use nessa_auth::application::app_credential::AppCredentialBinding;
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{
-    AdmitAppCall, AppCallAsk, AuthenticateAppSession, ReadCurrentAppSession, ScopedAppSession,
+    AdmitAppCall, AppCallAsk, AppCallFacts, AuthenticateAppSession, AuthenticatedSession,
+    ReadCurrentAppSession, ScopedAppSession,
 };
-use nessa_protocol::product::generated::{ApprovalMode, AppsErrorCode, ConversationCreateParams};
+use nessa_protocol::product::generated::{
+    AgentRuntimeCommandErrorCode, ApprovalMode, AppsErrorCode, ChannelErrorCode,
+    ConversationCreateParams, ProductMethod,
+};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
 use nessa_timer::clock::{interval, timeout};
 use nessa_types::app_identity::ExtensionAppId;
+use nessa_types::app_rights::{AppMethodRight, AppRightAccess, AppRightGroup, AppRightReach};
 use serde_json::Value;
 use tokio::time::MissedTickBehavior;
 
 use super::app_tabs::{self, TAB_OPEN};
 use super::refusals::{from_handler, nothing_done};
 use super::session_journal::SocketJournal;
-use super::socket::{bounded_success, close_reason, close_session, refused_with, send};
+use super::socket::{bounded, bounded_success, close_reason, close_session, refused_with, send};
 use super::state::ProductRouteState;
 use super::wire::ready_frame;
 use crate::installed_apps::application::{AppCredentialAuthority, AppsError, InstalledApps};
 use nessa_protocol::product_contract::generated::SessionCloseReason;
 
-/// Every method the app dispatcher routes. Which of them a given app may
-/// call is Cedar's (`appCredential.call`, policy `app_call.*`), from the
-/// operations its owner approved; any other method is `forbidden`.
-pub(super) const APP_METHODS: [&str; 21] = [
-    "conversation.list",
-    "conversation.read",
-    "conversation.readEarlier",
-    "conversation.receipt",
-    "conversation.messageStatus",
-    "conversation.create",
-    "conversation.fork",
-    "conversation.observe",
-    "conversation.stop",
-    "conversation.send",
-    "conversation.steer",
-    "issue.create",
-    "issue.list",
-    "issue.read",
-    "artifact.save",
-    TAB_OPEN,
-    "record.list",
-    "record.read",
-    "record.write",
-    "record.delete",
-    "reference.open",
-];
+pub(super) fn right_of(method: &str) -> Option<AppMethodRight> {
+    ProductMethod::parse(method).and_then(ProductMethod::right)
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct Asked {
+    pub(super) reach: AppRightReach,
+    pub(super) asks: Vec<AppCallAsk>,
+}
 
 /// The app session `evidence` proves, when this gateway issues app
 /// credentials at all (`None` when it does not).
@@ -155,17 +122,14 @@ fn authority(
     Some((apps, apps.credentials()?))
 }
 
-/// Policy's answer to the app calling `method`, asking for `asks`, now:
-/// `Ok(false)` refuses this one call, `Err` ends the session.
 async fn admit(
     state: &ProductRouteState,
     session: &ScopedAppSession,
-    method: &str,
-    asks: &[AppCallAsk],
+    call: AppCallFacts<'_>,
 ) -> Result<bool, AccessError> {
     timeout(state.settings.handshake_timeout(), async {
         app_admitted(state, session).await?;
-        call_admitted(state, session, method, asks).await
+        call_admitted(state, session, call).await
     })
     .await
     .map_err(|_| AccessError::Unavailable)?
@@ -183,11 +147,33 @@ pub(super) async fn still_reaches(
     state: &ProductRouteState,
     session: &ScopedAppSession,
     method: &str,
+    reach: AppRightReach,
+) -> Result<bool, AccessError> {
+    still_admits(state, session, method, reach, &[]).await
+}
+
+pub(super) async fn still_admits(
+    state: &ProductRouteState,
+    session: &ScopedAppSession,
+    method: &str,
+    reach: AppRightReach,
     asks: &[AppCallAsk],
 ) -> Result<bool, AccessError> {
+    let Some(right) = right_of(method) else {
+        return Ok(false);
+    };
     timeout(
         state.settings.handshake_timeout(),
-        call_admitted(state, session, method, asks),
+        call_admitted(
+            state,
+            session,
+            AppCallFacts {
+                method,
+                right,
+                reach,
+                asks,
+            },
+        ),
     )
     .await
     .map_err(|_| AccessError::Unavailable)?
@@ -196,8 +182,7 @@ pub(super) async fn still_reaches(
 async fn call_admitted(
     state: &ProductRouteState,
     session: &ScopedAppSession,
-    method: &str,
-    asks: &[AppCallAsk],
+    call: AppCallFacts<'_>,
 ) -> Result<bool, AccessError> {
     let (_, credentials) = authority(state).ok_or(AccessError::CredentialRevoked)?;
     match (AdmitAppCall {
@@ -205,7 +190,7 @@ async fn call_admitted(
         clock: state.clock.as_ref(),
         policy: state.policy.as_ref(),
     })
-    .execute(session, method, asks)
+    .execute(session, call)
     .await
     {
         Ok(_) => Ok(true),
@@ -225,9 +210,12 @@ async fn offered(
     .await
     .map_err(|_| AccessError::Unavailable)??;
     let mut methods = Vec::new();
-    for method in APP_METHODS {
-        if still_reaches(state, session, method, &[]).await? {
-            methods.push(method.to_owned());
+    for method in ProductMethod::ALL {
+        let Some(right) = method.right() else {
+            continue;
+        };
+        if still_reaches(state, session, method.as_str(), right.reach).await? {
+            methods.push(method.as_str().to_owned());
         }
     }
     Ok(methods)
@@ -319,24 +307,33 @@ pub(super) async fn serve<S>(
             }
             continue;
         }
-        let response = if !APP_METHODS.contains(&frame.method.as_str()) {
-            journal.denied_to_app(&session, &frame.method, target(&frame));
-            nothing_done(&frame.id, "forbidden")
-        } else {
+        let response = if let Some(right) = right_of(&frame.method) {
             let project = own_project(&state, &session).await;
             let project = project.as_deref();
-            let asked = if frame.method == TAB_OPEN {
-                app_tabs::asks(&state, &session, &frame, project).await
+            let opens_tab = frame.method == TAB_OPEN;
+            let asked = if opens_tab {
+                app_tabs::asked(&state, &session, &frame, right, project).await
             } else {
-                asks(&mut frame, project)
+                asked(&mut frame, right, project)
             };
             match asked {
                 Err(code) => nothing_done(&frame.id, code),
-                Ok(asks) => match admit(&state, &session, &frame.method, &asks).await {
+                Ok(Asked { reach, asks }) => match admit(
+                    &state,
+                    &session,
+                    AppCallFacts {
+                        method: &frame.method,
+                        right,
+                        reach,
+                        asks: &asks,
+                    },
+                )
+                .await
+                {
                     Ok(true) => answer(&state, &session, &journal, frame, &client, project).await,
                     Ok(false) => {
                         journal.denied_to_app(&session, &frame.method, target(&frame));
-                        let code = if frame.method == TAB_OPEN {
+                        let code = if opens_tab {
                             app_tabs::refusal(&state, &session, &asks).await
                         } else {
                             "forbidden"
@@ -349,6 +346,9 @@ pub(super) async fn serve<S>(
                     }
                 },
             }
+        } else {
+            journal.denied_to_app(&session, &frame.method, target(&frame));
+            nothing_done(&frame.id, "forbidden")
         };
         if send(write_timeout, &mut socket, response).await.is_err() {
             break None;
@@ -380,11 +380,15 @@ pub(super) async fn answer(
     client: &str,
     own_project: Option<&str>,
 ) -> OutgoingMessage {
+    let id = frame.id.clone();
     let method = frame.method.clone();
     let target = target(&frame);
     let response = from_handler(
         &method,
-        dispatch(state, session, journal, frame, client, own_project).await,
+        bounded(
+            &id,
+            dispatch(state, session, journal, frame, client, own_project).await,
+        ),
     );
     if refused_with(&response, "forbidden") || refused_a_change(&method, &response) {
         journal.denied_to_app(session, &method, target);
@@ -395,8 +399,33 @@ pub(super) async fn answer(
 const MAX_TARGET_BYTES: usize = 128;
 
 fn target(frame: &RequestFrame) -> Option<String> {
+    let scope = |field: &str| {
+        frame
+            .params
+            .pointer(&format!("/scope/{field}"))
+            .and_then(Value::as_str)
+    };
+    if matches!(frame.method.as_str(), "budget.set" | "budget.remove") {
+        let kind = scope("kind")?;
+        let named = scope("id").map_or(kind.to_owned(), |id| format!("{kind}:{id}"));
+        return (named.len() <= MAX_TARGET_BYTES).then_some(named);
+    }
     let named = match frame.method.as_str() {
         "conversation.fork" => frame.params.get("sourceConversationId"),
+        "project.rules" => frame.params.get("projectId"),
+        "remote.remove" => frame.params.get("id"),
+        "cloud.choose" => frame.params.get("cloud"),
+        "cloud.boxes.wake" | "cloud.boxes.sleep" | "cloud.boxes.rename" | "cloud.boxes.delete" => {
+            frame.params.get("boxId")
+        }
+        "artifact.delete" => frame.params.get("artifactId"),
+        "workspace.arrange" => frame.params.pointer("/action/conversationId"),
+        method if method.starts_with("agents.") => frame.params.get("agent"),
+        "channel.create" => frame
+            .params
+            .get("folder")
+            .or_else(|| frame.params.get("name")),
+        method if method.starts_with("channel.") => frame.params.get("channelId"),
         _ => frame.params.get("conversationId"),
     };
     named
@@ -406,24 +435,65 @@ fn target(frame: &RequestFrame) -> Option<String> {
 }
 
 fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
-    [
-        "conversation.create",
-        "conversation.fork",
-        "conversation.stop",
-        "conversation.send",
-        "conversation.steer",
-    ]
-    .contains(&method)
-        && [
+    let codes: &[&str] = match right_of(method) {
+        Some(AppMethodRight {
+            group: AppRightGroup::Chats | AppRightGroup::Artifacts,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            "artifact_not_found",
             "conversation_not_found",
             "conversation_deleted",
             "channel_not_found",
             "capabilities_refused",
             "app_limit_reached",
             "revoked",
-        ]
-        .iter()
-        .any(|code| refused_with(response, code))
+        ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Agents,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            AgentRuntimeCommandErrorCode::AgentExecutableInvalid.as_str(),
+            AgentRuntimeCommandErrorCode::AgentRuntimeManaged.as_str(),
+            AgentRuntimeCommandErrorCode::LaunchChanged.as_str(),
+            AgentRuntimeCommandErrorCode::NotACatalogAgent.as_str(),
+            AgentRuntimeCommandErrorCode::RateLimited.as_str(),
+        ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Projects,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            "conversation_not_found",
+            ChannelErrorCode::ChannelFolderNotFound.as_str(),
+            ChannelErrorCode::ChannelFolderRefused.as_str(),
+            ChannelErrorCode::ChannelFolderNotADirectory.as_str(),
+            ChannelErrorCode::ChannelFolderTooLarge.as_str(),
+            ChannelErrorCode::ChannelRequestConflict.as_str(),
+            ChannelErrorCode::OwnerRequired.as_str(),
+            ChannelErrorCode::ChannelLimitReached.as_str(),
+            ChannelErrorCode::ChannelResourceNotFound.as_str(),
+        ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Devices,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            "remote_not_found",
+            "cloud_box_not_found",
+            "cloud_box_not_active",
+            "cloud_box_active_work",
+            "cloud_box_in_use",
+            "cloud_box_stopping",
+            "cloud_box_admission_refused",
+            "cloud_not_configured",
+            "remote_not_configured",
+            "vault_locked",
+        ],
+        _ => &[],
+    };
+    codes.iter().any(|code| refused_with(response, code))
 }
 
 async fn dispatch(
@@ -434,43 +504,116 @@ async fn dispatch(
     client: &str,
     own_project: Option<&str>,
 ) -> OutgoingMessage {
-    if frame.method == TAB_OPEN {
-        return app_tabs::answer(state, session, &frame.id).await;
+    let Some((method, right)) = ProductMethod::parse(&frame.method)
+        .and_then(|method| method.right().map(|right| (method, right)))
+    else {
+        return nothing_done(&frame.id, "forbidden");
+    };
+    let app = session.app_identity();
+    match right.group {
+        AppRightGroup::Agents => super::socket::agents(state, app, method, frame).await,
+        AppRightGroup::Artifacts => match method {
+            ProductMethod::ArtifactSave => super::app_artifacts::save(state, session, frame).await,
+            ProductMethod::ArtifactRead => {
+                super::attachment::dispatch_read(state, app, frame).await
+            }
+            ProductMethod::ArtifactLibrary => {
+                super::artifact_library::dispatch(state, app, frame).await
+            }
+            ProductMethod::AttachmentBegin => super::attachment::dispatch(state, app, frame).await,
+            ProductMethod::AttachmentWrite => super::attachment::dispatch_write(state, frame).await,
+            ProductMethod::ArtifactDelete => super::artifacts::dispatch(state, app, frame).await,
+            _ => in_chats(state, app, frame, client).await,
+        },
+        AppRightGroup::Devices => match method {
+            ProductMethod::RemoteList | ProductMethod::RemoteRemove => {
+                super::remote::dispatch(state, app, frame)
+            }
+            ProductMethod::CloudRead | ProductMethod::CloudChoose => {
+                super::cloud::dispatch(state, app, frame).await
+            }
+            ProductMethod::ServerHealth
+            | ProductMethod::ServerReach
+            | ProductMethod::ServerActivity
+            | ProductMethod::DevicesList => super::socket::server_facts(state, method, frame).await,
+            _ => super::cloud_boxes::dispatch(state, app, frame).await,
+        },
+        AppRightGroup::Workspace if method == ProductMethod::TabOpen => {
+            app_tabs::answer(state, session, &frame.id).await
+        }
+        AppRightGroup::Workspace if method == ProductMethod::ReferenceOpen => {
+            super::app_references::open(state, session, frame).await
+        }
+        AppRightGroup::Workspace if method == ProductMethod::WorkspaceRead => {
+            let person = session.binding().person();
+            super::workspace::read(state, app, Some(person), frame).await
+        }
+        AppRightGroup::Workspace => {
+            let person = session.binding().person();
+            super::workspace::control(state, app, Some(person), frame).await
+        }
+        AppRightGroup::Records => super::app_records::dispatch(state, session, frame).await,
+        AppRightGroup::Issues => match own_project {
+            Some(project) => {
+                super::issues::dispatch_for_app(state, session, journal, project, frame).await
+            }
+            None => nothing_done(&frame.id, "forbidden"),
+        },
+        AppRightGroup::Projects => match method {
+            ProductMethod::ChannelCreate if frame.params.get("issues").is_some() => {
+                nothing_done(&frame.id, "forbidden")
+            }
+            ProductMethod::ChangesRead
+            | ProductMethod::ChangesFile
+            | ProductMethod::ChangesGuideRead
+            | ProductMethod::ChangesGuideSet => super::changes::dispatch(state, app, frame).await,
+            ProductMethod::ProjectRules => {
+                super::conversation::dispatch_from(
+                    state,
+                    app,
+                    frame,
+                    Initiation::owner(),
+                    Some(client),
+                )
+                .await
+            }
+            _ => super::channel::dispatch(state, app, frame).await,
+        },
+        AppRightGroup::Usage if method == ProductMethod::UsageSummary => {
+            super::usage::dispatch(state, app, frame).await
+        }
+        AppRightGroup::Usage => super::budgets::dispatch(state, app, method, frame).await,
+        AppRightGroup::Chats => in_chats(state, app, frame, client).await,
     }
-    if frame.method == "artifact.save" {
-        return super::app_artifacts::save(state, session, frame).await;
-    }
-    if frame.method == "reference.open" {
-        return super::app_references::open(state, session, frame).await;
-    }
-    if frame.method.starts_with("record.") {
-        return super::app_records::dispatch(state, session, frame).await;
-    }
-    if frame.method.starts_with("issue.") {
-        let Some(project) = own_project else {
-            return nothing_done(&frame.id, "forbidden");
-        };
-        return super::issues::dispatch_for_app(state, session, journal, project, frame).await;
-    }
-    super::conversation::dispatch_from(
-        state,
-        session.app_identity(),
-        frame,
-        Initiation::owner(),
-        Some(client),
-    )
-    .await
 }
 
-/// What `frame` asks for beyond its method, for policy to decide
-/// (`app_call.shape`), or `invalid_request` when its params do not decode.
+async fn in_chats(
+    state: &ProductRouteState,
+    app: &AuthenticatedSession,
+    frame: RequestFrame,
+    client: &str,
+) -> OutgoingMessage {
+    super::conversation::dispatch_from(state, app, frame, Initiation::owner(), Some(client)).await
+}
+
 /// A new conversation that names no approval mode is given `auto`, never
 /// the gateway's default: an app cannot answer a review.
-fn asks(
+fn asked(
     frame: &mut RequestFrame,
+    right: AppMethodRight,
     own_project: Option<&str>,
-) -> Result<Vec<AppCallAsk>, &'static str> {
-    let mut asks = Vec::new();
+) -> Result<Asked, &'static str> {
+    let reach_of = |project: Option<&str>| {
+        if project == own_project {
+            AppRightReach::Own
+        } else {
+            AppRightReach::Everywhere
+        }
+    };
+    let mut asked = Asked {
+        reach: right.reach,
+        asks: Vec::new(),
+    };
     match frame.method.as_str() {
         "conversation.create" => {
             let Ok(params) =
@@ -478,16 +621,14 @@ fn asks(
             else {
                 return Err("invalid_request");
             };
-            match params.channel_id.as_deref() {
-                None => {}
-                Some(channel) if Some(channel) == own_project => asks.push(AppCallAsk::OwnProject),
-                Some(_) => asks.push(AppCallAsk::Channel),
+            if let Some(channel) = params.channel_id.as_deref() {
+                asked.reach = reach_of(Some(channel));
             }
             if params.environment.is_some() {
-                asks.push(AppCallAsk::Environment);
+                asked.asks.push(AppCallAsk::Environment);
             }
             match params.approval_mode {
-                Some(ApprovalMode::Full) => asks.push(AppCallAsk::FullAccess),
+                Some(ApprovalMode::Full) => asked.asks.push(AppCallAsk::FullAccess),
                 Some(_) => {}
                 None => {
                     if let Value::Object(fields) = &mut frame.params {
@@ -501,14 +642,41 @@ fn asks(
         }
         "issue.create" | "issue.list" | "issue.read" | "artifact.save" => {
             let named = frame.params.get("projectId").and_then(Value::as_str);
-            match (named, own_project) {
-                (Some(named), Some(own)) if named != own => asks.push(AppCallAsk::OtherProject),
-                (_, Some(_)) => asks.push(AppCallAsk::OwnProject),
-                (_, None) => asks.push(AppCallAsk::Channel),
-            }
+            asked.reach = match own_project {
+                Some(own) => reach_of(named.or(Some(own))),
+                None => AppRightReach::Everywhere,
+            };
             if frame.method == "issue.create" && frame.params.get("startLead").is_some() {
-                asks.push(AppCallAsk::StartLead);
+                asked.asks.push(AppCallAsk::StartLead);
             }
+            if frame.method == "artifact.save" && asked.reach == AppRightReach::Everywhere {
+                asked.asks.push(AppCallAsk::StartChat);
+            }
+        }
+        "channel.create" => {
+            if frame.params.get("approvalMode").and_then(Value::as_str)
+                == Some(ApprovalMode::Full.as_str())
+            {
+                asked.asks.push(AppCallAsk::FullAccess);
+            }
+        }
+        "channel.setCoordinator"
+        | "channel.setDefaults"
+        | "channel.folderPack"
+        | "channel.folderRead"
+        | "channel.icon"
+        | "project.rules" => {
+            let key = if frame.method == "project.rules" {
+                "projectId"
+            } else {
+                "channelId"
+            };
+            let named = frame.params.get(key).and_then(Value::as_str);
+            asked.reach = if own_project.is_some() && named == own_project {
+                AppRightReach::Own
+            } else {
+                AppRightReach::Everywhere
+            };
         }
         "conversation.send" | "conversation.steer" => {
             let links = |key: &str| {
@@ -519,12 +687,12 @@ fn asks(
                     .is_some_and(|linked| !linked.is_empty())
             };
             if links("files") || links("uploads") {
-                asks.push(AppCallAsk::LinkedFiles);
+                asked.asks.push(AppCallAsk::LinkedFiles);
             }
         }
         _ => {}
     }
-    Ok(asks)
+    Ok(asked)
 }
 
 #[cfg(test)]

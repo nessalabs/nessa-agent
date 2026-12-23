@@ -1,4 +1,4 @@
-import { longestTimerMs } from "./longest-timer.js"
+import { longestTimerMs } from "../domain/longest-timer.js"
 import {
   resolveConnectRetry,
   type ProductConnectRetryOptions,

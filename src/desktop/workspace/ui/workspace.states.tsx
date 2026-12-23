@@ -40,9 +40,9 @@ const views = {
     await key(keyFor("toggleSidebar"))
     await find({ text: /^Show Sidebar/ })
   },
-  "Session list hidden": async ({ key, find }: PlayContext) => {
+  "Chat list hidden": async ({ key, find }: PlayContext) => {
     await key(keyFor("toggleSessionList"))
-    await find({ text: /^Show Session List/ })
+    await find({ text: /^Show Chat List/ })
   },
   "Panel shown": async ({ key, find }: PlayContext) => {
     await key(keyFor("togglePanel"))
@@ -60,14 +60,14 @@ const views = {
     await key(keyFor("switcher"))
     await find(".workspace-switcher")
   },
-  "Searching sessions": async ({ key, type }: PlayContext) => {
+  "Searching chats": async ({ key, type }: PlayContext) => {
     await key(keyFor("search"))
-    await type('input[placeholder="Search sessions"]', "pane")
+    await type('input[placeholder="Search chats"]', "pane")
   },
-  "New session": ({ key }: PlayContext) => key(keyFor("newSession")),
+  "New chat": ({ key }: PlayContext) => key(keyFor("newSession")),
   "Split right": morePanes("splitRight"),
   Places: ({ press }: PlayContext) => press("Show Places"),
-  "Channel settings": ({ press }: PlayContext) => press("Settings for #desktop-app"),
+  "Project settings": ({ press }: PlayContext) => press("Settings for desktop-app"),
   "Pane actions": ({ press }: PlayContext) => press("Pane Actions"),
   "Composer more": ({ press }: PlayContext) => press("More"),
 } satisfies Record<string, (context: PlayContext) => Promise<void>>

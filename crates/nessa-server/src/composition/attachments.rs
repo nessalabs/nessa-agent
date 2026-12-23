@@ -56,7 +56,7 @@ pub(super) fn attachments(
     let ownership = Arc::new(RepositoryOwnership::new(
         conversations.clone(),
         access.clone(),
-        AccessAction::Act,
+        AccessAction::AttachmentKeep,
     ));
     let service = AttachmentService::new(
         AttachmentDependencies {

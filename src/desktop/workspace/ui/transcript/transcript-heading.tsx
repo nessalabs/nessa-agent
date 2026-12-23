@@ -73,7 +73,7 @@ export function TranscriptHeading({
           frame.showRow(sessionId)
         }}
       >
-        #{channel.name}
+        {channel.name}
       </button>
     ) : null,
     place ? (

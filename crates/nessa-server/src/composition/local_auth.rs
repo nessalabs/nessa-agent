@@ -622,6 +622,7 @@ pub(super) async fn product_state(
     );
     // Voice calls, with their key in the same vault.
     let voice = super::voice::compose(namespace, vault.vault.clone());
+    let compute = super::compute::compose(namespace, &vault.vault, host_environment.clone());
     let nessa_cloud = super::nessa_cloud::compose(super::nessa_cloud::Inputs {
         namespace,
         vault: vault.vault.clone(),
@@ -1045,6 +1046,7 @@ pub(super) async fn product_state(
     if let Some(github) = github {
         product = product.with_github(github.routes);
     }
+    product = product.with_compute(compute);
     if let Some(voice) = voice {
         product = product.with_voice(voice);
     }

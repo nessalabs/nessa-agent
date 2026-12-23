@@ -137,14 +137,10 @@ export function LaunchSourceRows() {
   }
   const live = gateway ? phase : ({ kind: "absent" } as const)
   if (live.kind !== "ready") {
-    const detail =
-      live.kind === "absent"
-        ? "Not available in this window."
-        : live.kind === "reading"
-          ? "Loading"
-          : "Couldn’t read this"
+    if (live.kind === "absent") return null
+    const detail = live.kind === "reading" ? "Loading" : "Couldn’t read this"
     return (
-      <Group title="Mock agents" note={note}>
+      <Group note={note}>
         <ItemRow
           data-setting="mock-agents"
           label="Mock agents"
