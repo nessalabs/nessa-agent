@@ -398,7 +398,6 @@ function gatewayWithApp() {
         onConnectionStateChange: client.onConnectionStateChange,
         on: client.on,
         close: client.close,
-        workspace: client.workspace,
         channels: client.channels,
         mcpApps,
         ...settingsParts,

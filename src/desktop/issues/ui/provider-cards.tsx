@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react"
 import {
-  NessaRpcError,
+  refusalCode,
   type ProviderBoard,
   type ProviderBoardCard,
   type ProviderIssueDiscussion,
@@ -209,10 +209,7 @@ export function useProviderCards(
             setTalking({
               ...key,
               talk: {
-                state:
-                  failure instanceof NessaRpcError && failure.code === "forbidden"
-                    ? "revoked"
-                    : "unavailable",
+                state: refusalCode(failure) === "forbidden" ? "revoked" : "unavailable",
               },
             })
         },

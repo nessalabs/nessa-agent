@@ -1197,19 +1197,18 @@ export function fakeGateway(
           return { applied }
         }) as never,
     },
-    calls: { window: fakeTerminals((event, payload) => publish(event, payload)) },
-    workspace: {
-      publish: (_windowId, revision, window) => {
-        const held = windows.at(-1)?.revision ?? -1
-        if (revision >= held) windows.push({ revision, window })
-        return Promise.resolve({
-          revision: Math.max(revision, held),
-          applied: revision >= held,
-        })
-      },
-      answer: (answer) => {
-        windowAnswers.push(answer)
-        return Promise.resolve({ settled: true })
+    calls: {
+      window: {
+        ...fakeTerminals((event, payload) => publish(event, payload)),
+        publish: async ({ revision, window }) => {
+          const held = windows.at(-1)?.revision ?? -1
+          if (revision >= held) windows.push({ revision, window })
+          return { revision: Math.max(revision, held), applied: revision >= held }
+        },
+        answer: async (answer) => {
+          windowAnswers.push(answer)
+          return { settled: true }
+        },
       },
     },
     // The peek names the active execution; it ends cancelled, with what it waited on.
