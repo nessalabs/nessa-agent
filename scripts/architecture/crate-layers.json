@@ -553,11 +553,6 @@
     },
     {
       "from": "nessa-conversation",
-      "to": "nessa-device-pairing",
-      "piece": "V"
-    },
-    {
-      "from": "nessa-conversation",
       "to": "nessa-https-archives",
       "piece": "V"
     },
