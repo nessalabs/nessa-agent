@@ -102,16 +102,20 @@ function columnAlignment(rows: readonly MeasuredRow[]): readonly string[] {
   const marked = rows.filter(
     (row): row is MeasuredRow & { readonly mark: Box } => row.mark !== null,
   )
-  const centres = marked.map(({ mark }) => (mark.left + mark.right) / 2)
-  const oneLine = Math.max(...centres) - Math.min(...centres) <= EDGE_SAME
+  const centre = ({ mark }: { readonly mark: Box }) => (mark.left + mark.right) / 2
+  const at = (x: number) =>
+    marked.filter(({ mark }) => Math.abs(round(mark.left) - x) <= EDGE_SAME)
+  const oneCentre = ({ left, right }: NearMiss) =>
+    at(left.x).every((a) =>
+      at(right.x).every((b) => Math.abs(centre(a) - centre(b)) <= EDGE_SAME),
+    )
   return [
     ...nearMisses(rows.map((row) => ({ x: row.label.left, text: row.text }))).map(
       say("the text"),
     ),
-    ...(oneLine
-      ? []
-      : nearMisses(marked.map((row) => ({ x: row.mark.left, text: row.text })))
-    ).map(say("the leading icon")),
+    ...nearMisses(marked.map((row) => ({ x: row.mark.left, text: row.text })))
+      .filter((miss) => !oneCentre(miss))
+      .map(say("the leading icon")),
   ]
 }
 
@@ -186,20 +190,30 @@ export function crumbFindings(
   })
 }
 
+export function codeFindings(lines: readonly string[]): readonly string[] {
+  return lines.map(
+    (line) =>
+      `the code block that starts ${quoted(line)} draws a second background behind its text: a block of code is one panel, and only code inside a sentence is a chip`,
+  )
+}
+
 export function screenFindings({
   rest,
   hovered = [],
   tiles = [],
   crumbs = [],
+  code = [],
 }: {
   readonly rest: readonly MeasuredRow[]
   readonly hovered?: readonly MeasuredRow[]
   readonly tiles?: readonly MeasuredRow[]
   readonly crumbs?: readonly MeasuredCrumb[]
+  readonly code?: readonly string[]
 }): readonly string[] {
   return [
     ...new Set([
       ...crumbFindings(crumbs),
+      ...codeFindings(code),
       ...alignmentFindings(rest),
       ...markFindings(rest),
       ...markFindings(tiles),
@@ -561,4 +575,10 @@ export function collectCrumbs({
     }
     return []
   })
+}
+
+export function collectFilledCode(): string[] {
+  return Array.from(document.querySelectorAll("pre > code"))
+    .filter((code) => getComputedStyle(code).backgroundColor !== "rgba(0, 0, 0, 0)")
+    .map((code) => (code.textContent ?? "").trim().slice(0, 40))
 }

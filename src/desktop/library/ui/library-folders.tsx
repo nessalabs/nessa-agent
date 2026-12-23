@@ -8,6 +8,8 @@ import {
   type Ref,
 } from "react"
 import { FolderTile } from "@nessa-ui/react/folder-tile"
+import { hueOf } from "../../ui/app-face/app-face"
+import { GlassFolder } from "../../ui/folder/glass-folder"
 import { DesktopIcon } from "../../ui/icons"
 import { IconButton } from "../../ui/icon-button"
 import {
@@ -232,11 +234,21 @@ export function FolderGrid({ shelf }: { shelf: LibraryShelf }) {
         ))}
         {naming ? (
           <li onBlur={newName.onBlur}>
-            <FolderTile name={newFolderName} renaming onRenameEnd={newName.onRenameEnd} />
+            <FolderTile
+              name={newFolderName}
+              icon={<GlassFolder hue={null} />}
+              renaming
+              onRenameEnd={newName.onRenameEnd}
+            />
           </li>
         ) : making ? (
           <li>
-            <FolderTile name={making.name} aria-disabled aria-busy />
+            <FolderTile
+              name={making.name}
+              icon={<GlassFolder hue={hueOf(making.name)} />}
+              aria-disabled
+              aria-busy
+            />
           </li>
         ) : null}
       </ul>
@@ -280,6 +292,7 @@ function Folder({
         <ContextMenuTrigger asChild>
           <FolderTile
             name={name}
+            icon={<GlassFolder hue={hueOf(name)} />}
             data-library-own-folder={folder.name}
             aria-busy={pending !== null || undefined}
             renaming={from !== null}

@@ -4,6 +4,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_telemetry::Run;
 use tokio::sync::Notify;
 use uuid::Uuid;
 
@@ -634,7 +635,7 @@ impl VoiceCalls {
         )?;
         let provider = self.provider.clone();
         let audit = self.audit.clone();
-        let mint = tokio::spawn(async move {
+        let mint = tokio::spawn(Run::here().carry(async move {
             let outcome = provider.mint(&key, &setup).await;
             let event = match &outcome {
                 Ok(_) => VoiceEvent::CallMinted { conversation_id },
@@ -655,7 +656,7 @@ impl VoiceCalls {
                     })
                 }
             }
-        });
+        }));
         mint.await.unwrap_or(Err(VoiceError::Unreachable))
     }
 }
