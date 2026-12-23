@@ -11667,6 +11667,8 @@ pub struct NessaCloudSignInState {
     pub provider: Option<NessaCloudProvider>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<NessaCloudSignInCause>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

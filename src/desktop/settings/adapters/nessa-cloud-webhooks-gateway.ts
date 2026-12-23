@@ -1,6 +1,7 @@
 import {
   NessaCloudDeadLetterReason,
   NessaCloudHookProvider,
+  NessaCloudHooksError,
   NessaCloudHooksErrorCode,
   NessaCloudHooksStreamState,
   type NessaCloudDeadLettersResult,
@@ -11,7 +12,7 @@ import {
   type NessaCloudHooksQuotaResult,
 } from "@nessa/client"
 import nessaCloudDefaults from "../../../../protocol/defaults/nessa-cloud.json"
-import { tierLabel } from "./nessa-cloud-gateway"
+import { tierLabel, type NessaCloudProblem } from "./nessa-cloud-gateway"
 
 export const NESSA_CLOUD_WEB_ORIGIN = nessaCloudDefaults.webUrl.replace(/\/+$/, "")
 
@@ -176,6 +177,14 @@ export function nessaCloudHooksErrorText(
     return refusals[refusal]
   }
   return fallback
+}
+
+export function nessaCloudHooksProblem(
+  cause: unknown,
+  fallback: string,
+): NessaCloudProblem {
+  if (!(cause instanceof NessaCloudHooksError)) return { text: fallback }
+  return { text: nessaCloudHooksErrorText(cause.refusal, fallback), runId: cause.runId }
 }
 
 export function formatQuotaSummary(quota: NessaCloudHooksQuotaResult): string {

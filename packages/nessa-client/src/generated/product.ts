@@ -10529,6 +10529,8 @@ export interface NessaCloudSignInState {
   provider?: NessaCloudProvider
   /** When failed: why the attempt ended without saving a connection. */
   cause?: NessaCloudSignInCause
+  /** When failed because this computer could not save the connection or its record: the id of the sign-in's run, shown to the person as the error code. */
+  runId?: string
 }
 /** Secret-free Nessa Cloud account status. */
 export interface NessaCloudStatus {

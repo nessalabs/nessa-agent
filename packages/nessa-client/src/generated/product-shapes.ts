@@ -2363,7 +2363,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   NessaCloudSignInCause:
     '{"type":["string"],"enum":["denied","expired","rejected","vault_locked","nessa_cloud_storage_unavailable","nessa_cloud_audit_unavailable"]}',
   NessaCloudSignInState:
-    '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["waiting","failed"]},"url":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"provider":{"$ref":"NessaCloudProvider"},"cause":{"$ref":"NessaCloudSignInCause"}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["waiting","failed"]},"url":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"provider":{"$ref":"NessaCloudProvider"},"cause":{"$ref":"NessaCloudSignInCause"},"runId":{"type":["string"],"pattern":"^[0-9A-HJKMNP-TV-Z]{12}$"}}}',
   NessaCloudStatus:
     '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["locked","disconnected","connected"]},"account":{"$ref":"NessaCloudAccount"},"signIn":{"$ref":"NessaCloudSignInState"},"directory":{"$ref":"NessaCloudDirectoryState"}}}',
   NessaCloudTier: '{"type":["string"],"enum":["free","pro","max","custom"]}',

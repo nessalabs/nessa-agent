@@ -926,8 +926,9 @@ async fn spec_ncloud_002_audit_failure_rolls_back_save() {
     let watcher: Arc<dyn CloudConnectionWatcher> = told.clone();
     connections.add_watcher(Arc::downgrade(&watcher));
 
-    let started = connections
-        .start_sign_in(sample_caller("alice"), Some(SignInProvider::Github))
+    let run = nessa_telemetry::Run::here();
+    let started = run
+        .carry(connections.start_sign_in(sample_caller("alice"), Some(SignInProvider::Github)))
         .await
         .unwrap();
     let CloudStatusView::Disconnected {
@@ -960,10 +961,83 @@ async fn spec_ncloud_002_audit_failure_rolls_back_save() {
         connections.status().await.unwrap(),
         CloudStatusView::Disconnected {
             sign_in: Some(CloudSignInView::Failed {
-                cause: ConnectEnd::AuditUnavailable
+                cause: ConnectEnd::AuditUnavailable,
+                run: Some(run.id()),
             })
         }
     );
+    assert!(run.has_failed());
+}
+
+async fn a_sign_in_that_ends(
+    store: MemoryStore,
+    audit: RecordingAudit,
+    is_refused: bool,
+) -> (nessa_telemetry::Run, CloudStatusView) {
+    let (issuer, issuer_pk) = issuer_pair();
+    let config = test_config(issuer_pk);
+    let gateway = GatewayPublicKey::from_bytes([0x55; 32]);
+    let callbacks = Arc::new(ChannelCallbacks::new());
+    let connections = NessaCloudConnections::new(
+        Arc::new(FakeAccess::unlocked(9)),
+        Arc::new(store),
+        Arc::new(ConfiguredCloudEndpoint::new(config.clone(), gateway)),
+        Arc::new(Ed25519CloudTokenVerifier::from_config(&config)),
+        callbacks.clone(),
+        Arc::new(audit),
+        Arc::new(FixedClock::new(1_750_000_000_000)),
+    );
+    let run = nessa_telemetry::Run::here();
+    let started = run
+        .carry(connections.start_sign_in(sample_caller("alice"), None))
+        .await
+        .unwrap();
+    let CloudStatusView::Disconnected {
+        sign_in: Some(CloudSignInView::Waiting { url, .. }),
+    } = started
+    else {
+        panic!("expected waiting");
+    };
+    let bundle = mint_signed_bundle(&issuer, gateway, "user_rb", "free", 1_800_000_000, None);
+    let (tx, rx) = oneshot::channel();
+    let answer = CloudCallbackQuery {
+        state: Some(state_from_enroll_url(&url)),
+        bundle: (!is_refused).then(|| locked_for(&url, &bundle)),
+        error: is_refused.then(|| "access_denied".into()),
+    };
+    callbacks.latest_sender().send((answer, tx)).await.unwrap();
+    assert_eq!(rx.await.unwrap(), CloudCallbackPage::Failed);
+    (run, connections.status().await.unwrap())
+}
+
+fn failed_sign_in(cause: ConnectEnd, run: Option<nessa_telemetry::RunId>) -> CloudStatusView {
+    CloudStatusView::Disconnected {
+        sign_in: Some(CloudSignInView::Failed { cause, run }),
+    }
+}
+
+#[tokio::test]
+async fn spec_devrun_008_a_sign_in_that_could_not_be_kept_names_its_run() {
+    let full = MemoryStore::new();
+    full.fail_saves.store(true, Ordering::SeqCst);
+    let (run, status) = a_sign_in_that_ends(full, RecordingAudit::new(), false).await;
+    let kept = failed_sign_in(ConnectEnd::StoreUnavailable, Some(run.id()));
+    assert_eq!(status, kept);
+    assert!(run.has_failed());
+
+    let unwritten = RecordingAudit::new();
+    unwritten.fail_on_connected.store(true, Ordering::SeqCst);
+    let (run, status) = a_sign_in_that_ends(MemoryStore::new(), unwritten, false).await;
+    let kept = failed_sign_in(ConnectEnd::AuditUnavailable, Some(run.id()));
+    assert_eq!(status, kept);
+    assert!(run.has_failed());
+}
+
+#[tokio::test]
+async fn spec_devrun_008_a_sign_in_the_person_refused_names_no_run() {
+    let (run, status) = a_sign_in_that_ends(MemoryStore::new(), RecordingAudit::new(), true).await;
+    assert_eq!(status, failed_sign_in(ConnectEnd::Denied, None));
+    assert!(!run.has_failed());
 }
 
 #[tokio::test]
@@ -1197,8 +1271,9 @@ async fn spec_ncloud_002_resignin_audit_failure_preserves_prior_account_and_reti
     let saved_a = store.load(5).await.unwrap().expect("account A saved");
     assert_eq!(saved_a.account().user_id(), "user_account_a");
 
-    let second_started = connections
-        .start_sign_in(sample_caller("alice"), Some(SignInProvider::Github))
+    let run = nessa_telemetry::Run::here();
+    let second_started = run
+        .carry(connections.start_sign_in(sample_caller("alice"), Some(SignInProvider::Github)))
         .await
         .unwrap();
     let CloudStatusView::Connected {
@@ -1243,7 +1318,8 @@ async fn spec_ncloud_002_resignin_audit_failure_preserves_prior_account_and_reti
         CloudStatusView::Connected {
             account: saved_a.account().clone(),
             sign_in: Some(CloudSignInView::Failed {
-                cause: ConnectEnd::AuditUnavailable
+                cause: ConnectEnd::AuditUnavailable,
+                run: Some(run.id()),
             }),
         }
     );

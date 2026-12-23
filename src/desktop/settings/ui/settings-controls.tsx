@@ -104,7 +104,7 @@ function describedBy(...ids: (string | undefined)[]): string | undefined {
 }
 
 /** The footnote under a card: the note that it is not available yet, then the group's own. */
-function footnoteOf(noteId: string | undefined, note: string | undefined): ReactNode {
+function footnoteOf(noteId: string | undefined, note: ReactNode): ReactNode {
   if (!noteId && !note) return undefined
   return (
     <>
@@ -131,7 +131,7 @@ export function Group({
   children,
 }: {
   title?: string
-  note?: string
+  note?: ReactNode
   leading?: boolean
   children: ReactNode
 }) {

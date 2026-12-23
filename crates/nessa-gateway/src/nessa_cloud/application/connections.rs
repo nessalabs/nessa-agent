@@ -5,7 +5,7 @@ use base64::Engine as _;
 use futures_util::future::join_all;
 use nessa_auth::application::ports::Clock;
 use nessa_cloud_sealing::{open_sign_in, public_half, to_text, SealingSecret, SignInLock};
-use nessa_telemetry::Run;
+use nessa_telemetry::{Failure, Run, RunId};
 use zeroize::Zeroizing;
 
 use super::ports::{
@@ -38,6 +38,7 @@ pub enum CloudSignInView {
     },
     Failed {
         cause: ConnectEnd,
+        run: Option<RunId>,
     },
 }
 
@@ -66,7 +67,11 @@ struct RunningAttempt {
 enum AttemptSlot {
     Idle,
     Waiting(RunningAttempt),
-    Failed { generation: u64, cause: ConnectEnd },
+    Failed {
+        generation: u64,
+        cause: ConnectEnd,
+        run: Option<RunId>,
+    },
 }
 
 struct AttemptTracker {
@@ -523,7 +528,11 @@ impl NessaCloudConnections {
                 AttemptSlot::Failed {
                     generation: failed_gen,
                     cause,
-                } if *failed_gen == generation => Some(CloudSignInView::Failed { cause: *cause }),
+                    run,
+                } if *failed_gen == generation => Some(CloudSignInView::Failed {
+                    cause: *cause,
+                    run: *run,
+                }),
                 _ => None,
             }
         };
@@ -794,7 +803,23 @@ fn claim_running_attempt(tracker: &StdMutex<AttemptTracker>, attempt_id: u64) ->
 }
 
 fn set_failed(tracker: &StdMutex<AttemptTracker>, generation: u64, cause: ConnectEnd) {
-    lock_tracker(tracker).slot = AttemptSlot::Failed { generation, cause };
+    let run = cause.is_outage().then(|| told_outage(cause));
+    lock_tracker(tracker).slot = AttemptSlot::Failed {
+        generation,
+        cause,
+        run,
+    };
+}
+
+fn told_outage(cause: ConnectEnd) -> RunId {
+    let run = Run::here();
+    if !run.has_failed() {
+        run.raise_failed(
+            Failure::of_request("nessaCloud.signIn", cause.as_str()),
+            None,
+        );
+    }
+    run.id()
 }
 
 fn random_url_safe(byte_len: usize) -> Result<String, ()> {

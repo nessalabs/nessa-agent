@@ -27117,6 +27117,11 @@
         "cause": {
           "$ref": "#/$defs/NessaCloudSignInCause",
           "description": "When failed: why the attempt ended without saving a connection."
+        },
+        "runId": {
+          "type": "string",
+          "pattern": "^[0-9A-HJKMNP-TV-Z]{12}$",
+          "description": "When failed because this computer could not save the connection or its record: the id of the sign-in's run, shown to the person as the error code."
         }
       },
       "description": "State of the gateway's active or last-failed Nessa Cloud sign-in attempt."

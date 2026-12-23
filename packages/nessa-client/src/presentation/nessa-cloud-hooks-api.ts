@@ -1,3 +1,4 @@
+import { failedRun } from "../application/failed-run.js"
 import { NessaRpcError } from "../application/rpc-error.js"
 import type { RpcRequester } from "../application/session-port.js"
 import {
@@ -57,6 +58,7 @@ function decodeCreated(value: unknown): NessaCloudHookCreateResult {
 
 export class NessaCloudHooksError extends Error {
   readonly refusal: NessaCloudHooksErrorCode | undefined
+  readonly runId: string | undefined
 
   constructor(cause: unknown) {
     const code = cause instanceof NessaRpcError ? cause.code : undefined
@@ -70,6 +72,7 @@ export class NessaCloudHooksError extends Error {
     )
     this.name = "NessaCloudHooksError"
     this.refusal = refusal
+    this.runId = failedRun(cause)
   }
 }
 

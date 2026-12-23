@@ -22,6 +22,8 @@ import {
 } from "../adapters/nessa-cloud-webhooks-gateway"
 import "./settings.css"
 import "./webhooks-tab.css"
+import { ErrorCode } from "../../cloud"
+import type { NessaCloudProblem } from "../adapters/nessa-cloud-gateway"
 import { DialogAlert } from "../../ui/dialog-alert"
 
 const MAX_HOOK_LABEL_UTF8_BYTES = 80
@@ -57,7 +59,7 @@ export function WebhookCreateDialog({
   initialProvider?: NessaCloudHookProvider
   conversations: readonly WebhookConversationChoice[]
   busy: boolean
-  error: string
+  error: NessaCloudProblem
   created: NessaCloudHookCreateResult | undefined
   onOpenChange: (open: boolean) => void
   onCreate: (params: NessaCloudHookCreateParams) => Promise<void>
@@ -163,8 +165,10 @@ export function WebhookCreateDialog({
     }
   }
 
-  const problemText = labelTooLong
-    ? `Webhook name must be ${MAX_HOOK_LABEL_UTF8_BYTES} UTF-8 bytes or fewer.`
+  const problem: NessaCloudProblem = labelTooLong
+    ? {
+        text: `Webhook name must be ${MAX_HOOK_LABEL_UTF8_BYTES} UTF-8 bytes or fewer.`,
+      }
     : error
 
   return (
@@ -271,9 +275,10 @@ export function WebhookCreateDialog({
         </div>
       ) : (
         <form className="webhooks-dialog" onSubmit={handleSubmit}>
-          {problemText ? (
-            <DialogAlert data-webhooks="dialog-error">{problemText}</DialogAlert>
+          {problem.text ? (
+            <DialogAlert data-webhooks="dialog-error">{problem.text}</DialogAlert>
           ) : null}
+          <ErrorCode runId={problem.runId} />
 
           <fieldset className="settings-form" disabled={busy}>
             <SettingsGroup surface="flat">
