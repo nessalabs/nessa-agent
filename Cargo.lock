@@ -4963,6 +4963,8 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
+ "fs2",
+ "futures-util",
  "getrandom 0.3.4",
  "libc",
  "minisign-verify",

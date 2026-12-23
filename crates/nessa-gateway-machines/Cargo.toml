@@ -13,6 +13,7 @@ nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-o
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+fs2 = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sysinfo = { version = "0.33", default-features = false, features = ["disk", "system"] }
@@ -25,6 +26,7 @@ nessa-conversation = { path = "../nessa-conversation" }
 nessa-vault = { path = "../nessa-vault" }
 async-trait = "0.1"
 base64 = "0.22"
+futures-util = "0.3"
 getrandom = "0.3"
 libc = "0.2"
 minisign-verify = "0.2"
