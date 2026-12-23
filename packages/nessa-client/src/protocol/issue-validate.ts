@@ -192,8 +192,10 @@ export function checkIssueSource(value: unknown): void {
 
 export function issueFollowed(value: unknown): IssueFollowed {
   const change = checkedChange("issue.follow", value) as IssueFollowed
-  if (Object.keys(change).length !== 1) invalid("change")
-  if (change.source) checkIssueSource(change.source)
+  const { issue, source, sourceUnreadable, counts, github } = change
+  const told = [issue, source, sourceUnreadable, counts, github]
+  if (told.filter((one) => one !== undefined).length !== 1) invalid("change")
+  if (source) checkIssueSource(source)
   return change
 }
 

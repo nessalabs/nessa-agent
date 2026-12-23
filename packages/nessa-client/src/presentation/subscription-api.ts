@@ -2,7 +2,6 @@ import type { RpcRequester } from "../ports/session-port.js"
 import type { ConnectionState } from "../application/managed-session.js"
 import { ProductEvent, ProductMethod, subscriptionLimits } from "../generated/product.js"
 import type {
-  WorkOwner,
   ConversationListResult,
   ConversationSubscriptionEnded,
   ConversationView,

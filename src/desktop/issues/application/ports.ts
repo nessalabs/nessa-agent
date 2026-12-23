@@ -34,7 +34,7 @@ export {
   type SourceSeen,
   type SourceSync,
 } from "../model/issue-source"
-import type { KnownSource, SourceSeen } from "../model/issue-source"
+import type { KnownSource } from "../model/issue-source"
 import type { IssueTextBounds } from "../model/issue-text"
 
 export interface Followed {
