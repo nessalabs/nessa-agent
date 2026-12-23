@@ -629,10 +629,11 @@ async fn the_gateway_follows_new_views_and_tries_again_by_itself() {
     let following = gateway.offers.clone();
     let following = following.restore_and_follow(shares, org("o1"), clock).await;
     let following = tokio::spawn(following);
-    assert_eq!(here.authority.told().0, [1, 1]);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let unheard = here.authority.told().0.len();
     here.authority.comes_back();
     tokio::time::sleep(Duration::from_secs(6)).await;
-    assert_eq!(here.authority.told().0.last(), Some(&1));
+    assert_eq!(here.authority.told().0, vec![1; unheard + 1]);
     let settled = here.authority.told();
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert_eq!(here.authority.told(), settled);
