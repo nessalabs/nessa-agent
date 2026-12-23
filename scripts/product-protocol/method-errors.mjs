@@ -1,0 +1,129 @@
+export const methodErrorEnums = {
+  AccountKeyErrorCode: ["accountKey."],
+  Agent37ErrorCode: ["agent37."],
+  AgentRuntimeCommandErrorCode: [
+    "agents.recheckRuntimes",
+    "agents.setExecutablePath",
+    "agents.setEnabled",
+  ],
+  AppsErrorCode: [
+    "apps.starter",
+    "apps.review",
+    "apps.install",
+    "apps.update",
+    "apps.installed",
+    "apps.read",
+    "apps.catalogue",
+    "apps.catalogueRead",
+    "apps.uninstall",
+    "apps.approveVersion",
+    "apps.blockSource",
+    "apps.setMounted",
+    "apps.permissions",
+    "apps.setPermission",
+    "apps.issueCredential",
+    "apps.revokeCredentials",
+    "apps.stop",
+    "apps.transferBegin",
+    "apps.transferWrite",
+    "apps.transferRead",
+  ],
+  AwsSetupErrorCode: ["cloud.aws."],
+  BudgetErrorCode: ["budget.", "modelUsage.", "usage."],
+  CatalogueReadErrorCode: [
+    "conversation.catalogueHead",
+    "conversation.catalogueManifest",
+    "conversation.catalogueResolve",
+  ],
+  ChangesErrorCode: ["changes."],
+  ChannelErrorCode: ["channel.", "owner."],
+  CloudBoxErrorCode: ["cloud.boxes."],
+  CloudErrorCode: ["cloud.read", "cloud.choose"],
+  CloudUsageErrorCode: ["nessaCloud.usage"],
+  ConnectorErrorCode: ["connector.", "githubApp."],
+  CopiesErrorCode: ["copies."],
+  DirectoryErrorCode: ["directory.search", "directory.teams"],
+  DocErrorCode: ["doc."],
+  GithubErrorCode: ["github."],
+  GroupErrorCode: ["group."],
+  GuestDialErrorCode: ["guest.key", "guest.dial", "guest.hangUp"],
+  GuestErrorCode: ["guest.refresh"],
+  IssueErrorCode: [
+    "issue.create",
+    "issue.list",
+    "issue.read",
+    "issue.slot",
+    "issue.slotCall",
+    "issue.slotClose",
+    "issue.readText",
+    "issue.update",
+    "issue.setStatus",
+    "issue.handOff",
+    "issue.setHelper",
+    "issue.comment",
+    "issue.linkExternal",
+    "issue.readSource",
+    "issue.setSource",
+    "issue.sync",
+    "issue.readGithub",
+  ],
+  LibraryErrorCode: [
+    "artifact.create",
+    "artifact.rename",
+    "artifact.move",
+    "artifact.delete",
+    "artifact.chats",
+    "artifact.link",
+    "artifact.unlink",
+    "folder.",
+  ],
+  McpServersErrorCode: ["mcpServers."],
+  ModelAccountErrorCode: ["modelAccount."],
+  NessaCloudErrorCode: ["nessaCloud."],
+  NessaCloudHooksErrorCode: ["nessaCloudHooks."],
+  OrgErrorCode: [
+    "org.keys",
+    "org.attestGateway",
+    "org.attestSession",
+    "share.offer",
+    "share.offerRevoke",
+    "share.offers",
+  ],
+  OrgPolicyErrorCode: ["org.policy."],
+  OrgLinkErrorCode: ["org.link", "org.unlink", "org.linkStatus", "org.gatewayProof"],
+  PageErrorCode: ["page."],
+  PairingErrorCode: ["pairing.", "phone."],
+  PeerErrorCode: ["peer."],
+  PersonErrorCode: ["person."],
+  ProfileErrorCode: ["profile."],
+  RecordReadErrorCode: ["conversation.recordsHead", "conversation.recordsPage"],
+  ShareErrorCode: ["share."],
+  TabErrorCode: ["tab.open"],
+  VaultErrorCode: ["vault."],
+}
+
+export function errorEnumByMethod(methods, defs, table = methodErrorEnums) {
+  const owners = new Map()
+  for (const [name, keys] of Object.entries(table)) {
+    if (!Object.hasOwn(defs, name) || !Array.isArray(defs[name].enum))
+      throw new Error(`Method errors name ${name}, which is not an enum of the schema`)
+    for (const key of keys) {
+      if (owners.has(key)) throw new Error(`Method errors name ${key} twice`)
+      if (!methods.some((method) => covers(key, method)))
+        throw new Error(`Method errors name ${key}, which covers no manifest method`)
+      owners.set(key, name)
+    }
+  }
+  return Object.fromEntries(
+    methods.map((method) => {
+      const [longest] = [...owners.keys()]
+        .filter((key) => covers(key, method))
+        .sort((a, b) => b.length - a.length)
+      return [method, longest === undefined ? null : owners.get(longest)]
+    }),
+  )
+}
+
+function covers(key, method) {
+  return key.endsWith(".") ? method.startsWith(key) : method === key
+}

@@ -86,6 +86,7 @@ export const RUST_TEST_PACKAGES = [
   "nessa-protocol",
   "nessa-projection",
   "nessa-types",
+  "nessa-product-values",
   "nessa-catalog",
   "nessa-client-core",
   "nessa-device-client",
