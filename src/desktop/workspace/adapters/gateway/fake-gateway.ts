@@ -36,8 +36,7 @@ import {
   type ListSubscriptionHandlers,
   type Subscription,
   type SubscriptionEnd,
-  type TerminalApi,
-  type TerminalResumeSettings,
+  fromBase64,
   type TerminalSummary,
   type ViewSubscriptionHandlers,
   type WorkspaceAnswerParams,
@@ -45,19 +44,11 @@ import {
 } from "@nessa/client/internal"
 import type { GatewayClient } from "./gateway-source"
 import { FakeFollowGateway } from "../../../../../packages/nessa-client/src/ports/follow-link-fake"
-import type { SharingClient } from "./sharing-gateway"
 import type { WindowPublishClient } from "./window-publisher"
 import type { WindowCommandClient } from "./window-commands"
-import type { TerminalClient } from "./terminal-gateway"
+import type { TerminalCalls, TerminalClient } from "./terminal-gateway"
 import { wholeAppView } from "../../../installed-apps/model/app-views"
 
-/**
- * The fake's client: the source's, sharing's conversation methods (which
- * reject — no test of the source shares), and the permission-rule calls
- * Settings makes on the same conversation. The workspace adapter never calls
- * those. A window fake still has to answer, because the window's client
- * requires them.
- */
 export type FakeGatewayClient = {
   readonly boat: import("@nessa/client/internal").BoatApi
   readonly agent37: import("@nessa/client/internal").Agent37Api
@@ -73,22 +64,12 @@ export type FakeGatewayClient = {
       event: "pairing.waiting",
       handler: (payload: import("@nessa/client/internal").PairingWaiting) => void,
     ): () => void
+    on(
+      event: "rule.changed",
+      handler: (payload: import("@nessa/client/internal").RuleChanged) => void,
+    ): () => void
     readonly conversation: GatewayClient["conversation"] &
-      SharingClient["conversation"] &
-      Pick<
-        ConversationApi,
-        | "permissionRules"
-        | "revokePermissionRule"
-        | "decisions"
-        | "pauseAutoPick"
-        | "decisionHelperSettings"
-        | "explainDecision"
-        | "decisionLog"
-        | "decisionOverview"
-        | "projectRules"
-        | "changeRule"
-        | "setDecisionHelper"
-      >
+      Pick<ConversationApi, "permissionRules" | "revokePermissionRule">
   }
 
 /** The default channel, as the gateway lists it first. */
@@ -108,8 +89,6 @@ const defaultChannel: WireChannel = {
   twinOf: null,
   createdAtMs: 0,
 }
-
-const notShared = () => Promise.reject(new Error("the fake gateway does not share"))
 
 /** Canonical identities for named test conversations; display names stay separate. */
 export const gatewayConversationIds = {
@@ -148,15 +127,6 @@ type Method =
   | "delete"
   | "permissionRules"
   | "revokePermissionRule"
-  | "decisions"
-  | "pauseAutoPick"
-  | "decisionHelperSettings"
-  | "explainDecision"
-  | "decisionLog"
-  | "decisionOverview"
-  | "projectRules"
-  | "changeRule"
-  | "setDecisionHelper"
   | "listChannels"
   | "createChannel"
   | "listAgents"
@@ -197,15 +167,6 @@ export const fakeCallMethods = {
   delete: "conversation.delete",
   permissionRules: "conversation.permissionRules",
   revokePermissionRule: "conversation.revokePermissionRule",
-  decisions: "conversation.decisions",
-  pauseAutoPick: "conversation.pauseAutoPick",
-  decisionHelperSettings: "decision.helperSettings",
-  explainDecision: "decision.explain",
-  decisionLog: "decision.log",
-  decisionOverview: "decision.overview",
-  projectRules: "project.rules",
-  changeRule: "rule.change",
-  setDecisionHelper: "decision.setHelper",
   listChannels: "channel.list",
   createChannel: "channel.create",
   listAgents: "agents.list",
@@ -605,17 +566,6 @@ export function fakeGateway(
   let state: ConnectionState = { status: "connected" }
   let closed = false
   let ids = 0
-  let helper = {
-    defaults: {
-      screen: true,
-      sendBack: false,
-      easyChoices: "wait",
-      easyAfterSeconds: 300,
-      askWhy: true,
-      ruleQuestions: true,
-    },
-    rev: 1,
-  }
   const fake = {
     incarnation: "history-1",
     // `null` omits the field. An array, including an empty one, is the
@@ -827,9 +777,6 @@ export function fakeGateway(
       },
     },
     conversation: {
-      share: notShared,
-      unshare: notShared,
-      shares: notShared,
       create: (options) =>
         answer("create", [options], () => {
           const conversationId = options?.conversationId ?? ""
@@ -1091,61 +1038,6 @@ export function fakeGateway(
           requestId: "revoke",
           applied: false,
         })) as never,
-      // Nothing asked in any fake conversation.
-      decisions: (...args) =>
-        answer("decisions", args, () => ({ decisions: [], complete: true })) as never,
-      // Nothing waits, so there is nothing to pause.
-      pauseAutoPick: (...args) => answer("pauseAutoPick", args, () => false) as never,
-      decisionHelperSettings: (...args) =>
-        answer("decisionHelperSettings", args, () => helper) as never,
-      explainDecision: (...args) =>
-        answer("explainDecision", args, () => ({
-          askId: args[0],
-          reason: args[1],
-          explainedAtMs: 0,
-        })) as never,
-      decisionLog: (...args) =>
-        answer("decisionLog", args, () => ({ rows: [] })) as never,
-      decisionOverview: (...args) =>
-        answer("decisionOverview", args, () => ({
-          ...(args[0] === undefined ? {} : { projectId: args[0] }),
-          days: [],
-          totals: {
-            decided: 0,
-            byYou: 0,
-            byHelper: 0,
-            against: 0,
-            sentBack: 0,
-            guessed: 0,
-            predicted: 0,
-            rules: 0,
-          },
-          projects: [],
-          recent: [],
-          proposals: [],
-          guesses: [],
-          helper,
-          truncated: false,
-        })) as never,
-      projectRules: (...args) =>
-        answer("projectRules", args, () => ({
-          projectId: args[0],
-          rules: [],
-          proposals: [],
-          truncated: false,
-        })) as never,
-      changeRule: (...args) =>
-        answer("changeRule", args, () => ({
-          projectId: args[0].projectId,
-          truncated: false,
-        })) as never,
-      setDecisionHelper: (...args) =>
-        answer("setDecisionHelper", args, () => {
-          const { kind: _kind, key, value, ...rest } = args[0].change
-          const changed = key === undefined ? rest : { [key]: value }
-          helper = { defaults: { ...helper.defaults, ...changed }, rev: helper.rev + 1 }
-          return { helper }
-        }) as never,
     },
     agents: {
       list: () => answer("listAgents", [], () => fake.agentsCatalog) as never,
@@ -1217,19 +1109,33 @@ export function fakeGateway(
           return { applied }
         }) as never,
     },
-    terminals: fakeTerminals((event, payload) => publish(event, payload)),
-    workspace: {
-      publish: (_windowId, revision, window) => {
-        const held = windows.at(-1)?.revision ?? -1
-        if (revision >= held) windows.push({ revision, window })
-        return Promise.resolve({
-          revision: Math.max(revision, held),
-          applied: revision >= held,
-        })
+    calls: {
+      sessions: {
+        beginAttachmentUpload: ({ conversationId, ...file }) =>
+          answer("attachmentBegin", [conversationId, file], () => {
+            if (!views.has(conversationId)) notFound()
+            return {
+              requestId: "begin",
+              state: "upload_required" as const,
+              ticket: `ticket:${file.digest}`,
+              expiresAtMs: Number.MAX_SAFE_INTEGER,
+              digest: null,
+              mimeType: null,
+              size: null,
+            }
+          }) as never,
       },
-      answer: (answer) => {
-        windowAnswers.push(answer)
-        return Promise.resolve({ settled: true })
+      window: {
+        ...fakeTerminals((event, payload) => publish(event, payload)),
+        publish: async ({ revision, window }) => {
+          const held = windows.at(-1)?.revision ?? -1
+          if (revision >= held) windows.push({ revision, window })
+          return { revision: Math.max(revision, held), applied: revision >= held }
+        },
+        answer: async (answer) => {
+          windowAnswers.push(answer)
+          return { settled: true }
+        },
       },
     },
     // The peek names the active execution; it ends cancelled, with what it waited on.
@@ -1257,23 +1163,6 @@ export function fakeGateway(
       }) as never,
     // The conversation keeps every image as it was sent: the gateway's
     // normalizing is not this fake's to play.
-    calls: {
-      sessions: {
-        beginAttachmentUpload: ({ conversationId, ...file }) =>
-          answer("attachmentBegin", [conversationId, file], () => {
-            if (!views.has(conversationId)) notFound()
-            return {
-              requestId: "begin",
-              state: "upload_required" as const,
-              ticket: `ticket:${file.digest}`,
-              expiresAtMs: Number.MAX_SAFE_INTEGER,
-              digest: null,
-              mimeType: null,
-              size: null,
-            }
-          }) as never,
-      },
-    },
     files: {
       upload: ({ ticket, ...file }) =>
         answer("attachmentUpload", [ticket, file], () => ({
@@ -1603,14 +1492,15 @@ function fakeReplyStyle(): import("@nessa/client/internal").ReplyStyleApi {
  * is sent a prompt, what is typed is echoed, and Enter answers a line. It
  * speaks the runtime's protocol, so a view draws it as it draws a real one.
  */
-function fakeTerminals(publish: (event: string, payload: unknown) => void): TerminalApi {
+function fakeTerminals(
+  publish: (event: string, payload: unknown) => void,
+): TerminalCalls {
   const terminals: TerminalSummary[] = []
   const screens = new Map<
     string,
     { lines: string[]; typed: string; views: Map<string, number> }
   >()
   let next = 0
-  let resume: TerminalResumeSettings = { enabled: false, rules: [] }
   const listed = () => publish("terminal.listed", { terminals: [...terminals] })
   const paint = (terminalId: string, viewId: string, cols: number, rows: number) => {
     const screen = screens.get(terminalId)
@@ -1639,9 +1529,10 @@ function fakeTerminals(publish: (event: string, payload: unknown) => void): Term
       paint(terminalId, viewId, size >> 16, size & 0xffff)
   }
   return {
-    open: (params) => {
-      const known = terminals.find((terminal) => terminal.requestId === params.requestId)
-      if (known) return Promise.resolve(known)
+    openTerminal: (params, options) => {
+      const requestId = options?.requestId ?? `terminal-${next}`
+      const known = terminals.find((terminal) => terminal.requestId === requestId)
+      if (known) return Promise.resolve({ terminal: known })
       next += 1
       const terminal: TerminalSummary = {
         terminalId: `t_${next.toString(16).padStart(32, "0")}`,
@@ -1649,7 +1540,7 @@ function fakeTerminals(publish: (event: string, payload: unknown) => void): Term
         kind: params.command ? "run" : "shell",
         ...(params.channelId ? { channelId: params.channelId } : {}),
         ...(params.conversationId ? { conversationId: params.conversationId } : {}),
-        requestId: params.requestId,
+        requestId,
         folder: "/Users/you/project",
         shell: "/bin/zsh",
         runsOn: "here",
@@ -1663,32 +1554,32 @@ function fakeTerminals(publish: (event: string, payload: unknown) => void): Term
         views: new Map(),
       })
       listed()
-      return Promise.resolve(terminal)
+      return Promise.resolve({ terminal })
     },
-    list: () => Promise.resolve([...terminals]),
-    attach: ({ terminalId, viewId, cols, rows }) => {
+    listTerminals: () => Promise.resolve({ terminals: [...terminals] }),
+    attachTerminal: ({ terminalId, viewId, cols, rows }) => {
       const screen = screens.get(terminalId)
       if (!screen)
         return Promise.reject(new NessaRpcError("terminal_not_found", "No such terminal"))
       screen.views.set(viewId, (cols << 16) | rows)
       paint(terminalId, viewId, cols, rows)
-      return Promise.resolve()
+      return Promise.resolve({})
     },
-    focus: () => Promise.resolve(),
-    fit: ({ terminalId, viewId, cols, rows }) => {
+    focusTerminal: () => Promise.resolve({}),
+    fitTerminal: ({ terminalId, viewId, cols, rows }) => {
       screens.get(terminalId)?.views.set(viewId, (cols << 16) | rows)
       paint(terminalId, viewId, cols, rows)
-      return Promise.resolve()
+      return Promise.resolve({})
     },
-    detach: (terminalId, viewId) => {
+    detachTerminal: ({ terminalId, viewId }) => {
       screens.get(terminalId)?.views.delete(viewId)
-      return Promise.resolve()
+      return Promise.resolve({})
     },
-    input: (terminalId, bytes) => {
+    writeTerminal: ({ terminalId, data }) => {
       const screen = screens.get(terminalId)
       if (!screen)
         return Promise.reject(new NessaRpcError("terminal_not_found", "No such terminal"))
-      for (const char of new TextDecoder().decode(bytes)) {
+      for (const char of new TextDecoder().decode(fromBase64(data))) {
         if (char === "\r") {
           screen.lines.push(`$ ${screen.typed}`, `ran: ${screen.typed}`)
           screen.typed = ""
@@ -1696,47 +1587,26 @@ function fakeTerminals(publish: (event: string, payload: unknown) => void): Term
         else if (char >= " ") screen.typed += char
       }
       repaint(terminalId)
-      return Promise.resolve()
+      return Promise.resolve({})
     },
-    history: () => Promise.resolve(),
-    read: ({ terminalId, start, count }) => {
-      const screen = screens.get(terminalId)
-      if (!screen)
-        return Promise.reject(new NessaRpcError("terminal_not_found", "No such terminal"))
-      const all = [...screen.lines, `$ ${screen.typed}`]
-      const from = Math.min(start ?? Math.max(0, all.length - count), all.length)
-      return Promise.resolve({
-        start: from,
-        lines: all.slice(from, from + count),
-        total: all.length,
-      })
-    },
-    close: (terminalId) => {
+    getTerminalHistory: () => Promise.resolve({}),
+    closeTerminal: ({ terminalId }) => {
       const at = terminals.findIndex((terminal) => terminal.terminalId === terminalId)
       if (at < 0)
         return Promise.reject(new NessaRpcError("terminal_not_found", "No such terminal"))
       terminals.splice(at, 1)
       screens.delete(terminalId)
       listed()
-      return Promise.resolve()
+      return Promise.resolve({})
     },
-    rename: (terminalId, title) => {
+    renameTerminal: ({ terminalId, title }) => {
       const at = terminals.findIndex((terminal) => terminal.terminalId === terminalId)
       const found = terminals[at]
       if (!found)
         return Promise.reject(new NessaRpcError("terminal_not_found", "No such terminal"))
       terminals[at] = { ...found, title }
       listed()
-      return Promise.resolve()
+      return Promise.resolve({})
     },
-    // Resume settings kept as the gateway keeps them; it keeps no programs.
-    resumeSettings: () =>
-      Promise.resolve({ settings: { ...resume }, saved: [], more: false }),
-    setResumeSettings: (settings) => {
-      resume = { enabled: settings.enabled, rules: [...settings.rules] }
-      return Promise.resolve({ settings: { ...resume }, saved: [], more: false })
-    },
-    forgetSaved: () =>
-      Promise.reject(new NessaRpcError("terminal_not_found", "No such kept program")),
   }
 }

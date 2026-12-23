@@ -1,5 +1,5 @@
 {
-  "about": "A named-file nudge's id and first line, as the gateway writes them (nessa-session-view nudge.rs, nudge_execution and nudge_text) and the desktop reads them (src/desktop/workspace/model/named-file-nudge.ts). Both tests check this file, so neither can change the wording without the other.",
+  "about": "A named-file nudge's id and first line, as the gateway writes them (nessa-session-view nudge.rs, nudge_execution and nudge_text) and the desktop reads them (src/conversation/model/named-file-nudge.ts). Both tests check this file, so neither can change the wording without the other.",
   "cases": [
     {
       "settled": "2ec24cf3-5c1a-4c63-8f7e-1f0c6c6a9b10",

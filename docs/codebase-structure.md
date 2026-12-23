@@ -460,7 +460,7 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   sample's both ask (`app-message.ts`) (`app/application/`); the frame transport, the page's
   style variables, where the sandbox proxy is and its frame's sandbox flags
   (`app/adapters/dom/`); the server port over the gateway's
-  `client.mcpApps` — the typed outcomes, the resource ticket redeemed once,
+  `client.calls.plugins` and `client.files` (`app-gateway.ts`) — the typed outcomes, the resource ticket redeemed once,
   each mount's release — the conversation port over the same client, an
   app's messages and its model context, sent in the order each mount gave
   them and answered through the server port's one table of the gateway's
