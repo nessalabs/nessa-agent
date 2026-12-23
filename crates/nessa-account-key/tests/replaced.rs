@@ -7,7 +7,7 @@ use nessa_account_key::domain::{
     device_of, devices_of, own_secret, AccountKeyProblem, Draft, KeyServiceProblem,
     LONGEST_CHAIN_MS, MOST_VERSIONS_BEHIND,
 };
-use nessa_account_key::infrastructure::stand_in::{Fault, Lie};
+use nessa_account_key::infrastructure::stand_in::{keys_of, Fault, Lie};
 use nessa_cloud_contract::{
     AccountKey, AccountKeyHolder, ArtifactKey, KeyHolder, KeyUse, SaveAccountKeyRequest,
     ServerAccess,
@@ -685,13 +685,11 @@ async fn spec_acctkey_026_a_thief_can_not_shut_a_device_out_of_the_key_it_has() 
         assert_eq!(desktop.secret(), laptop.secret());
         let restarted = cloud.device(1, 1, None);
         assert_eq!(restarted.name, laptop.name);
-        assert!(own_secret(
-            &now(&cloud),
-            &laptop.name,
-            &laptop.vault.kept(&laptop.account).sealing
-        )
-        .unwrap()
-        .is_some());
+        assert!(
+            own_secret(&now(&cloud), &laptop.name, &keys_of(&laptop.name).sealing)
+                .unwrap()
+                .is_some()
+        );
     }
 }
 
@@ -866,7 +864,7 @@ async fn writes_again(thief: &Device, cloud: &Cloud, change: impl FnOnce(&mut Dr
 async fn spec_acctkey_025_a_thief_who_changed_another_devices_lock_is_still_removed() {
     let cloud = Cloud::new();
     let (laptop, desktop, phone) = stolen(&cloud).await;
-    let theirs = phone.vault.kept(&phone.account).sealing;
+    let theirs = keys_of(&phone.name).sealing;
     writes_again(&phone, &cloud, |draft| {
         for lock in &mut draft.locks {
             if let AccountKeyHolder::Device {

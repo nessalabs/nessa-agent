@@ -6,6 +6,7 @@ import type { CheckContext } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
 import { openSettingsTab } from "../src/window-settings.ts"
 import { pretendAccountCloud } from "./pretend-account-cloud.ts"
+import { walkThroughSignIn } from "./sign-in-answer.ts"
 
 const PASSPHRASE = "eval account key window passphrase"
 const DATABASE = "account-key.db"
@@ -57,7 +58,7 @@ async function signedIn({ world, people, abort }: Context, config: string) {
   const signsIn = async () => {
     const { signIn } = await owner.nessaCloud.signIn()
     assert.ok(signIn?.url !== undefined)
-    assert.equal((await fetch(signIn.url)).status, 200)
+    await walkThroughSignIn(signIn.url)
     await waitFor(
       () => owner.nessaCloud.status(),
       (status) => status.state === "connected",

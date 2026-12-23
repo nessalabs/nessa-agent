@@ -4,6 +4,7 @@ import type { CheckContext, WindowEngine } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
 import { openSettingsTab } from "../src/window-settings.ts"
 import { startPersonalCloud } from "./personal-cloud.ts"
+import { walkThroughSignIn } from "./sign-in-answer.ts"
 
 const PASSPHRASE = "eval two admins passphrase"
 const STEP_MS = 20_000
@@ -33,7 +34,7 @@ export async function anotherAdminsCloud(
       assert.equal(seen.signIn?.state, "waiting")
       assert.equal(seen.signIn?.url, undefined)
 
-      assert.equal((await fetch(signIn.url)).status, 200)
+      await walkThroughSignIn(signIn.url)
       await waitFor(
         () => row.innerText(),
         (text) => text.includes("Connected as"),

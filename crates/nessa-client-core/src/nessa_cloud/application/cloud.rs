@@ -6,7 +6,9 @@ use crate::nessa_cloud::domain::{
     listed, page_answer, phone_name, CloudAccount, CloudDevice, CloudFailure, CloudPerson,
 };
 use crate::pairing::{IntroducingKey, PhoneIntroduction};
-use nessa_cloud_client::{contract::Account, CallError, CallProblem, CloudClient, SeedKey, Target};
+use nessa_cloud_client::{
+    contract::Account, CallError, CallProblem, CloudClient, DeviceKey, SeedKey, Target,
+};
 use nessa_cloud_sealing::{sign_as_device, Entropy, SigningSecret};
 use std::sync::Arc;
 use tokio::sync::Mutex as AsyncMutex;
@@ -117,11 +119,12 @@ impl NessaCloud {
         if leaving.is_empty() {
             return Ok(());
         }
-        let key = SeedKey::new(self.book.identity()?.signing);
+        let key: Arc<dyn DeviceKey> = Arc::new(SeedKey::new(self.book.identity()?.signing));
         let mut first = Ok(());
         for token in leaving {
-            let ended = match self.cloud.sign_out(&token, &key).await {
-                Ok(()) => self.book.left(token.sign_in()),
+            let sign_in = token.sign_in().to_owned();
+            let ended = match self.cloud.sign_out(token, key.clone()).await {
+                Ok(()) => self.book.left(&sign_in),
                 Err(error) => Err(error.into()),
             };
             first = first.and(ended);

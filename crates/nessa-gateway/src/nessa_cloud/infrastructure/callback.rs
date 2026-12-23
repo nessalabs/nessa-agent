@@ -1,10 +1,10 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
-    sync::{mpsc, oneshot},
+    sync::{mpsc, oneshot, Semaphore},
 };
 
 use crate::nessa_cloud::application::{
@@ -12,9 +12,13 @@ use crate::nessa_cloud::application::{
 };
 
 pub const CALLBACK_PATH: &str = "/nessa-cloud/callback";
-const HEAD_LIMIT: usize = 16 * 1024;
+const REQUEST_LIMIT: usize = 16 * 1024;
 const HEAD_DEADLINE: Duration = Duration::from_secs(10);
 const PAGE_DEADLINE: Duration = Duration::from_secs(60);
+const ACCEPTS_AGAIN_AFTER: Duration = Duration::from_millis(100);
+const VISITS_AT_ONCE: usize = 16;
+
+type Arrival = (CloudCallbackQuery, oneshot::Sender<CloudCallbackPage>);
 
 pub struct LoopbackCloudCallbacks;
 
@@ -39,7 +43,7 @@ impl CloudCallbackListener for LoopbackCloudCallbacks {
 
 struct ActiveLoopback {
     port: u16,
-    arrivals: mpsc::Receiver<(CloudCallbackQuery, oneshot::Sender<CloudCallbackPage>)>,
+    arrivals: mpsc::Receiver<Arrival>,
     tasks: Vec<tokio::task::JoinHandle<()>>,
 }
 
@@ -53,24 +57,27 @@ impl Drop for ActiveLoopback {
 
 #[async_trait]
 impl PendingCloudCallback for ActiveLoopback {
-    fn redirect_uri(&self) -> String {
+    fn return_to(&self) -> url::Url {
         format!("http://localhost:{}{CALLBACK_PATH}", self.port)
+            .parse()
+            .expect("a port makes an address")
     }
 
-    async fn arrived(
-        &mut self,
-    ) -> Option<(CloudCallbackQuery, oneshot::Sender<CloudCallbackPage>)> {
+    async fn arrived(&mut self) -> Option<Arrival> {
         self.arrivals.recv().await
     }
 }
 
-async fn serve_listener(
-    listener: TcpListener,
-    arrivals: mpsc::Sender<(CloudCallbackQuery, oneshot::Sender<CloudCallbackPage>)>,
-) {
-    while let Ok((stream, _)) = listener.accept().await {
+async fn serve_listener(listener: TcpListener, arrivals: mpsc::Sender<Arrival>) {
+    let visits = Arc::new(Semaphore::new(VISITS_AT_ONCE));
+    while let Ok(visit) = visits.clone().acquire_owned().await {
+        let Ok((stream, _)) = listener.accept().await else {
+            nessa_timer::clock::sleep(ACCEPTS_AGAIN_AFTER).await;
+            continue;
+        };
         let arrivals = arrivals.clone();
         tokio::spawn(async move {
+            let _visit = visit;
             let _ = handle_connection(stream, arrivals).await;
         });
     }
@@ -78,102 +85,116 @@ async fn serve_listener(
 
 async fn handle_connection(
     mut stream: TcpStream,
-    arrivals: mpsc::Sender<(CloudCallbackQuery, oneshot::Sender<CloudCallbackPage>)>,
+    arrivals: mpsc::Sender<Arrival>,
 ) -> std::io::Result<()> {
-    let target = match nessa_timer::clock::timeout(HEAD_DEADLINE, read_target(&mut stream)).await {
-        Ok(Ok(Some(target))) => target,
+    let asked = match nessa_timer::clock::timeout(HEAD_DEADLINE, read_asked(&mut stream)).await {
+        Ok(Ok(Some(asked))) => asked,
         _ => return write_http(&mut stream, "400 Bad Request", "").await,
     };
-    let Some(query) = parse_callback_query(&target) else {
+    if asked.path != CALLBACK_PATH {
         return write_http(&mut stream, "404 Not Found", "").await;
-    };
-    let (reply, page_rx) = oneshot::channel();
-    if arrivals.send((query, reply)).await.is_err() {
-        return write_http(
-            &mut stream,
-            "410 Gone",
-            &render_html(CloudCallbackPage::Failed),
-        )
-        .await;
     }
-    let page = nessa_timer::clock::timeout(PAGE_DEADLINE, page_rx)
-        .await
+    let Some(form) = asked.form else {
+        return write_http(&mut stream, "200 OK", &arriving_html()).await;
+    };
+    let query = parse_callback_form(&form);
+    let (reply, page_rx) = oneshot::channel();
+    let heard = async {
+        if arrivals.send((query, reply)).await.is_err() {
+            return Some(CloudCallbackPage::Failed);
+        }
+        page_rx.await.ok()
+    };
+    let heard = nessa_timer::clock::timeout(PAGE_DEADLINE, heard).await;
+    let html = heard
         .ok()
-        .and_then(Result::ok)
-        .unwrap_or(CloudCallbackPage::Failed);
-    write_http(&mut stream, "200 OK", &render_html(page)).await
+        .flatten()
+        .map_or_else(look_in_nessa_html, render_html);
+    write_http(&mut stream, "200 OK", &html).await
 }
 
-async fn read_target(stream: &mut TcpStream) -> std::io::Result<Option<String>> {
-    let mut head = Vec::new();
+#[derive(Debug, PartialEq, Eq)]
+struct Asked {
+    path: String,
+    form: Option<Vec<u8>>,
+}
+
+async fn read_asked(stream: &mut TcpStream) -> std::io::Result<Option<Asked>> {
+    let mut bytes = Vec::new();
     let mut buffer = [0u8; 2048];
-    while !head.windows(4).any(|window| window == b"\r\n\r\n") {
+    loop {
+        match parse_asked(&bytes) {
+            Parsed::Whole(asked) => return Ok(Some(asked)),
+            Parsed::Unusable => return Ok(None),
+            Parsed::Partial => {}
+        }
         let read = stream.read(&mut buffer).await?;
-        if read == 0 || head.len() + read > HEAD_LIMIT {
+        if read == 0 || bytes.len() + read > REQUEST_LIMIT {
             return Ok(None);
         }
-        head.extend_from_slice(&buffer[..read]);
+        bytes.extend_from_slice(&buffer[..read]);
     }
-    Ok(parse_get_target(&head))
 }
 
-pub fn parse_get_target(head: &[u8]) -> Option<String> {
-    let line = head.split(|byte| *byte == b'\r').next()?;
-    let line = std::str::from_utf8(line).ok()?;
-    let mut parts = line.split(' ');
-    let (Some("GET"), Some(target), Some(version), None) =
-        (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
-        return None;
+#[derive(Debug, PartialEq, Eq)]
+enum Parsed {
+    Partial,
+    Unusable,
+    Whole(Asked),
+}
+
+fn parse_asked(bytes: &[u8]) -> Parsed {
+    let Some(end) = bytes.windows(4).position(|window| window == b"\r\n\r\n") else {
+        return Parsed::Partial;
     };
-    if !target.starts_with('/') || !matches!(version, "HTTP/1.0" | "HTTP/1.1") {
-        return None;
+    let Ok(head) = std::str::from_utf8(&bytes[..end]) else {
+        return Parsed::Unusable;
+    };
+    let mut lines = head.split("\r\n");
+    let mut first = lines.next().unwrap_or_default().split(' ');
+    let (Some(method), Some(target), Some("HTTP/1.0" | "HTTP/1.1"), None) =
+        (first.next(), first.next(), first.next(), first.next())
+    else {
+        return Parsed::Unusable;
+    };
+    let path = target.split('?').next().unwrap_or_default().to_owned();
+    if method == "GET" {
+        return Parsed::Whole(Asked { path, form: None });
     }
-    Some(target.to_owned())
+    let length = lines
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.trim().parse::<usize>().ok());
+    let (true, Some(length)) = (method == "POST", length) else {
+        return Parsed::Unusable;
+    };
+    match bytes.get(end + 4..).and_then(|body| body.get(..length)) {
+        Some(body) => Parsed::Whole(Asked {
+            path,
+            form: Some(body.to_vec()),
+        }),
+        None if length > REQUEST_LIMIT => Parsed::Unusable,
+        None => Parsed::Partial,
+    }
 }
 
-pub fn parse_callback_query(target: &str) -> Option<CloudCallbackQuery> {
-    if !target.starts_with('/') {
-        return None;
-    }
-    let url = url::Url::parse(&format!("http://localhost{target}")).ok()?;
-    if url.path() != CALLBACK_PATH {
-        return None;
-    }
+pub fn parse_callback_form(form: &[u8]) -> CloudCallbackQuery {
     let mut query = CloudCallbackQuery::default();
-    let mut duplicate_state = false;
-    let mut duplicate_payload = false;
-    for (key, value) in url.query_pairs() {
-        match key.as_ref() {
-            "state" => {
-                duplicate_state |= query.state.replace(value.into_owned()).is_some();
-            }
-            "bundle" => {
-                duplicate_payload |=
-                    query.bundle.replace(value.into_owned()).is_some() || query.error.is_some();
-            }
-            "error" => {
-                duplicate_payload |=
-                    query.error.replace(value.into_owned()).is_some() || query.bundle.is_some();
-            }
-            _ => {}
-        }
+    let mut said_twice = false;
+    for (key, value) in url::form_urlencoded::parse(form) {
+        let place = match key.as_ref() {
+            "state" => &mut query.state,
+            "answer" => &mut query.answer,
+            "error" => &mut query.error,
+            _ => continue,
+        };
+        said_twice |= place.replace(value.into_owned()).is_some();
     }
-    if duplicate_state {
-        return Some(CloudCallbackQuery {
-            state: None,
-            bundle: None,
-            error: Some("invalid_request".into()),
-        });
+    if said_twice || (query.answer.is_some() && query.error.is_some()) {
+        query.answer = None;
+        query.error = Some("invalid_request".into());
     }
-    if duplicate_payload {
-        return Some(CloudCallbackQuery {
-            state: query.state,
-            bundle: None,
-            error: Some("invalid_request".into()),
-        });
-    }
-    Some(query)
+    query
 }
 
 async fn write_http(stream: &mut TcpStream, status: &str, body: &str) -> std::io::Result<()> {
@@ -185,23 +206,46 @@ async fn write_http(stream: &mut TcpStream, status: &str, body: &str) -> std::io
     stream.shutdown().await
 }
 
+const LOOK: &str = "<style>body{font:15px/1.5 -apple-system,system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;color:#1d1d1f;background:#fbfbfa}\
+@media (prefers-color-scheme:dark){body{color:#ececec;background:#141414}}main{max-width:28rem;padding:0 16px;text-align:center}h1{font-size:17px;font-weight:600;margin:0 0 4px}p{margin:0;opacity:.7}\
+a{display:inline-block;margin-top:16px;padding:6px 14px;border-radius:8px;font-weight:500;text-decoration:none;color:#fbfbfa;background:#1d1d1f;transition:transform 160ms ease-out}a:active{transform:scale(.97)}\
+@media (prefers-color-scheme:dark){a{color:#141414;background:#ececec}}</style>";
+
+fn arriving_html() -> String {
+    format!(
+        "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>Signing in to Nessa Cloud</title>{LOOK}\
+<main><h1>Signing in…</h1><p>This page finishes on its own.</p>\
+<noscript><p>Turn on JavaScript for this page to finish signing in.</p></noscript></main>\
+<form method=post action=\"{CALLBACK_PATH}\" hidden></form>\
+<script>const form=document.forms[0];\
+for(const [name,value] of new URLSearchParams(location.hash.slice(1))){{const field=document.createElement('input');field.name=name;field.value=value;form.append(field)}}\
+history.replaceState(null,'',location.pathname);form.submit()</script>"
+    )
+}
+
 pub(crate) fn render_html(page: CloudCallbackPage) -> String {
-    let (title, line) = match page {
-        CloudCallbackPage::Connected => (
+    match page {
+        CloudCallbackPage::Connected => page_html(
             "Nessa is connected to Nessa Cloud",
             "You can close this tab and return to Nessa.",
         ),
-        CloudCallbackPage::Failed => (
+        CloudCallbackPage::Failed => page_html(
             "Nessa could not connect to Nessa Cloud",
             "Nessa shows why in Settings, and you can try again from there.",
         ),
-    };
+    }
+}
+
+fn look_in_nessa_html() -> String {
+    page_html(
+        "Look in Nessa",
+        "Nessa shows in Settings whether you are signed in to Nessa Cloud.",
+    )
+}
+
+fn page_html(title: &str, line: &str) -> String {
     format!(
-        "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>{title}</title>\
-<style>body{{font:15px/1.5 -apple-system,system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;color:#1d1d1f;background:#fbfbfa}}\
-@media (prefers-color-scheme:dark){{body{{color:#ececec;background:#141414}}}}main{{max-width:28rem;padding:0 16px;text-align:center}}h1{{font-size:17px;font-weight:600;margin:0 0 4px}}p{{margin:0;opacity:.7}}\
-a{{display:inline-block;margin-top:16px;padding:6px 14px;border-radius:8px;font-weight:500;text-decoration:none;color:#fbfbfa;background:#1d1d1f;transition:transform 160ms ease-out}}a:active{{transform:scale(.97)}}\
-@media (prefers-color-scheme:dark){{a{{color:#141414;background:#ececec}}}}</style>\
+        "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>{title}</title>{LOOK}\
 <main><h1>{title}</h1><p>{line}</p><a href=\"nessa://open\">Open Nessa</a></main>"
     )
 }

@@ -1,10 +1,12 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use nessa_account_key::application::Holding;
 use nessa_auth::{
     application::pairing::VerifiedIntroduction,
     domain::pairing::{AttemptId, DeviceKey, IntroductionRefusal},
 };
+use nessa_cloud_client::{Applied, CallError, CallProblem};
 use nessa_cloud_contract::{Device, DeviceKind, DeviceList};
 use nessa_cloud_sealing::{
     introduction_statement, sign_as_device, signing_half, to_text, IntroductionStatement,
@@ -16,9 +18,12 @@ use nessa_timer::clock::sleep;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-use super::directory_support::{cloud, issuer, NOW_MS};
+use super::{
+    phone_introduction_tests::issuer,
+    seat::{Seat, NOW_MS},
+};
 use crate::nessa_cloud::{
-    application::{AccountDevices, DevicesUnread},
+    directory::application::{AccountDevices, NewDescription},
     infrastructure::CloudIntroductionVerifier,
 };
 
@@ -29,7 +34,7 @@ const DEVICE: &str = "device_d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1";
 const SIGN_IN: &str = "sign_in_1";
 
 pub(super) struct Devices {
-    pub(super) list: Mutex<Result<DeviceList, DevicesUnread>>,
+    pub(super) list: Mutex<Result<DeviceList, CallProblem>>,
     pub(super) reads: Mutex<usize>,
     pub(super) never_answers: bool,
 }
@@ -46,7 +51,7 @@ impl Devices {
         }
     }
 
-    pub(super) fn unread(why: DevicesUnread) -> Self {
+    pub(super) fn unread(why: CallProblem) -> Self {
         Self {
             list: Mutex::new(Err(why)),
             ..Self::listing(vec![])
@@ -56,12 +61,17 @@ impl Devices {
 
 #[async_trait]
 impl AccountDevices for Devices {
-    async fn read_now(&self) -> Result<DeviceList, DevicesUnread> {
+    async fn list(&self, _: &Arc<Holding>) -> Result<DeviceList, CallError> {
         *self.reads.lock().unwrap() += 1;
         if self.never_answers {
             sleep(std::time::Duration::from_secs(3_600)).await;
         }
-        self.list.lock().unwrap().clone()
+        let list = self.list.lock().unwrap().clone();
+        list.map_err(|problem| CallError::new(problem, Applied::No))
+    }
+
+    async fn describe(&self, _: &Arc<Holding>, _: NewDescription<'_>) -> Result<Device, CallError> {
+        Err(CallError::new(CallProblem::Unavailable, Applied::No))
     }
 }
 
@@ -123,7 +133,8 @@ async fn verify_for(
     gateway: [u8; 32],
     device: [u8; 32],
 ) -> Result<VerifiedIntroduction, IntroductionRefusal> {
-    CloudIntroductionVerifier::new(issuer().1, cloud(None).signed_in.clone(), devices.clone())
+    let seat = Seat::of(ACCOUNT).await;
+    CloudIntroductionVerifier::new(issuer().1, seat.signed_in.clone(), devices.clone())
         .verify(
             Introducing::Device(said),
             gateway,
@@ -189,11 +200,6 @@ async fn spec_ndev_066_a_phone_that_is_not_on_the_list_is_refused() {
             Err(IntroductionRefusal::NotThisAccount)
         );
     }
-    let signed_out = Arc::new(Devices::unread(DevicesUnread::SignedOut));
-    assert_eq!(
-        verify(&signed_out, &introduction(0x17, |_| {})).await,
-        Err(IntroductionRefusal::NotThisAccount)
-    );
 }
 
 #[tokio::test]
@@ -237,7 +243,9 @@ async fn spec_ndev_066_a_changed_or_replayed_introduction_is_invalid() {
 async fn spec_ndev_066_a_list_that_cannot_be_read_is_unavailable() {
     let said = introduction(0x17, |_| {});
     for devices in [
-        Devices::unread(DevicesUnread::Unavailable),
+        Devices::unread(CallProblem::Unavailable),
+        Devices::unread(CallProblem::SignInEnded),
+        Devices::unread(CallProblem::SignInRequired),
         Devices {
             never_answers: true,
             ..Devices::listing(vec![row()])
@@ -252,4 +260,41 @@ async fn spec_ndev_066_a_list_that_cannot_be_read_is_unavailable() {
             Err(IntroductionRefusal::Unavailable)
         );
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_ndev_065_strangers_cannot_cause_many_reads() {
+    let devices = Arc::new(Devices::listing(vec![row()]));
+    let seat = Seat::of(ACCOUNT).await;
+    let verifier =
+        CloudIntroductionVerifier::new(issuer().1, seat.signed_in.clone(), devices.clone());
+    let asks = |said| {
+        let verifier = &verifier;
+        async move {
+            let said = Introducing::Device(&said);
+            verifier
+                .verify(said, GATEWAY, DeviceKey::new(DEVICE_KEY), NOW_MS)
+                .await
+        }
+    };
+    let other = introduction(0x17, |said| said.account = "account_other".to_owned());
+    assert_eq!(asks(other).await, Err(IntroductionRefusal::NotThisAccount));
+    assert_eq!(*devices.reads.lock().unwrap(), 0);
+
+    let began = nessa_timer::clock::now();
+    for _ in 0..4 {
+        let known = introduction(0x18, |_| {});
+        assert_eq!(asks(known).await, Err(IntroductionRefusal::Invalid));
+    }
+    assert_eq!(*devices.reads.lock().unwrap(), 4);
+    assert!((nessa_timer::clock::now() - began) >= std::time::Duration::from_secs(6));
+
+    let nobody = Seat::new();
+    let verifier =
+        CloudIntroductionVerifier::new(issuer().1, nobody.signed_in.clone(), devices.clone());
+    let said = introduction(0x17, |_| {});
+    let said = Introducing::Device(&said);
+    let signed_out = verifier.verify(said, GATEWAY, DeviceKey::new(DEVICE_KEY), NOW_MS);
+    assert_eq!(signed_out.await, Err(IntroductionRefusal::NotThisAccount));
+    assert_eq!(*devices.reads.lock().unwrap(), 4);
 }

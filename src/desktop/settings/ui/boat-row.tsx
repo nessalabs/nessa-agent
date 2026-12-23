@@ -273,7 +273,7 @@ export function BoatRow({
                   ? undefined
                   : "Loading…"
                 : waiting
-                  ? "Finish signing in in your browser"
+                  ? "Finish in your browser"
                   : "Not connected"
       }
       control={

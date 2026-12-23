@@ -1,6 +1,7 @@
 use super::account_introduction::{audited, bind};
 use super::support::{pending, sockets, Fixture, GatewayTime, WAIT};
 use async_trait::async_trait;
+use nessa_account_key::application::Holding;
 use nessa_auth::{
     adapters::pairing::OsEntropy,
     application::{
@@ -17,14 +18,14 @@ use nessa_client_core::{
     pairing::{NativeClientError, NativeEnrollmentClient, PhoneIntroduction},
 };
 use nessa_cloud_client::{
-    contract::{DeviceList, Refusal},
+    contract::{Device, DeviceList, Refusal},
     stand_in::{refusal, StandInCloud, StandInSignIn},
-    Clock as CloudClock, CloudClient, DeviceCard, ReachClaim, SeedKey, ServiceAddress,
-    SignedInClient, SystemEntropy,
+    Applied, CallError, CallProblem, Clock as CloudClock, CloudClient, DeviceCard, ReachClaim,
+    SeedKey, ServiceAddress, SignedInClient, SystemEntropy,
 };
 use nessa_cloud_sealing::{signing_half, SigningSecret};
 use nessa_device_pairing::infrastructure::NativeEnrollmentConnections;
-use nessa_gateway::nessa_cloud::application::{AccountDevices, DevicesUnread};
+use nessa_gateway::nessa_cloud::directory::application::{AccountDevices, NewDescription};
 use nessa_protocol::{
     clock::Clock as ElapsedClock, pairing::wire::NativePairingStatus, relay::RelayAddress,
 };
@@ -93,11 +94,12 @@ impl CloudClock for Time {
 struct Devices(SignedInClient);
 #[async_trait]
 impl AccountDevices for Devices {
-    async fn read_now(&self) -> Result<DeviceList, DevicesUnread> {
-        self.0
-            .devices()
-            .await
-            .map_err(|_| DevicesUnread::Unavailable)
+    async fn list(&self, _: &Arc<Holding>) -> Result<DeviceList, CallError> {
+        self.0.devices().await
+    }
+
+    async fn describe(&self, _: &Arc<Holding>, _: NewDescription<'_>) -> Result<Device, CallError> {
+        Err(CallError::new(CallProblem::Unavailable, Applied::No))
     }
 }
 
@@ -197,7 +199,7 @@ async fn spec_ndev_067_a_listed_phone_is_approved_by_the_owner() {
     let fixture = Fixture::phone_owner().await;
     let service = service(&fixture);
     let computer = computer(&service, &fixture).await;
-    bind(&fixture, Arc::new(Devices(computer.clone())));
+    bind(&fixture, ACCOUNT, Arc::new(Devices(computer.clone())));
     let phone = phone(&service, &fixture.time);
     phone
         .sign_in(&Sheet(service.clone()), "Ada’s iPhone")
@@ -241,7 +243,7 @@ async fn spec_ndev_067_a_removed_phone_is_refused() {
     let fixture = Fixture::phone_owner().await;
     let service = service(&fixture);
     let computer = computer(&service, &fixture).await;
-    bind(&fixture, Arc::new(Devices(computer.clone())));
+    bind(&fixture, ACCOUNT, Arc::new(Devices(computer.clone())));
     let phone = phone(&service, &fixture.time);
     phone
         .sign_in(&Sheet(service.clone()), "Ada’s iPhone")

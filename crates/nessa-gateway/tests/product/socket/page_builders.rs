@@ -5,7 +5,7 @@ use nessa_builders::infrastructure::stand_in::{
     Fault, StandInKeys, StandInMaker, StandInPages, StandInService, StandInShelf, StandInWire,
 };
 use nessa_builders::infrastructure::{
-    DurableBuildersAudit, SqlReleaseRecords, WirePages, SCHEMA,
+    DurableBuildersAudit, SqlReleaseRecords, SCHEMA,
 };
 use nessa_cloud_contract::{PageKind as CloudPageKind, PageRole as CloudPageRole};
 use nessa_protocol::product::generated::{
@@ -74,11 +74,10 @@ struct Building {
 #[async_trait::async_trait]
 impl PageBuilding for Building {
     async fn for_one_sign_in(&self) -> PageBuilderRoutes {
-        let wire = StandInWire::new(self.pages.clone());
         PageBuilderRoutes {
             builders: self
                 .builders
-                .asking(Arc::new(WirePages::new(Arc::new(wire)))),
+                .asking(Arc::new(StandInWire::pages(self.pages.clone()))),
             views: Arc::new(Views(self.pages.clone())),
         }
     }
@@ -111,7 +110,7 @@ impl Gateway {
         let pages = service.as_account(account);
         let shelf = StandInShelf::new();
         let builders = Arc::new(PageBuilders::new(BuildersParts {
-            pages: Arc::new(WirePages::new(Arc::new(StandInWire::new(pages.clone())))),
+            pages: Arc::new(StandInWire::pages(pages.clone())),
             shelf: shelf.clone(),
             records: Arc::new(records.clone()),
             requests: Arc::new(records.clone()),

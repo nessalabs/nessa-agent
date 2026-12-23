@@ -1,6 +1,7 @@
 use std::sync::{atomic::Ordering, Arc};
 
 use nessa_auth::domain::pairing::{AttemptId, DeviceKey, IntroductionRefusal, InvitationId};
+use nessa_cloud_client::CallProblem;
 use nessa_device_pairing::application::{
     Introducing, IntroductionAudit, IntroductionAuditOutcome, IntroductionAuditRecord,
     IntroductionVerifier,
@@ -15,15 +16,24 @@ use serde_json::json;
 
 use super::{
     device_introduction::Devices,
-    directory_support::{cloud, issuer, Cloud, NOW_MS, USER},
+    seat::{Seat, NOW_MS},
 };
 use crate::nessa_cloud::{
-    application::{CloudAuditEvent, DevicesUnread},
+    application::CloudAuditEvent,
+    domain::IssuerPublicKey,
     infrastructure::{CloudIntroductionAudit, CloudIntroductionVerifier},
 };
 
+const USER: &str = "maya";
 const GATEWAY: [u8; 32] = [0x4b; 32];
 const DEVICE: [u8; 32] = [0x44; 32];
+
+pub(super) fn issuer() -> (Ed25519KeyPair, IssuerPublicKey) {
+    let pair = Ed25519KeyPair::from_seed_unchecked(&[0x42; 32]).unwrap();
+    let mut key = [0u8; 32];
+    key.copy_from_slice(pair.public_key().as_ref());
+    (pair, IssuerPublicKey::from_bytes(key))
+}
 
 fn phone() -> Ed25519KeyPair {
     Ed25519KeyPair::from_seed_unchecked(&[0x17; 32]).unwrap()
@@ -104,16 +114,13 @@ impl Introduction {
     }
 }
 
-fn verifier(cloud: &Cloud) -> CloudIntroductionVerifier {
-    CloudIntroductionVerifier::new(
-        issuer().1,
-        cloud.signed_in.clone(),
-        Arc::new(Devices::unread(DevicesUnread::Unavailable)),
-    )
+fn verifier(cloud: &Seat) -> CloudIntroductionVerifier {
+    let unread = Arc::new(Devices::unread(CallProblem::Unavailable));
+    CloudIntroductionVerifier::new(issuer().1, cloud.signed_in.clone(), unread)
 }
 
 async fn verify(
-    cloud: &Cloud,
+    cloud: &Seat,
     wire: &AccountIntroduction,
     gateway: [u8; 32],
     device: [u8; 32],
@@ -130,7 +137,7 @@ async fn verify(
 
 #[tokio::test]
 async fn spec_ndev_039_a_token_for_the_signed_in_account_is_verified() {
-    let cloud = cloud(Some(USER));
+    let cloud = Seat::of(USER).await;
     let introduction = Introduction::valid();
     let verified = verify(&cloud, &introduction.wire(), GATEWAY, DEVICE)
         .await
@@ -156,20 +163,20 @@ async fn spec_ndev_040_forged_or_other_account_tokens_are_not_this_account() {
     );
     let mut expired = Introduction::valid();
     expired.phone_token = token(&issuer().0, USER, &phone_key(), NOW_MS / 1000);
-    let signed_in = cloud(Some(USER));
+    let signed_in = Seat::of(USER).await;
     for introduction in [forged, other, expired] {
         assert_eq!(
             verify(&signed_in, &introduction.wire(), GATEWAY, DEVICE).await,
             Err(IntroductionRefusal::NotThisAccount)
         );
     }
-    let signed_out = cloud(None);
+    let signed_out = Seat::new();
     assert_eq!(
         verify(&signed_out, &Introduction::valid().wire(), GATEWAY, DEVICE).await,
         Err(IntroductionRefusal::NotThisAccount)
     );
-    let locked = cloud(Some(USER));
-    locked.access.0.store(0, Ordering::SeqCst);
+    let locked = Seat::of(USER).await;
+    locked.access.locks();
     assert_eq!(
         verify(&locked, &Introduction::valid().wire(), GATEWAY, DEVICE).await,
         Err(IntroductionRefusal::Unavailable)
@@ -178,7 +185,7 @@ async fn spec_ndev_040_forged_or_other_account_tokens_are_not_this_account() {
 
 #[tokio::test]
 async fn spec_keyrun_014_no_phone_is_introduced_once_signing_out_has_begun() {
-    let cloud = cloud(Some(USER));
+    let cloud = Seat::of(USER).await;
     let wire = Introduction::valid().wire();
     cloud.signed_in.ends().await;
     assert_eq!(
@@ -191,7 +198,7 @@ async fn spec_keyrun_014_no_phone_is_introduced_once_signing_out_has_begun() {
 
 #[tokio::test]
 async fn spec_ndev_041_a_replay_to_another_key_or_a_malformed_introduction_is_invalid() {
-    let cloud = cloud(Some(USER));
+    let cloud = Seat::of(USER).await;
     let wire = Introduction::valid().wire();
     assert_eq!(
         verify(&cloud, &wire, [0x4c; 32], DEVICE).await,
@@ -222,7 +229,7 @@ async fn spec_ndev_041_a_replay_to_another_key_or_a_malformed_introduction_is_in
 
 #[tokio::test]
 async fn spec_ndev_042_introductions_are_audited_with_the_device_as_initiator() {
-    let cloud = cloud(Some(USER));
+    let cloud = Seat::of(USER).await;
     let audit = CloudIntroductionAudit::new(cloud.audit.clone());
     let device = DeviceKey::new(DEVICE);
     audit

@@ -50,7 +50,6 @@ itself.
 - Signing in to another account forgets the computers of the first one, so it takes their keys anew after signing in there again.
 - The minute in which a lost request may still arrive is measured on the phone's clock. A wrong clock makes no difference, but one that is set forward by hand within that minute can make the phone give the wrong reason.
 - The phone's own name changes on the list only when it signs in again.
-- A gateway answers a phone's introduction with "unavailable" until the `gateway` step of [the one client](cloud-client.md) hands it the computer's own sign-in.
 
 ## Plan
 

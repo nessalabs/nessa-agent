@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { startPersonalCloud } from "../../desktop/personal-cloud.ts"
 import { waitForTurn } from "../turns.ts"
+import { walkThroughSignIn } from "../../desktop/sign-in-answer.ts"
 
 const PASSPHRASE = "eval chat file copies passphrase"
 const PATH = "outputs/plan.md"
@@ -22,7 +23,7 @@ export default story(
       await owner.vault.setup(PASSPHRASE)
       const { signIn } = await owner.nessaCloud.signIn()
       assert.ok(signIn?.url !== undefined)
-      assert.equal((await fetch(signIn.url)).status, 200)
+      await walkThroughSignIn(signIn.url)
       await waitFor(
         () => owner.nessaCloud.status(),
         (status) => status.state === "connected",

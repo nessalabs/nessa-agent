@@ -7,7 +7,8 @@ use crate::nessa_cloud::domain::{
 };
 use async_trait::async_trait;
 use nessa_cloud_client::{
-    Applied, CloudClient, DeviceKey, DeviceToken, NotKept, SeedKey, SignIn, SignedInClient,
+    Applied, CallMemory, CloudClient, DeviceKey, DeviceToken, NotKept, SeedKey, SignIn,
+    SignedInClient,
 };
 use nessa_cloud_sealing::{Entropy, SigningSecret};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -247,6 +248,7 @@ impl Book {
                 last: Mutex::new(token.clone()),
                 key: SeedKey::new(open.record.identity.signing.clone()),
                 counts: counts.subscribe(),
+                memory: CallMemory::default(),
             };
             Current {
                 counts,
@@ -312,6 +314,7 @@ struct PhoneSignIn {
     last: Mutex<DeviceToken>,
     key: SeedKey,
     counts: watch::Receiver<bool>,
+    memory: CallMemory,
 }
 
 #[async_trait]
@@ -330,6 +333,10 @@ impl SignIn for PhoneSignIn {
 
     fn key(&self) -> &dyn DeviceKey {
         &self.key
+    }
+
+    fn memory(&self) -> &CallMemory {
+        &self.memory
     }
 
     fn still_counts(&self) -> bool {

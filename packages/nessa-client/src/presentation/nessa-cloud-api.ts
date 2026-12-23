@@ -6,8 +6,6 @@ import {
   NessaCloudErrorCode,
   ProductMethod,
   type CloudUsage,
-  type NessaCloudProvider,
-  type NessaCloudSignInParams,
   type NessaCloudSignInState,
   type NessaCloudStatus,
 } from "../generated/product.js"
@@ -17,19 +15,16 @@ export type NessaCloudApi = {
   /** Read saved Nessa Cloud account status without exposing tokens. */
   status(): Promise<NessaCloudStatus>
   /** Begin a Nessa Cloud sign-in on a local loopback callback, ending any earlier attempt. */
-  signIn(params?: NessaCloudSignInParams): Promise<NessaCloudStatus>
+  signIn(): Promise<NessaCloudStatus>
   /** Stop waiting for an active browser sign-in without saving anything. */
   cancelSignIn(): Promise<NessaCloudStatus>
-  /** Forget the saved Nessa Cloud connection from the encrypted vault. */
   disconnect(): Promise<NessaCloudStatus>
   usage(): Promise<CloudUsage>
 }
 
 function validSignIn(signIn: NessaCloudSignInState): boolean {
   if (signIn.state === "failed") {
-    return (
-      Boolean(signIn.cause) && signIn.url === undefined && signIn.provider === undefined
-    )
+    return Boolean(signIn.cause) && signIn.url === undefined
   }
   if (signIn.cause !== undefined || signIn.runId !== undefined) return false
   if (signIn.url === undefined) return true
@@ -99,11 +94,7 @@ export function createNessaCloudApi(port: RpcRequester): NessaCloudApi {
   }
   return {
     status: () => call(ProductMethod.NessaCloudStatus, {}, decodeStatus),
-    signIn: (params) => {
-      const payload: { provider?: NessaCloudProvider } = {}
-      if (params?.provider !== undefined) payload.provider = params.provider
-      return call(ProductMethod.NessaCloudSignIn, payload, decodeStatus)
-    },
+    signIn: () => call(ProductMethod.NessaCloudSignIn, {}, decodeStatus),
     cancelSignIn: () => call(ProductMethod.NessaCloudCancelSignIn, {}, decodeStatus),
     disconnect: () => call(ProductMethod.NessaCloudDisconnect, {}, decodeStatus),
     usage: async () => {

@@ -2979,37 +2979,35 @@ and shared bounds are `protocol/defaults/github-relays.json` and
 [The runbook](../packages/github-webhooks/README.md) and
 [ADR 1117](adr/todo/1117-github-relay.md) describe limits and operations.
 
-The optional `crates/nessa-gateway/src/nessa_cloud` context owns user sign-in,
-gateway enrollment, HPKE encrypted incoming webhooks, the account device directory and phone
-introductions with Nessa Cloud
-([contract](design/nessa-cloud.md)): domain account, key, tier, sign-in provider,
-and webhook (`webhooks/domain`) values; `application/connections.rs` loopback
-enrollment state machine and `webhooks/application` hook lifecycle + supervised
-inbox stream; and infrastructure adapters for the dedicated
-`<namespace>/nessa-cloud/gateway-key` Ed25519 identity, offline
-`hooksAdmissionToken` verification against `protocol/defaults/nessa-cloud.json`,
-vault entries `nessa-cloud.account`, `nessa-cloud.inbox-keys` (`N-1` X25519 HPKE
+The optional `crates/nessa-gateway/src/nessa_cloud` context owns signing in to
+Nessa Cloud, HPKE encrypted incoming webhooks, this computer's row in the account's
+list of devices and phone introductions
+([contract](design/nessa-cloud.md)). `domain/` has the account and the sign-ins the
+gateway keeps, `application/connections.rs` signs in and out through
+`nessa-cloud-client`, `sign_ins.rs` hands the sign-in to those who work under it, and
+`webhooks/` owns the hooks and their inbox stream. `infrastructure/` has
+the `<namespace>/nessa-cloud/gateway-key` Ed25519 identity, the vault entries
+`nessa-cloud.sign-ins` and `nessa-cloud.device` (`vault_store.rs`),
+`nessa-cloud.inbox-keys` (`N-1` X25519 HPKE
 keys), and `nessa-cloud.webhooks`, RFC 9180 HPKE (`DHKEM(X25519, HKDF-SHA256)` +
 `HKDF-SHA256` + `ChaCha20Poly1305`) + PADME + bounded `zstd` envelope opening,
 constant-time provider signature verification and `<= 16 KiB` extraction,
 `ResumeSession` + `EventBinding::admit` turn delivery,
 `directory/{domain,application,infrastructure}` (`NessaCloudDirectory`, which
-lists the Mac with the signed `SignedDevicesHttpClient` and keeps the last
-listing in vault entry `nessa-cloud.directory`, removing it on sign-out through
-the `CloudDeparture` hook), `usage/` (`CloudUsageReader`, which asks Nessa Cloud
-what the connected account uses and keeps nothing,
+keeps this computer's name and address in the account's list of devices),
+`usage/` (`CloudUsageReader`, which reads Nessa Cloud's record of
+the signed-in account and keeps nothing,
 [rules](../design/features/gateway/nessa-cloud-usage.md)),
 `infrastructure/service_http.rs` (the one HTTP client setup and answer limit for
 calls to Nessa's own services), `infrastructure/phone_introduction.rs` (the phone
 introduction verifier and audit native pairing binds; a phone that signs with its
-own key is looked up through the `AccountDevices` port, which
-`nessa-server/src/composition/own_devices.rs` answers), ephemeral
+own key is looked up through the directory's `AccountDevices` port), ephemeral
 `/nessa-cloud/callback` listener, and durable private audit records under
 `<namespace>/conversations/audit/nessa-cloud`. `product/nessa_cloud.rs`,
 `product/cloud_usage.rs` and `product/nessa_cloud_hooks.rs` serve `nessaCloud.*`
 and `nessaCloudHooks.*` wire routes without exposing stored tokens or keys;
 `nessa-server/src/composition/nessa_cloud.rs` composes them; and
-`src/desktop/settings/{adapters,ui}/` renders the native provider sign-in modal
+`src/desktop/settings/{adapters,ui}/` renders the sign-in dialog
 and `Settings › Connections › Webhooks`.
 
 The app contract for Library items, live docs, pages, copies, the account key
@@ -3060,7 +3058,7 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 - `crates/nessa-account-key`: runs those decisions. `application/keys.rs` keeps the key,
   `approvals.rs` lets devices in, `upkeep.rs` and `lock_again.rs` finish what a change
   left, `artifact_keys.rs` makes and shares artifact keys, `ports.rs` names what a caller
-  supplies. `infrastructure/http.rs` calls the key service; `stand_in.rs` is one in memory
+  supplies. `infrastructure/cloud.rs` calls the key service through `nessa-cloud-client`; `stand_in.rs` is one in memory
   that can fail on demand (feature `stand-in`). `application/signed_in.rs` is the
   one owner of "this sign-in still counts": work holds its pass, and signing out waits
   for it ([how](state/services/gateway/sign-in-door.md)). `keeper.rs` runs the background work and the app's changes;
@@ -3076,8 +3074,8 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 - `crates/nessa-publish-core`: the decisions of a publish and the bounds of a page's
   name and note, with no I/O. `publish_proofs.rs` holds the Kani proofs.
 - `crates/nessa-publish`: publishing, going back, access and take-down for pages on
-  Nessa pages. `application/` has the steps and ports, `infrastructure/` the HTTP
-  client, the SQLite ledger and a stand-in for the service; `tests/pages/` runs over
+  Nessa pages. `application/` has the steps and ports, `infrastructure/` the calls
+  through `nessa-cloud-client`, the SQLite ledger and a stand-in for the service; `tests/pages/` runs over
   both.
 - `crates/nessa-gateway/src/nessa_cloud/publish`: the signed-in account, artifacts,
   audit files and the agent's question. `product/publish.rs` is the wire, and

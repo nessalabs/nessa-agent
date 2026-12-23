@@ -13,21 +13,20 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use nessa_account_key::application::{AccountKeys, SignedIn};
+use nessa_account_key::infrastructure::cloud::CloudCalls;
 use nessa_cloud_sealing::Entropy;
 use nessa_docs::application::LiveDocs;
 use nessa_shared_docs::application::{
-    Follower, KeyKeeper, LocalNames, PageKeys, ServiceProblem, SharedDocPorts, SharedDocs,
-    SharedPages,
+    Follower, KeyKeeper, LocalNames, PageKeys, SharedDocPorts, SharedDocs, SharedPages,
 };
 pub use nessa_shared_docs::infrastructure::{move_app_content, MOVING_COMMAND};
 use nessa_shared_docs::infrastructure::{
-    AccountPageKeys, HttpLive, MovingLimits, PageKeyReaders, ProcessAppMoving,
+    AccountPageKeys, CloudLive, MovingLimits, PageKeyReaders, ProcessAppMoving,
 };
 use tokio::task::JoinHandle;
-use url::Url;
 
 pub struct SharedDocParts {
-    pub base: Url,
+    pub calls: CloudCalls,
     pub account_keys: Arc<AccountKeys>,
     pub signed_in: Arc<SignedIn>,
     pub docs: Arc<LiveDocs>,
@@ -54,10 +53,10 @@ impl Drop for SharedDocuments {
 }
 
 impl SharedDocuments {
-    pub fn start(parts: SharedDocParts) -> Result<Self, ServiceProblem> {
+    pub fn start(parts: SharedDocParts) -> Self {
         let mut signed_in = parts.signed_in.known_again();
         let mut keys_replaced = parts.account_keys.keys_replaced();
-        let live = Arc::new(HttpLive::new(parts.base, parts.signed_in)?);
+        let live = Arc::new(CloudLive::new(parts.calls, parts.signed_in));
         let keys: Arc<dyn PageKeys> = Arc::new(AccountPageKeys::new(parts.account_keys));
         let docs = Arc::new(SharedDocs::new(SharedDocPorts {
             live: live.clone(),
@@ -78,7 +77,7 @@ impl SharedDocuments {
         ));
         let running = follower.clone();
         let looking = (docs.clone(), follower.clone());
-        Ok(Self {
+        Self {
             key_readers: Arc::new(PageKeyReaders::new(parts.pages, keeper.clone())),
             docs,
             keeper,
@@ -94,6 +93,6 @@ impl SharedDocuments {
                     looking.1.people_changed();
                 }
             }),
-        })
+        }
     }
 }

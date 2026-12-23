@@ -15,7 +15,6 @@ sources:
   - crates/nessa-device-pairing/src/infrastructure/connection.rs
   - crates/nessa-gateway/src/nessa_cloud/infrastructure/phone_introduction.rs
   - crates/nessa-gateway/src/nessa_cloud/directory/application/directory.rs
-  - crates/nessa-server/src/composition/own_devices.rs
   - crates/nessa-gateway/src/product/socket.rs
   - crates/nessa-server/tests/device_pairing/account_introduction.rs
   - crates/nessa-server/tests/device_pairing/device_introduction.rs
