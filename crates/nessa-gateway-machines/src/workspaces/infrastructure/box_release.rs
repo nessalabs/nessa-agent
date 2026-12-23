@@ -239,6 +239,10 @@ mod tests {
         assert_eq!(release.bundle_sha256, "a".repeat(64));
         assert!(release.cloudflared_url.ends_with("cloudflared-linux-amd64"));
         assert_eq!(release.cloudflared_sha256.len(), 64);
+        assert!(release
+            .cloudflared_sha256
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
         let command = release
             .install_command("~/.nessa-box/install-cloud-box")
             .unwrap();
