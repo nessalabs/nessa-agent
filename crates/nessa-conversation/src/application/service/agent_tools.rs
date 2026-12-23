@@ -84,6 +84,17 @@ pub(super) enum AnswerState {
     Answered,
 }
 
+fn app_needs(tool: &str) -> &'static [AppCapability] {
+    match tool {
+        CREATE_THREAD_TOOL => &[AppCapability::Create, AppCapability::Send],
+        "send_message" => &[AppCapability::Send],
+        "subscribe" => &[AppCapability::Read],
+        "stop_thread" | CLOSE_THREAD_TOOL => &[AppCapability::Stop],
+        record if is_record_tool(record) => &[AppCapability::Records],
+        _ => &[],
+    }
+}
+
 impl ConversationService {
     pub fn bind_app_holdings(&self, holdings: Arc<dyn AppHoldings>) {
         let _ = self.inner.app_holdings.set(holdings);
@@ -584,7 +595,8 @@ impl ConversationService {
             }
             None => true,
         };
-        let app_holds = if is_record_tool(&tool) {
+        let app_needs = app_needs(&tool);
+        let app_holds = if !app_needs.is_empty() {
             Some(self.app_holds(&source).await?)
         } else {
             None
@@ -651,6 +663,7 @@ impl ConversationService {
             held: None,
             request: RequestShape {
                 app_holds: app_holds.as_deref(),
+                app_needs,
                 ..RequestShape::default()
             },
             target: None,
