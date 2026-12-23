@@ -25,6 +25,7 @@ export const methodErrorEnums = {
     "agents.setExecutablePath",
     "agents.setEnabled",
   ],
+  AppRecordErrorCode: ["record."],
   AppsErrorCode: [
     "apps.starter",
     "apps.review",
@@ -46,6 +47,7 @@ export const methodErrorEnums = {
     "apps.transferBegin",
     "apps.transferWrite",
     "apps.transferRead",
+    "record.",
   ],
   AwsSetupErrorCode: ["cloud.aws."],
   BudgetErrorCode: ["budget.", "modelUsage.", "usage."],

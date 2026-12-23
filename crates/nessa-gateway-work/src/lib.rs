@@ -2,3 +2,5 @@
 pub mod folders;
 pub mod github;
 pub mod installed_apps;
+pub mod mcp_servers;
+pub mod records;

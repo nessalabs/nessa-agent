@@ -5207,6 +5207,9 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
+ "futures-util",
+ "hex",
+ "nessa-agent-domain",
  "nessa-agent-ports",
  "nessa-app-package",
  "nessa-apps-core",
@@ -5220,6 +5223,7 @@ dependencies = [
  "nessa-github-access",
  "nessa-installed-apps",
  "nessa-local-storage",
+ "nessa-mcp-authorization",
  "nessa-product-values",
  "nessa-protocol",
  "nessa-telemetry",
@@ -5229,9 +5233,12 @@ dependencies = [
  "ring",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "tokio",
  "tracing",
+ "url",
+ "uuid",
  "zeroize",
 ]
 
