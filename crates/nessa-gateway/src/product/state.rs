@@ -109,7 +109,6 @@ pub struct ProductRouteState {
     pub linking: LinkingRoutes,
     pub machines: MachineRoutes,
     pub accounts: AccountRoutes,
-    pub terminals: TerminalRoutes,
     pub(crate) connection_work: Arc<super::socket::connection_work::ConnectionWork>,
     pub live_docs: Option<crate::live_docs::DocHub>,
     pub(crate) provider_probe: Option<Arc<Probe>>,
@@ -120,12 +119,6 @@ pub struct ProductRouteState {
     /// Issues (`issue.*`, nessa-agent#1540). Without it every method answers
     /// `issues_unavailable`.
     pub issues: Option<Arc<nessa_issues::application::IssuesService>>,
-    pub(crate) previews: Option<Arc<nessa_gateway_desk::previews::Previews>>,
-}
-
-#[derive(Clone, Default)]
-pub struct TerminalRoutes {
-    pub hub: Option<Arc<crate::terminal::TerminalHub>>,
 }
 
 /// The browser sign-in a socket or HTTP request arrived with, and the
@@ -479,7 +472,6 @@ impl ProductRouteState {
             linking: LinkingRoutes::default(),
             machines: MachineRoutes::default(),
             accounts: AccountRoutes::default(),
-            terminals: TerminalRoutes::default(),
             connection_work: Arc::default(),
             live_docs: None,
             issues: None,
@@ -488,16 +480,10 @@ impl ProductRouteState {
             #[cfg(test)]
             provider_slots: None,
             slot_pages: None,
-            previews: None,
             uptime_clock: dependencies.uptime_clock,
             view_clock: Arc::new(ProcessTimeline),
             agent_readiness: Arc::new(AgentReadinessCache::new(dependencies.agent_probe)),
         }
-    }
-
-    pub fn with_previews(mut self, previews: Arc<nessa_gateway_desk::previews::Previews>) -> Self {
-        self.previews = Some(previews);
-        self
     }
 
     pub fn with_github_provider(
@@ -534,11 +520,6 @@ impl ProductRouteState {
     /// Serve `issue.*` from `service`.
     pub fn with_issues(mut self, service: Arc<nessa_issues::application::IssuesService>) -> Self {
         self.issues = Some(service);
-        self
-    }
-
-    pub fn with_terminals(mut self, hub: Arc<crate::terminal::TerminalHub>) -> Self {
-        self.terminals.hub = Some(hub);
         self
     }
 

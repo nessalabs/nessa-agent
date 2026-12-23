@@ -782,11 +782,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-gateway-desk",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-gateway-endpoint",
       "piece": "F"
     },

@@ -24,6 +24,13 @@ use nessa_auth::domain::{
 };
 use nessa_types::agents::AgentId;
 use nessa_protocol::clock::Clock as UptimeClock;
+use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
+use nessa_product_values::NoParams;
+use nessa_protocol::product::generated::{
+    EmptyResult, ServerActivityResult, ServerDrainResult, ServerReachResult,
+};
+use nessa_protocol::product::methods;
+use serde_json::{json, Value};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::read_scope::{ReadRefusal, ReceiverReadScope};
@@ -232,52 +239,89 @@ impl nessa_auth::application::pairing::OwnerPhonePurposeSource for Authority {
     }
 }
 
-struct OnlyHealth(Arc<dyn UptimeClock>);
+struct AnswersForTheGateway(Arc<dyn UptimeClock>);
 
-impl nessa_gateway_desk::AboutThisGateway for OnlyHealth {
-    fn up_for_ms(&self) -> u64 {
-        self.0.elapsed_ms()
-    }
-
-    fn webhooks(&self) -> Option<nessa_protocol::protocol::WebhookStatus> {
-        None
-    }
-
-    fn tunnel(&self) -> Option<String> {
-        None
-    }
-
-    fn relay(&self) -> Option<String> {
-        None
-    }
-}
-
-struct NoChats;
+const IDLE: ServerActivityResult = ServerActivityResult {
+    busy: false,
+    running_conversations: 0,
+    background_commands: 0,
+    app_calls: 0,
+    open_terminals: 0,
+};
 
 #[async_trait::async_trait]
-impl nessa_gateway_desk::RunningChats for NoChats {
-    async fn work(&self) -> nessa_gateway_desk::ChatWork {
-        nessa_gateway_desk::ChatWork::default()
+impl Handle<methods::ServerHealth> for AnswersForTheGateway {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<Value, Refused<methods::ServerHealthError>> {
+        Ok(json!({
+            "ok": true,
+            "runtimeStatus": "ready",
+            "uptimeMs": self.0.elapsed_ms(),
+        }))
     }
-
-    async fn close_if_idle(&self, _: std::time::Duration) -> bool {
-        true
-    }
-
-    fn reopen(&self) {}
 }
 
-pub fn about_this_gateway(clock: Arc<dyn UptimeClock>) -> nessa_gateway_frame::Routes {
-    let terminals = nessa_gateway_desk::terminal::TerminalHub::new(
-        None,
-        Arc::new(nessa_gateway_desk::terminal::SystemTerminalClock),
-    );
-    let area = nessa_gateway_desk::GatewayArea::new(
-        Arc::new(OnlyHealth(clock)),
-        Arc::new(NoChats),
-        terminals,
-    );
-    area.routes()
+#[async_trait::async_trait]
+impl Handle<methods::ServerReach> for AnswersForTheGateway {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<ServerReachResult, Refused<methods::ServerReachError>> {
+        Ok(ServerReachResult {
+            tunnel: None,
+            relay: None,
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl Handle<methods::ServerActivity> for AnswersForTheGateway {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<ServerActivityResult, Refused<methods::ServerActivityError>> {
+        Ok(IDLE)
+    }
+}
+
+#[async_trait::async_trait]
+impl Handle<methods::ServerDrain> for AnswersForTheGateway {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<ServerDrainResult, Refused<methods::ServerDrainError>> {
+        Ok(ServerDrainResult {
+            drained: true,
+            activity: IDLE,
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl Handle<methods::ServerReopen> for AnswersForTheGateway {
+    async fn handle(
+        &self,
+        _: &Caller,
+        _: NoParams,
+    ) -> Result<EmptyResult, Refused<methods::ServerReopenError>> {
+        Ok(EmptyResult {})
+    }
+}
+
+pub fn about_this_gateway(clock: Arc<dyn UptimeClock>) -> Routes {
+    let area = Arc::new(AnswersForTheGateway(clock));
+    Routes::new()
+        .on::<methods::ServerHealth, _>(&area)
+        .on::<methods::ServerReach, _>(&area)
+        .on::<methods::ServerActivity, _>(&area)
+        .on::<methods::ServerDrain, _>(&area)
+        .on::<methods::ServerReopen, _>(&area)
 }
 
 pub fn fixture(role: MembershipRole) -> (ProductRouteState, Arc<Authority>) {

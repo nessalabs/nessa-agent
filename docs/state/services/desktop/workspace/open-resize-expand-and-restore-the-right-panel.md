@@ -11,7 +11,7 @@ sources:
   - "src/desktop/browser/browser-forwards.ts"
   - "src/desktop/workspace/ui/chrome/cloud-browser-source.ts"
   - "src-tauri/src/preview_forward.rs"
-  - "crates/nessa-gateway/src/product/preview.rs"
+  - "crates/nessa-gateway-desk/src/previews/http.rs"
   - "crates/nessa-gateway-desk/src/previews/tickets.rs"
   - "crates/nessa-gateway-desk/src/previews/connections.rs"
   - "src/desktop/browser/browser-view.tsx"

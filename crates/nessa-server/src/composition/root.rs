@@ -22,6 +22,7 @@ use crate::{
     env::UptimeBackend,
 };
 use axum::{serve::Listener, Extension, Router};
+use nessa_gateway_desk::previews::preview_routes;
 use nessa_gateway_endpoint::{
     application::PublishGatewayEndpoint,
     domain::{
@@ -320,6 +321,7 @@ impl CompositionRoot {
         };
         let super::local_auth::LocalProduct {
             routes: product,
+            desk,
             webhook_delivery,
             record_reader,
             catalogue_reader,
@@ -526,7 +528,7 @@ impl CompositionRoot {
                 super::github_relay::start(&config, live, sources, linked)
             });
         let shutdown_product = product.clone();
-        let mut router = http::router(product);
+        let mut router = http::router(product).merge(preview_routes(desk.previews));
         if let Some(sandboxes) = &sandboxes {
             router = router.merge(sandboxes.router(served.clone()));
         }
@@ -817,9 +819,7 @@ impl CompositionRoot {
             serve_with_cleanup(listener, unix_listener, router, stop, async move {
                 // Terminals end with the gateway; that is not the person ending
                 // their programs, so the ones kept to come back stay kept.
-                if let Some(terminals) = &shutdown_product.terminals.hub {
-                    terminals.freeze();
-                }
+                desk.hub.freeze();
                 // Native peers are woken before anything else is waited on;
                 // their drain is joined last, into the same report (row S12).
                 if let Some(native) = native.as_mut() {

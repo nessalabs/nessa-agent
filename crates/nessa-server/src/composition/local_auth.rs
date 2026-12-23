@@ -159,6 +159,7 @@ impl Clock for SystemClock {
 /// cannot be started here.
 pub(super) struct LocalProduct {
     pub(super) routes: ProductRouteState,
+    pub(super) desk: super::desk_area::DeskAtWork,
     /// Prepared only; the root starts delivery after fallible startup settles.
     pub(super) webhook_delivery: Option<DeliveryDependencies>,
     pub(super) record_reader: Option<Arc<NessaRecordReadSource>>,
@@ -1083,9 +1084,7 @@ pub(super) async fn product_state(
                 .map(|path| path.with_file_name("nessa-terminal-helper"))
         });
     let terminal_host = Arc::new(crate::terminal::SystemTerminalHost);
-    if let Some(hub) = prepare_terminal_runtime(namespace, helper, &terminal_host) {
-        product = product.with_terminals(hub);
-    }
+    let terminals = prepare_terminal_runtime(namespace, helper, &terminal_host);
     let mirrors = issues.as_ref().map(|issues| {
         (
             issues.store.clone() as Arc<dyn nessa_issues::application::MirrorStore>,
@@ -1621,10 +1620,9 @@ pub(super) async fn product_state(
     product = product.with_areas(sessions);
     let work = super::work_area::work(&product);
     product = product.with_areas(work);
-    let desk = super::desk_area::desk(&product, terminal_host);
+    let desk = super::desk_area::desk(&product, terminals, terminal_host);
     product = product
         .with_areas(desk.routes)
-        .with_previews(desk.previews)
         .with_connection_work(OnConnections::default().and("terminals", desk.terminals));
     // The auth directory's parent is the stage namespace. Timings sit in its
     // logs folder, the same place `nessa doctor` reads, and stay on this machine.
@@ -1639,6 +1637,7 @@ pub(super) async fn product_state(
     }
     Ok(LocalProduct {
         routes: product,
+        desk: desk.at_work,
         webhook_delivery,
         record_reader,
         catalogue_reader,

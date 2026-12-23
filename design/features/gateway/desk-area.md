@@ -48,8 +48,11 @@ of that moment; Cedar's own rule for it stays with the chats.
 `previews/tickets.rs` owns the tickets and when one ends. It asks the
 caller's `Standing`, which the gateway answers with every check a call goes through at
 that moment, the browser sign-in included, and the ports `AttachedWorkers` for the chat's worker and `PreviewConnections` for a connection and whose process holds its
-other end. The WebSocket that carries a preview stays in
-`crates/nessa-gateway/src/product/preview.rs` and decides nothing.
+other end. The WebSocket that carries a preview is
+`previews/http.rs`, which decides nothing.
+
+The gateway does not name this crate. `nessa-server` hands it the area's routes, what
+the area does for a connection, and `/preview/{channel}`.
 
 ## Verification
 

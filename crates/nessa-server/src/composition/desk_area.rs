@@ -27,15 +27,20 @@ use crate::webhooks::infrastructure::WebhookRuntime;
 pub(super) struct Desk {
     pub(super) terminals: Arc<TerminalsArea>,
     pub(super) routes: Routes,
+    pub(super) at_work: DeskAtWork,
+}
+
+pub(super) struct DeskAtWork {
+    pub(super) hub: Arc<TerminalHub>,
     pub(super) previews: Arc<Previews>,
 }
 
-pub(super) fn desk(product: &ProductRouteState, host: Arc<dyn TerminalHost>) -> Desk {
-    let hub = product
-        .terminals
-        .hub
-        .clone()
-        .unwrap_or_else(|| TerminalHub::new(None, Arc::new(SystemTerminalClock)));
+pub(super) fn desk(
+    product: &ProductRouteState,
+    hub: Option<Arc<TerminalHub>>,
+    host: Arc<dyn TerminalHost>,
+) -> Desk {
+    let hub = hub.unwrap_or_else(|| TerminalHub::new(None, Arc::new(SystemTerminalClock)));
     let chats = product.conversation.service.clone();
     let about = ThisGateway {
         clock: product.uptime_clock.clone(),
@@ -52,14 +57,14 @@ pub(super) fn desk(product: &ProductRouteState, host: Arc<dyn TerminalHost>) -> 
     let previews = super::previews::previews(product);
     let work = Arc::new(Chats(chats.clone()));
     let gateway = GatewayArea::new(Arc::new(about), work, hub.clone());
-    let terminals = TerminalsArea::new(hub, host, Arc::new(ChatFolders(chats)));
+    let terminals = TerminalsArea::new(hub.clone(), host, Arc::new(ChatFolders(chats)));
     Desk {
         routes: terminals
             .routes()
             .join(gateway.routes())
             .join(auto_continue.routes())
             .join(PreviewArea::new(previews.clone()).routes()),
-        previews,
+        at_work: DeskAtWork { hub, previews },
         terminals,
     }
 }

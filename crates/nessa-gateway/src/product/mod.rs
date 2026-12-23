@@ -135,7 +135,6 @@ mod org_link;
 mod pairing;
 mod pairing_waiting;
 mod peers;
-pub mod preview;
 mod second_right;
 mod shares;
 mod voice;

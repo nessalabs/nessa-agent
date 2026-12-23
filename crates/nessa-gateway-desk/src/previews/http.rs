@@ -2,14 +2,16 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::Router;
 use futures_util::SinkExt;
-use nessa_gateway_desk::previews::{Held, NotShown, PreviewStream, StreamPlace};
 use nessa_timer::clock::timeout;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use uuid::Uuid;
 
-use super::ProductRouteState;
+use super::{Held, NotShown, PreviewStream, Previews, StreamPlace};
 
 const LARGEST_FRAME: usize = 64 * 1024;
 const PINGS_WITHIN: Duration = Duration::from_secs(25);
@@ -29,8 +31,14 @@ fn ticket(headers: &HeaderMap) -> Option<Uuid> {
     Uuid::parse_str(given.strip_prefix("Bearer ")?).ok()
 }
 
-pub(crate) async fn upgrade(
-    State(state): State<ProductRouteState>,
+pub fn preview_routes(previews: Arc<Previews>) -> Router {
+    Router::new()
+        .route("/preview/{channel}", get(upgrade))
+        .with_state(previews)
+}
+
+async fn upgrade(
+    State(previews): State<Arc<Previews>>,
     Path(channel): Path<String>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
@@ -38,7 +46,7 @@ pub(crate) async fn upgrade(
     if headers.contains_key("origin") {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let (Some(previews), Some(ticket)) = (&state.previews, ticket(&headers)) else {
+    let Some(ticket) = ticket(&headers) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
     let ws = ws

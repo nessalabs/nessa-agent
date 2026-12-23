@@ -460,7 +460,9 @@ impl Harness {
         )
         .with_webhooks(runtime.clone());
         let credentials = super::areas::credentials(&state);
-        let state = state.with_areas(credentials);
+        let host = Arc::new(crate::terminal::SystemTerminalHost);
+        let desk = super::desk_area::desk(&state, None, host);
+        let state = state.with_areas(credentials.join(desk.routes));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let (stop, stopped) = oneshot::channel();
