@@ -116,7 +116,7 @@ it("cancels a sign-in still waiting for the browser", async () => {
       </BoatProvider>,
     ),
   )
-  expect(row()).toContain("Finish signing in")
+  expect(row()).toContain("Finish in your browser")
   await act(async () => button("Cancel")?.click())
   expect(calls).toContain("cancel")
   expect(button("Sign in with Boat")).toBeDefined()
