@@ -4,8 +4,13 @@ use async_trait::async_trait;
 use nessa_account_key::application::{
     AccountKeys, Initiator, KeySecret, KeyServices, Session, SignIn, SignedIn, Status,
 };
-use nessa_account_key::infrastructure::{http::HttpKeyServices, stand_in::StandInSignIns};
-use nessa_cloud_contract::{EndReason, KeyRef, MemberPage, Mode, Page, PageRole};
+use nessa_account_key::infrastructure::cloud::CloudCalls;
+use nessa_account_key::infrastructure::stand_in::{keys_of, StandInSignIns};
+use nessa_cloud_client::{
+    CloudClient, CloudRequest, DeviceCard, HttpTransport, Method, SeedKey, ServiceAddress,
+    SignedCalls, Target,
+};
+use nessa_cloud_contract::{DeviceKind, EndReason, KeyRef, MemberPage, Mode, Page, PageRole};
 use nessa_docs::application::{AccessAsk, DocMerge, DocPorts, LiveDocs};
 use nessa_docs::domain::{DocId, PersonId};
 use nessa_docs::infrastructure::YrsMerge;
@@ -14,15 +19,13 @@ use nessa_shared_docs::application::{
     digest_of, Carried, KeyKeeper, KeyProblem, LiveService, PageKeys, SharedDoc, SharedDocs,
 };
 use nessa_shared_docs::domain::key_for_room;
-use nessa_shared_docs::infrastructure::{AccountPageKeys, HttpLive};
+use nessa_shared_docs::infrastructure::{AccountPageKeys, CloudLive};
 use nessa_timer::clock;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 use support::{caller, Cloud};
-use url::Url;
-use zeroize::Zeroizing;
 
 #[path = "../../../nessa-account-key/tests/support/mod.rs"]
 pub mod support;
@@ -36,82 +39,100 @@ fn setting(name: &str, otherwise: &str) -> String {
 
 struct Person {
     account: String,
-    token: String,
-    base: Url,
-    http: reqwest::Client,
+    calls: CloudCalls,
+    signed_in: Arc<SignedIn>,
+}
+
+async fn assertion(name: &str, http: &reqwest::Client) -> String {
+    let sign_in = setting("NESSA_LOCAL_SIGN_IN", "http://localhost:8788");
+    let session = format!("sess_user_local_{name}_{}", support::device(1));
+    let address = format!("{sign_in}/_local/session-token?session={session}");
+    let answer = http.post(address).send().await.unwrap();
+    let answer: Value = serde_json::from_slice(&answer.bytes().await.unwrap()).unwrap();
+    answer["token"].as_str().unwrap().to_owned()
 }
 
 impl Person {
-    fn current(&self) -> Option<Session> {
-        Some(Session {
-            account: self.account.clone(),
-            device: support::device(1),
-        })
-    }
-
     async fn people(&self, page: &str) -> MemberPage {
         let path = format!("/live/pages/{page}/people");
-        serde_json::from_slice(&self.asks("GET", &path, vec![]).await).unwrap()
+        serde_json::from_slice(&self.asks(Method::Get, &path, vec![]).await).unwrap()
     }
 
     async fn signed_in(name: &str) -> Arc<Self> {
-        let base = setting("NESSA_LOCAL_PAGES", "http://localhost:8787");
-        let sign_in = setting("NESSA_LOCAL_SIGN_IN", "http://localhost:8788");
-        let _installed = rustls::crypto::ring::default_provider().install_default();
+        let service = setting("NESSA_LOCAL_SERVICE", "http://localhost:8791");
+        let address = ServiceAddress::read(&service).unwrap();
+        let transport = HttpTransport::new("Nessa-Tests").unwrap();
+        let client = CloudClient::builder(address, transport).build().unwrap();
+        let keys = keys_of(&support::device(1));
+        let own = keys.card(&support::device(1)).unwrap();
+        let card = DeviceCard {
+            device: own.device.clone(),
+            kind: DeviceKind::Computer,
+            name: format!("{name}'s computer"),
+            signing: own.signing,
+            sealing: own.sealing,
+        };
+        let pending = client.begin_sign_in(card).unwrap();
+        let page = pending.page(&"https://website.invalid/device".parse().unwrap(), None);
+        let mut asks: serde_json::Map<String, Value> = page
+            .query_pairs()
+            .map(|(name, value)| (name.into_owned(), json!(value)))
+            .collect();
         let http = reqwest::Client::new();
-        let address = format!(
-            "{sign_in}/_local/account-token?account={name}&device={}",
-            support::device(1)
-        );
-        let answer: Value = http
-            .get(address)
-            .send()
-            .await
-            .unwrap()
-            .json()
-            .await
-            .unwrap();
+        asks.insert("assertion".into(), json!(assertion(name, &http).await));
+        let begun = http
+            .post(format!("{service}/_api/v1/devices/sign-ins/begin"))
+            .body(json!(asks).to_string())
+            .send();
+        let begun = begun.await.unwrap().bytes().await.unwrap();
+        let begun: Value = serde_json::from_slice(&begun).unwrap();
+        let locked = begun["locked"].as_str().unwrap_or_else(|| panic!("{begun}"));
+        let code = pending.open(pending.state(), locked).unwrap();
+        let key = SeedKey::new(keys.signing.clone());
+        let new = client.finish_sign_in(&pending, &code, &key).await.unwrap();
+        let account = new.token.account().to_owned();
+        let sign_in = SignIn {
+            session: Session {
+                account: account.clone(),
+                device: own.device,
+            },
+            person: "person".to_owned(),
+            token: new.token,
+            keys,
+        };
         Arc::new(Self {
-            account: answer["userId"].as_str().unwrap().to_owned(),
-            token: answer["token"].as_str().unwrap().to_owned(),
-            base: Url::parse(&base).unwrap(),
-            http,
+            account,
+            calls: CloudCalls::new(client),
+            signed_in: Arc::new(SignedIn::new(Arc::new(StandInSignIns::of(Some(sign_in))))),
         })
     }
 
-    async fn asks(&self, method: &str, path: &str, body: Vec<u8>) -> Vec<u8> {
-        let address = self.base.join(&format!("/_api/v1{path}")).unwrap();
-        let method = method.parse().unwrap();
-        let request = self.http.request(method, address).bearer_auth(&self.token);
-        let answer = request
-            .header("content-type", "application/json")
-            .body(body)
-            .send()
-            .await
-            .unwrap();
-        let status = answer.status();
-        let bytes = answer.bytes().await.unwrap().to_vec();
-        let said = String::from_utf8_lossy(&bytes);
-        assert!(status.is_success(), "{path}: {status} {said}");
-        bytes
+    async fn asks(&self, method: Method, path: &str, body: Vec<u8>) -> Vec<u8> {
+        let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+        let target = Target::of(&parts).unwrap();
+        let request = match method {
+            Method::Get => CloudRequest::get(target),
+            Method::Put => CloudRequest::put_bytes(target, body),
+            _ => {
+                let body: Value = serde_json::from_slice(&body).unwrap();
+                CloudRequest::json(method, target, &body).unwrap()
+            }
+        };
+        let pass = self.signed_in.pass().await.unwrap().unwrap();
+        let sent = self.calls.with(pass).send(&request).await;
+        sent.unwrap_or_else(|error| panic!("{path}: {error:?}"))
     }
 
     async fn posts(&self, path: &str, mut body: Value) -> Value {
         let mut id = [0; 16];
         getrandom::fill(&mut id).unwrap();
         body["requestId"] = json!(format!("request_{:032x}", u128::from_be_bytes(id)));
-        let answer = self.asks("POST", path, body.to_string().into_bytes()).await;
+        let answer = self.asks(Method::Post, path, body.to_string().into_bytes()).await;
         serde_json::from_slice(&answer).unwrap()
     }
 
-    fn live(self: &Arc<Self>) -> Arc<HttpLive> {
-        let sign_in = SignIn {
-            token: Zeroizing::new(self.token.clone()),
-            ..support::sign_in(self.current().unwrap())
-        };
-        let sign_ins = StandInSignIns::of(Some(sign_in));
-        let signed_in = Arc::new(SignedIn::new(Arc::new(sign_ins)));
-        Arc::new(HttpLive::new(self.base.clone(), signed_in).unwrap())
+    fn live(self: &Arc<Self>) -> Arc<CloudLive> {
+        Arc::new(CloudLive::new(self.calls.clone(), self.signed_in.clone()))
     }
 
     async fn account_keys(self: &Arc<Self>) -> Arc<AccountKeys> {
@@ -119,9 +140,9 @@ impl Person {
         let mut device = cloud.device(1, 1, Some(1));
         device.account.clone_from(&self.account);
         device.sign_in();
-        let session = self.current().unwrap();
-        let services = HttpKeyServices::new(self.base.clone()).unwrap();
-        let keys = device.keys_over(services.of(&support::holding(session, &self.token)));
+        let pass = self.signed_in.pass().await.unwrap().unwrap();
+        let services: &dyn KeyServices = &self.calls;
+        let keys = device.keys_over(services.of(&pass.holds().unwrap()));
         if keys.status().await.unwrap().status == Status::NoneYet {
             keys.create(support::order(&keys)).await.unwrap();
             keys.keep_up().await.unwrap();
@@ -151,7 +172,7 @@ impl Person {
             .is_some_and(|missing| !missing.is_empty())
         {
             let path = format!("{releases}/{release}/files/{digest}");
-            self.asks("PUT", &path, file).await;
+            self.asks(Method::Put, &path, file).await;
         }
         let switch = format!("/pages/{}/switch", page.page);
         let body = json!({ "revision": page.revision, "release": release });
@@ -356,7 +377,7 @@ async fn spec_shareddoc_012_removed_while_typing() {
     assert_eq!(outside.page().await.key, None);
     let public: Page = serde_json::from_slice(
         &alice
-            .asks("GET", &format!("/pages/{}", page.page), vec![])
+            .asks(Method::Get, &format!("/pages/{}", page.page), vec![])
             .await,
     )
     .unwrap();

@@ -1,6 +1,7 @@
 use super::{CopyHost, Entry, SealedDetails, SealedPart, Session, Summary};
 use crate::application::{CopyService, NewPart};
-use crate::domain::{CloudProblem, Place, SignedIn};
+use crate::domain::{CloudProblem, Place};
+use crate::application::{SignedIn};
 use nessa_cloud_contract::{Copy, SaveCopyRequest};
 use nessa_sync::publishing::application::{
     self as engine, Attempt, Begun, Listed, OnShelf, OpenRun, Page, Shelf, ShelfProblem,

@@ -1,6 +1,7 @@
 use crate::world::{content, settle, signed_in, turn_on, World, DESK, LAPTOP, ME, PERSON};
 use nessa_copies::application::{CopyRows, ReadProblem, MOST_READ_BYTES};
-use nessa_copies::domain::{KeyProblem, SignedIn, Span};
+use nessa_copies::domain::{KeyProblem};
+use nessa_copies::application::{SignedIn, Span};
 use nessa_copies::stand_ins::Fault;
 use std::sync::Arc;
 

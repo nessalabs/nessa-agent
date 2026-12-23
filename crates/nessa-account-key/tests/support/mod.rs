@@ -22,9 +22,10 @@ use nessa_account_key::domain::{
     KeyServiceProblem, OwnKey, Replacing,
 };
 use nessa_account_key::infrastructure::stand_in::{
-    AlwaysTo, Pause, StandInDirectory, StandInKeyService, StandInSignIns,
+    sign_in_of, AlwaysTo, Pause, StandInDirectory, StandInKeyService, StandInSignIns,
 };
 use nessa_account_key_core::{CopyLock, Seen};
+use nessa_cloud_client::DeviceToken;
 use nessa_cloud_contract::{AccountKey, DeviceIntroduction, KeyUse, SaveAccountKeyRequest};
 use nessa_cloud_sealing::{
     public_half, sign_as_device, signing_half, AccountSecret, Entropy, SealingProblem,
@@ -130,11 +131,7 @@ pub fn seeds(usual: u64) -> std::ops::Range<u64> {
 }
 
 pub fn sign_in(session: Session) -> SignIn {
-    SignIn {
-        token: Zeroizing::new(format!("token of {}", session.account)),
-        person: "person".to_owned(),
-        session,
-    }
+    sign_in_of(&session.account, &session.device)
 }
 
 struct VaultSignIn {
@@ -153,6 +150,12 @@ impl SignIns for VaultSignIn {
         let session = self.session.lock().unwrap().clone();
         Ok(session.map(|session| (generation, sign_in(session))))
     }
+
+    async fn keeps(&self, _: u64, _: &DeviceToken) -> Result<(), StoreProblem> {
+        Ok(())
+    }
+
+    fn refused(&self, _: u64, _: &DeviceToken) {}
 }
 
 struct Seat {
@@ -182,11 +185,8 @@ impl Seat {
     }
 }
 
-pub fn holding(session: Session, token: &str) -> Arc<Holding> {
-    let sign_ins = StandInSignIns::of(Some(SignIn {
-        token: Zeroizing::new(token.to_owned()),
-        ..sign_in(session)
-    }));
+pub fn holding(sign_in: SignIn) -> Arc<Holding> {
+    let sign_ins = StandInSignIns::of(Some(sign_in));
     let signed_in = SignedIn::new(Arc::new(sign_ins));
     let pass = at_once(signed_in.pass()).unwrap().unwrap();
     pass.holds().unwrap()

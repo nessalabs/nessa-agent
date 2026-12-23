@@ -7,6 +7,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use nessa_account_key::application::{Over, Session, SignIn, SignIns, SignedIn, StoreProblem};
 use nessa_account_key::infrastructure::stand_in::{Pause, StandInSignIns};
+use nessa_cloud_client::DeviceToken;
 use support::{account, device, sign_in};
 use tokio::time::{sleep, timeout, Instant};
 
@@ -125,6 +126,12 @@ impl SignIns for SlowSignIns {
             Ok(Some((1, sign_in(session(2)))))
         }
     }
+
+    async fn keeps(&self, _: u64, _: &DeviceToken) -> Result<(), StoreProblem> {
+        Ok(())
+    }
+
+    fn refused(&self, _: u64, _: &DeviceToken) {}
 }
 
 #[tokio::test(start_paused = true)]

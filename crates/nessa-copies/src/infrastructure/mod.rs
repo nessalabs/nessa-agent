@@ -1,7 +1,7 @@
 mod clock;
-mod http;
+mod cloud_copies;
 mod sql;
 
 pub use clock::WallClock;
-pub use http::HttpCopyService;
+pub use cloud_copies::CloudCopies;
 pub use sql::{SqlCopies, SCHEMA};

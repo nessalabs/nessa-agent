@@ -7,7 +7,8 @@ mod store;
 mod words;
 
 use super::{CopyClock, CopyKey, CopyPorts, MOST_READ_BYTES};
-use crate::domain::{ByPerson, KeyProblem, SignedIn};
+use crate::domain::{ByPerson, KeyProblem};
+use crate::application::{SignedIn};
 use nessa_cloud_contract::{CopyPart, KeyRef};
 use nessa_sync::clock::Clock;
 use nessa_sync::publishing::application::{

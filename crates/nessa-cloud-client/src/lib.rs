@@ -5,9 +5,9 @@ mod domain;
 mod infrastructure;
 
 pub use application::{
-    Arrival, CannotSend, Clock, CloudClient, CloudClientBuilder, DeviceKey, Entropy,
+    Arrival, CallMemory, CannotSend, Clock, CloudClient, CloudClientBuilder, DeviceKey, Entropy,
     FinishSignInError, KeyUnavailable, Line, LineEnd, NewSignIn, NotKept, NotSent, Opened,
-    Outgoing, PendingSignIn, SetupError, SignIn, SignInCode, SignInPageProblem, SignedInClient,
+    Outgoing, PendingSignIn, SetupError, SignIn, SignInCode, SignInPageProblem, SignedCalls, SignedInClient,
     SignedSocket, SocketClosed, Transport, Undelivered,
 };
 pub use domain::{

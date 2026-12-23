@@ -4,51 +4,25 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
+use nessa_cloud_client::stand_in::ACCOUNT_HEADER;
 use nessa_cloud_contract::{
     RemoveCopyRequest, SaveCopyRequest, StartCopiesRequest, StartCopyRequest, StopCopiesRequest,
 };
 use nessa_copies::application::{CopyService, NewPart};
-use nessa_copies::domain::{CloudProblem, Place, SignedIn, Span};
+use nessa_copies::domain::{CloudProblem, Place};
+use nessa_copies::application::{SignedIn};
 use nessa_copies::stand_ins::StandInCloud;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::Arc;
-use tokio::task::AbortHandle;
 
-pub struct Served {
-    pub base: url::Url,
-    task: AbortHandle,
-}
-
-impl Drop for Served {
-    fn drop(&mut self) {
-        self.task.abort();
-    }
-}
-
-pub async fn serve(router: Router) -> Served {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    Served {
-        base: base.parse().unwrap(),
-        task: task.abort_handle(),
-    }
-}
+use crate::world::signed_in;
 
 type Cloud = State<Arc<StandInCloud>>;
 type At = Path<(String, String, String)>;
 
 fn me(headers: &HeaderMap, gateway: &str) -> SignedIn {
-    let token = headers.get("authorization").unwrap().to_str().unwrap();
-    let account = token.strip_prefix("Bearer ").unwrap();
-    SignedIn {
-        account: account.into(),
-        gateway: gateway.into(),
-        base: "https://pages.invalid".parse().unwrap(),
-        token: String::new().into(),
-        span: Span::default(),
-    }
+    signed_in(headers[ACCOUNT_HEADER].to_str().unwrap(), gateway)
 }
 
 fn place((owner, gateway, artifact): (String, String, String)) -> Place {
@@ -77,7 +51,7 @@ pub fn refusal(problem: CloudProblem) -> Response {
             let bytes = json!({ "limit": "copy_bytes", "allowed": 10, "used": 10, "asked": 1 });
             (403, bytes)
         }
-        CloudProblem::Paused => (503, json!({ "feature": "copies", "forEveryone": true })),
+        CloudProblem::Paused => (403, json!({ "feature": "copies", "forEveryone": true })),
         _ => (409, json!({ "newest": 2, "current": 2, "parts": [] })),
     };
     let mut error = json!({ "code": problem.cause(), "message": "no" });

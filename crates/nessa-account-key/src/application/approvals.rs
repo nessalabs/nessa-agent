@@ -11,7 +11,7 @@ use nessa_cloud_sealing::{
 use super::{
     following::Trusted,
     keys::{Checked, In, Open},
-    line::Recorded,
+    line::{Line, Recorded},
     upkeep::code_waits,
     AccountKeys, Action, Initiator, Order, Person, Session, Status, StatusView,
 };
@@ -177,17 +177,13 @@ fn number(
     ))
 }
 
-fn joining_number(
-    session: &Session,
-    kept: &Kept,
-    joining: &KeptJoining,
-) -> Result<Option<String>, SealingProblem> {
+fn joining_number(line: &Line, joining: &KeptJoining) -> Result<Option<String>, SealingProblem> {
     let Joining::Answered { answer, .. } = &joining.progress else {
         return Ok(None);
     };
     number(
-        &session.account,
-        &kept.card(&session.device)?,
+        &line.session().account,
+        &line.card()?,
         &joining.nonce,
         answer,
     )
@@ -211,7 +207,7 @@ fn joining_view(open: &Open) -> Result<Option<JoiningView>, AccountKeyProblem> {
     };
     Ok(Some(JoiningView {
         approval: joining.approval.clone().unwrap_or_default(),
-        number: joining_number(open.line.session(), &open.kept, joining)?,
+        number: joining_number(&open.line, joining)?,
         confirmed: matches!(
             joining.progress,
             Joining::Answered {
@@ -334,7 +330,7 @@ impl AccountKeys {
                 .filter(|one| one.approval.as_deref() == Some(approval))
                 .filter(|one| now < one.expires_at_ms)
                 .ok_or(AccountKeyProblem::ApprovalNotFound)?;
-            let shown = joining_number(line.session(), &open.kept, &joining)?;
+            let shown = joining_number(&line, &joining)?;
             if shown.as_deref() != Some(typed) {
                 return Err(AccountKeyProblem::ApprovalNumberWrong);
             }
@@ -414,7 +410,7 @@ impl AccountKeys {
             return self.stop_joining(open).await;
         }
         let device = open.line.session().device.clone();
-        let card = open.kept.card(&device)?;
+        let card = open.line.card()?;
         let record = match &joining.approval {
             Some(approval) => open.line.approval(approval).await?.map(read).transpose()?,
             None => {
@@ -605,7 +601,7 @@ impl AccountKeys {
                     answer_request: new_id(&*self.world.entropy, "request_")?,
                     answer: Answered {
                         by: open.line.session().device.clone(),
-                        signing: signing_half(&open.kept.signing),
+                        signing: signing_half(&open.line.keys().signing),
                         nonce: *ApprovalNonce::random(&*self.world.entropy)?.expose(),
                         version: now.record.public_key.version,
                         halves,
@@ -741,11 +737,7 @@ impl AccountKeys {
             }
             open.kept.compares(card.compared());
             self.save(&open).await?;
-            let session = line.session();
-            let introduction = open
-                .kept
-                .introducer(&session.account, &session.device)
-                .introduces(&card);
+            let introduction = line.introducer(&open.kept).introduces(&card);
             self.change(&on, &mut open, |now| {
                 if now.version() != version {
                     return Err(AccountKeyProblem::KeyChanging);

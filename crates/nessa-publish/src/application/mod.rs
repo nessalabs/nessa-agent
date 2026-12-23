@@ -23,7 +23,7 @@ pub use ports::{
     Account, AccountProblem, Accounts, After, AppsStay, ArtifactProblem, ArtifactVersion,
     ArtifactVersions, AuditRecord, AuditUnavailable, Builder, Builders, Caller, CardAnswer, Found,
     FoundLive, KeyProblem, KeySecret, Ledger, LedgerUnavailable, Opened, Outcome, PageAct,
-    PageKeys, PagesAudit, PagesService, Pauses, Session, SharedContent,
+    PageKeys, PagesAudit, PagesService, Session, SharedContent,
 };
 pub use publishing::{Publish, Shown, Want};
 pub use service::{Pages, World};

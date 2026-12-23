@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use nessa_cloud_contract::{
     DescribeDeviceRequest, Device, DeviceList, DeviceReach, EndSignInRequest, SignInEnded,
@@ -6,8 +8,8 @@ use nessa_cloud_sealing::to_text;
 
 use super::{
     client::read_answer,
-    signed_in::{cannot_be_sent, Caller},
-    CloudClient, DeviceKey, NotKept, SignIn, SignedInClient,
+    signed_in::cannot_be_sent,
+    CallMemory, CloudClient, DeviceKey, NotKept, SignIn, SignedInClient,
 };
 use crate::domain::{
     Applied, CallError, CallProblem, CloudRequest, DeviceToken, Method, ReachClaim, RequestId,
@@ -62,19 +64,24 @@ impl SignedInClient {
     }
 }
 
-struct SigningOut<'a> {
-    token: &'a DeviceToken,
-    key: &'a dyn DeviceKey,
+struct SigningOut {
+    token: DeviceToken,
+    key: Arc<dyn DeviceKey>,
+    memory: CallMemory,
 }
 
 #[async_trait]
-impl SignIn for SigningOut<'_> {
+impl SignIn for SigningOut {
     fn token(&self) -> DeviceToken {
         self.token.clone()
     }
 
     fn key(&self) -> &dyn DeviceKey {
-        self.key
+        self.key.as_ref()
+    }
+
+    fn memory(&self) -> &CallMemory {
+        &self.memory
     }
 
     fn still_counts(&self) -> bool {
@@ -93,20 +100,23 @@ impl SignIn for SigningOut<'_> {
 }
 
 impl CloudClient {
+    pub fn signing_out(&self, token: DeviceToken, key: Arc<dyn DeviceKey>) -> SignedInClient {
+        self.signed_in(SigningOut {
+            token,
+            key,
+            memory: CallMemory::default(),
+        })
+    }
+
     pub async fn sign_out(
         &self,
-        token: &DeviceToken,
-        key: &dyn DeviceKey,
+        token: DeviceToken,
+        key: Arc<dyn DeviceKey>,
     ) -> Result<(), CallError> {
-        let request = end_request(token.sign_in(), false)?;
-        let signing_out = SigningOut { token, key };
-        let caller = Caller {
-            sign_in: &signing_out,
-            began_with: token,
-        };
-        let patience = self.patience_for(&request);
-        match self.call_signed(&request, caller, patience).await {
-            Ok(body) if read_answer::<SignInEnded>(&body)?.sign_in == token.sign_in() => Ok(()),
+        let sign_in = token.sign_in().to_owned();
+        let request = end_request(&sign_in, false)?;
+        match self.signing_out(token, key).send(&request).await {
+            Ok(body) if read_answer::<SignInEnded>(&body)?.sign_in == sign_in => Ok(()),
             Ok(_) => Err(CallError::new(
                 CallProblem::AnswerNotUnderstood,
                 Applied::Unknown,

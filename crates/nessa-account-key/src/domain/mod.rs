@@ -1,3 +1,4 @@
+mod device_keys;
 mod devices;
 mod following;
 mod ids;
@@ -6,6 +7,7 @@ mod limits;
 mod problem;
 mod records;
 
+pub use device_keys::DeviceKeys;
 pub use devices::{ComparedDevice, DeviceCard, Introducer};
 pub use following::{
     code_of, halves_of, still_approved, Behind, CodeHalves, EarlierKey, EarlierSecretHere,

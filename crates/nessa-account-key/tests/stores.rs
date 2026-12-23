@@ -276,14 +276,12 @@ fn everything_kept() -> Kept {
             doubts: 4,
         }),
         doubts: 5,
-        ..Kept::new(&OsEntropy).unwrap()
+        ..Kept::default()
     }
 }
 
-fn secrets(kept: &Kept) -> [Option<[u8; 32]>; 7] {
+fn secrets(kept: &Kept) -> [Option<[u8; 32]>; 5] {
     [
-        Some(*kept.sealing.expose()),
-        Some(*kept.signing.expose()),
         kept.held.as_ref().map(|held| *held.key.secret.expose()),
         kept.firsts.first().map(|first| *first.secret.expose()),
         kept.held
@@ -317,7 +315,7 @@ async fn spec_keyrun_004_what_a_device_keeps_is_the_same_after_a_restart() {
         progress: Joining::Asked,
         ..joining
     });
-    for kept in [Kept::new(&OsEntropy).unwrap(), first, everything_kept()] {
+    for kept in [Kept::default(), first, everything_kept()] {
         let at = computer.generation();
         let store = computer.store();
         store.save(at, &asked.account, &kept).await.unwrap();
@@ -366,9 +364,7 @@ async fn spec_keyrun_004_nothing_is_read_or_written_for_an_opening_that_is_over(
         .vault
         .unlock(&computer.session.lease(), passphrase())
         .unwrap();
-    let late = store
-        .save(before, "me", &Kept::new(&OsEntropy).unwrap())
-        .await;
+    let late = store.save(before, "me", &Kept::default()).await;
     assert_eq!(late, Err(StoreProblem::Locked));
     let read = store.load(computer.generation(), "me").await.unwrap();
     assert_eq!(secrets(&read.unwrap()), secrets(&kept));

@@ -5,21 +5,23 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_account_key_core::SignInDoor;
+use nessa_cloud_client::{CallMemory, DeviceToken};
 use nessa_timer::clock;
 use tokio::sync::{watch, Notify};
-use zeroize::Zeroizing;
 
 use super::{keys::hold, Session, Sessions, StoreProblem};
+use crate::domain::DeviceKeys;
 
 const MOST_READS: usize = 4;
 const WORK_ENDS_WITHIN: Duration = Duration::from_secs(10);
 const CANCELLED_WORK_ENDS_WITHIN: Duration = Duration::from_secs(2);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct SignIn {
     pub session: Session,
     pub person: String,
-    pub token: Zeroizing<String>,
+    pub token: DeviceToken,
+    pub keys: DeviceKeys,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +35,10 @@ pub trait SignIns: Send + Sync {
     fn generation(&self) -> Option<u64>;
 
     async fn read(&self) -> Result<Option<(u64, SignIn)>, StoreProblem>;
+
+    async fn keeps(&self, generation: u64, renewed: &DeviceToken) -> Result<(), StoreProblem>;
+
+    fn refused(&self, generation: u64, token: &DeviceToken);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +52,8 @@ struct Opening {
     number: u64,
     generation: u64,
     sign_in: SignIn,
+    token: Mutex<DeviceToken>,
+    calls: CallMemory,
     stage: watch::Sender<Stage>,
 }
 
@@ -127,9 +135,50 @@ impl Pass {
         }
     }
 
+    pub fn lasts(&self) -> Result<(), Over> {
+        self.entrance.has(&self.opening)?;
+        if *self.opening.stage.borrow() == Stage::Over {
+            Err(Over::SignedOut)
+        } else {
+            Ok(())
+        }
+    }
+
     pub async fn leaves(&self) {
         let mut stage = self.opening.stage.subscribe();
         let _ = stage.wait_for(|stage| *stage != Stage::Here).await;
+    }
+
+    pub async fn is_over(&self) {
+        let mut stage = self.opening.stage.subscribe();
+        let _ = stage.wait_for(|stage| *stage == Stage::Over).await;
+    }
+
+    #[must_use]
+    pub fn token(&self) -> DeviceToken {
+        hold(&self.opening.token).clone()
+    }
+
+    #[must_use]
+    pub fn keys(&self) -> &DeviceKeys {
+        &self.opening.sign_in.keys
+    }
+
+    #[must_use]
+    pub fn calls(&self) -> &CallMemory {
+        &self.opening.calls
+    }
+
+    pub async fn keeps(&self, renewed: &DeviceToken) -> Result<(), StoreProblem> {
+        let generation = self.opening.generation;
+        self.entrance.sign_ins.keeps(generation, renewed).await?;
+        *hold(&self.opening.token) = renewed.clone();
+        Ok(())
+    }
+
+    pub fn is_refused(&self) {
+        let sign_ins = &self.entrance.sign_ins;
+        sign_ins.refused(self.opening.generation, &self.token());
     }
 
     pub fn holds(&self) -> Result<Arc<Holding>, Over> {
@@ -165,17 +214,12 @@ impl Holding {
     }
 
     #[must_use]
-    pub fn token(&self) -> &Zeroizing<String> {
-        &self.0.opening.sign_in.token
+    pub fn keys(&self) -> &DeviceKeys {
+        self.0.keys()
     }
 
     pub fn still(&self) -> Result<(), Over> {
-        self.0.entrance.has(&self.0.opening)?;
-        if *self.0.opening.stage.borrow() == Stage::Over {
-            Err(Over::SignedOut)
-        } else {
-            Ok(())
-        }
+        self.0.lasts()
     }
 
     pub fn may_go_on(&self) -> Result<(), Over> {
@@ -187,10 +231,9 @@ impl Holding {
         work: impl Future<Output = Value>,
     ) -> Result<Value, Over> {
         self.still()?;
-        let mut stage = self.0.opening.stage.subscribe();
         let done = tokio::select! {
             biased;
-            _ = stage.wait_for(|stage| *stage == Stage::Over) => return Err(Over::SignedOut),
+            () = self.0.is_over() => return Err(Over::SignedOut),
             done = work => done,
         };
         self.still()?;
@@ -332,7 +375,9 @@ impl SignedIn {
                     let opening = Opening {
                         number,
                         generation,
+                        token: Mutex::new(sign_in.token.clone()),
                         sign_in,
+                        calls: CallMemory::default(),
                         stage: watch::Sender::new(Stage::Here),
                     };
                     (generation, Some(Arc::new(opening)))
