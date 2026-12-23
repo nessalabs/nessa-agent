@@ -1,7 +1,7 @@
 //! What each apps method does, in order, against the store and the audit
 //! ports. No method here reads a path, a socket or the clock itself.
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use nessa_app_package::{
     admit_inline_package, encode_inline_package, scaffold_inline_package,
@@ -34,6 +34,7 @@ use nessa_types::app_rights::AppRight;
 use uuid::Uuid;
 
 use super::records::AppRecords;
+use super::store_work::{HeldStore, StoreRunner, StoreWorkLost};
 
 /// Who asked: the owner's session, as the audit names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -458,13 +459,6 @@ pub enum StoreRefusal {
     Unavailable,
 }
 
-pub type StoreWork = Box<dyn FnOnce() + Send>;
-
-pub type StoreRunner = fn(StoreWork) -> PortFuture<'static, (), StoreWorkLost>;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct StoreWorkLost;
-
 /// The private store of installed packages. Every load verifies the bytes.
 pub trait AppStore: AppRecords + Send {
     fn runner(&self) -> StoreRunner;
@@ -771,8 +765,7 @@ pub trait AppsAudit: Send + Sync {
 pub struct InstalledApps {
     /// One change or read at a time: SQLite is synchronous, and each change
     /// must see what the last one left.
-    store: Arc<Mutex<Box<dyn AppStore>>>,
-    run_store_work: StoreRunner,
+    store: HeldStore<Box<dyn AppStore>>,
     audit: Arc<dyn AppsAudit>,
     /// The credential store, when this gateway issues app credentials.
     credentials: Option<Arc<dyn AppCredentialAuthority>>,
@@ -800,9 +793,9 @@ impl InstalledApps {
         listing_fits: ListingFits,
         catalogue_fits: CatalogueFits,
     ) -> Self {
+        let runner = store.runner();
         Self {
-            run_store_work: store.runner(),
-            store: Arc::new(Mutex::new(store)),
+            store: HeldStore::new(store, runner),
             audit,
             credentials: None,
             changes: tokio::sync::Mutex::new(()),
@@ -1652,18 +1645,10 @@ impl InstalledApps {
         &self,
         work: impl FnOnce(&mut dyn AppStore) -> T + Send + 'static,
     ) -> Result<T, AppsError> {
-        let store = self.store.clone();
-        let (told, answer) = tokio::sync::oneshot::channel();
-        (self.run_store_work)(Box::new(move || {
-            let answer = match store.lock() {
-                Ok(mut store) => Ok(work(store.as_mut())),
-                Err(_) => Err(AppsError::StorageUnavailable),
-            };
-            let _ = told.send(answer);
-        }))
-        .await
-        .map_err(|_| AppsError::StorageUnavailable)?;
-        answer.await.map_err(|_| AppsError::StorageUnavailable)?
+        self.store
+            .away(move |store| work(store.as_mut()))
+            .await
+            .map_err(|StoreWorkLost| AppsError::StorageUnavailable)
     }
 
     pub(super) fn record(

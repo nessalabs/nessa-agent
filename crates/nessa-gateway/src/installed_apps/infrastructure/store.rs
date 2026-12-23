@@ -17,10 +17,9 @@ use nessa_auth::application::ports::PortFuture;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::AppRight;
 
-use crate::installed_apps::application::{
-    AppStore, Installed, SetupChoice, StoreRefusal, StoreRunner, StoreWork, StoreWorkLost,
-};
+use crate::installed_apps::application::{AppStore, Installed, SetupChoice, StoreRefusal};
 use crate::installed_apps::records::{AppRecords, RecordsRefusal};
+use crate::installed_apps::store_work::{StoreRunner, StoreWork, StoreWorkLost};
 
 pub struct SqliteAppStore {
     store: InstalledAppStore,
@@ -311,12 +310,16 @@ mod tests {
     #[tokio::test]
     async fn store_work_keeps_its_run_and_a_broken_one_is_lost() {
         let folder = tempfile::tempdir().unwrap();
-        let store =
-            SqliteAppStore::open(&folder.path().join("private").join("apps.sqlite3")).unwrap();
+        let private = folder.path().join("private");
+        nessa_local_storage::create_directory(&private).unwrap();
+        let store = SqliteAppStore::open(&private.join("apps.sqlite3")).unwrap();
         let run_store_work = store.runner();
         let told = told_in(async move {
-            let tell =
-                || nessa_telemetry::Run::here().raise(nessa_telemetry::Fact::new("app.kept"));
+            let asked_on = std::thread::current().id();
+            let tell = move || {
+                assert_ne!(std::thread::current().id(), asked_on);
+                nessa_telemetry::Run::here().raise(nessa_telemetry::Fact::new("app.kept"));
+            };
             assert_eq!(run_store_work(Box::new(tell)).await, Ok(()));
             let broken = run_store_work(Box::new(|| panic!("the store broke")));
             assert_eq!(broken.await, Err(StoreWorkLost));
