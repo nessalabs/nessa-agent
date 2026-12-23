@@ -122,7 +122,8 @@ Initialize local access and provision the surface using the repository's
 [local-auth guide](../../docs/guides/local-auth.md). In Node, import from
 `@nessa/client/node`: its `NessaClient` loads the assigned private
 `auth/surfaces/<client.id>.token` when `auth` is omitted, and finds the local
-gateway when `url` is. `@nessa/client` itself reads no files and runs in any host.
+gateway when `url` is. Pass your own `credentialSource` or `endpointSource` to
+replace either. `@nessa/client` itself reads no files and runs in any host.
 A plugin's own server is already given the Node client under the name
 `@nessa/client`. The desktop
 panel uses injected native endpoint and credential sources. Before loading a
@@ -778,8 +779,8 @@ pnpm client:docs:check
 The first command exports a standalone, searchable HTML reference to
 `docs/generated/client-api/index.html`. Copy or zip that entire directory to share
 it or host it as static files. The second exports TypeDoc's machine-readable API
-model to `docs/generated/client-api.json`. Both commands regenerate protocol declarations first, then generate documentation from the public
-entry point and JSDoc, using `typedoc.client.json`; generated output is ignored by
+model to `docs/generated/client-api.json`. Both commands regenerate protocol declarations first, then generate documentation from the package and
+Node entry points and JSDoc, using `typedoc.client.json`; generated output is ignored by
 git. No hosted service is required. Regenerate after SDK changes.
 
 Maintain explanations alongside the implementation: JSDoc on SDK classes, methods,

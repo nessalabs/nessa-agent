@@ -286,6 +286,7 @@ export class GatewayClient {
     this.appRelay = createAppRelayApi(wire)
   }
 
+  /** @internal A client over a session an entrance made. */
   static overSession(session: ClientSession, host: ClientHost): GatewayClient {
     return new GatewayClient(session, host)
   }

@@ -3,6 +3,7 @@ import { type AddressInfo } from "node:net"
 import { WebSocket, WebSocketServer } from "ws"
 
 import { NessaClient } from "./nessa-client.js"
+import { NessaClient as NodeClient } from "./node.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import gatewayPorts from "../../../../protocol/defaults/gateway-ports.json"
 
@@ -384,6 +385,22 @@ describe("NessaClient", () => {
 
     client.close()
     expect(client.sessionUrl).toBeUndefined()
+  })
+
+  it.each([
+    ["any host", NessaClient],
+    ["Node", NodeClient],
+  ])("answers with the client class of the entrance for %s", async (_name, Client) => {
+    const client = await Client.connect({
+      stage: "ci",
+      url: `ws://127.0.0.1:${port}`,
+      role: "surface",
+      surface: { kind: "cli", instance: "entrance" },
+      client: { id: "entrance", version: "1", platform: "node" },
+      auth: { credential: TOKEN },
+    })
+    client.close()
+    expect(client.constructor).toBe(Client)
   })
 
   it("routes four public thread methods through the existing authenticated session", async () => {

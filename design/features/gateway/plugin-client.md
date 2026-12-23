@@ -16,7 +16,8 @@ Sources:
 - Nessa puts the client into the page as it opens it, as `window.nessa`
   (`NessaPage` in `@nessa/client`). A plugin that packed its own copy would keep
   the version it was built with.
-- The client is the same `NessaClient`. What differs is its session: `PageSession`
+- The client is the `GatewayClient` that every `NessaClient` is. What differs is
+  its session: `PageSession`
   sends each request to the window as `nessa/call`, in place of a WebSocket. So a
   method added to the client is in every page with nothing written for plugins.
 - The window relays as before ([PLUGIN-003](plugins.md)): on the app's own

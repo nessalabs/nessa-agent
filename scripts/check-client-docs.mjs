@@ -16,6 +16,7 @@ const classes = {
   NessaClientConfig: 1,
 }
 
+let interfaces = 0
 for (const path of [
   "protocol/product/v1.json",
   ...["common", "frames", "server", "shortcuts"].map(
@@ -25,6 +26,7 @@ for (const path of [
   for (const [name, definition] of Object.entries(read(path).$defs)) {
     const reflection = exported(name)
     if (!reflection) continue // Only public interfaces are part of this reference.
+    interfaces += 1
     assert(definition.description, `${name} needs a source description`)
     assert.equal(
       summary(reflection),
@@ -41,6 +43,7 @@ for (const path of [
     }
   }
 }
+assert(interfaces > 300, `Only ${interfaces} protocol interfaces are in the reference`)
 const documented = Object.entries(classes).flatMap(([name, expected]) => {
   const found = nodes.filter((node) => node.name === name && node.children)
   assert.equal(found.length, expected, `${name} is missing from the reference`)

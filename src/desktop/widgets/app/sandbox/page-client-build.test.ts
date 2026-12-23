@@ -17,9 +17,11 @@ it("[CALL-009|test|page-has-no-node] does not build a page client that needs Nod
       return load.call({ addWatchFile: () => {} }, `\0${pageClientModule}`)
     }
     await expect(build("console.log(1)")).resolves.toContain("console.log(1)")
-    await expect(
-      build('import * as fs from "node:fs/promises"\nconsole.log(fs)'),
-    ).rejects.toThrow("must not need Node")
+    for (const source of [
+      'import * as fs from "node:fs/promises"\nconsole.log(fs)',
+      'const fs = "node:fs"\nvoid import(/* @vite-ignore */ fs).then(console.log)',
+    ])
+      await expect(build(source)).rejects.toThrow("must not need Node")
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }

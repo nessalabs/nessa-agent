@@ -30,8 +30,10 @@ export function pageClient(entry: string): Plugin {
       if (!Array.isArray(built) && !("output" in built))
         throw new Error("The page client is built once, not watched")
       const chunk = chunkOf(built)
-      if (chunk.moduleIds.some((file) => file.includes("__vite-browser-external")))
-        throw new Error("The page client must not need Node")
+      const needsNode =
+        chunk.moduleIds.some((file) => file.includes("__vite-browser-external")) ||
+        /["'`]node:/u.test(chunk.code)
+      if (needsNode) throw new Error("The page client must not need Node")
       for (const file of chunk.moduleIds) this.addWatchFile(file)
       return `export default ${JSON.stringify(chunk.code)}`
     },
