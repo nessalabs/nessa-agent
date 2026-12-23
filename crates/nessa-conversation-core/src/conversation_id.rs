@@ -10,7 +10,7 @@ const RESERVED_RUN: &[u8] = b"-ffff-ffff-ffff";
 /// An observe cursor is the last conversation's id, and the shared-page
 /// continuation uses that run, so a conversation that carried it would make
 /// the next observe skip the local catalogue.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct ConversationId([u8; TEXT_BYTES]);
 
 impl ConversationId {
@@ -37,6 +37,12 @@ impl ConversationId {
     }
 }
 
+impl fmt::Debug for ConversationId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "ConversationId({self})")
+    }
+}
+
 impl fmt::Display for ConversationId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.pad(std::str::from_utf8(&self.0).map_err(|_| fmt::Error)?)
@@ -56,7 +62,9 @@ mod tests {
             "00000000-0000-4000-8000-000000000001",
             "ffffffff-0000-4000-8000-000000000000",
         ] {
-            assert_eq!(ConversationId::new(id).unwrap().to_string(), id);
+            let read = ConversationId::new(id).unwrap();
+            assert_eq!(read.to_string(), id);
+            assert_eq!(format!("{read:?}"), format!("ConversationId({id})"));
         }
         assert_eq!(
             ConversationId::new("00000001-ffff-ffff-ffff-000000000000"),

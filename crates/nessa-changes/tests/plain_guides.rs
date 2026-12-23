@@ -2,7 +2,7 @@ use crate::application::GuideShape;
 use crate::domain::{GuideOutline, GuideRef, SequenceOutline};
 use serde_json::Value;
 
-const MAX_TITLE_CHARACTERS: usize = 80;
+pub(crate) const REFUSED_TITLE: &str = "refused by the published shape";
 
 pub(crate) struct PlainGuides;
 
@@ -10,7 +10,7 @@ impl GuideShape for PlainGuides {
     fn accepts(&self, guide: &Value) -> bool {
         guide["overview"]["title"]
             .as_str()
-            .is_some_and(|title| title.chars().count() <= MAX_TITLE_CHARACTERS)
+            .is_some_and(|title| title != REFUSED_TITLE)
     }
 
     fn outline(&self, guide: &Value) -> Option<GuideOutline> {

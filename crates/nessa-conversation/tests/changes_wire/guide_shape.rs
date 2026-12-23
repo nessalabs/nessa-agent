@@ -118,3 +118,45 @@ fn the_outline_names_every_file_line_range_and_sequence_of_a_guide() {
     assert!(!shape.outline(&without).unwrap().rest);
     assert!(shape.outline(&json!({"overview": 1})).is_none());
 }
+
+#[test]
+fn a_guide_only_the_domain_refuses_passes_the_published_shape() {
+    let file = |lines: Value| match lines {
+        Value::Null => json!({"path": "a.txt"}),
+        lines => json!({"path": "a.txt", "lines": lines}),
+    };
+    let guide = |parts: usize, lines: Value| {
+        json!({
+            "overview": {"title": "t", "summary": "s", "points": ["a", "b", "c"], "flow": {"unchanged": "no flow"}},
+            "parts": vec![json!({"title": "p", "body": "b", "files": [file(lines)]}); parts],
+            "smaller": {"summary": "s", "groups": [{"label": "l", "files": [{"path": "a.txt"}]}]},
+        })
+    };
+    let shape = SchemaGuideShape::new();
+    for parts in [0, MAX_GUIDE_PARTS + 1] {
+        let guide = guide(parts, Value::Null);
+        assert!(shape.accepts(&guide), "{parts} parts");
+        assert_eq!(shape.outline(&guide).unwrap().parts, parts);
+    }
+    let backwards = guide(1, json!({"start": 3, "end": 2}));
+    assert!(shape.accepts(&backwards));
+    assert_eq!(
+        shape.outline(&backwards).unwrap().refs[0].lines,
+        Some((3, 2))
+    );
+    let mut stranger = guide(1, Value::Null);
+    stranger["overview"]["flow"] = json!({
+        "before": {"actors": [{"id": "A", "label": "A"}, {"id": "B", "label": "B"}], "steps": [{"from": "A", "to": "C", "label": "calls"}]},
+        "after": {"actors": [{"id": "A", "label": "A"}, {"id": "B", "label": "B"}], "steps": [{"from": "A", "to": "B", "label": "calls"}]},
+    });
+    assert!(shape.accepts(&stranger));
+    assert_eq!(
+        shape.outline(&stranger).unwrap().sequences[0].steps[0].1,
+        "C"
+    );
+    let mut long_title = guide(1, Value::Null);
+    long_title["overview"]["title"] = json!("t".repeat(80));
+    assert!(shape.accepts(&long_title));
+    long_title["overview"]["title"] = json!("t".repeat(81));
+    assert!(!shape.accepts(&long_title));
+}
