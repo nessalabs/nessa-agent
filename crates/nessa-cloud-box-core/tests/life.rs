@@ -66,6 +66,7 @@ fn nothing_brings_a_removed_box_back() {
         Event::PersonRemoves,
         Event::RemovalAnswered(Gone::Nothing),
         Event::TriedAgain,
+        Event::TakenOff,
     ] {
         assert_eq!(life.after(event), Err(Refusal::NotNow));
     }

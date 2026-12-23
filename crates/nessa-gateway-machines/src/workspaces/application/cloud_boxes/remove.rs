@@ -1,0 +1,166 @@
+use super::{CloudBoxes, Placed, NESSA};
+use crate::workspaces::domain::{
+    BoxMachine, CloudBoxError, CloudBoxId, CloudBoxRecord, CloudBoxState,
+};
+use nessa_cloud_box_core::{Answer, Event, Gone, Phase};
+use workspace_sdk::domain::machines::{MachineError, Removal};
+
+const ROUNDS: u32 = 3;
+
+impl CloudBoxes {
+    pub async fn delete(&self, box_id: &CloudBoxId, who: &str) -> Result<bool, CloudBoxError> {
+        let lock = self.box_lock(box_id).await;
+        let _held = lock.lock().await;
+        let Some(record) = self.store.read(box_id)? else {
+            return Err(CloudBoxError::NotFound);
+        };
+        if !record.listed() {
+            return Ok(true);
+        }
+        let placed = if record.stays() {
+            let _home = self.home_lock.lock().await;
+            self.not_a_home(&record, who).await?;
+            let mut placed = self.placed(record).await?;
+            let life = placed.record.life.after(Event::PersonRemoves)?;
+            placed.record = self.given_up(&placed.record, life, "person_asked", who)?;
+            placed
+        } else {
+            self.placed(record).await?
+        };
+        let left = self.removed(placed, who).await;
+        self.look_again();
+        Ok(!left?.listed())
+    }
+
+    pub async fn forget(&self, box_id: &CloudBoxId, who: &str) -> Result<(), CloudBoxError> {
+        let lock = self.box_lock(box_id).await;
+        let _held = lock.lock().await;
+        let record = self.known(box_id)?;
+        match self.placed(record.clone()).await {
+            Ok(_) => return Err(CloudBoxError::OnThisAccount),
+            Err(CloudBoxError::OnAnotherAccount | CloudBoxError::AccountDisconnected) => {}
+            Err(error) => return Err(error),
+        }
+        let _home = self.home_lock.lock().await;
+        self.not_a_home(&record, who).await?;
+        let off = CloudBoxRecord {
+            life: record.life.after(Event::TakenOff)?,
+            ..record.clone()
+        };
+        self.change(&record, off, "taken_off_the_list", "not_checked", who)?;
+        Ok(())
+    }
+
+    async fn not_a_home(&self, record: &CloudBoxRecord, who: &str) -> Result<(), CloudBoxError> {
+        let Some(homes) = self.homes.get() else {
+            return Ok(());
+        };
+        if !homes.is_home(&record.box_id).await? {
+            return Ok(());
+        }
+        Err(self.failed(
+            record,
+            "remove_refused",
+            "in_use_as_project_home".into(),
+            CloudBoxError::InUse,
+            who,
+        ))
+    }
+
+    pub(super) async fn gives_up(
+        &self,
+        mut placed: Placed<'_>,
+        answer: Answer<BoxMachine>,
+        why: &MachineError,
+    ) -> Result<(), CloudBoxError> {
+        let life = placed.record.life.after(Event::Answered(answer))?;
+        placed.record = self.given_up(&placed.record, life, &why.to_string(), NESSA)?;
+        let left = self.removed(placed, NESSA).await;
+        self.look_again();
+        left.map(|_| ())
+    }
+
+    fn given_up(
+        &self,
+        record: &CloudBoxRecord,
+        life: nessa_cloud_box_core::Life<BoxMachine>,
+        why: &str,
+        who: &str,
+    ) -> Result<CloudBoxRecord, CloudBoxError> {
+        let removing = CloudBoxRecord {
+            life,
+            ..record.clone()
+        };
+        self.record(super::event(
+            Some(record),
+            &removing,
+            "remove_requested",
+            why.to_owned(),
+            who,
+        ))?;
+        if let Err(error) = self.store.save(&removing) {
+            return Err(self.failed(record, "remove_not_saved", error.to_string(), error, who));
+        }
+        Ok(removing)
+    }
+
+    pub(super) async fn removed(
+        &self,
+        placed: Placed<'_>,
+        who: &str,
+    ) -> Result<CloudBoxRecord, CloudBoxError> {
+        let record = placed.record;
+        if record.state() != CloudBoxState::Removing {
+            return Ok(record);
+        }
+        let machine = record.machine()?;
+        for _ in 0..ROUNDS {
+            let answer = placed.machines.remove(&machine).await;
+            let (gone, action) = match answer {
+                Ok(Removal::Removed) => (Gone::Deleted, "machine_deleted"),
+                Ok(Removal::Pending) => (Gone::NotYet, "removal_pending"),
+                Ok(Removal::Unkeyed) => (Gone::LostItsLabel, "removal_lost_its_label"),
+                Ok(Removal::NotFound) => (Gone::Nothing, "removed"),
+                Err(error) => {
+                    return Err(self.failed(
+                        &record,
+                        "remove_failed",
+                        error.to_string(),
+                        CloudBoxError::Machine(error),
+                        who,
+                    ));
+                }
+            };
+            let life = record.life.after(Event::RemovalAnswered(gone))?;
+            match gone {
+                Gone::Nothing => {
+                    let cause = match life.phase() {
+                        Phase::Removed => "nothing_has_the_key",
+                        _ => "never_used",
+                    };
+                    let after = CloudBoxRecord {
+                        life,
+                        ..record.clone()
+                    };
+                    return self.change(&record, after, action, cause, who);
+                }
+                Gone::Deleted | Gone::NotYet | Gone::LostItsLabel => {
+                    self.record(super::event(
+                        Some(&record),
+                        &record,
+                        action,
+                        "cloud_answered".into(),
+                        who,
+                    ))?;
+                    if gone == Gone::LostItsLabel {
+                        self.mark_unlabelled(&record);
+                    }
+                    if gone != Gone::Deleted {
+                        return Ok(record);
+                    }
+                }
+            }
+        }
+        Ok(record)
+    }
+}

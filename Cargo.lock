@@ -5070,6 +5070,7 @@ dependencies = [
  "nessa-agent-domain",
  "nessa-agent-engine",
  "nessa-auth",
+ "nessa-cloud-box-core",
  "nessa-conversation",
  "nessa-conversation-stores",
  "nessa-host-release",

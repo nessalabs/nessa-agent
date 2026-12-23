@@ -47,7 +47,7 @@ impl BoxRelease {
             &self.cloudflared_sha256,
         ];
         if !arguments.iter().all(|value| plain(value)) {
-            return Err(CloudBoxError::BootstrapFailed(
+            return Err(CloudBoxError::SetupFailed(
                 "the release names an address the installer cannot be given".into(),
             ));
         }
@@ -81,7 +81,7 @@ struct TunnelBuild {
 }
 
 fn refused(why: impl Into<String>) -> CloudBoxError {
-    CloudBoxError::BootstrapFailed(why.into())
+    CloudBoxError::SetupFailed(why.into())
 }
 
 fn checked_release(

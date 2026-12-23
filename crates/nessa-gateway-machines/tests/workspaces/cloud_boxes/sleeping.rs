@@ -1,0 +1,94 @@
+use super::world::{World, WHO};
+use crate::workspaces::domain::{CloudBoxError, CloudBoxState};
+use std::sync::atomic::Ordering;
+use workspace_sdk::{
+    domain::machines::MachineState,
+    testing::{Step, Trouble},
+};
+
+#[tokio::test]
+async fn a_box_is_asleep_only_once_its_machine_reads_at_rest() {
+    let (world, id) = World::made().await;
+    let slept = world.boxes.sleep(&id, WHO).await.unwrap();
+    assert_eq!(slept.state, CloudBoxState::Sleeping);
+    assert_eq!(
+        world.states()[2..],
+        [
+            CloudBoxState::Running,
+            CloudBoxState::Stopping,
+            CloudBoxState::Sleeping
+        ]
+    );
+    assert!(!slept.may_run);
+    let actions = world.actions();
+    assert!(actions.ends_with(&["sleep_requested", "stopping", "sleep_completed"]));
+}
+
+#[tokio::test]
+async fn a_busy_gateway_is_not_drained_and_nothing_is_stopped() {
+    let (world, id) = World::made().await;
+    world.helper.busy.store(true, Ordering::SeqCst);
+    let error = world.boxes.sleep(&id, WHO).await.unwrap_err();
+    assert_eq!(error, CloudBoxError::ActiveWorkInFlight);
+    assert_eq!(world.state(&id), CloudBoxState::Running);
+    assert_eq!(world.clouds.boat.stops.load(Ordering::SeqCst), 0);
+    assert_eq!(world.helper.reopened.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_stop_under_way_past_its_deadline_is_settled_by_the_next_wake() {
+    let (world, id) = World::made().await;
+    let reads = &world.clouds.boat.reads_as;
+    reads.lock().unwrap().push_back(MachineState::Running);
+    reads.lock().unwrap().push_back(MachineState::Running);
+    reads.lock().unwrap().push_back(MachineState::Running);
+    reads
+        .lock()
+        .unwrap()
+        .extend(std::iter::repeat_n(MachineState::Stopping, 10_000));
+    let error = world.boxes.sleep(&id, WHO).await.unwrap_err();
+    assert_eq!(error, CloudBoxError::StopUnsettled);
+    assert_eq!(world.state(&id), CloudBoxState::Stopping);
+    let error = world.boxes.wake(&id, WHO).await.unwrap_err();
+    assert_eq!(error, CloudBoxError::StopUnsettled);
+    assert!(!world.actions().contains(&"wake_requested"));
+    reads.lock().unwrap().clear();
+    world.boxes.wake(&id, WHO).await.unwrap();
+    let actions = world.actions();
+    let at = |action| actions.iter().position(|a| *a == action).unwrap();
+    assert!(at("sleep_completed") < at("wake_requested"));
+    assert_eq!(world.state(&id), CloudBoxState::Running);
+}
+
+#[tokio::test]
+async fn a_stop_that_does_not_take_effect_reopens_the_gateway() {
+    let (world, id) = World::made().await;
+    world.trouble(Step::Stop, Trouble::Offline);
+    let error = world.boxes.sleep(&id, WHO).await.unwrap_err();
+    assert_eq!(error, CloudBoxError::StillRunning);
+    assert_eq!(world.state(&id), CloudBoxState::Running);
+    assert_eq!(world.helper.reopened.load(Ordering::SeqCst), 1);
+    assert_eq!(world.actions().last(), Some(&"sleep_not_taken"));
+}
+
+#[tokio::test]
+async fn a_lost_stop_answer_still_settles_from_the_machine() {
+    let (world, id) = World::made().await;
+    world.trouble(Step::Stop, Trouble::LoseAnswer);
+    let slept = world.boxes.sleep(&id, WHO).await.unwrap();
+    assert_eq!(slept.state, CloudBoxState::Sleeping);
+}
+
+#[tokio::test]
+async fn a_box_the_cloud_already_stopped_is_asleep_without_a_drain() {
+    let (world, id) = World::made().await;
+    world.boxes.sleep(&id, WHO).await.unwrap();
+    world.boxes.wake(&id, WHO).await.unwrap();
+    let reads = &world.clouds.boat.reads_as;
+    reads.lock().unwrap().push_back(MachineState::Stopped);
+    let stops = world.clouds.boat.stops.load(Ordering::SeqCst);
+    let slept = world.boxes.sleep(&id, WHO).await.unwrap();
+    assert_eq!(slept.state, CloudBoxState::Sleeping);
+    assert_eq!(world.clouds.boat.stops.load(Ordering::SeqCst), stops);
+    assert_eq!(world.billed().len(), 1);
+}

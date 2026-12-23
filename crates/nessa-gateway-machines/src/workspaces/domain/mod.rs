@@ -1,17 +1,14 @@
-//! Validated workspace connections, admitted environments and durable allocation facts.
+//! Validated cloud connections, and Cloud Boxes as they are recorded.
 mod agent37;
 mod cloud_box;
-mod environment;
 mod workspace;
-pub use agent37::{Agent37Account, Agent37Connection, TemplateRelease};
+pub use agent37::{Agent37Account, Agent37Connection};
 pub use cloud_box::{
-    BoxRest, CloudBoxEndpoint, CloudBoxEnrollment, CloudBoxError, CloudBoxId, CloudBoxName,
-    CloudBoxRecord, CloudBoxState, CloudBoxSummary, CloudBoxUrl, MAX_CLOUD_BOX_NAME_CHARS,
-};
-pub use environment::{
-    AdmissionRefusal, AdmissionRejection, Admitted, EnvironmentIdentity, ObservedEnvironment,
+    BoxMachine, CloudBoxEndpoint, CloudBoxEnrollment, CloudBoxError, CloudBoxId, CloudBoxList,
+    CloudBoxName, CloudBoxRecord, CloudBoxState, CloudBoxSummary, CloudBoxUrl, OtherMachine, Power,
+    RefusedFor, MAX_CLOUD_BOX_NAME_CHARS,
 };
 pub use workspace::{
-    Assignment, BoatAccount, BoatConnection, BoatGrant, CleanupOutcome, Cloud, CloudAccount,
-    CloudConnection, Failure, OpenFailure, PublicOrigin, RefusalDisposition, VmSpec,
+    AccountName, BoatAccount, BoatConnection, BoatGrant, Cloud, CloudConnection, Failure, MadeFrom,
+    PublicOrigin,
 };

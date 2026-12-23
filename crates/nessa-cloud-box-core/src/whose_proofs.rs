@@ -10,7 +10,6 @@ fn claims() -> Claims {
             _ => None,
         },
         box_with_its_id: kani::any(),
-        chat: kani::any(),
     }
 }
 
@@ -21,9 +20,8 @@ fn proof_boxmachine_004_only_a_given_up_key_is_swept() {
     kani::cover!(whose == Whose::NobodysAnyMore);
     kani::cover!(whose == Whose::Boxs);
     kani::cover!(whose == Whose::ExtraOfABox);
-    kani::cover!(whose == Whose::Chats);
     kani::cover!(whose == Whose::Unknown);
     assert!((whose == Whose::NobodysAnyMore) == claims.key_given_up);
-    let ours = claims.box_with_its_key.is_some() || claims.box_with_its_id || claims.chat;
+    let ours = claims.box_with_its_key.is_some() || claims.box_with_its_id;
     assert!((whose == Whose::Unknown) == (!claims.key_given_up && !ours));
 }

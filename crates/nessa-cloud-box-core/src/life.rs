@@ -46,6 +46,7 @@ pub enum Event<Id> {
     PersonRemoves,
     RemovalAnswered(Gone),
     TriedAgain,
+    TakenOff,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,6 +98,8 @@ impl<Id: Clone + PartialEq> Life<Id> {
             Event::PersonRemoves => self.removes()?,
             Event::RemovalAnswered(gone) => self.removal(gone)?,
             Event::TriedAgain => return self.tried_again(),
+            Event::TakenOff if self.phase == Phase::Removed => return Err(Refusal::NotNow),
+            Event::TakenOff => Phase::Removed,
         };
         Ok(Self {
             attempt: self.attempt,

@@ -3,50 +3,40 @@
 //! Boat's machines only in a debug build started with `NESSA_CLOUD_BOX_HOST`.
 //!
 //! Each "VM" is a directory, and the commands the gateway runs in one run
-//! here, with that directory as their home. Everything after the VM is made
-//! is the real path: `WorkspaceCloudBoxProvider` puts the real helper and
-//! installer in it, the installer unpacks the release `release.json` names,
-//! and the helper starts a real second gateway and a tunnel stand-in.
+//! here, with that directory as their home. Everything else is the real path:
+//! `CloudMachines` keeps the rules about keys, and the real helper and
+//! installer start a real second gateway and a tunnel stand-in.
 //!
 //! ```text
 //! <root>/release.json  the release new boxes install (`BoxRelease`): a
 //!                      bundle and a tunnel stand-in on this machine
 //! <root>/env           KEY=VALUE lines every command is given
-//! <root>/home/          what an image leaves in its user's home: copied
+//! <root>/home/         what an image leaves in its user's home: copied
 //!                      into each new VM's home, modes and all
-//! <root>/vms/<key>/    one VM, its home; box.env holds its own ports
-//! <root>/lose-next-create
-//!                      present: the next create makes its VM, then answers
-//!                      as an answer lost on the way back (and removes it)
-//! <root>/publishes     present: the cloud serves each VM's gateway at an
-//!                      address of its own, as Boat's hosted ports do: the
-//!                      VM's own gateway port, which stays the VM's across
-//!                      stops and starts. Absent: it has no such address
-//! <root>/slow-stops    present: a stop answers at once and takes effect
-//!                      a few seconds later, as a cloud's stop does
-//! <root>/events.log    one line per create, connect, stop and remove
+//! <root>/vms/<id>/     one VM, its home: `labels` holds its key and labels,
+//!                      box.env its own ports; one without a key in `labels`
+//!                      is a machine Nessa did not make
+//! <root>/publishes     the cloud serves each VM's gateway at an address of
+//!                      its own, as Boat's hosted ports do
+//! <root>/slow          every answer takes two seconds
+//! <root>/away          every request fails
+//! <root>/refuse        holds funds, unauthorized, image or failed: a new or
+//!                      found machine is refused for it
+//! <root>/lose-next-create  the next create makes its VM and loses the answer
+//! <root>/slow-stops    a stop answers at once and takes effect later
+//! <root>/slow-removals a removal answers at once and takes effect later
+//! <root>/events.log    one line per create, adopt, start, connect, stop and
+//!                      remove
+//! ```
 //!
 //! Its Boat connection is its own (`LocalBoxSettings`): an account no Boat
 //! knows, always connected, so the step needs no sign-in first.
-//!
-//! create  ──▶ vms/<key>/ (again for the same key: the same VM)
-//! connect ──▶ a runtime running `sh -c` in vms/<key>/
-//! stop    ──▶ every process the helper started there ends (its disk stays)
-//!             and vms/<key>/stopped is written; with `slow-stops`, later
-//! rest    ──▶ Gone without vms/<key>/, Resting with `stopped`, Stopping
-//!             while a slow stop is pending, else Running
-//! publish ──▶ ws://127.0.0.1:<the VM's NESSA_PORT>, with `publishes`
-//! remove  ──▶ stop, then the directory goes
-//! ```
 // A process adapter: it starts and holds subprocesses for a port its caller
 // owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 use crate::workspaces::{
-    application::{BoxFuture, Provider, RestCause, Settings, WorkspaceReceipt, WorkspaceRuntime},
-    domain::{
-        Admitted, BoatConnection, BoxRest, CloudAccount, CloudBoxError, CloudConnection,
-        EnvironmentIdentity, Failure, PublicOrigin, RefusalDisposition, VmSpec,
-    },
+    application::{BoxCloud, BoxFuture, Settings},
+    domain::{BoatConnection, CloudBoxError, CloudConnection, Failure, MadeFrom, PublicOrigin},
 };
 use async_trait::async_trait;
 use std::{
@@ -55,6 +45,18 @@ use std::{
     net::TcpListener,
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
+};
+use workspace_sdk::{
+    domain::machines::{
+        Backstop, Idempotency, Limits, MachineError, MachineKey, MachineRequest, MachineState,
+        Made, Proven, RefusalCause, Refused, StopReason, KEY_LABEL,
+    },
+    ports::{
+        ConnectionStream, FileChannel, IConnection, IMachineCloud, IMachines, IRetiredKeys,
+        ProcessEnd, RunOutput, Seen, SocketForward, Submitted,
+    },
+    providers::CloudMachines,
 };
 
 /// The helper's own directory under a VM's home (`NESSA_BOX_DIR`'s default).
@@ -64,10 +66,10 @@ const STOPPED: &str = "stopped";
 /// Written in a VM's home while a slow stop has not taken effect.
 const STOPPING: &str = "stopping";
 /// How long a slow stop takes to take effect.
-const SLOW_STOP: std::time::Duration = std::time::Duration::from_secs(4);
-/// The environment every stand-in VM is admitted under.
-const ENVIRONMENT_ID: &str = "6f1d3c1e-4c2b-4f43-9a51-1d6f0b6a2c01";
-const ENVIRONMENT_VERSION_ID: &str = "8b2e6a4d-3f7c-4d1e-a2b9-5c0d7e8f9a12";
+const SLOW_STOP: Duration = Duration::from_secs(4);
+const REMOVING: &str = "removing";
+const LABELS: &str = "labels";
+const SLOW_ANSWER: Duration = Duration::from_secs(2);
 
 #[derive(Clone)]
 pub struct LocalBoxHost {
@@ -79,13 +81,13 @@ impl LocalBoxHost {
         Self { root }
     }
 
-    fn vm_dir(&self, vm: &str) -> Result<PathBuf, Failure> {
+    fn vm_dir(&self, vm: &str) -> Result<PathBuf, MachineError> {
         if vm.is_empty()
             || !vm
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
         {
-            return Err(Failure::InvalidInput);
+            return Err(MachineError::InvalidInput);
         }
         Ok(self.root.join("vms").join(vm))
     }
@@ -99,16 +101,6 @@ impl LocalBoxHost {
         if let Err(error) = written {
             tracing::warn!(%error, "the local box host could not log an event");
         }
-    }
-
-    fn admission() -> Result<Admitted, Failure> {
-        EnvironmentIdentity::new(
-            ENVIRONMENT_ID.into(),
-            "nessa".into(),
-            ENVIRONMENT_VERSION_ID.into(),
-            1,
-        )
-        .map(Admitted::Boat)
     }
 
     /// End every process the helper started in `dir`, as an archived VM
@@ -163,7 +155,7 @@ impl LocalBoxHost {
 }
 
 /// How long a stop waits for the box's processes to end, in steps.
-const END_WAIT_STEP: std::time::Duration = std::time::Duration::from_millis(100);
+const END_WAIT_STEP: Duration = Duration::from_millis(100);
 const END_WAIT_STEPS: usize = 150;
 
 /// Whether any process of the group led by `pid` still runs.
@@ -216,14 +208,22 @@ fn read_env(path: &Path) -> BTreeMap<String, String> {
         .collect()
 }
 
-struct LocalRuntime {
-    root: PathBuf,
-    home: PathBuf,
-}
-
 #[async_trait]
-impl WorkspaceRuntime for LocalRuntime {
-    async fn run(&self, command: String, input: Option<std::fs::File>) -> io::Result<String> {
+impl IConnection for LocalConnection {
+    async fn stream(
+        self: Arc<Self>,
+        _command: &str,
+        _first_line: Option<&[u8]>,
+    ) -> workspace_sdk::Result<ConnectionStream> {
+        Err(not_here())
+    }
+
+    async fn run(
+        &self,
+        command: &str,
+        input: Option<std::fs::File>,
+        timeout: Duration,
+    ) -> workspace_sdk::Result<RunOutput> {
         let mut process = tokio::process::Command::new("sh");
         process
             .arg("-c")
@@ -239,132 +239,315 @@ impl WorkspaceRuntime for LocalRuntime {
                 None => std::process::Stdio::null(),
             })
             .kill_on_drop(true);
-        let output = process.output().await?;
-        crate::workspaces::infrastructure::ssh::log_stderr(
-            &self.home.display().to_string(),
-            &String::from_utf8_lossy(&output.stderr),
-        );
-        if !output.status.success() {
-            return Err(io::Error::other(format!(
-                "command ended with {}",
-                output.status
-            )));
-        }
-        String::from_utf8(output.stdout).map_err(|_| io::Error::other("output is not UTF-8"))
-    }
-}
-
-#[async_trait]
-impl Provider for LocalBoxHost {
-    async fn validate(&self, _account: &CloudAccount, _spec: &VmSpec) -> Result<(), Failure> {
-        Ok(())
-    }
-
-    async fn create(
-        &self,
-        _account: &CloudAccount,
-        _spec: &VmSpec,
-        key: &str,
-    ) -> Result<WorkspaceReceipt, Failure> {
-        let dir = self.vm_dir(key)?;
-        if !dir.join("box.env").exists() {
-            std::fs::create_dir_all(&dir).map_err(|_| Failure::Provider)?;
-            copy_tree(&self.root.join("home"), &dir).map_err(|_| Failure::Provider)?;
-            let (port, metrics) = free_ports().map_err(|_| Failure::Provider)?;
-            std::fs::write(
-                dir.join("box.env"),
-                format!("NESSA_PORT={port}\nNESSA_APP_TUNNEL_METRICS=127.0.0.1:{metrics}\n"),
-            )
-            .map_err(|_| Failure::Provider)?;
-        }
-        if std::fs::remove_file(self.root.join("lose-next-create")).is_ok() {
-            self.log(&format!("create {key} lost"));
-            return Err(Failure::Provider);
-        }
-        self.log(&format!("create {key}"));
-        Ok(WorkspaceReceipt {
-            vm: key.to_owned(),
-            admission: Self::admission()?,
-            refusal: None,
-            disposition: RefusalDisposition::RollbackNewVm,
+        let output = nessa_timer::clock::timeout(timeout, process.output())
+            .await
+            .map_err(|_| workspace_sdk::Error::Timeout("the command".into()))??;
+        Ok(RunOutput {
+            end: output
+                .status
+                .code()
+                .map_or(ProcessEnd::Lost, ProcessEnd::Exited),
+            output: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         })
     }
 
-    async fn connect(
-        &self,
-        _account: &CloudAccount,
-        _spec: &VmSpec,
-        _key: &str,
-        vm: &str,
-        _admission: &Admitted,
-    ) -> Result<Arc<dyn WorkspaceRuntime>, Failure> {
-        let home = self.vm_dir(vm)?;
-        if !home.is_dir() {
-            return Err(Failure::Provider);
-        }
-        let _ = std::fs::remove_file(home.join(STOPPED));
-        self.log(&format!("connect {vm}"));
-        Ok(Arc::new(LocalRuntime {
-            root: self.root.clone(),
-            home,
-        }))
+    async fn files(self: Arc<Self>) -> workspace_sdk::Result<FileChannel> {
+        Err(not_here())
     }
 
-    async fn remove(
-        &self,
-        _account: &CloudAccount,
-        vm: &str,
-        _admission: &Admitted,
-    ) -> Result<(), Failure> {
-        let dir = self.vm_dir(vm)?;
+    fn forwarded_socket(&self) -> Option<&str> {
+        None
+    }
+}
+
+fn not_here() -> workspace_sdk::Error {
+    workspace_sdk::Error::Unsupported("the stand-in cloud only runs commands".into())
+}
+
+struct LocalConnection {
+    root: PathBuf,
+    home: PathBuf,
+}
+
+fn failed(_: io::Error) -> MachineError {
+    MachineError::Provider
+}
+
+impl LocalBoxHost {
+    fn has(&self, trouble: &str) -> bool {
+        self.root.join(trouble).exists()
+    }
+
+    async fn asked(&self) -> Result<(), MachineError> {
+        if self.has("slow") {
+            nessa_timer::clock::sleep(SLOW_ANSWER).await;
+        }
+        if self.has("away") {
+            return Err(MachineError::Provider);
+        }
+        Ok(())
+    }
+
+    fn refusal(&self) -> Result<Option<Refused>, MachineError> {
+        let Ok(word) = std::fs::read_to_string(self.root.join("refuse")) else {
+            return Ok(None);
+        };
+        match word.trim() {
+            "funds" => Err(MachineError::Funds),
+            "unauthorized" => Err(MachineError::Unauthorized),
+            "image" => Err(MachineError::Missing),
+            _ => Ok(Some(Refused {
+                cause: RefusalCause::Failed,
+                detail: "failed",
+            })),
+        }
+    }
+
+    fn seen(&self, id: &str) -> Option<Seen> {
+        let dir = self.vm_dir(id).ok()?;
+        if !dir.is_dir() {
+            return None;
+        }
+        let state = if dir.join(REMOVING).exists() {
+            MachineState::Removing
+        } else if dir.join(STOPPED).exists() {
+            MachineState::Stopped
+        } else if dir.join(STOPPING).exists() {
+            MachineState::Stopping
+        } else {
+            MachineState::Running
+        };
+        let labels = read_env(&dir.join(LABELS));
+        let labels = labels
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()));
+        Some(Seen::labelled(id, state, labels))
+    }
+
+    fn every(&self) -> Result<Vec<Seen>, MachineError> {
+        let entries = match std::fs::read_dir(self.root.join("vms")) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(failed(error)),
+        };
+        let mut found = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(failed)?;
+            found.extend(entry.file_name().to_str().and_then(|id| self.seen(id)));
+        }
+        Ok(found)
+    }
+
+    fn make(&self, request: &MachineRequest, key: &MachineKey) -> io::Result<String> {
+        let id = format!("vm-{key}");
+        let dir = self.root.join("vms").join(&id);
+        std::fs::create_dir_all(&dir)?;
+        copy_tree(&self.root.join("home"), &dir)?;
+        let (port, metrics) = free_ports()?;
+        std::fs::write(
+            dir.join("box.env"),
+            format!("NESSA_PORT={port}\nNESSA_APP_TUNNEL_METRICS=127.0.0.1:{metrics}\n"),
+        )?;
+        let mut labels = format!("{KEY_LABEL}={key}\n");
+        for (name, value) in request.labels().iter() {
+            labels.push_str(&format!("{name}={value}\n"));
+        }
+        std::fs::write(dir.join(LABELS), labels)?;
+        Ok(id)
+    }
+
+    fn proven() -> Result<Proven, MachineError> {
+        Proven::new("local:1".into(), None)
+    }
+
+    async fn away_in(&self, id: &str) -> Result<(), MachineError> {
+        let dir = self.vm_dir(id)?;
         Self::end_processes(&dir).await;
         match std::fs::remove_dir_all(&dir) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(_) => return Err(Failure::Provider),
+            Err(error) => return Err(failed(error)),
         }
-        self.log(&format!("remove {vm}"));
+        self.log(&format!("remove {id}"));
         Ok(())
     }
+}
 
-    async fn stop(
+#[async_trait]
+impl IMachineCloud for LocalBoxHost {
+    fn limits(&self) -> Limits {
+        let mut limits = Limits::new(Backstop::HardLifetime, Idempotency::Native);
+        limits.connections = true;
+        limits
+    }
+
+    async fn prepare(&self, _request: &MachineRequest) -> Result<(), MachineError> {
+        self.asked().await
+    }
+
+    async fn find(&self, key: &MachineKey) -> Result<Vec<Seen>, MachineError> {
+        self.asked().await?;
+        let mut found = self.every()?;
+        found.retain(|seen| seen.key.as_ref() == Some(key));
+        Ok(found)
+    }
+
+    async fn read(&self, id: &str) -> Result<Option<Seen>, MachineError> {
+        self.asked().await?;
+        Ok(self.seen(id))
+    }
+
+    async fn list(&self) -> Result<Vec<Seen>, MachineError> {
+        self.asked().await?;
+        self.every()
+    }
+
+    async fn submit(
         &self,
-        _account: &CloudAccount,
-        vm: &str,
-        _cause: RestCause,
-    ) -> Result<(), Failure> {
-        let dir = self.vm_dir(vm)?;
-        if self.root.join("slow-stops").exists() {
-            std::fs::write(dir.join(STOPPING), b"").map_err(|_| Failure::Provider)?;
-            self.log(&format!("stop {vm} asked"));
+        request: &MachineRequest,
+        key: &MachineKey,
+    ) -> Result<Submitted<Made>, MachineError> {
+        self.asked().await?;
+        let refusal = self.refusal()?;
+        let id = self.make(request, key).map_err(failed)?;
+        if std::fs::remove_file(self.root.join("lose-next-create")).is_ok() {
+            self.log(&format!("create {id} lost"));
+            return Ok(Submitted::Unknown);
+        }
+        self.log(&format!("create {id}"));
+        Ok(Submitted::Named(Made::new(
+            key.clone(),
+            id,
+            Self::proven()?,
+            refusal,
+        )))
+    }
+
+    async fn adopt(
+        &self,
+        _request: &MachineRequest,
+        key: &MachineKey,
+        id: &str,
+    ) -> Result<Made, MachineError> {
+        self.asked().await?;
+        let refusal = self.refusal()?;
+        self.log(&format!("adopt {id}"));
+        Ok(Made::new(key.clone(), id, Self::proven()?, refusal))
+    }
+
+    async fn ready(
+        &self,
+        _request: &MachineRequest,
+        id: &str,
+        _proven: &Proven,
+    ) -> Result<(), MachineError> {
+        self.asked().await?;
+        if let Some(refused) = self.refusal()? {
+            return Err(MachineError::AdmissionRejected(refused));
+        }
+        let dir = self.vm_dir(id)?;
+        for _ in 0..END_WAIT_STEPS {
+            if !dir.join(STOPPING).exists() {
+                let _ = std::fs::remove_file(dir.join(STOPPED));
+                self.log(&format!("start {id}"));
+                return Ok(());
+            }
+            nessa_timer::clock::sleep(END_WAIT_STEP).await;
+        }
+        Err(MachineError::Timeout)
+    }
+
+    async fn stop(&self, id: &str, _reason: StopReason) -> Result<(), MachineError> {
+        self.asked().await?;
+        let dir = self.vm_dir(id)?;
+        if self.has("slow-stops") {
+            std::fs::write(dir.join(STOPPING), b"").map_err(failed)?;
+            self.log(&format!("stop {id} asked"));
             let host = self.clone();
-            let vm = vm.to_owned();
-            tokio::spawn(async move {
+            let id = id.to_owned();
+            nessa_telemetry::spawn(async move {
                 nessa_timer::clock::sleep(SLOW_STOP).await;
                 Self::end_processes(&dir).await;
                 let _ = std::fs::write(dir.join(STOPPED), b"");
                 let _ = std::fs::remove_file(dir.join(STOPPING));
-                host.log(&format!("stop {vm}"));
+                host.log(&format!("stop {id}"));
             });
             return Ok(());
         }
         Self::end_processes(&dir).await;
-        std::fs::write(dir.join(STOPPED), b"").map_err(|_| Failure::Provider)?;
-        self.log(&format!("stop {vm}"));
+        std::fs::write(dir.join(STOPPED), b"").map_err(failed)?;
+        self.log(&format!("stop {id}"));
         Ok(())
     }
 
-    async fn rest(&self, _account: &CloudAccount, vm: &str) -> Result<BoxRest, Failure> {
-        let dir = self.vm_dir(vm)?;
-        Ok(if !dir.is_dir() {
-            BoxRest::Gone
-        } else if dir.join(STOPPED).exists() {
-            BoxRest::Resting
-        } else if dir.join(STOPPING).exists() {
-            BoxRest::Stopping
-        } else {
-            BoxRest::Running
-        })
+    async fn delete(&self, id: &str) -> Result<(), MachineError> {
+        self.asked().await?;
+        let dir = self.vm_dir(id)?;
+        if self.has("slow-removals") {
+            if dir.is_dir() && !dir.join(REMOVING).exists() {
+                std::fs::write(dir.join(REMOVING), b"").map_err(failed)?;
+                self.log(&format!("remove {id} asked"));
+                let host = self.clone();
+                let id = id.to_owned();
+                nessa_telemetry::spawn(async move {
+                    nessa_timer::clock::sleep(SLOW_STOP).await;
+                    if let Err(error) = host.away_in(&id).await {
+                        tracing::warn!(%error, "the local box host did not remove a VM");
+                    }
+                });
+            }
+            return Ok(());
+        }
+        self.away_in(id).await
+    }
+
+    async fn connect(
+        &self,
+        id: &str,
+        _forward: Option<SocketForward>,
+    ) -> Result<Arc<dyn IConnection>, MachineError> {
+        self.asked().await?;
+        let home = self.vm_dir(id)?;
+        if home.join(STOPPED).exists() {
+            return Err(MachineError::NotRunning);
+        }
+        self.log(&format!("connect {id}"));
+        Ok(Arc::new(LocalConnection {
+            root: self.root.clone(),
+            home,
+        }))
+    }
+}
+
+pub struct LocalBoxCloud {
+    host: LocalBoxHost,
+    retired: Arc<dyn IRetiredKeys>,
+}
+
+impl LocalBoxCloud {
+    pub fn new(host: LocalBoxHost, retired: Arc<dyn IRetiredKeys>) -> Self {
+        Self { host, retired }
+    }
+}
+
+#[async_trait]
+impl BoxCloud for LocalBoxCloud {
+    async fn validate(&self, _connection: &CloudConnection) -> Result<(), Failure> {
+        Ok(())
+    }
+
+    fn machines(
+        &self,
+        _connection: &CloudConnection,
+        _made_from: &MadeFrom,
+    ) -> Result<Arc<dyn IMachines>, MachineError> {
+        let machines = CloudMachines::builder(self.host.clone(), self.retired.clone()).build()?;
+        Ok(Arc::new(machines))
+    }
+
+    fn new_box(&self, connection: &CloudConnection) -> MadeFrom {
+        connection.new_box(None)
     }
 
     /// Each VM's gateway listens on a port of its own on this machine,
@@ -374,24 +557,26 @@ impl Provider for LocalBoxHost {
     /// nothing listens there.
     async fn publish(
         &self,
-        _account: &CloudAccount,
-        vm: &str,
+        _connection: &CloudConnection,
+        id: &str,
         port: u16,
-    ) -> Result<Option<PublicOrigin>, Failure> {
-        if !self.root.join("publishes").exists() {
+    ) -> Result<Option<PublicOrigin>, MachineError> {
+        if !self.host.has("publishes") {
             return Ok(None);
         }
-        if Some(port) != super::cloud_boxes::box_gateway_port() {
-            self.log(&format!("publish {vm} {port} refused"));
-            return Err(Failure::InvalidInput);
+        if Some(port) != super::box_setup::box_gateway_port() {
+            self.host.log(&format!("publish {id} {port} refused"));
+            return Err(MachineError::InvalidInput);
         }
-        let env = read_env(&self.vm_dir(vm)?.join("box.env"));
+        let env = read_env(&self.host.vm_dir(id)?.join("box.env"));
         let own = env
             .get("NESSA_PORT")
             .and_then(|port| port.parse::<u16>().ok())
-            .ok_or(Failure::Provider)?;
-        self.log(&format!("publish {vm}"));
-        PublicOrigin::loopback(own).map(Some)
+            .ok_or(MachineError::Provider)?;
+        self.host.log(&format!("publish {id}"));
+        PublicOrigin::loopback(own)
+            .map(Some)
+            .map_err(|_| MachineError::Provider)
     }
 }
 
@@ -427,7 +612,7 @@ impl super::box_release::BoxReleases for LocalBoxHost {
                 .ok()
                 .and_then(|bytes| serde_json::from_slice(&bytes).ok())
                 .ok_or_else(|| {
-                    CloudBoxError::BootstrapFailed("the stand-in cloud names no release".into())
+                    CloudBoxError::SetupFailed("the stand-in cloud names no release".into())
                 })
         })
     }

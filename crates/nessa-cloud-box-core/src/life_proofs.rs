@@ -47,7 +47,8 @@ fn event() -> Event<u8> {
             2 => Gone::NotYet,
             _ => Gone::LostItsLabel,
         }),
-        _ => Event::TriedAgain,
+        4 => Event::TriedAgain,
+        _ => Event::TakenOff,
     }
 }
 
@@ -88,7 +89,8 @@ fn proof_boxmachine_002_only_the_saved_machine_is_the_box_and_only_a_person_give
         if matches!(
             before.phase(),
             Phase::SettingUp(_) | Phase::Ready(_) | Phase::Refused(_)
-        ) {
+        ) && event != Event::TakenOff
+        {
             assert!(before.machine() == after.machine());
         }
     }
@@ -102,8 +104,11 @@ fn proof_boxmachine_003_a_removal_ends_only_when_nothing_has_the_key() {
         kani::cover!(*after.phase() == Phase::Removed);
         kani::cover!(*after.phase() == Phase::Failed);
         if ended {
-            assert!(event == Event::RemovalAnswered(Gone::Nothing));
-            assert!(matches!(before.phase(), Phase::Removing { .. }));
+            let taken_off = event == Event::TakenOff && *after.phase() == Phase::Removed;
+            kani::cover!(taken_off);
+            kani::cover!(!taken_off);
+            assert!(taken_off || event == Event::RemovalAnswered(Gone::Nothing));
+            assert!(taken_off || matches!(before.phase(), Phase::Removing { .. }));
         }
         if matches!(before.phase(), Phase::Removing { .. }) && !ended {
             kani::cover!(true);
