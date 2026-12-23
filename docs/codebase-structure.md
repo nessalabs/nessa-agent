@@ -1210,6 +1210,14 @@ work can't hold up another:
 | Deletions | A delete may start the agent to ask about its record of a session, and take minutes |
 | App calls | No pool in the frame: the conversation service counts them and holds each until it ends |
 
+[`nessa-agent-core`](../crates/nessa-agent-core/src/fate.rs) will own what became of
+a message sent to an agent: whether the agent may have been given it, and whether its
+work is owed. `fate` folds one message and the turns that resumed it, one saved step
+at a time, with Kani proofs in `src/fate_proofs.rs`; `messages` adds what later
+messages do to it and forgets the ones that can change nothing. nessa-agent-engine's
+`resumption.rs` still decides this in production; the comparison between the two is
+`crates/nessa-agent-engine/tests/application/agent_execution/fates.rs`.
+
 [`nessa-conversation-core`](../crates/nessa-conversation-core/src/selection.rs)
 owns the pure decision to accept a native model change, recover its effect,
 hand the chat to a new session, or keep the prior model. Its Kani proofs
