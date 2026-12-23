@@ -15,8 +15,8 @@ the copies of a computer that is off.
 The sending itself is the sync engine's publisher, `nessa_sync::publishing`. It
 decides what happens next, in which order, and what is tried again. Its two
 charts and their checked models say what an entry and a run may do:
-[one published item](https://github.com/nessalabs/sync-engine/blob/3a61fbfed6ea14538071c446ddd3ffe2d962bb98/docs/state/published-item.md) and
-[a publishing run](https://github.com/nessalabs/sync-engine/blob/3a61fbfed6ea14538071c446ddd3ffe2d962bb98/docs/state/publishing-run.md). An
+[one published item](https://github.com/nessalabs/sync-engine/blob/71dd64ee76f12bc5e82a0198a78f8adaba070efa/docs/state/published-item.md) and
+[a publishing run](https://github.com/nessalabs/sync-engine/blob/71dd64ee76f12bc5e82a0198a78f8adaba070efa/docs/state/publishing-run.md). An
 entry there is a copy here, the shelf is Nessa Cloud and the source is the
 artifact store. The gateway brings the artifacts, the keys, the cloud's requests
 and the database.
@@ -47,6 +47,7 @@ and the database.
 | --- | --- |
 | What an artifact says, whose it is and its change number | The artifact store |
 | The next step of a run or a copy, the waits, and that signing out lets only the stop through | The sync engine, `nessa_sync::publishing` |
+| What a reader holds, for how long, and that nothing is shown after a sign-out or a lock | The sync engine's `ShelfReader` |
 | Whether this computer keeps copies, which artifacts are left out, and what each copy is known to say | The copies store, `crates/nessa-copies` |
 | What the cloud holds, its run, attempts and revisions | Nessa pages |
 | How much may be kept | Nessa cloud. The gateway only passes on the refusal |
@@ -55,7 +56,7 @@ and the database.
 
 ## Decisions
 
-- **Send with the sync engine.** Saurav asked for one engine under all syncing.
+- **Send and read with the sync engine.** Saurav asked for one engine under all syncing.
   What it decides is written and checked there, and not again here. The gateway
   keeps what only it knows: which artifacts are wanted, what a copy is made of,
   what a person is told, and the records.
@@ -182,6 +183,12 @@ Reading a piece costs at most two parts, and the last one is kept.
 
 ## Known limits
 
+- When Nessa Cloud's copies are put back from a backup, the run count of every device
+  and its open run need a much higher number before devices connect again, and runs
+  that were stopped since the backup have to be stopped again. Otherwise a computer
+  could take an older copy that was sealed again elsewhere for its own newer one. That
+  is a step of the restore, not of this gateway. A computer that turned copies on after
+  the backup turns them off, and the person has to turn them on again.
 - The store is open only on a gateway that has agents. Without it copies
   can't be turned on, and the methods that need it answer `copies_storage_unavailable`.
 
