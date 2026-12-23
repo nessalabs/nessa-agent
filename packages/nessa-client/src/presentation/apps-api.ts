@@ -349,10 +349,6 @@ function packageBytes(pkg: AppPackage): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(JSON.stringify(pkg))
 }
 
-/**
- * Send `bytes` to the gateway in order, part by part, and answer the
- * transfer's id once the last part completed it.
- */
 async function sendTransfer(
   session: RpcRequester,
   bytes: Uint8Array<ArrayBuffer>,

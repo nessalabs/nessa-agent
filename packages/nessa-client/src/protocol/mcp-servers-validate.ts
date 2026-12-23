@@ -14,13 +14,6 @@ import { fitsProductShape } from "./product-shape.js"
 import type { ProductShapeName } from "../generated/product-shapes.js"
 
 /**
- * The answers of `mcpServers.list` and `.inspect`, and the details of their refusals. An answer's shape is checked against the
- * product schema where it arrives; what is left here are the rules between
- * its fields. What a server may be called, run or given is the gateway's
- * rule, and is not checked again here.
- */
-
-/**
  * Membership of a closed set of wire codes, the one way a raw code becomes
  * one of them: `Object.values` is the set's own members, so an inherited name
  * such as `constructor` is never one.

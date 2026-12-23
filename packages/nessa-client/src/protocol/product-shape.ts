@@ -233,7 +233,6 @@ export function checkedShape(
   return fitting(answerOf, value, [shape])
 }
 
-/** The answer of `method`, once it fits the result the manifest declares; a method with none is passed through for its own rule. */
 export function fittingAnswer(method: string, value: unknown): unknown {
   return fitting(method, value, productMethodResults[method])
 }
