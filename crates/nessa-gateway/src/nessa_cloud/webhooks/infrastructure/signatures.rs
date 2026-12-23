@@ -2,13 +2,15 @@ use base64::Engine as _;
 use ring::{hmac, signature};
 use serde_json::Value;
 use subtle::ConstantTimeEq;
+use zeroize::Zeroizing;
 
 use crate::nessa_cloud::domain::IssuerPublicKey;
 use crate::nessa_cloud::webhooks::application::{
-    DecryptedWebhookRequest, ExtractedWebhookTurn, GithubEventRef, SignatureProblem,
+    EntropyUnavailable, ExtractedWebhookTurn, GithubEventRef, SignatureProblem, SignedWebhook,
+    WebhookRequest, WebhookSignatures,
 };
 use crate::nessa_cloud::webhooks::domain::{
-    HookId, HookProvider, HookSigningSecret, MAX_EXTRACTED_EVENT_BYTES,
+    HookProvider, HookSigningSecret, MAX_EXTRACTED_EVENT_BYTES,
 };
 
 const MAX_TIMESTAMP_SKEW_SECONDS: u64 = 300;
@@ -16,33 +18,65 @@ const MAX_EVENT_ID_LEN: usize = 96;
 const MAX_GITHUB_REFS: usize = 16;
 const CLOUD_GITHUB_APP_SIGNATURE_CONTEXT: &[u8] = b"nessa-github-app-v1\0";
 
-pub fn verify_and_extract_delivery(
-    provider: HookProvider,
-    secret: &HookSigningSecret,
-    issuer_public_key: Option<IssuerPublicKey>,
-    hook_id: &HookId,
-    seq: u64,
-    received_at_seconds: u64,
-    request: &DecryptedWebhookRequest,
-) -> Result<ExtractedWebhookTurn, SignatureProblem> {
-    match provider {
-        HookProvider::Github => verify_github(secret, request)?,
-        HookProvider::GithubApp => {
-            verify_cloud_github_app(issuer_public_key, hook_id, request, received_at_seconds)?
-        }
-        HookProvider::Linear => verify_raw_hex_header(secret, request, "linear-signature")?,
-        HookProvider::Stripe => verify_timestamped_v1(
-            secret,
-            request,
-            "stripe-signature",
-            received_at_seconds,
-            false,
-        )?,
-        HookProvider::Sentry => verify_raw_hex_header(secret, request, "sentry-hook-signature")?,
-        HookProvider::Custom => verify_custom(secret, request, received_at_seconds)?,
+pub struct SenderSignatures {
+    issuer: Option<IssuerPublicKey>,
+}
+
+impl SenderSignatures {
+    pub fn new(issuer: Option<IssuerPublicKey>) -> Self {
+        Self { issuer }
+    }
+}
+
+impl WebhookSignatures for SenderSignatures {
+    fn new_secret(&self) -> Result<HookSigningSecret, EntropyUnavailable> {
+        let mut bytes = Zeroizing::new([0_u8; 32]);
+        getrandom::fill(bytes.as_mut()).map_err(|_| EntropyUnavailable)?;
+        HookSigningSecret::new(hex::encode(bytes.as_ref())).map_err(|_| EntropyUnavailable)
     }
 
-    Ok(extract_bounded_turn(provider, hook_id, seq, request))
+    fn verify_and_extract(
+        &self,
+        signed: SignedWebhook<'_>,
+    ) -> Result<ExtractedWebhookTurn, SignatureProblem> {
+        let SignedWebhook {
+            provider,
+            request,
+            received_at_seconds: received,
+            ..
+        } = signed;
+        if provider.is_signed_by_nessa_cloud() {
+            verify_cloud_github_app(self.issuer, signed)?;
+        } else {
+            let secret = signed.secret.ok_or(SignatureProblem::NoSecret)?;
+            verify_sender(provider, secret, request, received)?;
+        }
+        Ok(extract_bounded_turn(provider, signed.webhook, request))
+    }
+}
+
+fn verify_sender(
+    provider: HookProvider,
+    secret: &HookSigningSecret,
+    request: &WebhookRequest,
+    received: u64,
+) -> Result<(), SignatureProblem> {
+    match provider {
+        HookProvider::Github => verify_github(secret, request),
+        HookProvider::GithubApp => Err(SignatureProblem::Invalid),
+        HookProvider::Linear => verify_raw_hex_header(secret, request, "linear-signature"),
+        HookProvider::Stripe => {
+            verify_timestamped_v1(secret, request, "stripe-signature", received, false)
+        }
+        HookProvider::Sentry => verify_raw_hex_header(secret, request, "sentry-hook-signature"),
+        HookProvider::Custom => verify_custom(secret, request, received),
+    }
+}
+
+pub fn cloud_github_hook_id(url: &str) -> Option<String> {
+    let secret = url.rsplit('/').next().filter(|secret| secret.len() == 43)?;
+    let hash = ring::digest::digest(&ring::digest::SHA256, secret.as_bytes());
+    Some(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(hash))
 }
 
 fn single_header_str<'a>(
@@ -68,22 +102,22 @@ const MAX_V1_SIGNATURES: usize = 16;
 
 fn verify_github(
     secret: &HookSigningSecret,
-    request: &DecryptedWebhookRequest,
+    request: &WebhookRequest,
 ) -> Result<(), SignatureProblem> {
     let header = single_header_str(&request.headers, "x-hub-signature-256")?;
     let hex_sig = header
         .strip_prefix("sha256=")
         .ok_or(SignatureProblem::Invalid)?;
-    let secret_hex = secret.to_hex();
-    verify_hmac_sha256_hex(secret_hex.as_bytes(), &request.body, hex_sig)
+    verify_hmac_sha256_hex(secret.as_str().as_bytes(), &request.body, hex_sig)
 }
 
 fn verify_cloud_github_app(
     issuer_public_key: Option<IssuerPublicKey>,
-    hook_id: &HookId,
-    request: &DecryptedWebhookRequest,
-    received_at_seconds: u64,
+    signed: SignedWebhook<'_>,
 ) -> Result<(), SignatureProblem> {
+    let request = signed.request;
+    let received_at_seconds = signed.received_at_seconds;
+    let hook_id = cloud_github_hook_id(signed.url).ok_or(SignatureProblem::Invalid)?;
     let header = single_header_str(&request.headers, "x-nessa-cloud-signature")?;
     let issuer_key = issuer_public_key.ok_or(SignatureProblem::Invalid)?;
 
@@ -124,7 +158,7 @@ fn verify_cloud_github_app(
     }
 
     let ts_text = ts.to_string();
-    let hook_bytes = hook_id.as_str().as_bytes();
+    let hook_bytes = hook_id.as_bytes();
     let mut signed_payload = Vec::with_capacity(
         CLOUD_GITHUB_APP_SIGNATURE_CONTEXT.len()
             + hook_bytes.len()
@@ -153,27 +187,25 @@ fn verify_cloud_github_app(
 
 fn verify_raw_hex_header(
     secret: &HookSigningSecret,
-    request: &DecryptedWebhookRequest,
+    request: &WebhookRequest,
     header_name: &str,
 ) -> Result<(), SignatureProblem> {
     let header = single_header_str(&request.headers, header_name)?;
     let hex_sig = header.strip_prefix("sha256=").unwrap_or(header);
-    let secret_hex = secret.to_hex();
-    verify_hmac_sha256_hex(secret_hex.as_bytes(), &request.body, hex_sig)
+    verify_hmac_sha256_hex(secret.as_str().as_bytes(), &request.body, hex_sig)
 }
 
 fn verify_timestamped_v1(
     secret: &HookSigningSecret,
-    request: &DecryptedWebhookRequest,
+    request: &WebhookRequest,
     header_name: &str,
     received_at_seconds: u64,
     allow_sha256_fallback: bool,
 ) -> Result<(), SignatureProblem> {
     let header = single_header_str(&request.headers, header_name)?;
-    let secret_hex = secret.to_hex();
     if allow_sha256_fallback {
         if let Some(hex_sig) = header.strip_prefix("sha256=") {
-            return verify_hmac_sha256_hex(secret_hex.as_bytes(), &request.body, hex_sig);
+            return verify_hmac_sha256_hex(secret.as_str().as_bytes(), &request.body, hex_sig);
         }
     }
 
@@ -200,8 +232,6 @@ fn verify_timestamped_v1(
                 return Err(SignatureProblem::Invalid);
             }
             v1_candidates.push(sig);
-        } else {
-            return Err(SignatureProblem::Invalid);
         }
     }
 
@@ -218,7 +248,7 @@ fn verify_timestamped_v1(
     signed_payload.extend_from_slice(prefix.as_bytes());
     signed_payload.extend_from_slice(&request.body);
 
-    let key = hmac::Key::new(hmac::HMAC_SHA256, secret_hex.as_bytes());
+    let key = hmac::Key::new(hmac::HMAC_SHA256, secret.as_str().as_bytes());
     let computed = hmac::sign(&key, &signed_payload);
     let mut matched = false;
     for candidate in v1_candidates {
@@ -237,7 +267,7 @@ fn verify_timestamped_v1(
 
 fn verify_custom(
     secret: &HookSigningSecret,
-    request: &DecryptedWebhookRequest,
+    request: &WebhookRequest,
     received_at_seconds: u64,
 ) -> Result<(), SignatureProblem> {
     let has_sig = request
@@ -262,9 +292,9 @@ fn verify_custom(
     }
     if has_bearer {
         let provided = single_header_str(&request.headers, "x-nessa-webhook-secret")?;
-        let expected_hex = secret.to_hex();
-        if provided.len() == expected_hex.len()
-            && bool::from(provided.as_bytes().ct_eq(expected_hex.as_bytes()))
+        let expected = secret.as_str();
+        if provided.len() == expected.len()
+            && bool::from(provided.as_bytes().ct_eq(expected.as_bytes()))
         {
             return Ok(());
         }
@@ -317,12 +347,11 @@ fn sanitize_token(raw: &str) -> String {
 
 fn extract_bounded_turn(
     provider: HookProvider,
-    hook_id: &HookId,
-    seq: u64,
-    request: &DecryptedWebhookRequest,
+    webhook: &str,
+    request: &WebhookRequest,
 ) -> ExtractedWebhookTurn {
     let parsed_json: Option<Value> = serde_json::from_slice(&request.body).ok();
-    let fallback_event_id = format!("hook-{}-{seq}", sanitize_token(hook_id.as_str()));
+    let fallback_event_id = sanitize_token(webhook);
 
     let (raw_event_id, header_line, details) = match provider {
         HookProvider::Github | HookProvider::GithubApp => {
@@ -346,9 +375,8 @@ fn extract_bounded_turn(
     };
 
     let mut message = format!(
-        "[Incoming webhook · {} · {}]\n{}\n",
+        "[Incoming webhook · {}]\n{}\n",
         provider_display_name(provider),
-        hook_id.as_str(),
         header_line
     );
     if !details.is_empty() {
@@ -434,7 +462,7 @@ fn json_str<'a>(value: &'a Value, pointer: &str) -> Option<&'a str> {
 }
 
 fn extract_github(
-    request: &DecryptedWebhookRequest,
+    request: &WebhookRequest,
     json: Option<&Value>,
     fallback_id: &str,
 ) -> (String, String, String) {
@@ -510,7 +538,7 @@ fn extract_github(
 }
 
 fn extract_linear(
-    request: &DecryptedWebhookRequest,
+    request: &WebhookRequest,
     json: Option<&Value>,
     fallback_id: &str,
 ) -> (String, String, String) {
@@ -561,7 +589,7 @@ fn extract_stripe(json: Option<&Value>, fallback_id: &str) -> (String, String, S
 }
 
 fn extract_sentry(
-    request: &DecryptedWebhookRequest,
+    request: &WebhookRequest,
     json: Option<&Value>,
     fallback_id: &str,
 ) -> (String, String, String) {

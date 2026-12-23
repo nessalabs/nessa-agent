@@ -28,12 +28,14 @@ test("what calls the service through the client never sends by itself", () => {
   assert.equal(found(publish, sends), 1)
   const cloud = "crates/nessa-gateway/src/nessa_cloud"
   assert.equal(found(`${cloud}/usage/infrastructure.rs`, sends), 1)
-  assert.equal(found(`${cloud}/webhooks/infrastructure/transport.rs`, sends), 0)
+  assert.equal(found(`${cloud}/webhooks/infrastructure/cloud_inbox.rs`, sends), 1)
   assert.equal(found("crates/nessa-gateway/src/github_relay/transport.rs", sends), 0)
 })
 
-test("test code and words in comments may say it", () => {
+test("test code, sample data and words in comments may say it", () => {
   assert.equal(found(publish, asked, true), 0)
   assert.equal(found(publish, `#[cfg(test)]\nmod tests { fn a() { ${asked} } }`), 0)
+  assert.equal(found("src/desktop/settings/fixture/preview.tsx", asked), 0)
+  assert.equal(found("src/desktop/settings/ui/webhooks-tab.tsx", asked), 1)
   assert.equal(found(publish, "/* reqwest::Client */"), 0)
 })

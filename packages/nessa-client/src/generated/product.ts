@@ -10591,7 +10591,7 @@ export const NessaCloudHookProvider = {
 } as const
 export type NessaCloudHookProvider =
   (typeof NessaCloudHookProvider)[keyof typeof NessaCloudHookProvider]
-/** Current lifecycle state of the gateway's outbound encrypted webhook inbox WebSocket stream. */
+/** Whether the gateway follows its webhook inbox at Nessa Cloud over a live connection. */
 export const NessaCloudHooksStreamState = {
   Idle: "idle",
   Connecting: "connecting",
@@ -10600,12 +10600,13 @@ export const NessaCloudHooksStreamState = {
 } as const
 export type NessaCloudHooksStreamState =
   (typeof NessaCloudHooksStreamState)[keyof typeof NessaCloudHooksStreamState]
-/** Why an encrypted incoming webhook delivery was rejected locally without starting a conversation turn. */
+/** Why a webhook was set aside. given_up: Nessa Cloud no longer had it, so nobody read it. no_signing_secret: it came before the sending service's signing secret was given. turn_unconfirmed: a turn may have started, so look in the chat before sending it again. */
 export const NessaCloudDeadLetterReason = {
+  GivenUp: "given_up",
   UnknownHook: "unknown_hook",
-  UnknownKey: "unknown_key",
-  DecryptionFailed: "decryption_failed",
-  InvalidEnvelope: "invalid_envelope",
+  CannotBeOpened: "cannot_be_opened",
+  Unreadable: "unreadable",
+  NoSigningSecret: "no_signing_secret",
   MissingSignature: "missing_signature",
   DuplicateSignature: "duplicate_signature",
   InvalidSignature: "invalid_signature",
@@ -10613,6 +10614,9 @@ export const NessaCloudDeadLetterReason = {
   BudgetExceeded: "budget_exceeded",
   UnauthorizedCreator: "unauthorized_creator",
   ConversationUnavailable: "conversation_unavailable",
+  TurnRefused: "turn_refused",
+  TurnUnconfirmed: "turn_unconfirmed",
+  EventIdReused: "event_id_reused",
 } as const
 export type NessaCloudDeadLetterReason =
   (typeof NessaCloudDeadLetterReason)[keyof typeof NessaCloudDeadLetterReason]
@@ -10621,14 +10625,13 @@ export const NessaCloudHooksErrorCode = {
   VaultLocked: "vault_locked",
   NessaCloudNotConfigured: "nessa_cloud_not_configured",
   NessaCloudNotConnected: "nessa_cloud_not_connected",
-  NessaCloudTokenExpired: "nessa_cloud_token_expired",
   InvalidRequest: "invalid_request",
   HookLimitReached: "hook_limit_reached",
   HookNotFound: "hook_not_found",
   DeadLetterNotFound: "dead_letter_not_found",
   ConversationNotFound: "conversation_not_found",
   ConversationForbidden: "conversation_forbidden",
-  NessaCloudQuotaExceeded: "nessa_cloud_quota_exceeded",
+  WebhooksPaused: "webhooks_paused",
   NessaCloudUpstreamUnavailable: "nessa_cloud_upstream_unavailable",
   NessaCloudStorageUnavailable: "nessa_cloud_storage_unavailable",
   NessaCloudAuditUnavailable: "nessa_cloud_audit_unavailable",
@@ -10637,7 +10640,7 @@ export type NessaCloudHooksErrorCode =
   (typeof NessaCloudHooksErrorCode)[keyof typeof NessaCloudHooksErrorCode]
 /** Secret-free summary of a registered encrypted incoming webhook. */
 export interface NessaCloudHookSummary {
-  /** Opaque Nessa Cloud webhook identifier (whk_...). */
+  /** Nessa Cloud's identifier of the webhook address (hook_...). */
   hookId: string
   /** Human-readable webhook label shown in Settings. */
   label: string
@@ -10645,7 +10648,7 @@ export interface NessaCloudHookSummary {
   provider: NessaCloudHookProvider
   /** Target Nessa conversation receiving verified turns from this webhook. */
   conversationId: string
-  /** Public HTTPS webhook ingest endpoint URL on the Nessa Cloud inbox cell. */
+  /** Address at Nessa Cloud that another service sends to. Whoever knows it can send, so it is a secret. */
   url: string
   /** Unix timestamp in seconds when this webhook was registered. */
   createdAt: number
@@ -10653,6 +10656,8 @@ export interface NessaCloudHookSummary {
   lastDeliveredAt?: number
   /** Total count of verified turns admitted into the target conversation by this webhook. */
   deliveredCount: number
+  /** True until the signing secret that the sending service made is given with nessaCloudHooks.setSigningSecret. Webhooks that arrive before that are set aside. */
+  needsSigningSecret: boolean
 }
 /** Current Nessa Cloud webhook connection, stream state, and registered hooks. */
 export interface NessaCloudHooksListResult {
@@ -10663,7 +10668,7 @@ export interface NessaCloudHooksListResult {
   /** All encrypted incoming webhooks stored on this gateway. */
   hooks: NessaCloudHookSummary[]
 }
-/** Register a new HPKE encrypted incoming webhook bound to a target conversation. */
+/** Make a webhook address at Nessa Cloud bound to a target conversation. */
 export interface NessaCloudHookCreateParams {
   /** Human-readable name for the new webhook. */
   label: string
@@ -10672,61 +10677,49 @@ export interface NessaCloudHookCreateParams {
   /** Existing writable conversation that will receive verified webhook turns. */
   conversationId: string
 }
-/** Newly created encrypted incoming webhook and its one-time HMAC signing secret. */
+/** New webhook address, and its signing secret when the gateway made it. */
 export interface NessaCloudHookCreateResult {
   /** Secret-free summary of the newly created webhook. */
   hook: NessaCloudHookSummary
-  /** One-time 32-byte hex HMAC signing secret to paste into the external webhook sender. Never returned again. */
-  signingSecret: string
-  /** Required HTTP signature header name enforced at the inbox edge and verified locally. */
+  /** The signing secret the gateway made, to paste into the sending service. Never returned again. Left out for services that make their own (stripe, linear, sentry) and for github_app, which Nessa Cloud signs. */
+  signingSecret?: string
+  /** HTTP header that carries the sender's signature, checked on this gateway. */
   signatureHeader: string
 }
-/** Revoke an encrypted incoming webhook. */
+/** Remove a webhook address. */
 export interface NessaCloudHookRevokeParams {
-  /** Identifier of the webhook to revoke remotely and delete locally. */
+  /** Webhook address to remove. It leaves the list at once. */
   hookId: string
 }
-/** Account-wide encrypted webhook inbox usage and tier limits. */
-export interface NessaCloudHooksQuotaResult {
-  /** Active Nessa Cloud plan tier governing account-wide webhook limits. */
-  tier: NessaCloudTier
-  /** Webhook events accepted today across the signed-in Nessa Cloud account. */
-  dailyIngestUsed: number
-  /** Maximum webhook events accepted per UTC day for this account tier. */
-  dailyIngestLimit: number
-  /** Sealed bytes delivered today across the signed-in Nessa Cloud account. */
-  dailyEgressUsedBytes: number
-  /** Maximum sealed bytes delivered per UTC day for this account tier. */
-  dailyEgressLimitBytes: number
-  /** Unacknowledged sealed events currently queued in the remote inbox. */
-  queuedEvents: number
-  /** Maximum queued events retained while gateways are offline. */
-  queuedEventsLimit: number
-  /** Unacknowledged sealed ciphertext bytes currently queued in the remote inbox. */
-  queuedBytes: number
-  /** Maximum queued ciphertext bytes retained while gateways are offline. */
-  queuedBytesLimit: number
+/** Give the signing secret that the sending service made. Refused for github_app, which Nessa Cloud signs. */
+export interface NessaCloudHookSetSigningSecretParams {
+  /** Webhook address whose signing secret this is. */
+  hookId: string
+  /** The signing secret as the sending service shows it. Never returned by any method. */
+  signingSecret: string
 }
-/** Secret-free summary of a rejected incoming webhook delivery. */
+/** One webhook that was set aside, or a number of them that Nessa Cloud gave up on. */
 export interface NessaCloudDeadLetter {
-  /** Local dead-letter record identifier. */
+  /** Identifier of this entry on this gateway. */
   id: string
-  /** Webhook identifier carried on the rejected delivery. */
-  hookId: string
-  /** Saved webhook label when the hook matched a local registration. */
+  /** Webhook address it came to. Absent for given_up, and for an entry about several addresses. */
+  hookId?: string
+  /** Label of that address, when this gateway still has it. */
   hookLabel?: string
-  /** Saved provider preset when the hook matched a local registration. */
+  /** Sending service of that address, when this gateway still has it. */
   provider?: NessaCloudHookProvider
-  /** Inbox delivery sequence number acknowledged after dead-lettering. */
-  seq: number
-  /** Unix timestamp in seconds authenticated in the HPKE AAD when the inbox received the event. */
-  receivedAt: number
-  /** Typed local rejection reason. */
+  /** Chat it was sent to, where a turn may have started. */
+  conversationId?: string
+  /** How many webhooks this entry is about, at most. Webhooks set aside for the same reason share one entry when the same address sent them or when room is short. */
+  count: number
+  /** Unix timestamp in seconds when the newest of them arrived, or for given_up when this gateway found out. */
+  at: number
+  /** Why it was set aside. */
   reason: NessaCloudDeadLetterReason
 }
-/** Recent rejected incoming webhook deliveries recorded in the local dead-letter ring. */
+/** Webhooks that were set aside, newest last. */
 export interface NessaCloudDeadLettersResult {
-  /** Bounded ring of recent rejected incoming webhook deliveries. */
+  /** The newest webhooks that were set aside. */
   items: NessaCloudDeadLetter[]
 }
 /** Dismiss one local webhook dead-letter entry. */
@@ -13292,8 +13285,8 @@ export const ProductMethod = {
   NessaCloudDisconnect: "nessaCloud.disconnect",
   NessaCloudHooksList: "nessaCloudHooks.list",
   NessaCloudHooksCreate: "nessaCloudHooks.create",
+  NessaCloudHooksSetSigningSecret: "nessaCloudHooks.setSigningSecret",
   NessaCloudHooksRevoke: "nessaCloudHooks.revoke",
-  NessaCloudHooksQuota: "nessaCloudHooks.quota",
   NessaCloudHooksDeadLetters: "nessaCloudHooks.deadLetters",
   NessaCloudHooksDismissDeadLetter: "nessaCloudHooks.dismissDeadLetter",
   ArtifactCreate: "artifact.create",
@@ -13865,8 +13858,8 @@ export const productReadyMethods = [
   "nessaCloud.disconnect",
   "nessaCloudHooks.list",
   "nessaCloudHooks.create",
+  "nessaCloudHooks.setSigningSecret",
   "nessaCloudHooks.revoke",
-  "nessaCloudHooks.quota",
   "nessaCloudHooks.deadLetters",
   "nessaCloudHooks.dismissDeadLetter",
   "artifact.create",
@@ -14329,8 +14322,8 @@ export const productMethodGrants = {
   "nessaCloud.disconnect": "credential.manage",
   "nessaCloudHooks.list": "credential.manage",
   "nessaCloudHooks.create": "credential.manage",
+  "nessaCloudHooks.setSigningSecret": "credential.manage",
   "nessaCloudHooks.revoke": "credential.manage",
-  "nessaCloudHooks.quota": "credential.manage",
   "nessaCloudHooks.deadLetters": "credential.manage",
   "nessaCloudHooks.dismissDeadLetter": "credential.manage",
   "artifact.create": "conversation.write",

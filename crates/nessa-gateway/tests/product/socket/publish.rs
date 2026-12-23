@@ -4,7 +4,7 @@ use crate::conversation::application::{
     AgentPages, AgentPublish, ConversationCaller, NotPublished, PageAccessAsk, ReviewAnswerer,
 };
 use crate::nessa_cloud::publish::{Approvers, PagesForAgents};
-use nessa_cloud_contract::KeyRef;
+use nessa_cloud_contract::{Feature, KeyRef, LimitedUse, Refusal};
 use nessa_protocol::conversation::view::ConversationPublishAccess;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use nessa_cloud_sealing::{ArtifactSecret, Entropy, SealingProblem};
@@ -363,12 +363,12 @@ fn over(limit: LimitedUse, resets_at_ms: Option<u64>) -> Fault {
 }
 
 #[tokio::test]
-async fn spec_pagepub_024_a_limit_reaches_the_app_and_an_agent_as_the_service_said_it() {
+async fn spec_cloudui_015_a_limit_reaches_the_app_and_an_agent_as_the_service_said_it() {
     let publishing = Publishing::new().await;
-    let day = Some(NOW_MS + 1_000);
+    let tomorrow = 86_400_000;
     publishing
         .cloud
-        .next(Operation::Switch, over(LimitedUse::PublishesPerDay, day));
+        .next(Operation::Switch, over(LimitedUse::PublishesPerDay, Some(tomorrow)));
     let refused = publishing.answer("page.publish", first("one", APP)).await;
     assert_eq!(refused["error"]["code"], "page_limit_reached");
     assert_eq!(
@@ -379,11 +379,12 @@ async fn spec_pagepub_024_a_limit_reaches_the_app_and_an_agent_as_the_service_sa
             "used": 50,
             "tierHelps": true,
             "whileNew": false,
-            "resetsAt": NOW_MS + 1_000,
+            "resetsAt": tomorrow,
         })
     );
-    let paused = Refusal::PublishingPaused {
+    let paused = Refusal::Paused {
         message: String::new(),
+        feature: Feature::Publishing,
         for_everyone: true,
     };
     publishing

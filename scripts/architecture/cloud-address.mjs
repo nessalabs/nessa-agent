@@ -3,7 +3,6 @@ import { maskRustNonCode, normalizedPath } from "./rust-boundaries.mjs"
 
 const THE_CLIENT = "crates/nessa-cloud-client/src/"
 const THE_CONTRACT = "crates/nessa-cloud-contract/"
-const THE_WEBHOOKS = "crates/nessa-gateway/src/nessa_cloud/webhooks/"
 
 const TELL_THE_CLIENT = new Set([
   "crates/nessa-device-client/src/native_nessa_cloud.rs",
@@ -13,6 +12,8 @@ const READ_THE_SETTING = new Set([
   "crates/nessa-gateway/src/nessa_cloud/infrastructure/config.rs",
   "crates/nessa-protocol/src/nessa_cloud/defaults.rs",
 ])
+
+const SAMPLE_DATA = /^src\/(?:.+\/)?fixture\//
 
 const HOST_OR_PATH = /api\.nessalabs\.ai|_api\/v\d/
 const ADDRESS = /\b(?:service_url|ServiceAddress\s*::\s*read)\b/
@@ -33,7 +34,8 @@ const namesTheHost = `names Nessa Cloud's address or its paths: ask through ness
 
 export function cloudAddressViolations(path, source, test = false) {
   const file = normalizedPath(path)
-  if (test || file.startsWith(THE_CLIENT) || file.startsWith(THE_CONTRACT)) return []
+  if (test || SAMPLE_DATA.test(file)) return []
+  if (file.startsWith(THE_CLIENT) || file.startsWith(THE_CONTRACT)) return []
   const found = []
   if (HOST_OR_PATH.test(withoutTestItems(source))) found.push(namesTheHost)
   if (!file.startsWith("crates/")) return found
@@ -42,9 +44,7 @@ export function cloudAddressViolations(path, source, test = false) {
     found.push(
       `reads where Nessa Cloud is: only the composition hands its address to nessa-cloud-client ${RULE}`,
     )
-  const isBehindTheClient =
-    CALL_THROUGH_THE_CLIENT.some((folder) => file.startsWith(folder)) &&
-    !file.startsWith(THE_WEBHOOKS)
+  const isBehindTheClient = CALL_THROUGH_THE_CLIENT.some((folder) => file.startsWith(folder))
   if (isBehindTheClient && SENDS.test(code))
     found.push(`sends by itself: ask through nessa-cloud-client's SignedCalls ${RULE}`)
   return found

@@ -578,7 +578,6 @@ export type ProductShapeName =
   | "NessaCloudHookProvider"
   | "NessaCloudHookSummary"
   | "NessaCloudHooksListResult"
-  | "NessaCloudHooksQuotaResult"
   | "NessaCloudHooksStreamState"
   | "NessaCloudSignInCause"
   | "NessaCloudSignInState"
@@ -1216,8 +1215,8 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "nessaCloud.disconnect": ["NessaCloudStatus"],
   "nessaCloudHooks.list": ["NessaCloudHooksListResult"],
   "nessaCloudHooks.create": ["NessaCloudHookCreateResult"],
+  "nessaCloudHooks.setSigningSecret": ["NessaCloudHooksListResult"],
   "nessaCloudHooks.revoke": ["NessaCloudHooksListResult"],
-  "nessaCloudHooks.quota": ["NessaCloudHooksQuotaResult"],
   "nessaCloudHooks.deadLetters": ["NessaCloudDeadLettersResult"],
   "nessaCloudHooks.dismissDeadLetter": ["NessaCloudDeadLettersResult"],
   "artifact.create": ["ArtifactPlacement"],
@@ -2419,23 +2418,21 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   NessaCloudAccount:
     '{"type":["object"],"additionalProperties":false,"required":["account"],"properties":{"account":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"name":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"email":{"type":["string"],"minLength":1,"maxLength":320,"x-utf8MaxBytes":320}}}',
   NessaCloudDeadLetter:
-    '{"type":["object"],"additionalProperties":false,"required":["id","hookId","seq","receivedAt","reason"],"properties":{"id":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"hookId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"hookLabel":{"type":["string"],"minLength":1,"maxLength":80,"x-utf8MaxBytes":80},"provider":{"$ref":"NessaCloudHookProvider"},"seq":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"receivedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"reason":{"$ref":"NessaCloudDeadLetterReason"}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["id","count","at","reason"],"properties":{"id":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"hookId":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"hookLabel":{"type":["string"],"minLength":1,"maxLength":80,"x-utf8MaxBytes":80},"provider":{"$ref":"NessaCloudHookProvider"},"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"count":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"at":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"reason":{"$ref":"NessaCloudDeadLetterReason"}}}',
   NessaCloudDeadLetterReason:
-    '{"type":["string"],"enum":["unknown_hook","unknown_key","decryption_failed","invalid_envelope","missing_signature","duplicate_signature","invalid_signature","stale_timestamp","budget_exceeded","unauthorized_creator","conversation_unavailable"]}',
+    '{"type":["string"],"enum":["given_up","unknown_hook","cannot_be_opened","unreadable","no_signing_secret","missing_signature","duplicate_signature","invalid_signature","stale_timestamp","budget_exceeded","unauthorized_creator","conversation_unavailable","turn_refused","turn_unconfirmed","event_id_reused"]}',
   NessaCloudDeadLettersResult:
     '{"type":["object"],"additionalProperties":false,"required":["items"],"properties":{"items":{"type":["array"],"maxItems":64,"items":{"$ref":"NessaCloudDeadLetter"}}}}',
   NessaCloudDirectoryState:
     '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["listed","notListed"]},"listedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"reason":{"type":["string"],"enum":["linkingOff","noRelay","failed","pending"]}}}',
   NessaCloudHookCreateResult:
-    '{"type":["object"],"additionalProperties":false,"required":["hook","signingSecret","signatureHeader"],"properties":{"hook":{"$ref":"NessaCloudHookSummary"},"signingSecret":{"type":["string"],"minLength":32,"maxLength":128,"x-utf8MaxBytes":128},"signatureHeader":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["hook","signatureHeader"],"properties":{"hook":{"$ref":"NessaCloudHookSummary"},"signingSecret":{"type":["string"],"minLength":64,"maxLength":64,"x-utf8MaxBytes":64},"signatureHeader":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64}}}',
   NessaCloudHookProvider:
     '{"type":["string"],"enum":["github","github_app","linear","stripe","sentry","custom"]}',
   NessaCloudHookSummary:
-    '{"type":["object"],"additionalProperties":false,"required":["hookId","label","provider","conversationId","url","createdAt","deliveredCount"],"properties":{"hookId":{"type":["string"],"minLength":5,"maxLength":64,"x-utf8MaxBytes":64},"label":{"type":["string"],"minLength":1,"maxLength":80,"x-utf8MaxBytes":80},"provider":{"$ref":"NessaCloudHookProvider"},"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"url":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512},"createdAt":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"lastDeliveredAt":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"deliveredCount":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["hookId","label","provider","conversationId","url","createdAt","deliveredCount","needsSigningSecret"],"properties":{"hookId":{"type":["string"],"minLength":5,"maxLength":64,"x-utf8MaxBytes":64},"label":{"type":["string"],"minLength":1,"maxLength":80,"x-utf8MaxBytes":80},"provider":{"$ref":"NessaCloudHookProvider"},"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"url":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512},"createdAt":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"lastDeliveredAt":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"deliveredCount":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"needsSigningSecret":{"type":["boolean"]}}}',
   NessaCloudHooksListResult:
-    '{"type":["object"],"additionalProperties":false,"required":["state","streamState","hooks"],"properties":{"state":{"type":["string"],"enum":["locked","disconnected","connected"]},"streamState":{"$ref":"NessaCloudHooksStreamState"},"hooks":{"type":["array"],"maxItems":100,"items":{"$ref":"NessaCloudHookSummary"}}}}',
-  NessaCloudHooksQuotaResult:
-    '{"type":["object"],"additionalProperties":false,"required":["tier","dailyIngestUsed","dailyIngestLimit","dailyEgressUsedBytes","dailyEgressLimitBytes","queuedEvents","queuedEventsLimit","queuedBytes","queuedBytesLimit"],"properties":{"tier":{"$ref":"NessaCloudTier"},"dailyIngestUsed":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"dailyIngestLimit":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"dailyEgressUsedBytes":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"dailyEgressLimitBytes":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"queuedEvents":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"queuedEventsLimit":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"queuedBytes":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"queuedBytesLimit":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["state","streamState","hooks"],"properties":{"state":{"type":["string"],"enum":["locked","disconnected","connected"]},"streamState":{"$ref":"NessaCloudHooksStreamState"},"hooks":{"type":["array"],"maxItems":20,"items":{"$ref":"NessaCloudHookSummary"}}}}',
   NessaCloudHooksStreamState:
     '{"type":["string"],"enum":["idle","connecting","live","reconnecting"]}',
   NessaCloudSignInCause:

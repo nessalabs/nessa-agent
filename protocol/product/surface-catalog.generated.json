@@ -2641,18 +2641,18 @@
       "destructive": false
     },
     {
+      "name": "nessaCloudHooks.setSigningSecret",
+      "params": "NessaCloudHookSetSigningSecretParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "nessaCloudHooks.revoke",
       "params": "NessaCloudHookRevokeParams",
       "grant": "credential.manage",
       "readOnly": false,
       "destructive": true
-    },
-    {
-      "name": "nessaCloudHooks.quota",
-      "params": null,
-      "grant": "credential.manage",
-      "readOnly": true,
-      "destructive": false
     },
     {
       "name": "nessaCloudHooks.deadLetters",

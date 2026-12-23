@@ -1,5 +1,7 @@
 //! Real loopback HTTP -> real Cedar -> durable command store -> real SDK runner.
 //! Only the provider, clock and credential proof are local deterministic fixtures.
+#[path = "cloud_hooks.rs"]
+mod cloud_hooks;
 #[path = "http_client.rs"]
 mod http_client;
 
@@ -211,6 +213,7 @@ struct Store {
     inner: Arc<RecordStorage>,
     open_attempts: AtomicU64,
     fail: AtomicBool,
+    damaged: AtomicBool,
     fail_terminal: Arc<AtomicBool>,
     gate: Mutex<Option<Arc<CommandGate>>>,
     settled: tokio::sync::watch::Sender<Option<String>>,
@@ -226,6 +229,10 @@ impl CreationStorage for Store {
             self.open_attempts.fetch_add(1, Ordering::SeqCst);
             if self.fail.load(Ordering::SeqCst) {
                 return Err(CreationStorageError::Storage(StorageError::Closed));
+            }
+            if self.damaged.load(Ordering::SeqCst) {
+                let damaged = StorageError::Corrupt("unreadable receipt".into());
+                return Err(CreationStorageError::Storage(damaged));
             }
             let gate = self.gate.lock().unwrap().clone();
             if let Some(gate) = gate {
@@ -361,6 +368,7 @@ impl Fixture {
             inner: records.clone(),
             open_attempts: AtomicU64::new(0),
             fail: AtomicBool::new(false),
+            damaged: AtomicBool::new(false),
             fail_terminal: Arc::new(AtomicBool::new(false)),
             gate: Mutex::new(None),
             settled: tokio::sync::watch::channel(None).0,

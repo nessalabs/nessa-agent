@@ -75,6 +75,12 @@ export class SignedInDevices {
     return this.newest
   }
 
+  get newestDevice(): Device {
+    const signedIn = this.signIns.get(this.newest)
+    if (signedIn === undefined) throw new Error("no device is signed in")
+    return signedIn.device
+  }
+
   get names(): readonly string[] {
     return [...this.signIns.values()].map(({ device }) => device.name)
   }

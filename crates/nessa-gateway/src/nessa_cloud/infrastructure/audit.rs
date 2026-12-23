@@ -1,15 +1,23 @@
-use std::{io::Write, path::PathBuf, sync::Arc};
+use std::{
+    io::{ErrorKind, Write},
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 use crate::nessa_cloud::application::{
     AuditUnavailable, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller, CloudEndCause,
 };
 use crate::nessa_cloud::domain::CloudAccount;
+
+const RECORD_ID: &str = "recordId";
+const OBSERVED_AT: &str = "observedAtMs";
 
 pub struct DurableNessaCloudAudit {
     directory: PathBuf,
@@ -23,26 +31,51 @@ impl DurableNessaCloudAudit {
 
     fn write_sync(&self, record: &CloudAuditRecord) -> Result<(), AuditUnavailable> {
         create_directory(&self.directory).map_err(|_| AuditUnavailable)?;
-        let record_id = format!(
+        let told = serialize_record(record);
+        let name = format!(
             "nessa-cloud-{}-{}",
             record.operation_id,
             event_slug(&record.event)
         );
-        let mut value = serialize_record(record);
-        if let Value::Object(fields) = &mut value {
-            fields.insert("recordId".into(), json!(record_id));
-            fields.insert("observedAtMs".into(), json!(self.clock.unix_milliseconds()));
+        let content = serde_json::to_vec(&told).map_err(|_| AuditUnavailable)?;
+        let digest = hex::encode(Sha256::digest(content));
+        let other_name = format!("{name}-{}", &digest[..16]);
+        for record_id in [name, other_name] {
+            let path = self.directory.join(format!("{record_id}.json"));
+            let is_told = match self.publishes(&path, &record_id, &told) {
+                Ok(()) => true,
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => is_told_in(&path, &told)?,
+                Err(_) => return Err(AuditUnavailable),
+            };
+            if is_told {
+                return sync_directory(&self.directory).map_err(|_| AuditUnavailable);
+            }
         }
-        let mut file = PrivateTempFile::new_in(&self.directory).map_err(|_| AuditUnavailable)?;
-        serde_json::to_writer(file.as_file_mut(), &value).map_err(|_| AuditUnavailable)?;
-        file.as_file_mut()
-            .write_all(b"\n")
-            .and_then(|()| file.as_file().sync_all())
-            .map_err(|_| AuditUnavailable)?;
-        file.publish(&self.directory.join(format!("{record_id}.json")))
-            .map_err(|_| AuditUnavailable)?;
-        sync_directory(&self.directory).map_err(|_| AuditUnavailable)
+        Err(AuditUnavailable)
     }
+
+    fn publishes(&self, path: &Path, record_id: &str, told: &Value) -> std::io::Result<()> {
+        let mut value = told.clone();
+        if let Value::Object(fields) = &mut value {
+            fields.insert(RECORD_ID.into(), json!(record_id));
+            fields.insert(OBSERVED_AT.into(), json!(self.clock.unix_milliseconds()));
+        }
+        let mut file = PrivateTempFile::new_in(&self.directory)?;
+        serde_json::to_writer(file.as_file_mut(), &value)?;
+        file.as_file_mut().write_all(b"\n")?;
+        file.as_file().sync_all()?;
+        file.publish(path)
+    }
+}
+
+fn is_told_in(path: &Path, told: &Value) -> Result<bool, AuditUnavailable> {
+    let content = std::fs::read(path).map_err(|_| AuditUnavailable)?;
+    let Ok(Value::Object(mut fields)) = serde_json::from_slice(&content) else {
+        return Ok(false);
+    };
+    fields.remove(RECORD_ID);
+    fields.remove(OBSERVED_AT);
+    Ok(Value::Object(fields) == *told)
 }
 
 #[async_trait]
@@ -75,6 +108,9 @@ fn fact(record: &CloudAuditRecord) -> Fact {
     let fact = match &record.event {
         CloudAuditEvent::HookDeliveryAdmitted { seq, .. }
         | CloudAuditEvent::HookDeliveryDeadLettered { seq, .. } => fact.number("seq", *seq),
+        CloudAuditEvent::HookDeliveriesMissed { first, through } => {
+            fact.number("first", *first).number("through", *through)
+        }
         _ => {
             let operation = record.operation_id.as_str();
             let request = OPERATIONS
@@ -95,7 +131,10 @@ const ENOUGH_OF_A_HOOK: usize = 12;
 fn hook(event: &CloudAuditEvent) -> Option<&str> {
     let (CloudAuditEvent::HookCreated { hook_id, .. }
     | CloudAuditEvent::HookRevokeRequested { hook_id }
+    | CloudAuditEvent::HookSecretGiven { hook_id }
+    | CloudAuditEvent::HookSecretNotSaved { hook_id }
     | CloudAuditEvent::HookRevoked { hook_id }
+    | CloudAuditEvent::HookGoneFromCloud { hook_id }
     | CloudAuditEvent::HookRevokeFailed { hook_id, .. }
     | CloudAuditEvent::HookDeliveryAdmitted { hook_id, .. }
     | CloudAuditEvent::HookDeliveryDeadLettered { hook_id, .. }) = event
@@ -114,6 +153,8 @@ fn failure(event: &CloudAuditEvent) -> Option<&'static str> {
         | CloudAuditEvent::DeviceRemovalFailed { cause, .. }
         | CloudAuditEvent::DirectoryListFailed { cause } => Some(cause),
         CloudAuditEvent::HookDeliveryDeadLettered { reason, .. } => Some(reason.as_str()),
+        CloudAuditEvent::HookSecretNotSaved { .. }
+        | CloudAuditEvent::HookDeadLetterNotDismissed { .. } => Some("not_saved"),
         CloudAuditEvent::ConnectRequested
         | CloudAuditEvent::Connected { .. }
         | CloudAuditEvent::ConnectCancelled { .. }
@@ -123,8 +164,12 @@ fn failure(event: &CloudAuditEvent) -> Option<&'static str> {
         | CloudAuditEvent::HookCreateRequested { .. }
         | CloudAuditEvent::HookCreated { .. }
         | CloudAuditEvent::HookRevokeRequested { .. }
+        | CloudAuditEvent::HookSecretGiven { .. }
         | CloudAuditEvent::HookRevoked { .. }
+        | CloudAuditEvent::HookGoneFromCloud { .. }
         | CloudAuditEvent::HookDeliveryAdmitted { .. }
+        | CloudAuditEvent::HookDeliveriesMissed { .. }
+        | CloudAuditEvent::HookDeadLetterDismissed { .. }
         | CloudAuditEvent::PhoneIntroduced { .. }
         | CloudAuditEvent::SignedOutByCloud { .. }
         | CloudAuditEvent::DeviceRemovalRequested { .. }
@@ -147,13 +192,21 @@ fn event_name(event: &CloudAuditEvent) -> &'static str {
         CloudAuditEvent::HookCreated { .. } => "cloud.hook_created",
         CloudAuditEvent::HookCreateFailed { .. } => "cloud.hook_create_failed",
         CloudAuditEvent::HookRevokeRequested { .. } => "cloud.hook_revoke_requested",
+        CloudAuditEvent::HookSecretGiven { .. } => "cloud.hook_secret_given",
+        CloudAuditEvent::HookSecretNotSaved { .. } => "cloud.hook_secret_not_saved",
         CloudAuditEvent::HookRevoked { .. } => "cloud.hook_revoked",
+        CloudAuditEvent::HookGoneFromCloud { .. } => "cloud.hook_gone_from_cloud",
         CloudAuditEvent::HookRevokeFailed { .. } => "cloud.hook_revoke_failed",
         CloudAuditEvent::HookDeliveryAdmitted { .. } => "cloud.hook_delivery_admitted",
         CloudAuditEvent::HookDeliveryDeadLettered { .. } => "cloud.hook_delivery_dead_lettered",
         CloudAuditEvent::DeviceRemovalRequested { .. } => "cloud.device_removal_requested",
         CloudAuditEvent::DeviceRemoved { .. } => "cloud.device_removed",
         CloudAuditEvent::DeviceRemovalFailed { .. } => "cloud.device_removal_failed",
+        CloudAuditEvent::HookDeliveriesMissed { .. } => "cloud.hook_deliveries_missed",
+        CloudAuditEvent::HookDeadLetterDismissed { .. } => "cloud.hook_dead_letter_dismissed",
+        CloudAuditEvent::HookDeadLetterNotDismissed { .. } => {
+            "cloud.hook_dead_letter_not_dismissed"
+        }
         CloudAuditEvent::PhoneIntroduced { .. } => "cloud.phone_introduced",
         CloudAuditEvent::PhoneIntroductionRefused { .. } => "cloud.phone_introduction_refused",
         CloudAuditEvent::DirectoryListed { .. } => "cloud.directory_listed",
@@ -208,11 +261,17 @@ fn cause_slug(event: &CloudAuditEvent) -> &'static str {
         | CloudAuditEvent::HookCreated { .. }
         | CloudAuditEvent::HookCreateFailed { .. }
         | CloudAuditEvent::HookRevokeRequested { .. }
+        | CloudAuditEvent::HookSecretGiven { .. }
+        | CloudAuditEvent::HookSecretNotSaved { .. }
+        | CloudAuditEvent::HookDeadLetterDismissed { .. }
+        | CloudAuditEvent::HookDeadLetterNotDismissed { .. }
         | CloudAuditEvent::HookRevoked { .. }
         | CloudAuditEvent::HookRevokeFailed { .. }
         | CloudAuditEvent::DeviceRemovalRequested { .. }
         | CloudAuditEvent::DeviceRemoved { .. }
         | CloudAuditEvent::DeviceRemovalFailed { .. } => "caller_requested",
+        CloudAuditEvent::HookDeliveriesMissed { .. }
+        | CloudAuditEvent::HookGoneFromCloud { .. } => "inbox_answered",
         CloudAuditEvent::HookDeliveryAdmitted { .. }
         | CloudAuditEvent::HookDeliveryDeadLettered { .. } => "webhook_delivered",
         CloudAuditEvent::PhoneIntroduced { .. }
@@ -265,6 +324,9 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
             "failure": cause,
         }),
         CloudAuditEvent::HookRevokeRequested { hook_id }
+        | CloudAuditEvent::HookSecretGiven { hook_id }
+        | CloudAuditEvent::HookSecretNotSaved { hook_id }
+        | CloudAuditEvent::HookGoneFromCloud { hook_id }
         | CloudAuditEvent::HookRevoked { hook_id } => json!({
             "hookId": hook_id,
         }),
@@ -285,10 +347,12 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
         }),
         CloudAuditEvent::HookDeliveryDeadLettered {
             hook_id,
+            conversation_id,
             seq,
             reason,
         } => json!({
             "hookId": hook_id,
+            "conversationId": conversation_id,
             "seq": seq,
             "reason": reason.as_str(),
         }),
@@ -298,6 +362,12 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
             "device": device,
             "failure": cause,
         }),
+        CloudAuditEvent::HookDeliveriesMissed { first, through } => json!({
+            "first": first,
+            "through": through,
+        }),
+        CloudAuditEvent::HookDeadLetterDismissed { entry }
+        | CloudAuditEvent::HookDeadLetterNotDismissed { entry } => json!({ "entry": entry }),
         CloudAuditEvent::PhoneIntroduced {
             invitation,
             short_fingerprint,
@@ -351,6 +421,36 @@ mod tests {
                 .id("request", "q3XvT0b9Zr1mWc5sKd8yLw")
                 .word("failure", "expired")
         );
+    }
+
+    #[test]
+    fn spec_nchook_003_the_same_record_twice_is_one_record() {
+        struct Ticking(std::sync::atomic::AtomicU64);
+        impl Clock for Ticking {
+            fn unix_milliseconds(&self) -> u64 {
+                self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            }
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let clock = Arc::new(Ticking(1.into()));
+        let audit = DurableNessaCloudAudit::new(directory.path().join("audit"), clock);
+        let files = || std::fs::read_dir(directory.path().join("audit")).unwrap();
+        let missed = |first| {
+            let event = CloudAuditEvent::HookDeliveriesMissed { first, through: 9 };
+            record("inbox_1", event)
+        };
+        for _ in 0..3 {
+            audit.write_sync(&missed(1)).unwrap();
+        }
+        assert_eq!(files().count(), 1);
+        for _ in 0..3 {
+            audit.write_sync(&missed(4)).unwrap();
+        }
+        assert_eq!(files().count(), 2);
+        for file in files() {
+            std::fs::write(file.unwrap().path(), b"half a rec").unwrap();
+        }
+        assert_eq!(audit.write_sync(&missed(4)), Err(AuditUnavailable));
     }
 
     #[test]
@@ -440,6 +540,43 @@ mod tests {
                 "hook-revoke-requested",
             ),
             (
+                CloudAuditEvent::HookSecretGiven {
+                    hook_id: hook_id.clone(),
+                },
+                "hook-secret-given",
+            ),
+            (
+                CloudAuditEvent::HookGoneFromCloud {
+                    hook_id: hook_id.clone(),
+                },
+                "hook-gone-from-cloud",
+            ),
+            (
+                CloudAuditEvent::HookSecretNotSaved {
+                    hook_id: hook_id.clone(),
+                },
+                "hook-secret-not-saved",
+            ),
+            (
+                CloudAuditEvent::HookDeliveriesMissed {
+                    first: 1,
+                    through: 3,
+                },
+                "hook-deliveries-missed",
+            ),
+            (
+                CloudAuditEvent::HookDeadLetterDismissed {
+                    entry: "webhook_1".into(),
+                },
+                "hook-dead-letter-dismissed",
+            ),
+            (
+                CloudAuditEvent::HookDeadLetterNotDismissed {
+                    entry: "webhook_1".into(),
+                },
+                "hook-dead-letter-not-dismissed",
+            ),
+            (
                 CloudAuditEvent::HookRevoked {
                     hook_id: hook_id.clone(),
                 },
@@ -465,7 +602,8 @@ mod tests {
                 CloudAuditEvent::HookDeliveryDeadLettered {
                     hook_id,
                     seq: 1,
-                    reason: DeadLetterReason::UnknownKey,
+                    conversation_id: None,
+                    reason: DeadLetterReason::UnknownHook,
                 },
                 "hook-delivery-dead-lettered",
             ),
@@ -495,19 +633,20 @@ mod tests {
 
     #[test]
     fn spec_devrun_010_a_delivery_tells_its_number_and_only_the_start_of_its_hook() {
-        let hook_id = format!("whk_{}", "a1B2".repeat(15));
+        let hook_id = format!("hook_{}", "a1b2".repeat(8));
         assert!(HookId::new(hook_id.clone()).is_ok());
         let operation = format!("deadletter-{hook_id}-{}", u64::MAX);
         let refused = CloudAuditEvent::HookDeliveryDeadLettered {
             hook_id,
             seq: 9_007_199_254_740_991,
+            conversation_id: None,
             reason: DeadLetterReason::MissingSignature,
         };
         assert_eq!(
             fact(&record(&operation, refused)),
             Fact::new("cloud.hook_delivery_dead_lettered")
                 .word("cause", "webhook_delivered")
-                .id("hook", "whk_a1B2a1B2")
+                .id("hook", "hook_a1b2a1b")
                 .number("seq", 9_007_199_254_740_991)
                 .word("failure", "missing_signature")
         );
