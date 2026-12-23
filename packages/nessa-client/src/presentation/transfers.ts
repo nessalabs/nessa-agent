@@ -2,23 +2,74 @@ import { sha256Hex } from "../application/sha256-hex.js"
 import type { RpcRequester } from "../ports/session-port.js"
 import {
   bounds,
+  ProductMethod,
   type AppTransfer,
+  type AppsTransferBeginParams,
+  type AppsTransferBeginResult,
+  type AppsTransferReadParams,
   type AppsTransferReadResult,
+  type AppsTransferWriteParams,
+  type AppsTransferWriteResult,
 } from "../generated/product.js"
 
+export const docPieceBytes = 32 * 1024
+
+export interface TransferCalls {
+  beginTransfer(params: AppsTransferBeginParams): Promise<AppsTransferBeginResult>
+  writeTransfer(params: AppsTransferWriteParams): Promise<AppsTransferWriteResult>
+  readTransfer(params: AppsTransferReadParams): Promise<AppsTransferReadResult>
+}
+
+export function transferCalls(session: RpcRequester): TransferCalls {
+  return {
+    beginTransfer: async (params) =>
+      (await session.request(
+        ProductMethod.AppsTransferBegin,
+        params,
+      )) as AppsTransferBeginResult,
+    writeTransfer: async (params) =>
+      (await session.request(
+        ProductMethod.AppsTransferWrite,
+        params,
+      )) as AppsTransferWriteResult,
+    readTransfer: async (params) =>
+      (await session.request(
+        ProductMethod.AppsTransferRead,
+        params,
+      )) as AppsTransferReadResult,
+  }
+}
+
+export async function sendTransfer(
+  calls: Pick<TransferCalls, "beginTransfer" | "writeTransfer">,
+  bytes: Uint8Array<ArrayBuffer>,
+): Promise<string> {
+  const { transferId } = await calls.beginTransfer({
+    size: bytes.length,
+    digest: await sha256Hex(bytes),
+  })
+  let offset = 0
+  do {
+    const part = bytes.subarray(offset, offset + bounds.maxAppTransferPartBytes)
+    const last = offset + part.length === bytes.length
+    await calls.writeTransfer({ transferId, offset, data: toBase64(part), last })
+    offset += part.length
+  } while (offset < bytes.length)
+  return transferId
+}
+
 export async function readTransfer(
-  session: RpcRequester,
+  calls: Pick<TransferCalls, "readTransfer">,
   transfer: AppTransfer,
-  method: string,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const bytes = new Uint8Array(transfer.size)
   let offset = 0
   while (offset < transfer.size) {
-    const answer = (await session.request(method, {
+    const answer = await calls.readTransfer({
       transferId: transfer.transferId,
       offset,
       maxBytes: Math.min(bounds.maxAppTransferPartBytes, transfer.size - offset),
-    })) as AppsTransferReadResult
+    })
     const part = fromBase64(answer.data)
     if (part.length === 0 || offset + part.length > transfer.size)
       throw new Error("Invalid transfer response")

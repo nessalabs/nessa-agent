@@ -1,5 +1,5 @@
 import type {
-  ReplyStyleApi,
+  ClientGroups,
   ReplyStyleChoice,
   ReplyStyleRole,
   ReplyStyles,
@@ -23,11 +23,18 @@ export function nessaChoice(
 }
 
 export function replyStyleGateway(
-  connected: () => Promise<{ readonly replyStyle: ReplyStyleApi }>,
+  connected: () => Promise<Pick<ClientGroups, "projects">>,
 ): ReplyStyleGateway {
   return {
-    read: async (channelId) => (await connected()).replyStyle.read(channelId),
+    read: async (channelId) =>
+      (await connected()).projects.getReplyStyle(
+        channelId === undefined ? {} : { channelId },
+      ),
     set: async (role, choice, channelId) =>
-      (await connected()).replyStyle.set(role, choice, channelId),
+      (await connected()).projects.setReplyStyle({
+        ...(channelId === undefined ? {} : { channelId }),
+        role,
+        ...(choice === undefined ? { mode: "default" } : choice),
+      }),
   }
 }

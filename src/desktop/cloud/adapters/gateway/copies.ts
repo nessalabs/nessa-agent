@@ -1,9 +1,11 @@
 import {
   CopiesErrorCode,
-  NessaCopiesError,
+  failedRun,
+  refusalAmong,
+  refusalCode,
   copiesBounds,
   type ArtifactCopyState,
-  type CopiesApi,
+  type ClientGroups,
   type CopyComputer as ComputerWithCopies,
 } from "@nessa/client/internal"
 import { artifactKindOf } from "../../../workspace/model/artifacts"
@@ -22,19 +24,19 @@ import type {
 import {
   CloudRefused,
   inRun,
-  refusalOf,
   type CloudRefusal,
   type CloudRefusalKind,
 } from "../../model/refusal"
 import { cloudChangesMs, type Follow } from "./follow"
+import { notAnswered } from "./not-answered"
 
-export interface CopiesClient {
-  readonly copies?: CopiesApi
-}
+export type CopiesCalls = Pick<ClientGroups, "cloud">
+
+type Api = ClientGroups["cloud"]
 
 export interface GatewayCopiesPorts {
-  readonly connected: () => Promise<CopiesClient>
-  readonly clientOf: (gatewayId: string) => Promise<CopiesClient>
+  readonly connected: () => Promise<CopiesCalls>
+  readonly clientOf: (gatewayId: string) => Promise<CopiesCalls>
   readonly changes: readonly Follow[]
   readonly after: (ms: number, run: () => void) => () => void
 }
@@ -65,7 +67,7 @@ export function gatewayCopies(ports: GatewayCopiesPorts): CopiesSource {
     answered(async () => {
       const page = await (
         await here()
-      ).list({
+      ).listCopies({
         computerId,
         ...(after === undefined ? {} : { cursor: after }),
       })
@@ -102,7 +104,7 @@ export function gatewayCopies(ports: GatewayCopiesPorts): CopiesSource {
     standing: () =>
       answered(async (): Promise<CopiesStanding> => {
         const api = await here()
-        const { lastCopiedAt, ...status } = await api.status()
+        const { lastCopiedAt, ...status } = await api.getCopyStatus()
         if (isMoving[status.state]) sawMoving()
         const others = status.state === "off" ? [] : await computersOf(api)
         return {
@@ -130,7 +132,7 @@ export function gatewayCopies(ports: GatewayCopiesPorts): CopiesSource {
         const api = await here()
         const bytes = new Uint8Array(row.size)
         for (let offset = 0; offset < row.size;) {
-          const { data } = await api.read({ computerId, artifactId, version, offset })
+          const { data } = await api.readCopy({ computerId, artifactId, version, offset })
           const piece = Uint8Array.from(atob(data), (each) => each.charCodeAt(0))
           if (piece.length === 0 || offset + piece.length > row.size)
             throw new CloudRefused({ kind: "malformed" })
@@ -142,11 +144,11 @@ export function gatewayCopies(ports: GatewayCopiesPorts): CopiesSource {
     change: (requestId, change) =>
       answered(async () => {
         if (change.kind === "keep_all") {
-          await (await here()).set({ requestId, on: change.on })
+          await (await here()).setCopy({ on: change.on }, { requestId })
         } else {
           const { gatewayId, artifactId } = change.artifact
           const api = await of(gatewayId)
-          await api.setArtifact({ requestId, artifactId, copy: change.on })
+          await api.setCopyArtifact({ artifactId, copy: change.on }, { requestId })
         }
       }).finally(tellAll),
     follow: (changed) => {
@@ -165,19 +167,20 @@ export function gatewayCopies(ports: GatewayCopiesPorts): CopiesSource {
   }
 }
 
-async function apiOf(connect: () => Promise<CopiesClient>): Promise<CopiesApi> {
-  const { copies } = await connect().catch((cause: unknown) => {
+async function apiOf(connect: () => Promise<CopiesCalls>): Promise<Api> {
+  const { cloud } = await connect().catch((cause: unknown) => {
     throw cause instanceof CloudRefused ? cause : new CloudRefused({ kind: "offline" })
   })
-  if (!copies) throw new CloudRefused({ kind: "not_available" })
-  return copies
+  return cloud
 }
 
-async function computersOf(api: CopiesApi): Promise<readonly CopyComputer[]> {
+async function computersOf(api: Api): Promise<readonly CopyComputer[]> {
   const found: CopyComputer[] = []
   let after: string | undefined
   do {
-    const answer = await api.computers(after)
+    const answer = await api.listCopyComputers(
+      after === undefined ? {} : { cursor: after },
+    )
     found.push(...answer.computers.map(anotherComputer))
     after = answer.next
   } while (after !== undefined)
@@ -202,7 +205,7 @@ function anotherComputer({
 async function statesAt(
   gatewayId: string,
   artifactIds: readonly string[],
-  connect: () => Promise<CopiesApi>,
+  connect: () => Promise<Api>,
 ): Promise<readonly (readonly [string, CopyState])[]> {
   const keyOf = (artifactId: string) => artifactRefKey({ gatewayId, artifactId })
   try {
@@ -210,7 +213,9 @@ async function statesAt(
     const { foundAtOnce } = copiesBounds
     const batches: Promise<{ artifactId: string; state: ArtifactCopyState }[]>[] = []
     for (let from = 0; from < artifactIds.length; from += foundAtOnce) {
-      const asked = api.find(artifactIds.slice(from, from + foundAtOnce))
+      const asked = api.findCopies({
+        artifactIds: artifactIds.slice(from, from + foundAtOnce),
+      })
       batches.push(asked.then(({ copies }) => copies))
     }
     const found = (await Promise.all(batches)).flat()
@@ -247,6 +252,8 @@ const isMoving: Readonly<Record<CopyingState, boolean>> = {
   stopping: true,
 }
 
+const copiesRefusal = refusalAmong(CopiesErrorCode)
+
 const refusals: Readonly<Record<CopiesErrorCode, CloudRefusalKind>> = {
   [CopiesErrorCode.NotAvailableYet]: "not_available",
   [CopiesErrorCode.InvalidRequest]: "malformed",
@@ -266,19 +273,19 @@ const refusals: Readonly<Record<CopiesErrorCode, CloudRefusalKind>> = {
 }
 
 function isSomebodyElses(cause: unknown): boolean {
-  return cause instanceof NessaCopiesError && cause.code === "forbidden"
+  return refusalCode(cause) === "forbidden"
 }
 
-function kindOf(cause: NessaCopiesError): CloudRefusal {
+function kindOf(cause: unknown): CloudRefusal {
   if (isSomebodyElses(cause)) return { kind: "not_your_account" }
-  if (cause.refusal === undefined)
-    return { kind: cause.isMalformed ? "malformed" : "unanswered" }
-  return { kind: refusals[cause.refusal] } as CloudRefusal
+  const code = copiesRefusal(cause)
+  if (code === undefined) return notAnswered(cause)
+  return { kind: refusals[code] } as CloudRefusal
 }
 
 function refusalFrom(cause: unknown): CloudRefusal {
-  if (!(cause instanceof NessaCopiesError)) return refusalOf(cause)
-  return inRun(kindOf(cause), cause.runId)
+  if (cause instanceof CloudRefused) return cause.refusal
+  return inRun(kindOf(cause), failedRun(cause))
 }
 
 async function answered<Answer>(ask: () => Promise<Answer>): Promise<Answer> {
