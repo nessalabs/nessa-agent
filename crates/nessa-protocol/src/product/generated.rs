@@ -4112,7 +4112,7 @@ pub struct McpReadResourceResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefers_border: Option<bool>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpRemoteErrorDetails {
     pub code: i64,
@@ -5005,7 +5005,7 @@ pub struct McpServersRevokeResult {
     pub remote_observation: Option<McpRemoteObservation>,
     pub evidence_acknowledged: bool,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersAuthorizationHeldDetails {
     pub applied: bool,
@@ -5104,7 +5104,7 @@ impl McpServerProblemCode {
         }
     }
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersInvalidDetails {
     pub problem: McpServerProblemCode,
@@ -5113,24 +5113,24 @@ pub struct McpServersInvalidDetails {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersRevisionConflictDetails {
     pub revision: String,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersAuditUnavailableDetails {
     pub applied: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<McpServersErrorCode>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersConfigTooLargeDetails {
     pub revision: String,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersStorageUnavailableDetails {
     pub applied: bool,

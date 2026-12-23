@@ -28,11 +28,6 @@ impl ErrorCode for dto::AppsErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::McpServersErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 impl ErrorCode for dto::AgentRuntimeCommandErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
@@ -511,6 +506,264 @@ pub enum FollowsStopError {}
 impl ErrorCode for FollowsStopError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpServersListError {
+    McpServersNotConfigured,
+    McpServersConfigInvalid,
+    McpServersConfigTooLarge(Option<dto::McpServersConfigTooLargeDetails>),
+    McpServersStorageUnavailable(dto::McpServersStorageUnavailableDetails),
+}
+impl ErrorCode for McpServersListError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::McpServersNotConfigured => "mcp_servers_not_configured",
+            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
+            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
+            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::McpServersConfigTooLarge(details) => {
+                details.as_ref().map(|details| json!(details))
+            }
+            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpServersSaveError {
+    McpServersNotConfigured,
+    McpServersInvalid(dto::McpServersInvalidDetails),
+    McpServersReservedName,
+    McpServersNotFound,
+    McpServersRevisionConflict(dto::McpServersRevisionConflictDetails),
+    McpServersBusy,
+    McpServersConfigInvalid,
+    McpServersConfigTooLarge(Option<dto::McpServersConfigTooLargeDetails>),
+    McpServersStorageUnavailable(dto::McpServersStorageUnavailableDetails),
+    AuditUnavailable(dto::McpServersAuditUnavailableDetails),
+    McpServersStopping,
+    McpServersAuthorizationHeld(dto::McpServersAuthorizationHeldDetails),
+}
+impl ErrorCode for McpServersSaveError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::McpServersNotConfigured => "mcp_servers_not_configured",
+            Self::McpServersInvalid(_) => "mcp_servers_invalid",
+            Self::McpServersReservedName => "mcp_servers_reserved_name",
+            Self::McpServersNotFound => "mcp_servers_not_found",
+            Self::McpServersRevisionConflict(_) => "mcp_servers_revision_conflict",
+            Self::McpServersBusy => "mcp_servers_busy",
+            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
+            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
+            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+            Self::AuditUnavailable(_) => "audit_unavailable",
+            Self::McpServersStopping => "mcp_servers_stopping",
+            Self::McpServersAuthorizationHeld(_) => "mcp_servers_authorization_held",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::McpServersInvalid(details) => Some(json!(details)),
+            Self::McpServersRevisionConflict(details) => Some(json!(details)),
+            Self::McpServersConfigTooLarge(details) => {
+                details.as_ref().map(|details| json!(details))
+            }
+            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            Self::AuditUnavailable(details) => Some(json!(details)),
+            Self::McpServersAuthorizationHeld(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpServersRemoveError {
+    McpServersNotConfigured,
+    McpServersInvalid(dto::McpServersInvalidDetails),
+    McpServersReservedName,
+    McpServersNotFound,
+    McpServersRevisionConflict(dto::McpServersRevisionConflictDetails),
+    McpServersBusy,
+    McpServersConfigInvalid,
+    McpServersConfigTooLarge(Option<dto::McpServersConfigTooLargeDetails>),
+    McpServersStorageUnavailable(dto::McpServersStorageUnavailableDetails),
+    AuditUnavailable(dto::McpServersAuditUnavailableDetails),
+    McpServersStopping,
+    McpServersAuthorizationHeld(dto::McpServersAuthorizationHeldDetails),
+}
+impl ErrorCode for McpServersRemoveError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::McpServersNotConfigured => "mcp_servers_not_configured",
+            Self::McpServersInvalid(_) => "mcp_servers_invalid",
+            Self::McpServersReservedName => "mcp_servers_reserved_name",
+            Self::McpServersNotFound => "mcp_servers_not_found",
+            Self::McpServersRevisionConflict(_) => "mcp_servers_revision_conflict",
+            Self::McpServersBusy => "mcp_servers_busy",
+            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
+            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
+            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+            Self::AuditUnavailable(_) => "audit_unavailable",
+            Self::McpServersStopping => "mcp_servers_stopping",
+            Self::McpServersAuthorizationHeld(_) => "mcp_servers_authorization_held",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::McpServersInvalid(details) => Some(json!(details)),
+            Self::McpServersRevisionConflict(details) => Some(json!(details)),
+            Self::McpServersConfigTooLarge(details) => {
+                details.as_ref().map(|details| json!(details))
+            }
+            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            Self::AuditUnavailable(details) => Some(json!(details)),
+            Self::McpServersAuthorizationHeld(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpServersInspectError {
+    McpServersNotConfigured,
+    McpServersInvalid(dto::McpServersInvalidDetails),
+    McpServersReservedName,
+    McpServersNotFound,
+    McpServersBusy,
+    McpServersConfigInvalid,
+    McpServersConfigTooLarge(Option<dto::McpServersConfigTooLargeDetails>),
+    McpServersStorageUnavailable(dto::McpServersStorageUnavailableDetails),
+    AuditUnavailable(dto::McpServersAuditUnavailableDetails),
+    McpServersStopping,
+    McpServerStartFailed,
+    McpServerTimedOut,
+    McpServerGone,
+    McpServerMalformed,
+    McpServerRemoteError(Option<dto::McpRemoteErrorDetails>),
+    McpServerUnreachable,
+    McpServerUnauthorized,
+    McpServerInsufficientScope,
+    McpServerSessionCollision,
+}
+impl ErrorCode for McpServersInspectError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::McpServersNotConfigured => "mcp_servers_not_configured",
+            Self::McpServersInvalid(_) => "mcp_servers_invalid",
+            Self::McpServersReservedName => "mcp_servers_reserved_name",
+            Self::McpServersNotFound => "mcp_servers_not_found",
+            Self::McpServersBusy => "mcp_servers_busy",
+            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
+            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
+            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+            Self::AuditUnavailable(_) => "audit_unavailable",
+            Self::McpServersStopping => "mcp_servers_stopping",
+            Self::McpServerStartFailed => "mcp_server_start_failed",
+            Self::McpServerTimedOut => "mcp_server_timed_out",
+            Self::McpServerGone => "mcp_server_gone",
+            Self::McpServerMalformed => "mcp_server_malformed",
+            Self::McpServerRemoteError(_) => "mcp_server_remote_error",
+            Self::McpServerUnreachable => "mcp_server_unreachable",
+            Self::McpServerUnauthorized => "mcp_server_unauthorized",
+            Self::McpServerInsufficientScope => "mcp_server_insufficient_scope",
+            Self::McpServerSessionCollision => "mcp_server_session_collision",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::McpServersInvalid(details) => Some(json!(details)),
+            Self::McpServersConfigTooLarge(details) => {
+                details.as_ref().map(|details| json!(details))
+            }
+            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            Self::AuditUnavailable(details) => Some(json!(details)),
+            Self::McpServerRemoteError(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpServersAuthorizeError {
+    McpServersNotConfigured,
+    McpServersNotFound,
+    McpServersRevisionConflict(dto::McpServersRevisionConflictDetails),
+    McpServersBusy,
+    McpServersConfigInvalid,
+    McpServersConfigTooLarge(Option<dto::McpServersConfigTooLargeDetails>),
+    McpServersStorageUnavailable(dto::McpServersStorageUnavailableDetails),
+    AuditUnavailable(dto::McpServersAuditUnavailableDetails),
+    McpServersStoreUnavailable,
+    McpServersRegistrationUnsupported,
+    McpServersDiscoveryFailed,
+    McpServersAuthorizationIncomplete,
+}
+impl ErrorCode for McpServersAuthorizeError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::McpServersNotConfigured => "mcp_servers_not_configured",
+            Self::McpServersNotFound => "mcp_servers_not_found",
+            Self::McpServersRevisionConflict(_) => "mcp_servers_revision_conflict",
+            Self::McpServersBusy => "mcp_servers_busy",
+            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
+            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
+            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+            Self::AuditUnavailable(_) => "audit_unavailable",
+            Self::McpServersStoreUnavailable => "mcp_servers_store_unavailable",
+            Self::McpServersRegistrationUnsupported => "mcp_servers_registration_unsupported",
+            Self::McpServersDiscoveryFailed => "mcp_servers_discovery_failed",
+            Self::McpServersAuthorizationIncomplete => "mcp_servers_authorization_incomplete",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::McpServersRevisionConflict(details) => Some(json!(details)),
+            Self::McpServersConfigTooLarge(details) => {
+                details.as_ref().map(|details| json!(details))
+            }
+            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            Self::AuditUnavailable(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpServersRevokeError {
+    McpServersNotConfigured,
+    McpServersNotFound,
+    McpServersRevisionConflict(dto::McpServersRevisionConflictDetails),
+    McpServersConfigInvalid,
+    McpServersConfigTooLarge(Option<dto::McpServersConfigTooLargeDetails>),
+    McpServersStorageUnavailable(dto::McpServersStorageUnavailableDetails),
+}
+impl ErrorCode for McpServersRevokeError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::McpServersNotConfigured => "mcp_servers_not_configured",
+            Self::McpServersNotFound => "mcp_servers_not_found",
+            Self::McpServersRevisionConflict(_) => "mcp_servers_revision_conflict",
+            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
+            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
+            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::McpServersRevisionConflict(details) => Some(json!(details)),
+            Self::McpServersConfigTooLarge(details) => {
+                details.as_ref().map(|details| json!(details))
+            }
+            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            _ => None,
+        }
     }
 }
 
@@ -2239,7 +2492,7 @@ impl Method for McpServersList {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::McpServersListResult;
-    type Error = dto::McpServersErrorCode;
+    type Error = McpServersListError;
 }
 pub struct McpServersSave;
 impl Method for McpServersSave {
@@ -2249,7 +2502,7 @@ impl Method for McpServersSave {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::McpServersSaveParams;
     type Answer = dto::McpServersWriteResult;
-    type Error = dto::McpServersErrorCode;
+    type Error = McpServersSaveError;
 }
 pub struct McpServersRemove;
 impl Method for McpServersRemove {
@@ -2259,7 +2512,7 @@ impl Method for McpServersRemove {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::McpServersRemoveParams;
     type Answer = dto::McpServersWriteResult;
-    type Error = dto::McpServersErrorCode;
+    type Error = McpServersRemoveError;
 }
 pub struct McpServersInspect;
 impl Method for McpServersInspect {
@@ -2269,7 +2522,7 @@ impl Method for McpServersInspect {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::McpServersInspectParams;
     type Answer = dto::McpServersInspectResult;
-    type Error = dto::McpServersErrorCode;
+    type Error = McpServersInspectError;
 }
 pub struct McpServersAuthorize;
 impl Method for McpServersAuthorize {
@@ -2279,7 +2532,7 @@ impl Method for McpServersAuthorize {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::McpServersAuthorizeParams;
     type Answer = dto::McpServersAuthorizeResult;
-    type Error = dto::McpServersErrorCode;
+    type Error = McpServersAuthorizeError;
 }
 pub struct McpServersRevoke;
 impl Method for McpServersRevoke {
@@ -2289,7 +2542,7 @@ impl Method for McpServersRevoke {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::McpServersRevokeParams;
     type Answer = dto::McpServersRevokeResult;
-    type Error = dto::McpServersErrorCode;
+    type Error = McpServersRevokeError;
 }
 pub struct AppsTrusted;
 impl Method for AppsTrusted {

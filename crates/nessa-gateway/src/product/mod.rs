@@ -18,9 +18,6 @@
 //! (`device_pairing`'s `openProduct`): only the credential verifier differs,
 //! through `socket::SessionProof`.
 //!
-//! `mcp_servers` translates `mcpServers.list`, `.save`, `.remove` and
-//! `.inspect` into `mcp_servers::application::McpServerSettings` (#391).
-//!
 //! `turn_timing` notes, on this machine only, how long a send waited for the
 //! first reply text. `nessa doctor` reads that file; nothing is sent.
 //!
@@ -127,7 +124,6 @@ mod guest;
 mod guest_bridge_route;
 mod guest_dial;
 mod mcp_apps;
-pub mod mcp_servers;
 mod native;
 mod nessa_cloud;
 mod nessa_cloud_hooks;

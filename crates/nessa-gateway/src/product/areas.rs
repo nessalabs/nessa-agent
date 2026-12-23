@@ -60,6 +60,12 @@ answered_by_areas! {
     FolderRename
     FolderMove
     FolderDelete
+    McpServersList
+    McpServersSave
+    McpServersRemove
+    McpServersInspect
+    McpServersAuthorize
+    McpServersRevoke
     OwnerChoices
     OwnerPeople
     PersonRename

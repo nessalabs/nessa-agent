@@ -16,16 +16,21 @@ nessa-conversation = { path = "../nessa-conversation" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-types = { path = "../nessa-types" }
 async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tracing = "0.1"
+uuid = "1"
 
 [dev-dependencies]
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-gateway-frame-core = { path = "../nessa-gateway-frame-core" }

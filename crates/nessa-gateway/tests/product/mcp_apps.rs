@@ -1,6 +1,5 @@
-//! What an MCP App's wire commands take from the caller, and what a server's
-//! error becomes on the wire (#348).
-use super::{app, counted_mount, remote_message, McpAppReference};
+//! What an MCP App's wire commands take from the caller (#348).
+use super::{app, counted_mount, McpAppReference};
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 
 fn reference(execution: &str, tool: &str, instance: &str) -> McpAppReference {
@@ -62,18 +61,8 @@ fn a_mount_is_counted_only_as_dispatch_accepts_it() {
 }
 
 #[test]
-fn a_servers_message_is_bounded_in_characters_with_control_characters_as_spaces() {
-    assert_eq!(remote_message("bad\nparams\t!"), "bad params !");
-    let long = "é".repeat(600);
-    let bounded = remote_message(&long);
-    assert_eq!(bounded.chars().count(), 512);
-    assert!(bounded.chars().all(|character| character == 'é'));
-    assert_eq!(remote_message(&"a".repeat(512)), "a".repeat(512));
-}
-
-#[test]
 fn the_schema_states_the_bounds_these_commands_keep() {
-    use super::{MAX_IDENTITY_BYTES, MAX_REMOTE_CODE, MAX_REMOTE_MESSAGE_CHARS};
+    use super::MAX_IDENTITY_BYTES;
     use nessa_sdk::domain::agent_execution::tools::MAX_MCP_NAME_BYTES;
     use nessa_sdk::domain::mcp_apps::MAX_UI_URI_BYTES;
     let schema: serde_json::Value = serde_json::from_str(include_str!(concat!(
@@ -92,21 +81,6 @@ fn the_schema_states_the_bounds_these_commands_keep() {
     assert_eq!(
         bytes(&defs["McpReadResourceParams"]["properties"]["uri"]),
         MAX_UI_URI_BYTES
-    );
-    let remote = &defs["McpRemoteErrorDetails"]["properties"];
-    assert_eq!(
-        remote["message"]["maxLength"].as_u64(),
-        Some(MAX_REMOTE_MESSAGE_CHARS as u64)
-    );
-    assert_eq!(remote["code"]["maximum"].as_i64(), Some(MAX_REMOTE_CODE));
-    assert_eq!(remote["code"]["minimum"].as_i64(), Some(-MAX_REMOTE_CODE));
-}
-
-#[test]
-fn a_reordering_character_is_shown_as_a_space() {
-    assert_eq!(
-        remote_message("a\u{202E}b\u{2066}c\u{2028}d\u{200F}e"),
-        "a b c d e"
     );
 }
 
