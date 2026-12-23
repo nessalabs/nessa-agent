@@ -151,6 +151,21 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
   assert.equal(expected["boat.save"], null)
 })
 
+const UNLISTED_METHODS = 182
+
+test("[CONTRACT-010|test|the-count-only-falls] no method is added without listed errors", () => {
+  const unlisted = published.filter(({ error }) => error === "UnlistedCode")
+  assert.ok(
+    unlisted.length <= UNLISTED_METHODS,
+    `${unlisted.length} methods have unlisted errors; name the new method's error enum in method-errors.mjs`,
+  )
+  assert.equal(
+    unlisted.length,
+    UNLISTED_METHODS,
+    `only ${unlisted.length} methods have unlisted errors now; lower UNLISTED_METHODS`,
+  )
+})
+
 test("[CONTRACT-008|test|a-stale-entry-is-refused] an entry must name an enum and a method", () => {
   const refuses = (table, reason) =>
     assert.throws(() => errorEnumByMethod(["a.x"], enums, table), reason)

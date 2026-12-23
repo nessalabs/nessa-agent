@@ -60,12 +60,14 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: the-closest-entry-wins, a-stale-entry-is-refused
 - **CONTRACT-009**: When the generator refuses its input, no generated file changes.
   Required scenarios: nothing-is-written
+- **CONTRACT-010**: The number of methods whose errors are not listed never grows.
+  Required scenarios: the-count-only-falls
 
 ## Checks
 
 | Rule | Check |
 | --- | --- |
-| CONTRACT-001, 006, 007, 008 | `scripts/product-protocol/method-types.test.mjs` |
+| CONTRACT-001, 006, 007, 008, 010 | `scripts/product-protocol/method-types.test.mjs` |
 | CONTRACT-001, 002 | `crates/nessa-protocol/tests/product_methods.rs` |
 | CONTRACT-003, 004, 005 | `crates/nessa-product-values/tests/values.rs` |
 | CONTRACT-004, 009 | `scripts/product-protocol/method-types.test.mjs`, `protocol-generation.test.mjs` |
