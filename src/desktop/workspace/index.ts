@@ -103,25 +103,16 @@ export {
   type GuestChat,
   type ImageBytes,
 } from "./adapters/gateway/gateway-source"
-export { sharingGateway, type SharingClient } from "./adapters/gateway/sharing-gateway"
+export { sharingGateway } from "./adapters/gateway/sharing-gateway"
 export { channelGateway } from "./adapters/gateway/channel-gateway"
 export { terminalGateway, type TerminalClient } from "./adapters/gateway/terminal-gateway"
 export { terminalsById } from "./model/terminal"
+export { decisionsGateway } from "./adapters/gateway/decisions-gateway"
 export {
-  asDecisionsClient,
-  decisionsGateway,
-  type DecisionsClient,
-} from "./adapters/gateway/decisions-gateway"
-export {
-  asDecisionInsightsClient,
   decisionInsightsGateway,
   type DecisionInsightsClient,
 } from "./adapters/gateway/decision-insights-gateway"
-export {
-  asChangesClient,
-  changesGateway,
-  type ChangesClient,
-} from "./adapters/gateway/changes-gateway"
+export { changesGateway } from "./adapters/gateway/changes-gateway"
 export { ChangesProvider } from "./ui/chrome/changes-source"
 export {
   DecisionsProvider,
@@ -151,10 +142,14 @@ export { initialWorkspaceFrom, workspaceReducer } from "./adapters/store/slice"
 export { rememberedFilter } from "./adapters/storage/remembered-filter"
 export { rememberedPins } from "./adapters/storage/remembered-pins"
 export { heldFilesGateway } from "./adapters/gateway/held-files-gateway"
-export { asOutputsClient, outputsGateway } from "./adapters/gateway/outputs-gateway"
-export { artifactsGateway, asArtifactsClient } from "./adapters/gateway/artifacts-gateway"
+export { outputsGateway } from "./adapters/gateway/outputs-gateway"
+export {
+  artifactsGateway,
+  type ArtifactsClient,
+} from "./adapters/gateway/artifacts-gateway"
 export {
   artifactChangeHub,
+  type ArtifactFollowClient,
   type ArtifactChangeHub,
 } from "./adapters/gateway/artifact-changes"
 export { createArtifactDrafts } from "./application/artifact-drafts"

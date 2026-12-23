@@ -5,7 +5,7 @@ import { nudgeList, nudgeNames } from "./named-file-nudge"
 const shared = JSON.parse(
   readFileSync(
     new URL(
-      "../../../../crates/nessa-conversation/tests/fixtures/named-file-nudge.json",
+      "../../../crates/nessa-conversation/tests/fixtures/named-file-nudge.json",
       import.meta.url,
     ),
     "utf8",

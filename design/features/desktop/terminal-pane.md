@@ -31,6 +31,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: terminal-tab-first-row-clears-header
 - **TERM-004**: A terminal has one tab. Opening one whose tab was moved out of its project, or parked, brings that tab back to the project; no second tab stays behind.
   Required scenarios: terminal-opened-again-has-one-tab
+- **TERM-005**: Keys typed while the window has no connection to the gateway are dropped, whatever else was still waiting for an answer. They never run in the shell after the connection returns.
+  Required scenarios: offline-keys
 
 ## Plan
 
@@ -42,6 +44,8 @@ Sources, each quoted where a rule below rests on it:
 - [x] `eval` Story `verification/eval/desktop/stories/terminal-tab-header-clearance.ts`
   on a local world: a terminal tab in a project, measured at the window's width
   and at 760 px.
+- [x] `test` `src/desktop/workspace/adapters/gateway/terminal-gateway.test.ts`:
+  the connection drops while a scroll back is waiting, and keys follow.
 
 ## Verification
 
