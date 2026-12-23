@@ -261,10 +261,6 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cargo clippy -p nessa-compute -p nessa-lambda-client --all-targets -- -D warnings
         if: ${{ !cancelled() }}
-      - run: node scripts/rust-packages.mjs linux cargo test CRATES
-        if: ${{ !cancelled() }}
-      - run: node scripts/rust-packages.mjs linux cargo clippy CRATES --all-targets -- -D warnings
-        if: ${{ !cancelled() }}
       - run: cargo test -p nessa-aws-setup
         if: ${{ !cancelled() }}
       - run: cargo clippy -p nessa-aws-setup --all-targets -- -D warnings
@@ -1132,6 +1128,13 @@ jobs:
         # and hit 45 twice on one PR the same night; 60 still ends a deadlock
         # long before the job does (#366).
         timeout-minutes: 60
+      - if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && runner.os == 'Linux' }}
+        env:
+          NESSA_REQUIRE_CONFORMANCE: "1"
+        run: node scripts/rust-packages.mjs linux cargo test CRATES
+        timeout-minutes: 30
+      - if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && runner.os == 'Linux' }}
+        run: node scripts/rust-packages.mjs linux cargo clippy CRATES --all-targets -- -D warnings
       # Passing libtest output is normally captured. Keep these bounded native
       # receipts visible even when a separate strict fixture precondition fails.
       - name: Capture native retained-file security query order

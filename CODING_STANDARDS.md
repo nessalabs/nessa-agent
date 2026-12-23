@@ -1233,8 +1233,8 @@ three runners if placed in the platform steps).
     A crate that must stay out of them (it does not lead to `nessa-server`, or
     its tests need a service or features of their own) gets an entry
     in `NOT_SHARED` in `scripts/rust-packages.mjs`: `onLinux` puts it in the
-    step that checks such crates once on Linux; otherwise it needs a CI step of
-    its own and a reason. A
+    step that checks such crates once on Linux; otherwise a crate with
+    tests needs a CI step of its own and a reason. A
     workflow step or package script that needs the list calls that script; it
     never spells the crates out. Cargo refuses a folder in `crates/` without a
     `Cargo.toml`, so delete what a removed crate leaves behind.

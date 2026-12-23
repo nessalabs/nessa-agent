@@ -21,15 +21,18 @@ const read = (path) => readFileSync(join(ROOT, path), "utf8")
 const workflows = readdirSync(join(ROOT, ".github/workflows")).filter((name) =>
   /\.ya?ml$/.test(name),
 )
+const uncommented = (workflow) =>
+  read(`.github/workflows/${workflow}`)
+    .split(/\r?\n/)
+    .filter((line) => !line.trimStart().startsWith("#"))
 const calls = (script) =>
   workflows.some((name) =>
-    read(`.github/workflows/${name}`).includes(`run: node ${script}`),
+    uncommented(name).some((line) => line.includes(`run: node ${script}`)),
   )
 const stepsTesting = (workflow, name) =>
-  read(`.github/workflows/${workflow}`)
-    .split("\n")
-    .filter((line) => !line.trimStart().startsWith("#"))
-    .filter((line) => new RegExp(`\\bcargo test\\b.* -p ${name}(?![\\w-])`).test(line))
+  uncommented(workflow).filter((line) =>
+    new RegExp(`\\bcargo test\\b.* -p ${name}(?![\\w-])`).test(line),
+  )
 
 function workspace(manifest, crates) {
   const root = mkdtempSync(join(tmpdir(), "rust-packages-"))
@@ -75,7 +78,7 @@ test("a crate left out is tested where its entry says", () => {
       assert.match(read(tests), new RegExp(`\\["test", "-p", "${name}"`))
     } else if (tests?.startsWith("node ")) {
       assert.ok(
-        workflows.some((each) => read(`.github/workflows/${each}`).includes(tests)),
+        workflows.some((each) => uncommented(each).some((line) => line.endsWith(tests))),
       )
     } else if (tests) assert.ok(stepsTesting(tests, name).length > 0, `${tests}: ${name}`)
     else
@@ -101,14 +104,16 @@ test("the crates checked once on Linux are linted and tested by the workflow", (
   const { linux } = packageGroups(workspacePackages())
   assert.ok(linux.includes("nessa-changes"))
   const workflow = read(".github/workflows/local-auth.yml").replaceAll("\r\n", "\n")
-  const contract = workflow
-    .split("\n  gateway-contract:\n")[1]
-    .split(/\n  \w[\w-]*:\n/)[0]
-  for (const command of ["test CRATES", "clippy CRATES --all-targets -- -D warnings"])
-    assert.ok(
-      contract.includes(`- run: node scripts/rust-packages.mjs linux cargo ${command}\n`),
-      command,
-    )
+  const steps = workflow.split("\n  local-auth:\n")[1].split(/\n  \w[\w-]*:\n/)[0]
+  const guard =
+    "      - if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' && runner.os == 'Linux' }}\n"
+  const run = "        run: node scripts/rust-packages.mjs linux cargo"
+  assert.ok(
+    steps.includes(
+      `${guard}        env:\n          NESSA_REQUIRE_CONFORMANCE: "1"\n${run} test CRATES\n`,
+    ),
+  )
+  assert.ok(steps.includes(`${guard}${run} clippy CRATES --all-targets -- -D warnings\n`))
 })
 
 test("a new crate joins the shared steps and the server's local checks by itself", () => {
