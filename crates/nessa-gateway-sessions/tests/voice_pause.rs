@@ -12,7 +12,7 @@ use nessa_conversation_stores::conversation_test_support::fixture_with_summaries
 use nessa_gateway_frame::testing::{owner, person, SignedIn};
 use nessa_gateway_frame::Handle;
 use nessa_gateway_sessions::contract_tests::an_ask;
-use nessa_gateway_sessions::stand_ins::{StandInCallDoor, StandInDoor};
+use nessa_gateway_sessions::stand_ins::{StandInCallDoor, StandInDoor, StandInUploadDoor};
 use nessa_gateway_sessions::voice::application::{
     AuditUnavailable, MintFailure, RealtimeProvider, VoiceAudit, VoiceCalls, VoiceRecord,
 };
@@ -102,6 +102,7 @@ async fn spec_sessarea_018_the_service_knows_the_call() {
     let voice = SessionsArea {
         door: Arc::new(StandInDoor::default()),
         call_door: Arc::new(StandInCallDoor::default()),
+        upload_door: Arc::new(StandInUploadDoor::default()),
         calls: Some(Arc::new(VoiceCalls::new(
             Arc::new(Key),
             Arc::new(Provider),
@@ -109,6 +110,9 @@ async fn spec_sessarea_018_the_service_knows_the_call() {
         ))),
         service: Some(service.clone()),
         rules: None,
+        issues: None,
+        teams: None,
+        attachments: None,
         access: Arc::new(SignedIn::now("person", "org", MembershipRole::Member)),
         clock: Arc::new(Stopped),
     }

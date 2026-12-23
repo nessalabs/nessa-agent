@@ -23,6 +23,14 @@ impl ChatAccess {
             .map(|_| ())
     }
 
+    pub async fn may_upload(
+        &self,
+        caller: &Caller,
+        chat: &ConversationId,
+    ) -> Result<(), &'static str> {
+        admit_command_target(self.state(), caller.session(), chat, AccessAction::Act).await
+    }
+
     pub async fn may_call_about(
         &self,
         caller: &Caller,

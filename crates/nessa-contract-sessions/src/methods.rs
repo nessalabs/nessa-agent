@@ -522,6 +522,85 @@ impl ReadBack for ConversationReorderError {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttachmentBeginError {
+    ConversationsNotConfigured,
+    ConversationNotFound,
+    ConversationDeleted,
+    ImageInputUnsupported,
+    AttachmentCapacity,
+    AttachmentStorageUnavailable,
+    AuditUnavailable,
+}
+impl ErrorCode for AttachmentBeginError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::ImageInputUnsupported => "image_input_unsupported",
+            Self::AttachmentCapacity => "attachment_capacity",
+            Self::AttachmentStorageUnavailable => "attachment_storage_unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl ReadBack for AttachmentBeginError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "conversation_deleted" => Some(Self::ConversationDeleted),
+            "image_input_unsupported" => Some(Self::ImageInputUnsupported),
+            "attachment_capacity" => Some(Self::AttachmentCapacity),
+            "attachment_storage_unavailable" => Some(Self::AttachmentStorageUnavailable),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttachmentWriteError {
+    ConversationsNotConfigured,
+    UploadTicketInvalid,
+    UploadFailed,
+    ImageInputUnsupported,
+    UnsupportedImage,
+    ImageTooLarge,
+    AttachmentStorageUnavailable,
+    AuditUnavailable,
+}
+impl ErrorCode for AttachmentWriteError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::UploadTicketInvalid => "upload_ticket_invalid",
+            Self::UploadFailed => "upload_failed",
+            Self::ImageInputUnsupported => "image_input_unsupported",
+            Self::UnsupportedImage => "unsupported_image",
+            Self::ImageTooLarge => "image_too_large",
+            Self::AttachmentStorageUnavailable => "attachment_storage_unavailable",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl ReadBack for AttachmentWriteError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "upload_ticket_invalid" => Some(Self::UploadTicketInvalid),
+            "upload_failed" => Some(Self::UploadFailed),
+            "image_input_unsupported" => Some(Self::ImageInputUnsupported),
+            "unsupported_image" => Some(Self::UnsupportedImage),
+            "image_too_large" => Some(Self::ImageTooLarge),
+            "attachment_storage_unavailable" => Some(Self::AttachmentStorageUnavailable),
+            "audit_unavailable" => Some(Self::AuditUnavailable),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConversationSetApprovalModeError {
     ConversationsNotConfigured,
@@ -635,6 +714,288 @@ impl ReadBack for ConversationSetApprovalModeError {
             "model_change_uncertain" => Some(Self::ModelChangeUncertain),
             "approval_mode_not_applied" => Some(Self::ApprovalModeNotApplied),
             "model_change_not_applied" => Some(Self::ModelChangeNotApplied),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelCreateError {
+    ConversationsNotConfigured,
+    OwnerRequired,
+    ChannelStorageUnavailable,
+    ChannelFolderNotFound,
+    ChannelFolderNotADirectory,
+    ChannelFolderRefused,
+    ChannelResourceNotFound,
+    ChannelLimitReached,
+    ChannelRequestConflict,
+    ChannelIssuesSourceNotFound,
+    ChannelIssuesSourceNotConnected,
+    ChannelIssuesSourceUnauthorized,
+    ChannelIssuesSourceUnreachable,
+}
+impl ErrorCode for ChannelCreateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::OwnerRequired => "owner_required",
+            Self::ChannelStorageUnavailable => "channel_storage_unavailable",
+            Self::ChannelFolderNotFound => "channel_folder_not_found",
+            Self::ChannelFolderNotADirectory => "channel_folder_not_a_directory",
+            Self::ChannelFolderRefused => "channel_folder_refused",
+            Self::ChannelResourceNotFound => "channel_resource_not_found",
+            Self::ChannelLimitReached => "channel_limit_reached",
+            Self::ChannelRequestConflict => "channel_request_conflict",
+            Self::ChannelIssuesSourceNotFound => "channel_issues_source_not_found",
+            Self::ChannelIssuesSourceNotConnected => "channel_issues_source_not_connected",
+            Self::ChannelIssuesSourceUnauthorized => "channel_issues_source_unauthorized",
+            Self::ChannelIssuesSourceUnreachable => "channel_issues_source_unreachable",
+        }
+    }
+}
+impl ReadBack for ChannelCreateError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "owner_required" => Some(Self::OwnerRequired),
+            "channel_storage_unavailable" => Some(Self::ChannelStorageUnavailable),
+            "channel_folder_not_found" => Some(Self::ChannelFolderNotFound),
+            "channel_folder_not_a_directory" => Some(Self::ChannelFolderNotADirectory),
+            "channel_folder_refused" => Some(Self::ChannelFolderRefused),
+            "channel_resource_not_found" => Some(Self::ChannelResourceNotFound),
+            "channel_limit_reached" => Some(Self::ChannelLimitReached),
+            "channel_request_conflict" => Some(Self::ChannelRequestConflict),
+            "channel_issues_source_not_found" => Some(Self::ChannelIssuesSourceNotFound),
+            "channel_issues_source_not_connected" => Some(Self::ChannelIssuesSourceNotConnected),
+            "channel_issues_source_unauthorized" => Some(Self::ChannelIssuesSourceUnauthorized),
+            "channel_issues_source_unreachable" => Some(Self::ChannelIssuesSourceUnreachable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelListError {
+    ConversationsNotConfigured,
+    OwnerRequired,
+    ChannelStorageUnavailable,
+}
+impl ErrorCode for ChannelListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::OwnerRequired => "owner_required",
+            Self::ChannelStorageUnavailable => "channel_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for ChannelListError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "owner_required" => Some(Self::OwnerRequired),
+            "channel_storage_unavailable" => Some(Self::ChannelStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelSetCoordinatorError {
+    ConversationsNotConfigured,
+    OwnerRequired,
+    ChannelStorageUnavailable,
+}
+impl ErrorCode for ChannelSetCoordinatorError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::OwnerRequired => "owner_required",
+            Self::ChannelStorageUnavailable => "channel_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for ChannelSetCoordinatorError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "owner_required" => Some(Self::OwnerRequired),
+            "channel_storage_unavailable" => Some(Self::ChannelStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelSetDefaultsError {
+    ConversationsNotConfigured,
+    OwnerRequired,
+    ChannelStorageUnavailable,
+}
+impl ErrorCode for ChannelSetDefaultsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::OwnerRequired => "owner_required",
+            Self::ChannelStorageUnavailable => "channel_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for ChannelSetDefaultsError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "owner_required" => Some(Self::OwnerRequired),
+            "channel_storage_unavailable" => Some(Self::ChannelStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelSetHomeError {
+    ConversationsNotConfigured,
+    OwnerRequired,
+    ChannelStorageUnavailable,
+    PlaceChanged,
+    BoxNotFound,
+}
+impl ErrorCode for ChannelSetHomeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::OwnerRequired => "owner_required",
+            Self::ChannelStorageUnavailable => "channel_storage_unavailable",
+            Self::PlaceChanged => "place_changed",
+            Self::BoxNotFound => "box_not_found",
+        }
+    }
+}
+impl ReadBack for ChannelSetHomeError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "owner_required" => Some(Self::OwnerRequired),
+            "channel_storage_unavailable" => Some(Self::ChannelStorageUnavailable),
+            "place_changed" => Some(Self::PlaceChanged),
+            "box_not_found" => Some(Self::BoxNotFound),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelFolderPackError {
+    ConversationsNotConfigured,
+    OwnerRequired,
+    ChannelStorageUnavailable,
+    ChannelFolderTooLarge,
+}
+impl ErrorCode for ChannelFolderPackError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::OwnerRequired => "owner_required",
+            Self::ChannelStorageUnavailable => "channel_storage_unavailable",
+            Self::ChannelFolderTooLarge => "channel_folder_too_large",
+        }
+    }
+}
+impl ReadBack for ChannelFolderPackError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "owner_required" => Some(Self::OwnerRequired),
+            "channel_storage_unavailable" => Some(Self::ChannelStorageUnavailable),
+            "channel_folder_too_large" => Some(Self::ChannelFolderTooLarge),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelFolderReadError {
+    ConversationsNotConfigured,
+    OwnerRequired,
+    ChannelStorageUnavailable,
+    ChannelCopyGone,
+}
+impl ErrorCode for ChannelFolderReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::OwnerRequired => "owner_required",
+            Self::ChannelStorageUnavailable => "channel_storage_unavailable",
+            Self::ChannelCopyGone => "channel_copy_gone",
+        }
+    }
+}
+impl ReadBack for ChannelFolderReadError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "owner_required" => Some(Self::OwnerRequired),
+            "channel_storage_unavailable" => Some(Self::ChannelStorageUnavailable),
+            "channel_copy_gone" => Some(Self::ChannelCopyGone),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelIconError {
+    ConversationsNotConfigured,
+    OwnerRequired,
+    ChannelStorageUnavailable,
+}
+impl ErrorCode for ChannelIconError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::OwnerRequired => "owner_required",
+            Self::ChannelStorageUnavailable => "channel_storage_unavailable",
+        }
+    }
+}
+impl ReadBack for ChannelIconError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "owner_required" => Some(Self::OwnerRequired),
+            "channel_storage_unavailable" => Some(Self::ChannelStorageUnavailable),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelFolderSeedError {
+    ConversationsNotConfigured,
+    OwnerRequired,
+    ChannelStorageUnavailable,
+    ChannelFolderTooLarge,
+    ChannelCopyMismatch,
+}
+impl ErrorCode for ChannelFolderSeedError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::OwnerRequired => "owner_required",
+            Self::ChannelStorageUnavailable => "channel_storage_unavailable",
+            Self::ChannelFolderTooLarge => "channel_folder_too_large",
+            Self::ChannelCopyMismatch => "channel_copy_mismatch",
+        }
+    }
+}
+impl ReadBack for ChannelFolderSeedError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversations_not_configured" => Some(Self::ConversationsNotConfigured),
+            "owner_required" => Some(Self::OwnerRequired),
+            "channel_storage_unavailable" => Some(Self::ChannelStorageUnavailable),
+            "channel_folder_too_large" => Some(Self::ChannelFolderTooLarge),
+            "channel_copy_mismatch" => Some(Self::ChannelCopyMismatch),
             _ => None,
         }
     }
@@ -1216,6 +1577,143 @@ impl ErrorCode for VoiceEndCallError {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangesReadError {
+    ConversationNotFound,
+    ChangesUnavailable,
+    ChangesGitUnavailable,
+    ChangesGitFailed,
+}
+impl ErrorCode for ChangesReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ChangesUnavailable => "changes_unavailable",
+            Self::ChangesGitUnavailable => "changes_git_unavailable",
+            Self::ChangesGitFailed => "changes_git_failed",
+        }
+    }
+}
+impl ReadBack for ChangesReadError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "changes_unavailable" => Some(Self::ChangesUnavailable),
+            "changes_git_unavailable" => Some(Self::ChangesGitUnavailable),
+            "changes_git_failed" => Some(Self::ChangesGitFailed),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangesFileError {
+    ConversationNotFound,
+    ChangesUnavailable,
+    ChangesGitUnavailable,
+    ChangesGitFailed,
+}
+impl ErrorCode for ChangesFileError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ChangesUnavailable => "changes_unavailable",
+            Self::ChangesGitUnavailable => "changes_git_unavailable",
+            Self::ChangesGitFailed => "changes_git_failed",
+        }
+    }
+}
+impl ReadBack for ChangesFileError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "changes_unavailable" => Some(Self::ChangesUnavailable),
+            "changes_git_unavailable" => Some(Self::ChangesGitUnavailable),
+            "changes_git_failed" => Some(Self::ChangesGitFailed),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangesGuideReadError {
+    ConversationNotFound,
+    ChangesUnavailable,
+    ChangesGitUnavailable,
+    ChangesGitFailed,
+}
+impl ErrorCode for ChangesGuideReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ChangesUnavailable => "changes_unavailable",
+            Self::ChangesGitUnavailable => "changes_git_unavailable",
+            Self::ChangesGitFailed => "changes_git_failed",
+        }
+    }
+}
+impl ReadBack for ChangesGuideReadError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "changes_unavailable" => Some(Self::ChangesUnavailable),
+            "changes_git_unavailable" => Some(Self::ChangesGitUnavailable),
+            "changes_git_failed" => Some(Self::ChangesGitFailed),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangesGuideSetError {
+    ConversationNotFound,
+    ChangesUnavailable,
+    ChangesGitUnavailable,
+    ChangesGitFailed,
+    GuideStale,
+    GuideUnknownPath,
+    GuideIncomplete,
+    GuidePartsOutOfRange,
+    GuideBadRange,
+    GuideBadSequence,
+    GuideTooLarge,
+}
+impl ErrorCode for ChangesGuideSetError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ChangesUnavailable => "changes_unavailable",
+            Self::ChangesGitUnavailable => "changes_git_unavailable",
+            Self::ChangesGitFailed => "changes_git_failed",
+            Self::GuideStale => "guide_stale",
+            Self::GuideUnknownPath => "guide_unknown_path",
+            Self::GuideIncomplete => "guide_incomplete",
+            Self::GuidePartsOutOfRange => "guide_parts_out_of_range",
+            Self::GuideBadRange => "guide_bad_range",
+            Self::GuideBadSequence => "guide_bad_sequence",
+            Self::GuideTooLarge => "guide_too_large",
+        }
+    }
+}
+impl ReadBack for ChangesGuideSetError {
+    fn from_wire(code: &str, _details: Option<Value>) -> Option<Self> {
+        match code {
+            "conversation_not_found" => Some(Self::ConversationNotFound),
+            "changes_unavailable" => Some(Self::ChangesUnavailable),
+            "changes_git_unavailable" => Some(Self::ChangesGitUnavailable),
+            "changes_git_failed" => Some(Self::ChangesGitFailed),
+            "guide_stale" => Some(Self::GuideStale),
+            "guide_unknown_path" => Some(Self::GuideUnknownPath),
+            "guide_incomplete" => Some(Self::GuideIncomplete),
+            "guide_parts_out_of_range" => Some(Self::GuidePartsOutOfRange),
+            "guide_bad_range" => Some(Self::GuideBadRange),
+            "guide_bad_sequence" => Some(Self::GuideBadSequence),
+            "guide_too_large" => Some(Self::GuideTooLarge),
+            _ => None,
+        }
+    }
+}
 pub struct ConversationCreate;
 impl Method for ConversationCreate {
     const NAME: &'static str = names::CONVERSATION_CREATE;
@@ -1619,10 +2117,10 @@ impl Method for AttachmentBegin {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::UploadBegins;
     const GRANT: Option<&'static str> = Some("artifacts.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = shapes::AttachmentBeginParams;
     type Answer = shapes::AttachmentBeginResult;
-    type Error = UnlistedCode;
+    type Error = AttachmentBeginError;
 }
 pub struct AttachmentWrite;
 impl Method for AttachmentWrite {
@@ -1630,10 +2128,10 @@ impl Method for AttachmentWrite {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("artifacts.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(180000));
     type Params = shapes::AttachmentWriteParams;
     type Answer = shapes::AttachmentWriteResult;
-    type Error = UnlistedCode;
+    type Error = AttachmentWriteError;
 }
 pub struct ConversationSetApprovalMode;
 impl Method for ConversationSetApprovalMode {
@@ -1743,10 +2241,10 @@ impl Method for ChannelCreate {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("projects.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(90000));
     type Params = shapes::ChannelCreateParams;
     type Answer = shapes::ChannelCreateResult;
-    type Error = nessa_product_values::shapes::ChannelErrorCode;
+    type Error = ChannelCreateError;
 }
 pub struct ChannelList;
 impl Method for ChannelList {
@@ -1757,7 +2255,7 @@ impl Method for ChannelList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ChannelListParams;
     type Answer = shapes::ChannelListResult;
-    type Error = nessa_product_values::shapes::ChannelErrorCode;
+    type Error = ChannelListError;
 }
 pub struct ChannelSetCoordinator;
 impl Method for ChannelSetCoordinator {
@@ -1768,7 +2266,7 @@ impl Method for ChannelSetCoordinator {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ChannelSetCoordinatorParams;
     type Answer = shapes::ChannelSetCoordinatorResult;
-    type Error = nessa_product_values::shapes::ChannelErrorCode;
+    type Error = ChannelSetCoordinatorError;
 }
 pub struct ChannelSetDefaults;
 impl Method for ChannelSetDefaults {
@@ -1779,7 +2277,7 @@ impl Method for ChannelSetDefaults {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ChannelSetDefaultsParams;
     type Answer = shapes::ChannelSetDefaultsResult;
-    type Error = nessa_product_values::shapes::ChannelErrorCode;
+    type Error = ChannelSetDefaultsError;
 }
 pub struct ChannelSetHome;
 impl Method for ChannelSetHome {
@@ -1790,7 +2288,7 @@ impl Method for ChannelSetHome {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ChannelSetHomeParams;
     type Answer = shapes::ChannelSetHomeResult;
-    type Error = nessa_product_values::shapes::ChannelErrorCode;
+    type Error = ChannelSetHomeError;
 }
 pub struct ChannelFolderPack;
 impl Method for ChannelFolderPack {
@@ -1798,10 +2296,10 @@ impl Method for ChannelFolderPack {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("projects.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::ChannelFolderPackParams;
     type Answer = shapes::ChannelFolderPackResult;
-    type Error = nessa_product_values::shapes::ChannelErrorCode;
+    type Error = ChannelFolderPackError;
 }
 pub struct ChannelFolderRead;
 impl Method for ChannelFolderRead {
@@ -1812,7 +2310,7 @@ impl Method for ChannelFolderRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ChannelFolderReadParams;
     type Answer = shapes::ChannelFolderReadResult;
-    type Error = nessa_product_values::shapes::ChannelErrorCode;
+    type Error = ChannelFolderReadError;
 }
 pub struct ChannelIcon;
 impl Method for ChannelIcon {
@@ -1823,7 +2321,7 @@ impl Method for ChannelIcon {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ChannelIconParams;
     type Answer = shapes::ChannelIconResult;
-    type Error = nessa_product_values::shapes::ChannelErrorCode;
+    type Error = ChannelIconError;
 }
 pub struct ChannelFolderSeed;
 impl Method for ChannelFolderSeed {
@@ -1831,10 +2329,10 @@ impl Method for ChannelFolderSeed {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("projects.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::ChannelFolderSeedParams;
     type Answer = shapes::ChannelFolderSeedResult;
-    type Error = nessa_product_values::shapes::ChannelErrorCode;
+    type Error = ChannelFolderSeedError;
 }
 pub struct ReplyStyleRead;
 impl Method for ReplyStyleRead {
@@ -2097,10 +2595,10 @@ impl Method for ChangesRead {
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::ChangeReads;
     const GRANT: Option<&'static str> = Some("projects.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = shapes::ChangesReadParams;
     type Answer = shapes::ChangesReadResult;
-    type Error = shapes::ChangesErrorCode;
+    type Error = WithDetails<ChangesReadError, shapes::ChangesErrorDetails>;
 }
 pub struct ChangesFile;
 impl Method for ChangesFile {
@@ -2108,10 +2606,10 @@ impl Method for ChangesFile {
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::ChangeReads;
     const GRANT: Option<&'static str> = Some("projects.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = shapes::ChangesFileParams;
     type Answer = shapes::ChangesFileResult;
-    type Error = shapes::ChangesErrorCode;
+    type Error = WithDetails<ChangesFileError, shapes::ChangesErrorDetails>;
 }
 pub struct ChangesGuideRead;
 impl Method for ChangesGuideRead {
@@ -2119,10 +2617,10 @@ impl Method for ChangesGuideRead {
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::ChangeReads;
     const GRANT: Option<&'static str> = Some("projects.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = shapes::ChangesGuideReadParams;
     type Answer = shapes::ChangesGuideReadResult;
-    type Error = shapes::ChangesErrorCode;
+    type Error = WithDetails<ChangesGuideReadError, shapes::ChangesErrorDetails>;
 }
 pub struct ChangesGuideSet;
 impl Method for ChangesGuideSet {
@@ -2130,10 +2628,10 @@ impl Method for ChangesGuideSet {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::ChangeReads;
     const GRANT: Option<&'static str> = Some("projects.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = shapes::ChangesGuideSetParams;
     type Answer = shapes::ChangesGuideSetResult;
-    type Error = shapes::ChangesErrorCode;
+    type Error = WithDetails<ChangesGuideSetError, shapes::ChangesErrorDetails>;
 }
 pub struct ConversationSetProfile;
 impl Method for ConversationSetProfile {

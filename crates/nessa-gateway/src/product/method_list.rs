@@ -4952,6 +4952,12 @@ impl ProductMethod {
             ProductMethod::ConversationReorder => {
                 within::<nessa_contract_sessions::methods::ConversationReorder>()
             }
+            ProductMethod::AttachmentBegin => {
+                within::<nessa_contract_sessions::methods::AttachmentBegin>()
+            }
+            ProductMethod::AttachmentWrite => {
+                within::<nessa_contract_sessions::methods::AttachmentWrite>()
+            }
             ProductMethod::ConversationSetApprovalMode => {
                 within::<nessa_contract_sessions::methods::ConversationSetApprovalMode>()
             }
@@ -5020,6 +5026,15 @@ impl ProductMethod {
             ProductMethod::ConversationSubscribeList => {
                 within::<nessa_contract_sessions::methods::ConversationSubscribeList>()
             }
+            ProductMethod::ChannelCreate => {
+                within::<nessa_contract_sessions::methods::ChannelCreate>()
+            }
+            ProductMethod::ChannelFolderPack => {
+                within::<nessa_contract_sessions::methods::ChannelFolderPack>()
+            }
+            ProductMethod::ChannelFolderSeed => {
+                within::<nessa_contract_sessions::methods::ChannelFolderSeed>()
+            }
             ProductMethod::ConversationSubscribeEvents => {
                 within::<nessa_contract_sessions::methods::ConversationSubscribeEvents>()
             }
@@ -5055,6 +5070,14 @@ impl ProductMethod {
             }
             ProductMethod::ConversationResetSandbox => {
                 within::<nessa_contract_sessions::methods::ConversationResetSandbox>()
+            }
+            ProductMethod::ChangesRead => within::<nessa_contract_sessions::methods::ChangesRead>(),
+            ProductMethod::ChangesFile => within::<nessa_contract_sessions::methods::ChangesFile>(),
+            ProductMethod::ChangesGuideRead => {
+                within::<nessa_contract_sessions::methods::ChangesGuideRead>()
+            }
+            ProductMethod::ChangesGuideSet => {
+                within::<nessa_contract_sessions::methods::ChangesGuideSet>()
             }
             ProductMethod::EnterpriseJoin => {
                 within::<nessa_contract_people::methods::EnterpriseJoin>()

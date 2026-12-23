@@ -2481,6 +2481,7 @@ mod admission {
         }
 
         async fn sign_in_to(&self, state: ProductRouteState) -> (TestPeer, Value) {
+            let state = crate::product::chat_access::tests::with_sessions_area(&state);
             let (socket, mut peer) = test_socket(None);
             tokio::spawn(crate::product::socket::handle_socket(socket, state));
             let challenge = text(peer.message().await);

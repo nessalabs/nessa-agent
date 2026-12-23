@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
+import { longestWait } from "../domain/method-waits.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import type { Channel } from "../generated/product.js"
 import { channelRefusal, createChannelApi } from "./channel-api.js"
@@ -56,7 +57,9 @@ describe("the person's channels", () => {
       resources: ["/Users/me/brand-kit"],
     }
     expect(await api.create(params)).toEqual(made)
-    expect(request).toHaveBeenCalledWith("channel.create", params)
+    expect(request).toHaveBeenCalledWith("channel.create", params, {
+      atLeastMs: longestWait("channel.create", {}),
+    })
     expect(await api.list()).toEqual({ channels: [conversations, made], complete: true })
     expect(request).toHaveBeenLastCalledWith("channel.list", {})
   })
@@ -178,7 +181,9 @@ describe("the person's channels", () => {
       twinOf: { gateway: "gw_mac", channel: "default" },
     }
     expect(await api.create(params)).toEqual(twin)
-    expect(request).toHaveBeenCalledWith("channel.create", params)
+    expect(request).toHaveBeenCalledWith("channel.create", params, {
+      atLeastMs: longestWait("channel.create", {}),
+    })
   })
 
   it("refuses a place or a root that is not the protocol's", async () => {
@@ -277,14 +282,18 @@ describe("the person's channels", () => {
         data: piece,
       }),
     ).toEqual({ received: 3, seeded: true })
-    expect(request).toHaveBeenLastCalledWith("channel.folderSeed", {
-      requestId: "s",
-      channelId: "ch_abcdefgh27",
-      digest,
-      size: 3,
-      offset: 0,
-      data: "AQID",
-    })
+    expect(request).toHaveBeenLastCalledWith(
+      "channel.folderSeed",
+      {
+        requestId: "s",
+        channelId: "ch_abcdefgh27",
+        digest,
+        size: 3,
+        offset: 0,
+        data: "AQID",
+      },
+      { atLeastMs: longestWait("channel.folderSeed", {}) },
+    )
   })
 
   it("reads a channel's icon, or null when it has none", async () => {

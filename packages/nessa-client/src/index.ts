@@ -632,6 +632,7 @@ export type { ConversationArtifactReference } from "./generated/product.js"
 export {
   ChangedStatus,
   ChangesErrorCode,
+  type ChangesErrorDetails,
   type ChangedFile,
   type ChangeGuide,
   type ChangesFileParams,

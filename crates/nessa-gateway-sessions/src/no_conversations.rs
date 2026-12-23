@@ -1,26 +1,39 @@
+use std::path::PathBuf;
+
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+use nessa_changes::application::{FileAnswer, FileRequest, StoredGuide};
+use nessa_changes::domain::ChangeVersion;
+use nessa_contract_sessions::shapes::ChannelIcon;
 use nessa_conversation::application::{
-    ConversationCaller, ConversationError, ConversationModelSelection, DecisionExplainOutcome,
-    DecisionForCall, DecisionLogPageResult, DecisionOverview, DecisionsRead, HelperSettingsChange,
-    ListedPermissionRule, ProjectRulesRead, RuleChangeOutcome, RuleChangeRequest, RulePrincipal,
-    StoredHelperQueue, StoredHelperSettings, VoiceRead, VoiceReadAnswer,
+    ChangesFailure, ChannelListing, ConversationCaller, ConversationChanges, ConversationError,
+    ConversationModelSelection, ConversationService, DecisionExplainOutcome, DecisionForCall,
+    DecisionLogPageResult, DecisionOverview, DecisionsRead, FolderPack, HelperSettingsChange,
+    ListedPermissionRule, PlacedChannel, ProjectRulesRead, RuleChangeOutcome, RuleChangeRequest,
+    RulePrincipal, SeedChunk, SeedState, StoredHelperQueue, StoredHelperSettings, VoiceRead,
+    VoiceReadAnswer,
 };
-use nessa_conversation::domain::{ChannelId, ReplyStyle, ReplyStyleSettings, StyleRole};
-use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_conversation::domain::{
+    Channel, ChannelId, ChannelPlace, ChannelRequest, ChannelTwin, ReplyStyle, ReplyStyleSettings,
+    StyleRole,
+};
+use nessa_product_values::shapes::{ChannelErrorCode, ConversationErrorCode};
 use nessa_product_values::Applied;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId, ConversationTitle,
 };
 use nessa_session_view::view::{ConversationReorderOutcome, ConversationSandboxView, OwnerAsk};
 use nessa_types::agents::AgentId;
+use serde_json::Value;
 
+use crate::changes::{ChangesRefused, ChatChanges};
 use crate::decisions::{ChatDecisions, DecisionHelper, DecisionHistory, Explanation, LogPage};
 use crate::door::Opened;
 use crate::failed::Failed;
 use crate::permission_rules::{KeptRules, RulesFailed};
 use crate::project_rules::{RulesAsked, RulesOfProjects};
+use crate::projects::{FitIcon, FolderCopies, KeptProjects, MadeProjects, NotDone};
 use crate::reply_styles::{ReplyStyleChoices, StylesFailed};
 use crate::running::{HowItRuns, NotRun, WaitingTurns};
 use crate::upkeep::ChatUpkeep;
@@ -285,5 +298,154 @@ impl WaitingTurns for NoConversations {
 
     async fn close(&self, _: Opened) -> Result<(), NotRun> {
         Err(NOT_RUN)
+    }
+}
+
+const NOT_DONE: NotDone = NotDone {
+    code: ChannelErrorCode::ConversationsNotConfigured,
+    applied: Applied::No,
+};
+
+#[async_trait]
+impl KeptProjects for NoConversations {
+    fn whose(&self, _: &ConversationCaller) -> Result<Owner, NotDone> {
+        Err(NOT_DONE)
+    }
+
+    async fn list(&self, _: &ConversationCaller) -> Result<ChannelListing, NotDone> {
+        Err(NOT_DONE)
+    }
+
+    async fn icon(
+        &self,
+        _: &ConversationCaller,
+        _: &ChannelId,
+        _: FitIcon,
+    ) -> Result<Option<ChannelIcon>, NotDone> {
+        Err(NOT_DONE)
+    }
+
+    async fn set_coordinator(
+        &self,
+        _: &ConversationCaller,
+        _: &ChannelId,
+        _: bool,
+    ) -> Result<PlacedChannel, NotDone> {
+        Err(NOT_DONE)
+    }
+
+    async fn set_defaults(
+        &self,
+        _: &ConversationCaller,
+        _: &ChannelId,
+        _: AgentId,
+        _: ConversationModelId,
+    ) -> Result<PlacedChannel, NotDone> {
+        Err(NOT_DONE)
+    }
+
+    async fn set_home(
+        &self,
+        _: &ConversationCaller,
+        _: &ChannelId,
+        _: u64,
+        _: Option<ChannelTwin>,
+    ) -> Result<PlacedChannel, NotDone> {
+        Err(NOT_DONE)
+    }
+}
+
+#[async_trait]
+impl MadeProjects for NoConversations {
+    fn id(&self, owner: &Owner, request_id: &str) -> ChannelId {
+        ConversationService::channel_id(owner, request_id)
+    }
+
+    async fn made_before(&self, _: &Owner, _: &str) -> Result<bool, NotDone> {
+        Err(NOT_DONE)
+    }
+
+    async fn make(
+        &self,
+        _: ConversationCaller,
+        _: Owner,
+        _: String,
+        _: ChannelRequest,
+    ) -> Result<Channel, NotDone> {
+        Err(NOT_DONE)
+    }
+
+    async fn place_of(&self, _: &Channel) -> Result<ChannelPlace, NotDone> {
+        Err(NOT_DONE)
+    }
+}
+
+#[async_trait]
+impl FolderCopies for NoConversations {
+    async fn pack(&self, _: &ConversationCaller, _: &ChannelId) -> Result<FolderPack, NotDone> {
+        Err(NOT_DONE)
+    }
+
+    async fn read(
+        &self,
+        _: &ConversationCaller,
+        _: &ChannelId,
+        _: String,
+        _: u64,
+    ) -> Result<Vec<u8>, NotDone> {
+        Err(NOT_DONE)
+    }
+
+    async fn seed(
+        &self,
+        _: &ConversationCaller,
+        _: &ChannelId,
+        _: SeedChunk,
+    ) -> Result<SeedState, NotDone> {
+        Err(NOT_DONE)
+    }
+}
+
+const NOT_SERVED: ChangesRefused = ChangesRefused {
+    why: ChangesFailure::Unavailable,
+    applied: Applied::No,
+};
+
+#[async_trait]
+impl ChatChanges for NoConversations {
+    async fn read(
+        &self,
+        _: &ConversationCaller,
+        _: &ConversationId,
+        _: Option<&str>,
+    ) -> Result<ConversationChanges, ChangesRefused> {
+        Err(NOT_SERVED)
+    }
+
+    async fn file(
+        &self,
+        _: &ConversationCaller,
+        _: &ConversationId,
+        _: FileRequest,
+    ) -> Result<FileAnswer, ChangesRefused> {
+        Err(NOT_SERVED)
+    }
+
+    async fn guide(
+        &self,
+        _: &ConversationCaller,
+        _: &ConversationId,
+    ) -> Result<Option<(PathBuf, Option<StoredGuide>)>, ChangesRefused> {
+        Err(NOT_SERVED)
+    }
+
+    async fn set_guide(
+        &self,
+        _: &ConversationCaller,
+        _: &ConversationId,
+        _: &str,
+        _: Value,
+    ) -> Result<(PathBuf, ChangeVersion), ChangesRefused> {
+        Err(NOT_SERVED)
     }
 }

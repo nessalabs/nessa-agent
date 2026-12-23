@@ -1,0 +1,483 @@
+use std::sync::Arc;
+
+use nessa_contract_sessions::methods::{
+    ChannelCreate, ChannelFolderPack, ChannelFolderRead, ChannelFolderSeed, ChannelIcon,
+    ChannelList, ChannelSetCoordinator, ChannelSetDefaults, ChannelSetHome,
+};
+use nessa_conversation::application::{ChannelError, CopyRefusal};
+use nessa_conversation::domain::ChannelId;
+use nessa_gateway_frame::testing::{admitted, owner, person};
+use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused};
+use nessa_gateway_sessions::stand_ins::{
+    BookFault, KeptIssueOrigins, StandInProjects, OFFERED_MODEL, REPOSITORY_ID,
+};
+use nessa_gateway_sessions::{NoConversations, ProjectsArea};
+use nessa_issues::application::{SourceError, SourceRefused, SourceState};
+use nessa_product_values::{Applied, ErrorCode, Method};
+use serde_json::{json, Value};
+
+const BOX: &str = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40";
+
+type Told = Result<Value, (&'static str, Applied)>;
+
+struct Setup {
+    area: ProjectsArea,
+    kept: Arc<StandInProjects>,
+    issues: Arc<KeptIssueOrigins>,
+}
+
+fn setup() -> Setup {
+    let kept = Arc::new(StandInProjects::default());
+    let issues = Arc::new(KeptIssueOrigins::default());
+    Setup {
+        area: ProjectsArea {
+            kept: kept.clone(),
+            made: kept.clone(),
+            copies: kept.clone(),
+            issues: Some(issues.clone()),
+            teams: None,
+        },
+        kept,
+        issues,
+    }
+}
+
+fn someone() -> Caller {
+    owner(person("person", "org"))
+}
+
+async fn by<M: Method>(area: &ProjectsArea, caller: &Caller, params: Value) -> Told
+where
+    ProjectsArea: Handle<M>,
+{
+    let params = serde_json::from_value(params).expect("params");
+    match Handle::<M>::handle(area, caller, params).await {
+        Ok(answer) => Ok(serde_json::to_value(answer).expect("JSON")),
+        Err(Refused::Because(own)) => Err((own.code(), Applied::No)),
+        Err(Refused::Unknown(own)) => Err((own.code(), Applied::Unknown)),
+        Err(Refused::Shared(shared)) => Err((shared.code(), Applied::No)),
+        Err(Refused::UnknownShared(shared)) => Err((shared.code(), Applied::Unknown)),
+    }
+}
+
+fn a_create(request: &str) -> Value {
+    json!({ "requestId": request, "name": "Notes", "agent": "claude", "model": OFFERED_MODEL })
+}
+
+fn with(mut params: Value, more: Value) -> Value {
+    let given = params.as_object_mut().expect("an object");
+    given.extend(more.as_object().expect("an object").clone());
+    params
+}
+
+async fn create(setup: &Setup, params: Value) -> Told {
+    by::<ChannelCreate>(&setup.area, &someone(), params).await
+}
+
+async fn a_project(setup: &Setup) -> String {
+    let made = create(setup, a_create("first")).await.unwrap();
+    made["channel"]["channelId"].as_str().unwrap().to_owned()
+}
+
+const METHODS: [&str; 9] = [
+    "channel.create",
+    "channel.list",
+    "channel.icon",
+    "channel.setCoordinator",
+    "channel.setDefaults",
+    "channel.setHome",
+    "channel.folderPack",
+    "channel.folderRead",
+    "channel.folderSeed",
+];
+
+async fn call(area: &ProjectsArea, method: &str, project: &str) -> Told {
+    let on = |more| {
+        with(
+            json!({ "channelId": project, "requestId": "request" }),
+            more,
+        )
+    };
+    let digest = format!("sha256:{}", "0".repeat(64));
+    let caller = someone();
+    match method {
+        "channel.create" => by::<ChannelCreate>(area, &caller, a_create("another")).await,
+        "channel.list" => by::<ChannelList>(area, &caller, json!({})).await,
+        "channel.icon" => by::<ChannelIcon>(area, &caller, json!({ "channelId": project })).await,
+        "channel.setCoordinator" => {
+            by::<ChannelSetCoordinator>(area, &caller, on(json!({ "on": false }))).await
+        }
+        "channel.setDefaults" => {
+            let more = json!({ "agent": "claude", "model": "other" });
+            by::<ChannelSetDefaults>(area, &caller, on(more)).await
+        }
+        "channel.setHome" => {
+            let more = json!({ "expectedVersion": 0, "home": null });
+            by::<ChannelSetHome>(area, &caller, on(more)).await
+        }
+        "channel.folderPack" => by::<ChannelFolderPack>(area, &caller, on(json!({}))).await,
+        "channel.folderRead" => {
+            let params = json!({ "channelId": project, "digest": digest, "offset": 0 });
+            by::<ChannelFolderRead>(area, &caller, params).await
+        }
+        _ => {
+            let more = json!({ "digest": digest, "size": 4, "offset": 0, "data": "YWI=" });
+            by::<ChannelFolderSeed>(area, &caller, on(more)).await
+        }
+    }
+}
+
+fn is_a_read(method: &str) -> bool {
+    matches!(
+        method,
+        "channel.list" | "channel.icon" | "channel.folderRead"
+    )
+}
+
+#[tokio::test]
+async fn spec_sessarea_061_a_project_is_made_and_told() {
+    let setup = setup();
+    let told = create(&setup, a_create("first")).await.unwrap();
+    assert_eq!(told["channel"]["name"], "Notes");
+    assert_eq!(told["channel"]["approvalMode"], "ask");
+    assert_eq!(told["channel"]["place"]["version"], 0);
+    assert_eq!(
+        told["channel"]["owner"],
+        json!({ "kind": "person", "id": "person" })
+    );
+    assert_eq!(create(&setup, a_create("first")).await.unwrap(), told);
+    assert_eq!(setup.kept.projects().len(), 1);
+    let other = with(a_create("first"), json!({ "name": "Other" }));
+    let conflict = ("channel_request_conflict", Applied::No);
+    assert_eq!(create(&setup, other).await, Err(conflict));
+    let made_by = &setup.kept.changed_by()[0];
+    assert_eq!(made_by.principal_id.as_str(), "person");
+    assert_eq!(made_by.action_id, "first");
+    assert!(setup.issues.turn_is_free());
+}
+
+#[tokio::test]
+async fn spec_sessarea_061_issues_come_from_the_repository_that_was_named() {
+    let setup = setup();
+    let issues = json!({ "issues": { "kind": "github", "repository": "acme/app" } });
+    let asked = with(a_create("first"), issues);
+    let told = create(&setup, asked.clone()).await.unwrap();
+    assert_eq!(told["issues"]["kind"], "github");
+    assert_eq!(told["issues"]["repository"], "acme/app");
+    assert_eq!(told["issues"]["repositoryId"], REPOSITORY_ID);
+    assert_eq!(told["issues"]["state"], "armed");
+    setup
+        .issues
+        .refuse(SourceRefused::Source(SourceError::NotFound));
+    assert_eq!(create(&setup, asked).await.unwrap(), told);
+}
+
+#[tokio::test]
+async fn spec_sessarea_061_no_project_is_made_without_its_repository() {
+    let issues = json!({ "issues": { "kind": "github", "repository": "acme/app" } });
+    for (why, told) in [
+        (
+            SourceRefused::Source(SourceError::NotFound),
+            ("channel_issues_source_not_found", Applied::No),
+        ),
+        (
+            SourceRefused::Source(SourceError::NotConnected),
+            ("channel_issues_source_not_connected", Applied::No),
+        ),
+        (
+            SourceRefused::Source(SourceError::Unauthorized),
+            ("channel_issues_source_unauthorized", Applied::No),
+        ),
+        (
+            SourceRefused::Source(SourceError::RateLimited),
+            ("channel_issues_source_unreachable", Applied::No),
+        ),
+        (
+            SourceRefused::Unavailable,
+            ("channel_storage_unavailable", Applied::Unknown),
+        ),
+    ] {
+        let setup = setup();
+        setup.issues.refuse(why);
+        let asked = with(a_create("first"), issues.clone());
+        assert_eq!(create(&setup, asked).await, Err(told));
+        assert!(setup.kept.projects().is_empty());
+        assert!(setup.issues.turn_is_free());
+    }
+    let mut setup = setup();
+    setup.area.issues = None;
+    let told = create(&setup, with(a_create("first"), issues)).await;
+    let unreachable = ("channel_issues_source_unreachable", Applied::No);
+    assert_eq!(told, Err(unreachable));
+}
+
+#[tokio::test]
+async fn spec_sessarea_061_a_repository_is_let_go_when_no_project_was_made() {
+    let issues = json!({ "issues": { "kind": "github", "repository": "acme/app" } });
+    for (holds_on, applied, state) in [
+        (false, Applied::No, None),
+        (true, Applied::Unknown, Some(SourceState::Pending)),
+    ] {
+        let setup = setup();
+        setup.kept.refuse(ChannelError::LimitReached);
+        if holds_on {
+            setup.issues.hold_on();
+        }
+        let told = create(&setup, with(a_create("first"), issues.clone())).await;
+        assert_eq!(told, Err(("channel_limit_reached", applied)));
+        let owner = nessa_gateway_sessions::KeptProjects::whose(
+            setup.kept.as_ref(),
+            &nessa_conversation::application::ConversationCaller::signed_in(
+                &person("person", "org"),
+                "first".to_owned(),
+            ),
+        );
+        let id =
+            nessa_gateway_sessions::MadeProjects::id(setup.kept.as_ref(), &owner.unwrap(), "first");
+        assert_eq!(setup.issues.state(&id), state);
+    }
+}
+
+#[tokio::test]
+async fn spec_sessarea_062_an_answer_that_is_lost_is_unknown() {
+    for method in METHODS {
+        for fault in [BookFault::Breaks, BookFault::LosesTheAnswer] {
+            if is_a_read(method) && fault == BookFault::LosesTheAnswer {
+                continue;
+            }
+            let setup = setup();
+            let project = match method {
+                "channel.folderSeed" => a_twin(&setup).await,
+                _ => a_project(&setup).await,
+            };
+            setup.kept.next(fault);
+            let told = call(&setup.area, method, &project).await;
+            let lost = ("channel_storage_unavailable", Applied::Unknown);
+            assert_eq!(told, Err(lost), "{method}");
+        }
+    }
+    let setup = setup();
+    setup.kept.lose_the_place();
+    let told = create(&setup, a_create("first")).await;
+    let lost = ("channel_storage_unavailable", Applied::Unknown);
+    assert_eq!(told, Err(lost));
+    assert_eq!(setup.kept.projects().len(), 1);
+}
+
+async fn a_twin(setup: &Setup) -> String {
+    let root = json!({ "twinOf": { "gateway": "gw_mac", "channel": "default" } });
+    let made = create(setup, with(a_create("twin"), root)).await.unwrap();
+    made["channel"]["channelId"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn spec_sessarea_062_the_policy_and_a_shutdown_refuse_every_method() {
+    for (why, told) in [
+        (ChannelError::Forbidden, ("forbidden", Applied::No)),
+        (
+            ChannelError::Unavailable,
+            ("temporarily_unavailable", Applied::Unknown),
+        ),
+        (
+            ChannelError::NotConfigured,
+            ("conversations_not_configured", Applied::No),
+        ),
+    ] {
+        for method in METHODS {
+            let setup = setup();
+            let project = a_project(&setup).await;
+            setup.kept.refuse(why);
+            assert_eq!(
+                call(&setup.area, method, &project).await,
+                Err(told),
+                "{method}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_sessarea_012_no_projects_without_conversations() {
+    let none = Arc::new(NoConversations);
+    let area = ProjectsArea {
+        kept: none.clone(),
+        made: none.clone(),
+        copies: none,
+        issues: None,
+        teams: None,
+    };
+    for method in METHODS {
+        let told = call(&area, method, "default").await;
+        let none = ("conversations_not_configured", Applied::No);
+        assert_eq!(told, Err(none), "{method}");
+    }
+}
+
+#[tokio::test]
+async fn spec_sessarea_062_what_is_no_project_is_refused_before_the_service() {
+    let setup = setup();
+    let invalid = Err(("invalid_request", Applied::No));
+    for method in METHODS
+        .iter()
+        .filter(|method| !matches!(**method, "channel.create" | "channel.list"))
+    {
+        let told = call(&setup.area, method, "not a project").await;
+        assert_eq!(told, invalid, "{method}");
+    }
+    for after in ["default", "not a project", "ch_bbbbbbbbbb"] {
+        let params = json!({ "after": after });
+        let told = by::<ChannelList>(&setup.area, &someone(), params).await;
+        assert_eq!(told, invalid, "{after}");
+    }
+    for more in [
+        json!({ "agent": "No Body" }),
+        json!({ "owner": { "kind": "robot", "id": "id" } }),
+        json!({ "issues": { "kind": "other" } }),
+    ] {
+        let told = create(&setup, with(a_create("first"), more.clone())).await;
+        assert_eq!(told, invalid, "{more}");
+    }
+    let seed = json!({ "channelId": "default", "requestId": "seed",
+        "digest": "sha256:0", "size": 4, "offset": 0, "data": "*" });
+    let told = by::<ChannelFolderSeed>(&setup.area, &someone(), seed).await;
+    assert_eq!(told, invalid);
+    assert!(setup.kept.changed_by().is_empty());
+}
+
+#[tokio::test]
+async fn spec_sessarea_062_a_group_needs_its_members_to_stand_still() {
+    let setup = setup();
+    let owner = json!({ "owner": { "kind": "group", "id": "group" } });
+    let told = create(&setup, with(a_create("first"), owner)).await;
+    assert_eq!(told, Err(("temporarily_unavailable", Applied::No)));
+    assert!(setup.kept.projects().is_empty());
+}
+
+#[tokio::test]
+async fn spec_sessarea_062_an_app_cannot_choose_where_issues_come_from() {
+    let setup = setup();
+    let app = person("app", "org");
+    let admitted_as = AdmittedAs::App {
+        app: nessa_types::app_identity::ExtensionAppId::new("notes").unwrap(),
+        person: person("person", "org").context().principal_id().clone(),
+        project: None,
+    };
+    let app = admitted(app, admitted_as);
+    let issues = with(a_create("first"), json!({ "issues": { "kind": "nessa" } }));
+    let told = by::<ChannelCreate>(&setup.area, &app, issues).await;
+    assert_eq!(told, Err(("forbidden", Applied::No)));
+    assert!(by::<ChannelCreate>(&setup.area, &app, a_create("first"))
+        .await
+        .is_ok());
+}
+
+#[tokio::test]
+async fn spec_sessarea_063_settings_and_home_are_changed_and_told() {
+    let setup = setup();
+    let project = a_project(&setup).await;
+    let off = call(&setup.area, "channel.setCoordinator", &project).await;
+    assert_eq!(off.unwrap()["channel"]["coordinatorOn"], false);
+    let off = call(&setup.area, "channel.setCoordinator", "default").await;
+    let off = off.unwrap();
+    assert_eq!(off["channel"]["channelId"], "default");
+    assert_eq!(off["channel"]["coordinatorOn"], false);
+    let set = call(&setup.area, "channel.setDefaults", &project).await;
+    assert_eq!(set.unwrap()["channel"]["model"], "other");
+
+    let to = |version: u64, home: Value| {
+        let params = json!({ "channelId": project, "requestId": "home",
+            "expectedVersion": version, "home": home });
+        by::<ChannelSetHome>(&setup.area, OnceCaller::get(), params)
+    };
+    let twin = json!({ "box": BOX, "channel": "ch_bbbbbbbbbb" });
+    let none = to(0, twin.clone()).await;
+    assert_eq!(none, Err(("box_not_found", Applied::No)));
+    setup.kept.put_box(BOX);
+    let moved = to(0, twin.clone()).await.unwrap();
+    let place = json!({ "version": 1, "homeBox": BOX, "twins": [twin] });
+    assert_eq!(moved["channel"]["place"], place);
+    let stale = to(0, json!(null)).await;
+    assert_eq!(stale, Err(("place_changed", Applied::No)));
+    let wrong = to(1, json!({ "box": "box", "channel": "ch_bbbbbbbbbb" })).await;
+    assert_eq!(wrong, Err(("invalid_request", Applied::No)));
+}
+
+struct OnceCaller;
+
+impl OnceCaller {
+    fn get() -> &'static Caller {
+        static CALLER: std::sync::OnceLock<Caller> = std::sync::OnceLock::new();
+        CALLER.get_or_init(someone)
+    }
+}
+
+#[tokio::test]
+async fn spec_sessarea_064_an_icon_is_told_or_is_none() {
+    let setup = setup();
+    let project = a_project(&setup).await;
+    let none = call(&setup.area, "channel.icon", &project).await;
+    assert_eq!(none, Ok(json!({ "icon": null })));
+    let id = ChannelId::new(&project).unwrap();
+    setup.kept.put_icon(&id, b"<svg/>");
+    let icon = call(&setup.area, "channel.icon", &project).await.unwrap();
+    assert_eq!(icon["icon"]["mediaType"], "image/svg+xml");
+    assert_eq!(icon["icon"]["data"], "PHN2Zy8+");
+}
+
+#[tokio::test]
+async fn spec_sessarea_065_a_folder_is_packed_read_and_seeded() {
+    let setup = setup();
+    let project = a_project(&setup).await;
+    let id = ChannelId::new(&project).unwrap();
+    setup.kept.put_folder(&id, b"abcd");
+    let pack = call(&setup.area, "channel.folderPack", &project).await;
+    let pack = pack.unwrap()["pack"].clone();
+    assert_eq!(
+        (&pack["size"], &pack["history"]),
+        (&json!(4), &json!(false))
+    );
+    let read = json!({ "channelId": project, "digest": pack["digest"], "offset": 2 });
+    let read = by::<ChannelFolderRead>(&setup.area, &someone(), read).await;
+    assert_eq!(read, Ok(json!({ "data": "Y2Q=" })));
+    let gone = call(&setup.area, "channel.folderRead", &project).await;
+    assert_eq!(gone, Err(("channel_copy_gone", Applied::No)));
+
+    let twin = a_twin(&setup).await;
+    for (offset, data, told) in [
+        (0, "YWI=", json!({ "received": 2, "seeded": false })),
+        (2, "Y2Q=", json!({ "received": 4, "seeded": true })),
+    ] {
+        let part = json!({ "channelId": twin, "requestId": "seed",
+            "digest": pack["digest"], "size": 4, "offset": offset, "data": data });
+        let part = by::<ChannelFolderSeed>(&setup.area, &someone(), part).await;
+        assert_eq!(part, Ok(told));
+    }
+}
+
+#[tokio::test]
+async fn spec_sessarea_065_each_reason_not_to_copy_has_its_code() {
+    for (why, told) in [
+        (
+            CopyRefusal::TooLarge,
+            ("channel_folder_too_large", Applied::No),
+        ),
+        (
+            CopyRefusal::Unavailable,
+            ("channel_storage_unavailable", Applied::Unknown),
+        ),
+    ] {
+        let setup = setup();
+        let project = a_project(&setup).await;
+        setup.kept.refuse(ChannelError::Copy(why));
+        let told_of = call(&setup.area, "channel.folderPack", &project).await;
+        assert_eq!(told_of, Err(told));
+    }
+}
+
+#[test]
+fn the_area_answers_its_nine_methods() {
+    let routes = setup().area.routes();
+    for method in METHODS {
+        assert!(routes.answers(method), "{method}");
+    }
+}

@@ -518,8 +518,6 @@ async fn dispatch(
             ProductMethod::ArtifactLibrary => {
                 super::artifact_library::dispatch(state, app, frame).await
             }
-            ProductMethod::AttachmentBegin => super::attachment::dispatch(state, app, frame).await,
-            ProductMethod::AttachmentWrite => super::attachment::dispatch_write(state, frame).await,
             ProductMethod::ArtifactDelete => super::artifacts::dispatch(state, app, frame).await,
             _ => in_chats(state, app, frame, client).await,
         },
@@ -557,16 +555,7 @@ async fn dispatch(
             }
             None => nothing_done(&frame.id, "forbidden"),
         },
-        AppRightGroup::Projects => match method {
-            ProductMethod::ChannelCreate if frame.params.get("issues").is_some() => {
-                nothing_done(&frame.id, "forbidden")
-            }
-            ProductMethod::ChangesRead
-            | ProductMethod::ChangesFile
-            | ProductMethod::ChangesGuideRead
-            | ProductMethod::ChangesGuideSet => super::changes::dispatch(state, app, frame).await,
-            _ => super::channel::dispatch(state, app, frame).await,
-        },
+        AppRightGroup::Projects => nothing_done(&frame.id, "unknown_method"),
         AppRightGroup::Usage if method == ProductMethod::UsageSummary => {
             super::usage::dispatch(state, app, frame).await
         }

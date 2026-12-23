@@ -143,6 +143,27 @@ use a temporary folder where the real store needs one.
 - **SESSAREA-034**: Through a running gateway, a person's app changes the approval mode, puts waiting turns in another order, removes one, changes the model and closes the chat, and the turns run in the order they were given.
   Required scenarios: a-chat-is-run-from-the-app
 
+- **SESSAREA-060**: A person's projects are listed with the default one first, each once, over as many answers as they need. Each row carries its place, its root and its owner; the files a project was given are paths on this gateway and are not told. A cursor that names no project of theirs is invalid.
+  Required scenarios: default-first, paged-each-once, goes-on-after, place-and-root
+- **SESSAREA-061**: A project is made once for one request: the same request is answered with the kept project, and the same request asking for something else is refused. Its GitHub repository is set aside before the project is made, armed after it, and let go when no project was made. Two calls for one project never cross.
+  Required scenarios: made-and-told, from-its-repository, not-without-its-repository, let-go-when-not-made, same-as-the-service
+- **SESSAREA-062**: Each reason a project's method is refused has its own code and says whether anything happened. What fails before the work changed nothing; a store that gave no answer, or a place that could not be read after the project was made, may have. What is no project, agent, owner or repository is refused before the service. An installed app cannot choose where issues come from. A group's project is made only while the registry holds its members still.
+  Required scenarios: codes, lost-answer, before-the-service, app-names-issues, group-not-held
+- **SESSAREA-063**: The coordinator, the agent and model, and the home are changed for the project that was named, the default one included, and told as they now are. A home is moved only from the version that was read and only to a box this gateway holds.
+  Required scenarios: settings, home-from-version, unknown-box
+- **SESSAREA-064**: A project's icon is a small PNG, JPEG or SVG, or there is none. A picture is made to fit; an SVG goes as it is.
+  Required scenarios: bound-is-the-schemas, svg, no-picture
+- **SESSAREA-065**: A project's folder is packed, read in parts and put into a twin, which alone takes one. A pack that was replaced is gone.
+  Required scenarios: pack-read-seed, not-a-twin, gone
+- **SESSAREA-066**: The change of a chat's folder, a file of it and its guide are told only to who may see the chat; to anyone else the chat is not found. What git said goes in the details beside the code. A read that failed changed nothing.
+  Required scenarios: same-as-the-service, not-theirs, git-said
+- **SESSAREA-067**: A guide is kept for the version it was written for. A guide that was sent and not answered may have been kept, and so may one of a chat that is not found: the chat may have gone while its guide was kept.
+  Required scenarios: kept-and-told, lost-answer
+- **SESSAREA-068**: An upload is begun only in a chat the door lets this caller act in. A file the chat holds needs none. Each refusal has its code; only a missing record leaves open whether a ticket was given.
+  Required scenarios: stored-or-ticket, door-shut, codes
+- **SESSAREA-069**: A file arrives in pieces, in order, under its ticket, whichever connection a piece comes on. A piece out of order ends the upload. A refused piece kept nothing, unless its record is missing, the store gave no answer or the chat went meanwhile.
+  Required scenarios: arrives, out-of-order, too-few-bytes, unknown-ticket, not-a-piece
+
 ## Plan
 
 - `area.rs`: `SessionsArea` puts the area together, for the server and for the
@@ -182,6 +203,18 @@ use a temporary folder where the real store needs one.
 - `project_rules`: `RulesOfProjects` (read, change) and its two handlers. The
   conversation service asks Cedar about the project, as it does for the log, the
   overview and the helper.
+- `projects`: `KeptProjects` (list, icon, settings, home), `MadeProjects`
+  (making one), `FolderCopies` (pack, read, seed) and `IssueOrigins` (where a
+  project's issues come from), with nine handlers. `making.rs` holds the order of
+  making one. Cedar decides inside the service. `refused_channel` in
+  nessa-conversation is the one owner of what a refusal is called and whether it
+  changed anything; `owner.transfer`, still in the gateway, asks it too. Whether
+  the gateway runs an agent is the service's alone to say.
+- `changes`: `ChatChanges` and its four handlers. The service asks Cedar and
+  records the decision itself, so there is no door.
+- `attachments`: `UploadDoor` (may this caller act in the chat), `Uploads` and
+  two handlers. A ticket is the whole authority for a piece, so a piece asks no
+  door. The area keeps the uploads in progress, one set for the gateway.
 - `room.rs` cuts a list to what one frame holds. It weighs each row once, so an
   answer costs O(rows).
 - `contract_tests` and `stand_ins`, behind `contract-tests`, as in
@@ -219,6 +252,19 @@ use a temporary folder where the real store needs one.
 - A refused `conversation.pauseAutoPick`, `decision.explain`, `decision.setHelper`,
   `decision.showAnyway`, `decision.forgetNote` or `rule.change` now says that
   nothing happened where that is certain. Before, each said "unknown".
+- A refused project, change or upload method now says that nothing happened where
+  that is certain. Before, each change said "unknown".
+- Making a project again for a request that was kept is answered with that project
+  even when its agent is no longer known here. Before, the unknown agent was
+  refused first.
+- What git said about a refused `changes.*` call comes in the error's details
+  (`message`) beside the code. Before, it was the error's own message. The Changes
+  view reads it there. A request that is refused as invalid no longer says which
+  part was.
+- The fifteen methods are answered within a time limit. It is the ordinary 25
+  seconds, except `channel.create` 90, `channel.folderPack` and
+  `channel.folderSeed` 120, `changes.*` and `attachment.begin` 60, and
+  `attachment.write` 180. A change that is waited for no longer still finishes.
 - What the way in changes for every method is in
   [its own list](gateway-call.md#what-changes-for-a-person).
 - Everything else answers as before, with the same codes. A reply style sent
@@ -235,7 +281,7 @@ use a temporary folder where the real store needs one.
 | SESSAREA-006 | `tests/reply_styles_contract.rs` |
 | SESSAREA-007 to 009 | `tests/reply_styles.rs` |
 | SESSAREA-010, 011 | `tests/permission_rules.rs` |
-| SESSAREA-012 | `tests/upkeep.rs`, `tests/reply_styles.rs`, `tests/permission_rules.rs`, `tests/voice.rs`, `tests/decisions.rs`, `tests/project_rules.rs`, `tests/running.rs` |
+| SESSAREA-012 | `tests/upkeep.rs`, `tests/reply_styles.rs`, `tests/permission_rules.rs`, `tests/voice.rs`, `tests/decisions.rs`, `tests/project_rules.rs`, `tests/running.rs`, `tests/projects.rs`, `tests/changes.rs`, `tests/uploads.rs` |
 | SESSAREA-013 | `tests/upkeep_contract.rs` |
 | SESSAREA-015 | `tests/deletion_deadline.rs`, against `protocol/defaults/agent-startup-budgets.json`; the limit is the method's own (CONTRACT-022) |
 | SESSAREA-014 | `verification/eval/turns/stories/sessarea-a-chat-from-name-to-deletion.ts` |
@@ -252,6 +298,13 @@ use a temporary folder where the real store needs one.
 | SESSAREA-031 | `tests/running_contract.rs` |
 | SESSAREA-032, 033, 035 | `tests/running.rs` |
 | SESSAREA-034 | `verification/eval/turns/stories/sessarea-a-chat-is-run-from-the-app.ts` |
+| SESSAREA-060 | `src/projects/answers_tests.rs`, `src/projects/fit_tests.rs`, `tests/projects.rs` |
+| SESSAREA-061 | `tests/projects_and_changes_contract.rs`, `tests/projects.rs`, `src/projects/request_tests.rs` |
+| SESSAREA-062 | `tests/projects.rs`, `src/projects/request_tests.rs`, `crates/nessa-conversation/tests/conversation/refused_channel.rs` |
+| SESSAREA-063, 065 | `tests/projects.rs`, `tests/projects_and_changes_contract.rs`, `src/projects/request_tests.rs` |
+| SESSAREA-064 | `src/projects/icon.rs`, `tests/projects.rs`, `tests/projects_and_changes_contract.rs` |
+| SESSAREA-066, 067 | `tests/changes.rs`, `tests/projects_and_changes_contract.rs` |
+| SESSAREA-068, 069 | `tests/uploads.rs`, `tests/uploads_contract.rs`, `src/attachments/answers_tests.rs`; the door behind them in `crates/nessa-gateway/tests/attachments/gateway.rs` |
 
 ## Adversarial review
 

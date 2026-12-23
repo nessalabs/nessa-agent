@@ -16,6 +16,7 @@ import {
   HELD_FILE_RANGE_BYTES,
   NessaHeldFileError,
 } from "../application/held-file-read.js"
+import { longestWait } from "../domain/method-waits.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { asImageAttachment } from "../protocol/attachment-validate.js"
 import { createAttachmentApi } from "./attachment-api.js"
@@ -60,11 +61,15 @@ it("begins with exactly the described bytes and returns the ticket", async () =>
   const beginning = await api(request).begin(conversationId, file, {
     requestId: "attach",
   })
-  expect(request).toHaveBeenCalledExactlyOnceWith("attachment.begin", {
-    conversationId,
-    requestId: "attach",
-    ...file,
-  })
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    "attachment.begin",
+    {
+      conversationId,
+      requestId: "attach",
+      ...file,
+    },
+    { atLeastMs: longestWait("attachment.begin", {}) },
+  )
   expect(beginning).toEqual({ requestId: "attach", ...owed })
 })
 

@@ -1522,17 +1522,8 @@ fn dispatch_authorized<'a>(
         | ProductMethod::DirectoryGrants => {
             Box::pin(async move { super::directory::dispatch(state, session, frame).await })
         }
-        ProductMethod::ChannelCreate
-        | ProductMethod::ChannelList
-        | ProductMethod::ChannelSetCoordinator
-        | ProductMethod::ChannelSetDefaults
-        | ProductMethod::ChannelSetHome
-        | ProductMethod::ChannelFolderPack
-        | ProductMethod::ChannelFolderRead
-        | ProductMethod::ChannelFolderSeed
-        | ProductMethod::ChannelIcon
-        | ProductMethod::OwnerTransfer => {
-            Box::pin(async move { super::channel::dispatch(state, session, frame).await })
+        ProductMethod::OwnerTransfer => {
+            Box::pin(async move { super::owner_transfer::dispatch(state, session, frame).await })
         }
         ProductMethod::ProfileList
         | ProductMethod::ProfileSave
@@ -1667,12 +1658,6 @@ fn dispatch_authorized<'a>(
         ProductMethod::ArtifactSave | ProductMethod::TabOpen | ProductMethod::ReferenceOpen => {
             Box::pin(async move { nothing_done(&frame.id, "forbidden") })
         }
-        ProductMethod::AttachmentWrite => {
-            Box::pin(async move { super::attachment::dispatch_write(state, frame).await })
-        }
-        ProductMethod::AttachmentBegin => {
-            Box::pin(async move { super::attachment::dispatch(state, session, frame).await })
-        }
         ProductMethod::ArtifactRead => {
             Box::pin(async move { super::attachment::dispatch_read(state, session, frame).await })
         }
@@ -1681,12 +1666,6 @@ fn dispatch_authorized<'a>(
         }
         ProductMethod::ArtifactOpened => {
             Box::pin(async move { super::artifact_opened::dispatch(state, session, frame).await })
-        }
-        ProductMethod::ChangesRead
-        | ProductMethod::ChangesFile
-        | ProductMethod::ChangesGuideRead
-        | ProductMethod::ChangesGuideSet => {
-            Box::pin(async move { super::changes::dispatch(state, session, frame).await })
         }
         ProductMethod::McpCallTool
         | ProductMethod::McpReadResource
