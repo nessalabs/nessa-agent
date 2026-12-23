@@ -1952,7 +1952,8 @@ queried workspace configuration. The check and its Cargo fixture run once in the
 platform-independent `gateway-contract` job with bare Node and Cargo.
 `scripts/architecture/database-free-crates.mjs`, run by the same check, asks
 Cargo about nessa-session-records alone and refuses a database, one of our I/O
-tools or an adapter anywhere below it.
+tools or an adapter anywhere below it. It also refuses the session store
+anywhere below nessa-client-core.
 
 ### New-context layout from day one
 
@@ -2770,9 +2771,10 @@ records measured send-to-paint times on the owner and retained routes. `CHATSPEE
 times the owner route. `ENTLOAD-002` checks that two windows stay in step.
 `crates/nessa-client-core/examples/weak_link_measure.rs` prints the #262 schedule
 report. `read_only_sync/domain/link.rs` decides who may copy; `read_only_sync/application/link.rs`
-runs one page only after that decision. The example copies a real SDK record
-source into the private cache, unpaced and at 8,000 payload bytes per second,
-then reopens the cache. The table is [weak-link scheduling](design/weak-link-scheduling.md).
+runs one page only after that decision. The example copies the records of
+a session saved in a real store into the private cache, unpaced and at 8,000 payload bytes per second,
+then reopens the cache. `tests/support/weak_link_records.rs` saves and reads them, so the
+crate's own code names no record store. The table is [weak-link scheduling](design/weak-link-scheduling.md).
 One recorded run is [weak-link-measurements.json](design/weak-link-measurements.json).
 
 The client incoming wire admission uses `packages/nessa-client/src/protocol/unique-json.ts` for decoded object-key uniqueness before `parseWireMessage` delegates grammar/value conversion to JSON.parse.

@@ -70,6 +70,7 @@ nessa-projection = { path = "../nessa-projection" }
 # H of ADR 252). Without the example's command line.
 nessa-client-core = { path = "../nessa-client-core", default-features = false }
 nessa-sdk = { path = "../nessa-sdk" }
+nessa-session-records = { path = "../nessa-session-records" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["http"] }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 # The deployment lease the namespace lock is, on one machine (ADR 1705).

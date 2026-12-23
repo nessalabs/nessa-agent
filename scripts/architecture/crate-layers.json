@@ -567,8 +567,8 @@
     },
     {
       "from": "nessa-client-core",
-      "to": "nessa-sdk",
-      "piece": "R"
+      "to": "nessa-agent-engine",
+      "piece": "S"
     },
     {
       "from": "nessa-conversation",

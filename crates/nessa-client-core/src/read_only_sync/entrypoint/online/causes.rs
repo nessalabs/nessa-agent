@@ -3,8 +3,8 @@ use crate::read_only_sync::application::follow::SubscriptionEnd;
 use crate::read_only_sync::application::{
     CacheError, GatewayError, HeldFileRefusal, SubscriptionRefusal,
 };
+use nessa_agent_engine::agent_execution::sessions::StorageError;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::sessions::StorageError;
 use nessa_sync::replication::{
     application::{SourceError, StoreError, SyncError},
     catalogue::{
