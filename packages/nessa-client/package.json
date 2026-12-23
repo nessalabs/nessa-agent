@@ -8,6 +8,10 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./src/index.ts"
+    },
+    "./node": {
+      "types": "./src/entrances/node.ts",
+      "import": "./src/entrances/node.ts"
     }
   },
   "scripts": {

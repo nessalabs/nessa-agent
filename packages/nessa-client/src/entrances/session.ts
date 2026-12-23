@@ -1,4 +1,3 @@
-import { LocalFileCredentialSource } from "../transport/local-credential-source.js"
 import { NessaCredentialUnavailableError } from "../ports/credential-source.js"
 import { ManagedSession } from "../application/managed-session.js"
 import { NessaClientConfig } from "../application/client-config.js"
@@ -29,7 +28,6 @@ import { systemClock } from "../transport/system-clock.js"
 import { systemIds } from "../transport/system-ids.js"
 import { WebSocketWire } from "../transport/web-socket-wire.js"
 import { wait } from "../application/wait.js"
-import { nodeGatewayEndpointSource } from "../transport/local-gateway-endpoint.js"
 
 type EstablishedSession = {
   wire: WireSession
@@ -106,10 +104,9 @@ export async function establishManagedSession(
   options: NessaClientConnectOptions,
   defaultUrl: string,
 ) {
-  const prepared = await composeLocalSources(options)
-  const config = prepared.config ?? new NessaClientConfig()
+  const config = options.config ?? new NessaClientConfig()
   const initial = await retryProductConnection(
-    () => establishPreparedAttempt(prepared, defaultUrl),
+    () => establishPreparedAttempt(options, defaultUrl),
     {
       wait: (ms) => wait(systemClock, ms),
       random: Math.random,
@@ -120,12 +117,12 @@ export async function establishManagedSession(
     initial.session,
     config,
     async (signal) =>
-      (await establishPreparedAttempt(prepared, defaultUrl, signal)).session,
+      (await establishPreparedAttempt(options, defaultUrl, signal)).session,
     {
       random: Math.random,
       wait: (ms, signal) => wait(systemClock, ms, signal),
     },
-    prepared.pinGatewayIdentity ? initial.session.ready.gatewayId : undefined,
+    options.pinGatewayIdentity ? initial.session.ready.gatewayId : undefined,
   )
   const requester: Requester<ProductMethods> = new Calls<ProductMethods>({
     connection: managed,
@@ -194,28 +191,5 @@ async function loadCredential(
   return {
     ...options,
     auth: { credential: await source.load({ clientId: options.client.id, stage, url }) },
-  }
-}
-
-async function composeLocalSources(
-  options: NessaClientConnectOptions,
-): Promise<NessaClientConnectOptions> {
-  if (typeof process === "undefined" || !process.versions?.node) return options
-  const namespace = {
-    home: process.platform === "win32" ? process.env.USERPROFILE : process.env.HOME,
-    dataDir: process.env.NESSA_DATA_DIR,
-    instance: process.env.NESSA_INSTANCE,
-    uid: process.getuid?.(),
-  }
-  return {
-    ...options,
-    endpointSource:
-      options.url === undefined
-        ? (options.endpointSource ?? (await nodeGatewayEndpointSource(namespace)))
-        : options.endpointSource,
-    credentialSource:
-      options.auth === undefined
-        ? (options.credentialSource ?? new LocalFileCredentialSource(namespace))
-        : options.credentialSource,
   }
 }

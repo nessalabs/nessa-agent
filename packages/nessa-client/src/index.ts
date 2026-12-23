@@ -284,7 +284,6 @@ export {
   NessaCredentialUnavailableError,
   type CredentialSource,
 } from "./ports/credential-source.js"
-export { LocalFileCredentialSource } from "./transport/local-credential-source.js"
 export {
   HostedSignIn,
   HostedSignInError,
