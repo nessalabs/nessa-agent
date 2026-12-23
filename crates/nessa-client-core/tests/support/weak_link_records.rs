@@ -1,4 +1,3 @@
-//! The records of one saved session, read from a real store.
 use nessa_agent_domain::agent_execution::sessions::{
     ExecutionSessionId, ProviderContext, SessionId,
 };
