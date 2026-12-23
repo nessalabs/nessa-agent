@@ -40,11 +40,9 @@ Sources:
 - Following a thing and signing the connection in are in no group. Following
   gets its own form ([following](../gateway/following.md)), and the entrance
   signs in.
-- A plugin's page has the groups at `nessa.calls`, made from the table of the
-  methods a plugin may ask for. That is a place for now, beside today's
-  `nessa.client`, so that Experiments keeps working. In the switch the groups
-  become `nessa.client`, the name in [the names](../gateway/product-names.md), and
-  every plugin moves once, in that step.
+- A plugin's page has the groups at `nessa.client`, the name in
+  [the names](../gateway/product-names.md), made from the table of the methods a
+  plugin may ask for. The page has no other client.
 - Four methods declare no result in the manifest, `server.health` among them, so
   their answers are `unknown` here. Naming the results is the contract's part.
 - How long a method may take is one table in `domain/method-waits.ts`. The class
@@ -114,10 +112,9 @@ Sources:
 - [x] `groups` The calls, their types and their waits.
 - [x] `connect` `connect` in both entrances, and `calls` on today's class.
 - [x] `answers` (piece D) The rules for answers, in one table for both.
-- [x] `plugins` A plugin's page and its type get the calls a plugin may make, at
-  `nessa.calls`.
+- [x] `plugins` A plugin's page and its type get the calls a plugin may make.
 - [x] `examples` The programs outside Nessa use only the groups.
-- [ ] `switch` The groups become `nessa.client` and the plugins move to them. The
+- [x] `switch` The groups become `nessa.client` and the plugins move to them. The
   Experiments app is built in another repository against today's page client, so
   it is rebuilt in the same step.
 - [x] `files` (piece D) What travels as bytes, at `client.files`.
