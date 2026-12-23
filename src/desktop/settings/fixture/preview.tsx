@@ -105,6 +105,7 @@ const signInElsewhere: NessaCloudStatus = {
   state: "disconnected",
   signIn: { state: "waiting", provider: "google" },
 }
+let isOvertaken = params.get("signIn") === "elsewhere"
 const nessaCloudFixture: NessaCloudGateway = {
   pollMs: 2000,
   read: async () =>
@@ -120,11 +121,12 @@ const nessaCloudFixture: NessaCloudGateway = {
           },
           directory: directoryFixture,
         }
-      : params.get("signIn") === "elsewhere"
+      : isOvertaken
         ? signInElsewhere
         : { state: "disconnected" },
-  signIn: async (provider) =>
-    params.get("signIn") === "overtaken"
+  signIn: async (provider) => {
+    isOvertaken = params.get("signIn") === "overtaken"
+    return isOvertaken
       ? signInElsewhere
       : {
           state: "disconnected",
@@ -133,8 +135,12 @@ const nessaCloudFixture: NessaCloudGateway = {
             url: `https://cloud.nessalabs.ai/desktop/enroll?state=preview${provider ? `&provider=${provider}` : ""}`,
             ...(provider ? { provider } : {}),
           },
-        },
-  cancelSignIn: async () => ({ state: "disconnected" }),
+        }
+  },
+  cancelSignIn: async () => {
+    isOvertaken = false
+    return { state: "disconnected" }
+  },
   disconnect: async () => ({ state: "disconnected" }),
   open: () => {},
 }

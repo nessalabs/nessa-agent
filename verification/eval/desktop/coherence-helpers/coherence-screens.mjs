@@ -1462,6 +1462,7 @@ export const screens = [
         await page
           .getByText("Only the person who signed in here can change this.")
           .waitFor()
+        await page.getByRole("menu").waitFor({ state: "hidden" })
       },
     },
     {
