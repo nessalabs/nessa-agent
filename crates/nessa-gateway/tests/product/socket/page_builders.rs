@@ -76,7 +76,7 @@ struct Gateway {
 }
 
 fn builds() -> Vec<&'static str> {
-    nessa_types::permissions::work_and(&["credential.manage", "conversation.read"])
+    nessa_types::permissions::work_and(&["credential.manage", "sessions.history", "artifacts.read"])
 }
 
 impl Gateway {

@@ -21,10 +21,10 @@ import {
 import { eventMetadataRules } from "./product-protocol/event-metadata.mjs"
 import { pairingDirectory, productOutputs } from "./product-protocol/outputs.mjs"
 import {
+  heldPermissions,
+  pairedPermissions,
   permissionsRust,
   permissionsTs,
-  phonePermissions,
-  workPermissions,
 } from "./product-protocol/permissions.mjs"
 import { buildSurfaceCatalog } from "./product-protocol/surface-catalog.mjs"
 import {
@@ -115,8 +115,10 @@ const rights = appRights(manifest)
 const names = JSON.parse(
   readFileSync(resolve(root, "protocol/product/names.json"), "utf8"),
 )
-const work = workPermissions(names, manifest.methods)
-const phone = phonePermissions(names, manifest.methods)
+const permissions = {
+  ...heldPermissions(names, manifest.methods),
+  ...pairedPermissions(names, manifest.methods),
+}
 if (
   typeof manifest.handshakeMethod !== "string" ||
   !Object.hasOwn(productMethods, manifest.handshakeMethod)
@@ -1343,7 +1345,7 @@ rs += actionForMethodRust()
 rs += methodEnumRust(productMethods, facts)
 rs += appRightConversionsRust(rights)
 ts += appRightsIncludedTs(rights)
-ts += permissionsTs(work, phone)
+ts += permissionsTs(permissions)
 ts += `export const ProductHandshakeMethod = ${JSON.stringify(manifest.handshakeMethod)} as const
 export const productReadyMethods = ${JSON.stringify(readyMethods)} as const
 `
@@ -1426,7 +1428,7 @@ const formattedRights = spawnSync("rustfmt", ["--edition", "2021"], {
 })
 if (formattedRights.status !== 0) throw new Error(formattedRights.stderr)
 const formattedPermissions = spawnSync("rustfmt", ["--edition", "2021"], {
-  input: permissionsRust(work, phone),
+  input: permissionsRust(permissions),
   encoding: "utf8",
 })
 if (formattedPermissions.status !== 0) throw new Error(formattedPermissions.stderr)

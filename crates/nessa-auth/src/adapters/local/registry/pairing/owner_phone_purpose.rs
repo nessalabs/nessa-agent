@@ -62,6 +62,9 @@ impl OwnerPhonePurposeSource for LocalCredentialStore {
                 if record.intent().class() != ConsentClass::OwnerPhoneReadWrite {
                     return Ok(None);
                 }
+                if !pairing.still_given(record.intent(), &credential.metadata) {
+                    return Err(AccessError::InvalidCredential);
+                }
                 OwnerPhonePurpose::from_registry(&record, session.context()).map(Some)
             })
         })

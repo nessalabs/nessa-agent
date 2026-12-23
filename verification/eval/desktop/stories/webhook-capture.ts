@@ -35,7 +35,7 @@ export default story(
       },
       expiresAt: null,
       grants: [
-        { action: "conversation.read", resource: { organizationId, id: gatewayId } },
+        { action: "sessions.history", resource: { organizationId, id: gatewayId } },
       ],
     }
     const issued = await owner.credentials.issue(request)

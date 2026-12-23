@@ -83,6 +83,7 @@ impl OwnerPhoneStore for LocalCredentialStore {
                     .map_err(PairingStoreError::Domain)?
                     .as_ref()
                     != Some(proof.request())
+                    || !entry.still_signed()
                 {
                     return Err(PairingStoreError::Domain(PairingError::Conflict));
                 }

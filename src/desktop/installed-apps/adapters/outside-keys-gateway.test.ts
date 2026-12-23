@@ -1,5 +1,9 @@
 import { expect, it, vi } from "vitest"
-import { credentialBounds, workPermissions } from "@nessa/client/internal"
+import {
+  credentialBounds,
+  readPermissions,
+  workPermissions,
+} from "@nessa/client/internal"
 import { outsideKeysGateway, type OutsideKeysClient } from "./outside-keys-gateway"
 
 function client(answer: object) {
@@ -29,9 +33,7 @@ it("issues an integration key on this gateway with the scope's grants", async ()
     },
     expiresAt: null,
     grants: [
-      { action: "server.read", resource: { organizationId: "org", id: "gw" } },
-      { action: "conversation.read", resource: { organizationId: "org", id: "gw" } },
-      ...workPermissions.map((action) => ({
+      ...[...readPermissions, ...workPermissions].map((action) => ({
         action,
         resource: { organizationId: "org", id: "gw" },
       })),
@@ -65,4 +67,23 @@ it("keeps a long many-byte name inside the gateway's identifier limit", async ()
     credentialBounds.principalIdBytes,
   )
   expect(sent.principal.id.startsWith(`outside-app:${requestId}:🦊`)).toBe(true)
+})
+
+it("lists a key the gateway names as one to make again", async () => {
+  const { fake } = client({})
+  const listed = {
+    id: "c1",
+    principalId: "outside-app:req:Board",
+    grants: [{ action: "nobody.used" }],
+    issuedAt: 1,
+    revokedAt: null,
+  }
+  const list = vi.fn(async () => ({ credentials: [listed], outdated: new Set(["c1"]) }))
+  const old = {
+    ...fake,
+    credentials: { ...fake.credentials, list },
+  } as unknown as OutsideKeysClient
+  expect(await outsideKeysGateway(async () => old).list()).toEqual([
+    { credentialId: "c1", name: "Board", scope: "outdated", issuedAt: 1 },
+  ])
 })

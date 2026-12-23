@@ -13,17 +13,16 @@ plugins see comes first, because that is the part we promise.
   code and permission.
 - Work: [nessa-agent#2634](https://github.com/nessalabs/nessa-agent/issues/2634).
 
-Nothing is renamed yet. One script renames everything at once, after Saurav has
-seen this page. Screens keep the word "chat".
+Nothing is renamed yet. One script renames everything at once, after the last parts of
+the client and the gateway are in place. Screens keep the word "chat".
 
-## Four choices, for Saurav
+## Four choices, made
 
-Everything else on this page follows from what you already chose (`session`,
-`project`, `turn`) or from one rule for all calls. These four could go either
-way. The rename runs with the pick. It is a script, so another answer is a
-second run, for as long as no plugin by others exists.
+Everything else on this page follows from `session`, `project` and `turn`, which Saurav
+chose first, or from one rule for all calls. These four could go either way. Saurav chose
+the first of each on 2026-12-23, so they are final and the rename runs once.
 
-| | Pick | Or | Why the pick |
+| | Final | Not | Why |
 | --- | --- | --- | --- |
 | 1 | A plugin asks for `sessions.read` | `chats.read`, as main has it now | One word in the code. The person still reads "chats" on the setup sheet |
 | 2 | `window` and `machines`, for the screen and the computers | `workspace` and `devices`, as main has them | `devices` will mean what is signed in to a Nessa Cloud account |
@@ -327,14 +326,13 @@ Three differences between a credential and a plugin stay as they are:
 
 No credential can do more after the rename. Each new permission stands for one
 decision of today's policy: the same grant, the same conditions, the same
-exceptions. One can do less: the list of people in an enterprise goes with the
-other reads of the organization, so a credential given only
-`conversation.read`, such as an integration's, no longer has it.
+exceptions. Where a permission stands for less than the word it replaced, or a holder
+gained by it, the [access policy](../enterprise/access-policy.md#one-permission-for-each-thing-in-place-of-three)
+says so.
 
 Two rules stay beside the permissions, because they decide more than a name can:
 
-- A paired gateway holds `sessions.history` and the other names for what
-  `conversation.read` gives today. Inside what it was granted, a rule of its own
+- A paired gateway holds `sessions.history` and `artifacts.read`. Inside what it was granted, a rule of its own
   lets it read and use sessions with that. It never gets `sessions.read`.
   `paired` lists the 11 reads and 11 commands.
 - Some calls ask the policy a second question, most often whether the owner's
@@ -379,11 +377,11 @@ the place. `moving` in `names.json` lists them.
 ## What the rename script can't do alone
 
 - **Permissions** need new policy text and new rows in the policy's own tests.
-  `conversation.write` is already 18 permissions; the read and admin ones follow.
+  The words for a person's own reading and work are already in use; the admin ones follow.
 - **Rights that are already stored.** An installed plugin's package, what the person
   turned off, and credentials in use hold today's words. A credential with an old
-  word still loads and admits nothing; the policy's `hold.stored_retired` names the
-  words that may still be read. The three new words need what main's own change needed: the
+  word still loads and admits nothing, as any word the gateway does not know
+  ([AUTHZ-009](../enterprise/access-policy.md#a-permission-nobody-knows)). The three new words need what main's own change needed: the
   packages change, so a team approves them again, and a plugin that runs its own
   program is given access again.
 - **`…AtMs` and `…AtSeconds`** come from each field's description. Whoever runs
