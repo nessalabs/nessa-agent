@@ -11,12 +11,12 @@ sourceRevision: "d08355c4134a0ca6699330f4c6f3c519e6d651e1"
 sources:
   - "crates/nessa-conversation/src/domain/directory_grants.rs"
   - "crates/nessa-conversation/src/application/directory_grants.rs"
-  - "crates/nessa-conversation/src/infrastructure/directory_policy/cedar/mod.rs"
-  - "crates/nessa-conversation/src/infrastructure/directory_policy/cedar/policy\
+  - "crates/nessa-conversation-stores/src/infrastructure/directory_policy/cedar/mod.rs"
+  - "crates/nessa-conversation-stores/src/infrastructure/directory_policy/cedar/policy\
     .cedar"
   - "crates/nessa-conversation/src/application/drive_tools.rs"
   - "crates/nessa-conversation/src/application/app_reviews.rs"
-  - "crates/nessa-conversation/src/infrastructure/directory_files.rs"
+  - "crates/nessa-conversation-stores/src/infrastructure/directory_files.rs"
   - "crates/nessa-conversation/src/application/service/directory_tools.rs"
   - "crates/nessa-gateway/src/product/directory.rs"
 diagramLinks: {}

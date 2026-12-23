@@ -179,7 +179,7 @@
         "organizations": {
           "type": "array",
           "maxItems": 1000,
-          "x-whole": "crates/nessa-gateway/src/enterprise/application.rs#MAX_STATUS_ORGANIZATIONS",
+          "x-whole": "crates/nessa-enterprise/src/link/application.rs#MAX_STATUS_ORGANIZATIONS",
           "items": { "$ref": "#/$defs/EnterpriseOrganization" },
           "description": "The organizations the view lists, this one first, at most 1000."
         },
@@ -477,7 +477,7 @@
         "invites": {
           "type": "array",
           "maxItems": 256,
-          "x-whole": "crates/nessa-gateway/src/enterprise/application.rs#MAX_OPEN_INVITES",
+          "x-whole": "crates/nessa-enterprise/src/link/application.rs#MAX_OPEN_INVITES",
           "items": { "$ref": "#/$defs/EnterpriseOpenInvite" },
           "description": "Open invites in the held enterprise view."
         },
@@ -11018,7 +11018,7 @@
       "description": "The apps the person always allows (apps.trusted): every MCP server whose app was answered \"Always allow this app\", in name order. An app listed here sends messages as the person without a review.",
       "properties": {
         "servers": {
-          "x-whole": "crates/nessa-conversation/src/infrastructure/trusted_apps.rs#MAX_TRUSTED_APPS",
+          "x-whole": "crates/nessa-conversation-stores/src/infrastructure/trusted_apps.rs#MAX_TRUSTED_APPS",
           "type": "array",
           "maxItems": 256,
           "items": {
@@ -12040,7 +12040,7 @@
       "description": "Every installed app, in identity order (apps.installed). An empty list means none is installed.",
       "properties": {
         "apps": {
-          "x-whole": "crates/nessa-gateway/src/installed_apps/application.rs#MAX_INSTALLED_APPS",
+          "x-whole": "crates/nessa-installed-apps/src/application.rs#MAX_INSTALLED_APPS",
           "type": "array",
           "maxItems": 256,
           "items": { "$ref": "#/$defs/InstalledApp" },
@@ -12149,7 +12149,7 @@
       "description": "The versions the person could add or update to (apps.catalogue): those compiled into Nessa and those this gateway's admins approved, sorted by name then version, each version once (one both shipped and approved is Nessa's), none Cedar answers blocked, and none of an installed app but the shipped version it updates to, which names what it replaces. Empty means nothing to add or update.",
       "properties": {
         "entries": {
-          "x-whole": "crates/nessa-gateway/src/installed_apps/application.rs#MAX_CATALOGUE_ENTRIES",
+          "x-whole": "crates/nessa-installed-apps/src/application.rs#MAX_CATALOGUE_ENTRIES",
           "type": "array",
           "maxItems": 264,
           "items": { "$ref": "#/$defs/AppCatalogueEntry" },
@@ -12287,7 +12287,7 @@
         "ended": {
           "type": "array",
           "description": "The apps the request ended, over all its tries, in identity order.",
-          "x-whole": "crates/nessa-gateway/src/installed_apps/application.rs#MAX_INSTALLED_APPS",
+          "x-whole": "crates/nessa-installed-apps/src/application.rs#MAX_INSTALLED_APPS",
           "maxItems": 256,
           "items": {
             "type": "string",
@@ -18307,7 +18307,7 @@
           "description": "Original action identifier."
         },
         "rules": {
-          "x-whole": "crates/nessa-conversation/src/infrastructure/permission_rules/memory.rs#MAX_RULES",
+          "x-whole": "crates/nessa-conversation-stores/src/infrastructure/permission_rules/memory.rs#MAX_RULES",
           "type": "array",
           "maxItems": 256,
           "items": { "$ref": "#/$defs/PermissionRule" },

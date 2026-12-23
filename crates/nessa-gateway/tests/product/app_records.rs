@@ -1,11 +1,11 @@
 use super::*;
-use crate::installed_apps::application::{
-    AppsAudit, AppsEvent, AppsRecord, AuditUnavailable, SetupChoice,
-};
-use crate::installed_apps::infrastructure::{CedarAppVersionPolicy, SqliteAppStore};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_app_package::{InlineAsset, InlinePackage, MAX_PAGE_RECORDS, MAX_RECORD_KEY_BYTES};
 use nessa_apps_core::record::MAX_RECORD_BYTES;
+use nessa_gateway_work::installed_apps::{CedarAppVersionPolicy, SqliteAppStore};
+use nessa_installed_apps::application::{
+    AppsAudit, AppsEvent, AppsRecord, AuditUnavailable, SetupChoice,
+};
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 use nessa_types::app_rights::AppRight;
 use serde_json::{json, Value};

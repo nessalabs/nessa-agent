@@ -6,13 +6,13 @@ use crate::conversation::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
     ChannelPath, ChannelResources, ChannelTwin,
 };
-use crate::conversation::infrastructure::{LocalChannelFolders, LocalChannelStore};
 use crate::workspaces::application::{
     BoxGateway, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
 };
 use crate::workspaces::domain::{Admitted, Cloud, CloudBoxName, CloudBoxRecord, CloudConnection};
 use crate::workspaces::infrastructure::FileCloudBoxStore;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use std::sync::Mutex;

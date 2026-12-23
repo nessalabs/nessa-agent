@@ -12,7 +12,7 @@ mod errors;
 pub mod sessions;
 pub(crate) mod tools;
 
-use super::discovery::Profile;
+use super::{discovery::Profile, Vendor};
 use crate::executions::usage_limit::UsageLimitFrame;
 use crate::wire::ErrorReading;
 use nessa_agent_engine::agent_execution::agents::{AgentError, UsageLimit};
@@ -55,7 +55,13 @@ impl ErrorReading for Claude {
     }
 }
 
-pub(super) const DISCOVERY: Profile = Profile {
+/// Claude's entry in the list of agents this SDK binds.
+pub(super) const VENDOR: Vendor = Vendor {
+    discovery: Some(DISCOVERY),
+    ..Vendor::of::<Claude>(&nessa_types::agents::vendors::claude::DESCRIPTOR, &Claude)
+};
+
+const DISCOVERY: Profile = Profile {
     validate: sessions::profile::validate_adapter,
     documentation: "https://platform.claude.com/docs/en/about-claude/models/overview",
     forwarded: sessions::forwarded_environment,

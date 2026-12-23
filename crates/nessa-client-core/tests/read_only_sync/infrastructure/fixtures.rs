@@ -1,17 +1,18 @@
 //! Shared real SDK writer/private cache fixtures for record and catalogue evidence.
 use super::ReadOnlyCache;
 use crate::read_only_sync::application::CachePolicy;
-use nessa_auth::application::ports::Clock;
-use nessa_sdk::{
-    application::agent_execution::{
-        providers::ProviderIdentity,
-        sessions::{SessionChange, SessionSaveUnit, SessionStorage},
-    },
-    domain::agent_execution::sessions::{ExecutionSessionId, ProviderContext, SessionId},
-    infrastructure::session_storage::{
-        physical_record_schema, RecordReadStatus, RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-    },
+use nessa_agent_domain::agent_execution::sessions::{
+    ExecutionSessionId, ProviderContext, SessionId,
 };
+use nessa_agent_engine::agent_execution::{
+    providers::ProviderIdentity,
+    sessions::{SessionChange, SessionSaveUnit, SessionStorage},
+};
+use nessa_auth::application::ports::Clock;
+use nessa_session_records::{
+    physical_record_schema, RecordReadStatus, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
+};
+use nessa_session_store::RecordStorage;
 use nessa_sync::replication::{
     domain::{validate_page, Checkpoint, CommitPlan, Id, Limits, Page, PageRequest, Record, Scope},
     infrastructure::MAX_PAGE_PAYLOAD,

@@ -675,7 +675,7 @@ dependencies = [
 [[package]]
 name = "boat_client"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/workspace-sdk?rev=f665dbf2972efed3d6f34518c8bd1d14554a4de4#f665dbf2972efed3d6f34518c8bd1d14554a4de4"
+source = "git+https://github.com/nessalabs/workspace-sdk?rev=8c9968e07bf6b168fcdd3fedee890e09057821f0#8c9968e07bf6b168fcdd3fedee890e09057821f0"
 dependencies = [
  "base64 0.22.1",
  "fastrand",
@@ -4404,13 +4404,16 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
+ "nessa-agent-domain",
+ "nessa-agent-engine",
  "nessa-auth",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-projection",
  "nessa-protocol",
  "nessa-routing-core",
- "nessa-sdk",
+ "nessa-session-records",
+ "nessa-session-store",
  "nessa-sync",
  "nessa-timer",
  "regex",
@@ -4542,7 +4545,6 @@ dependencies = [
  "image",
  "jsonschema",
  "libc",
- "memchr",
  "minisign-verify",
  "nessa-agent-launch",
  "nessa-artifacts",
@@ -4591,6 +4593,54 @@ dependencies = [
 [[package]]
 name = "nessa-conversation-core"
 version = "0.1.0"
+
+[[package]]
+name = "nessa-conversation-stores"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "cedar-policy",
+ "dunce",
+ "flate2",
+ "futures-util",
+ "image",
+ "libc",
+ "nessa-agent-launch",
+ "nessa-artifacts",
+ "nessa-attachments",
+ "nessa-auth",
+ "nessa-browser-contracts",
+ "nessa-changes",
+ "nessa-conversation",
+ "nessa-conversation-core",
+ "nessa-deployment-core",
+ "nessa-docs",
+ "nessa-local-database",
+ "nessa-local-storage",
+ "nessa-mcp-authorization",
+ "nessa-policy-table",
+ "nessa-projection",
+ "nessa-protocol",
+ "nessa-sdk",
+ "nessa-sql",
+ "nessa-sync",
+ "nessa-telemetry",
+ "nessa-timer",
+ "nessa-types",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "shepherd",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+ "zeroize",
+]
 
 [[package]]
 name = "nessa-copies"
@@ -4770,6 +4820,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tracing",
+ "uuid",
  "x509-parser",
  "zeroize",
 ]
@@ -4834,6 +4885,7 @@ dependencies = [
  "nessa-cloud-sealing",
  "nessa-compute",
  "nessa-conversation",
+ "nessa-conversation-stores",
  "nessa-copies",
  "nessa-deployment",
  "nessa-device-client",
@@ -4844,10 +4896,12 @@ dependencies = [
  "nessa-gateway-endpoint",
  "nessa-gateway-follows",
  "nessa-gateway-frame",
+ "nessa-gateway-work",
  "nessa-host-core",
  "nessa-hpke",
  "nessa-https-archives",
  "nessa-images",
+ "nessa-installed-apps",
  "nessa-issues",
  "nessa-local-database",
  "nessa-local-storage",
@@ -4863,6 +4917,7 @@ dependencies = [
  "nessa-publish-core",
  "nessa-sandbox",
  "nessa-sdk",
+ "nessa-session-records",
  "nessa-shared-docs",
  "nessa-sql",
  "nessa-ssh-forward",
@@ -4991,6 +5046,19 @@ dependencies = [
 [[package]]
 name = "nessa-gateway-work"
 version = "0.1.0"
+dependencies = [
+ "nessa-app-package",
+ "nessa-apps-core",
+ "nessa-auth",
+ "nessa-installed-apps",
+ "nessa-local-storage",
+ "nessa-telemetry",
+ "nessa-types",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
 
 [[package]]
 name = "nessa-github-provider"
@@ -5053,6 +5121,22 @@ dependencies = [
  "tempfile",
  "zune-core",
  "zune-jpeg",
+]
+
+[[package]]
+name = "nessa-installed-apps"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "nessa-app-package",
+ "nessa-apps-core",
+ "nessa-auth",
+ "nessa-timer",
+ "nessa-types",
+ "sha2 0.10.9",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -5140,6 +5224,21 @@ dependencies = [
  "nessa-timer",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "nessa-machine-keys"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-local-storage",
+ "nessa-postgres",
+ "nessa-sql",
+ "nessa-telemetry",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "workspace_sdk",
 ]
 
 [[package]]
@@ -5314,9 +5413,11 @@ dependencies = [
  "bytes",
  "event-stream",
  "futures-util",
+ "nessa-agent-engine",
  "nessa-deployment",
  "nessa-placement",
  "nessa-sdk",
+ "nessa-session-store",
  "nessa-timer",
  "sha2 0.10.9",
  "tempfile",
@@ -5547,6 +5648,7 @@ dependencies = [
  "nessa-cognito-aws",
  "nessa-compute",
  "nessa-conversation",
+ "nessa-conversation-stores",
  "nessa-copies",
  "nessa-deployment",
  "nessa-device-client",
@@ -5566,6 +5668,7 @@ dependencies = [
  "nessa-host-core",
  "nessa-https-archives",
  "nessa-images",
+ "nessa-installed-apps",
  "nessa-issues",
  "nessa-kms-aws",
  "nessa-lambda-client",
@@ -10783,7 +10886,7 @@ dependencies = [
 [[package]]
 name = "workspace_sdk"
 version = "0.2.0"
-source = "git+https://github.com/nessalabs/workspace-sdk?rev=f665dbf2972efed3d6f34518c8bd1d14554a4de4#f665dbf2972efed3d6f34518c8bd1d14554a4de4"
+source = "git+https://github.com/nessalabs/workspace-sdk?rev=8c9968e07bf6b168fcdd3fedee890e09057821f0#8c9968e07bf6b168fcdd3fedee890e09057821f0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",

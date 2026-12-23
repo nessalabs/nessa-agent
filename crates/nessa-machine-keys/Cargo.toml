@@ -1,0 +1,27 @@
+[package]
+name = "nessa-machine-keys"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The cloud machine keys that were given up for good, kept in one fenced SQL store that every user of the same cloud accounts asks"
+
+[package.metadata.nessa]
+adapter = true
+
+[dependencies]
+nessa-sql = { path = "../nessa-sql" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+async-trait = "0.1"
+tracing = "0.1"
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9968e07bf6b168fcdd3fedee890e09057821f0", default-features = false }
+
+[dev-dependencies]
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-postgres = { path = "../nessa-postgres" }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9968e07bf6b168fcdd3fedee890e09057821f0", default-features = false, features = ["testing"] }
+
+[lints]
+workspace = true

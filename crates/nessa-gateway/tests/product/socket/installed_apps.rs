@@ -3,10 +3,10 @@
 // `apps_not_configured` without a store, and a reviewed package installed,
 // read back byte for byte, listed and removed through the real SQLite store.
 use super::*;
-use crate::installed_apps::application::{
+use nessa_installed_apps::application::{
     AppsAudit, AppsRecord, AuditUnavailable, InstalledApps, AppStore,
 };
-use crate::installed_apps::infrastructure::{CedarAppVersionPolicy, SqliteAppStore};
+use nessa_gateway_work::installed_apps::{CedarAppVersionPolicy, SqliteAppStore};
 
 /// The apps audit; refuses every record while `.1` is set.
 #[derive(Default)]
@@ -893,7 +893,7 @@ async fn spec_plugin_006_an_approval_or_block_that_names_nothing_valid_is_refuse
 
 mod credentials {
     use super::*;
-    use crate::installed_apps::application::{
+    use nessa_installed_apps::application::{
         AppCredentialAuthority, AppsCaller, AppsCause, AppsEvent, CredentialRefusal,
         IssuedAppCredential,
     };
@@ -2279,7 +2279,7 @@ mod catalogue {
         let last = kept.0.lock().unwrap().last().unwrap().event.clone();
         assert!(matches!(
             &last,
-            crate::installed_apps::application::AppsEvent::ApprovalChangeFailed {
+            nessa_installed_apps::application::AppsEvent::ApprovalChangeFailed {
                 digest,
                 reason: "team_rules_full",
                 ..
@@ -2302,7 +2302,7 @@ mod catalogue {
 
 mod admission {
     use super::*;
-    use crate::installed_apps::application::{
+    use nessa_installed_apps::application::{
         AppCredentialAuthority, AppStore, AppsCaller, CredentialRefusal, IssuedAppCredential,
         SetupChoice,
     };
@@ -2839,7 +2839,7 @@ mod admission {
         use crate::conversation::domain::{
             ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
         };
-        use crate::conversation::infrastructure::{
+        use nessa_conversation_stores::infrastructure::{
             CedarConversationAccessPolicy, LocalChannelFolders, LocalChannelStore,
         };
         use nessa_apps_core::setup::SetupStep;

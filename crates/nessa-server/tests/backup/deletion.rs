@@ -14,7 +14,6 @@ use crate::conversation::application::{
 use crate::conversation::domain::{
     Capabilities, Conversation, ShareAccess, ToolPolicy, ToolPreset,
 };
-use crate::conversation::infrastructure::{ExportSkip, LocalConversationStore, MetadataSnapshot};
 use nessa_auth::application::dto::{CredentialGrantDto, CredentialMetadataDto, ResourceDto};
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
 use nessa_backup::application::{
@@ -24,6 +23,9 @@ use nessa_backup::application::{
 use nessa_backup::domain::{CredentialKind, DeletionFence, DeletionLog, Fingerprint, GrantRole};
 use nessa_backup::infrastructure::read_credentials;
 use nessa_backup::infrastructure::{DirectoryPublisher, FileDeletionLog};
+use nessa_conversation_stores::infrastructure::{
+    ExportSkip, LocalConversationStore, MetadataSnapshot,
+};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId,
@@ -685,7 +687,7 @@ async fn the_cut_includes_the_deletion_inventory() {
 }
 
 struct GrantFences {
-    facts: crate::conversation::infrastructure::ExportFacts,
+    facts: nessa_conversation_stores::infrastructure::ExportFacts,
 }
 
 #[async_trait]
@@ -869,7 +871,7 @@ impl nessa_backup::application::InventoryReconciliationLease for HeldReconciliat
 
 /// The same independent grant dataset production backup reads.
 fn namespace_grants(root: &std::path::Path) -> std::path::PathBuf {
-    let path = crate::conversation::infrastructure::access_grants_path(root);
+    let path = nessa_conversation_stores::infrastructure::access_grants_path(root);
     nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
     path
 }

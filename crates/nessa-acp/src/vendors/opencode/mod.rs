@@ -50,9 +50,19 @@ pub mod sessions;
 pub(crate) mod tools;
 
 use crate::executions::usage_limit::UsageLimitFrame;
+use crate::vendors::{policy_with, Vendor};
 use crate::wire::{ErrorReading, StandardAcp};
 use nessa_agent_engine::agent_execution::agents::{AgentError, UsageLimit};
 use serde_json::Value;
+
+/// Opencode's entry in the list of agents this SDK binds.
+pub(super) const VENDOR: Vendor = Vendor {
+    validate_policy: Some(policy_with::<Opencode>),
+    ..Vendor::of::<Opencode>(
+        &nessa_types::agents::vendors::opencode::DESCRIPTOR,
+        &Opencode,
+    )
+};
 
 /// OpenCode's wire: plain ACP errors, and its one fixed preset.
 #[derive(Clone, Copy, Debug)]

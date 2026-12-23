@@ -1072,8 +1072,8 @@ pub trait SessionStorage: Send + Sync {
     /// The default cannot tell whether a session exists without acquiring it,
     /// so it acquires it exactly as [`Self::open`] does and returns `Some`,
     /// creating whatever that creates. `RecordStorage` and
-    /// `InMemoryStorage` override it and create no session stream
-    /// (`opening_an_existing_session_creates_nothing_for_one_that_never_was`).
+    /// `InMemoryStorage` override it and create no session stream; the shared
+    /// contract (`contract_tests.rs`) asks this of them.
     ///
     /// # Errors
     /// The same as [`Self::open`]: [`StorageError::Busy`] while another owner

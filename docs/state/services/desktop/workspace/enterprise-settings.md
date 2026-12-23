@@ -34,7 +34,7 @@ view is, and the organizations it lists. An organization alone in its
 enterprise of one shows its name and "Just this organization".
 
 The gateway's side is the organization link (`enterprise.status`,
-`crates/nessa-gateway/src/enterprise/`); the contract is section 7 of
+`crates/nessa-enterprise/src/link/`); the contract is section 7 of
 `docs/design/enterprise-layer/contracts.md`, and the rule is ENTORG-015 in
 `design/features/enterprise/enterprise-membership.md`.
 

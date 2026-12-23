@@ -1,8 +1,8 @@
 use super::result;
 use super::success;
-use crate::enterprise::application::{EnterpriseStatus, StatusRow, MAX_STATUS_ORGANIZATIONS};
 use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::domain::{EnterpriseId, OrgState};
+use nessa_enterprise::link::application::{EnterpriseStatus, StatusRow, MAX_STATUS_ORGANIZATIONS};
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 
 fn status(organizations: usize, admin: Option<bool>) -> EnterpriseStatus {

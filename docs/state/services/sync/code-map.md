@@ -11,7 +11,7 @@ sources:
   - crates/nessa-client-core/src/read_only_sync/mod.rs
   - crates/nessa-client-core/src/read_only_sync/application/driver.rs
   - crates/nessa-session-store/src/record_source.rs
-  - crates/nessa-conversation/src/infrastructure/catalogue_source.rs
+  - crates/nessa-conversation-stores/src/infrastructure/catalogue_source.rs
   - crates/nessa-gateway/src/product/record_read/dispatch.rs
   - crates/nessa-peer-gateways/src/infrastructure/poller.rs
 diagramLinks: {}
@@ -46,7 +46,7 @@ A host calls the library. The library calls `ScopeAuthorizer`, `RecordSource` or
 | `crates/nessa-session-store/src/record_source.rs` | `NessaRecordSource::head`, `page` | `RecordSource` over committed frames. Worker commands `Head` and `Page`. |
 | `crates/nessa-session-store/src/record_changes.rs` | `RecordChanges` | Wakes in-process subscribers after a commit. |
 | `crates/nessa-session-records/src/transcript.rs` | `TranscriptFold::apply`, `downloaded`, `applied` | Semantic fold and the two cursors. |
-| `crates/nessa-conversation/src/infrastructure/catalogue_source.rs` | `NessaCatalogueSource` | `CatalogueSource` over conversation metadata. |
+| `crates/nessa-conversation-stores/src/infrastructure/catalogue_source.rs` | `NessaCatalogueSource` | `CatalogueSource` over conversation metadata. |
 | `crates/nessa-conversation/src/application/record_read/read.rs` | record read use case | Admission and the tracked physical read for a receiver. |
 | `crates/nessa-gateway/src/product/record_read/dispatch.rs` | product dispatch | `conversation.recordsHead` and `conversation.recordsPage`. |
 | `crates/nessa-gateway/src/product/catalogue_read/dispatch.rs` | product dispatch | Catalogue head, manifest, and resolve. |

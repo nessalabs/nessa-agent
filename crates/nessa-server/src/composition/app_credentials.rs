@@ -22,7 +22,7 @@ use uuid::Uuid;
 
 use super::local_auth::SystemClock;
 use crate::conversation::application::{ConversationCaller, PrincipalAdmission, PrincipalUsage};
-use crate::installed_apps::application::{
+use nessa_installed_apps::application::{
     AppCredentialAuthority, AppsCaller, CredentialRefusal, IssuedAppCredential,
 };
 
