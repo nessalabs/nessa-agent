@@ -13,7 +13,7 @@ use super::{
     SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
     StorageFuture, SubmissionAcknowledgement,
 };
-use crate::agent_execution::agents::OwnedCleanupScope;
+use crate::agent_execution::agents::{MessageRecord, OwnedCleanupScope};
 use crate::agent_execution::{
     agents::AgentError,
     caller_wake::{contain_caller_wake, CallerWaiter},
@@ -30,6 +30,7 @@ use crate::agent_execution::{
     },
     tools::ToolReviewInput,
 };
+use nessa_agent_core::fate::Applied;
 use nessa_agent_domain::agent_execution::{
     executions::{
         ExecutionId, ExecutionOutcome, Initiation, InvocationKind, InvocationStage, QueueMutation,
@@ -39,7 +40,7 @@ use nessa_agent_domain::agent_execution::{
     prompts::{ArtifactAsk, ArtifactShown, CarriedHistory, NoteContext},
     sessions::SessionId,
 };
-use nessa_agent_ports::runner::checked_load;
+use nessa_agent_ports::{agent_execution::agents::saved_turns, runner::checked_load};
 use std::{
     collections::{HashMap, HashSet},
     fmt,
@@ -1531,6 +1532,33 @@ impl SessionManager {
             .enumerate()
             .filter_map(|(index, record)| pick(index, record, &saved))
             .collect()
+    }
+    /// What became of the message `id`: what the session's state and its last
+    /// save agree on. `applied` is `No` only when both say so.
+    pub(crate) async fn message_record(&self, id: &ExecutionId) -> Option<MessageRecord> {
+        let mut evidence = self.evidence.lock().await;
+        let observed = saved_turns::message_record(evidence.observed()?, id)?;
+        let saved = evidence
+            .read_committed(|snapshot| saved_turns::message_record(snapshot, id))
+            .flatten();
+        let agreed = saved.is_some_and(|saved| saved.applied == observed.applied);
+        Some(if agreed {
+            observed
+        } else {
+            MessageRecord {
+                applied: Applied::Unknown,
+                ..observed
+            }
+        })
+    }
+    /// Whether the session holds the turn `id`, and whether anything was seen of
+    /// it yet.
+    pub(crate) async fn seen_of(&self, id: &ExecutionId) -> Option<bool> {
+        self.evidence
+            .lock()
+            .await
+            .invocation(id)
+            .map(|(_, record)| !record.events.is_empty())
     }
     pub(crate) async fn submission(&self, id: &ExecutionId) -> Option<InvocationRecord> {
         self.evidence

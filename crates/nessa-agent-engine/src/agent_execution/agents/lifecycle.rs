@@ -149,6 +149,7 @@ struct State {
     // Set when the first caller close is the host's own shutdown
     // (`Agent::suspend`): the work it stops stays owed rather than final.
     suspended: bool,
+    closes_for_good: bool,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct StopRetirement {
@@ -463,6 +464,7 @@ impl SessionLifecycle {
                 automatic_recovery_ready: false,
                 stop_retirement: None,
                 suspended: false,
+                closes_for_good: false,
             }),
             close: watch::channel(None).0,
             stop: watch::channel(()).0,
@@ -553,6 +555,12 @@ impl SessionLifecycle {
                         .is_some_and(|report| report.is_confirmed() && report.audit().is_ok())
             }
         }
+    }
+    pub(super) fn close_for_good(&self) {
+        self.state
+            .lock()
+            .expect("session lifecycle")
+            .closes_for_good = true;
     }
     pub(super) fn close_notice(&self) -> watch::Receiver<Option<ActionContext>> {
         self.close.subscribe()
@@ -2192,7 +2200,7 @@ impl SessionLifecycle {
             && stop.ticket.result.borrow().as_ref().is_some_and(|report| report.is_confirmed() && report.audit().is_ok()))
     }
     fn maybe_reopen(&self, state: &mut State) {
-        if self.lifetime_sealed() {
+        if self.lifetime_sealed() || (state.closes_for_good && Self::closing_explicitly(state)) {
             return;
         }
         let ready = match &state.work_status {

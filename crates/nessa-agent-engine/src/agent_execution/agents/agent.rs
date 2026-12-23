@@ -7,6 +7,7 @@ use super::{
     },
     audit_observation::AuditObserver,
     lifecycle::{SessionLifecycle, WorkPermit},
+    live_events::{LiveEvents, TurnFeed},
     scheduling::{ActiveInvocation, Scheduler},
 };
 use crate::agent_execution::agents::{
@@ -67,7 +68,7 @@ use std::{
     pin::Pin,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, RwLock,
+        Arc, RwLock, Weak,
     },
     task::Poll,
 };
@@ -452,7 +453,7 @@ pub(super) struct Inner {
     /// True while a permission-review hook thread has not returned. A later
     /// review is refused immediately as busy, so blocking threads stay bounded.
     permission_hook_running: Arc<AtomicBool>,
-    updates: broadcast::Sender<ExecutionEvent>,
+    updates: LiveEvents,
     pub(super) reorder: Mutex<()>,
     pub(super) scheduler: Mutex<Scheduler>,
     pub(super) decline_attempts: super::resumption::DeclineAttempts,
@@ -1248,7 +1249,6 @@ impl Agent {
             session_manager.id().clone(),
             audit.clone(),
         );
-        let (updates, _) = broadcast::channel(256);
         Ok(Self {
             inner: Arc::new(Inner {
                 instance_id: uuid::Uuid::new_v4().to_string(),
@@ -1263,7 +1263,7 @@ impl Agent {
                 scheduler: Mutex::new(Scheduler::new()),
                 decline_attempts: super::resumption::DeclineAttempts::default(),
                 lifecycle,
-                updates,
+                updates: LiveEvents::new(),
             }),
         })
     }
@@ -1575,6 +1575,19 @@ impl Agent {
             receiver: self.inner.updates.subscribe(),
         }
     }
+    /// The live events of `turn` alone, from here on.
+    pub(crate) fn follow(&self, turn: ExecutionId) -> Arc<TurnFeed> {
+        self.inner.updates.follow(turn)
+    }
+    /// The session's manager, without keeping it.
+    pub(crate) fn weak_manager(&self) -> Weak<SessionManager> {
+        Arc::downgrade(&self.inner.manager)
+    }
+    /// Make the next close by a caller the last thing this agent does: it takes
+    /// no work after that. Recovery from a stop of its own goes on as before.
+    pub(crate) fn close_for_good(&self) {
+        self.inner.lifecycle.close_for_good();
+    }
     /// Execute one new input and persist its observations and backend settlement.
     /// Text streams immediately; tool/review/terminal and settlement boundaries
     /// save accumulated text. Process failure may lose text since the last save.
@@ -1778,7 +1791,7 @@ impl Agent {
                 .await
                 .map_err(AgentError::Storage)
                 .map_err(failed)?;
-            let _ = self.inner.updates.send(event);
+            self.inner.updates.send(event);
         }
         Err(failed(AgentError::Protocol(
             "ready observation drain limit exceeded".into(),
@@ -2523,7 +2536,7 @@ impl Agent {
                                             }
                                         }
                                         if released {
-                                            let _ = self.inner.updates.send(event);
+                                            self.inner.updates.send(event);
                                         }
                                     }
                                 }

@@ -2,14 +2,15 @@
 id: sdk-turn-events
 title: Read what a turn does
 kind: statechart
-status: proposed
+status: implemented
 parent: sdk
 summary: A turn handle gives its turn's events in order from the first, says so
   when a slow reader missed some, and always gives the result.
 sources:
   - docs/state/tla/services/sdk/TurnEvents.tla
   - design/features/agents/agent-api.md
-  - crates/nessa-agent-engine/src/agent_execution/agents/agent.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/live_events.rs
+  - crates/nessa-agent-engine/src/handles/turn.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/TurnEvents.tla
@@ -41,8 +42,8 @@ end; `turn.result()` gives how it ended. A reader never slows the agent down,
 and dropping a `Turn` never stops the turn. See the
 [agent API plan](../../../../design/features/agents/agent-api.md).
 
-Today a caller opens one shared stream for all turns before it sends, then picks
-out its own events. A slow reader gets an error in place of the events it missed.
+The older `subscribe` gives one shared stream for all turns, and an error in place of
+the events a slow reader missed. It goes when our own callers use a `Turn`.
 
 ## Who owns what
 
@@ -104,6 +105,8 @@ them carry the controls.
 
 ## What the model leaves out
 
-The real buffer keeps today's 256 events, now for each handle. Reading the
+The real buffer keeps 256 events or 32 MiB for each handle, and always the newest
+one. A turn that a restart resumes goes on under a new id, and its events do not
+reach a `Turn` of the old one yet. Reading the
 missed events back from the session, and events that belong to no turn, are not
 part of a `Turn`.

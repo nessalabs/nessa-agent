@@ -1,0 +1,193 @@
+//! Puts an [`Agent`] together from ready-made parts.
+
+use crate::adapters::{self, claude::Claude, Wanted};
+use nessa_agent_domain::agent_execution::{
+    prompts::{PromptSource, PromptSourceKind, SystemPrompt, SystemPromptBuilder},
+    sessions::SessionId,
+};
+use nessa_agent_engine::handles::{Aftermath, Agent, AgentParts, StartError, StartFault};
+use nessa_agent_ports::agent_execution::{
+    agents::AgentFuture,
+    executions::{ExecutionAudit, ExecutionAuditRecord},
+    providers::ApprovalMode,
+    sessions::SessionStorage,
+};
+use std::{fmt, path::PathBuf, sync::Arc};
+
+/// Builds an [`Agent`]. Every part it does not name has a default:
+///
+/// | Part | Default |
+/// | --- | --- |
+/// | [`audit`](Self::audit) | **none: every record is dropped** |
+/// | [`model`](Self::model) | the one Nessa runs this agent with, `claude-sonnet-5` |
+/// | [`access`](Self::access) | the agent asks before it changes anything |
+/// | [`instructions`](Self::instructions) | the agent's own |
+/// | [`sessions`](Self::sessions) | in memory, gone with this process |
+/// | [`session`](Self::session) | a new one |
+/// | [`acting_as`](Self::acting_as) | `owner`, through `nessa-sdk` |
+///
+/// ```no_run
+/// use nessa_sdk::{AgentBuilder, Claude, Close, TurnEvent};
+///
+/// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+/// let agent = AgentBuilder::new(Claude::at("claude-agent-acp"), ".")
+///     .model("claude-opus-5")
+///     .start()
+///     .await?;
+/// let mut turn = agent.send("Say hello").await?;
+/// while let Some(event) = turn.next().await {
+///     if let TurnEvent::Text(text) = event {
+///         print!("{text}");
+///     }
+/// }
+/// turn.result().await?;
+/// agent.close(Close::WhenIdle).await?;
+/// # Ok(())
+/// # }
+/// ```
+#[must_use = "nothing is built before `open` or `start`"]
+pub struct AgentBuilder {
+    agent: Claude,
+    workspace: PathBuf,
+    model: Option<String>,
+    access: ApprovalMode,
+    instructions: Option<String>,
+    sessions: Option<Arc<dyn SessionStorage>>,
+    session: Option<String>,
+    audit: Arc<dyn ExecutionAudit>,
+    principal: String,
+    surface: String,
+}
+
+impl AgentBuilder {
+    /// An agent that works in the folder `workspace`.
+    pub fn new(agent: Claude, workspace: impl Into<PathBuf>) -> Self {
+        Self {
+            agent,
+            workspace: workspace.into(),
+            model: None,
+            access: ApprovalMode::Ask,
+            instructions: None,
+            sessions: None,
+            session: None,
+            audit: Arc::new(NoAudit),
+            principal: "owner".into(),
+            surface: "nessa-sdk".into(),
+        }
+    }
+
+    /// Run the model with this exact id. The agent refuses to start with one it
+    /// doesn't have.
+    pub fn model(mut self, id: impl Into<String>) -> Self {
+        self.model = Some(id.into());
+        self
+    }
+
+    /// What the agent may do before it asks. Not every model offers every
+    /// choice on every system; one that is not offered fails the opening.
+    pub fn access(mut self, access: ApprovalMode) -> Self {
+        self.access = access;
+        self
+    }
+
+    /// Replace the agent's own instructions.
+    pub fn instructions(mut self, text: impl Into<String>) -> Self {
+        self.instructions = Some(text.into());
+        self
+    }
+
+    /// Keep sessions here. A store that has to be shut down is shut down by
+    /// whoever made it, after the agent was closed.
+    pub fn sessions(mut self, storage: Arc<dyn SessionStorage>) -> Self {
+        self.sessions = Some(storage);
+        self
+    }
+
+    /// Open the session with this id, or begin one.
+    pub fn session(mut self, id: impl Into<String>) -> Self {
+        self.session = Some(id.into());
+        self
+    }
+
+    /// Tell `audit` of every message, answer and close, with who asked for it. The
+    /// agent stops when it does not take a record.
+    pub fn audit(mut self, audit: impl ExecutionAudit + 'static) -> Self {
+        self.audit = Arc::new(audit);
+        self
+    }
+
+    /// Who acts through the agent's handles, and through which program, as the
+    /// records name them.
+    pub fn acting_as(mut self, principal: impl Into<String>, surface: impl Into<String>) -> Self {
+        self.principal = principal.into();
+        self.surface = surface.into();
+        self
+    }
+
+    /// Check everything and open the session, without starting the agent
+    /// program. Messages can be sent already; they wait for [`Agent::start`].
+    ///
+    /// # Errors
+    /// [`StartError::Failed`]: a setting is wrong, or the session could not be
+    /// opened.
+    pub async fn open(self) -> Result<Agent, StartError> {
+        let parts = self.parts().map_err(|why| StartError::Failed {
+            why,
+            also: Aftermath::default(),
+        })?;
+        Agent::open(parts).await
+    }
+
+    /// [`Self::open`], then [`Agent::start`].
+    ///
+    /// # Errors
+    /// Those of both.
+    pub async fn start(self) -> Result<Agent, StartError> {
+        let agent = self.open().await?;
+        agent.start().await?;
+        Ok(agent)
+    }
+
+    fn parts(self) -> Result<AgentParts, StartFault> {
+        let session = self.session.map(SessionId::new).transpose();
+        let wanted = Wanted {
+            workspace: self.workspace,
+            model: self.model,
+            access: self.access,
+            instructions: self.instructions.map(prompt).transpose()?,
+            audit: self.audit.clone(),
+        };
+        Ok(AgentParts {
+            provider: self.agent.provider(wanted)?,
+            storage: self.sessions.unwrap_or_else(adapters::sessions_in_memory),
+            session: session.map_err(setting)?,
+            commit_clock: adapters::commit_clock(),
+            audit: self.audit,
+            principal: self.principal,
+            surface: self.surface,
+        })
+    }
+}
+
+fn prompt(text: String) -> Result<SystemPrompt, StartFault> {
+    PromptSource::new(PromptSourceKind::Core, "instructions")
+        .and_then(|source| SystemPromptBuilder::new().text(source, text).build())
+        .map_err(setting)
+}
+
+/// Takes every record and keeps none.
+struct NoAudit;
+
+impl ExecutionAudit for NoAudit {
+    fn record(&self, _: ExecutionAuditRecord) -> AgentFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+fn setting(error: impl fmt::Display) -> StartFault {
+    StartFault::Settings(error.to_string())
+}
+
+#[cfg(test)]
+#[path = "../tests/parts/builder.rs"]
+mod tests;

@@ -1,0 +1,444 @@
+//! What a program that embeds an agent sees through its handles.
+mod fixtures;
+
+use self::fixtures::{Asking, Audit, Broken, Storage};
+use super::support::{capabilities, AgentProvider, ExecutionOutcome, SessionId};
+use nessa_agent_domain::agent_execution::questions::QuestionChoice;
+use nessa_agent_engine::{
+    agent_execution::{
+        providers::stand_in::{Conduct, StandInAgent, WORKING},
+        sessions::{RuntimeMessageCommitClock, SessionStorage, StorageError},
+    },
+    handles::{
+        Agent, AgentParts, Applied, Close, CloseError, EvidenceFault, InputRefusal, Leftover,
+        NewTurn, Permission, ProviderFault, Question, Review, ReviewError, SendError, StartError,
+        StartFault, Turn, TurnError, TurnEvent, TurnFault,
+    },
+};
+use std::{
+    future::Future,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
+
+struct Host {
+    storage: Arc<Storage>,
+    audit: Arc<Audit>,
+}
+
+impl Host {
+    fn new() -> Self {
+        Self {
+            storage: Arc::default(),
+            audit: Arc::default(),
+        }
+    }
+
+    fn parts(&self, provider: Arc<dyn AgentProvider>) -> AgentParts {
+        AgentParts {
+            provider,
+            storage: self.storage.clone() as Arc<dyn SessionStorage>,
+            session: Some(SessionId::new("conversation").unwrap()),
+            commit_clock: Arc::new(RuntimeMessageCommitClock::new()),
+            audit: self.audit.clone(),
+            principal: "owner".into(),
+            surface: "test".into(),
+        }
+    }
+
+    async fn open(&self, provider: impl AgentProvider + 'static) -> Agent {
+        Agent::open(self.parts(Arc::new(provider))).await.unwrap()
+    }
+
+    async fn start(&self, provider: impl AgentProvider + 'static) -> Agent {
+        let agent = self.open(provider).await;
+        within(agent.start()).await.unwrap();
+        agent
+    }
+}
+
+fn stand_in(conducts: impl IntoIterator<Item = Conduct>) -> StandInAgent {
+    StandInAgent::new(capabilities()).then(conducts)
+}
+
+async fn within<T>(work: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(20), work)
+        .await
+        .expect("it ends")
+}
+
+async fn read(turn: &mut Turn) -> Vec<TurnEvent> {
+    let mut events = Vec::new();
+    while let Some(event) = within(turn.next()).await {
+        events.push(event);
+    }
+    events
+}
+
+fn text(words: &str) -> TurnEvent {
+    TurnEvent::Text(words.into())
+}
+
+async fn working(turn: &mut Turn) {
+    assert_eq!(within(turn.next()).await, Some(text(WORKING)));
+}
+
+#[tokio::test]
+async fn spec_embed_009_turns_are_read_apart() {
+    let agent = Host::new().start(stand_in([])).await;
+    let mut first = agent.send("one").await.unwrap();
+    let mut second = agent.send(NewTurn::new("two").id("second")).await.unwrap();
+    assert_eq!(second.id(), "second");
+    assert_ne!(first.id(), second.id());
+    assert_eq!(
+        within(second.result()).await,
+        Ok(ExecutionOutcome::Completed)
+    );
+    assert_eq!(read(&mut second).await, [text("two")]);
+    assert_eq!(read(&mut first).await, [text("one")]);
+    assert_eq!(within(first.next()).await, None);
+    assert_eq!(
+        within(first.result()).await,
+        Ok(ExecutionOutcome::Completed)
+    );
+}
+
+#[tokio::test]
+async fn spec_embed_009_a_message_sent_again_joins_its_turn() {
+    let program = Arc::new(stand_in([Conduct::Stalls]));
+    let host = Host::new();
+    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    within(agent.start()).await.unwrap();
+    let message = || NewTurn::new("hello").id("once");
+    let mut turn = agent.send(message()).await.unwrap();
+    working(&mut turn).await;
+    let mut again = agent.send(message()).await.unwrap();
+    assert_eq!(within(again.next()).await, Some(TurnEvent::Skipped));
+    assert_eq!(program.received().len(), 1);
+    let taken = agent.send(NewTurn::new("other").id("once")).await;
+    let taken = taken.unwrap_err();
+    assert!(matches!(taken, SendError::IdTaken));
+    assert_eq!(taken.applied(), Applied::Unknown);
+
+    within(agent.close(Close::Now)).await.unwrap();
+    for turn in [&turn, &again] {
+        assert_eq!(within(turn.result()).await, Ok(ExecutionOutcome::Cancelled));
+    }
+    assert_eq!(read(&mut again).await, []);
+}
+
+#[tokio::test]
+async fn spec_embed_009_a_dropped_turn_goes_on() {
+    let agent = Host::new().start(stand_in([])).await;
+    let message = || NewTurn::new("hello").id("kept");
+    drop(agent.send(message()).await.unwrap());
+    let turn = agent.send(message()).await.unwrap();
+    assert_eq!(within(turn.result()).await, Ok(ExecutionOutcome::Completed));
+}
+
+#[tokio::test]
+async fn spec_embed_021_messages_wait_for_a_start_and_starts_join() {
+    let program = Arc::new(stand_in([]));
+    let host = Host::new();
+    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    let mut turn = agent.send("early").await.unwrap();
+    assert!(program.received().is_empty());
+    let (one, other) = within(async { tokio::join!(agent.start(), agent.start()) }).await;
+    one.unwrap();
+    other.unwrap();
+    within(agent.start()).await.unwrap();
+    assert_eq!(program.opened().len(), 1);
+    assert_eq!(read(&mut turn).await, [text("early")]);
+    assert_eq!(agent.session_id(), "conversation");
+}
+
+#[tokio::test]
+async fn spec_embed_021_a_failed_start_is_told_and_a_new_agent_tries_again() {
+    let host = Host::new();
+    let agent = host.open(Broken::new(None)).await;
+    let signed_out = StartFault::Provider(ProviderFault::SignIn { said: None });
+    for _ in 0..2 {
+        let error = within(agent.start()).await.unwrap_err();
+        assert!(matches!(&error, StartError::Failed { .. }), "{error:?}");
+        assert_eq!(error.why(), &signed_out);
+        assert_eq!(error.applied(), Applied::No);
+    }
+    let refused = agent.send("hello").await.unwrap_err();
+    assert!(
+        matches!(&refused, SendError::NotReady(why) if *why == signed_out),
+        "{refused:?}"
+    );
+    within(agent.close(Close::Now)).await.unwrap();
+    drop(agent);
+    let agent = host.start(stand_in([])).await;
+    let turn = agent.send("hello").await.unwrap();
+    assert_eq!(within(turn.result()).await, Ok(ExecutionOutcome::Completed));
+}
+
+#[tokio::test]
+async fn spec_embed_021_a_start_that_leaves_a_program_gives_the_agent_back() {
+    let ended = Arc::new(AtomicBool::new(false));
+    let agent = Host::new().open(Broken::new(Some(ended.clone()))).await;
+    let error = within(agent.start()).await.unwrap_err();
+    assert_eq!(error.applied(), Applied::Unknown);
+    let StartError::Left { agent, .. } = error else {
+        panic!("{error:?}");
+    };
+    let kept = within(agent.close(Close::Now)).await.unwrap_err();
+    assert!(
+        matches!(&kept, CloseError::Kept { left: Leftover::Program, report } if !report.released()),
+        "{kept:?}"
+    );
+    ended.store(true, Ordering::SeqCst);
+    let report = within(agent.close(Close::Now)).await.unwrap();
+    assert!(report.released() && report.forced(), "{report:?}");
+}
+
+#[tokio::test]
+async fn spec_embed_021_a_session_has_one_agent() {
+    let host = Host::new();
+    let first = host.start(stand_in([])).await;
+    let second = Agent::open(host.parts(Arc::new(stand_in([])))).await;
+    let error = second.unwrap_err();
+    assert_eq!(error.why(), &StartFault::Store(StorageError::Busy));
+    within(first.close(Close::Now)).await.unwrap();
+    drop(first);
+    host.start(stand_in([])).await;
+
+    let nameless = AgentParts {
+        principal: String::new(),
+        ..Host::new().parts(Arc::new(stand_in([])))
+    };
+    let error = Agent::open(nameless).await.unwrap_err();
+    assert!(matches!(error.why(), StartFault::Settings(_)), "{error:?}");
+}
+
+#[tokio::test]
+async fn spec_embed_010_a_closed_agent_stays_closed() {
+    let program = Arc::new(stand_in([Conduct::Stalls]));
+    let host = Host::new();
+    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    within(agent.start()).await.unwrap();
+    let mut turn = agent.send("hello").await.unwrap();
+    working(&mut turn).await;
+    let waiting = agent.send("behind").await.unwrap();
+    let report = within(agent.close(Close::Now)).await.unwrap();
+    assert!(report.released() && !report.forced());
+    assert!(report.also().is_empty(), "{report:?}");
+    assert_eq!(within(turn.result()).await, Ok(ExecutionOutcome::Cancelled));
+    let unsent = within(waiting.result()).await.unwrap_err();
+    assert_eq!(unsent.why(), &TurnFault::Closed);
+    assert_eq!((unsent.applied(), unsent.owed()), (Applied::No, false));
+
+    let refused = agent.send("late").await.unwrap_err();
+    assert!(matches!(refused, SendError::Closed), "{refused:?}");
+    assert_eq!(refused.applied(), Applied::No);
+    assert_eq!(agent.reviews().list(), Ok(Vec::new()));
+    assert_eq!(within(agent.close(Close::WhenIdle)).await, Ok(report));
+    assert_eq!(program.opened().len(), 1);
+
+    let unstarted = Host::new().open(stand_in([])).await;
+    within(unstarted.close(Close::Now)).await.unwrap();
+    let error = within(unstarted.start()).await.unwrap_err();
+    assert_eq!(error.why(), &StartFault::Closed);
+}
+
+#[tokio::test]
+async fn spec_embed_006_a_turn_owed_after_a_restart_says_so() {
+    let host = Host::new();
+    let agent = host.start(stand_in([Conduct::Stalls])).await;
+    let mut turn = agent.send("hello").await.unwrap();
+    working(&mut turn).await;
+    let waiting = agent.send("behind").await.unwrap();
+    within(agent.close(Close::ForRestart)).await.unwrap();
+    assert_eq!(within(turn.result()).await, Ok(ExecutionOutcome::Cancelled));
+    let error = within(waiting.result()).await.unwrap_err();
+    assert_eq!(error.why(), &TurnFault::Closed);
+    assert_eq!((error.applied(), error.owed()), (Applied::Unknown, true));
+}
+
+#[tokio::test]
+async fn spec_embed_005_a_broken_turn_says_what_broke() {
+    for (conduct, said) in [
+        (Conduct::Dies, vec![]),
+        (Conduct::Malformed, vec![]),
+        (Conduct::LosesAnswer, vec![text(WORKING)]),
+    ] {
+        let agent = Host::new().start(stand_in([conduct])).await;
+        let mut turn = agent.send("hello").await.unwrap();
+        let error: TurnError = within(turn.result()).await.unwrap_err();
+        let malformed = conduct == Conduct::Malformed;
+        assert!(
+            match error.why() {
+                TurnFault::Provider(ProviderFault::BrokeProtocol(_)) => malformed,
+                TurnFault::Provider(ProviderFault::Lost(_)) => !malformed,
+                _ => false,
+            },
+            "{error:?}"
+        );
+        assert_eq!(error.applied(), Applied::Unknown);
+        assert_eq!(read(&mut turn).await, said);
+        let next = agent.send("again").await.unwrap();
+        assert_eq!(within(next.result()).await, Ok(ExecutionOutcome::Completed));
+    }
+}
+
+#[tokio::test]
+async fn spec_embed_006_what_cannot_be_sent_is_refused_unsent() {
+    let program = Arc::new(stand_in([]));
+    let host = Host::new();
+    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    within(agent.start()).await.unwrap();
+    for message in [NewTurn::new(""), NewTurn::new("hello").id("")] {
+        let refused = agent.send(message).await.unwrap_err();
+        assert!(
+            matches!(&refused, SendError::Refused(InputRefusal::Invalid(_))),
+            "{refused:?}"
+        );
+        assert_eq!(refused.applied(), Applied::No);
+    }
+    assert!(program.received().is_empty());
+}
+
+#[tokio::test]
+async fn spec_embed_006_an_unsaved_message_is_not_sent() {
+    let program = Arc::new(stand_in([]));
+    let host = Host::new();
+    let agent = Agent::open(host.parts(program.clone())).await.unwrap();
+    within(agent.start()).await.unwrap();
+    host.storage.refusing.store(true, Ordering::SeqCst);
+    let error = within(agent.send("hello")).await.unwrap_err();
+    let SendError::NotSaved { why, applied } = &error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(why, &StorageError::Io("disk full".into()));
+    assert_eq!(*applied, Applied::No);
+    assert!(program.received().is_empty());
+}
+
+#[tokio::test]
+async fn spec_embed_005_a_missing_record_is_named() {
+    let host = Host::new();
+    let agent = host.start(stand_in([])).await;
+    host.audit.refusing.store(true, Ordering::SeqCst);
+    let error = within(agent.send("hello")).await.unwrap_err();
+    assert_eq!(error.applied(), Applied::Unknown);
+    let SendError::Unrecorded { turn, missing } = error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(missing, EvidenceFault::Audit);
+    let _ended = within(turn.result()).await;
+    let _closed = within(agent.close(Close::Now)).await;
+}
+
+async fn permission(turn: &mut Turn) -> Permission {
+    match within(turn.next()).await {
+        Some(TurnEvent::Review(Review::Permission(permission))) => permission,
+        other => panic!("{other:?}"),
+    }
+}
+
+async fn question(turn: &mut Turn) -> Question {
+    match within(turn.next()).await {
+        Some(TurnEvent::Review(Review::Question(question))) => question,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn spec_embed_022_a_permission_is_answered_once() {
+    let agent = Host::new().start(Asking::new()).await;
+    for (allow, listed) in [(true, false), (false, true)] {
+        let mut turn = agent.send("permission").await.unwrap();
+        let mut review = permission(&mut turn).await;
+        assert_eq!((review.title(), review.tool()), ("Write", "Write"));
+        assert_eq!(review.arguments_json(), "{\"path\":\"a\"}");
+        assert_eq!((review.turn_id(), review.options().len()), (turn.id(), 2));
+        let waiting = agent.reviews().list().unwrap();
+        let [Review::Permission(found)] = waiting.as_slice() else {
+            panic!("{waiting:?}");
+        };
+        assert_eq!(found.id(), review.id());
+        if listed {
+            review = found.clone();
+        }
+        let reviews = agent.reviews();
+        within(async {
+            if allow {
+                reviews.allow_once(&review).await
+            } else {
+                reviews.deny(&review).await
+            }
+        })
+        .await
+        .unwrap();
+        let said = if allow { "yes" } else { "no" };
+        assert_eq!(read(&mut turn).await, [text(said)]);
+        let late = within(reviews.deny(&review)).await.unwrap_err();
+        assert_eq!(late, ReviewError::NotWaiting);
+        assert_eq!(late.applied(), Applied::No);
+        assert_eq!(reviews.list(), Ok(Vec::new()));
+    }
+}
+
+#[tokio::test]
+async fn spec_embed_022_an_answer_that_is_not_offered_leaves_the_review() {
+    let agent = Host::new().start(Asking::new()).await;
+    let mut turn = agent.send("only-deny").await.unwrap();
+    let review = permission(&mut turn).await;
+    let refused = within(agent.reviews().allow_once(&review)).await;
+    assert!(matches!(refused, Err(ReviewError::Invalid(_))));
+    assert_eq!(agent.reviews().list().unwrap().len(), 1);
+    within(agent.reviews().deny(&review)).await.unwrap();
+    assert_eq!(within(turn.result()).await, Ok(ExecutionOutcome::Completed));
+}
+
+#[tokio::test]
+async fn spec_embed_022_a_question_is_answered_or_declined() {
+    let agent = Host::new().start(Asking::new()).await;
+    let choose =
+        |color: &str| vec![QuestionChoice::new("color", vec![color.into()], None).unwrap()];
+    for answered in [true, false] {
+        let mut turn = agent.send("question").await.unwrap();
+        let asked = question(&mut turn).await;
+        assert_eq!(asked.asks(), &fixtures::asked());
+        assert_eq!(asked.turn_id(), turn.id());
+        let waiting = agent.reviews().list().unwrap();
+        let [Review::Question(found)] = waiting.as_slice() else {
+            panic!("{waiting:?}");
+        };
+        assert_eq!(found.id(), asked.id());
+        let reviews = agent.reviews();
+        let refused = within(reviews.choose(&asked, choose("red"))).await;
+        assert!(
+            matches!(refused, Err(ReviewError::Invalid(_))),
+            "{refused:?}"
+        );
+        let said = if answered {
+            within(reviews.choose(found, choose("green")))
+                .await
+                .unwrap();
+            "green"
+        } else {
+            within(reviews.decline(&asked)).await.unwrap();
+            "declined"
+        };
+        assert_eq!(read(&mut turn).await, [text(said)]);
+        let late = within(reviews.decline(&asked)).await;
+        assert_eq!(late, Err(ReviewError::NotWaiting));
+    }
+}
+
+#[tokio::test]
+async fn spec_embed_022_a_close_ends_the_wait() {
+    let agent = Host::new().start(Asking::new()).await;
+    let mut turn = agent.send("permission").await.unwrap();
+    let review = permission(&mut turn).await;
+    within(agent.close(Close::Now)).await.unwrap();
+    let late = within(agent.reviews().allow_once(&review)).await;
+    assert_eq!(late, Err(ReviewError::NotWaiting));
+    assert_eq!(within(turn.result()).await, Ok(ExecutionOutcome::Cancelled));
+}

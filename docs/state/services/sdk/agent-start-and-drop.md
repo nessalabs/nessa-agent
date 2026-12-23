@@ -2,7 +2,7 @@
 id: sdk-agent-start-and-drop
 title: Start an agent and let its handles go
 kind: statechart
-status: proposed
+status: mixed
 parent: sdk
 summary: Opening gives an agent that takes messages before its program runs.
   Start answers with a usable agent or with one that can still be closed.
@@ -12,6 +12,8 @@ sources:
   - design/features/agents/agent-api.md
   - crates/nessa-agent-engine/src/agent_execution/agents/agent.rs
   - crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs
+  - crates/nessa-agent-engine/src/handles/agent.rs
+  - crates/nessa-sdk/src/builder.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/AgentStartAndDrop.tla
@@ -48,6 +50,11 @@ a host that has its own work to do first, such as issuing a lease.
 Dropping is not closing: it never blocks, never cuts a turn, and reports to
 nobody. See the
 [agent API plan](../../../../design/features/agents/agent-api.md).
+
+Opening and starting work this way now. Letting the last handle go does not yet
+(EMBED-008): the program of an agent that nobody closed is stopped once its running
+turn has ended, and a turn whose review nobody can answer does not end. So close
+an agent you are done with.
 
 ## Who owns what
 

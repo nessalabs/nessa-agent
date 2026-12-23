@@ -11,3 +11,5 @@ pub(super) mod profile_substitution;
 
 #[cfg(unix)]
 mod contracts;
+#[cfg(unix)]
+mod standalone;

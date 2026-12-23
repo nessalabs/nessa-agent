@@ -1,0 +1,354 @@
+//! An agent that asks a person before it answers, and parts that fail on demand.
+use super::super::support::{
+    capabilities, AgentError, AgentFuture, AgentProvider, CleanupFuture, CleanupReport,
+    CloseOutcome, ExecutionAudit, ExecutionAuditRecord, ExecutionController, ExecutionEventStream,
+    ExecutionReport, ExecutionUpdate, HarnessHostIdentity, OpenedProviderSession, PermissionAnswer,
+    PermissionAuthority, PermissionAuthorityError, PermissionCancellation,
+    PermissionCancellationRequest, PermissionResolution, ProviderCleanup, ProviderExecutionFuture,
+    ProviderExecutionReply, ProviderIdentity, ProviderInputFuture, ProviderObservationFuture,
+    ProviderOpenError, ProviderOpenFuture, ProviderOpenRequest, ProviderOperationFailure,
+    ProviderOperationFuture, ProviderSession, ProviderSessionBackend, ProviderSessionState,
+    QuestionAnswer, SessionCloseRequest, ToolReviewInput,
+};
+use nessa_agent_domain::agent_execution::{
+    executions::{ExecutionId, ExecutionOutcome, MessageChunk},
+    permissions::{
+        PermissionDecision, PermissionEffect, PermissionId, PermissionOfferPolicy,
+        PermissionOption, PermissionOptionId, PermissionOptions, PermissionScope,
+    },
+    questions::{AgentQuestion, AnswerOption, AnswerShape, Question, QuestionId},
+    sessions::{ExecutionSessionId, SessionId},
+    tools::{ToolCallId, ToolCallUpdate},
+};
+use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
+use nessa_agent_engine::agent_execution::{
+    executions::ExecutionEvent,
+    providers::NativeExecutionHandoff,
+    sessions::{
+        SessionLoad, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit, SessionStorage,
+        SessionStorageLease, StorageError, StorageFuture,
+    },
+};
+use nessa_session_store::InMemoryStorage;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex,
+};
+use tokio::sync::{mpsc, oneshot};
+
+/// Refuses every record while `refusing`.
+#[derive(Default)]
+pub struct Audit {
+    pub refusing: AtomicBool,
+}
+impl ExecutionAudit for Audit {
+    fn record(&self, _: ExecutionAuditRecord) -> AgentFuture<'_, ()> {
+        Box::pin(async {
+            if self.refusing.load(Ordering::SeqCst) {
+                Err(AgentError::AuditFailure)
+            } else {
+                Ok(())
+            }
+        })
+    }
+}
+
+/// Refuses every save while `refusing`.
+#[derive(Default)]
+pub struct Storage {
+    kept: InMemoryStorage,
+    pub refusing: Arc<AtomicBool>,
+}
+struct Lease {
+    kept: Box<dyn SessionStorageLease>,
+    refusing: Arc<AtomicBool>,
+}
+impl SessionStorage for Storage {
+    fn open(&self, id: SessionId) -> StorageFuture<'_, Box<dyn SessionStorageLease>> {
+        Box::pin(async {
+            Ok(Box::new(Lease {
+                kept: self.kept.open(id).await?,
+                refusing: self.refusing.clone(),
+            }) as Box<dyn SessionStorageLease>)
+        })
+    }
+}
+impl SessionStorageLease for Lease {
+    fn load(&self) -> StorageFuture<'_, SessionLoad> {
+        self.kept.load()
+    }
+    fn save_changes(
+        &self,
+        binding: SessionSaveGeneration,
+        units: Vec<SessionSaveUnit>,
+    ) -> StorageFuture<'_, SessionSaveReceipt> {
+        if self.refusing.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(StorageError::Io("disk full".into())) });
+        }
+        self.kept.save_changes(binding, units)
+    }
+    fn erase(&self) -> StorageFuture<'_, ()> {
+        self.kept.erase()
+    }
+}
+
+/// A stand-in that does not open. With a program left, that one runs until `ended`.
+pub struct Broken {
+    capabilities: EffectiveCapabilities,
+    left: Option<Arc<AtomicBool>>,
+}
+impl Broken {
+    pub fn new(left: Option<Arc<AtomicBool>>) -> Self {
+        Self {
+            capabilities: capabilities(),
+            left,
+        }
+    }
+}
+struct Program {
+    ended: Arc<AtomicBool>,
+}
+impl ProviderCleanup for Program {
+    fn retry_cleanup(&self) -> CleanupFuture<'_> {
+        Box::pin(async {
+            if self.ended.load(Ordering::SeqCst) {
+                CleanupReport::confirmed(CloseOutcome { forced: true })
+            } else {
+                CleanupReport::unconfirmed(AgentError::CleanupUncertain)
+            }
+        })
+    }
+}
+impl AgentProvider for Broken {
+    fn harness_host_identity(&self) -> HarnessHostIdentity<'_> {
+        HarnessHostIdentity::local()
+    }
+    fn identity(&self) -> ProviderIdentity {
+        ProviderIdentity::new("stand-in", "stand-in", "stand-in").unwrap()
+    }
+    fn capabilities(&self) -> &EffectiveCapabilities {
+        &self.capabilities
+    }
+    fn open(&self, _: ProviderOpenRequest) -> ProviderOpenFuture<'_> {
+        Box::pin(async {
+            let error = AgentError::AuthenticationRequired { diagnostic: None };
+            Err(match self.left.clone() {
+                Some(ended) => ProviderOpenError::with_cleanup(error, Arc::new(Program { ended })),
+                None => ProviderOpenError::no_resources(error),
+            })
+        })
+    }
+}
+
+/// Asks for a permission when a message says so, or a question, and says which
+/// answer it got.
+pub struct Asking(Arc<Session>);
+
+struct Session {
+    capabilities: EffectiveCapabilities,
+    controller: Mutex<ExecutionController>,
+    said: Mutex<Option<mpsc::UnboundedSender<ExecutionEvent>>>,
+    waiting: Mutex<Option<oneshot::Sender<String>>>,
+}
+
+impl Asking {
+    pub fn new() -> Self {
+        let id = ExecutionSessionId::new("asking").unwrap();
+        Self(Arc::new(Session {
+            capabilities: capabilities(),
+            controller: Mutex::new(ExecutionController::new(id)),
+            said: Mutex::default(),
+            waiting: Mutex::default(),
+        }))
+    }
+}
+
+struct Said(mpsc::UnboundedReceiver<ExecutionEvent>);
+impl ExecutionEventStream for Said {
+    fn next(&mut self) -> ProviderObservationFuture<'_> {
+        Box::pin(async { Ok(self.0.recv().await) })
+    }
+}
+
+impl AgentProvider for Asking {
+    fn harness_host_identity(&self) -> HarnessHostIdentity<'_> {
+        HarnessHostIdentity::local()
+    }
+    fn identity(&self) -> ProviderIdentity {
+        ProviderIdentity::new("asking", "asking", "asking").unwrap()
+    }
+    fn capabilities(&self) -> &EffectiveCapabilities {
+        &self.0.capabilities
+    }
+    fn open(&self, _: ProviderOpenRequest) -> ProviderOpenFuture<'_> {
+        Box::pin(async {
+            let (said, events) = mpsc::unbounded_channel();
+            *self.0.said.lock().unwrap() = Some(said);
+            Ok(OpenedProviderSession {
+                session: ProviderSession::new(
+                    ExecutionSessionId::new("asking").unwrap(),
+                    self.0.clone(),
+                    capabilities(),
+                ),
+                events: Box::new(Said(events)),
+            })
+        })
+    }
+}
+
+fn option(id: &str, effect: PermissionEffect) -> PermissionOption {
+    let decision = PermissionDecision::new(effect, PermissionScope::request());
+    PermissionOption::new(PermissionOptionId::new(id).unwrap(), id, decision).unwrap()
+}
+
+pub fn asked() -> AgentQuestion {
+    let options = ["blue", "green"].map(|name| AnswerOption::new(name, name, None).unwrap());
+    let color = Question::new(
+        "color",
+        "Color?",
+        None,
+        AnswerShape::One,
+        options.to_vec(),
+        None,
+        true,
+    );
+    AgentQuestion::new("Choose", vec![color.unwrap()]).unwrap()
+}
+
+impl Session {
+    fn say(&self, event: ExecutionEvent) {
+        let said = self.said.lock().unwrap();
+        said.as_ref().unwrap().send(event).unwrap();
+    }
+
+    fn ask(&self, turn: &ExecutionId, what: &str) {
+        let mut controller = self.controller.lock().unwrap();
+        let event = if what == "question" {
+            controller
+                .ask_question(turn, QuestionId::new("ask").unwrap(), asked())
+                .unwrap()
+                .event()
+        } else {
+            let mut options = vec![option("no", PermissionEffect::Deny)];
+            if what != "only-deny" {
+                options.push(option("yes", PermissionEffect::Allow));
+            }
+            let options = PermissionOptions::new(options, &PermissionOfferPolicy::once_only());
+            let tool = ToolCallId::new("tool").unwrap();
+            controller
+                .request_permission(
+                    turn,
+                    PermissionId::new("review").unwrap(),
+                    ToolCallUpdate::new(tool, None, None, None, None, None),
+                    ToolReviewInput {
+                        name: "Write".into(),
+                        arguments_json: "{\"path\":\"a\"}".into(),
+                    },
+                    options.unwrap(),
+                    None,
+                )
+                .unwrap()
+        };
+        self.say(event);
+    }
+}
+
+fn refused(error: AgentError) -> ProviderOperationFailure {
+    ProviderOperationFailure::before_effect(error)
+}
+
+impl ProviderSessionBackend for Session {
+    fn permission_authority(
+        &self,
+    ) -> Result<Option<PermissionAuthority>, PermissionAuthorityError> {
+        let controller = self.controller.lock().unwrap();
+        controller.permission_authority_source().read()
+    }
+    fn prepare_invocation(&self) -> ProviderOperationFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
+    }
+    fn execute(
+        &self,
+        input: ProviderInputFuture,
+        handoff: NativeExecutionHandoff,
+    ) -> ProviderExecutionFuture<'_> {
+        Box::pin(async move {
+            let input = match input.await.and_then(|input| handoff().map(|()| input)) {
+                Ok(input) => input,
+                Err(error) => return ProviderExecutionReply::Rejected(error),
+            };
+            let turn = input.execution_id;
+            let (answer, answered) = oneshot::channel();
+            *self.waiting.lock().unwrap() = Some(answer);
+            let begun = self
+                .controller
+                .lock()
+                .unwrap()
+                .begin_execution(turn.clone());
+            begun.unwrap();
+            self.ask(&turn, input.user_message.text_str());
+            let outcome = match answered.await {
+                Ok(words) => {
+                    let words = ExecutionUpdate::Message(MessageChunk::text(words));
+                    self.say(ExecutionEvent::new(turn.clone(), words));
+                    ExecutionOutcome::Completed
+                }
+                Err(_closed) => ExecutionOutcome::Cancelled,
+            };
+            let mut controller = self.controller.lock().unwrap();
+            controller.finish_execution(&turn, Ok(outcome)).unwrap();
+            self.say(ExecutionEvent::new(
+                turn,
+                ExecutionUpdate::Finished(outcome),
+            ));
+            ProviderExecutionReply::Finished(ExecutionReport::new(
+                Some(Ok(outcome)),
+                None,
+                ProviderSessionState::Usable,
+            ))
+        })
+    }
+    fn answer_question(&self, answer: QuestionAnswer) -> ProviderOperationFuture<'_, ()> {
+        Box::pin(async move {
+            let controller = self.controller.lock().unwrap();
+            let Some(key) = controller.question_key(&answer.id) else {
+                return Err(refused(AgentError::InvalidInput("no such question".into())));
+            };
+            if answer.key.is_some_and(|shown| shown != key) {
+                return Err(refused(AgentError::StalePermission));
+            }
+            controller.close_question(&answer.id);
+            let words = answer.choices.map_or("declined".into(), |choices| {
+                choices[0].values().collect::<Vec<_>>().join(",")
+            });
+            let waiting = self.waiting.lock().unwrap().take();
+            waiting.unwrap().send(words).unwrap();
+            Ok(())
+        })
+    }
+    fn answer_permission(
+        &self,
+        answer: PermissionAnswer,
+    ) -> ProviderOperationFuture<'_, PermissionResolution> {
+        Box::pin(async move {
+            let words = answer.option_id.as_str().to_owned();
+            let answered = self.controller.lock().unwrap().answer_permission(answer);
+            let resolution = answered.map_err(refused)?;
+            let waiting = self.waiting.lock().unwrap().take();
+            waiting.unwrap().send(words).unwrap();
+            Ok(resolution)
+        })
+    }
+    fn cancel_permission(
+        &self,
+        _: PermissionCancellationRequest,
+    ) -> ProviderOperationFuture<'_, PermissionCancellation> {
+        Box::pin(async { Err(refused(AgentError::StalePermission)) })
+    }
+    fn close(&self, _: SessionCloseRequest) -> CleanupFuture<'_> {
+        Box::pin(async {
+            self.waiting.lock().unwrap().take();
+            CleanupReport::confirmed(CloseOutcome { forced: false })
+        })
+    }
+}

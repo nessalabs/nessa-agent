@@ -1,5 +1,5 @@
 //! Explicit host composition for a local smoke run. Permissions default to deny.
-use nessa_sdk::agents::{AgentFuture, AttachmentRequest};
+use nessa_sdk::agents::{Agent, AgentFuture, AttachmentRequest};
 use nessa_sdk::executions::{
     ExecutionAudit, ExecutionAuditRecord, ExecutionRequest, ExecutionUpdate, Submitter,
 };
@@ -24,7 +24,6 @@ use nessa_sdk::session_storage::RecordStorage;
 use nessa_sdk::sessions::SessionId;
 use nessa_sdk::sessions::{SessionManager, SessionStorage};
 use nessa_sdk::values::TokenLimits;
-use nessa_sdk::Agent;
 use nessa_sdk::{acp::sessions::AcpConfig, clock::RuntimeClock};
 use std::{
     collections::BTreeMap, error::Error, fs::File, path::PathBuf, sync::Arc, time::Duration,

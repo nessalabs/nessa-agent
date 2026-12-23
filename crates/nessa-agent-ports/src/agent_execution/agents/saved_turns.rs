@@ -16,7 +16,7 @@ use crate::agent_execution::{
     sessions::{InvocationRecord, InvocationSchedulingEvent, SessionSnapshot},
 };
 use nessa_agent_core::{
-    fate::{Cause, Contradiction, Fate, Outcome, Owing, Sent, Step},
+    fate::{Applied, Cause, Contradiction, Fate, Outcome, Owing, Sent, Step},
     messages::Messages,
 };
 use nessa_agent_domain::agent_execution::executions::{
@@ -219,6 +219,65 @@ fn owed_among(
     read(history, queued).owed(|index| live(&history[index].request.execution_id))
 }
 
+/// What the saved steps of one message say became of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MessageRecord {
+    /// `No` when the agent never got the message and never will.
+    pub applied: Applied,
+    /// Whether the session still owes the message a turn.
+    pub owed: bool,
+}
+
+/// What became of the message whose turn is `id`, from that message's own turns
+/// alone. `None` when `snapshot` has no such turn. Linear in the history.
+pub fn message_record(snapshot: &SessionSnapshot, id: &ExecutionId) -> Option<MessageRecord> {
+    let history = &snapshot.invocations;
+    let place = history
+        .iter()
+        .position(|record| &record.request.execution_id == id)?;
+    let successors = canonical_successors(history);
+    let mut before = vec![None; history.len()];
+    for (index, successor) in successors.iter().enumerate() {
+        if let Some(successor) = successor {
+            before[*successor] = Some(index);
+        }
+    }
+    let mut first = place;
+    while let Some(earlier) = before[first] {
+        first = earlier;
+    }
+    let queued = queued(snapshot);
+    let mut messages = Messages::default();
+    let mut index = first;
+    let mut known = messages.admit(first, sent(&history[first]), true);
+    loop {
+        let next = successors[index];
+        known = known.and_then(|()| {
+            fold(
+                &mut messages,
+                first,
+                &history[index],
+                &queued,
+                next.is_some(),
+            )
+        });
+        let Some(next) = next else { break };
+        known = known.and_then(|()| messages.resume(&first, true));
+        index = next;
+    }
+    let fate = messages.fate(&first)?;
+    Some(match known {
+        Ok(()) => MessageRecord {
+            applied: fate.applied(),
+            owed: fate.owing(false, false).is_some(),
+        },
+        Err(_contradiction) => MessageRecord {
+            applied: Applied::Unknown,
+            owed: false,
+        },
+    })
+}
+
 struct Read {
     messages: Messages<usize>,
     newest: Vec<usize>,
@@ -319,12 +378,16 @@ fn fold(
 mod tests {
     use super::*;
     use crate::agent_execution::{
-        executions::ExecutionRequest, permissions::ActionContext,
-        sessions::SubmissionAcknowledgement,
+        agents::saved_resumption::successor_request,
+        executions::ExecutionRequest,
+        permissions::ActionContext,
+        providers::ProviderIdentity,
+        sessions::{ProviderContext, SubmissionAcknowledgement},
     };
     use nessa_agent_domain::agent_execution::{
-        executions::{Initiation, InvocationKind},
+        executions::{Initiation, InvocationKind, Resumption},
         prompts::{PromptText, UserMessage},
+        sessions::{ExecutionSessionId, SessionId},
     };
 
     fn cancelled(
@@ -403,5 +466,66 @@ mod tests {
             SchedulingCause::TurnStopped,
         ));
         assert!(owed_among(&history, &HashSet::new(), |_| false).is_empty());
+    }
+
+    fn saved(invocations: Vec<InvocationRecord>) -> SessionSnapshot {
+        SessionSnapshot {
+            id: SessionId::new("conversation").unwrap(),
+            provider: ProviderIdentity::new("fixture", "model", "configuration").unwrap(),
+            provider_context: ProviderContext::recorded_after(
+                ExecutionSessionId::new("program").unwrap(),
+                0,
+            ),
+            model_change: None,
+            current_configuration: None,
+            invocations,
+            queue_history: Vec::new(),
+            lease: None,
+            notes: Vec::new(),
+            handoffs: Vec::new(),
+            plan: None,
+            earlier_plans: Vec::new(),
+            turn_outcomes: Vec::new(),
+        }
+    }
+
+    fn seen(history: &[InvocationRecord], id: &str) -> Option<(Applied, bool)> {
+        let id = ExecutionId::new(id).unwrap();
+        message_record(&saved(history.to_vec()), &id).map(|it| (it.applied, it.owed))
+    }
+
+    #[test]
+    fn spec_embed_006_a_waiting_message_that_was_closed_never_went() {
+        let queued = |id, cause| cancelled(id, SubmissionMode::Queued, cause);
+        let history = [
+            queued(0, SchedulingCause::SessionClosed),
+            queued(1, SchedulingCause::Suspended),
+        ];
+        assert_eq!(seen(&history, "turn-0"), Some((Applied::No, false)));
+        assert_eq!(seen(&history, "turn-1"), Some((Applied::Unknown, true)));
+        assert_eq!(seen(&history, "turn-2"), None);
+    }
+
+    #[test]
+    fn spec_embed_006_a_message_and_its_successor_are_one() {
+        let cause = SchedulingCause::Suspended;
+        let first = cancelled(0, SubmissionMode::Queued, cause);
+        let id = &first.request.execution_id;
+        let next = Resumption::of(id).successor().unwrap();
+        let mut second = cancelled(1, SubmissionMode::Queued, SchedulingCause::SessionClosed);
+        second.resumed_from = Some(id.clone());
+        second.request = successor_request(&first, cause, next.clone()).unwrap();
+        let history = [first, second];
+        assert_eq!(canonical_successors(&history), [Some(1), None]);
+        assert_eq!(seen(&history, "turn-0"), Some((Applied::No, false)));
+        assert_eq!(seen(&history, next.as_str()), Some((Applied::No, false)));
+    }
+
+    #[test]
+    fn spec_embed_006_a_record_that_contradicts_itself_is_unknown() {
+        let mut broken = cancelled(0, SubmissionMode::Queued, SchedulingCause::SessionClosed);
+        let ending = broken.scheduling[1].clone();
+        broken.scheduling.push(ending);
+        assert_eq!(seen(&[broken], "turn-0"), Some((Applied::Unknown, false)));
     }
 }

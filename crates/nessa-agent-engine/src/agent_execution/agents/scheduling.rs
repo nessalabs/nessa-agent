@@ -131,6 +131,10 @@ impl QueueAdmission {
     pub async fn wait(self) -> Result<ExecutionOutcome, AgentError> {
         self.receipt.wait().await
     }
+    /// Where the settlement is published, and whether the admission was recorded.
+    pub(crate) fn into_parts(self) -> (watch::Receiver<Settlement>, AdmissionEvidence) {
+        (self.receipt.result, self.evidence)
+    }
     fn retain_storage_failure(&mut self, storage: StorageError) {
         match &mut self.evidence {
             AdmissionEvidence::Acknowledged => {

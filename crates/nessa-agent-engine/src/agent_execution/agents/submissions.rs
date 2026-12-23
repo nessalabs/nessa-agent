@@ -16,7 +16,7 @@ use nessa_agent_domain::agent_execution::executions::{
 use std::collections::HashMap;
 use tokio::sync::watch;
 
-pub(super) type Settlement = Option<Result<ExecutionOutcome, AgentError>>;
+pub(crate) type Settlement = Option<Result<ExecutionOutcome, AgentError>>;
 
 pub(super) enum SubmissionReceipt {
     Queued {

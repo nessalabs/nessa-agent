@@ -1,0 +1,302 @@
+//! What an agent waits on a person for.
+
+use super::{
+    errors::{self, ReviewError},
+    Agent,
+};
+use crate::agent_execution::{
+    permissions::{ApprovalAttribution, ApprovalBasis, PermissionAnswer, QuestionAnswer},
+    tools::ToolReviewInput,
+};
+use nessa_agent_domain::agent_execution::{
+    executions::ExecutionId,
+    permissions::{
+        PendingQuestion, PendingReview, PermissionAuthorityError, PermissionEffect, PermissionId,
+        PermissionOption, PermissionOptionId, PermissionOptions, PermissionScope,
+    },
+    questions::{AcceptedAnswer, AgentQuestion, QuestionChoice, QuestionId},
+};
+use std::sync::Arc;
+
+/// Something an agent waits on a person for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Review {
+    /// It asks whether it may use a tool.
+    Permission(Permission),
+    /// It asks a question.
+    Question(Question),
+}
+
+/// Names a review within its turn, to match a
+/// [`TurnEvent::ReviewClosed`](super::TurnEvent::ReviewClosed) with it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ReviewId(Named);
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum Named {
+    Permission(String),
+    Question(String),
+}
+
+impl ReviewId {
+    pub(super) fn of_permission(id: &PermissionId) -> Self {
+        Self(Named::Permission(id.as_str().to_owned()))
+    }
+
+    pub(super) fn of_question(id: &QuestionId) -> Self {
+        Self(Named::Question(id.as_str().to_owned()))
+    }
+}
+
+/// An agent asks whether it may use a tool.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Permission {
+    turn: ExecutionId,
+    id: PermissionId,
+    title: Option<String>,
+    tool: String,
+    arguments: String,
+    options: PermissionOptions,
+    key: Option<String>,
+}
+
+impl Permission {
+    pub(super) fn asked(
+        turn: ExecutionId,
+        id: PermissionId,
+        title: Option<String>,
+        input: ToolReviewInput,
+        options: PermissionOptions,
+    ) -> Self {
+        Self {
+            turn,
+            id,
+            title,
+            tool: input.name,
+            arguments: input.arguments_json,
+            options,
+            key: None,
+        }
+    }
+
+    fn waiting(review: PendingReview) -> Self {
+        let content = review.content;
+        Self {
+            turn: review.execution_id,
+            id: review.id,
+            title: content.title().map(str::to_owned),
+            tool: content.tool_name().to_owned(),
+            arguments: content.arguments_json().to_owned(),
+            options: review.options,
+            key: Some(content.key()),
+        }
+    }
+
+    /// Its name within its turn.
+    pub fn id(&self) -> ReviewId {
+        ReviewId::of_permission(&self.id)
+    }
+
+    /// The turn that asks.
+    pub fn turn_id(&self) -> &str {
+        self.turn.as_str()
+    }
+
+    /// What it wants to do, in a line to show. The tool's name, when the agent
+    /// gave no title.
+    pub fn title(&self) -> &str {
+        self.title.as_deref().unwrap_or(&self.tool)
+    }
+
+    /// The tool's name.
+    pub fn tool(&self) -> &str {
+        &self.tool
+    }
+
+    /// What the tool would be called with, as JSON.
+    pub fn arguments_json(&self) -> &str {
+        &self.arguments
+    }
+
+    /// Every answer it takes.
+    pub fn options(&self) -> &[PermissionOption] {
+        self.options.choices()
+    }
+
+    fn once(&self, effect: PermissionEffect) -> Result<&PermissionOptionId, ReviewError> {
+        self.options()
+            .iter()
+            .find(|option| {
+                let decision = option.decision();
+                decision.effect() == effect && decision.scope() == &PermissionScope::request()
+            })
+            .map(PermissionOption::id)
+            .ok_or_else(|| ReviewError::Invalid("the agent offers no such answer".into()))
+    }
+}
+
+/// An agent asks a question.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Question {
+    turn: ExecutionId,
+    id: QuestionId,
+    question: Arc<AgentQuestion>,
+    key: Option<String>,
+}
+
+impl Question {
+    pub(super) fn asked(turn: ExecutionId, id: QuestionId, question: AgentQuestion) -> Self {
+        Self {
+            turn,
+            id,
+            question: Arc::new(question),
+            key: None,
+        }
+    }
+
+    fn waiting(question: PendingQuestion) -> Self {
+        Self {
+            key: Some(question.key()),
+            turn: question.execution_id,
+            id: question.id,
+            question: question.question,
+        }
+    }
+
+    /// Its name within its turn.
+    pub fn id(&self) -> ReviewId {
+        ReviewId::of_question(&self.id)
+    }
+
+    /// The turn that asks.
+    pub fn turn_id(&self) -> &str {
+        self.turn.as_str()
+    }
+
+    /// What it asks, and the answers it takes.
+    pub fn asks(&self) -> &AgentQuestion {
+        &self.question
+    }
+}
+
+/// Answers what an agent waits on a person for. See
+/// [`Agent::reviews`](super::Agent::reviews).
+///
+/// An answer goes on when its caller stops waiting.
+#[derive(Clone, Debug)]
+pub struct Reviews {
+    agent: Agent,
+}
+
+impl Reviews {
+    pub(super) fn new(agent: Agent) -> Self {
+        Self { agent }
+    }
+
+    /// Everything that waits now: permissions first, then questions, each oldest
+    /// first.
+    ///
+    /// # Errors
+    /// [`ReviewError::Unreadable`]: the list could not be read, so something may
+    /// be waiting.
+    pub fn list(&self) -> Result<Vec<Review>, ReviewError> {
+        let engine = self.agent.engine();
+        let unread =
+            |error: PermissionAuthorityError| ReviewError::Unreadable(format!("{error:?}"));
+        let permissions = engine.pending_reviews().map_err(unread)?;
+        let questions = engine.pending_questions().map_err(unread)?;
+        Ok(permissions
+            .into_iter()
+            .map(|review| Review::Permission(Permission::waiting(review)))
+            .chain(
+                questions
+                    .into_iter()
+                    .map(|question| Review::Question(Question::waiting(question))),
+            )
+            .collect())
+    }
+
+    /// Let the agent do it, this once.
+    ///
+    /// # Errors
+    /// As [`Reviews::answer`], and [`ReviewError::Invalid`] when the agent does
+    /// not offer it.
+    pub async fn allow_once(&self, permission: &Permission) -> Result<(), ReviewError> {
+        let option = permission.once(PermissionEffect::Allow)?;
+        self.answer(permission, option).await
+    }
+
+    /// Do not let the agent do it, this once. The turn goes on.
+    ///
+    /// # Errors
+    /// As [`Reviews::allow_once`].
+    pub async fn deny(&self, permission: &Permission) -> Result<(), ReviewError> {
+        let option = permission.once(PermissionEffect::Deny)?;
+        self.answer(permission, option).await
+    }
+
+    /// Answer with one of [`Permission::options`].
+    ///
+    /// # Errors
+    /// [`ReviewError::applied`] says whether the review may have its answer.
+    pub async fn answer(
+        &self,
+        permission: &Permission,
+        option: &PermissionOptionId,
+    ) -> Result<(), ReviewError> {
+        let answer = PermissionAnswer {
+            attribution: ApprovalAttribution::new(self.agent.acts(), ApprovalBasis::Explicit),
+            execution_id: permission.turn.clone(),
+            id: permission.id.clone(),
+            option_id: option.clone(),
+            key: permission.key.clone(),
+        };
+        match self.agent.engine().answer_permission(answer).await {
+            Ok(_receipt) => Ok(()),
+            Err(failure) => Err(errors::review_failure(failure.error(), failure.selection())),
+        }
+    }
+
+    /// Answer a question. Only the choices of the questions that are answered are
+    /// needed.
+    ///
+    /// # Errors
+    /// [`ReviewError::Invalid`] when a choice was not offered.
+    pub async fn choose(
+        &self,
+        question: &Question,
+        choices: Vec<QuestionChoice>,
+    ) -> Result<(), ReviewError> {
+        let checked = AcceptedAnswer::new(&question.question, choices)
+            .map_err(|error| ReviewError::Invalid(error.to_string()))?;
+        self.reply(question, Some(checked.choices().to_vec())).await
+    }
+
+    /// Leave a question unanswered. The turn goes on.
+    ///
+    /// # Errors
+    /// [`ReviewError::applied`] says whether the question may have been closed.
+    pub async fn decline(&self, question: &Question) -> Result<(), ReviewError> {
+        self.reply(question, None).await
+    }
+
+    async fn reply(
+        &self,
+        question: &Question,
+        choices: Option<Vec<QuestionChoice>>,
+    ) -> Result<(), ReviewError> {
+        let answer = QuestionAnswer {
+            actor: self.agent.acts(),
+            execution_id: question.turn.clone(),
+            id: question.id.clone(),
+            choices,
+            key: question.key.clone(),
+        };
+        self.agent
+            .engine()
+            .answer_question(answer)
+            .await
+            .map_err(|error| errors::question_failure(&error))
+    }
+}
