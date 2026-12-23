@@ -1,4 +1,7 @@
 import { expect, it, vi } from "vitest"
+import { systemClock } from "./system-clock.js"
+import { systemIds } from "./system-ids.js"
+import { WebSocketWire } from "./web-socket-wire.js"
 import { WireSession } from "./wire-session.js"
 import { createRecordReadApi } from "../presentation/record-read-api.js"
 import { createCatalogueReadApi } from "../presentation/catalogue-read-api.js"
@@ -46,7 +49,11 @@ it("rejects raw duplicates through actual read APIs and preserves unique foreign
         if (name === "message") deliver = listener
       },
     } as unknown as WebSocket
-    const session = new WireSession(socket, { requestTimeoutMs: 1000 })
+    const session = new WireSession(new WebSocketWire(socket, systemClock), {
+      clock: systemClock,
+      newRunId: systemIds.runId,
+      requestTimeoutMs: 1000,
+    })
     const records = createRecordReadApi(session)
     const catalogue = createCatalogueReadApi(session)
     const cases = [
