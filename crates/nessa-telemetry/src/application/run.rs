@@ -7,7 +7,8 @@
 //! ```
 //!
 //! The work finds its run by itself ([`Run::here`]), so no function passes one
-//! on. A spawned task has no run until [`Run::carry`] gives it one. Whoever
+//! on. A spawned task has no run until [`Run::carry`] gives it one, and a
+//! blocking one until [`Run::within`] does. Whoever
 //! begins runs is given its [`Runs`]. Only what nobody can hand anything to, an
 //! error line, a panic and work without a run, raises through what
 //! [`Runs::serve_process`] set.
@@ -106,6 +107,11 @@ impl Run {
     /// Do `work` as part of this run.
     pub fn carry<Work: Future>(&self, work: Work) -> impl Future<Output = Work::Output> {
         RUN.scope(self.clone(), work)
+    }
+
+    /// Do `work`, which waits for nothing, as part of this run.
+    pub fn within<Out>(&self, work: impl FnOnce() -> Out) -> Out {
+        RUN.sync_scope(self.clone(), work)
     }
 
     /// Its id.

@@ -261,6 +261,11 @@ async fn spec_devrun_002_a_spawned_task_belongs_to_the_run_it_was_given() {
             let run = Run::here();
             let lost = tokio::spawn(async { Run::current().is_none() });
             let given = tokio::spawn(run.carry(async { Run::here().id() }));
+            let blocking = tokio::task::spawn_blocking({
+                let run = run.clone();
+                move || (Run::current().is_none(), run.within(|| Run::here().id()))
+            });
+            assert_eq!(blocking.await.unwrap(), (true, run.id()));
             (lost.await.unwrap(), given.await.unwrap())
         })
         .await;

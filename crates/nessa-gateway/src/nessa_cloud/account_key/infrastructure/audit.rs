@@ -6,6 +6,7 @@ use nessa_account_key::application::{
 };
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 
 #[derive(Clone)]
@@ -64,11 +65,16 @@ impl DurableAccountKeyAudit {
 #[async_trait]
 impl AccountKeyAudit for DurableAccountKeyAudit {
     async fn record(&self, record: &AuditRecord) -> Result<(), AuditUnavailable> {
-        let (writer, record) = (self.clone(), record.clone());
-        tokio::task::spawn_blocking(move || writer.write(&record))
+        let (writer, written) = (self.clone(), record.clone());
+        tokio::task::spawn_blocking(move || writer.write(&written))
             .await
             .map_err(|_| AuditUnavailable)?
-            .map_err(|_| AuditUnavailable)
+            .map_err(|error| {
+                tracing::error!(%error, "a record of an account key could not be written");
+                AuditUnavailable
+            })?;
+        Run::here().raise(fact(record));
+        Ok(())
     }
 
     async fn can_record(&self) -> Result<(), AuditUnavailable> {
@@ -77,6 +83,21 @@ impl AccountKeyAudit for DurableAccountKeyAudit {
             .await
             .map_err(|_| AuditUnavailable)?
             .map_err(|_| AuditUnavailable)
+    }
+}
+
+fn fact(record: &AuditRecord) -> Fact {
+    let (name, cause) = match record.outcome {
+        Outcome::Requested => ("account_key.change_requested", None),
+        Outcome::Done => ("account_key.changed", None),
+        Outcome::Failed { cause } => ("account_key.change_failed", Some(cause)),
+    };
+    let fact = Fact::new(name)
+        .word("act", action_json(&record.action).0)
+        .id("request", &record.operation_id);
+    match cause {
+        Some(cause) => fact.word("cause", cause),
+        None => fact,
     }
 }
 
@@ -147,5 +168,36 @@ fn action_json(action: &Action) -> (&'static str, Value) {
             json!({ "key": key, "person": person }),
         ),
         Action::TrustPersonAgain { person } => ("trust-person-again", json!({ "person": person })),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spec_devrun_010_an_account_key_tells_what_happened_and_not_who() {
+        let record = |outcome| AuditRecord {
+            operation_id: "op-1".into(),
+            account: "sam".into(),
+            device: "laptop".into(),
+            initiator: Initiator::Upkeep,
+            action: Action::LetIn {
+                approval: "approval".into(),
+                device: Some("phone".into()),
+            },
+            outcome,
+        };
+        let told = |name| Fact::new(name).word("act", "let-in").id("request", "op-1");
+        for (outcome, expected) in [
+            (Outcome::Requested, told("account_key.change_requested")),
+            (Outcome::Done, told("account_key.changed")),
+            (
+                Outcome::Failed { cause: "refused" },
+                told("account_key.change_failed").word("cause", "refused"),
+            ),
+        ] {
+            assert_eq!(fact(&record(outcome)), expected);
+        }
     }
 }

@@ -3,6 +3,7 @@ use std::{io::Write, path::PathBuf, sync::Arc};
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 
 use crate::nessa_cloud::application::{
@@ -48,11 +49,23 @@ impl DurableNessaCloudAudit {
 impl CloudAudit for DurableNessaCloudAudit {
     async fn record(&self, record: &CloudAuditRecord) -> Result<(), AuditUnavailable> {
         let writer = Self::new(self.directory.clone(), self.clock.clone());
-        let record = record.clone();
-        tokio::task::spawn_blocking(move || writer.write_sync(&record))
+        let written = record.clone();
+        tokio::task::spawn_blocking(move || writer.write_sync(&written))
             .await
             .map_err(|_| AuditUnavailable)?
+            .inspect_err(|_| {
+                tracing::error!("a record of the Nessa Cloud account could not be written");
+            })?;
+        Run::here().raise(fact(record));
+        Ok(())
     }
+}
+
+fn fact(record: &CloudAuditRecord) -> Fact {
+    Fact::new("cloud.event")
+        .word("act", event_slug(&record.event))
+        .word("cause", cause_slug(&record.event))
+        .id("request", &record.operation_id)
 }
 
 fn event_slug(event: &CloudAuditEvent) -> &'static str {
@@ -227,4 +240,32 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
         "initiator": caller_json(&record.caller),
         "detail": detail,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spec_devrun_010_a_sign_in_tells_what_happened_and_not_who() {
+        let record = CloudAuditRecord {
+            operation_id: "b3b2f7de-9a55-4d2e-8d8a-0c5d3f0e2a11".into(),
+            caller: CloudCaller {
+                organization_id: "org".into(),
+                principal_id: "sam".into(),
+                credential_id: "credential".into(),
+            },
+            event: CloudAuditEvent::ConnectEnded {
+                end: crate::nessa_cloud::domain::ConnectEnd::Expired,
+                cause: CloudEndCause::DeadlinePassed,
+            },
+        };
+        assert_eq!(
+            fact(&record),
+            Fact::new("cloud.event")
+                .word("act", "connect-ended")
+                .word("cause", "deadline_passed")
+                .id("request", "b3b2f7de-9a55-4d2e-8d8a-0c5d3f0e2a11")
+        );
+    }
 }

@@ -1,7 +1,7 @@
 use crate::product::VaultRoutes;
 use crate::secrets::{KeychainSecret, SecretStore};
 use crate::timer::clock;
-use crate::vault::infrastructure::SecretDeviceKeys;
+use crate::vault::infrastructure::{SecretDeviceKeys, ToldAudit};
 use nessa_vault::{
     application::{Caller, Clock, DeviceKeyStore, ObservationClock, Session, Vault},
     domain::{Failure as VaultFailure, Passphrase, Status as VaultStatus},
@@ -35,10 +35,10 @@ fn compose_with(namespace: &Path, device_keys: Arc<dyn DeviceKeyStore>) -> Arc<V
             EncryptedFileVault::new(namespace.join("vault"), Arc::new(OsEntropy))
                 .with_recovery(device_keys, Arc::new(WallClock)),
         ),
-        Arc::new(FileAudit::new(
+        Arc::new(ToldAudit(FileAudit::new(
             namespace.join("vault/audit"),
             Arc::new(WallClock),
-        )),
+        ))),
         Arc::new(Monotonic(clock::now())),
     );
     Arc::new(VaultRoutes {

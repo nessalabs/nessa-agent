@@ -5,6 +5,7 @@ use base64::Engine as _;
 use futures_util::future::join_all;
 use nessa_auth::application::ports::Clock;
 use nessa_cloud_sealing::{open_sign_in, public_half, to_text, SealingSecret, SignInLock};
+use nessa_telemetry::Run;
 use zeroize::Zeroizing;
 
 use super::ports::{
@@ -292,7 +293,7 @@ impl NessaCloudConnections {
         let task_operation_id = operation_id.clone();
         let task_caller = caller.clone();
 
-        let spawned = tokio::spawn(async move {
+        let spawned = tokio::spawn(Run::here().carry(async move {
             run_wait_loop(
                 WaitContext {
                     attempt_id,
@@ -316,7 +317,7 @@ impl NessaCloudConnections {
                 &mut *pending,
             )
             .await;
-        });
+        }));
 
         {
             let mut tracker = lock_tracker(&self.tracker);
