@@ -436,7 +436,7 @@
     "id": "A22",
     "item": "Background-task shepherd, terminal hub `links`, PTYs, `workspace_windows`, unlocked vault session",
     "sites": [
-      "crates/nessa-gateway/src/terminal/hub.rs",
+      "crates/nessa-gateway-desk/src/terminal/hub.rs",
       "crates/nessa-conversation/src/application/workspace_windows.rs",
       "crates/nessa-server/src/composition/vault_session.rs"
     ],

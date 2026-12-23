@@ -1881,8 +1881,7 @@ impl ArtifactChangeKind {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactChanged {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub conversation_id: Option<String>,
+    pub conversation_id: String,
     pub artifact_id: ArtifactId,
     pub kind: ArtifactChangeKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5919,11 +5918,14 @@ pub struct FollowsEnded {
 pub enum FollowErrorCode {
     #[serde(rename = "follow_limit_reached")]
     FollowLimitReached,
+    #[serde(rename = "artifact_not_found")]
+    ArtifactNotFound,
 }
 impl FollowErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::FollowLimitReached => "follow_limit_reached",
+            Self::ArtifactNotFound => "artifact_not_found",
         }
     }
 }
@@ -12259,20 +12261,15 @@ pub struct ArtifactLinkParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactSubscribeParams {
+pub struct ArtifactFollowParams {
+    pub follow_id: FollowId,
     pub artifact_id: ArtifactId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactSubscribeResult {
-    pub subscription_id: ConversationSubscriptionId,
-    pub artifact_id: ArtifactId,
+pub struct ArtifactFollowed {
+    pub version: ArtifactVersion,
     pub change: u64,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ArtifactUnsubscribeParams {
-    pub subscription_id: ConversationSubscriptionId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -14150,7 +14147,6 @@ pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
 pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = 2;
 pub const MAX_CONNECTION_GRANT_SUBSCRIPTIONS: usize = 1;
 pub const MAX_CONNECTION_ISSUE_SUBSCRIPTIONS: usize = 4;
-pub const MAX_CONNECTION_ARTIFACT_SUBSCRIPTIONS: usize = 8;
 pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = 10000;
 pub const MAX_CONNECTION_FOLLOWS: usize = 64;
 pub const MAX_CONNECTION_FOLLOW_READS: usize = 4;
@@ -14636,8 +14632,7 @@ pub mod product_method {
     pub const ARTIFACT_CHATS: &str = "artifact.chats";
     pub const ARTIFACT_LINK: &str = "artifact.link";
     pub const ARTIFACT_UNLINK: &str = "artifact.unlink";
-    pub const ARTIFACT_SUBSCRIBE: &str = "artifact.subscribe";
-    pub const ARTIFACT_UNSUBSCRIBE: &str = "artifact.unsubscribe";
+    pub const ARTIFACT_FOLLOW: &str = "artifact.follow";
     pub const FOLDER_LIST: &str = "folder.list";
     pub const FOLDER_CREATE: &str = "folder.create";
     pub const FOLDER_RENAME: &str = "folder.rename";
@@ -14926,7 +14921,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 458
+                items.len() <= 457
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -15336,8 +15331,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "artifact.chats",
     "artifact.link",
     "artifact.unlink",
-    "artifact.subscribe",
-    "artifact.unsubscribe",
+    "artifact.follow",
     "folder.list",
     "folder.create",
     "folder.rename",
@@ -15807,8 +15801,7 @@ pub enum ProductMethod {
     ArtifactChats,
     ArtifactLink,
     ArtifactUnlink,
-    ArtifactSubscribe,
-    ArtifactUnsubscribe,
+    ArtifactFollow,
     FolderList,
     FolderCreate,
     FolderRename,
@@ -16271,8 +16264,7 @@ impl ProductMethod {
         ProductMethod::ArtifactChats,
         ProductMethod::ArtifactLink,
         ProductMethod::ArtifactUnlink,
-        ProductMethod::ArtifactSubscribe,
-        ProductMethod::ArtifactUnsubscribe,
+        ProductMethod::ArtifactFollow,
         ProductMethod::FolderList,
         ProductMethod::FolderCreate,
         ProductMethod::FolderRename,
@@ -16742,8 +16734,7 @@ impl ProductMethod {
             "artifact.chats" => Some(ProductMethod::ArtifactChats),
             "artifact.link" => Some(ProductMethod::ArtifactLink),
             "artifact.unlink" => Some(ProductMethod::ArtifactUnlink),
-            "artifact.subscribe" => Some(ProductMethod::ArtifactSubscribe),
-            "artifact.unsubscribe" => Some(ProductMethod::ArtifactUnsubscribe),
+            "artifact.follow" => Some(ProductMethod::ArtifactFollow),
             "folder.list" => Some(ProductMethod::FolderList),
             "folder.create" => Some(ProductMethod::FolderCreate),
             "folder.rename" => Some(ProductMethod::FolderRename),
@@ -17210,8 +17201,7 @@ impl ProductMethod {
             ProductMethod::ArtifactChats => "artifact.chats",
             ProductMethod::ArtifactLink => "artifact.link",
             ProductMethod::ArtifactUnlink => "artifact.unlink",
-            ProductMethod::ArtifactSubscribe => "artifact.subscribe",
-            ProductMethod::ArtifactUnsubscribe => "artifact.unsubscribe",
+            ProductMethod::ArtifactFollow => "artifact.follow",
             ProductMethod::FolderList => "folder.list",
             ProductMethod::FolderCreate => "folder.create",
             ProductMethod::FolderRename => "folder.rename",
@@ -17676,8 +17666,7 @@ impl ProductMethod {
             ProductMethod::ArtifactChats => Some("conversation.read"),
             ProductMethod::ArtifactLink => Some("artifacts.change"),
             ProductMethod::ArtifactUnlink => Some("artifacts.change"),
-            ProductMethod::ArtifactSubscribe => Some("conversation.read"),
-            ProductMethod::ArtifactUnsubscribe => Some("conversation.read"),
+            ProductMethod::ArtifactFollow => Some("conversation.read"),
             ProductMethod::FolderList => Some("conversation.read"),
             ProductMethod::FolderCreate => Some("artifacts.change"),
             ProductMethod::FolderRename => Some("artifacts.change"),
@@ -18452,8 +18441,7 @@ impl ProductMethod {
             ProductMethod::ArtifactChats => None,
             ProductMethod::ArtifactLink => None,
             ProductMethod::ArtifactUnlink => None,
-            ProductMethod::ArtifactSubscribe => None,
-            ProductMethod::ArtifactUnsubscribe => None,
+            ProductMethod::ArtifactFollow => None,
             ProductMethod::FolderList => None,
             ProductMethod::FolderCreate => None,
             ProductMethod::FolderRename => None,
@@ -18919,8 +18907,7 @@ impl ProductMethod {
             ProductMethod::ArtifactChats => false,
             ProductMethod::ArtifactLink => false,
             ProductMethod::ArtifactUnlink => false,
-            ProductMethod::ArtifactSubscribe => false,
-            ProductMethod::ArtifactUnsubscribe => false,
+            ProductMethod::ArtifactFollow => false,
             ProductMethod::FolderList => false,
             ProductMethod::FolderCreate => false,
             ProductMethod::FolderRename => false,
@@ -19383,8 +19370,7 @@ impl ProductMethod {
             ProductMethod::ArtifactChats => false,
             ProductMethod::ArtifactLink => true,
             ProductMethod::ArtifactUnlink => true,
-            ProductMethod::ArtifactSubscribe => false,
-            ProductMethod::ArtifactUnsubscribe => false,
+            ProductMethod::ArtifactFollow => false,
             ProductMethod::FolderList => false,
             ProductMethod::FolderCreate => true,
             ProductMethod::FolderRename => true,
@@ -19848,8 +19834,7 @@ impl ProductMethod {
             ProductMethod::ArtifactChats => ProductLane::Requests,
             ProductMethod::ArtifactLink => ProductLane::Controls,
             ProductMethod::ArtifactUnlink => ProductLane::Controls,
-            ProductMethod::ArtifactSubscribe => ProductLane::Requests,
-            ProductMethod::ArtifactUnsubscribe => ProductLane::Requests,
+            ProductMethod::ArtifactFollow => ProductLane::Requests,
             ProductMethod::FolderList => ProductLane::Requests,
             ProductMethod::FolderCreate => ProductLane::Controls,
             ProductMethod::FolderRename => ProductLane::Controls,
@@ -20334,8 +20319,7 @@ impl ProductMethod {
             ProductMethod::ArtifactChats => Some(&["ArtifactChatsResult"]),
             ProductMethod::ArtifactLink => Some(&["LibraryChangeResult"]),
             ProductMethod::ArtifactUnlink => Some(&["LibraryChangeResult"]),
-            ProductMethod::ArtifactSubscribe => Some(&["ArtifactSubscribeResult"]),
-            ProductMethod::ArtifactUnsubscribe => Some(&["ConversationSubscribeResult"]),
+            ProductMethod::ArtifactFollow => Some(&["EmptyResult"]),
             ProductMethod::FolderList => Some(&["FolderListResult"]),
             ProductMethod::FolderCreate => Some(&["FolderChangeResult"]),
             ProductMethod::FolderRename => Some(&["FolderChangeResult"]),
@@ -21705,11 +21689,8 @@ impl ProductMethod {
             ProductMethod::ArtifactUnlink => {
                 ProductParams::ArtifactUnlink(decode::<methods::ArtifactUnlink>(params)?)
             }
-            ProductMethod::ArtifactSubscribe => {
-                ProductParams::ArtifactSubscribe(decode::<methods::ArtifactSubscribe>(params)?)
-            }
-            ProductMethod::ArtifactUnsubscribe => {
-                ProductParams::ArtifactUnsubscribe(decode::<methods::ArtifactUnsubscribe>(params)?)
+            ProductMethod::ArtifactFollow => {
+                ProductParams::ArtifactFollow(decode::<methods::ArtifactFollow>(params)?)
             }
             ProductMethod::FolderList => {
                 ProductParams::FolderList(decode::<methods::FolderList>(params)?)
@@ -22331,8 +22312,7 @@ pub enum ProductParams {
     ArtifactChats(ArtifactChatsParams),
     ArtifactLink(ArtifactLinkParams),
     ArtifactUnlink(ArtifactLinkParams),
-    ArtifactSubscribe(ArtifactSubscribeParams),
-    ArtifactUnsubscribe(ArtifactUnsubscribeParams),
+    ArtifactFollow(ArtifactFollowParams),
     FolderList(FolderListParams),
     FolderCreate(FolderCreateParams),
     FolderRename(FolderRenameParams),
@@ -22826,8 +22806,7 @@ impl ProductParams {
             ProductParams::ArtifactChats(_) => ProductMethod::ArtifactChats,
             ProductParams::ArtifactLink(_) => ProductMethod::ArtifactLink,
             ProductParams::ArtifactUnlink(_) => ProductMethod::ArtifactUnlink,
-            ProductParams::ArtifactSubscribe(_) => ProductMethod::ArtifactSubscribe,
-            ProductParams::ArtifactUnsubscribe(_) => ProductMethod::ArtifactUnsubscribe,
+            ProductParams::ArtifactFollow(_) => ProductMethod::ArtifactFollow,
             ProductParams::FolderList(_) => ProductMethod::FolderList,
             ProductParams::FolderCreate(_) => ProductMethod::FolderCreate,
             ProductParams::FolderRename(_) => ProductMethod::FolderRename,

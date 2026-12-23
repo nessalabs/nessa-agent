@@ -4283,8 +4283,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::IssueSubscribe
         | ProductMethod::IssuePage
         | ProductMethod::IssueUnsubscribe
-        | ProductMethod::ArtifactSubscribe
-        | ProductMethod::ArtifactUnsubscribe => Box::pin(std::future::ready(nothing_done(
+        | ProductMethod::ArtifactFollow => Box::pin(std::future::ready(nothing_done(
             &frame.id,
             "unknown_method",
         ))),

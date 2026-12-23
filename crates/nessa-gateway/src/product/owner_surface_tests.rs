@@ -374,5 +374,5 @@ async fn spec_artstore_029_a_guest_follows_nothing() {
     let state = route_state(HashMap::new());
     let own = super::artifacts::own_session(&state, &guest).await;
     assert_eq!(own, Err("invalid_request"));
-    assert!(!ProductMethod::ArtifactSubscribe.guest());
+    assert!(!ProductMethod::ArtifactFollow.guest());
 }

@@ -52,8 +52,8 @@ mod provider_probe;
 #[path = "subscriptions/guests.rs"]
 mod guests;
 
-#[path = "following/agents.rs"]
-mod following_agents;
+#[path = "following/mod.rs"]
+mod following;
 
 /// A socket whose writes the test can hold: while the gate is shut, a flush
 /// does not finish, so the connection's one writer is stuck on that frame.

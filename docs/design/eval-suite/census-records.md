@@ -161,7 +161,7 @@ All in `issues.sqlite3` (`nessa-server/src/composition/issues.rs:52`), schema `n
 
 | fact | owning record | store | ordering key | visible when | read today |
 |---|---|---|---|---|---|
-| terminal saved record / resume | one file per terminal with `generation` (helper revision) `nessa-gateway/src/terminal/resume_store.rs:1-20`, `record.rs:23` | private folder | `generation` | file write | `terminal.list`, `terminal.resumeSettings`, `terminal.history` (`product/terminal.rs:277-294`) |
+| terminal saved record / resume | one file per terminal with `generation` (helper revision) `nessa-gateway-desk/src/terminal/resume_store.rs:1-20`, `record.rs:23` | private folder | `generation` | file write | `terminal.list`, `terminal.resumeSettings`, `terminal.history` (`product/terminal.rs:277-294`) |
 | live terminal output | socket events `terminal.output` | memory | per-socket event sequence (`product/event_sequence.rs:1-6`) | on send | subscription frames |
 
 ## GitHub / webhooks

@@ -2459,17 +2459,12 @@
       "lane": "controls",
       "result": "LibraryChangeResult"
     },
-    "artifact.subscribe": {
-      "params": "ArtifactSubscribeParams",
+    "artifact.follow": {
+      "params": "ArtifactFollowParams",
       "grant": "conversation.read",
       "lane": "requests",
-      "result": "ArtifactSubscribeResult"
-    },
-    "artifact.unsubscribe": {
-      "params": "ArtifactUnsubscribeParams",
-      "grant": "conversation.read",
-      "lane": "requests",
-      "result": "ConversationSubscribeResult"
+      "result": "EmptyResult",
+      "change": "ArtifactFollowed"
     },
     "folder.list": {
       "params": "FolderListParams",

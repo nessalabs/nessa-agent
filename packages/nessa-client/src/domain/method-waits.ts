@@ -28,7 +28,6 @@ const waits: Waits = {
     channelId !== undefined || environment === "boat:thread"
       ? conversationWorkspaceTimeoutMs
       : undefined,
-  "artifact.subscribe": passiveReadMs,
   "issue.subscribe": passiveReadMs,
   "conversation.subscribe": passiveReadMs,
   "conversation.subscribeList": passiveReadMs,

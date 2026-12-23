@@ -225,12 +225,8 @@
       "reason": "Mints a credential on the host's catalogue-owner principal for `nessa service credential` during `nessa host add`. No agent, CLI call or MCP tool mints one directly."
     },
     {
-      "method": "artifact.subscribe",
-      "reason": "Follows one artifact by a stream of events after the acknowledgement. One call would drop the stream."
-    },
-    {
-      "method": "artifact.unsubscribe",
-      "reason": "Stops an artifact subscription on this connection. It names a subscription the stream minted."
+      "method": "artifact.follow",
+      "reason": "Follows one artifact by a stream of events after the answer. One call would drop the stream."
     },
     {
       "method": "doc.join",

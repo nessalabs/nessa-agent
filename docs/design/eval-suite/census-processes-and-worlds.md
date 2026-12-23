@@ -114,7 +114,7 @@ Cross-cutting facts that apply to many rows:
 | Workload inside the runner | `crates/nessa-sandbox-runner/src/infrastructure/processes.rs:262-313` (`setsid` 284, `PR_SET_NO_NEW_PRIVS` 304, `kill_on_drop(false)` 311) | `kill_all` at `processes.rs:94-120` (`cgroup.kill` 110, per-pid SIGKILL 116); `kill` control at 646-648 | cgroup kill or per-uid SIGKILL | yes: its own session, `kill_on_drop(false)`. It is reaped by the runner, not by the gateway | Under root the runner adds netns and a user per turn (`VDS/lib/sandbox-gateway.mjs:172-217`) |
 | Tenant gateways under `cell serve` | `crates/nessa-gateway/src/cell/infrastructure/process.rs:37-43` | `process.rs:22` (SIGTERM), 26/30 (`start_kill`) | pid | yes on cell SIGKILL (no group) | |
 | Box processes (LocalBoxHost) | `crates/nessa-conversation/src/workspaces/infrastructure/local_box_host.rs:227-241` | `local_box_host.rs:136-160` | group TERM, then group KILL | yes, by design | see 1a |
-| Terminal helper | `crates/nessa-gateway/src/terminal/infrastructure/helper_process.rs:29-35` | `helper_process.rs:65` | `kill` | **unverified** | |
+| Terminal helper | `crates/nessa-gateway-desk/src/terminal/infrastructure/helper_process.rs:29-35` | `helper_process.rs:65` | `kill` | **unverified** | |
 | Rule source | `clippy.toml:23-35`: only process adapters may name `Command`/`Child`. Opt-outs: `rg "allow(clippy::disallowed_types"` lists 47 sites (crates + `src-tauri`) | | | | |
 
 ## Table 2: Worlds
