@@ -54,3 +54,17 @@ test("spec_program_002 adapter-not-named: ports, prose and composition are left 
   ])
     assert.deepEqual(agentProgramViolations(path, source), [], source)
 })
+
+test("spec_program_003 one-line-each: a program is its module and one line in the list", () => {
+  const registry = "crates/nessa-acp/src/vendors/mod.rs"
+  const modules =
+    "pub mod claude;\npub mod codex;\npub mod discovery;\npub mod standard;\n"
+  const lists = "const VENDORS: &[Vendor] = &[claude::VENDOR, codex::VENDOR];\n"
+  assert.deepEqual(agentProgramViolations(registry, modules + lists), [])
+  for (const source of [
+    `${modules}${lists}fn limits() { codex::image_limits() }`,
+    `${modules}const VENDORS: &[Vendor] = &[claude::VENDOR];`,
+    `${modules}const VENDORS: &[Vendor] = &[claude::VENDOR, Vendor { bind: bind::<codex::Codex> }];`,
+  ])
+    assert.equal(agentProgramViolations(registry, source).length, 1, source)
+})

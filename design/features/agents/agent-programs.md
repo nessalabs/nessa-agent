@@ -56,6 +56,8 @@ flowchart LR
   Required scenarios: bound-with-this-start, each-start-reads-again, another-agent-refused
 - **PROGRAM-002**: No shipped source of the gateway or the conversations names the ACP adapter. What they need from it they ask of a port, or read as a value.
   Required scenarios: adapter-not-named
+- **PROGRAM-003**: An agent program is one module of the adapter and one line in its list. Shared adapter code names no program.
+  Required scenarios: one-line-each
 - **PROGRAM-005**: The adapter says where an agent's own login lives for exactly the agents whose descriptor says they run on one.
   Required scenarios: own-logins-match-descriptors
 - **PROGRAM-006**: A program the gateway starts gets exactly the arguments, folder and variables it was given and none of the gateway's own, its cleanup says the same thing twice, and a program that is not there is refused. The stand-in keeps the same contract as the real one.
@@ -67,5 +69,6 @@ flowchart LR
 | --- | --- |
 | PROGRAM-001 | `spec_program_001_bound_with_this_start` in `crates/nessa-acp/tests/acp/contracts/programs.rs`; the gateway's side is `spec_program_001_*` in `crates/nessa-gateway/tests/agents/launched_provider.rs` |
 | PROGRAM-002 | `scripts/architecture/agent-programs.test.mjs` |
+| PROGRAM-003 | `scripts/architecture/agent-programs.test.mjs`; `spec_agent_001_registries_match_descriptors` holds the list to the descriptors |
 | PROGRAM-005 | `spec_program_005_own_logins_match_descriptors` in `crates/nessa-acp/tests/acp/vendors.rs` |
 | PROGRAM-006 | `local_programs_contract` in `crates/nessa-gateway/src/core/local_programs/contract_tests.rs`, run on the stand-in there and on the real one in `crates/nessa-server/src/infrastructure/local_programs.rs` |

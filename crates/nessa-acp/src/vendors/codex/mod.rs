@@ -24,9 +24,11 @@ mod errors;
 pub mod sessions;
 pub(crate) mod tools;
 
-use super::discovery::Profile;
+use super::{discovery::Profile, Vendor};
 use crate::executions::usage_limit::UsageLimitFrame;
 use crate::wire::ErrorReading;
+use nessa_agent_domain::common::value_objects::ImageMediaType;
+use nessa_agent_domain::model_metadata::{value_objects::ImageInputLimits, MetadataError};
 use nessa_agent_engine::agent_execution::agents::{AgentError, UsageLimit};
 use serde_json::Value;
 
@@ -58,7 +60,24 @@ impl ErrorReading for Codex {
     }
 }
 
-pub(super) const DISCOVERY: Profile = Profile {
+/// Codex's entry in the list of agents this SDK binds.
+pub(super) const VENDOR: Vendor = Vendor {
+    discovery: Some(DISCOVERY),
+    image_defaults: Some(image_limits),
+    ..Vendor::of::<Codex>(&nessa_types::agents::vendors::codex::DESCRIPTOR, &Codex)
+};
+
+fn image_limits() -> Result<ImageInputLimits, MetadataError> {
+    ImageInputLimits::new(
+        vec![ImageMediaType::Png, ImageMediaType::Jpeg],
+        5_000_000,
+        2048,
+        2048,
+        2048,
+    )
+}
+
+const DISCOVERY: Profile = Profile {
     validate: sessions::profile::validate_adapter,
     documentation: "https://developers.openai.com/codex/models/",
     forwarded: |_| Default::default(),
