@@ -109,7 +109,7 @@ async fn received_permission_receipt_finishes_validation_after_close() {
                 name: "read".into(),
                 arguments_json: "{}".into(),
             };
-            let mut permission = PermissionRequest::new(
+            let permission = PermissionRequest::new(
                 id.clone(),
                 execution.clone(),
                 tool.clone(),
@@ -129,7 +129,7 @@ async fn received_permission_receipt_finishes_validation_after_close() {
                     .unwrap(),
             );
             if cancel {
-                permission.cancel(reason.clone()).unwrap();
+                let permission = permission.into_cancelled(reason.clone()).unwrap();
                 *backend.cancellation.lock().unwrap() = Some(
                     PermissionCancellation::from_record(
                         ExecutionSessionId::new("handoff").unwrap(),
@@ -140,7 +140,7 @@ async fn received_permission_receipt_finishes_validation_after_close() {
                     .unwrap(),
                 );
             } else {
-                permission.answer(&execution, &option).unwrap();
+                let permission = permission.into_answered(&execution, &option).unwrap();
                 *backend.answer.lock().unwrap() = Some(
                     PermissionResolution::new(
                         ExecutionSessionId::new("handoff").unwrap(),

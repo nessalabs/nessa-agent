@@ -947,8 +947,7 @@ applicable, and small compilable examples for public entry points. Keep secrets
 and live provider calls out of documentation tests.
 
 Update API comments, module maps, examples, and guides alongside implementation.
-Verify intra-doc links with `RUSTDOCFLAGS="-D warnings" cargo doc -p nessa-sdk
---no-deps` and run relevant doc tests. Fully documented modules should enforce
+Verify intra-doc links with `pnpm sdk:docs:check` and run relevant doc tests. Fully documented modules should enforce
 `#![deny(missing_docs)]`; expand coverage as APIs are touched rather than silencing
 missing documentation or claiming the entire existing SDK is already covered.
 

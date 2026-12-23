@@ -22,7 +22,7 @@ pub trait StandInGrants: Send + Sync {
 
 /// One open's grant: the environment its MCP server processes get, the
 /// results its stand-ins forward when it is an MCP owner's
-/// ([`McpOwner::stand_in_grant`](nessa_mcp_client::McpOwner::stand_in_grant)),
+/// (`McpOwner::stand_in_grant`),
 /// and what the host revokes when the grant is
 /// dropped — which happens on whichever task drops the provider session's
 /// last handle, so `held`'s `Drop` must not block either.
@@ -43,7 +43,7 @@ impl StandInGrant {
     }
     /// This grant, with the results its stand-ins forward to their harness:
     /// those of the owner it is granted as, which only that owner gives
-    /// ([`McpOwner::stand_in_grant`](nessa_mcp_client::McpOwner::stand_in_grant)).
+    /// (`McpOwner::stand_in_grant`).
     /// The binding attaches a result to the completed update of the tool
     /// call the harness reports it under, and the arguments to any update
     /// that names that call. Without them, nothing is attached.
@@ -56,7 +56,7 @@ impl StandInGrant {
     }
     /// The results this grant's stand-ins forward, when it was built with
     /// them: for a host to check that a grant carries its owner's
-    /// ([`McpOwner::forwarded`](nessa_mcp_client::McpOwner::forwarded)).
+    /// (`McpOwner::forwarded`).
     pub fn forwarded(&self) -> Option<&ForwardedResults> {
         self.forwarded.as_ref()
     }

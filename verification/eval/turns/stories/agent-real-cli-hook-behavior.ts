@@ -5,10 +5,7 @@ import { repoRoot } from "../../src/capabilities.ts"
 import { gateway, realCli, story, waitFor } from "../../src/index.ts"
 import { replyText } from "../turns.ts"
 
-const HOOK_CMD = join(
-  repoRoot,
-  "crates/nessa-acp/tests/acp/contracts/hook_cmd.py",
-)
+const HOOK_CMD = join(repoRoot, "crates/nessa-acp/tests/acp/contracts/hook_cmd.py")
 
 function readHookEvents(logPath: string): readonly Record<string, unknown>[] {
   if (!existsSync(logPath)) return []

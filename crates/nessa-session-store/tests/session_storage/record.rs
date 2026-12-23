@@ -689,7 +689,7 @@ async fn killed_childs_cut_unit_is_dropped_and_the_next_save_follows() {
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
-            "infrastructure::session_storage::record::child_unpublished_unit_crash_probe",
+            "session_storage::record::child_unpublished_unit_crash_probe",
             "--ignored",
             "--nocapture",
         ])

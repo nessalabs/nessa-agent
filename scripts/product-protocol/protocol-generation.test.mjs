@@ -358,11 +358,31 @@ test("MCP server rules publish the SDK's bounds to the client", () =>
 // Changed where it is owned, in the SDK, or retyped in the schema: either
 // way the two disagree, and nothing is published.
 for (const [rule, file, constant] of [
-  ["maxServers", "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs", "MAX_MCP_SERVERS"],
-  ["nameMaxBytes", "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs", "MAX_MCP_SERVER_NAME_BYTES"],
-  ["maxArgs", "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs", "MAX_MCP_SERVER_ARGS"],
-  ["argMaxBytes", "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs", "MAX_MCP_SERVER_ARG_BYTES"],
-  ["environmentNameMaxBytes", "nessa-mcp-client/src/servers.rs", "MAX_MCP_ENVIRONMENT_NAME_BYTES"],
+  [
+    "maxServers",
+    "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+    "MAX_MCP_SERVERS",
+  ],
+  [
+    "nameMaxBytes",
+    "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+    "MAX_MCP_SERVER_NAME_BYTES",
+  ],
+  [
+    "maxArgs",
+    "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+    "MAX_MCP_SERVER_ARGS",
+  ],
+  [
+    "argMaxBytes",
+    "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+    "MAX_MCP_SERVER_ARG_BYTES",
+  ],
+  [
+    "environmentNameMaxBytes",
+    "nessa-mcp-client/src/servers.rs",
+    "MAX_MCP_ENVIRONMENT_NAME_BYTES",
+  ],
 ]) {
   test(`MCP server rule ${rule} changed in the SDK alone refuses to publish`, () =>
     fixture((path) => {

@@ -6,14 +6,14 @@ use std::{collections::BTreeMap, ffi::OsString, sync::Arc};
 
 /// Where an ACP binding reads credentials that can change while it is
 /// configured: a host's current ones, read once at each provider open and
-/// added to that open's [`AcpConfig::credential_environment`].
+/// added to that open's `AcpConfig::credential_environment`.
 pub trait OpenCredentialSource: Send + Sync {
     /// The variables a provider open is given now. Called on the open's task,
     /// so it must not block; it may be called from several opens at once.
     fn variables(&self) -> BTreeMap<OsString, OsString>;
 }
 
-/// The credentials an [`AcpConfig`] reads at each provider open: none, or a
+/// The credentials an `AcpConfig` reads at each provider open: none, or a
 /// host's [`OpenCredentialSource`]. An open keeps what it read for its
 /// provider session's life, through every restart of its process, so a
 /// harness already running keeps the credentials it was given while a later
@@ -23,7 +23,7 @@ pub struct OpenCredentials {
     source: Option<Arc<dyn OpenCredentialSource>>,
 }
 impl OpenCredentials {
-    /// Nothing beyond [`AcpConfig::credential_environment`].
+    /// Nothing beyond `AcpConfig::credential_environment`.
     pub fn none() -> Self {
         Self::default()
     }

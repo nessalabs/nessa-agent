@@ -15,7 +15,7 @@
 //! The stand-in saw both: the arguments on the request, and the structured
 //! result on the answer. The harness names each call it forwards by the id it
 //! reports that call under over ACP; the stand-in reads that id
-//! (`infrastructure::mcp`), and keeps what it saw here, in the store of the
+//! (`nessa-mcp-client`), and keeps what it saw here, in the store of the
 //! open's grant ([`StandInGrant`](super::StandInGrant)). Taking it is the
 //! shared ACP worker's, since a profile cannot see the open's grant; a harness
 //! that names no call id (Codex, OpenCode) has nothing kept, and its takes
@@ -23,7 +23,7 @@
 //! `docs/design/mcp-connections.md` ("Forwarded results", "Forwarded
 //! arguments"): the stand-in's rows (S1–S8, S11, A1–A6, A9) are tested in
 //! `crates/nessa-mcp-client/tests/mcp/forwarded.rs`, this store's (S9, S10, A7, A8, A15)
-//! and W1–W8, A10–A13 in `crates/nessa-acp/tests/acp/sessions/forwarded.rs`.
+//! and W1–W8, A10–A13 in `crates/nessa-agent-engine/tests/application/agent_execution/mcp_servers/forwarded.rs`.
 //! A16, the worker leaving with arguments still kept, is
 //! `crates/nessa-acp/tests/acp/contracts/tools.rs`.
 #![deny(missing_docs)]
@@ -167,7 +167,7 @@ impl ForwardedResults {
     /// How many results are kept now.
     #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
-    pub fn len(&self) -> usize {
+    pub fn results_len(&self) -> usize {
         self.kept.lock().expect("forwarded results").results.len()
     }
 

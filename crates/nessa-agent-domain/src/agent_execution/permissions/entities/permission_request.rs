@@ -197,8 +197,7 @@ impl PermissionRequest {
             .saturating_add(state_bytes)
     }
     /// Resolve the offered option for the matching execution. Returns DifferentExecution, PermissionResolved, or UnknownPermissionOption without changing state on rejection.
-    #[doc(hidden)]
-    pub fn answer(
+    pub(crate) fn answer(
         &mut self,
         execution_id: &ExecutionId,
         option_id: &PermissionOptionId,
@@ -233,13 +232,37 @@ impl PermissionRequest {
             .decision())
     }
     /// Cancel a pending request with the supplied lifecycle reason. Returns PermissionResolved for answered or already-cancelled reviews, preserving their original evidence.
-    #[doc(hidden)]
-    pub fn cancel(&mut self, reason: PermissionCancellationReason) -> Result<(), ExecutionError> {
+    pub(crate) fn cancel(
+        &mut self,
+        reason: PermissionCancellationReason,
+    ) -> Result<(), ExecutionError> {
         if self.state != PermissionState::Pending {
             return Err(ExecutionError::PermissionResolved);
         }
         self.state = PermissionState::Cancelled { reason };
         self.content = None;
         Ok(())
+    }
+    /// This detached request as its history records it once cancelled. Replay
+    /// compares a recorded cancellation with it. Returns PermissionResolved
+    /// when the request was already answered or cancelled.
+    #[doc(hidden)]
+    pub fn into_cancelled(
+        mut self,
+        reason: PermissionCancellationReason,
+    ) -> Result<Self, ExecutionError> {
+        self.cancel(reason)?;
+        Ok(self)
+    }
+    /// This detached request, answered, for tests that need a resolved one.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn into_answered(
+        mut self,
+        execution_id: &ExecutionId,
+        option_id: &PermissionOptionId,
+    ) -> Result<Self, ExecutionError> {
+        self.answer(execution_id, option_id)?;
+        Ok(self)
     }
 }

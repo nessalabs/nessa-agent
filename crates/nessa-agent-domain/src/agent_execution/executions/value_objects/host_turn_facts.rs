@@ -3,10 +3,10 @@
 /// What the host decided about a turn at admission, as bytes only the host
 /// reads: for a team chat, who pays it and on whose behalf it runs.
 ///
-/// The SDK saves it on the turn's [`InvocationRecord`](nessa_agent_engine::agent_execution::sessions::InvocationRecord)
+/// The SDK saves it on the turn's `InvocationRecord`
 /// with the turn, compares it on a retry like the turn's initiation, and
 /// copies it unchanged to a successor turn
-/// ([`Agent::resume_turn_at`](nessa_agent_engine::agent_execution::agents::Agent::resume_turn_at)).
+/// (`Agent::resume_turn_at`).
 /// It never decodes, rewrites or drops it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HostTurnFacts(Box<[u8]>);

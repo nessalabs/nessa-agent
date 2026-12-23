@@ -93,7 +93,7 @@ From the repository root:
 ```sh
 cargo run -p nessa-sdk --example models -- catalog/models.json
 cargo run -p nessa-sdk --example models -- catalog/models.json openai gpt-6-astra
-cargo test -p nessa-sdk
+pnpm sdk:test
 ```
 
 The example writes JSON to standard output, either the catalog or one exact

@@ -8,6 +8,7 @@ import tseslint from "typescript-eslint"
 
 import { rustCommentRanges } from "./architecture/without-comments.mjs"
 import { noProseComments } from "./eslint/no-prose-comments.mjs"
+import { SDK_CRATES } from "./sdk-crates.mjs"
 
 export const cleanRust = [
   "crates/nessa-issues/",
@@ -701,20 +702,11 @@ function rustModuleChain(normalized) {
   })
 }
 
-const sdkCrates = [
-  "nessa-agent-domain",
-  "nessa-agent-engine",
-  "nessa-session-store",
-  "nessa-mcp-client",
-  "nessa-acp",
-  "nessa-sdk",
-]
-
 export const documentedByGate = ["packages/nessa-client/src/presentation/nessa-client.ts"]
 
 export function keepsDocumentation(path, text, read = readCached) {
   const normalized = path.replaceAll("\\", "/")
-  if (sdkCrates.some((name) => normalized.startsWith(`crates/${name}/`))) return true
+  if (SDK_CRATES.some((name) => normalized.startsWith(`crates/${name}/`))) return true
   if (documentedByGate.includes(normalized)) return true
   if (!normalized.endsWith(".rs")) return false
   if (moduleDeniesMissingDocs(text)) return true

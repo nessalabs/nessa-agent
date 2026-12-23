@@ -77,7 +77,7 @@ pub trait ProviderSessionDeleter: Send + Sync {
     /// not change the answer.
     ///
     /// An ACP binding answers within
-    /// [`AcpConfig::session_deletion_limit`](nessa_acp::sessions::AcpConfig::session_deletion_limit),
+    /// `AcpConfig::session_deletion_limit`,
     /// which states the sum. Dropping the future ends the exchange, and the
     /// binding still stops its process and releases what its launch made.
     ///

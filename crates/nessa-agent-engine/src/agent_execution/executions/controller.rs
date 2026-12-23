@@ -1443,13 +1443,13 @@ mod tests {
                         assert_eq!(resolution.input(), &input());
                     }
                 }
-                let mut request = PermissionRequest::new(
+                let request = PermissionRequest::new(
                     PermissionId::new("permission").unwrap(),
                     ExecutionId::new("execution").unwrap(),
                     ToolCallId::new("tool").unwrap(),
                     options("Allow".into()),
                 );
-                request.cancel(reason.clone()).unwrap();
+                let request = request.into_cancelled(reason.clone()).unwrap();
                 assert_eq!(
                     PermissionCancellation::from_record(
                         ExecutionSessionId::new("session").unwrap(),
@@ -2481,13 +2481,13 @@ mod tests {
             .expect("the hook withdraws its own review");
         // Saved evidence is held to the same rule when it is loaded again.
         let restore = |origin| {
-            let mut saved = PermissionRequest::new(
+            let saved = PermissionRequest::new(
                 review.clone(),
                 execution.clone(),
                 ToolCallId::new("tool").unwrap(),
                 options("Allow".into()),
             );
-            saved.cancel(reason()).unwrap();
+            let saved = saved.into_cancelled(reason()).unwrap();
             PermissionCancellation::from_record(
                 withdrawn.session_id().clone(),
                 saved,

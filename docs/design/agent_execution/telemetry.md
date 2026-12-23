@@ -597,7 +597,7 @@ Where the design would be re-cut if the pressure arrives:
 | later | `gen_ai.usage.*` when a binding reports tokens; `traceparent` in `frames.json`; shell timing; `MetricsLayer` if a meter is ever needed. | |
 
 Four code slices instead of seven, zero new crates, zero new public SDK
-types. CI: the new tests run in the existing `cargo test -p nessa-sdk` and
+types. CI: the new tests run in the existing SDK (`pnpm sdk:test`) and
 server suites; no new job (`CODING_STANDARDS.md:714-740`).
 
 ## 6. Claims and their enforcers

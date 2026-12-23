@@ -1070,16 +1070,13 @@ pub trait SessionStorage: Send + Sync {
     ///
     /// The default cannot tell whether a session exists without acquiring it,
     /// so it acquires it exactly as [`Self::open`] does and returns `Some`,
-    /// creating whatever that creates. [`RecordStorage`] and
-    /// [`InMemoryStorage`] override it and create no session stream
+    /// creating whatever that creates. `RecordStorage` and
+    /// `InMemoryStorage` override it and create no session stream
     /// (`opening_an_existing_session_creates_nothing_for_one_that_never_was`).
     ///
     /// # Errors
     /// The same as [`Self::open`]: [`StorageError::Busy`] while another owner
     /// holds the session, or a backend error.
-    ///
-    /// [`RecordStorage`]: nessa_session_store::RecordStorage
-    /// [`InMemoryStorage`]: crate::in_memory_storage::InMemoryStorage
     fn open_existing(
         &self,
         id: SessionId,

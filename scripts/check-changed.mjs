@@ -31,6 +31,7 @@ import path from "node:path"
 import { pathToFileURL } from "node:url"
 
 import { inertPath } from "./documentation-only.mjs"
+import { SDK_CRATES } from "./sdk-crates.mjs"
 
 /** One `pnpm <script>` token. The Windows command line is built from this alphabet. */
 const PNPM_SCRIPT = /^pnpm ([A-Za-z0-9:_-]+)$/
@@ -93,14 +94,7 @@ const GROUPS = [
     commands: ["auth:fmt:check", "auth:clippy", "auth:test"],
   },
   {
-    prefixes: [
-      "crates/nessa-agent-domain/",
-      "crates/nessa-agent-engine/",
-      "crates/nessa-session-store/",
-      "crates/nessa-mcp-client/",
-      "crates/nessa-acp/",
-      "crates/nessa-sdk/",
-    ],
+    prefixes: SDK_CRATES.map((name) => `crates/${name}/`),
     commands: ["sdk:check"],
   },
   { prefixes: ["crates/nessa-mcp/"], commands: ["mcp:check"] },

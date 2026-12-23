@@ -413,14 +413,13 @@ mod tests {
             &PermissionOfferPolicy::once_only(),
         )
         .unwrap();
-        let mut request = PermissionRequest::new(
+        let request = PermissionRequest::new(
             PermissionId::new("permission").unwrap(),
             execution.clone(),
             ToolCallId::new("tool").unwrap(),
             options,
         );
-        request.answer(&execution, &option_id).unwrap();
-        request
+        request.into_answered(&execution, &option_id).unwrap()
     }
 
     fn resolution(

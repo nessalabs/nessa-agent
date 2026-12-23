@@ -226,7 +226,7 @@ impl Cancellation {
     pub(super) fn decode(self) -> Result<PermissionCancellation, StorageError> {
         validate_observation_id(&self.id).map_err(corrupt)?;
         validate_observation_id(&self.tool_id).map_err(corrupt)?;
-        let mut request = PermissionRequest::new(
+        let request = PermissionRequest::new(
             PermissionId::new(self.id).map_err(corrupt)?,
             ExecutionId::new(self.execution_id).map_err(corrupt)?,
             ToolCallId::new(self.tool_id).map_err(corrupt)?,
@@ -248,7 +248,7 @@ impl Cancellation {
                 CustomPermissionCancellationReason::restore(code, explanation).map_err(corrupt)?,
             ),
         };
-        request.cancel(reason).map_err(corrupt)?;
+        let request = request.into_cancelled(reason).map_err(corrupt)?;
         PermissionCancellation::from_record(
             ExecutionSessionId::new(self.session_id).map_err(corrupt)?,
             request,

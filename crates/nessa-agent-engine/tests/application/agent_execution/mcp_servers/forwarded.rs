@@ -141,7 +141,7 @@ fn s9_past_the_bound_the_oldest_result_is_dropped() {
             structured(&call.to_string()),
         );
     }
-    assert_eq!(forwarded.len(), MAX_FORWARDED_RESULTS);
+    assert_eq!(forwarded.results_len(), MAX_FORWARDED_RESULTS);
     assert_eq!(forwarded.take(&id("toolu_0"), "mcptest"), None);
     assert_eq!(
         forwarded.take(&id("toolu_1"), "mcptest"),
@@ -165,7 +165,7 @@ fn a15_an_execution_ending_drops_arguments_it_did_not_take_and_leaves_results() 
     forwarded.record_arguments(id("toolu_1"), "mcptest", arguments(r#"{"city":"Oslo"}"#));
     forwarded.discard_arguments();
     assert_eq!(forwarded.arguments_len(), 0);
-    assert_eq!(forwarded.len(), 1);
+    assert_eq!(forwarded.results_len(), 1);
     assert_eq!(
         attach_arguments(
             call_update(Some(ToolStatus::Running), None, true),
@@ -226,7 +226,7 @@ fn a8_past_the_bound_the_oldest_arguments_are_dropped_and_results_stay() {
             .map(McpCallArguments::as_str),
         Some(r#"{"n":1}"#)
     );
-    assert_eq!(forwarded.len(), 1);
+    assert_eq!(forwarded.results_len(), 1);
     assert_eq!(forwarded.take(&id("toolu_result"), "mcptest"), Some(rows()));
 }
 
@@ -325,7 +325,7 @@ fn s10_an_id_kept_again_holds_the_later_result_once() {
     let forwarded = ForwardedResults::new();
     forwarded.record(id("toolu_1"), "mcptest", structured("1"));
     forwarded.record(id("toolu_1"), "mcptest", structured("2"));
-    assert_eq!(forwarded.len(), 1);
+    assert_eq!(forwarded.results_len(), 1);
     assert_eq!(
         forwarded.take(&id("toolu_1"), "mcptest"),
         Some(structured("2"))

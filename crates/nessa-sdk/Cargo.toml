@@ -10,7 +10,11 @@ publish = false
 # Unmarked session-record bytes and the append that plants them. Production
 # builds leave this off. Server and client tests enable it from their
 # dev-dependencies.
-test-support = ["nessa-session-store/test-support"]
+test-support = [
+    "nessa-agent-domain/test-support",
+    "nessa-agent-engine/test-support",
+    "nessa-session-store/test-support",
+]
 # The shared Postgres record store of a hosted deployment (ADR 1705).
 postgres = ["nessa-session-store/postgres"]
 

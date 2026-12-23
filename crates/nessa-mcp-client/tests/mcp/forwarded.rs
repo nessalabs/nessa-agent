@@ -2,7 +2,7 @@
 //! S11 of the "Forwarded results" table in `docs/design/mcp-connections.md`,
 //! and rows A1–A6 and A9 of "Forwarded arguments", each test named after its
 //! row. The store's own bound and replacement (S9, S10, A7, A8) are tested
-//! with it, in `crates/nessa-acp/tests/acp/sessions/forwarded.rs`.
+//! with it, in `crates/nessa-agent-engine/tests/application/agent_execution/mcp_servers/forwarded.rs`.
 use super::super::{framing::MAX_FRAME_BYTES, McpOwner, McpSession};
 use super::fixture::{Behaviour, FixtureLauncher};
 use super::{conversation, servers, Harness};
@@ -177,7 +177,7 @@ async fn s3_a_result_without_structured_content_keeps_nothing() {
         .await;
     let answers = [harness.next().await.unwrap(), harness.next().await.unwrap()];
     assert!(answers.iter().all(|answer| answer.get("result").is_some()));
-    assert_eq!(owner.forwarded().len(), 0);
+    assert_eq!(owner.forwarded().results_len(), 0);
 }
 
 #[tokio::test]
@@ -189,7 +189,7 @@ async fn s4_an_error_answer_keeps_nothing() {
         .await;
     let answer = harness.next().await.unwrap();
     assert_eq!(answer["error"]["code"], -32602);
-    assert_eq!(owner.forwarded().len(), 0);
+    assert_eq!(owner.forwarded().results_len(), 0);
 }
 
 #[tokio::test]
@@ -216,7 +216,7 @@ async fn s4_a_result_too_large_to_answer_the_harness_with_keeps_nothing() {
         (refused["id"].clone(), refused["error"]["code"].clone()),
         (id, json!(-32603))
     );
-    assert_eq!(owner.forwarded().len(), 0);
+    assert_eq!(owner.forwarded().results_len(), 0);
 }
 
 #[tokio::test]
@@ -242,7 +242,7 @@ async fn s5_a_call_naming_no_usable_call_id_keeps_nothing() {
             .await;
         harness.next().await.unwrap();
     }
-    assert_eq!(owner.forwarded().len(), 0);
+    assert_eq!(owner.forwarded().results_len(), 0);
     // At the ACP binding's bound, the id is usable.
     harness
         .send(call(
@@ -287,7 +287,7 @@ async fn s6_a_call_cancelled_before_its_answer_keeps_nothing() {
         .send(json!({ "jsonrpc": "2.0", "id": "a", "method": "ping" }))
         .await;
     assert_eq!(harness.next().await.unwrap()["id"], "a");
-    assert_eq!(owner.forwarded().len(), 0);
+    assert_eq!(owner.forwarded().results_len(), 0);
 }
 
 #[tokio::test]
@@ -445,7 +445,7 @@ async fn s7_a_refused_call_to_a_hidden_tool_keeps_nothing() {
         .await;
     assert_eq!(harness.next().await.unwrap()["error"]["code"], -32602);
     assert_eq!(launcher.server(0).with_method("tools/call").len(), 0);
-    assert_eq!(owner.forwarded().len(), 0);
+    assert_eq!(owner.forwarded().results_len(), 0);
 }
 
 #[tokio::test]
@@ -462,7 +462,7 @@ async fn s8_an_answer_to_any_other_method_keeps_nothing() {
     server.send(json!({ "jsonrpc": "2.0", "id": upstream,
                         "result": { "structuredContent": { "rows": 1 } } }));
     assert_eq!(harness.next().await.unwrap()["id"], 1);
-    assert_eq!(owner.forwarded().len(), 0);
+    assert_eq!(owner.forwarded().results_len(), 0);
 }
 
 #[tokio::test]
@@ -483,9 +483,9 @@ async fn s11_a_grant_keeps_only_its_own_stand_ins_results() {
         .await;
     harness.next().await.unwrap();
     // Another grant of the same conversation sees none of it.
-    assert_eq!(other.forwarded().len(), 0);
+    assert_eq!(other.forwarded().results_len(), 0);
     // The grant's clones share one store: the host's handle is the stand-in's.
-    assert_eq!(owner.clone().forwarded().len(), 1);
+    assert_eq!(owner.clone().forwarded().results_len(), 1);
     assert_eq!(
         owner.forwarded().take(&tool_call("toolu_mine"), "fixture"),
         Some(structured(r#"{"rows":1}"#))
@@ -515,7 +515,7 @@ async fn a1_arguments_are_kept_under_the_call_id_when_the_call_is_accepted() {
     server.arrived("tools/call", 1).await;
     // The server has not answered. The arguments are already kept, and the
     // results deque is untouched.
-    assert_eq!(owner.forwarded().len(), 0);
+    assert_eq!(owner.forwarded().results_len(), 0);
     assert_eq!(owner.forwarded().arguments_len(), 1);
     // Cancelling before the answer drops a result (S6) and leaves the
     // arguments: they were the request.
@@ -530,7 +530,7 @@ async fn a1_arguments_are_kept_under_the_call_id_when_the_call_is_accepted() {
         .send(json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" }))
         .await;
     assert_eq!(harness.next().await.unwrap()["id"], 1);
-    assert_eq!(owner.forwarded().len(), 0);
+    assert_eq!(owner.forwarded().results_len(), 0);
     assert_eq!(
         kept_arguments(&owner, "toolu_args").as_deref(),
         Some(r#"{"city":"Oslo"}"#)
@@ -572,7 +572,7 @@ async fn an_error_answer_keeps_the_call_arguments() {
         .await;
     let answer = harness.next().await.unwrap();
     assert_eq!(answer["error"]["code"], -32602);
-    assert_eq!(owner.forwarded().len(), 0);
+    assert_eq!(owner.forwarded().results_len(), 0);
     assert_eq!(
         kept_arguments(&owner, "toolu_error").as_deref(),
         Some(r#"{"city":"Oslo"}"#)
@@ -667,7 +667,7 @@ async fn a6_a_refused_call_to_a_hidden_tool_keeps_no_arguments() {
     assert_eq!(harness.next().await.unwrap()["error"]["code"], -32602);
     assert_eq!(launcher.server(0).with_method("tools/call").len(), 0);
     assert_eq!(owner.forwarded().arguments_len(), 0);
-    assert_eq!(owner.forwarded().len(), 0);
+    assert_eq!(owner.forwarded().results_len(), 0);
 }
 
 #[tokio::test]

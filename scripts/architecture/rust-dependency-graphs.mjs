@@ -1,11 +1,4 @@
-const SDK_PACKAGES = Object.freeze([
-  "nessa-agent-domain",
-  "nessa-agent-engine",
-  "nessa-session-store",
-  "nessa-mcp-client",
-  "nessa-acp",
-  "nessa-sdk",
-])
+import { SDK_CRATES } from "../sdk-crates.mjs"
 
 /**
  * The Rust packages that must remain reusable without a desktop framework.
@@ -22,7 +15,7 @@ export const PORTABLE_RUST_PACKAGES = Object.freeze([
   "nessa-types",
   "nessa-client-core",
   "nessa-device-client",
-  ...SDK_PACKAGES,
+  ...SDK_CRATES,
   "nessa-auth",
   "nessa-local-storage",
   "nessa-local-database",
@@ -58,9 +51,9 @@ export const PACKAGE_DENYLISTS = Object.freeze({
     "tungstenite",
     "tokio-tungstenite",
     "tower",
-    ...SDK_PACKAGES,
+    ...SDK_CRATES,
   ]),
-  "nessa-types": Object.freeze([...SDK_PACKAGES, "nessa-protocol", "tokio"]),
+  "nessa-types": Object.freeze([...SDK_CRATES, "nessa-protocol", "tokio"]),
 })
 
 function isTauriDesktopFramework(packageName) {

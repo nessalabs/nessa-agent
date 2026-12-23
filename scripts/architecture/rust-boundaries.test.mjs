@@ -362,7 +362,10 @@ test("a crate that is one whole layer obeys that layer's rules without a layer f
     assert.ok(rustBoundaryViolations(engine, source).length, source)
   }
   assert.deepEqual(
-    rustBoundaryViolations(engine, "use nessa_agent_domain::agent_execution::sessions::SessionId;"),
+    rustBoundaryViolations(
+      engine,
+      "use nessa_agent_domain::agent_execution::sessions::SessionId;",
+    ),
     [],
   )
 })

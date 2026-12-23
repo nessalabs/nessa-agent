@@ -121,7 +121,7 @@ impl Observations {
                         ));
                     }
                 }
-                let mut pending = PermissionRequest::new(
+                let pending = PermissionRequest::new(
                     id.clone(),
                     event.execution_id().clone(),
                     tool_id.clone(),
@@ -131,7 +131,7 @@ impl Observations {
                 else {
                     return Err(corrupt("cancellation request is not cancelled"));
                 };
-                pending.cancel(reason.clone()).map_err(corrupt)?;
+                let pending = pending.into_cancelled(reason.clone()).map_err(corrupt)?;
                 if &pending != cancellation.request() || input != cancellation.input() {
                     return Err(corrupt(
                         "cancellation differs from the original permission request",

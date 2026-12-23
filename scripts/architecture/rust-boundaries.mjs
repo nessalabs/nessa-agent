@@ -137,8 +137,7 @@ const OUTER_NAMES = [
 /** Check written domain/application dependencies, without resolving Rust names. */
 export function rustBoundaryViolations(path, source) {
   path = normalizedPath(path)
-  const domain =
-    /(?:\/domain\/|\/domain\.rs$)/.test(path) || inCrate(path, DOMAIN_CRATES)
+  const domain = /(?:\/domain\/|\/domain\.rs$)/.test(path) || inCrate(path, DOMAIN_CRATES)
   const application =
     /(?:\/application\/|\/application\.rs$)/.test(path) ||
     inCrate(path, APPLICATION_CRATES)

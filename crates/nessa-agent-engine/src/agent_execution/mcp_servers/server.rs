@@ -53,8 +53,8 @@ impl StdioMcpServer {
     /// Why `servers` cannot be launched together, or `None` when they can:
     /// at most [`MAX_MCP_SERVERS`], each without a [`Self::problem`], each
     /// under a name of its own. The one statement of the set's rules: an ACP
-    /// binding ([`AcpConfig`]) and the MCP client
-    /// ([`McpServers`](nessa_mcp_client::McpServers), when it is
+    /// binding (`AcpConfig`) and the MCP client
+    /// (`McpServers`, when it is
     /// built and when its set is replaced) both ask it. The first problem
     /// found is the one returned, the count before any server's.
     pub fn problem_in<'a>(
@@ -106,7 +106,7 @@ pub const MAX_MCP_SERVER_ARG_BYTES: usize = 8192;
 /// one owner of those rules is [`StdioMcpServer::problem_in`] (with
 /// [`StdioMcpServer::problem`] for one server's), and, for what a server
 /// process is started with,
-/// [`McpServerLaunch::problem`](nessa_mcp_client::McpServerLaunch::problem).
+/// `McpServerLaunch::problem`.
 /// Branch on the variant; the text is for people. No variant carries an
 /// environment variable's value.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,7 +136,7 @@ pub enum McpServerProblem {
         server: String,
     },
     /// An environment variable's name is empty, longer than
-    /// [`MAX_MCP_ENVIRONMENT_NAME_BYTES`](nessa_mcp_client::MAX_MCP_ENVIRONMENT_NAME_BYTES),
+    /// `MAX_MCP_ENVIRONMENT_NAME_BYTES`,
     /// starts with a digit, or holds anything but ASCII letters, digits and
     /// `_`.
     EnvironmentName {
@@ -147,7 +147,7 @@ pub enum McpServerProblem {
         name: String,
     },
     /// An environment variable's name is one a server may not be given:
-    /// [`MCP_SESSION_VARIABLE`](nessa_mcp_client::MCP_SESSION_VARIABLE),
+    /// `MCP_SESSION_VARIABLE`,
     /// which carries a host's session token to its stand-ins.
     ReservedEnvironmentName {
         /// The server's name.

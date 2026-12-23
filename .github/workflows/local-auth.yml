@@ -327,7 +327,7 @@ jobs:
               'crates/nessa-auth/src/domain/pairing/value_objects/wire_values.rs',
               'crates/nessa-session-store/src/stream_fact.rs',
               'crates/nessa-session-store/src/record_source.rs',
-              'crates/nessa-acp/src/sessions/config.rs',
+              'crates/nessa-agent-engine/src/agent_execution/mcp_servers/server.rs',
               'crates/nessa-mcp-client/src/servers.rs',
               'crates/nessa-conversation/src/domain/value_objects/channel.rs',
               'crates/nessa-conversation/src/domain/value_objects/vm_lifetime.rs',

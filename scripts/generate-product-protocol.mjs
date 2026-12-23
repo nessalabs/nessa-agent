@@ -204,19 +204,31 @@ const mcpServerRules = {}
 {
   const rules = schema["x-mcpServerRules"]
   const owners = {
-    maxServers: ["nessa-agent-engine/src/agent_execution/mcp_servers/server.rs", "MAX_MCP_SERVERS"],
-    nameMaxBytes: ["nessa-agent-engine/src/agent_execution/mcp_servers/server.rs", "MAX_MCP_SERVER_NAME_BYTES"],
-    maxArgs: ["nessa-agent-engine/src/agent_execution/mcp_servers/server.rs", "MAX_MCP_SERVER_ARGS"],
-    argMaxBytes: ["nessa-agent-engine/src/agent_execution/mcp_servers/server.rs", "MAX_MCP_SERVER_ARG_BYTES"],
-    environmentNameMaxBytes: ["nessa-mcp-client/src/servers.rs", "MAX_MCP_ENVIRONMENT_NAME_BYTES"],
+    maxServers: [
+      "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+      "MAX_MCP_SERVERS",
+    ],
+    nameMaxBytes: [
+      "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+      "MAX_MCP_SERVER_NAME_BYTES",
+    ],
+    maxArgs: [
+      "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+      "MAX_MCP_SERVER_ARGS",
+    ],
+    argMaxBytes: [
+      "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
+      "MAX_MCP_SERVER_ARG_BYTES",
+    ],
+    environmentNameMaxBytes: [
+      "nessa-mcp-client/src/servers.rs",
+      "MAX_MCP_ENVIRONMENT_NAME_BYTES",
+    ],
   }
   if (!rules || Object.keys(rules).length !== Object.keys(owners).length)
     throw new Error("MCP server rules must name exactly the SDK's bounds")
   for (const [name, [file, constant]] of Object.entries(owners)) {
-    const source = readFileSync(
-      resolve(root, `crates/${file}`),
-      "utf8",
-    )
+    const source = readFileSync(resolve(root, `crates/${file}`), "utf8")
     const owned = Number(
       source
         .match(new RegExp(`pub const ${constant}: usize = ([0-9_]+);`))?.[1]
@@ -718,10 +730,7 @@ if (schema.$defs.TabOpenParams.properties.url["x-utf8MaxBytes"] !== maxTabUrlByt
 const planSteps = (() => {
   const owned = Number(
     readFileSync(
-      resolve(
-        root,
-        "crates/nessa-agent-engine/src/agent_execution/executions/events.rs",
-      ),
+      resolve(root, "crates/nessa-agent-engine/src/agent_execution/executions/events.rs"),
       "utf8",
     )
       .match(/pub const MAX_STEPS: u16 = ([0-9_]+);/)?.[1]

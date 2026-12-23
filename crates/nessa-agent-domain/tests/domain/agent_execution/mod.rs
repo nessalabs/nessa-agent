@@ -7,6 +7,7 @@
 //! Internal replay rollback tests in `historical_session.rs` and `queue_rollback.rs`
 //! are compiled by their owning domain modules to inspect entity-issued undo tokens.
 
+mod artifacts;
 mod executions;
 mod invocation_history;
 mod leases;
