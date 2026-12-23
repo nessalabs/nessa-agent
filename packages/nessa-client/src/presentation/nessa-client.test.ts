@@ -3,7 +3,7 @@ import { type AddressInfo } from "node:net"
 import { WebSocket, WebSocketServer } from "ws"
 
 import { NessaClient } from "./nessa-client.js"
-import { NessaRpcError } from "../application/rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import gatewayPorts from "../../../../protocol/defaults/gateway-ports.json"
 
 describe("NessaClient.defaultUrl", () => {

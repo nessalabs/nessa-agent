@@ -1,6 +1,6 @@
-import { NessaRpcError } from "../application/rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { canonicalBase64 } from "../protocol/passive-read-validate.js"
-import type { RpcRequester } from "../application/session-port.js"
+import type { RpcRequester } from "../ports/session-port.js"
 import { ChannelErrorCode, ProductMethod, channelRules } from "../generated/product.js"
 import type {
   Channel,

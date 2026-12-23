@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { NessaRpcError } from "../application/rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { budgetRefusal, createBudgetApi } from "./budget-api.js"
 
 function recording(reply: unknown) {

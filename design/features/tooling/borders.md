@@ -75,7 +75,7 @@ client's inside moves them away.
 
 | ID | Rule | Check |
 | --- | --- | --- |
-| BORDER-007 | A folder imports only its allowed folders, types included, and only a transport or an entrance imports a Node module or a name worked out while running. A new folder needs a place first. Today's 8 exceptions are in `NOT_YET`, and one that is gone must leave it. That none joins, and that a listed file imports no more from its listed folder, is for the reviewer. Generated files are left to their generator. | the ESLint rule `nessa/client-layers`, `[BORDER-007]` in `client-layers.test.mjs` |
+| BORDER-007 | A folder imports only its allowed folders, types included, and only a transport or an entrance imports a Node module or a name worked out while running. A new folder needs a place first. Today's exceptions are in `NOT_YET`, and one that is gone must leave it. That none joins, and that a listed file imports no more from its listed folder, is for the reviewer. Generated files are left to their generator. | the ESLint rule `nessa/client-layers`, `[BORDER-007]` in `client-layers.test.mjs` |
 
 ## What an edit costs
 

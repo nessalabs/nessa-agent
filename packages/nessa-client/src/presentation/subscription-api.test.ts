@@ -7,7 +7,7 @@ import {
 } from "./subscription-api.js"
 import type { ConnectionState } from "../application/managed-session.js"
 import { endedFrame } from "../protocol/subscription-validate.js"
-import { NessaConnectionClosedError } from "../application/connection-closed-error.js"
+import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import {
   passiveReadTiming,
   ProductEvent,

@@ -1,7 +1,12 @@
+import { backoffMs } from "../domain/model/backoff.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
-import type { RequestDeadline, RpcRequester, SessionTransport } from "./session-port.js"
+import type {
+  RequestDeadline,
+  RpcRequester,
+  SessionTransport,
+} from "../ports/session-port.js"
 import type { NessaClientConfig } from "./client-config.js"
-import { NessaConnectionClosedError } from "./connection-closed-error.js"
+import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { isRetryableConnectionError } from "./connect-retry.js"
 
 /** Client lifecycle snapshot. Narrow on status: connected permits RPCs, reconnecting exposes the attempt and the error that began recovery, and closed exposes the final error. Recovery never replays RPCs. */
@@ -247,13 +252,11 @@ export class ManagedSession implements RpcRequester {
     for (let attempt = 1; attempt <= policy.maxAttempts; attempt++) {
       if (this.lifetime.signal.aborted) return
       this.publish({ status: "reconnecting", attempt, error: cause })
-      const ceiling = Math.min(
-        policy.maxDelayMs,
-        policy.initialDelayMs * 2 ** Math.min(attempt - 1, 31),
+      const delay = backoffMs(
+        { firstMs: policy.initialDelayMs, longestMs: policy.maxDelayMs },
+        attempt - 1,
+        policy.jitter ? this.timing.random() : 1,
       )
-      const delay = policy.jitter
-        ? ceiling / 2 + (this.timing.random() * ceiling) / 2
-        : ceiling
       try {
         await this.timing.wait(
           Math.max(

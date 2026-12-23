@@ -1,5 +1,5 @@
-import { RetryableConnectError } from "./connect-retry.js"
-import { NessaRpcError } from "./rpc-error.js"
+import { RetryableConnectError } from "../ports/retryable-connect-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 
 export const outageEndings = [
   "internal_error",

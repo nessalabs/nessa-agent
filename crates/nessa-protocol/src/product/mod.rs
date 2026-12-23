@@ -20,6 +20,7 @@
 pub mod catalogue_read;
 pub mod generated;
 pub mod handshake;
+pub mod methods;
 pub mod owner_phone;
 pub mod passive_read;
 pub mod record_read;

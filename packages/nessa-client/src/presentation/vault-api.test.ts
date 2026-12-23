@@ -3,7 +3,7 @@ import { createVaultApi } from "./vault-api.js"
 
 const vaultStatus = (answer: unknown) =>
   createVaultApi({ request: async () => answer }).status()
-import { NessaRpcError } from "../application/rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { NessaVaultError } from "../application/vault-error.js"
 describe("local vault controls", () => {
   it("uses the authenticated requester without exposing entries", async () => {

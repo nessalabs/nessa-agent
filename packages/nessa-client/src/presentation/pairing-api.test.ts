@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 
 import { NessaPairingError, PairingRefusalCode } from "../application/pairing-error.js"
-import { NessaRpcError } from "../application/rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import {
   PairingActivationStop,
   PairingEnrollee,

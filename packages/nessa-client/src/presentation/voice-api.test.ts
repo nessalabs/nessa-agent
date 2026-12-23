@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { NessaRpcError } from "../application/rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { NessaVoiceError, VoiceRefusalCode } from "../application/voice-error.js"
 import { createVoiceApi } from "./voice-api.js"
 

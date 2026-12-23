@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { NessaRpcError } from "../application/rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { createOrgApi, orgRefusal } from "./org-api.js"
 
 describe("org", () => {

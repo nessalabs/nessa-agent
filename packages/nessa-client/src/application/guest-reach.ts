@@ -1,6 +1,6 @@
-import { NessaConnectionClosedError } from "./connection-closed-error.js"
+import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { isRetryableConnectionError } from "./connect-retry.js"
-import { NessaRpcError } from "./rpc-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import {
   GuestDialErrorCode,
   OrgErrorCode,

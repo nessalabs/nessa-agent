@@ -1,4 +1,4 @@
-import type { Stage } from "./stage.js"
+import type { Stage } from "../domain/stage.js"
 
 /** Context supplied when resolving a gateway publication. */
 export type GatewayEndpointContext = {

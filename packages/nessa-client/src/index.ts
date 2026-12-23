@@ -172,7 +172,7 @@ export {
   permissionTargets,
   permissionTargetConversation,
   type PermissionTarget,
-} from "./application/permission-target.js"
+} from "./domain/permission-target.js"
 export {
   interactionDetails,
   questionDetails,
@@ -185,7 +185,7 @@ export {
   type ReviewDetail,
   type ReviewDetails,
   type ReviewDetailsTimer,
-} from "./application/review-details.js"
+} from "./domain/review-details.js"
 
 export {
   captureQuestionChoices,
@@ -193,7 +193,7 @@ export {
   questionTargetConversation,
   type QuestionTarget,
   type QuestionChoice,
-} from "./application/question-target.js"
+} from "./domain/question-target.js"
 export type { ClientEventMap } from "./protocol/types.js"
 export type { ResolvedConnectRetryOptions } from "./application/connect-retry.js"
 export type {
@@ -251,7 +251,7 @@ export type {
 export {
   NessaCredentialUnavailableError,
   type CredentialSource,
-} from "./application/credential-source.js"
+} from "./ports/credential-source.js"
 export { LocalFileCredentialSource } from "./transport/local-credential-source.js"
 export {
   HostedSignIn,
@@ -425,7 +425,7 @@ export type {
   McpServersStorageUnavailableDetails,
   McpServersWriteResult,
 } from "./generated/product.js"
-export { NessaRequestTooLargeError } from "./application/request-too-large-error.js"
+export { NessaRequestTooLargeError } from "./ports/request-too-large-error.js"
 export {
   NessaMcpResourceError,
   type McpResourceFailureCode,
@@ -638,14 +638,14 @@ export {
   toolPolicyBounds,
   viewEntryBounds,
 } from "./protocol/conversation-validate.js"
-export { conversationErrorCode } from "./application/conversation-error-code.js"
+export { conversationErrorCode } from "./domain/conversation-error-code.js"
 export type { ConversationLease } from "./generated/product.js"
 export {
   conversationLeasePlace,
   environmentPlace,
   isPairedEnvironment,
   conversationLeaseStatus,
-} from "./application/conversation-lease.js"
+} from "./domain/conversation-lease.js"
 export {
   NessaConversationMutationError,
   NessaConversationControlError,
@@ -678,7 +678,7 @@ export {
   executionTargets,
   executionTargetConversation,
   type ExecutionTarget,
-} from "./application/execution-target.js"
+} from "./domain/execution-target.js"
 export type {
   SendMessageOptions,
   ThreadMessageMode,
@@ -763,7 +763,7 @@ export type {
   AwsSetupView,
 } from "./generated/product.js"
 export { BudgetErrorCode } from "./generated/product.js"
-export { type UsageApi } from "./application/usage-api.js"
+export { type UsageApi } from "./presentation/usage-api.js"
 export {
   type ModelAccountApi,
   modelAccountRefusal,
@@ -976,4 +976,4 @@ export {
   type NessaCloudSignInState,
   type NessaCloudStatus,
 } from "./generated/product.js"
-export { conversationWorkspaceTimeoutMs } from "./application/agent-budgets.js"
+export { conversationWorkspaceTimeoutMs } from "./domain/agent-budgets.js"

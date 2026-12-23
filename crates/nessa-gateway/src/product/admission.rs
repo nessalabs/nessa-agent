@@ -18,7 +18,8 @@
 
 use std::sync::Arc;
 
-use nessa_protocol::product::generated::{ProductLane, ProductMethod};
+use nessa_product_values::ProductLane;
+use nessa_protocol::product::generated::ProductMethod;
 use nessa_protocol::protocol::RequestFrame;
 use nessa_sdk::domain::agent_execution::executions::Initiation;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};

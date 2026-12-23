@@ -2,8 +2,8 @@ import { windowsPrivateFile } from "./windows-private-file.js"
 import {
   NessaCredentialUnavailableError,
   type CredentialSource,
-} from "../application/credential-source.js"
-import { isLoopbackWebSocketUrl } from "../application/resolve-options.js"
+} from "../ports/credential-source.js"
+import { isLoopbackWebSocketUrl } from "../domain/loopback-url.js"
 import { readUnixPrivateFile } from "./node-private-file.js"
 
 /** Node-only private-file adapter. Native/browser hosts inject their own source. */

@@ -22,6 +22,15 @@ import {
   answerShapes,
   answerShapesTypescript,
 } from "./product-protocol/answer-shapes.mjs"
+import { methodFacts, typescriptMethodRules } from "./product-protocol/method-facts.mjs"
+import {
+  methodTypeName,
+  rustMethodTypes,
+  rustValues,
+  sharedErrorEntries,
+  typescriptMethodMap,
+  typescriptSharedErrors,
+} from "./product-protocol/method-types.mjs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const pairingValues = JSON.parse(
@@ -73,6 +82,19 @@ if (
   !Object.hasOwn(productMethods, manifest.handshakeMethod)
 )
   throw new Error("Product handshake method must name an owned manifest method")
+const sharedErrors = sharedErrorEntries(manifest.sharedErrors)
+const surfaceHints = JSON.parse(
+  readFileSync(resolve(root, "protocol/product/surface-hints.json"), "utf8"),
+)
+const facts = methodFacts({
+  facts: JSON.parse(
+    readFileSync(resolve(root, "protocol/product/method-facts.json"), "utf8"),
+  ),
+  methods: productMethods,
+  defs: schema.$defs,
+  hints: surfaceHints,
+  names: JSON.parse(readFileSync(resolve(root, "protocol/product/names.json"), "utf8")),
+})
 const readyMethods = Object.keys(productMethods).filter(
   (method) => method !== manifest.handshakeMethod,
 )
@@ -399,7 +421,7 @@ function doc(description) {
 let ts =
   "/* eslint-disable */\n/* Generated from protocol/product/v1.json and manifest.json. Do not edit. */\n"
 let rs =
-  "//! Generated from protocol/product/v1.json and manifest.json. Do not edit.\n//! Bounds are validated at the transport boundary; these are payload types only.\n//! Variant names are the schema's wire spellings, so a shared prefix is the wire's.\n#![allow(dead_code, clippy::enum_variant_names)]\nuse serde::{Deserialize, Serialize};\nuse serde_json::Value;\n"
+  "//! Generated from protocol/product/v1.json and manifest.json. Do not edit.\n//! Bounds are validated at the transport boundary; these are payload types only.\n//! Variant names are the schema's wire spellings, so a shared prefix is the wire's.\n#![allow(dead_code, clippy::enum_variant_names)]\nuse nessa_product_values::{Method, ProductLane};\nuse serde::{Deserialize, Serialize};\nuse serde_json::Value;\nuse super::methods;\n"
 // ConversationErrorCode is named by MCP app audit — a refused call, an app's
 // message answered and not sent — and by the product wire.
 // It has no payload field, so it is published here with the other outcome
@@ -1275,6 +1297,40 @@ const formatted = spawnSync("rustfmt", ["--edition", "2021"], {
   encoding: "utf8",
 })
 if (formatted.status !== 0) throw new Error(formatted.stderr)
+const formattedMethods = spawnSync("rustfmt", ["--edition", "2021"], {
+  input: rustMethodTypes({
+    methods: productMethods,
+    facts,
+    defs: schema.$defs,
+    sharedEnums: sharedOutcomes,
+    externalTypes: Object.fromEntries(
+      Object.entries(schema.$defs).flatMap(([name, def]) =>
+        def["x-rust-type"] ? [[name, def["x-rust-type"]]] : [],
+      ),
+    ),
+  }),
+  encoding: "utf8",
+})
+if (formattedMethods.status !== 0) throw new Error(formattedMethods.stderr)
+const formattedValues = spawnSync("rustfmt", ["--edition", "2021"], {
+  input: rustValues(sharedErrors, productLanes),
+  encoding: "utf8",
+})
+if (formattedValues.status !== 0) throw new Error(formattedValues.stderr)
+const methodMapTs = await format(
+  `/* eslint-disable */\n/* Generated from protocol/product/manifest.json. Do not edit. */\n${typescriptMethodMap(productMethods, facts)}${typescriptSharedErrors(sharedErrors)}`,
+  {
+    ...(await resolveConfig(resolve(root, "prettier.config.js"))),
+    parser: "typescript",
+  },
+)
+const methodRulesTs = await format(
+  `/* eslint-disable */\n/* Generated from protocol/product/method-facts.json. Do not edit. */\n${typescriptMethodRules(facts)}`,
+  {
+    ...(await resolveConfig(resolve(root, "prettier.config.js"))),
+    parser: "typescript",
+  },
+)
 const formattedContract = spawnSync("rustfmt", ["--edition", "2021"], {
   input: contractRs,
   encoding: "utf8",
@@ -1306,9 +1362,7 @@ const surfaceCatalog = buildSurfaceCatalog({
   exclusions: JSON.parse(
     readFileSync(resolve(root, "protocol/product/surface-exclusions.json"), "utf8"),
   ),
-  hints: JSON.parse(
-    readFileSync(resolve(root, "protocol/product/surface-hints.json"), "utf8"),
-  ),
+  hints: surfaceHints,
 })
 const surfaceCatalogJson = await format(JSON.stringify(surfaceCatalog), {
   ...(await resolveConfig(resolve(root, "prettier.config.js"))),
@@ -1328,7 +1382,11 @@ const outputs = [
   ...(schemaOutput === undefined ? [] : [[productOutputs.schema, schemaOutput]]),
   [productOutputs.typescript, ts],
   [productOutputs.answerShapes, answerShapesTs],
+  [productOutputs.methodMap, methodMapTs],
+  [productOutputs.methodRules, methodRulesTs],
   [productOutputs.rust, formatted.stdout],
+  [productOutputs.rustMethods, formattedMethods.stdout],
+  [productOutputs.rustValues, formattedValues.stdout],
   [productOutputs.rustContract, formattedContract.stdout],
 ]
 for (const [path, contents] of outputs) {
@@ -1425,14 +1483,6 @@ pub fn action_for_method(method: &str) -> Option<&'static str> {
 `
 }
 
-/** `conversation.webhook.cursor` as a Rust variant: `ConversationWebhookCursor`. */
-function rustVariant(method) {
-  return method
-    .split(".")
-    .map((part) => part[0].toUpperCase() + part.slice(1))
-    .join("")
-}
-
 /**
  * The manifest's methods as one closed Rust type, so the gateway routes by an
  * exhaustive match rather than by strings: a manifest method with no route is
@@ -1443,41 +1493,17 @@ function rustVariant(method) {
  */
 function methodEnumRust(methods) {
   const entries = Object.entries(methods)
-  const variants = entries.map(([method]) => rustVariant(method))
+  const variants = entries.map(([method]) => methodTypeName(method))
   if (new Set(variants).size !== variants.length)
     throw new Error("Two product methods share one Rust variant name")
-  const laneVariant = (lane) => lane[0].toUpperCase() + lane.slice(1)
-  return `/// An admission lane: the capacity a method waits in on the gateway.
-///
-/// Generated from the \`lane\` of each method in
-/// \`protocol/product/manifest.json\`. Each lane has its own capacity, so a
-/// burst of one kind of request never takes another lane's place. How many
-/// permits each lane holds is \`OperationalLimits\`'s.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ProductLane {
-    ${productLanes.map((lane) => `${laneVariant(lane)},`).join("\n    ")}
-}
-
-impl ProductLane {
-    /// Every lane, in manifest order.
-    pub const ALL: &'static [ProductLane] = &[${productLanes.map((lane) => `ProductLane::${laneVariant(lane)}`).join(", ")}];
-
-    /// The lane's manifest spelling.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            ${productLanes.map((lane) => `ProductLane::${laneVariant(lane)} => ${JSON.stringify(lane)},`).join("\n            ")}
-        }
-    }
-}
-
-/// A method \`protocol/product/manifest.json\` declares.
+  return `/// A method \`protocol/product/manifest.json\` declares.
 ///
 /// Generated: the manifest is the only list of methods, and this enum is
 /// how the gateway names one once a frame is read. A method with no route
 /// in an exhaustive match does not compile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProductMethod {
-    ${entries.map(([method]) => `${rustVariant(method)},`).join("\n    ")}
+    ${entries.map(([method]) => `${methodTypeName(method)},`).join("\n    ")}
 }
 
 impl ProductMethod {
@@ -1488,7 +1514,7 @@ impl ProductMethod {
     /// that name.
     pub fn parse(method: &str) -> Option<Self> {
         match method {
-            ${entries.map(([method]) => `${JSON.stringify(method)} => Some(ProductMethod::${rustVariant(method)}),`).join("\n            ")}
+            ${entries.map(([method]) => `${JSON.stringify(method)} => Some(ProductMethod::${methodTypeName(method)}),`).join("\n            ")}
             _ => None,
         }
     }
@@ -1496,7 +1522,7 @@ impl ProductMethod {
     /// The method's wire name.
     pub const fn as_str(self) -> &'static str {
         match self {
-            ${entries.map(([method]) => `ProductMethod::${rustVariant(method)} => ${JSON.stringify(method)},`).join("\n            ")}
+            ${entries.map(([method]) => `ProductMethod::${methodTypeName(method)} => ${JSON.stringify(method)},`).join("\n            ")}
         }
     }
 
@@ -1504,7 +1530,7 @@ impl ProductMethod {
     /// method (see [\`action_for_method\`]).
     pub const fn grant(self) -> Option<&'static str> {
         match self {
-            ${entries.map(([method, spec]) => `ProductMethod::${rustVariant(method)} => ${spec.grant === null ? "None" : `Some(${JSON.stringify(spec.grant)})`},`).join("\n            ")}
+            ${entries.map(([method, spec]) => `ProductMethod::${methodTypeName(method)} => ${spec.grant === null ? "None" : `Some(${JSON.stringify(spec.grant)})`},`).join("\n            ")}
         }
     }
 
@@ -1513,14 +1539,14 @@ impl ProductMethod {
     /// a share, so the work's own admission still decides each call.
     pub const fn guest(self) -> bool {
         match self {
-            ${entries.map(([method, spec]) => `ProductMethod::${rustVariant(method)} => ${spec.guest},`).join("\n            ")}
+            ${entries.map(([method, spec]) => `ProductMethod::${methodTypeName(method)} => ${spec.guest},`).join("\n            ")}
         }
     }
 
     /// The admission lane the method waits in.
     pub const fn lane(self) -> ProductLane {
         match self {
-            ${entries.map(([method, spec]) => `ProductMethod::${rustVariant(method)} => ProductLane::${laneVariant(spec.lane)},`).join("\n            ")}
+            ${entries.map(([method, spec]) => `ProductMethod::${methodTypeName(method)} => ProductLane::${methodTypeName(spec.lane)},`).join("\n            ")}
         }
     }
 
@@ -1528,7 +1554,7 @@ impl ProductMethod {
     /// declares them; \`None\` when no definition describes the answer.
     pub const fn result_schemas(self) -> Option<&'static [&'static str]> {
         match self {
-            ${entries.map(([method, spec]) => `ProductMethod::${rustVariant(method)} => ${spec.result === null ? "None" : `Some(&[${(typeof spec.result === "string" ? [spec.result] : spec.result).map((name) => JSON.stringify(name)).join(", ")}])`},`).join("\n            ")}
+            ${entries.map(([method, spec]) => `ProductMethod::${methodTypeName(method)} => ${spec.result === null ? "None" : `Some(&[${(typeof spec.result === "string" ? [spec.result] : spec.result).map((name) => JSON.stringify(name)).join(", ")}])`},`).join("\n            ")}
         }
     }
 
@@ -1539,17 +1565,21 @@ impl ProductMethod {
             ${entries
               .map(([method, spec]) =>
                 spec.params === null
-                  ? `ProductMethod::${rustVariant(method)} => match params {
-                Value::Object(fields) if fields.is_empty() => ProductParams::${rustVariant(method)},
-                _ => return Err(ParamsRefused),
-            },`
-                  : `ProductMethod::${rustVariant(method)} => ProductParams::${rustVariant(method)}(
-                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+                  ? `ProductMethod::${methodTypeName(method)} => {
+                decode::<methods::${methodTypeName(method)}>(params)?;
+                ProductParams::${methodTypeName(method)}
+            }`
+                  : `ProductMethod::${methodTypeName(method)} => ProductParams::${methodTypeName(method)}(
+                decode::<methods::${methodTypeName(method)}>(params)?,
             ),`,
               )
               .join("\n            ")}
         })
     }
+}
+
+fn decode<M: Method>(params: Value) -> Result<M::Params, ParamsRefused> {
+    serde_json::from_value(params).map_err(|_| ParamsRefused)
 }
 
 /// Params that do not decode into their method's declared type.
@@ -1561,8 +1591,8 @@ pub enum ProductParams {
     ${entries
       .map(([method, spec]) =>
         spec.params === null
-          ? `${rustVariant(method)},`
-          : `${rustVariant(method)}(${spec.params}),`,
+          ? `${methodTypeName(method)},`
+          : `${methodTypeName(method)}(${spec.params}),`,
       )
       .join("\n    ")}
 }
@@ -1574,8 +1604,8 @@ impl ProductParams {
             ${entries
               .map(([method, spec]) =>
                 spec.params === null
-                  ? `ProductParams::${rustVariant(method)} => ProductMethod::${rustVariant(method)},`
-                  : `ProductParams::${rustVariant(method)}(_) => ProductMethod::${rustVariant(method)},`,
+                  ? `ProductParams::${methodTypeName(method)} => ProductMethod::${methodTypeName(method)},`
+                  : `ProductParams::${methodTypeName(method)}(_) => ProductMethod::${methodTypeName(method)},`,
               )
               .join("\n            ")}
         }

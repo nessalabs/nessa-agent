@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest"
 
 import { failedRun } from "../application/failed-run.js"
-import { NessaRequestTooLargeError } from "../application/request-too-large-error.js"
-import { NessaRpcError } from "../application/rpc-error.js"
-import { NessaConnectionClosedError } from "../application/connection-closed-error.js"
+import { NessaRequestTooLargeError } from "../ports/request-too-large-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
+import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { WireSession } from "./wire-session.js"
 import { bounds, ProductMethod } from "../generated/product.js"
 

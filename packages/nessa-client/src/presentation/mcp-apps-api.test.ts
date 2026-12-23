@@ -4,13 +4,13 @@ import { describe, expect, it, vi } from "vitest"
 import { NessaConversationControlError } from "../application/conversation-mutation-error.js"
 import type { RequestTimer } from "../application/gateway-http.js"
 import { NessaMcpAppError } from "../application/mcp-app-call.js"
+import { NessaMcpResourceError } from "../application/mcp-resource-fetch.js"
 import {
-  NessaMcpResourceError,
   type McpResourceReply,
   type McpResourceTransport,
-} from "../application/mcp-resource-fetch.js"
-import { NessaRequestTooLargeError } from "../application/request-too-large-error.js"
-import { NessaRpcError } from "../application/rpc-error.js"
+} from "../ports/mcp-resource-fetch.js"
+import { NessaRequestTooLargeError } from "../ports/request-too-large-error.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { conversationPermission } from "../protocol/conversation-validate.js"
 import { bounds, mcpAppCallTiming } from "../generated/product.js"
 import {

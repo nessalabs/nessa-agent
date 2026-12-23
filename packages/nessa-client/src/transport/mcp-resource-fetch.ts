@@ -1,7 +1,7 @@
 import type {
   McpResourceReply,
   McpResourceTransport,
-} from "../application/mcp-resource-fetch.js"
+} from "../ports/mcp-resource-fetch.js"
 
 /** The part of `fetch` this adapter uses, so a test passes a function and nothing else. */
 export type ResourceFetch = (

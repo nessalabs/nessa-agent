@@ -1,5 +1,5 @@
 import { NessaVoiceError, type VoiceMethod } from "../application/voice-error.js"
-import type { RpcRequester } from "../application/session-port.js"
+import type { RpcRequester } from "../ports/session-port.js"
 import {
   ProductMethod,
   VoiceCallPlace,

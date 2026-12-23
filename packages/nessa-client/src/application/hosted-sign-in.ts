@@ -24,13 +24,13 @@
  * sign-in or sign-out waits for it rather than being undone by it.
  */
 import hostedReturnDefaults from "../../../../protocol/defaults/hosted-sign-in-return.json" with { type: "json" }
-import { parseUniqueJson } from "./unique-json.js"
+import { parseUniqueJson } from "../domain/unique-json.js"
 import type { IdentityProviderDiscovery } from "../generated/product.js"
 import {
   NessaCredentialUnavailableError,
   type CredentialSource,
-} from "./credential-source.js"
-import { NessaRpcError } from "./rpc-error.js"
+} from "../ports/credential-source.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 
 /** The tokens one gateway's sign-in holds. `expiresAt` is the presented token's `exp`, in seconds. */
 export type HostedTokens = {

@@ -1,5 +1,5 @@
 import { NessaGithubError, type GithubMethod } from "../application/github-error.js"
-import type { RpcRequester } from "../application/session-port.js"
+import type { RpcRequester } from "../ports/session-port.js"
 import {
   ProductMethod,
   type GithubAddCommentParams,

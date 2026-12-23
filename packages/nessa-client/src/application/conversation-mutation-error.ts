@@ -1,5 +1,5 @@
-import { conversationErrorCode } from "./conversation-error-code.js"
-import { NessaRpcError } from "./rpc-error.js"
+import { conversationErrorCode } from "../domain/conversation-error-code.js"
+import { NessaRpcError } from "../ports/rpc-error.js"
 import { fitsProductShape } from "../protocol/product-shape.js"
 import {
   ConversationErrorCode,

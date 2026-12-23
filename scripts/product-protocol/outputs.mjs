@@ -27,6 +27,10 @@ export const productOutputs = {
   schema: "protocol/product/v1.json",
   typescript: "packages/nessa-client/src/generated/product.ts",
   answerShapes: "packages/nessa-client/src/generated/product-shapes.ts",
+  methodMap: "packages/nessa-client/src/generated/product-methods.ts",
+  methodRules: "packages/nessa-client/src/generated/product-method-rules.ts",
   rust: "crates/nessa-protocol/src/product/generated.rs",
+  rustMethods: "crates/nessa-protocol/src/product/methods.rs",
+  rustValues: "crates/nessa-product-values/src/generated.rs",
   rustContract: "crates/nessa-protocol/src/product_contract/generated.rs",
 }
