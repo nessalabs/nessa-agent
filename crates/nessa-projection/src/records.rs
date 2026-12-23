@@ -199,8 +199,6 @@ impl ViewOf<OperationCapabilities> for ConversationAgentFeatures {
     }
 }
 
-/// `note` where it stands: `state` is its
-/// [`SessionSnapshot::note_state`](nessa_agent_engine::agent_execution::sessions::SessionSnapshot::note_state).
 pub fn note(note: &NoteRecord, state: &NoteState) -> ConversationNote {
     ConversationNote {
         message_id: note.id.as_str().into(),
