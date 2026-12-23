@@ -19,6 +19,7 @@ use crate::agents::application::{
 };
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
+use nessa_telemetry::{Fact, Run};
 use nessa_types::agents::AgentId;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -510,7 +511,9 @@ impl LaunchSourceAudit for DurableLaunchSourceAudit {
             "revision": evidence.revision,
             "observedAtMs": self.clock.unix_milliseconds(),
         });
-        self.write(&destination, record)
+        self.write(&destination, record)?;
+        Run::here().raise(fact(evidence));
+        Ok(())
     }
 
     fn record_restart(
@@ -547,7 +550,38 @@ impl LaunchSourceAudit for DurableLaunchSourceAudit {
             "correlationId": restart.request_id,
             "observedAtMs": self.clock.unix_milliseconds(),
         });
-        self.write(&destination, record)
+        self.write(&destination, record)?;
+        Run::here().raise(Fact::new(match phase {
+            LaunchSourceRestartPhase::Requested => "agent.restart_requested",
+            LaunchSourceRestartPhase::Exec => "agent.restarting",
+            LaunchSourceRestartPhase::ExecFailed => "agent.restart_failed",
+            LaunchSourceRestartPhase::Cancelled => "agent.restart_cancelled",
+        }));
+        Ok(())
+    }
+}
+
+fn fact(evidence: &LaunchSourceEvidence) -> Fact {
+    let (requested, set) = match &evidence.change.setting {
+        LaunchSourceSetting::Source(_) => (
+            "agent.launch_source_change_requested",
+            "agent.launch_source_set",
+        ),
+        LaunchSourceSetting::Pin(_) => (
+            "agent.program_pin_change_requested",
+            "agent.program_pin_set",
+        ),
+    };
+    let name = match evidence.phase {
+        LaunchSourcePhase::Requested => requested,
+        LaunchSourcePhase::Outcome => set,
+    };
+    let fact = Fact::new(name).id("agent", evidence.change.agent.name());
+    match &evidence.change.setting {
+        LaunchSourceSetting::Source(choice) => fact.word("to", choice.name()),
+        LaunchSourceSetting::Pin(pin) => {
+            fact.word("to", if pin.is_some() { "pinned" } else { "unpinned" })
+        }
     }
 }
 
@@ -1005,6 +1039,46 @@ mod tests {
         assert_eq!(record["transition"]["before"], "default");
         assert_eq!(record["transition"]["requested"], "mock");
         assert_eq!(record["correlationId"], "request-1");
+    }
+
+    #[tokio::test]
+    async fn spec_devrun_010_a_launch_source_or_a_pin_is_told_without_its_path() {
+        let directory = private();
+        let audit =
+            DurableLaunchSourceAudit::new(directory.path(), Arc::new(crate::told_facts::Stopped))
+                .expect("audit");
+        let source = change(AgentId::CODEX, LaunchSourceChoice::Mock);
+        let pin = LaunchSourceChange {
+            setting: LaunchSourceSetting::Pin(ExecutablePin::new(Path::new("/home/me/codex"))),
+            request_id: "request-2".into(),
+            ..source.clone()
+        };
+        let evidence = |change: &LaunchSourceChange, phase| {
+            change.evidence(phase, LaunchSourceChoice::Default.into(), None, 0)
+        };
+        let told = crate::told_facts::told_in(async {
+            for change in [&source, &pin] {
+                for phase in [LaunchSourcePhase::Requested, LaunchSourcePhase::Outcome] {
+                    audit.record(&evidence(change, phase)).expect("kept");
+                }
+            }
+        })
+        .await;
+        assert_eq!(
+            told,
+            [
+                "agent.launch_source_change_requested",
+                "agent.launch_source_set",
+                "agent.program_pin_change_requested",
+                "agent.program_pin_set"
+            ]
+        );
+        assert_eq!(
+            fact(&evidence(&pin, LaunchSourcePhase::Outcome)),
+            Fact::new("agent.program_pin_set")
+                .id("agent", "codex")
+                .word("to", "pinned")
+        );
     }
 
     #[test]

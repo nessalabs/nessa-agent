@@ -6,6 +6,7 @@ use std::{io::Write, path::PathBuf, sync::Arc};
 
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 
 use crate::voice::application::{
@@ -180,7 +181,62 @@ impl VoiceAudit for DurableVoiceAudit {
         // One operation, one record of each phase: a name taken is a fault.
         file.publish(&self.directory.join(format!("{id}.json")))
             .map_err(|_| AuditUnavailable)?;
-        sync_directory(&self.directory).map_err(|_| AuditUnavailable)
+        sync_directory(&self.directory).map_err(|_| AuditUnavailable)?;
+        Run::here().raise(fact(record));
+        Ok(())
+    }
+}
+
+fn fact(record: &VoiceRecord) -> Fact {
+    let named = |name| Fact::new(name).id("request", &record.operation_id);
+    match &record.event {
+        VoiceEvent::KeySaveRequested { .. } => named("voice.key_save_requested"),
+        VoiceEvent::KeySaved => named("voice.key_saved"),
+        VoiceEvent::KeySaveFailed => named("voice.key_save_failed"),
+        VoiceEvent::KeyForgetRequested => named("voice.key_forget_requested"),
+        VoiceEvent::KeyForgotten => named("voice.key_forgotten"),
+        VoiceEvent::KeyForgetFailed => named("voice.key_forget_failed"),
+        VoiceEvent::CallRequested { .. } => named("voice.call_requested"),
+        VoiceEvent::CallMinted { .. } => named("voice.call_allowed"),
+        VoiceEvent::CallRefused { reason, .. } => named("voice.call_refused").word(
+            "failure",
+            match reason {
+                MintFailure::Rejected => "key_rejected",
+                MintFailure::Unreachable => "unreachable",
+            },
+        ),
+        VoiceEvent::DecisionGranted { grant_id } => {
+            named("voice.decision_call_started").id("grant", grant_id)
+        }
+        VoiceEvent::DecisionLeaseEnded {
+            grant_id, cause, ..
+        } => named("voice.decision_call_ended")
+            .word(
+                "cause",
+                match cause {
+                    LeaseEndCause::ExplicitEnd => "caller_requested",
+                    LeaseEndCause::LeaseExpired => "lease_expired",
+                },
+            )
+            .id("grant", grant_id),
+        VoiceEvent::DecisionRead {
+            grant_id,
+            tool,
+            outcome,
+            ..
+        } => {
+            let (name, failure) = match outcome {
+                ReadOutcome::Answered => ("voice.decision_read", None),
+                ReadOutcome::NoGrant => ("voice.decision_read_refused", Some("no_grant")),
+                ReadOutcome::Refused(code) => ("voice.decision_read_refused", Some(*code)),
+                ReadOutcome::Unavailable => ("voice.decision_read_failed", Some("unavailable")),
+            };
+            let fact = named(name).word("tool", tool).id("grant", grant_id);
+            match failure {
+                Some(failure) => fact.word("failure", failure),
+                None => fact,
+            }
+        }
     }
 }
 
@@ -194,6 +250,45 @@ mod tests {
         fn unix_milliseconds(&self) -> u64 {
             7
         }
+    }
+
+    #[test]
+    fn spec_devrun_010_a_voice_read_tells_its_tool_and_never_what_was_read() {
+        let read = |outcome| VoiceRecord {
+            operation_id: "op".into(),
+            caller: VoiceCaller {
+                organization_id: "org".into(),
+                principal_id: "owner".into(),
+                credential_id: "panel".into(),
+            },
+            event: VoiceEvent::DecisionRead {
+                grant_id: "g1".into(),
+                conversation_id: Some("c1".into()),
+                ask_id: "a1".into(),
+                tool: "read_file",
+                target: Some("diary.md".into()),
+                offset: None,
+                outcome,
+            },
+        };
+        let told = |name| {
+            Fact::new(name)
+                .id("request", "op")
+                .word("tool", "read_file")
+                .id("grant", "g1")
+        };
+        assert_eq!(
+            fact(&read(ReadOutcome::Answered)),
+            told("voice.decision_read")
+        );
+        assert_eq!(
+            fact(&read(ReadOutcome::Refused("too_large"))),
+            told("voice.decision_read_refused").word("failure", "too_large")
+        );
+        assert_eq!(
+            fact(&read(ReadOutcome::Unavailable)),
+            told("voice.decision_read_failed").word("failure", "unavailable")
+        );
     }
 
     #[test]

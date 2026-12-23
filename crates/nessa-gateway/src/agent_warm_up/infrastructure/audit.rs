@@ -7,6 +7,7 @@ use nessa_sdk::application::agent_execution::{
     agents::{AgentError, AttachmentFailureCode, AttachmentPhase},
     permissions::ActionContext,
 };
+use nessa_telemetry::{Fact, Run};
 use serde_json::json;
 use serde_json::Value;
 use std::{fmt::Display, io::Write, path::PathBuf};
@@ -164,6 +165,21 @@ fn error(failure: &AgentError) -> Value {
     }
 }
 
+fn fact(record: &WarmUpAuditRecord) -> Fact {
+    let named = |name| {
+        Fact::new(name)
+            .word("cause", record.cause.as_str())
+            .id("agent", record.runtime.provider())
+    };
+    match &record.failure {
+        None => named("agent.warmed_up"),
+        Some(failure) => {
+            let failure = error(&failure.error);
+            named("agent.warm_up_failed").id_some("failure", failure["kind"].as_str())
+        }
+    }
+}
+
 impl WarmUpAudit for DurableWarmUpAudit {
     fn record(&self, record: WarmUpAuditRecord) -> WarmUpFuture<'_, ()> {
         let id = Uuid::new_v4().to_string();
@@ -191,6 +207,7 @@ impl WarmUpAudit for DurableWarmUpAudit {
             "observedAtMs": record.observed_at_ms,
         });
         let directory = self.directory.clone();
+        let fact = fact(&record);
         Box::pin(async move {
             nessa_telemetry::blocking(move || {
                 let failed = |error: &dyn Display| WarmUpError::Audit(error.to_string());
@@ -207,7 +224,9 @@ impl WarmUpAudit for DurableWarmUpAudit {
                 sync_directory(&directory).map_err(|error| failed(&error))
             })
             .await
-            .map_err(|error| WarmUpError::Audit(error.to_string()))?
+            .map_err(|error| WarmUpError::Audit(error.to_string()))??;
+            Run::here().raise(fact);
+            Ok(())
         })
     }
 }

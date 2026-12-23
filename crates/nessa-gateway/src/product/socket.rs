@@ -957,6 +957,12 @@ impl WireResponse {
     fn record(text: String) -> Self {
         Self::Record { text }
     }
+    fn message(&self) -> Option<&OutgoingMessage> {
+        match self {
+            Self::Ordinary(message) => Some(message),
+            _ => None,
+        }
+    }
 }
 
 // The lane owns its lifetime, including ordinary wire refusals of passive reads.
@@ -2653,11 +2659,15 @@ async fn dispatch_passive_read(
     deadline: Instant,
 ) -> (WireResponse, Option<RecordReadLease>) {
     let method = frame.method.clone();
-    let answered = answer_passive_read(state, session, frame, lease, deadline).await;
-    if let WireResponse::Ordinary(response) = &answered.0 {
+    let run = super::request_runs::begin(&state.runs, &frame);
+    let answering = answer_passive_read(state, session, frame, lease, deadline);
+    let answer =
+        super::request_runs::answered(&run, &method, answering, |(answer, _)| answer.message())
+            .await;
+    if let Some(response) = answer.0.message() {
         super::conversation::trace_refused_command(&method, response);
     }
-    answered
+    answer
 }
 
 async fn answer_passive_read(
@@ -2758,7 +2768,8 @@ async fn dispatch_on(
     let journal = places.journal;
     let run = super::request_runs::begin(&state.runs, admitted.request().frame());
     let answering = answer_request(state, session, admitted, places);
-    let response = super::request_runs::answered(&run, &method, answering).await;
+    let response =
+        super::request_runs::answered(&run, &method, answering, |answer| Some(answer)).await;
     super::conversation::trace_refused_command(&method, &response);
     if let Some(journal) = journal.filter(|_| refused_with(&response, "forbidden")) {
         journal.denied(session, &method);
@@ -8271,6 +8282,47 @@ mod tests {
             };
             assert_eq!(response.error.unwrap().code, "read_timeout");
         }
+    }
+
+    #[tokio::test]
+    async fn spec_devrun_001_a_read_that_ran_out_of_time_is_told_under_its_own_id() {
+        use nessa_telemetry::{Event, Runs, Shape, Sink, Telemetry};
+
+        #[derive(Clone, Default)]
+        struct Kept(Arc<Mutex<Vec<String>>>);
+        impl Sink for Kept {
+            fn emit(&self, event: &Event) {
+                if let Shape::Failed { run, failure, .. } = event.shape() {
+                    let told = format!("{run} {} {}", failure.step(), failure.problem());
+                    self.0.lock().unwrap().push(told);
+                }
+            }
+        }
+        let kept = Kept::default();
+        let telemetry = Telemetry::new(vec![Box::new(kept.clone())], 8).unwrap();
+        let (mut state, _) = fixture(MembershipRole::Member);
+        let session = authenticate(&state).await;
+        state.runs = Runs::new(telemetry.clone());
+        let read = async |state: &ProductRouteState, id: &str, kind: &str| {
+            let mut frame = request(id, "conversation.recordsHead");
+            frame.kind = kind.into();
+            dispatch_passive_read(
+                state,
+                &session,
+                frame,
+                RecordReadLease::new(()),
+                Instant::now() + Duration::from_millis(20),
+            )
+            .await
+        };
+        read(&state, "0123456789AC", "refused as no request").await;
+        state.access = Arc::new(PendingRecordAuthority);
+        read(&state, "0123456789AB", "req").await;
+        assert!(telemetry.flush(Duration::from_secs(10)));
+        assert_eq!(
+            *kept.0.lock().unwrap(),
+            ["0123456789AB conversation.recordsHead read_timeout"]
+        );
     }
 
     #[tokio::test(start_paused = true)]
