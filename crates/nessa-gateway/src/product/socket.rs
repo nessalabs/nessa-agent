@@ -1636,20 +1636,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ShareChats => {
             Box::pin(async move { super::shares::dispatch(state, session, frame).await })
         }
-        ProductMethod::OrgKeys
-        | ProductMethod::OrgAttestGateway
-        | ProductMethod::OrgAttestSession => {
-            Box::pin(
-                async move { super::org_attest::dispatch(state, session, method, frame).await },
-            )
-        }
-        ProductMethod::ShareOffer
-        | ProductMethod::ShareOfferRevoke
-        | ProductMethod::ShareOffers => {
-            Box::pin(
-                async move { super::share_offers::dispatch(state, session, method, frame).await },
-            )
-        }
         ProductMethod::GuestRefresh => {
             Box::pin(async move { super::guest::refresh(state, session, &frame).await })
         }
@@ -2066,6 +2052,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::IssueList
         | ProductMethod::IssueRead
         | ProductMethod::IssueReadText
+        | ProductMethod::IssueChildren
         | ProductMethod::IssueSlot
         | ProductMethod::IssueSlotCall
         | ProductMethod::IssueSlotClose
@@ -2320,9 +2307,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::GrantsSubscribe
         | ProductMethod::GrantsPage
         | ProductMethod::GrantsUnsubscribe
-        | ProductMethod::IssueSubscribe
-        | ProductMethod::IssuePage
-        | ProductMethod::IssueUnsubscribe
+        | ProductMethod::IssueFollow
         | ProductMethod::ArtifactFollow => Box::pin(std::future::ready(nothing_done(
             &frame.id,
             "unknown_method",
@@ -2381,20 +2366,6 @@ pub(super) fn bounded(id: &str, response: OutgoingMessage) -> OutgoingMessage {
     } else {
         failure(id, "response_too_large")
     }
-}
-
-fn org_attest_method(method: &str) -> bool {
-    matches!(
-        ProductMethod::parse(method),
-        Some(
-            ProductMethod::OrgKeys
-                | ProductMethod::OrgAttestGateway
-                | ProductMethod::OrgAttestSession
-                | ProductMethod::ShareOffer
-                | ProductMethod::ShareOfferRevoke
-                | ProductMethod::ShareOffers
-        )
-    )
 }
 
 pub(super) fn failure(request_id: &str, code: &str) -> OutgoingMessage {
@@ -2484,7 +2455,6 @@ mod tests {
     use nessa_auth::application::dto::{CredentialGrantDto, ResourceDto};
     use nessa_auth::application::ports::{CredentialEvidence, Decision};
     use nessa_auth::application::session::{AuthenticateSession, ResumeSession};
-    use nessa_auth::domain::pairing::DeviceKey;
     use nessa_auth::domain::Action;
     use nessa_product_values::Applied;
     use nessa_product_values::ProductLane;
@@ -2521,8 +2491,6 @@ mod tests {
         LocalConversationStore, MonotonicReviewNoticeClock, NessaRecordReadSource,
     };
 
-    use crate::org_attest::application::{OrgAttest, OrgSeal};
-
     use base64::engine::general_purpose::STANDARD;
     use base64::Engine;
     use conversation_support::MemoryRepository;
@@ -2530,15 +2498,10 @@ mod tests {
     use nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
     use nessa_auth::application::credential_admin::CredentialAdmin;
     use nessa_auth::application::dto::CredentialMetadataDto;
-    use nessa_auth::application::org_offers::{
-        GatewayRegistration, GuestAdmission, GuestStatementSeal, OfferPolicyEvaluator,
-        OfferRefusal, OfferRequest, OrgOffers, Reaching, SealedStatement, ShareOffer,
-    };
     use nessa_auth::application::ports::{
         AccessReader, AccessSnapshot, Clock, CredentialVerifier, PolicyEvaluator, PortFuture,
         VerifiedCredential,
     };
-    use nessa_auth::domain::org_statement::OrgStatement;
     use nessa_auth::domain::{
         AudienceId, AuthContext, Credential, CredentialId, Grant, Membership, MembershipId,
         MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
@@ -6659,108 +6622,35 @@ mod tests {
                 OutgoingMessage::Response(response) => response.error.map(|error| error.code),
                 _ => None,
             };
-            let is_org_unavailable = error_code.as_deref() == Some("org_unavailable");
+            let not_answered = error_code.as_deref() == Some("unknown_method");
             assert_eq!(
-                is_org_unavailable,
+                not_answered,
                 !unconfigured.methods.iter().any(|entry| entry == wire),
-                "session_ready advertisement and org_unavailable dispatch must agree for {wire}"
+                "session_ready advertisement and dispatch must agree for {wire}"
             );
         }
 
-        struct TestSeal;
-        impl OrgSeal for TestSeal {
-            fn key(&self) -> DeviceKey {
-                DeviceKey::new([7u8; 32])
+        let directory = tempfile::tempdir().unwrap();
+        let signer = nessa_auth::adapters::pairing::NativeIdentity::restore(
+            nessa_auth::application::pairing::PrivateKeyMaterial::new(zeroize::Zeroizing::new(
+                [7; 32],
+            )),
+        )
+        .unwrap();
+        let configured_state = state.with_areas(
+            nessa_gateway_people::AttestArea {
+                attest: nessa_gateway_people::OrgAttest::new(
+                    Arc::new(nessa_gateway_people::SignerSeal(Arc::new(signer))),
+                    super::super::groups::registry(&directory),
+                    Arc::new(CedarOfferPolicyEvaluator::new().unwrap()),
+                    Arc::new(FixedClock),
+                    Some("Acme".to_owned()),
+                    None,
+                ),
+                clock: Arc::new(FixedClock),
             }
-            fn seal(&self, _statement: &OrgStatement) -> Option<String> {
-                Some("sealed".to_owned())
-            }
-            fn proves_gateway(
-                &self,
-                _gateway: &DeviceKey,
-                _organization: &OrganizationId,
-                _person: &PrincipalId,
-                _proved_at_ms: u64,
-                _proof: &[u8; 64],
-            ) -> bool {
-                true
-            }
-        }
-        struct NoopOffers;
-        impl OrgOffers for NoopOffers {
-            fn register<'a>(
-                &'a self,
-                _organization: &'a OrganizationId,
-                _caller: &'a PrincipalId,
-                _registration: GatewayRegistration,
-                _now_ms: u64,
-            ) -> PortFuture<'a, (), OfferRefusal> {
-                Box::pin(async { Err(OfferRefusal::Unavailable) })
-            }
-            fn person<'a>(
-                &'a self,
-                _organization: &'a OrganizationId,
-                _caller: &'a PrincipalId,
-            ) -> PortFuture<'a, PrincipalId, OfferRefusal> {
-                Box::pin(async { Err(OfferRefusal::Unavailable) })
-            }
-            fn offer<'a>(
-                &'a self,
-                _organization: &'a OrganizationId,
-                _caller: &'a PrincipalId,
-                _request: OfferRequest,
-                _now_ms: u64,
-                _policy: &'a dyn OfferPolicyEvaluator,
-            ) -> PortFuture<'a, String, OfferRefusal> {
-                Box::pin(async { Err(OfferRefusal::Unavailable) })
-            }
-            fn withdraw<'a>(
-                &'a self,
-                _organization: &'a OrganizationId,
-                _caller: &'a PrincipalId,
-                _offer_id: &'a str,
-                _now_ms: u64,
-                _policy: &'a dyn OfferPolicyEvaluator,
-            ) -> PortFuture<'a, (), OfferRefusal> {
-                Box::pin(async { Err(OfferRefusal::Unavailable) })
-            }
-            fn reaching<'a>(
-                &'a self,
-                _organization: &'a OrganizationId,
-                _caller: &'a PrincipalId,
-                _now_ms: u64,
-                _policy: &'a dyn OfferPolicyEvaluator,
-            ) -> PortFuture<'a, Reaching, OfferRefusal> {
-                Box::pin(async { Err(OfferRefusal::Unavailable) })
-            }
-            fn sent<'a>(
-                &'a self,
-                _organization: &'a OrganizationId,
-                _caller: &'a PrincipalId,
-                _policy: &'a dyn OfferPolicyEvaluator,
-            ) -> PortFuture<'a, Vec<ShareOffer>, OfferRefusal> {
-                Box::pin(async { Err(OfferRefusal::Unavailable) })
-            }
-            fn admit_guest<'a>(
-                &'a self,
-                _organization: &'a OrganizationId,
-                _caller: &'a PrincipalId,
-                _admission: GuestAdmission,
-                _now_ms: u64,
-                _policy: &'a dyn OfferPolicyEvaluator,
-                _seal: &'a dyn GuestStatementSeal,
-            ) -> PortFuture<'a, SealedStatement, OfferRefusal> {
-                Box::pin(async { Err(OfferRefusal::Unavailable) })
-            }
-        }
-        let configured_state = state.with_org(Arc::new(OrgAttest::new(
-            Arc::new(TestSeal),
-            Arc::new(NoopOffers),
-            Arc::new(CedarOfferPolicyEvaluator::new().unwrap()),
-            Arc::new(FixedClock),
-            Some("Acme".to_owned()),
-            None,
-        )));
+            .routes(),
+        );
         let configured = session_ready(
             &configured_state,
             &session,

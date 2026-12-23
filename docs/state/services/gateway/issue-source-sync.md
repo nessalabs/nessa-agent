@@ -120,7 +120,7 @@ again and never applies what an event says.
 - **The source is armed or set to a repository.**
 - **The person opens the Issues layout** on a GitHub project, or presses
   **Sync now**. Both call `issue.sync`, which answers at once; the status
-  line follows the sync through `issue.sourceChanged`.
+  line follows the sync through the `source` that `issue.follow` tells.
 - **A timer**, every 15 minutes per GitHub project, spread out. After a
   restart the first one comes within a few minutes, so a trigger lost in
   the restart is soon made up.

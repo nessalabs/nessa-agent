@@ -201,18 +201,6 @@
       "reason": "Stopping an installed app's conversations is the owner's choice in Nessa's Settings, and revoking or uninstalling the app does it. No agent, CLI or MCP call stops them."
     },
     {
-      "method": "issue.subscribe",
-      "reason": "Follows one project's issues by a stream of events after the acknowledgement. One call would drop the stream."
-    },
-    {
-      "method": "issue.page",
-      "reason": "Reads one page for the issue subscription that opened it. One call would drop the stream."
-    },
-    {
-      "method": "issue.unsubscribe",
-      "reason": "Stops an issue subscription on this connection. It names a subscription the stream minted."
-    },
-    {
       "method": "remote.add",
       "reason": "A remote gateway is registered by `nessa host add`, after it installed the host and the gateway accepted its credential. No agent, CLI call or MCP tool registers one."
     },
@@ -223,6 +211,14 @@
     {
       "method": "credential.issueWindow",
       "reason": "Mints a credential on the host's catalogue-owner principal for `nessa service credential` during `nessa host add`. No agent, CLI call or MCP tool mints one directly."
+    },
+    {
+      "method": "issue.follow",
+      "reason": "Follows issues by a stream of events after the answer. One call would drop the stream."
+    },
+    {
+      "method": "issue.children",
+      "reason": "Pages the issues inside an open issue for the window. An agent lists issues with issue.list."
     },
     {
       "method": "artifact.follow",

@@ -3,7 +3,6 @@ mod connection;
 mod delivery;
 mod events;
 mod grants;
-mod issues;
 mod list_feed;
 mod target;
 mod visible_route;

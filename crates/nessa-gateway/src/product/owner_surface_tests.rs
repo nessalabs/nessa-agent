@@ -1,6 +1,6 @@
 use super::session_journal::SocketJournal;
 use super::state::{ProductDependencies, ProductRouteState};
-use super::{guest_dial, org_attest, org_link, second_right, share_offers, shares};
+use super::{guest_dial, org_link, second_right, shares};
 use crate::agents::application::{AgentProbe, AgentProbeEvidence};
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::dto::CredentialTransitionDto;
@@ -222,7 +222,11 @@ async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
         .map(|method| method.as_str())
         .filter(|name| {
             let enterprise = name.starts_with("enterprise.") && !anyone_signed_in.contains(name);
-            enterprise || ["directory.search", "directory.teams"].contains(name)
+            let others = ["directory.search", "directory.teams", "org.keys"];
+            enterprise
+                || others.contains(name)
+                || name.starts_with("org.attest")
+                || name.starts_with("share.offer")
         });
     for method in guarded {
         let paired = second_right::admit(&state, &paired, method, &search).await;
@@ -263,39 +267,6 @@ async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
     )
     .await;
     assert_ne!(error_code(&owner_org_link).as_deref(), Some("forbidden"));
-
-    let paired_org = org_attest::dispatch(
-        &state,
-        &paired,
-        ProductMethod::OrgKeys,
-        frame("org.keys", serde_json::json!({})),
-    )
-    .await;
-    assert_eq!(error_code(&paired_org).as_deref(), Some("not_a_member"));
-    let paired_offers = share_offers::dispatch(
-        &state,
-        &paired,
-        ProductMethod::ShareOffers,
-        frame("share.offers", serde_json::json!({})),
-    )
-    .await;
-    assert_eq!(error_code(&paired_offers).as_deref(), Some("not_a_member"));
-    let owner_org = org_attest::dispatch(
-        &state,
-        &owner,
-        ProductMethod::OrgKeys,
-        frame("org.keys", serde_json::json!({})),
-    )
-    .await;
-    assert_eq!(error_code(&owner_org).as_deref(), Some("org_unavailable"));
-    let unavail_org = org_attest::dispatch(
-        &state,
-        &unavailable,
-        ProductMethod::OrgKeys,
-        frame("org.keys", serde_json::json!({})),
-    )
-    .await;
-    assert_eq!(error_code(&unavail_org).as_deref(), Some("org_unavailable"));
 
     let paired_dial = guest_dial::dispatch(
         &state,

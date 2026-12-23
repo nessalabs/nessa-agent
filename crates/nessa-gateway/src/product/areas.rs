@@ -93,6 +93,12 @@ answered_by_areas! {
     DirectoryTeams
     OrgPolicyGet
     OrgPolicySet
+    OrgKeys
+    OrgAttestGateway
+    OrgAttestSession
+    ShareOffer
+    ShareOfferRevoke
+    ShareOffers
 }
 
 pub(super) use answered_by_an_area;

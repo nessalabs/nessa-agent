@@ -10,7 +10,7 @@ const READY =
   "[data-shared-with-you] .shared-row, [data-shared-project] .project-chats-row"
 const ACTIVE_SCENARIO = "[data-shared-work-scenario]"
 const OTHER_GATEWAY = '[data-shared-work-scenario][data-other-gateway="true"]'
-const TASK_SUBSCRIPTIONS = "[data-task-subscriptions]"
+const TASK_FOLLOWS = "[data-task-follows]"
 const TASKS_TAB = '[data-shared-project] [data-tab="tasks"]'
 const TASK_ROW = '[data-shared-project] [id^="issue-row-"]'
 const STEP_MS = 10_000
@@ -91,8 +91,8 @@ async function checkFeed(page: Page, abort: AbortSignal) {
     abort,
     "shared project task row visible",
   )
-  const subscriptions = page.locator(TASK_SUBSCRIPTIONS)
-  assert.equal(await subscriptions.getAttribute("data-task-subscriptions"), "1")
+  const follows = page.locator(TASK_FOLLOWS)
+  assert.equal(await follows.getAttribute("data-task-follows"), "1")
   await page.getByRole("button", { name: "Update another gateway" }).click()
   await waitVisible(
     async () => (await page.locator(OTHER_GATEWAY).count()) > 0,
@@ -105,7 +105,7 @@ async function checkFeed(page: Page, abort: AbortSignal) {
         requestAnimationFrame(() => requestAnimationFrame(() => done())),
       ),
   )
-  assert.equal(await subscriptions.getAttribute("data-task-subscriptions"), "1")
+  assert.equal(await follows.getAttribute("data-task-follows"), "1")
 }
 
 export default story(
