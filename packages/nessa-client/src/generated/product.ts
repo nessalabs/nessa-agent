@@ -4175,7 +4175,7 @@ export type AppDesktopRequest = (typeof AppDesktopRequest)[keyof typeof AppDeskt
 /** What runs a dynamic app's program: Node.js or Bun, as installed on this computer. */
 export const AppServerRuntime = { Node: "node", Bun: "bun" } as const
 export type AppServerRuntime = (typeof AppServerRuntime)[keyof typeof AppServerRuntime]
-/** One right an app may hold: a group of methods, whether it may read or change there, and how far it reaches. Which methods a group holds is the right each method names in manifest.json. A right to change includes reading. Without everywhere a right covers the app's own work: the chats it started and those in its project, its project's issues, and its own records. With everywhere it covers all of that kind its person has, and is critical: off until the person turns it on. chats.change.everywhere includes chats whose agent has full access to this computer, and starting one so. */
+/** One right an app may hold: a group of methods, whether it may read or change there, and how far it reaches. Which methods a group holds is the right each method names in manifest.json. A right to change includes reading. Without everywhere a right covers the app's own work: the chats it started and those in its project, its project's issues, and its own records. With everywhere it covers all of that kind its person has. A group with nothing that is the app's own, such as usage, reaches only everywhere. Such a right is critical: off until the person turns it on. chats.change.everywhere includes chats whose agent has full access to this computer, and starting one so. */
 export const AppRight = {
   ChatsRead: "chats.read",
   ChatsChange: "chats.change",
@@ -4189,6 +4189,8 @@ export const AppRight = {
   RecordsRead: "records.read",
   RecordsChange: "records.change",
   WorkspaceChange: "workspace.change",
+  UsageReadEverywhere: "usage.read.everywhere",
+  UsageChangeEverywhere: "usage.change.everywhere",
 } as const
 export type AppRight = (typeof AppRight)[keyof typeof AppRight]
 /** Where a list of an app's records stopped. Give it back as it was answered. */
@@ -11748,6 +11750,8 @@ export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> 
   "records.read": ["records.read"],
   "records.change": ["records.read", "records.change"],
   "workspace.change": ["workspace.change"],
+  "usage.read.everywhere": ["usage.read.everywhere"],
+  "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
 }
 export const ProductHandshakeMethod = "session.authenticate" as const
 export const productReadyMethods = [
