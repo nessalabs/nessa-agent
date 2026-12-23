@@ -39,17 +39,17 @@ use crate::mcp_servers::domain::{
     admit_listed_call, known_app, listed_tool, AppCallAdmission, AppFacts, AppRefusal,
     ResourceTicketDigest, MAX_APP_RESULT_BYTES,
 };
-use nessa_conversation_core::ConversationId;
-use nessa_projection::bound_view;
-use nessa_sdk::domain::agent_execution::{
+use nessa_agent_domain::agent_execution::{
     executions::ExecutionId,
     prompts::{AppModelContext, McpAppSource},
     sessions::SessionId,
     tools::{McpTool, ToolCallId},
     ExecutionError,
 };
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
-use nessa_sdk::domain::mcp_apps::{UiCsp, UiPermissions, UiResourceUri};
+use nessa_agent_domain::common::value_objects::Sha256Digest;
+use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions, UiResourceUri};
+use nessa_conversation_core::ConversationId;
+use nessa_projection::bound_view;
 use nessa_session_view::view::{
     ConversationQuestionEntry, ConversationReviewEntry, ConversationView,
 };

@@ -9,14 +9,14 @@ use crate::application::mcp_apps::{
     ContextDrop, DroppedContexts, McpAppAsk, McpAppAuditPhase, McpAppAuditRecord, McpAppInitiator,
     McpAppRef, McpAppWithdrawal,
 };
-use nessa_auth::domain::OrganizationId;
-use nessa_auth::domain::PrincipalId;
-use nessa_conversation_core::ConversationId;
-use nessa_sdk::domain::agent_execution::{
+use nessa_agent_domain::agent_execution::{
     executions::ExecutionId,
     prompts::{AppModelContext, McpAppSource},
     tools::{McpTool, ToolCallId},
 };
+use nessa_auth::domain::OrganizationId;
+use nessa_auth::domain::PrincipalId;
+use nessa_conversation_core::ConversationId;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 

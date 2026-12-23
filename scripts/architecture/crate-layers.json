@@ -642,11 +642,6 @@
     },
     {
       "from": "nessa-conversation",
-      "to": "nessa-sdk",
-      "piece": "S"
-    },
-    {
-      "from": "nessa-conversation",
       "to": "nessa-telemetry",
       "piece": "V"
     },
@@ -677,9 +672,8 @@
     },
     {
       "from": "nessa-conversation-stores",
-      "to": "nessa-sdk",
-      "piece": "S",
-      "movedFrom": "nessa-conversation"
+      "to": "nessa-session-store",
+      "piece": "V"
     },
     {
       "from": "nessa-gateway",
@@ -898,8 +892,13 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-sdk",
-      "piece": "S"
+      "to": "nessa-agent-domain",
+      "piece": "P"
+    },
+    {
+      "from": "nessa-gateway",
+      "to": "nessa-agent-ports",
+      "piece": "P"
     },
     {
       "from": "nessa-gateway",

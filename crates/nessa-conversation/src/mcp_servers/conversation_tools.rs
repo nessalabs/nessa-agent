@@ -28,13 +28,8 @@ use crate::mcp_servers::helper_answers;
 pub use crate::mcp_servers::owner_ask::{owner_ask, owner_ask_input_schema};
 use crate::mcp_servers::owner_ask::{parse, supplied, Ask};
 use crate::timer::clock;
-use nessa_conversation_core::decision_helper::{
-    MAX_HELPER_NOTE_BYTES, MAX_HELPER_NOTE_SOURCE_BYTES, MAX_SCREENING_REASON_BYTES,
-    MAX_WHY_YOU_BYTES,
-};
-use nessa_conversation_core::project_rules::{MAX_RULE_SOURCE_LABEL_BYTES, MAX_RULE_TEXT_BYTES};
-use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_domain::agent_execution::{executions::Initiator, sessions::SessionId};
+use nessa_agent_ports::agent_execution::{
     commands::{
         CreationFailure, CreationStage, CreationStorage, MutationFailure, MutationOutcome,
         MutationReceipt, MutationStage,
@@ -44,7 +39,12 @@ use nessa_sdk::application::agent_execution::{
         NoteDelivery, NoteState,
     },
 };
-use nessa_sdk::domain::agent_execution::{executions::Initiator, sessions::SessionId};
+use nessa_conversation_core::decision_helper::{
+    MAX_HELPER_NOTE_BYTES, MAX_HELPER_NOTE_SOURCE_BYTES, MAX_SCREENING_REASON_BYTES,
+    MAX_WHY_YOU_BYTES,
+};
+use nessa_conversation_core::project_rules::{MAX_RULE_SOURCE_LABEL_BYTES, MAX_RULE_TEXT_BYTES};
+use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::{
     RaisedAccess, MAX_ASK_ASSUMPTIONS, MAX_ASK_CHOICES, MAX_ASK_DETAILS, MAX_ASK_JSON_BYTES,
@@ -100,10 +100,10 @@ impl BuiltInServer for ConversationTools {
     fn configuration(&self) -> Vec<String> {
         vec!["conversation-tools/1".into()]
     }
-    fn skills(&self) -> Option<&nessa_sdk::domain::mcp_skills::SkillCatalog> {
-        static SKILLS: OnceLock<nessa_sdk::domain::mcp_skills::SkillCatalog> = OnceLock::new();
+    fn skills(&self) -> Option<&nessa_agent_domain::mcp_skills::SkillCatalog> {
+        static SKILLS: OnceLock<nessa_agent_domain::mcp_skills::SkillCatalog> = OnceLock::new();
         Some(SKILLS.get_or_init(|| {
-            use nessa_sdk::domain::mcp_skills::{SkillCatalog, SkillDefinition, SkillFile};
+            use nessa_agent_domain::mcp_skills::{SkillCatalog, SkillDefinition, SkillFile};
             SkillCatalog::new(vec![SkillDefinition {
                 skill_path: "nessa-agents".to_owned(),
                 files: vec![
@@ -3064,10 +3064,8 @@ mod tests {
         let mut control = SubscriptionControl::new(stop, 1_000, Some("run".into()));
         control.idle(CommittedEventCursor::new(
             SessionId::new(target.to_string()).unwrap(),
-            nessa_sdk::application::agent_execution::sessions::StreamIncarnation::new(
-                "incarnation",
-            )
-            .unwrap(),
+            nessa_agent_ports::agent_execution::sessions::StreamIncarnation::new("incarnation")
+                .unwrap(),
             0,
             None,
         ));

@@ -1,15 +1,15 @@
 //! The conversation open here now, and the turn it is running.
 use super::{ConversationError, ConversationService, LiveConversation};
-use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_domain::agent_execution::executions::{
+    ExecutionId, Initiation, Initiator, InvocationStage,
+};
+use nessa_agent_domain::agent_execution::leases::{LeaseId, LeasePhase};
+use nessa_agent_domain::agent_execution::prompts::MessageSender;
+use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
     sessions::{CurrentLease, InvocationRecord, SessionSnapshot, SubmissionEffect},
 };
-use nessa_sdk::domain::agent_execution::executions::{
-    ExecutionId, Initiation, Initiator, InvocationStage,
-};
-use nessa_sdk::domain::agent_execution::leases::{LeaseId, LeasePhase};
-use nessa_sdk::domain::agent_execution::prompts::MessageSender;
+use nessa_conversation_core::ConversationId;
 use std::{collections::HashSet, sync::Arc};
 
 impl ConversationService {

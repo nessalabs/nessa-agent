@@ -21,14 +21,15 @@
 //! (`product::read_access::admit_request`), which hands this the author.
 use super::{conversation_session, load_conversation, ConversationService, LiveConversation};
 use crate::application::{note_candidates, ConversationCaller, ConversationError, ShareGrants};
+use nessa_agent_domain::agent_execution::executions::Initiator;
+use nessa_agent_engine::agent_execution::sessions::NoteRecordError;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::sessions::{
+    CommittedSession, NoteCandidates, NoteDelivery, NoteRecord, NoteRequest, NoteState, NoteText,
+    StorageError,
+};
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::sessions::{
-    CommittedSession, NoteCandidates, NoteDelivery, NoteRecord, NoteRecordError, NoteRequest,
-    NoteState, NoteText, StorageError,
-};
-use nessa_sdk::domain::agent_execution::executions::Initiator;
 use std::sync::Arc;
 
 impl ConversationService {

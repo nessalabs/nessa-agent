@@ -7,13 +7,13 @@ use super::{
 };
 use crate::core::local_programs::{LocalPrograms, ProgramStart};
 use futures_util::future::BoxFuture;
+use nessa_agent_ports::agent_execution::providers::{HarnessControl, HarnessProcess};
 use nessa_auth::domain::Owner;
 use nessa_github_access::{GithubConnections, GithubLease, Renewed};
 use nessa_issues::application::{
     github_scope, GithubMirrors, MirrorBinding, MirrorStore, MirrorsFuture, ProviderWriteJournal,
     RunEnd, SyncOutcome, SyncReport, WallClock,
 };
-use nessa_sdk::application::agent_execution::providers::{HarnessControl, HarnessProcess};
 use nessa_timer::clock::timeout;
 use std::collections::HashMap;
 use std::ffi::OsString;

@@ -18,9 +18,9 @@
 //! apart from a name, so composition installs this only on a store with
 //! capture off.
 use crate::for_stores::{at, turn_span};
-use nessa_sdk::{
-    application::agent_execution::traces::{AttributeValue, GenAiSpan, SpanExporter},
-    infrastructure::clock::{Clock, ClockInstant},
+use nessa_agent_ports::{
+    agent_execution::traces::{AttributeValue, GenAiSpan, SpanExporter},
+    clock::{Clock, ClockInstant},
 };
 use nessa_telemetry::{Event, SpanRef, Telemetry};
 use std::sync::Arc;

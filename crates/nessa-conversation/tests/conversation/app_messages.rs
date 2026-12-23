@@ -24,11 +24,11 @@ use crate::application::{
 };
 use crate::conversation_test_support::DELETION_BUDGETS;
 use crate::domain::ConversationDeletion;
+use nessa_agent_domain::agent_execution::prompts::{AppModelContext, MessageSender, UserMessage};
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::agents::AgentError;
-use nessa_sdk::domain::agent_execution::prompts::{AppModelContext, MessageSender, UserMessage};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::{
     ConversationMessageApp, ConversationMessageStatus, ConversationPermissionOrigin,
@@ -1731,7 +1731,7 @@ impl<F: std::future::Future> std::future::Future for Gated<F> {
 #[tokio::test]
 async fn m10_a_release_after_a_turn_running_refusal_keeps_turn_running() {
     use super::super::{SubmitFailure, Writer};
-    use nessa_sdk::domain::agent_execution::{
+    use nessa_agent_domain::agent_execution::{
         executions::ExecutionId, prompts::McpAppSource, tools::McpTool,
     };
     let fixture = Fixture::new().await;
@@ -2615,7 +2615,7 @@ async fn offered_again(fixture: &Fixture, execution: &str, carried: Carried) {
         },
         SubmissionMode::Queue,
         Writer::Person(
-            nessa_sdk::domain::agent_execution::executions::Initiation::owner(),
+            nessa_agent_domain::agent_execution::executions::Initiation::owner(),
             true,
         ),
         false,
@@ -2826,7 +2826,7 @@ impl crate::application::DriveToolAudit for SilentDriveAudit {
 /// refused keeps those contexts with the turn. They are not reported dropped unsent.
 #[tokio::test]
 async fn c13_a_saved_steer_refused_after_save_does_not_drop_the_contexts_it_carried() {
-    use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
+    use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
     use std::sync::atomic::Ordering;
     let fixture = Fixture::new().await;
     fixture.idle().await;
@@ -2885,7 +2885,7 @@ async fn c13_a_saved_steer_refused_after_save_does_not_drop_the_contexts_it_carr
 /// reported dropped unsent.
 #[tokio::test]
 async fn c13_a_saved_steer_unavailable_after_save_does_not_drop_the_contexts_it_carried() {
-    use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
+    use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
     use std::sync::atomic::Ordering;
     let fixture = Fixture::new().await;
     fixture.idle().await;

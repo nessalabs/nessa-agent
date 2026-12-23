@@ -5,10 +5,10 @@
 //! owner's own (`McpOwner::stand_in_grant`), so it also carries the results
 //! that open's stand-ins forward (#435).
 use crate::mcp_servers::domain::{session_token, TokenDigest};
-use nessa_sdk::application::agent_execution::mcp_servers::{
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::mcp_servers::{
     McpOwner, StandInGrant, StandInGrants, MCP_SESSION_VARIABLE,
 };
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
