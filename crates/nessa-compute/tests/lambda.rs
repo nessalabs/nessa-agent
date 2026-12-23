@@ -445,6 +445,7 @@ async fn spec_compute_012_a_command_runs_over_ssh_with_the_key_only_in_a_private
     assert!(!args.contains("PRIVATE") && !args.contains("secret-key"));
     assert!(args.contains("ubuntu@203.0.113.7\n"));
     assert!(args.contains("StrictHostKeyChecking=accept-new\n"));
+    assert!(args.contains("BatchMode=yes\n") && args.contains("IdentitiesOnly=yes\n"));
     assert!(args.contains("a folder/i1.host\"\n"), "{args}");
     let left = std::fs::read_dir(world.seen("a folder")).unwrap().count();
     assert_eq!(left, 0, "the key file was left behind");

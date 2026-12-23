@@ -124,6 +124,7 @@ async fn spec_compute_014_a_machine_is_asked_for_through_modals_client() {
     assert_eq!(world.asked(), agreed("asks", "start"));
     assert!(!world.read("args").contains("as-secret"));
     assert!(!world.read("env").contains("as-secret"));
+    assert!(world.read("env").contains("/no-modal-config"));
     world.answer(&json!({"ok": {
         "id": "sb-2", "state": "ready", "group": "other", "index": "1", "shape": "H100x2",
         "region": null, "ask": MARK, "until": "1600"
