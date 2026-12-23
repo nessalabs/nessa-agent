@@ -37,6 +37,10 @@ impl SignedInClient {
             .await
     }
 
+    pub async fn remove_device(&self, sign_in: &str) -> Result<(), CallError> {
+        ended(&self.send(&end_request(sign_in, true)?).await?, sign_in)
+    }
+
     pub async fn signed_reach(&self, claim: ReachClaim<'_>) -> Result<DeviceReach, CallError> {
         let token = self.token();
         let statement = claim.statement(token.account(), token.device());
@@ -115,15 +119,21 @@ impl CloudClient {
         let sign_in = token.sign_in().to_owned();
         let request = end_request(&sign_in, false)?;
         match self.with_token(token, key).send(&request).await {
-            Ok(body) if read_answer::<SignInEnded>(&body)?.sign_in == sign_in => Ok(()),
-            Ok(_) => Err(CallError::new(
-                CallProblem::AnswerNotUnderstood,
-                Applied::Unknown,
-            )),
+            Ok(body) => ended(&body, &sign_in),
             Err(error) if *error.problem() == CallProblem::SignInRequired => Ok(()),
             Err(error) => Err(error),
         }
     }
+}
+
+fn ended(body: &[u8], sign_in: &str) -> Result<(), CallError> {
+    if read_answer::<SignInEnded>(body)?.sign_in == sign_in {
+        return Ok(());
+    }
+    Err(CallError::new(
+        CallProblem::AnswerNotUnderstood,
+        Applied::Unknown,
+    ))
 }
 
 fn target(path: &[&str]) -> Result<Target, CallError> {

@@ -8,5 +8,5 @@ pub use account::{
     MAX_EMAIL_BYTES, MAX_EXPIRES_AT_SECONDS, MAX_NAME_BYTES, MIN_EXPIRES_AT_SECONDS,
 };
 pub use keys::{GatewayPublicKey, IssuerPublicKey, KeyProblem};
-pub use names::listed_name;
+pub use names::{listed_name, shown_name};
 pub use sign_ins::{CloudSignIn, KeptSignIns, News};

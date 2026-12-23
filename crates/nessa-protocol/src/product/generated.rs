@@ -12827,6 +12827,60 @@ pub struct PageChangeResult {
     pub request_id: String,
     pub page: Page,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum CloudLimitName {
+    #[serde(rename = "stored_bytes")]
+    StoredBytes,
+    #[serde(rename = "pages")]
+    Pages,
+    #[serde(rename = "live_bytes")]
+    LiveBytes,
+    #[serde(rename = "people_at_once")]
+    PeopleAtOnce,
+    #[serde(rename = "publishes_per_day")]
+    PublishesPerDay,
+    #[serde(rename = "page_opens_per_day")]
+    PageOpensPerDay,
+    #[serde(rename = "live_seconds_per_month")]
+    LiveSecondsPerMonth,
+    #[serde(rename = "devices")]
+    Devices,
+    #[serde(rename = "webhook_addresses")]
+    WebhookAddresses,
+}
+impl CloudLimitName {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::StoredBytes => "stored_bytes",
+            Self::Pages => "pages",
+            Self::LiveBytes => "live_bytes",
+            Self::PeopleAtOnce => "people_at_once",
+            Self::PublishesPerDay => "publishes_per_day",
+            Self::PageOpensPerDay => "page_opens_per_day",
+            Self::LiveSecondsPerMonth => "live_seconds_per_month",
+            Self::Devices => "devices",
+            Self::WebhookAddresses => "webhook_addresses",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudLimitDetails {
+    pub limit: CloudLimitName,
+    pub allowed: u64,
+    pub used: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier_helps: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub while_new: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resets_at: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PublishingPausedDetails {
+    pub for_everyone: bool,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PageChangedDetails {
@@ -13567,17 +13621,17 @@ pub struct AccountKeyRecoverParams {
 pub enum AccountDeviceKind {
     #[serde(rename = "computer")]
     Computer,
-    #[serde(rename = "server")]
-    Server,
     #[serde(rename = "phone")]
     Phone,
+    #[serde(rename = "browser")]
+    Browser,
 }
 impl AccountDeviceKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Computer => "computer",
-            Self::Server => "server",
             Self::Phone => "phone",
+            Self::Browser => "browser",
         }
     }
 }
@@ -13634,7 +13688,8 @@ pub struct AccountDevice {
     pub kind: AccountDeviceKind,
     pub this_device: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub added_at: Option<u64>,
+    pub opens: Option<bool>,
+    pub signed_in: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -13648,6 +13703,12 @@ pub struct AccountKeyDevicesResult {
     pub devices: Vec<AccountDevice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AccountKeySignOutDeviceParams {
+    pub request_id: String,
+    pub device_id: CloudDeviceId,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -14649,6 +14710,7 @@ pub mod product_method {
     pub const ACCOUNT_KEY_RECOVER: &str = "accountKey.recover";
     pub const ACCOUNT_KEY_DEVICES: &str = "accountKey.devices";
     pub const ACCOUNT_KEY_REMOVE_DEVICE: &str = "accountKey.removeDevice";
+    pub const ACCOUNT_KEY_SIGN_OUT_DEVICE: &str = "accountKey.signOutDevice";
     pub const ACCOUNT_KEY_REPLACE_CODE: &str = "accountKey.replaceCode";
     pub const ACCOUNT_KEY_ACCEPT_REPLACED: &str = "accountKey.acceptReplaced";
     pub const ACCOUNT_KEY_SET_SERVER_ACCESS: &str = "accountKey.setServerAccess";
@@ -14881,7 +14943,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 459
+                items.len() <= 460
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -15349,6 +15411,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "accountKey.recover",
     "accountKey.devices",
     "accountKey.removeDevice",
+    "accountKey.signOutDevice",
     "accountKey.replaceCode",
     "accountKey.acceptReplaced",
     "accountKey.setServerAccess",
@@ -15876,6 +15939,7 @@ pub enum ProductMethod {
     AccountKeyRecover,
     AccountKeyDevices,
     AccountKeyRemoveDevice,
+    AccountKeySignOutDevice,
     AccountKeyReplaceCode,
     AccountKeyAcceptReplaced,
     AccountKeySetServerAccess,
@@ -16341,6 +16405,7 @@ impl ProductMethod {
         ProductMethod::AccountKeyRecover,
         ProductMethod::AccountKeyDevices,
         ProductMethod::AccountKeyRemoveDevice,
+        ProductMethod::AccountKeySignOutDevice,
         ProductMethod::AccountKeyReplaceCode,
         ProductMethod::AccountKeyAcceptReplaced,
         ProductMethod::AccountKeySetServerAccess,
@@ -16815,6 +16880,7 @@ impl ProductMethod {
             "accountKey.recover" => Some(ProductMethod::AccountKeyRecover),
             "accountKey.devices" => Some(ProductMethod::AccountKeyDevices),
             "accountKey.removeDevice" => Some(ProductMethod::AccountKeyRemoveDevice),
+            "accountKey.signOutDevice" => Some(ProductMethod::AccountKeySignOutDevice),
             "accountKey.replaceCode" => Some(ProductMethod::AccountKeyReplaceCode),
             "accountKey.acceptReplaced" => Some(ProductMethod::AccountKeyAcceptReplaced),
             "accountKey.setServerAccess" => Some(ProductMethod::AccountKeySetServerAccess),
@@ -17284,6 +17350,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyRecover => "accountKey.recover",
             ProductMethod::AccountKeyDevices => "accountKey.devices",
             ProductMethod::AccountKeyRemoveDevice => "accountKey.removeDevice",
+            ProductMethod::AccountKeySignOutDevice => "accountKey.signOutDevice",
             ProductMethod::AccountKeyReplaceCode => "accountKey.replaceCode",
             ProductMethod::AccountKeyAcceptReplaced => "accountKey.acceptReplaced",
             ProductMethod::AccountKeySetServerAccess => "accountKey.setServerAccess",
@@ -17751,6 +17818,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyRecover => Some("accountKey.manage"),
             ProductMethod::AccountKeyDevices => Some("accountKey.read"),
             ProductMethod::AccountKeyRemoveDevice => Some("accountKey.manage"),
+            ProductMethod::AccountKeySignOutDevice => Some("accountKey.manage"),
             ProductMethod::AccountKeyReplaceCode => Some("accountKey.manage"),
             ProductMethod::AccountKeyAcceptReplaced => Some("accountKey.manage"),
             ProductMethod::AccountKeySetServerAccess => Some("accountKey.manage"),
@@ -18528,6 +18596,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyRecover => None,
             ProductMethod::AccountKeyDevices => None,
             ProductMethod::AccountKeyRemoveDevice => None,
+            ProductMethod::AccountKeySignOutDevice => None,
             ProductMethod::AccountKeyReplaceCode => None,
             ProductMethod::AccountKeyAcceptReplaced => None,
             ProductMethod::AccountKeySetServerAccess => None,
@@ -18996,6 +19065,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyRecover => false,
             ProductMethod::AccountKeyDevices => false,
             ProductMethod::AccountKeyRemoveDevice => false,
+            ProductMethod::AccountKeySignOutDevice => false,
             ProductMethod::AccountKeyReplaceCode => false,
             ProductMethod::AccountKeyAcceptReplaced => false,
             ProductMethod::AccountKeySetServerAccess => false,
@@ -19462,6 +19532,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyRecover => ProductLane::Requests,
             ProductMethod::AccountKeyDevices => ProductLane::Requests,
             ProductMethod::AccountKeyRemoveDevice => ProductLane::Requests,
+            ProductMethod::AccountKeySignOutDevice => ProductLane::Requests,
             ProductMethod::AccountKeyReplaceCode => ProductLane::Requests,
             ProductMethod::AccountKeyAcceptReplaced => ProductLane::Requests,
             ProductMethod::AccountKeySetServerAccess => ProductLane::Requests,
@@ -19949,6 +20020,7 @@ impl ProductMethod {
             ProductMethod::AccountKeyRecover => Some(&["AccountKeyChangeResult"]),
             ProductMethod::AccountKeyDevices => Some(&["AccountKeyDevicesResult"]),
             ProductMethod::AccountKeyRemoveDevice => Some(&["AccountKeyChangeResult"]),
+            ProductMethod::AccountKeySignOutDevice => Some(&["AccountKeyChangeResult"]),
             ProductMethod::AccountKeyReplaceCode => Some(&["AccountKeyChangeResult"]),
             ProductMethod::AccountKeyAcceptReplaced => Some(&["AccountKeyChangeResult"]),
             ProductMethod::AccountKeySetServerAccess => Some(&["AccountKeyChangeResult"]),
@@ -21391,6 +21463,9 @@ impl ProductMethod {
             ProductMethod::AccountKeyRemoveDevice => ProductParams::AccountKeyRemoveDevice(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::AccountKeySignOutDevice => ProductParams::AccountKeySignOutDevice(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::AccountKeyReplaceCode => ProductParams::AccountKeyReplaceCode(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -21899,6 +21974,7 @@ pub enum ProductParams {
     AccountKeyRecover(AccountKeyRecoverParams),
     AccountKeyDevices(AccountKeyDevicesParams),
     AccountKeyRemoveDevice(AccountKeyRemoveDeviceParams),
+    AccountKeySignOutDevice(AccountKeySignOutDeviceParams),
     AccountKeyReplaceCode(AccountKeyReplaceCodeParams),
     AccountKeyAcceptReplaced(AccountKeyAcceptReplacedParams),
     AccountKeySetServerAccess(AccountKeySetServerAccessParams),
@@ -22397,6 +22473,7 @@ impl ProductParams {
             ProductParams::AccountKeyRecover(_) => ProductMethod::AccountKeyRecover,
             ProductParams::AccountKeyDevices(_) => ProductMethod::AccountKeyDevices,
             ProductParams::AccountKeyRemoveDevice(_) => ProductMethod::AccountKeyRemoveDevice,
+            ProductParams::AccountKeySignOutDevice(_) => ProductMethod::AccountKeySignOutDevice,
             ProductParams::AccountKeyReplaceCode(_) => ProductMethod::AccountKeyReplaceCode,
             ProductParams::AccountKeyAcceptReplaced(_) => ProductMethod::AccountKeyAcceptReplaced,
             ProductParams::AccountKeySetServerAccess(_) => ProductMethod::AccountKeySetServerAccess,

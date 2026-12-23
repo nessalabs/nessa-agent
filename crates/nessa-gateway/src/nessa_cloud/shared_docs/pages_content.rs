@@ -22,8 +22,8 @@ fn problem(problem: SettleProblem) -> PageProblem {
         SettleProblem::Stopped(rest) => match rest {
             Rest::Stopped => PageProblem::Stopped,
             Rest::Removed | Rest::NotFound => PageProblem::PageNotFound,
-            Rest::Paused => PageProblem::Paused,
-            Rest::LimitReached => PageProblem::LimitReached,
+            Rest::Paused { for_everyone } => PageProblem::Paused { for_everyone },
+            Rest::LimitReached(limit) => PageProblem::LimitReached(limit),
             Rest::NotAllowed => PageProblem::NotAllowed,
             Rest::TooLarge => PageProblem::TooLarge,
             Rest::NotMoved | Rest::Refused => PageProblem::Unavailable,

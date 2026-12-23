@@ -100,7 +100,7 @@ export function answerView(
   if (refusal.kind === "recovery_code_needed")
     return {
       ...idle,
-      alert: `${name} may already be in. If it isn’t yours, remove it under “Your computers” in Settings › Accounts.`,
+      alert: `${name} may already be in. If it isn’t yours, remove it under “Devices on your account” in Settings › Accounts.`,
       offers: "close",
     }
   return { ...idle, alert: refusalText(refusal) }

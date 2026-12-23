@@ -147,6 +147,23 @@ pub enum CloudAuditEvent {
         seq: u64,
         reason: DeadLetterReason,
     },
+    DeviceRemovalRequested {
+        device: String,
+    },
+    DeviceRemoved {
+        device: String,
+    },
+    DeviceNotSignedIn {
+        device: String,
+    },
+    DeviceRemovalUnconfirmed {
+        device: String,
+        cause: &'static str,
+    },
+    DeviceRemovalFailed {
+        device: String,
+        cause: &'static str,
+    },
     HookDeliveriesMissed {
         first: u64,
         through: u64,

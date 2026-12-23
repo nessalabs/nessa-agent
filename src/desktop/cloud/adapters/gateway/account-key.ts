@@ -1,5 +1,4 @@
 import {
-  AccountDeviceKind,
   AccountKeyErrorCode,
   AccountKeyState,
   NessaAccountKeyError,
@@ -296,8 +295,10 @@ function deviceOf(device: AccountDevice): KeyDevice {
   return {
     deviceId: device.deviceId,
     name: device.name,
-    kind: device.kind === AccountDeviceKind.Server ? "server" : "computer",
+    kind: device.kind,
     here: device.thisDevice,
+    ...(device.opens === undefined ? {} : { opens: device.opens }),
+    signedIn: device.signedIn,
   }
 }
 

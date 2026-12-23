@@ -23,6 +23,8 @@ pub trait AccountDevices: Send + Sync {
         holding: &Arc<Holding>,
         description: NewDescription<'_>,
     ) -> Result<Device, CallError>;
+
+    async fn remove(&self, holding: &Arc<Holding>, sign_in: &str) -> Result<(), CallError>;
 }
 
 pub fn cause(error: &CallError) -> &'static str {

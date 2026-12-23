@@ -95,6 +95,8 @@ stateDiagram-v2
   Required scenarios: merge-asks-the-chat, merge-stopped, merge-superseded, merge-no-chat, merge-just-asked, one-answer
 - **CLOUDUI-014**: A window on a gateway reads and changes copies through it, with every page and each refusal's own reason. Each artifact is asked for on its own computer. Where that computer has no Nessa Cloud account its artifacts say off, and one that can't be reached fails the read instead of guessing. It asks again every 30 seconds, every 5 while copies are on their way, and when the window is returned to. Its code is loaded by the first question.
   Required scenarios: connection-loads-when-used, whole-lists, each-on-its-own-computer, opened-in-pieces, asked-again, gateway-refusals, turned-on-in-the-window
+- **CLOUDUI-015**: A refusal for a limit says which one it is, and whether waiting or a higher plan helps, in the service's own words for both. Nothing works a refusal's limit out again from the usage. Before a first publish nothing was refused yet, so the Share box looks at the usage and says no more than that shows. Where the service doesn't say which limit, or whom a pause is for, the screen doesn't either. A pause for everyone is told apart from one for the account.
+  Required scenarios: says-which-limit, says-what-helps, the-older-refusals-say-the-same-limit-and-no-more-than-the-service-did, a-limit-reaches-the-app-and-an-agent-as-the-service-said-it
 
 ## Alternatives
 

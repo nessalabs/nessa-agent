@@ -74,7 +74,7 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
   const stopped = (): PublishStop | undefined => {
     if (seed.stopped) return seed.stopped
     return seed.mostPages !== null && count() >= seed.mostPages
-      ? { kind: "limit_reached", limit: "published_pages", most: seed.mostPages }
+      ? { kind: "limit_reached", limit: "pages", most: seed.mostPages, tierHelps: true }
       : undefined
   }
   const shown = (held: HeldPage): PublishedPage => {

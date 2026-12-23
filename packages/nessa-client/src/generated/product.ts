@@ -11207,7 +11207,7 @@ export interface DocEnded {
 export type CloudPageId = string
 /** One whole version of a page, as Nessa pages names it. */
 export type CloudReleaseId = string
-/** Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing people see was changed. account_key_missing: this computer has not been approved for the account's key, which private pages need. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_cap: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. stale_change: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. access_changed: another computer made the page public or private, or a move to private from here was never confirmed, and nothing is sent until page.setAccess says here which it should be. shared_content_stays: the page is an app with shared content, and this gateway can't move that between public and private; nothing was changed, and Page says so in accessFixed. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. copies_off: the page's owner does not let people copy it. page_too_large and page_limit_reached: one of the plan's limits, on pages, publishes a day or saved content, does not allow it; nessaCloud.usage says what they are, and how much is left of pages and today's publishes. publishing_paused: Nessa paused publishing for this account; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. not_confirmed: letting Nessa's servers unlock it needs confirmed. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. When others changed the page since, it may stay unknown: read the page. request_conflict: the request id was already used for something else. page_storage_unavailable: this gateway could not keep its own record, and nothing was changed. page_audit_unavailable: the change's record could not be written, so it was not made. */
+/** Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing people see was changed. account_key_missing: this computer has not been approved for the account's key, which private pages need. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_cap: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. stale_change: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. access_changed: another computer made the page public or private, or a move to private from here was never confirmed, and nothing is sent until page.setAccess says here which it should be. shared_content_stays: the page is an app with shared content, and this gateway can't move that between public and private; nothing was changed, and Page says so in accessFixed. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. copies_off: the page's owner does not let people copy it. page_too_large: the version is bigger than one page may be. page_limit_reached: one of the account's limits does not allow it; details is a CloudLimitDetails when Nessa Cloud said which, and nessaCloud.usage says how much is left. publishing_paused: Nessa paused publishing, and details is a PublishingPausedDetails that says for whom; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. not_confirmed: letting Nessa's servers unlock it needs confirmed. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. When others changed the page since, it may stay unknown: read the page. request_conflict: the request id was already used for something else. page_storage_unavailable: this gateway could not keep its own record, and nothing was changed. page_audit_unavailable: the change's record could not be written, so it was not made. */
 export const PageErrorCode = {
   NotAvailableYet: "not_available_yet",
   InvalidRequest: "invalid_request",
@@ -11399,6 +11399,39 @@ export interface PageChangeResult {
   requestId: string
   /** The page as the change left it. */
   page: Page
+}
+/** A limit of the Nessa Cloud account. stored_bytes: everything it keeps, so pages, live content and synced copies together. pages: pages that are not deleted. live_bytes: the live content of one page. people_at_once: in one page. publishes_per_day and page_opens_per_day: in one UTC day. live_seconds_per_month: in one UTC month. devices: signed in at once. webhook_addresses: of one computer. */
+export const CloudLimitName = {
+  StoredBytes: "stored_bytes",
+  Pages: "pages",
+  LiveBytes: "live_bytes",
+  PeopleAtOnce: "people_at_once",
+  PublishesPerDay: "publishes_per_day",
+  PageOpensPerDay: "page_opens_per_day",
+  LiveSecondsPerMonth: "live_seconds_per_month",
+  Devices: "devices",
+  WebhookAddresses: "webhook_addresses",
+} as const
+export type CloudLimitName = (typeof CloudLimitName)[keyof typeof CloudLimitName]
+/** The limit that one more would pass, as Nessa Cloud said it. Nothing already kept is removed. */
+export interface CloudLimitDetails {
+  /** Which limit. */
+  limit: CloudLimitName
+  /** How much is allowed. */
+  allowed: number
+  /** How much was used. */
+  used: number
+  /** Whether a paid tier would allow more of it for this account. Absent when Nessa Cloud did not say. */
+  tierHelps?: boolean
+  /** Whether it is this low only because the account is new. Absent when Nessa Cloud did not say. */
+  whileNew?: boolean
+  /** When used starts again at 0, in milliseconds since the Unix epoch. Present for limits per day or month. */
+  resetsAt?: number
+}
+/** Whose publishing is paused. */
+export interface PublishingPausedDetails {
+  /** true: for everyone, for a while. false: for this account. */
+  forEveryone: boolean
 }
 /** The page as it is after someone else changed it. */
 export interface PageChangedDetails {
@@ -12077,11 +12110,11 @@ export interface AccountKeyRecoverParams {
   /** The code. Case, spaces and dashes do not matter. */
   recoveryCode: string
 }
-/** computer: a person's computer. server: a server the person runs; whoever hosts it could reach what is on it. phone: a phone. */
+/** computer: a computer or server that runs Nessa. phone: a phone. browser: a browser that signed in on Nessa's website. */
 export const AccountDeviceKind = {
   Computer: "computer",
-  Server: "server",
   Phone: "phone",
+  Browser: "browser",
 } as const
 export type AccountDeviceKind = (typeof AccountDeviceKind)[keyof typeof AccountDeviceKind]
 /** A device asking for the account key. */
@@ -12138,7 +12171,7 @@ export interface AccountKeyDenyParams {
   /** The request. */
   approvalId: AccountApprovalId
 }
-/** One device that holds the account key. */
+/** One device that is signed in to the account, or that may hold its key. */
 export interface AccountDevice {
   /** The device. */
   deviceId: CloudDeviceId
@@ -12148,20 +12181,29 @@ export interface AccountDevice {
   kind: AccountDeviceKind
   /** Whether it is this one. */
   thisDevice: boolean
-  /** When it got the key. Absent when Nessa Cloud does not say, in milliseconds since the Unix epoch. */
-  addedAt?: number
+  /** Whether it holds the account key, or may get it soon from a yes that is still under way. Removing it takes accountKey.removeDevice. Absent while this device does not hold the key: then it cannot tell. */
+  opens?: boolean
+  /** Whether it is signed in now. A device that opens and is not signed in gets nothing new until it signs in again. */
+  signedIn: boolean
 }
-/** List the devices that hold the account key. */
+/** List the account's devices: the ones that may hold its key first, then the others that are signed in. */
 export interface AccountKeyDevicesParams {
   /** The previous page's next; absent for the first page. */
   cursor?: ListCursor
 }
-/** One page of devices, the oldest first. */
+/** One page of devices: the ones that may hold the account key, the oldest first, and then the others, the newest sign-in first. */
 export interface AccountKeyDevicesResult {
   /** These devices. */
   devices: AccountDevice[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
+}
+/** Sign another device out for good. It keeps an account key it already holds: accountKey.removeDevice takes that away. A device that is not signed in is answered like one that was. */
+export interface AccountKeySignOutDeviceParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The device. This one is refused with invalid_request: nessaCloud.disconnect signs it out. */
+  deviceId: CloudDeviceId
 }
 /** Stop a device from getting the account key again. What it already read can't be taken back. */
 export interface AccountKeyRemoveDeviceParams {
@@ -12629,7 +12671,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 459,
+  maxReadyMethods: 460,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -13312,6 +13354,7 @@ export const ProductMethod = {
   AccountKeyRecover: "accountKey.recover",
   AccountKeyDevices: "accountKey.devices",
   AccountKeyRemoveDevice: "accountKey.removeDevice",
+  AccountKeySignOutDevice: "accountKey.signOutDevice",
   AccountKeyReplaceCode: "accountKey.replaceCode",
   AccountKeyAcceptReplaced: "accountKey.acceptReplaced",
   AccountKeySetServerAccess: "accountKey.setServerAccess",
@@ -13884,6 +13927,7 @@ export const productReadyMethods = [
   "accountKey.recover",
   "accountKey.devices",
   "accountKey.removeDevice",
+  "accountKey.signOutDevice",
   "accountKey.replaceCode",
   "accountKey.acceptReplaced",
   "accountKey.setServerAccess",
@@ -14347,6 +14391,7 @@ export const productMethodGrants = {
   "accountKey.recover": "accountKey.manage",
   "accountKey.devices": "accountKey.read",
   "accountKey.removeDevice": "accountKey.manage",
+  "accountKey.signOutDevice": "accountKey.manage",
   "accountKey.replaceCode": "accountKey.manage",
   "accountKey.acceptReplaced": "accountKey.manage",
   "accountKey.setServerAccess": "accountKey.manage",
