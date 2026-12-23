@@ -3,9 +3,12 @@ import {
   executionTargetConversation,
   conversationErrorCode,
   CallFailed,
+  conversationCommandFailed,
+  conversationControlUnanswered,
   conversationRefusalText,
+  endedCall,
   NessaRpcError,
-  Refusal,
+  type Refusal,
   refusalCode,
   reviewSelection,
   questionDetails,
@@ -422,12 +425,6 @@ const readFailures: Record<ConversationErrorCode, ReadFailure> = {
   mcp_remote_error: "unavailable",
 }
 
-const UNSENT = "Conversation command failed"
-const UNANSWERED = "Conversation control did not return a trustworthy acknowledgement"
-
-const ended = (error: unknown): error is Refusal | CallFailed =>
-  error instanceof Refusal || error instanceof CallFailed
-
 function codeOf(error: unknown): ConversationErrorCode | undefined {
   const code = refusalCode(error)
   return code === undefined ? undefined : conversationErrorCode(code)
@@ -450,28 +447,26 @@ function readFailure(error: unknown): ConversationReadFailedError {
 function submissionFailure(error: unknown, agent?: string): unknown {
   if (error instanceof TypeError)
     return new SubmissionRefusedError("invalid-request", error)
-  if (!ended(error)) return error
+  if (!endedCall(error)) return error
   if (
     error instanceof CallFailed &&
     error.reason === "not_connected" &&
     error.applied === "no"
   )
     return new ConversationUnavailableError()
-  const cause = said(error, UNSENT)
+  const cause = said(error, conversationCommandFailed)
   const named = error.applied === "no" ? wordFor(error) : undefined
   return named ? new SubmissionRefusedError(named, cause, codeOf(error), agent) : cause
 }
 
 function controlOutcome(error: Refusal | CallFailed): ControlOutcome {
-  const selection = reviewSelection(error)
-  if (selection === "consumed") return "applied"
-  if (selection === "pending") return "refused"
+  if (reviewSelection(error) === "consumed") return "applied"
   return error.applied === "no" ? "refused" : "unknown"
 }
 
 function controlFailure(error: unknown): unknown {
-  if (!ended(error)) return error
-  const cause = said(error, UNANSWERED)
+  if (!endedCall(error)) return error
+  const cause = said(error, conversationControlUnanswered)
   const named = wordFor(error)
   const outcome = controlOutcome(error)
   if (!named && outcome === "unknown") return cause
@@ -912,8 +907,8 @@ export function gatewayEffects(
       try {
         await sessions().delete({ conversationId })
       } catch (error) {
-        if (!ended(error)) throw error
-        const cause = said(error, UNANSWERED)
+        if (!endedCall(error)) throw error
+        const cause = said(error, conversationControlUnanswered)
         const code = codeOf(error)
         if (code === "audit_unavailable")
           throw new ControlFailedError(

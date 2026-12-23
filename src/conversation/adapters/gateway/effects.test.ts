@@ -914,6 +914,15 @@ it("P8: a follow is stopped only by its own function: following the conversation
   stopSecond()
 })
 
+it("asks nobody which agent to use while there is no gateway to create on", async () => {
+  const chosenAgent = vi.fn(async () => "codex")
+  const effects = gatewayEffects(() => null, unexpectedWait, panelNow, chosenAgent)
+  expect(() => effects.create("00000000-0000-4000-8000-000000000001")).toThrow(
+    ConversationUnavailableError,
+  )
+  expect(chosenAgent).not.toHaveBeenCalled()
+})
+
 it("asks the host again after a failed answer instead of keeping the failure", async () => {
   // Every conversation is created through this, so a remembered rejection is
   // not one lost answer — it is a panel that can no longer start, send, close
@@ -1959,7 +1968,7 @@ it("hands the caller's signal to the upload, and stops offering a busy ticket on
 })
 
 it("lists the gateway's conversations as the panel's summaries", async () => {
-  const list = vi.fn(async () => ({
+  const list = vi.fn(async ({ archived }: { archived?: boolean }) => ({
     conversations: [
       {
         conversationId: "00000000-0000-4000-8000-000000000001",
@@ -1968,7 +1977,7 @@ it("lists the gateway's conversations as the panel's summaries", async () => {
         createdAtMs: 1,
         updatedAtMs: 2,
         running: true,
-        archived: false,
+        archived: archived === true,
       },
     ],
     complete: false,
@@ -1989,7 +1998,9 @@ it("lists the gateway's conversations as the panel's summaries", async () => {
     // The gateway's word that it left some out is carried, not dropped.
     complete: false,
   })
-  expect(list).toHaveBeenCalledWith({ archived: false })
+  expect(list).toHaveBeenLastCalledWith({ archived: false })
+  await effects.list(true)
+  expect(list).toHaveBeenLastCalledWith({ archived: true })
 })
 
 it("turns a refused or impossible list into the same word a stale view uses", async () => {
@@ -2018,6 +2029,7 @@ it("archives, unarchives and deletes through the matching client calls", async (
     "conversation.delete": remove,
   })
   await effects.archive("00000000-0000-4000-8000-000000000001", true)
+  expect([archive.mock.calls.length, unarchive.mock.calls.length]).toEqual([1, 0])
   await effects.archive("00000000-0000-4000-8000-000000000001", false)
   await effects.delete("00000000-0000-4000-8000-000000000001")
   const sent = {
@@ -2030,21 +2042,20 @@ it("archives, unarchives and deletes through the matching client calls", async (
 })
 
 it.each([
-  // Any other code means only that whether it was deleted is not known.
-  [ConversationErrorCode.ConversationNotFound, undefined, "unknown"],
+  [ConversationErrorCode.ConversationNotFound, "no", undefined, "unknown"],
   [
     ConversationErrorCode.ConversationErasureIncomplete,
+    "unknown",
     "conversation-erasure-incomplete",
     "unknown",
   ],
-  // A delete answers it only once the conversation is deleted.
-  [ConversationErrorCode.AuditUnavailable, "deletion-unrecorded", "unknown"],
+  [ConversationErrorCode.AuditUnavailable, "unknown", "deletion-unrecorded", "unknown"],
 ] as const)(
   "reads a delete answered %s as the panel's own word",
-  async (code, reason, outcome) => {
+  async (code, applied, reason, outcome) => {
     const effects = effectsAnswering({
       "conversation.delete": () => {
-        throw refusing(code, { applied: "unknown" })
+        throw refusing(code, { applied })
       },
     })
     const failure = await effects

@@ -1,3 +1,5 @@
+import type { AgentsDescribeResult } from "@nessa/client/internal"
+import described from "../../protocol/defaults/agents-described.json"
 import { answeringClient } from "@nessa/client/testing"
 import type { NessaClient, NessaClientConnectOptions } from "@nessa/client/internal"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -103,6 +105,14 @@ describe("application dependency scope", () => {
   })
 })
 
+const answering = (
+  create: (sent: { conversationId: string }) => { conversationId: string },
+) =>
+  answeringClient({
+    "conversation.create": create,
+    "agents.describe": () => described as AgentsDescribeResult,
+  })
+
 const chats = {
   duringSetup: "00000000-0000-4000-8000-000000000001",
   afterSetup: "00000000-0000-4000-8000-000000000002",
@@ -134,9 +144,7 @@ describe("the agent every conversation is created on", () => {
       conversationId,
     }))
     const dependencies = createDependencies()
-    dependencies.session.set(
-      answeringClient({ "conversation.create": create }) as unknown as NessaClient,
-    )
+    dependencies.session.set(answering(create) as unknown as NessaClient)
 
     // The same answer `chosen_agent` gives before `finish_setup` has run, and
     // the one an unreadable `settings.json` gives too.
@@ -166,9 +174,7 @@ describe("the agent every conversation is created on", () => {
       conversationId,
     }))
     const dependencies = createDependencies()
-    dependencies.session.set(
-      answeringClient({ "conversation.create": create }) as unknown as NessaClient,
-    )
+    dependencies.session.set(answering(create) as unknown as NessaClient)
 
     dependencies.rememberChosenAgent("codex")
     await dependencies.conversation.create(chats.inPlace)
@@ -189,9 +195,7 @@ describe("the agent every conversation is created on", () => {
       conversationId,
     }))
     const dependencies = createDependencies()
-    dependencies.session.set(
-      answeringClient({ "conversation.create": create }) as unknown as NessaClient,
-    )
+    dependencies.session.set(answering(create) as unknown as NessaClient)
 
     let answer!: (value: null) => void
     invoke.mockReturnValueOnce(
@@ -224,9 +228,7 @@ describe("the agent every conversation is created on", () => {
       conversationId,
     }))
     const dependencies = createDependencies()
-    dependencies.session.set(
-      answeringClient({ "conversation.create": create }) as unknown as NessaClient,
-    )
+    dependencies.session.set(answering(create) as unknown as NessaClient)
 
     invoke.mockRejectedValueOnce(new Error("the host is not up yet"))
     await dependencies.conversation.create(chats.first)
