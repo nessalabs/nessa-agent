@@ -130,13 +130,13 @@ async fn answer(
 
 cloud_params! {
     CopiesParams:
-    CopiesStatus
-    CopiesSet
-    CopiesSetArtifact
-    CopiesComputers
-    CopiesList
-    CopiesFind
-    CopiesRead
+    Status = CopiesStatus,
+    Set = CopiesSet,
+    SetArtifact = CopiesSetArtifact,
+    Computers = CopiesComputers,
+    List = CopiesList,
+    Find = CopiesFind,
+    Read = CopiesRead,
 }
 
 enum Change {
@@ -155,12 +155,12 @@ enum Asked {
 
 fn asked(params: CopiesParams) -> Result<Asked, CopiesErrorCode> {
     let asked = match params {
-        CopiesParams::CopiesStatus(NoParams {}) => Some(Asked::Status),
-        CopiesParams::CopiesSet(asked) => {
+        CopiesParams::Status(NoParams {}) => Some(Asked::Status),
+        CopiesParams::Set(asked) => {
             let change = Change::Turn { on: asked.on };
             fits(&asked.request_id).then_some(Asked::Change(asked.request_id, change))
         }
-        CopiesParams::CopiesSetArtifact(asked) => {
+        CopiesParams::SetArtifact(asked) => {
             let is_right = fits(&asked.request_id) && is_artifact(&asked.artifact_id);
             let change = Change::Include {
                 artifact: asked.artifact_id,
@@ -168,18 +168,18 @@ fn asked(params: CopiesParams) -> Result<Asked, CopiesErrorCode> {
             };
             is_right.then_some(Asked::Change(asked.request_id, change))
         }
-        CopiesParams::CopiesComputers(asked) => {
+        CopiesParams::Computers(asked) => {
             is_cursor(asked.cursor.as_ref()).then_some(Asked::Computers(asked.cursor))
         }
-        CopiesParams::CopiesList(asked) => (is_computer(&asked.computer_id)
+        CopiesParams::List(asked) => (is_computer(&asked.computer_id)
             && is_cursor(asked.cursor.as_ref()))
         .then_some(Asked::List(asked)),
-        CopiesParams::CopiesFind(CopiesFindParams { artifact_ids }) => ((1..=MAX_FOUND_COPIES)
+        CopiesParams::Find(CopiesFindParams { artifact_ids }) => ((1..=MAX_FOUND_COPIES)
             .contains(&artifact_ids.len())
             && artifact_ids.iter().collect::<HashSet<_>>().len() == artifact_ids.len()
             && artifact_ids.iter().all(|one| is_artifact(one)))
         .then_some(Asked::Find(artifact_ids)),
-        CopiesParams::CopiesRead(asked) => (is_computer(&asked.computer_id)
+        CopiesParams::Read(asked) => (is_computer(&asked.computer_id)
             && is_artifact(&asked.artifact_id)
             && asked.version > 0
             && asked.offset < MOST_FILE_BYTES)

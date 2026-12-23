@@ -59,7 +59,7 @@ fn every_enterprise_and_directory_method_has_its_handler() {
         let shared = ["directory.share", "directory.revoke", "directory.grants"];
         assert_eq!(
             routes.answers(name),
-            ours && !shared.contains(&name),
+            ours && !shared.contains(name),
             "{name}"
         );
     }

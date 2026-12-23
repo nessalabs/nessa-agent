@@ -12,7 +12,7 @@ use crate::upkeep::{ChatUpkeep, Failed};
 
 pub struct ServiceUpkeep(pub ConversationService);
 
-fn failed(method: &str, error: &ConversationError) -> Failed {
+fn failed(method: &'static str, error: &ConversationError) -> Failed {
     let command = match method {
         names::CONVERSATION_DELETE => ChatCommand::Delete,
         _ => ChatCommand::Other,

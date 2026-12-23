@@ -78,19 +78,19 @@ impl From<PageProblem> for Refused {
 
 cloud_params! {
     PageParams:
-    PageList
-    PageFind
-    PageRead
-    PageReleases
-    PageVisits
-    PagePublish
-    PageRestore
-    PageSetLive
-    PageSetServerUnlock
-    PageSetAccess
-    PageSetOptions
-    PageTakeDown
-    PageDelete
+    List = PageList,
+    Find = PageFind,
+    Read = PageRead,
+    Releases = PageReleases,
+    Visits = PageVisits,
+    Publish = PagePublish,
+    Restore = PageRestore,
+    SetLive = PageSetLive,
+    SetServerUnlock = PageSetServerUnlock,
+    SetAccess = PageSetAccess,
+    SetOptions = PageSetOptions,
+    TakeDown = PageTakeDown,
+    Delete = PageDelete,
 }
 
 type Answer = Result<OutgoingMessage, Refused>;
@@ -104,7 +104,7 @@ pub(super) async fn dispatch(
     let params = PageParams::read(&frame.method, frame.params);
     let answer = match (params, state.accounts.pages.as_deref()) {
         (None, _) => Err(INVALID),
-        (Some(PageParams::PageSetServerUnlock(PageSetServerUnlockParams { .. })), _) => {
+        (Some(PageParams::SetServerUnlock(PageSetServerUnlockParams { .. })), _) => {
             Err(Refused::Code(PageErrorCode::NotAvailableYet))
         }
         (Some(_), None) => Err(Refused::Code(PageErrorCode::NessaCloudNotConfigured)),
@@ -125,7 +125,7 @@ fn caller(session: &AuthenticatedSession) -> Caller {
 
 async fn answer(pages: &Pages, caller: &Caller, id: &str, params: PageParams) -> Answer {
     match params {
-        PageParams::PageList(params) => {
+        PageParams::List(params) => {
             let listed = pages.list(caller, cursor(&params.cursor)?).await?;
             told(
                 id,
@@ -135,7 +135,7 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: PageParams) ->
                 },
             )
         }
-        PageParams::PageFind(params) => {
+        PageParams::Find(params) => {
             let found = pages.find(caller, artifact(&params.artifact_id)?).await?;
             told(
                 id,
@@ -145,11 +145,11 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: PageParams) ->
                 },
             )
         }
-        PageParams::PageRead(params) => {
+        PageParams::Read(params) => {
             let read = pages.page(caller, page_id(&params.page_id)?).await?;
             told(id, &PageResult { page: page(&read)? })
         }
-        PageParams::PageReleases(params) => {
+        PageParams::Releases(params) => {
             let listed = pages
                 .releases(page_id(&params.page_id)?, cursor(&params.cursor)?)
                 .await?;
@@ -161,7 +161,7 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: PageParams) ->
                 },
             )
         }
-        PageParams::PageVisits(params) => {
+        PageParams::Visits(params) => {
             if params.cursor.is_some() {
                 return Err(INVALID);
             }
@@ -174,12 +174,12 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: PageParams) ->
                 },
             )
         }
-        PageParams::PagePublish(params) => {
+        PageParams::Publish(params) => {
             let publish = publish(params)?;
             let done = pages.publish(caller, &publish).await?;
             changed(id, publish.request, &done)
         }
-        PageParams::PageRestore(params) => {
+        PageParams::Restore(params) => {
             let ask = ask(params.request_id, params.page_id, params.expected_change)?;
             let back = Restore {
                 release: release_id(&params.release)?.to_owned(),
@@ -188,7 +188,7 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: PageParams) ->
             let done = pages.restore(caller, &ask, &back).await?;
             changed(id, ask.request, &done)
         }
-        PageParams::PageSetAccess(params) => {
+        PageParams::SetAccess(params) => {
             let set = SetAccess {
                 ask: ask(params.request_id, params.page_id, params.expected_change)?,
                 access: access(params.access, params.name)?,
@@ -196,14 +196,14 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: PageParams) ->
             let done = pages.set_access(caller, &set).await?;
             changed(id, set.ask.request, &done)
         }
-        PageParams::PageSetOptions(params) => {
+        PageParams::SetOptions(params) => {
             let ask = ask(params.request_id, params.page_id, params.expected_change)?;
             let done = pages
                 .set_options(caller, &ask, &options(&params.options))
                 .await?;
             changed(id, ask.request, &done)
         }
-        PageParams::PageSetLive(params) => {
+        PageParams::SetLive(params) => {
             let ask = ask(
                 params.request_id,
                 params.page_id,
@@ -216,12 +216,12 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: PageParams) ->
             let done = pages.set_live(caller, &ask, settings).await?;
             changed(id, ask.request, &done)
         }
-        PageParams::PageTakeDown(params) => {
+        PageParams::TakeDown(params) => {
             let ask = ask(params.request_id, params.page_id, params.expected_change)?;
             let done = pages.take_down(caller, &ask).await?;
             changed(id, ask.request, &done)
         }
-        PageParams::PageDelete(params) => {
+        PageParams::Delete(params) => {
             let ask = ask(params.request_id, params.page_id, params.expected_change)?;
             pages.delete(caller, &ask).await?;
             told(
@@ -232,7 +232,7 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: PageParams) ->
                 },
             )
         }
-        PageParams::PageSetServerUnlock(_) => Err(Refused::Code(PageErrorCode::NotAvailableYet)),
+        PageParams::SetServerUnlock(_) => Err(Refused::Code(PageErrorCode::NotAvailableYet)),
     }
 }
 

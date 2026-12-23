@@ -31,20 +31,20 @@ use crate::nessa_cloud::account_key::application::{KnownDevices, NamedKind};
 
 cloud_params! {
     AccountKeyParams:
-    AccountKeyStatus
-    AccountKeyCreate
-    AccountKeyRequestApproval
-    AccountKeyConfirmRequest
-    AccountKeyCancelRequest
-    AccountKeyApprovals
-    AccountKeyApprove
-    AccountKeyDeny
-    AccountKeyRecover
-    AccountKeyDevices
-    AccountKeyRemoveDevice
-    AccountKeyReplaceCode
-    AccountKeyAcceptReplaced
-    AccountKeySetServerAccess
+    Status = AccountKeyStatus,
+    Create = AccountKeyCreate,
+    RequestApproval = AccountKeyRequestApproval,
+    ConfirmRequest = AccountKeyConfirmRequest,
+    CancelRequest = AccountKeyCancelRequest,
+    Approvals = AccountKeyApprovals,
+    Approve = AccountKeyApprove,
+    Deny = AccountKeyDeny,
+    Recover = AccountKeyRecover,
+    Devices = AccountKeyDevices,
+    RemoveDevice = AccountKeyRemoveDevice,
+    ReplaceCode = AccountKeyReplaceCode,
+    AcceptReplaced = AccountKeyAcceptReplaced,
+    SetServerAccess = AccountKeySetServerAccess,
 }
 
 const PAGE_ROWS: usize = 50;
@@ -96,15 +96,15 @@ async fn answer(
         }
     }
     match params {
-        AccountKeyParams::AccountKeyStatus(NoParams {}) => {
+        AccountKeyParams::Status(NoParams {}) => {
             let order = routes.keeper.admits(by(session)).await.map_err(code_of)?;
             let view = routes.keeper.status(&order).await.map_err(code_of)?;
             Ok(success(&id, &status(view)))
         }
-        AccountKeyParams::AccountKeyApprovals(asked) => {
+        AccountKeyParams::Approvals(asked) => {
             Ok(approvals(routes, session, a_cursor(asked.cursor)?, &id).await?)
         }
-        AccountKeyParams::AccountKeyDevices(asked) => {
+        AccountKeyParams::Devices(asked) => {
             Ok(devices(routes, session, a_cursor(asked.cursor)?, &id).await?)
         }
         params => {
@@ -182,64 +182,64 @@ async fn makes(
 
 fn change_of(params: AccountKeyParams) -> Option<(String, Change)> {
     let (request, change) = match params {
-        AccountKeyParams::AccountKeyCreate(asked) => (asked.request_id, Change::Create),
-        AccountKeyParams::AccountKeyRequestApproval(asked) => (asked.request_id, Change::Ask),
-        AccountKeyParams::AccountKeyConfirmRequest(asked) => (
+        AccountKeyParams::Create(asked) => (asked.request_id, Change::Create),
+        AccountKeyParams::RequestApproval(asked) => (asked.request_id, Change::Ask),
+        AccountKeyParams::ConfirmRequest(asked) => (
             asked.request_id,
             Change::ConfirmNumber {
                 approval: a_token(asked.approval_id, 64)?,
                 number: a_number(asked.number)?,
             },
         ),
-        AccountKeyParams::AccountKeyCancelRequest(asked) => (asked.request_id, Change::StopAsking),
-        AccountKeyParams::AccountKeyApprove(asked) => (
+        AccountKeyParams::CancelRequest(asked) => (asked.request_id, Change::StopAsking),
+        AccountKeyParams::Approve(asked) => (
             asked.request_id,
             Change::LetIn {
                 approval: a_token(asked.approval_id, 64)?,
                 number: a_number(asked.number)?,
             },
         ),
-        AccountKeyParams::AccountKeyDeny(asked) => (
+        AccountKeyParams::Deny(asked) => (
             asked.request_id,
             Change::TurnAway {
                 approval: a_token(asked.approval_id, 64)?,
             },
         ),
-        AccountKeyParams::AccountKeyRecover(asked) => (
+        AccountKeyParams::Recover(asked) => (
             asked.request_id,
             Change::Recover {
                 code: a_code(Zeroizing::new(asked.recovery_code))?,
             },
         ),
-        AccountKeyParams::AccountKeyRemoveDevice(asked) => (
+        AccountKeyParams::RemoveDevice(asked) => (
             asked.request_id,
             Change::RemoveDevice {
                 device: a_token(asked.device_id, 64)?,
                 code: a_code_if_any(asked.code)?,
             },
         ),
-        AccountKeyParams::AccountKeyReplaceCode(asked) => (
+        AccountKeyParams::ReplaceCode(asked) => (
             asked.request_id,
             Change::ReplaceCode {
                 code: a_code_if_any(asked.code)?,
             },
         ),
-        AccountKeyParams::AccountKeyAcceptReplaced(asked) => (
+        AccountKeyParams::AcceptReplaced(asked) => (
             asked.request_id,
             Change::AcceptReplaced {
                 version: a_version(asked.version)?,
             },
         ),
-        AccountKeyParams::AccountKeySetServerAccess(asked) => (
+        AccountKeyParams::SetServerAccess(asked) => (
             asked.request_id,
             Change::SetServerAccess {
                 on: asked.on,
                 confirmed: asked.confirmed,
             },
         ),
-        AccountKeyParams::AccountKeyStatus(_)
-        | AccountKeyParams::AccountKeyApprovals(_)
-        | AccountKeyParams::AccountKeyDevices(_) => return None,
+        AccountKeyParams::Status(_)
+        | AccountKeyParams::Approvals(_)
+        | AccountKeyParams::Devices(_) => return None,
     };
     let fits = !request.is_empty() && request.len() <= MAX_RUNTIME_REQUEST_ID_BYTES;
     fits.then_some((request, change))

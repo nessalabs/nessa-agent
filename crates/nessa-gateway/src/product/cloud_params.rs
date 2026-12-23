@@ -1,7 +1,7 @@
 macro_rules! cloud_params {
-    ($name:ident: $($method:ident)*) => {
+    ($name:ident: $($variant:ident = $method:ident,)*) => {
         enum $name {
-            $($method(
+            $($variant(
                 <nessa_contract_cloud::methods::$method as nessa_product_values::Method>::Params,
             ),)*
         }
@@ -12,7 +12,7 @@ macro_rules! cloud_params {
                 use nessa_product_values::Method;
                 match method {
                     $(<methods::$method as Method>::NAME => {
-                        serde_json::from_value(params).ok().map(Self::$method)
+                        serde_json::from_value(params).ok().map(Self::$variant)
                     })*
                     _ => None,
                 }
