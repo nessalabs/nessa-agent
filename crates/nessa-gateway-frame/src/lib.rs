@@ -12,7 +12,7 @@ mod routes;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
 
-pub use caller::{AdmittedAs, Caller};
+pub use caller::{AdmittedAs, Caller, Connected};
 pub use connection::{
     ConnectionGone, ConnectionId, ConnectionIds, Event, OnConnection, OnConnections, Opened,
     PerConnection, Tell, UntilItEnds,

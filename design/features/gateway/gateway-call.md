@@ -28,7 +28,7 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
   Required scenarios: lane-full, session-ended, a-role-taken-away-after-signing-in, denied, bad-params, not-set-up
 - **GWCALL-004** [model]: A handler starts only on a yes that Cedar gave to this request, for the session as it stood then.
   Model rules: gateway-call#EntersOnlyWhenAllowed
-- **GWCALL-005**: A handler gets a caller only the way in can make: who asks, in which organization, with which credential, and what they were admitted as. Nothing in the params changes it.
+- **GWCALL-005**: A handler gets a caller only the way in can make: who asks, in which organization, with which credential, on which connection, from which client, and what they were admitted as. Nothing in the params changes it.
   Required scenarios: facts-from-the-session
 - **GWCALL-006**: A handler that breaks is answered instead of closing the connection. For a method that changes something the answer is unknown.
   Required scenarios: change-panics, read-panics

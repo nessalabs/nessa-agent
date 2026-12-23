@@ -1,5 +1,9 @@
+use std::sync::Arc;
+
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
+
+use crate::connection::ConnectionId;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AdmittedAs {
@@ -14,33 +18,48 @@ pub enum AdmittedAs {
 }
 
 #[derive(Clone, Debug)]
+pub struct Connected {
+    pub session: AuthenticatedSession,
+    pub connection: ConnectionId,
+    pub client: Option<Arc<str>>,
+}
+
+#[derive(Clone, Debug)]
 pub struct Caller {
-    session: AuthenticatedSession,
+    connected: Connected,
     admitted_as: AdmittedAs,
 }
 
 impl Caller {
-    pub(crate) fn new(session: AuthenticatedSession, admitted_as: AdmittedAs) -> Self {
+    pub(crate) fn new(connected: Connected, admitted_as: AdmittedAs) -> Self {
         Self {
-            session,
+            connected,
             admitted_as,
         }
     }
 
     pub fn session(&self) -> &AuthenticatedSession {
-        &self.session
+        &self.connected.session
+    }
+
+    pub fn connection(&self) -> ConnectionId {
+        self.connected.connection
+    }
+
+    pub fn client(&self) -> Option<&str> {
+        self.connected.client.as_deref()
     }
 
     pub fn organization(&self) -> &OrganizationId {
-        self.session.context().organization_id()
+        self.session().context().organization_id()
     }
 
     pub fn principal(&self) -> &PrincipalId {
-        self.session.context().principal_id()
+        self.session().context().principal_id()
     }
 
     pub fn credential(&self) -> &CredentialId {
-        self.session.context().credential_id()
+        self.session().context().credential_id()
     }
 
     pub fn admitted_as(&self) -> &AdmittedAs {

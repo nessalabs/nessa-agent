@@ -18,7 +18,7 @@ use nessa_auth::domain::{
 use serde_json::Value;
 use tokio::sync::Semaphore;
 
-use crate::caller::{AdmittedAs, Caller};
+use crate::caller::{AdmittedAs, Caller, Connected};
 use crate::connection::{ConnectionGone, ConnectionId, ConnectionIds, Event, Opened, Tell};
 use crate::end::End;
 use crate::ports::{Allowed, Ends, Gate, NotAdmitted, Refusal, Wire};
@@ -44,7 +44,23 @@ pub fn person(principal: &str, organization: &str) -> AuthenticatedSession {
 }
 
 pub fn owner(session: AuthenticatedSession) -> Caller {
-    Caller::new(session, AdmittedAs::Owner)
+    Caller::new(connected(session), AdmittedAs::Owner)
+}
+
+pub fn owner_on(connection: &StandInConnection, session: AuthenticatedSession) -> Caller {
+    let connected = Connected {
+        connection: connection.id,
+        ..connected(session)
+    };
+    Caller::new(connected, AdmittedAs::Owner)
+}
+
+pub fn connected(session: AuthenticatedSession) -> Connected {
+    Connected {
+        session,
+        connection: ConnectionIds::default().next(),
+        client: Some("stand-in".into()),
+    }
 }
 
 fn snapshot(principal: &str, organization: &str) -> AccessSnapshot {
