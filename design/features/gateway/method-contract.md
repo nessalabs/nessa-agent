@@ -38,12 +38,14 @@ of the wire, and the compiler should tell them when they disagree.
   `protocol/product/method-facts.json`, one row for each method. The rows move
   into the manifest once the main branch is merged into this build.
 - "Changes something" means something that outlives the connection. Following and
-  its end change nothing in that sense.
-- A row is careful: a change is `once` until a test of that method repeats it
-  unchanged and with other params. Creating a session, renaming and linking, the
-  account key, and page changes other than publishing are `once` for now. The
-  account key's owner keeps request ids in memory only, so a repeat after a
-  restart would run again.
+  its end change nothing in that sense. A read may carry on work that was asked
+  for before, as reading the account key's state does while a device is joining.
+- A change is `remembered` only when a test of that same method repeats it
+  unchanged and with other params. Creating a session or a folder, renaming,
+  linking, adding a version, leaving one artifact out of the copies, the account
+  key, and page changes other than publishing are `once` for now. The account
+  key's owner keeps request ids in memory only, so a repeat after a restart would
+  run again.
 - An ending is safe only when its id is never used again. Uninstalling a plugin,
   deleting a box, removing a remote gateway, a helper note and a permission rule
   are `once`: their ids come back or carry a newer decision. So is a change
