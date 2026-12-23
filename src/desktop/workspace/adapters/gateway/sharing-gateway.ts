@@ -38,7 +38,7 @@ import {
   type ConversationSharesCursor,
   type ConversationToolPolicy,
   type CredentialApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { linkedDeviceOf } from "../../../adapters/linked-device"
 import { SharingError, type SharingSource } from "../../application/ports"
 import type {

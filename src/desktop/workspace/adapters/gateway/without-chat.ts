@@ -1,4 +1,4 @@
-import { NessaRpcError } from "@nessa/client"
+import { NessaRpcError } from "@nessa/client/internal"
 import type { ArtifactKey } from "../../model/artifacts"
 import { parseQualifiedId } from "../../model/gateway-id"
 

@@ -1,4 +1,4 @@
-import { DocErrorCode } from "@nessa/client"
+import { DocErrorCode } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import { refused } from "../../testing/docs-room"
 import { isAccessOver } from "./access-over"

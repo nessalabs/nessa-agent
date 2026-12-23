@@ -1,4 +1,4 @@
-import type { ConversationTool, McpAppsApi } from "@nessa/client"
+import type { ConversationTool, McpAppsApi } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { createWidgetRegistry, gatewayApps, type WidgetPlugin } from "../../../widgets"
 import { gatewayToolWidget } from "./tool-widget"

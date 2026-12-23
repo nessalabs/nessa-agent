@@ -26,7 +26,6 @@ use crate::conversation::domain::{
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::PrincipalId;
 use nessa_gateway_frame::fit;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
     WorkspaceAction, WorkspaceActionKind, WorkspaceAnswerOutcome, WorkspaceAnswerParams,
     WorkspaceAnswerResult, WorkspaceAppView, WorkspaceArrangeAction, WorkspaceArrangeKind,
@@ -38,6 +37,7 @@ use nessa_protocol::product::generated::{
 };
 use nessa_protocol::protocol::LISTED_ROOM_BYTES as FRAME_ROOM;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_session_view::domain::ConversationId;
 use nessa_types::app_identity::{AppViewId, ExtensionAppId};
 
 /// The schema's own bound on `revision`: the largest whole number a

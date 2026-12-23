@@ -1,5 +1,5 @@
 use super::*;
-use nessa_auth::domain::{GroupId, OrganizationId, OwnerRef, PrincipalId};
+use nessa_auth_core::{GroupId, OrganizationId, OwnerRef, PrincipalId};
 
 fn person(org: &str, id: &str) -> Owner {
     Owner::person(

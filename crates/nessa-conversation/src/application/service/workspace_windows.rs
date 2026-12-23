@@ -36,8 +36,8 @@ use crate::application::{
 };
 use crate::domain::{ConversationRefusal, PaneContent, WindowAction};
 use nessa_auth::domain::PrincipalId;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
+use nessa_types::agents::AgentId;
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 /// How long a window has to answer a change. A window answers at once; past

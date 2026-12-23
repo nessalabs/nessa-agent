@@ -2,7 +2,7 @@ use crate::application::{
     Environment, EnvironmentDeclaration, EnvironmentFuture, EnvironmentLease, GrantedTerms,
     LeaseHold, LeaseRelease, LocalTeamRuns, SandboxEnvironments, SandboxRun,
 };
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::agents::AgentError;
 use nessa_sdk::application::agent_execution::providers::AgentProvider;
 use nessa_sdk::domain::agent_execution::leases::{

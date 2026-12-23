@@ -6,7 +6,7 @@ use crate::application::{
 use crate::infrastructure::NessaCatalogueReadSource;
 use mpsc::{Receiver, RecvError, Sender, TryRecvError};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::read_scope::CatalogueReadScope;
+use nessa_session_view::read_scope::CatalogueReadScope;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::task::Poll;

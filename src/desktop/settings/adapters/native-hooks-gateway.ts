@@ -4,7 +4,7 @@
  * hooks a person may allow.
  * Who may change the choice is the gateway's to say, by its answers.
  */
-import type { AgentsApi, NativeHooksAgent } from "@nessa/client"
+import type { AgentsApi, NativeHooksAgent } from "@nessa/client/internal"
 import { agentChoices, type AgentId } from "../../../onboarding/model/onboarding"
 
 /** What Settings asks of the window's gateway client. */

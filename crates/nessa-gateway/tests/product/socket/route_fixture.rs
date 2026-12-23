@@ -22,12 +22,11 @@ use nessa_auth::domain::{
     Action, AudienceId, Credential, CredentialId, Grant, Membership, MembershipId,
     MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
 };
-use nessa_protocol::agents::AgentId;
+use nessa_types::agents::AgentId;
 use nessa_protocol::clock::Clock as UptimeClock;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
-use nessa_protocol::conversation::read_scope::{ReadRefusal, ReceiverReadScope};
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::read_scope::{ReadRefusal, ReceiverReadScope};
 use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
 use nessa_sdk::application::agent_execution::sessions::{
     ProviderContext, SessionChange, SessionSaveUnit, SessionStorage,

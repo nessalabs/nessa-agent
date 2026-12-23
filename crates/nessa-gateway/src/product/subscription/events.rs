@@ -15,7 +15,6 @@ use crate::product::socket::success;
 use crate::product::ProductRouteState;
 use crate::timer::clock;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
     product_event, ConversationSubscribeResult, MAX_PAYLOAD_BYTES,
 };
@@ -25,6 +24,7 @@ use nessa_sdk::application::agent_execution::sessions::{
     CommittedEventCursor, CommittedEventReader, EventRead, EventReadError, EventReadLimits,
     EventStart,
 };
+use nessa_session_view::domain::ConversationId;
 use nessa_timer::clock::timeout_at;
 use serde_json::{json, Value};
 use std::sync::Arc;

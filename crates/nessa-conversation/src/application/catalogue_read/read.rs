@@ -6,7 +6,7 @@
 use crate::application::{AdmitPassiveRead, AdmittedCatalogueRead, PassiveRead, RecordReadLease};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::PrincipalId;
-use nessa_protocol::conversation::read_scope::{
+use nessa_session_view::read_scope::{
     passive_read_selector, validate_catalogue_selector, ReadRefusal,
 };
 use nessa_sync::replication::{

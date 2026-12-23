@@ -11,7 +11,7 @@ sources:
   - crates/nessa-client-core/src/read_only_sync/infrastructure/cache/records.rs
   - crates/nessa-client-core/src/read_only_sync/infrastructure/cache/catalogue.rs
   - crates/nessa-client-core/src/read_only_sync/domain/reset.rs
-  - crates/nessa-protocol/src/conversation/read_scope.rs
+  - crates/nessa-session-view/src/read_scope.rs
   - crates/nessa-webhooks/src/infrastructure/outbox/cursor.rs
   - src/desktop/workspace/model/revision.ts
   - src/desktop/workspace/application/usecases/updates.ts

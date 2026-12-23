@@ -1,4 +1,4 @@
-import { NessaRpcError } from "@nessa/client"
+import { NessaRpcError } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import {
   agentRuntimesGateway,

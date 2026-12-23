@@ -1043,15 +1043,15 @@ async fn warm_focused_read(case: FocusedReadCase) {
         gateway::tests::session::{connect, peer, request, send, PeerSocket},
     };
     use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
-    use nessa_protocol::conversation::domain::{
-        conversation_catalogue_schema, conversation_catalogue_stream,
-    };
     use nessa_protocol::product::{
         generated::product_method,
         passive_read::wire_scope,
         record_read::{decode_page_request, encode_page},
     };
     use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
+    use nessa_session_view::domain::{
+        conversation_catalogue_schema, conversation_catalogue_stream,
+    };
     use nessa_sync::replication::{
         application::ReplicaStore,
         catalogue::CatalogueStore,

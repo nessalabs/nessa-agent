@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { BudgetApi } from "@nessa/client"
+import type { BudgetApi } from "@nessa/client/internal"
 import {
   usageGateway,
   UsageUnavailable,

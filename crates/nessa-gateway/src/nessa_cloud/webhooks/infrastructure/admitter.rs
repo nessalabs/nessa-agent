@@ -8,8 +8,8 @@ use nessa_auth::{
     },
     domain::{AudienceId, Resource},
 };
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::commands::MutationFailure;
+use nessa_session_view::domain::ConversationId;
 
 use crate::conversation::application::{ConversationError, ConversationService};
 use crate::external_events::{

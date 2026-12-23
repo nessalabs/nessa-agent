@@ -1,7 +1,7 @@
 import { pickedCommands } from "../adapters/picked-commands"
 import type { Feature, State } from "@nessalabs/lightbox"
 import { Provider } from "react-redux"
-import { NessaRpcError, type CheckedAppPackage } from "@nessa/client"
+import { NessaRpcError, type CheckedAppPackage } from "@nessa/client/internal"
 import { ClipboardProvider } from "../../../conversation"
 import { pageSandbox } from "../../widgets/app/adapters/dom/sandbox-origin"
 import type { SandboxOrigin } from "../../widgets/app/application/ports"

@@ -45,7 +45,7 @@ impl ConnectorUseAudit for DurableConnectorUseAudit {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_conversation_core::ConversationId;
 
     struct ClockAt(u64);
     impl Clock for ClockAt {

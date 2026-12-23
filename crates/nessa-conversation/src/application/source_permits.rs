@@ -1,7 +1,7 @@
 //! A count per source conversation, so one agent's calls bound only that
 //! agent: the gateway as a whole keeps no total, and a source's entry leaves
 //! with its last permit.
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError},

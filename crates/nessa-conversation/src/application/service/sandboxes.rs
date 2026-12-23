@@ -4,7 +4,7 @@ use super::{
 };
 use crate::application::{access_policy::AccessAction, SandboxResetError, SandboxView};
 use crate::domain::{Conversation, ConversationRefusal};
-use nessa_protocol::conversation::view::ConversationSandboxView;
+use nessa_session_view::view::ConversationSandboxView;
 use tokio::sync::broadcast::error::RecvError;
 
 impl ConversationService {

@@ -830,7 +830,7 @@ mod tests {
     impl crate::agents::application::AgentProbe for NoopProbe {
         fn evidence(
             &self,
-            _agent: nessa_protocol::agents::AgentId,
+            _agent: nessa_types::agents::AgentId,
         ) -> Option<crate::agents::application::AgentProbeEvidence> {
             None
         }

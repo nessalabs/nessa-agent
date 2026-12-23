@@ -12,7 +12,7 @@ use nessa_auth::application::{
     ports::{AccessReader, Clock},
     session::{AuthenticatedSession, ReadCurrentSession},
 };
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::domain::agent_execution::{executions::ExecutionId, permissions::PermissionId};
 use std::sync::Arc;
 

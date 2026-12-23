@@ -42,10 +42,8 @@ use nessa_backup::infrastructure::{
     OsPublicationIds, OsStagingIds, SqliteDeferredSource,
 };
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
+use nessa_types::agents::AgentId;
 
 struct Roots {
     _keep: tempfile::TempDir,

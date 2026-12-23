@@ -1,4 +1,8 @@
-import { issueRefusal, type IssueSlotCall, type IssueSlotPage } from "@nessa/client"
+import {
+  issueRefusal,
+  type IssueSlotCall,
+  type IssueSlotPage,
+} from "@nessa/client/internal"
 import type {
   CallRead,
   JsonObject,

@@ -1,4 +1,8 @@
-import { credentialBounds, type AuthApi, type CredentialApi } from "@nessa/client"
+import {
+  credentialBounds,
+  type AuthApi,
+  type CredentialApi,
+} from "@nessa/client/internal"
 import {
   grantsFor,
   outsideKeysOf,

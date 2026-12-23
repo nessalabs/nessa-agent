@@ -1,4 +1,8 @@
-import { NessaRpcError, type ArtifactsApi, type AttachmentApi } from "@nessa/client"
+import {
+  NessaRpcError,
+  type ArtifactsApi,
+  type AttachmentApi,
+} from "@nessa/client/internal"
 import { AttachmentStagingError, sha256Digest, stageFile } from "../../../../conversation"
 import type { ArtifactSource } from "../../application/ports"
 import {

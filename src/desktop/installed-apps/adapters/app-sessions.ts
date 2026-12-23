@@ -1,4 +1,4 @@
-import { NessaRpcError, type AppRelayApi } from "@nessa/client"
+import { NessaRpcError, type AppRelayApi } from "@nessa/client/internal"
 import {
   issueEnds,
   shareStep,

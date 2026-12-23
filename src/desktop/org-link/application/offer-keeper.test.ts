@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaRpcError, ProductMethod, type OrgApi, type ShareApi } from "@nessa/client"
+import {
+  NessaRpcError,
+  ProductMethod,
+  type OrgApi,
+  type ShareApi,
+} from "@nessa/client/internal"
 import type { OrgLinkPorts } from "./link-mac"
 import { offerKeeper, offerTitle } from "./offer-keeper"
 

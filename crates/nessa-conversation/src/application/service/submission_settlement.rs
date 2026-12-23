@@ -1,6 +1,6 @@
 use super::mutation::SubmittedCommand;
 use super::{ConversationError, ConversationService};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::commands::{MutationFailure, MutationOutcome};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

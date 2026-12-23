@@ -3,7 +3,7 @@ use super::{load_conversation, supervised, ConversationService};
 use crate::application::{AccessAction, ConversationCaller, ConversationError};
 use nessa_artifacts::application::{ChatLink, UnlinkBy};
 use nessa_auth::domain::Owner;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::{permissions::ActionContext, sessions::ArtifactId};
 
 const OWNED_PAGE: usize = 256;

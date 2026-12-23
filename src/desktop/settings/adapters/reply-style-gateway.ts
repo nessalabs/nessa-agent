@@ -3,7 +3,7 @@ import type {
   ReplyStyleChoice,
   ReplyStyleRole,
   ReplyStyles,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 
 /** How agents talk, as Settings reads and saves it. */
 export interface ReplyStyleGateway {

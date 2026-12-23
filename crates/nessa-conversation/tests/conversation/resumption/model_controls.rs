@@ -5,7 +5,7 @@ use crate::application::{
 };
 use crate::conversation_test_support::mode_fixture;
 use crate::infrastructure::LocalConversationStore;
-use nessa_protocol::conversation::domain::ConversationModelId;
+use nessa_session_view::domain::ConversationModelId;
 
 fn start_model_run(
     metadata: Arc<LocalConversationStore>,

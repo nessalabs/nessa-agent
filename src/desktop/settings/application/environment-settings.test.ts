@@ -1,4 +1,4 @@
-import type { ReplyStyles } from "@nessa/client"
+import type { ReplyStyles } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import {
   decisionEnvironments,

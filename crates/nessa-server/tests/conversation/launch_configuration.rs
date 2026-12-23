@@ -9,7 +9,6 @@ use super::{build::launch_configuration, AgentRuntime, AgentsConfig};
 use crate::composition::agent_budgets;
 use crate::composition::desktop::{bundled_launch, configure};
 use crate::composition::runtime_config::RuntimeConfig;
-use nessa_protocol::agents::AgentId;
 use nessa_sdk::application::agent_execution::providers::{
     ApprovalMode, ExecutableUseSnapshot, UserImageSource,
 };
@@ -30,6 +29,7 @@ use nessa_sdk::infrastructure::{
     acp::sessions::{McpServerList, StandInSessions},
     acp::vendors::claude::Claude,
 };
+use nessa_types::agents::AgentId;
 use std::{
     collections::{BTreeMap, HashMap},
     ffi::{OsStr, OsString},
@@ -505,7 +505,7 @@ struct NoCredentials;
 impl crate::agents::application::AgentCredentialSource for NoCredentials {
     fn read(
         &self,
-        _: nessa_protocol::agents::AgentId,
+        _: nessa_types::agents::AgentId,
     ) -> Result<
         Option<crate::agents::application::AgentCredential>,
         crate::agents::application::AgentCredentialFailure,
@@ -531,21 +531,21 @@ async fn the_first_start_and_each_switch_reach_the_next_claude_and_codex_provide
     let preferences = dependencies.native_hooks.clone();
     let claude = composed_provider(
         &dependencies,
-        nessa_protocol::agents::AgentId::CLAUDE,
+        nessa_types::agents::AgentId::CLAUDE,
         "claude-sonnet-5",
         &workspace,
         &executable,
     );
     let codex = composed_provider(
         &dependencies,
-        nessa_protocol::agents::AgentId::CODEX,
+        nessa_types::agents::AgentId::CODEX,
         "gpt-6-astra",
         &workspace,
         &executable,
     );
     let opencode = composed_provider(
         &dependencies,
-        nessa_protocol::agents::AgentId::OPENCODE,
+        nessa_types::agents::AgentId::OPENCODE,
         "opencode/minimax-m3",
         &workspace,
         &executable,
@@ -661,7 +661,7 @@ fn provider_dependencies(root: &Path) -> super::ProviderDependencies {
 
 fn composed_provider(
     dependencies: &super::ProviderDependencies,
-    agent: nessa_protocol::agents::AgentId,
+    agent: nessa_types::agents::AgentId,
     model: &str,
     workspace: &std::path::Path,
     executable: &std::path::Path,

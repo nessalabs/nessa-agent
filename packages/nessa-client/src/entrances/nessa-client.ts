@@ -1,7 +1,5 @@
 import type { NessaClientConnectOptions } from "../application/options.js"
-import type { GuestReachOptions as ReachOptions } from "../presentation/guest-reach.js"
 import { connectClient, SurfaceClient, type ConnectedClient } from "./connected-client.js"
-import { guestReachThrough } from "./guest-reach.js"
 import { defaultUrl, establishManagedSession } from "./session.js"
 
 /** The client for any host. It reads no local files: pass a URL and a credential, or a source for each. */
@@ -28,7 +26,3 @@ export class NessaClient extends SurfaceClient {
  * incompatible versions, or an RPC/transport error when setup fails. */
 export const connect = (options: NessaClientConnectOptions): Promise<ConnectedClient> =>
   connectClient(options)
-
-export type GuestReachOptions = ReachOptions<NessaClient>
-
-export const { guestReaches, guestReachPorts } = guestReachThrough(NessaClient.connect)

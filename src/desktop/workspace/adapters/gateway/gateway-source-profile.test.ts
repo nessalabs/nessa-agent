@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest"
-import { NessaRpcError } from "@nessa/client"
+import { NessaRpcError } from "@nessa/client/internal"
 import { fakeGateway, row, view } from "./fake-gateway"
 import { fixtureListing } from "../in-memory/fixture-catalog"
 import { testStore } from "../../testing"

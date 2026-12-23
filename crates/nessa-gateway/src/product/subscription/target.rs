@@ -31,7 +31,6 @@ use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::Owner;
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_projection::CommittedCursor;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
     product_event, product_method, ConversationListed, ConversationSubscribeResult,
     ConversationSubscriptionEndReason, ConversationSubscriptionEnded,
@@ -44,6 +43,7 @@ use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use nessa_sdk::application::agent_execution::sessions::{
     ChangeWatchError, ChangeWatchState, CommittedChangeWatch, StorageError,
 };
+use nessa_session_view::domain::ConversationId;
 use nessa_timer::clock::{timeout_at, Instant};
 use serde_json::Value;
 use sha2::{Digest, Sha256};

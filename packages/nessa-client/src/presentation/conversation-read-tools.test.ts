@@ -5,10 +5,10 @@ import {
   NessaConnectionClosedError,
   NessaRpcError,
   NessaSessionUnavailableError,
-  type ConversationApi,
   type ConversationListResult,
   type ConversationView,
 } from "../index.js"
+import type { ConversationApi } from "./conversation-api.js"
 import { conversationIdPattern } from "../protocol/conversation-validate.js"
 
 const conversationId = "00000000-0000-4000-8000-000000000001"

@@ -12,7 +12,7 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const { permissionTargets } = await import("@nessa/client")
+    const { permissionTargets } = await import("@nessa/client/internal")
     const created = await client.conversation.create({ agent: "codex" })
     const conversationId = created.conversationId
 

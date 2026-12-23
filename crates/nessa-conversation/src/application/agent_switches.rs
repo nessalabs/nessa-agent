@@ -3,12 +3,11 @@ use super::{
     ConversationModelRequestState,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
+use nessa_conversation_core::ConversationId;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConversationAgentSwitchState {

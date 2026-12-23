@@ -19,10 +19,8 @@
 
 use super::LiveChanges;
 use nessa_auth::application::ports::Clock;
-use nessa_protocol::conversation::{
-    domain::ConversationId,
-    view::{ConversationSetup, ConversationSetupState, ConversationSetupStep},
-};
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::view::{ConversationSetup, ConversationSetupState, ConversationSetupStep};
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, Mutex, OnceLock, PoisonError},
@@ -44,7 +42,7 @@ const ABANDONED_AFTER_MS: u64 = 15 * 60 * 1000;
 /// by the next send: the send it was made ready for comes right after it.
 const UNCLAIMED_FOR_MS: u64 = 60 * 1000;
 
-pub use nessa_protocol::conversation::view::ConversationSetupStepKind as SetupStep;
+pub use nessa_session_view::view::ConversationSetupStepKind as SetupStep;
 
 /// One opening, as [`SetupSteps::begin`] began it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -28,12 +28,12 @@ use nessa_client_core::{
     },
 };
 use nessa_protocol::{
-    conversation::domain::ConversationId,
     pairing::wire::NativePairingStatus,
     product::{generated::ConversationViewCursor, passive_read::conforming_view_cursor},
     relay::RelayAddress,
     tunnel::TunnelAddress,
 };
+use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::{catalogue::EntryKey, domain::Id};
 use std::{net::SocketAddr, path::Path, sync::Arc};
 use uuid::Uuid;

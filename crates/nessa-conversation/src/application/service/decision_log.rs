@@ -4,13 +4,13 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::decision_explain::{cut_utf8_prefix, day_bucket_start, DAY_MS};
 use nessa_conversation_core::decision_helper::MAX_DECISION_CHANGE_BYTES;
 use nessa_conversation_core::project_rules::{RuleState, MAX_OVERVIEW_GUESSES};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::{
+use nessa_conversation_core::ConversationId;
+use nessa_sdk::application::agent_execution::sessions::InvocationRecord;
+use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_session_view::view::{
     is_interaction_key, AssumptionBasis, DecisionActor, OwnerAsk, OwnerDecisionOutcome,
     MAX_DECISION_ANSWER_BYTES,
 };
-use nessa_sdk::application::agent_execution::sessions::InvocationRecord;
-use nessa_sdk::domain::agent_execution::executions::Initiator;
 
 use super::project_rules::{decorate_proposals, DecisionExplainedEvent, ProjectRuleProposalView};
 use super::settled_turns::{ended_unread, invocation};
@@ -1002,8 +1002,8 @@ pub fn decision_change_records(row: &StoredDecisionLogRow) -> &[DecisionChangeRe
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_protocol::conversation::domain::ConversationId;
-    use nessa_protocol::conversation::view::{AskUndo, OwnerAskChoice};
+    use nessa_conversation_core::ConversationId;
+    use nessa_session_view::view::{AskUndo, OwnerAskChoice};
 
     fn next_u64(state: &mut u64) -> u64 {
         *state = state
@@ -1048,7 +1048,7 @@ mod tests {
             asked_at_ms,
             shown_at_ms: Some(asked_at_ms),
             call_pause_ended_at_ms: None,
-            kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+            kind: nessa_session_view::view::OwnerAskKind::Decision,
             screening_deadline_ms: None,
             stakes: None,
             why_you: None,
@@ -1801,7 +1801,7 @@ mod tests {
             id: &ConversationId,
         ) -> crate::application::ConversationFuture<
             '_,
-            Option<nessa_protocol::conversation::domain::ConversationSummary>,
+            Option<nessa_session_view::domain::ConversationSummary>,
         > {
             self.inner.load(id)
         }
@@ -1809,7 +1809,7 @@ mod tests {
         fn record(
             &self,
             id: &ConversationId,
-            summary: nessa_protocol::conversation::domain::ConversationSummary,
+            summary: nessa_session_view::domain::ConversationSummary,
             project_id: &str,
             settled_by_principal: Option<&str>,
         ) -> crate::application::ConversationFuture<'_, ()> {

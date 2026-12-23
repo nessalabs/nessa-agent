@@ -764,7 +764,7 @@ impl SubscriptionFixture {
         let session = crate::conversation::application::conversation_session(&self.id);
         let mut projection = nessa_projection::Projection::new(
             self.id.to_string(),
-            nessa_protocol::conversation::view::ConversationCapabilities::read_only(),
+            nessa_session_view::view::ConversationCapabilities::read_only(),
             None,
         );
         let view = timeout(EXPECTED, async {
@@ -1955,7 +1955,7 @@ async fn list_frames_come_no_closer_than_the_reread_floor() {
 #[tokio::test]
 async fn a_long_list_replays_in_frames_then_sends_only_what_changed() {
     use crate::conversation::application::{ConversationSummaries, MAX_LISTED_CONVERSATIONS};
-    use nessa_protocol::conversation::domain::ConversationSummary;
+    use nessa_session_view::domain::ConversationSummary;
     let fixture = SubscriptionFixture::new().await;
     let mut oldest = None;
     // One past the bound: the oldest is left out of the list.
@@ -4812,7 +4812,7 @@ impl ConversationModeAudit for HeldModeAudit {
 #[tokio::test]
 async fn retained_stopping_publication_refuses_wire_and_subscription_until_cleanup() {
     use conversation_support::{MemoryRepository, ModeReadbackFault};
-    use nessa_protocol::conversation::domain::ConversationApprovalMode;
+    use nessa_session_view::domain::ConversationApprovalMode;
     use nessa_sdk::application::agent_execution::agents::AgentError;
     for terminal_mode in [false, true] {
         let expected_mode = if terminal_mode { "auto" } else { "ask" };

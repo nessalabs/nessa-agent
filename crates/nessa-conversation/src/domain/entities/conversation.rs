@@ -1,9 +1,8 @@
 use crate::domain::{ConversationDeletion, DeletionContradiction};
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, OwnerRef, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId, LATEST_TIME_MS,
-};
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId, LATEST_TIME_MS};
+use nessa_types::agents::AgentId;
 
 /// Why a caller may not act on a conversation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

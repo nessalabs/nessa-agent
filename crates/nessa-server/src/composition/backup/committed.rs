@@ -16,7 +16,7 @@ use nessa_backup::domain::{DeletionFence, DeletionLog};
 use nessa_backup::infrastructure::CedarInventoryPolicy;
 use nessa_backup::infrastructure::FileDeletionLog;
 use nessa_backup::infrastructure::FileInventoryDecisions;
-use nessa_protocol::conversation::fence_capture::{FenceCapture, FenceCaptureError};
+use nessa_session_view::fence_capture::{FenceCapture, FenceCaptureError};
 
 /// The gateway's deletion inventory: the log beside `namespace/backup` and
 /// the Cedar policy that decides who may write it.

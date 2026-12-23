@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest"
-import { NessaVaultError, NessaRpcError, type VaultApi } from "@nessa/client"
+import { NessaVaultError, NessaRpcError, type VaultApi } from "@nessa/client/internal"
 import { gatewayVault } from "./gateway"
 it("preserves committed-with-audit-failure without replay or status refresh", async () => {
   const request = vi.fn(async () => {

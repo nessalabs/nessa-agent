@@ -1,6 +1,6 @@
 //! A conversation's summary rules, tested without storage, a runtime, or an agent.
 use super::{ConversationPreview, ConversationSummary, ConversationTitle};
-use crate::conversation::view::{
+use crate::view::{
     AskEffort, AskUndo, AutoPick, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
     Settlement, MAX_ASK_CHOICES, MAX_ASK_CHOICE_DETAIL_BYTES, MAX_ASK_DETAILS,
     MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES, MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_BYTES,
@@ -254,13 +254,13 @@ fn a_renamed_title_sticks_through_later_messages() {
     assert_eq!(talked.preview().unwrap().as_str(), "And Porto?");
 }
 
-fn asked(ask_id: &str, at_ms: u64) -> crate::conversation::view::OwnerAsk {
-    crate::conversation::view::OwnerAsk {
+fn asked(ask_id: &str, at_ms: u64) -> crate::view::OwnerAsk {
+    crate::view::OwnerAsk {
         assumptions: Vec::new(),
         ask_id: ask_id.into(),
         question: "Ship it?".into(),
         choices: vec![
-            crate::conversation::view::OwnerAskChoice {
+            crate::view::OwnerAskChoice {
                 label: "Yes".into(),
                 consequence: "It ships.".into(),
                 undo: None,
@@ -269,7 +269,7 @@ fn asked(ask_id: &str, at_ms: u64) -> crate::conversation::view::OwnerAsk {
                 cons: Vec::new(),
                 detail: None,
             },
-            crate::conversation::view::OwnerAskChoice {
+            crate::view::OwnerAskChoice {
                 label: "No".into(),
                 consequence: "It waits.".into(),
                 undo: None,
@@ -290,7 +290,7 @@ fn asked(ask_id: &str, at_ms: u64) -> crate::conversation::view::OwnerAsk {
         background: None,
         steps: Vec::new(),
         asked_of: None,
-        kind: crate::conversation::view::OwnerAskKind::Decision,
+        kind: crate::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -536,7 +536,7 @@ fn the_largest_ask_fits_where_asks_are_kept() {
         access: None,
         summary: Some(quoted(MAX_ASK_LINE_BYTES)),
         auto_pick: Some(AutoPick::Never),
-        kind: crate::conversation::view::OwnerAskKind::Decision,
+        kind: crate::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -574,7 +574,7 @@ fn an_ask_kept_before_details_reads_back() {
 
 #[test]
 fn auto_pick_deadline_counts_from_shown_and_the_pick_names_its_choice() {
-    use crate::conversation::view::DecisionSettings;
+    use crate::view::DecisionSettings;
     let mut ask = asked("a", 10_000);
     let on = DecisionSettings {
         auto_pick: true,
@@ -613,8 +613,8 @@ fn auto_pick_deadline_counts_from_shown_and_the_pick_names_its_choice() {
 
 #[test]
 fn an_access_ask_holds_only_the_words_nessa_writes_for_it() {
-    use crate::conversation::domain::ConversationApprovalMode;
-    use crate::conversation::view::{OwnerAskRefusal, RaisedAccess};
+    use crate::domain::ConversationApprovalMode;
+    use crate::view::{OwnerAskRefusal, RaisedAccess};
     let ask = |access: RaisedAccess| {
         let mut ask = access.ask("a".repeat(32), "The toolchain needs it.".into());
         ask.asked_at_ms = 5;

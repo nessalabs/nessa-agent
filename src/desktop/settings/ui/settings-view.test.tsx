@@ -11,7 +11,7 @@ import { settingsCategoryPages } from "./settings-tabs"
 import { openSettings, SettingsHost, useSettingsOpening } from "./settings-view"
 import { LaunchSourcesProvider } from "./settings-wiring"
 import { testStore } from "../../workspace/testing"
-import type { CheckedAppPackage, InstalledApp } from "@nessa/client"
+import type { CheckedAppPackage, InstalledApp } from "@nessa/client/internal"
 import {
   InstalledAppsContext,
   InstalledAppsProvider,

@@ -3,10 +3,10 @@
 //! permission and contains neither live controls nor transcript state.
 
 use super::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
-    LATEST_TIME_MS,
+    ConversationApprovalMode, ConversationModelId, ConversationSummary, LATEST_TIME_MS,
 };
-use crate::agents::AgentId;
+use nessa_conversation_core::ConversationId;
+use nessa_types::agents::AgentId;
 
 /// A current catalogue entry's validated product metadata, separate from its
 /// core revision/deletion descriptor. Saving both remains the cache's job.

@@ -7,7 +7,7 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::{Capabilities, Capability, ShareAccess, ToolPolicy};
 use nessa_auth::domain::CredentialId;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_session_view::domain::ConversationId;
 use nessa_webhooks::application::RegistrationLookup;
 
 pub struct ShareWebhookConversation<'a> {

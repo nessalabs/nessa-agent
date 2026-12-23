@@ -28,8 +28,6 @@ use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource};
 use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::ConversationApprovalMode;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactName, ArtifactSource},
@@ -42,6 +40,8 @@ use nessa_sdk::domain::{
     common::value_objects::MediaType,
 };
 use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_types::agents::AgentId;
 use nessa_types::app_identity::ExtensionAppId;
 use std::sync::{
     atomic::{AtomicBool, Ordering},

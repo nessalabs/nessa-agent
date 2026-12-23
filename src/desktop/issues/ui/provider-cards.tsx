@@ -4,7 +4,7 @@ import {
   type ProviderBoard,
   type ProviderBoardCard,
   type ProviderIssueDiscussion,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   ReplyMarkdown,
   type ReplyMarkdownComponents,
