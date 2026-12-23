@@ -232,7 +232,7 @@ async fn crash_after_stop(
     let log = root.with_extension("crash.log");
     let output = std::fs::File::create(&log).unwrap();
     let mut process = ChildOwner(Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "application::service::mutation::tests::parent_stop::confirmed_recovery::confirmed_stop_crash_child", "--ignored", "--nocapture"])
+        .args(["--exact", "application::service::sending::mutation::tests::parent_stop::confirmed_recovery::confirmed_stop_crash_child", "--ignored", "--nocapture"])
         .env("NESSA_MUTATION_ROOT", root).env("NESSA_MUTATION_TARGET", target.to_string())
         .env("NESSA_STOP_CASCADE", cascade.to_string()).env("NESSA_STOP_STAGE",stage)
         .stdout(Stdio::from(output.try_clone().unwrap())).stderr(Stdio::from(output)).spawn().unwrap());
@@ -1057,7 +1057,7 @@ async fn original_decline_preparation_and_audit_receipt_survive_actual_process_l
         let log = root.with_extension(format!("{stage}.log"));
         let output = std::fs::File::create(&log).unwrap();
         let mut process=ChildOwner(Command::new(std::env::current_exe().unwrap())
-            .args(["--exact","application::service::mutation::tests::parent_stop::confirmed_recovery::historical_decline_crash_child","--ignored","--nocapture"])
+            .args(["--exact","application::service::sending::mutation::tests::parent_stop::confirmed_recovery::historical_decline_crash_child","--ignored","--nocapture"])
             .env("NESSA_MUTATION_ROOT",&root).env("NESSA_MUTATION_TARGET",target.to_string()).env("NESSA_DECLINE_STAGE",stage).env("NESSA_DECLINE_PHYSICAL",physical)
             .stdout(Stdio::from(output.try_clone().unwrap())).stderr(Stdio::from(output)).spawn().unwrap());
         wait_marker(&root, "decline-ready", &mut process, &log).await;

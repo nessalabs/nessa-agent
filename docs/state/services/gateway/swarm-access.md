@@ -10,10 +10,10 @@ summary: "Across many threads, only a turn its owner started uses the thread
   committed."
 parent: gateway
 sources:
-  - crates/nessa-conversation/src/application/service/agent_tools.rs
-  - crates/nessa-conversation/src/application/service/parent_stop.rs
-  - crates/nessa-conversation/src/application/service/raised_access.rs
-  - crates/nessa-conversation/src/application/service/resumption.rs
+  - crates/nessa-conversation/src/application/service/tools/agent_tools.rs
+  - crates/nessa-conversation/src/application/service/ending/parent_stop.rs
+  - crates/nessa-conversation/src/application/service/reviewing/raised_access.rs
+  - crates/nessa-conversation/src/application/service/sending/resumption.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SwarmAccess.tla
