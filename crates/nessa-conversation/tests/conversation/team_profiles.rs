@@ -1099,6 +1099,16 @@ async fn spec_conn_011_github_connectors_of_the_profile() {
     assert_eq!(recorded[0].host.as_deref(), Some("github.com"));
     assert!(!recorded[0].allowed);
     assert_eq!(recorded[1].method, "tools/call");
+    assert!(!refused.undecided);
+    assert!(recorded[0].undecided, "no agent of the chat was running");
+    assert!(!recorded[1].undecided, "it is a connector of another kind");
+    let without_profile = service.github_installation(&unbound, "github.com").await;
+    assert!(matches!(
+        without_profile,
+        Err(ConversationError::ProfileRequired)
+    ));
+    let refused = audit.0.lock().unwrap().pop().unwrap();
+    assert!(!refused.allowed && !refused.undecided);
     service.shutdown().await.unwrap();
 }
 

@@ -24,3 +24,11 @@ pub mod methods;
 pub mod owner_phone;
 pub mod passive_read;
 pub mod record_read;
+
+fn present<'de, Value, Source>(source: Source) -> Result<Option<Value>, Source::Error>
+where
+    Value: serde::Deserialize<'de>,
+    Source: serde::Deserializer<'de>,
+{
+    Value::deserialize(source).map(Some)
+}

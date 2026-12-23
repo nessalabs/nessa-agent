@@ -120,7 +120,6 @@ impl TerminalHub {
                 ) {
                     Ok(outcome) if outcome.wrote_file => tracing::info!(
                         terminal = %terminal,
-                        program = %program,
                         "terminal program will be kept across restarts"
                     ),
                     Ok(_) => {}
@@ -230,7 +229,7 @@ impl TerminalHub {
         tracing::info!(
             enabled = requested.enabled,
             rules = requested.rules.len(),
-            "terminal resume settings changed"
+            "terminal resume settings change asked for"
         );
         let phase = resume.phase();
         let bit_changes = requested.enabled != was.enabled;
@@ -690,7 +689,6 @@ impl TerminalHub {
                     tracing::info!(
                         terminal = %entry.id,
                         principal = %marked.principal,
-                        program = %marked.record.argv.first().map(String::as_str).unwrap_or(""),
                         "terminal program resumed after restart"
                     );
                     RestoreOpen::Started

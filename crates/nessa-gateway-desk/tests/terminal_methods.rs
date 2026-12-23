@@ -487,11 +487,12 @@ async fn an_open_says_nothing_happened_only_when_no_program_may_have_run() {
             NO,
         ),
         (
-            TerminalError::StartUnanswered,
+            TerminalError::StartUnsure("no answer".into()),
             "terminal_start_failed",
             UNKNOWN,
         ),
         (TerminalError::Unknown, "terminal_unavailable", UNKNOWN),
+        (TerminalError::NotFound, "terminal_not_found", UNKNOWN),
     ] {
         *setup.engine.next_start.lock().unwrap() = Some(error.clone());
         assert_eq!(
@@ -910,6 +911,7 @@ async fn a_gateway_without_terminals_says_so() {
     let none = ("terminal_unavailable", NO);
     let settings = json!({ "enabled": true, "rules": [] });
     let kept = json!({ "terminalId": "t_kept" });
+    each_on_a_terminal!(&setup, &window, "t_kept", none);
     assert_eq!(
         refused::<TerminalOpen>(&setup, &window, shell("r")).await,
         none

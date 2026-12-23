@@ -1,17 +1,17 @@
 //! Authenticated wire commands translate into the server-owned conversation service.
 //! The socket has already checked current access and the conversation action grant.
 use super::{
+    acting::ActsAs,
     read_access::CatalogueReader,
     socket::{failure, failure_with_details, success},
     state::ProductRouteState,
 };
 use crate::conversation::application::{
-    binding_of, error_code, refusal_causes, rule_principal, ArtifactReach, ArtifactRevise,
-    CatalogueHead, CommandStanding, CommentReader, ConversationCaller, ConversationError,
-    ConversationService, EasyChoices, FailureRetry, GrantedConversationRead, HelperSettingsChange,
-    HelperSettingsKey, ListedPermissionRule, ObservationPage, PermissionRuleCatalog,
-    PreferenceUpdate, ProjectRuleProposalView, QuestionChoiceInput, ReadOpening, Reader,
-    RequestedAgent, RequestedConversation, RuleCatalogError, RuleChange, RuleChangeOp,
+    error_code, refusal_causes, rule_principal, ArtifactReach, ArtifactRevise, CatalogueHead,
+    CommentReader, ConversationCaller, ConversationError, ConversationService, EasyChoices,
+    FailureRetry, GrantedConversationRead, HelperSettingsChange, HelperSettingsKey,
+    ObservationPage, PreferenceUpdate, ProjectRuleProposalView, QuestionChoiceInput, ReadOpening,
+    Reader, RequestedAgent, RequestedConversation, RuleCatalogError, RuleChange, RuleChangeOp,
     RuleChangeRequest, RulePrincipal, SentFrom, StoredHelperSettings, StoredProjectRule,
     StoredRuleSource, SubmissionMode, SubmittedArtifact, SubmittedFile, SubmittedImage,
     SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
@@ -24,43 +24,39 @@ use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
 use nessa_projection::CommittedCursor;
 use nessa_protocol::product::generated::{
     ApprovalMode as WireApprovalMode, ApprovalModeChoice, ConversationAnswerParams,
-    ConversationAnswerQuestionParams, ConversationArchiveParams, ConversationCancelParams,
-    ConversationCloseParams, ConversationCommandOperation, ConversationCommandOutcome,
-    ConversationCommandReceipt, ConversationCommandStage, ConversationCreateParams,
-    ConversationCreateResult, ConversationDecisionsParams, ConversationDecisionsResult,
-    ConversationDeleteParams, ConversationForkParams, ConversationListParams,
-    ConversationListResult, ConversationMutationResult, ConversationObserveCursor,
-    ConversationObserveParams, ConversationObserveResult, ConversationPauseAutoPickParams,
-    ConversationPauseAutoPickResult, ConversationPermissionAnswerErrorDetails,
-    ConversationPermissionReviewParams, ConversationPermissionReviewResult,
-    ConversationPermissionRulesParams, ConversationPermissionRulesResult,
-    ConversationPermissionSelectionState, ConversationPlanProgress,
-    ConversationQuestionReviewParams, ConversationQuestionReviewResult,
+    ConversationAnswerQuestionParams, ConversationCancelParams, ConversationCloseParams,
+    ConversationCommandOperation, ConversationCommandOutcome, ConversationCommandReceipt,
+    ConversationCommandStage, ConversationCreateParams, ConversationCreateResult,
+    ConversationDecisionsParams, ConversationDecisionsResult, ConversationForkParams,
+    ConversationListParams, ConversationListResult, ConversationMutationResult,
+    ConversationObserveCursor, ConversationObserveParams, ConversationObserveResult,
+    ConversationPauseAutoPickParams, ConversationPauseAutoPickResult,
+    ConversationPermissionAnswerErrorDetails, ConversationPermissionReviewParams,
+    ConversationPermissionReviewResult, ConversationPermissionSelectionState,
+    ConversationPlanProgress, ConversationQuestionReviewParams, ConversationQuestionReviewResult,
     ConversationReadAttachmentParams, ConversationReadEarlierParams, ConversationReadParams,
     ConversationReadTranscriptParams, ConversationReceiptParams, ConversationReceiptResult,
-    ConversationRemoveParams, ConversationRenameParams, ConversationReorderParams,
-    ConversationResetSandboxParams, ConversationResetSandboxResult,
-    ConversationRevokePermissionRuleParams, ConversationRevokePermissionRuleResult,
-    ConversationSandbox, ConversationSearchTranscriptParams, ConversationSelectionErrorDetails,
-    ConversationSelectionOutcome, ConversationSendParams, ConversationSetApprovalModeParams,
-    ConversationSetApprovalModeResult, ConversationSetModelParams, ConversationSetModelResult,
-    ConversationSetProfileParams, ConversationSetUsageLimitAutoContinueParams,
-    ConversationSetUsageLimitAutoContinueResult, ConversationStartFreshParams,
-    ConversationStopParams, ConversationSummary, ConversationSwitchAgentParams,
-    ConversationSwitchAgentResult, ConversationView as WireConversationView, DecisionAgentGuess,
-    DecisionChangeNote, DecisionDayBucket, DecisionExplainParams, DecisionExplainResult,
-    DecisionForgetNoteParams, DecisionForgetNoteResult, DecisionHelperAnswered,
-    DecisionHelperFlags, DecisionHelperNote, DecisionHelperQueueParams, DecisionHelperQueueResult,
-    DecisionHelperReturn, DecisionHelperSettingsParams, DecisionHelperSettingsState,
-    DecisionLogParams, DecisionLogResult, DecisionLogRow, DecisionOverviewParams,
-    DecisionOverviewResult, DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor,
-    DecisionRecentRow, DecisionRuleQuestion, DecisionSetHelperParams, DecisionSetHelperResult,
+    ConversationRemoveParams, ConversationReorderParams, ConversationResetSandboxParams,
+    ConversationResetSandboxResult, ConversationSandbox, ConversationSearchTranscriptParams,
+    ConversationSelectionErrorDetails, ConversationSelectionOutcome, ConversationSendParams,
+    ConversationSetApprovalModeParams, ConversationSetApprovalModeResult,
+    ConversationSetModelParams, ConversationSetModelResult, ConversationSetProfileParams,
+    ConversationSetUsageLimitAutoContinueParams, ConversationSetUsageLimitAutoContinueResult,
+    ConversationStartFreshParams, ConversationStopParams, ConversationSummary,
+    ConversationSwitchAgentParams, ConversationSwitchAgentResult,
+    ConversationView as WireConversationView, DecisionAgentGuess, DecisionChangeNote,
+    DecisionDayBucket, DecisionExplainParams, DecisionExplainResult, DecisionForgetNoteParams,
+    DecisionForgetNoteResult, DecisionHelperAnswered, DecisionHelperFlags, DecisionHelperNote,
+    DecisionHelperQueueParams, DecisionHelperQueueResult, DecisionHelperReturn,
+    DecisionHelperSettingsParams, DecisionHelperSettingsState, DecisionLogParams,
+    DecisionLogResult, DecisionLogRow, DecisionOverviewParams, DecisionOverviewResult,
+    DecisionOverviewTotals, DecisionProjectSummary, DecisionRecentActor, DecisionRecentRow,
+    DecisionRuleQuestion, DecisionSetHelperParams, DecisionSetHelperResult,
     DecisionShowAnywayParams, DecisionShowAnywayResult, ModelChangeEffect, OwnerAsk,
     OwnerAskAccess, OwnerAskChoice, OwnerAskRuleRef, OwnerDecision, OwnerDecisionOutcome,
-    OwnerDecisionState, PermissionRule, PermissionRuleEffect, ProjectRuleHistoryEntry,
-    ProjectRuleProposal, ProjectRuleRecord, ProjectRuleSource, ProjectRulesParams,
-    ProjectRulesResult, RuleChangeAction, RuleChangeParams, RuleChangeResult,
-    MAX_REVIEW_RANGE_BYTES,
+    OwnerDecisionState, ProjectRuleHistoryEntry, ProjectRuleProposal, ProjectRuleRecord,
+    ProjectRuleSource, ProjectRulesParams, ProjectRulesResult, RuleChangeAction, RuleChangeParams,
+    RuleChangeResult, MAX_REVIEW_RANGE_BYTES,
 };
 use nessa_protocol::product::generated::{
     ArtifactActorKind, ArtifactCommentParams, ArtifactCommentsParams, ArtifactGetParams,
@@ -178,12 +174,6 @@ async fn answer(
     initiation: Initiation,
     client: Option<&str>,
 ) -> Result<OutgoingMessage, ConversationError> {
-    if matches!(
-        frame.method.as_str(),
-        "conversation.permissionRules" | "conversation.revokePermissionRule"
-    ) {
-        return Ok(dispatch_permission_rules(state, session, frame).await);
-    }
     // Catalogue refusal precedes service availability (row L12). Retain the
     // admitted scope for the read rather than resolving the binding again.
     let list_scope = if matches!(
@@ -267,47 +257,21 @@ async fn answer(
     // principal.
     // A person a share admitted opens the chat as its owner, as a grant's
     // peer does, and the turn is saved as theirs.
-    let grantor = match initiation.initiator() {
-        Initiator::Grant(_) => match state.reads.passive_read.as_ref() {
-            Some((receivers, _, _)) => binding_of(receivers.as_ref(), session.context())
-                .await
-                .ok()
-                .flatten()
-                .map(|binding| binding.owner_id),
-            None => None,
-        },
-        Initiator::Shared(_) => {
+    let acts_as = match initiation.initiator() {
+        Initiator::Grant(_) => ActsAs::through_a_grant(state, session).await,
+        Initiator::Shared(person) => {
             let id = frame
                 .params
                 .get("conversationId")
                 .and_then(serde_json::Value::as_str)
                 .ok_or(ConversationError::InvalidInput)
                 .and_then(conversation_id)?;
-            Some(service.owner_principal(&id).await?)
+            ActsAs::through_a_share(service, &id, person.clone()).await?
         }
-        Initiator::Owner | Initiator::Agent(_) => None,
-    };
-    // A person a share admitted opens the chat as its standing says
-    // (`CommandStanding::opened`), the same as an auto-picked answer of theirs.
-    let standing = match (initiation.initiator(), &grantor) {
-        (Initiator::Shared(person), Some(owner)) => Some(CommandStanding::Shared {
-            person: person.clone(),
-            acting: owner.clone(),
-        }),
-        _ => None,
+        Initiator::Owner | Initiator::Agent(_) => ActsAs::Themselves,
     };
     let session_caller = |request_id: String| caller(session, request_id);
-    let caller = |request_id: String| {
-        let acting = session_caller(request_id);
-        match (&standing, &grantor) {
-            (Some(standing), _) => standing.opened(acting).0,
-            (None, Some(owner)) => ConversationCaller {
-                principal_id: owner.clone(),
-                ..acting
-            },
-            (None, None) => acting,
-        }
-    };
+    let caller = |request_id: String| acts_as.opens(session_caller(request_id));
     let result: Result<OutgoingMessage, ConversationError> = async {
         match frame.method.as_str() {
             "conversation.create" => {
@@ -1231,23 +1195,6 @@ async fn answer(
                     },
                 ))
             }
-            "conversation.archive" | "conversation.unarchive" => {
-                let params = target_params!(ConversationArchiveParams);
-                let applied = service
-                    .archive(
-                        conversation_id(&params.conversation_id)?,
-                        caller(params.request_id.clone()),
-                        frame.method == "conversation.archive",
-                    )
-                    .await?;
-                Ok(success(
-                    &frame.id,
-                    &ConversationMutationResult {
-                        request_id: params.request_id,
-                        applied,
-                    },
-                ))
-            }
             "artifact.get" | "artifact.versions" | "artifact.revise" => {
                 Box::pin(artifact_answer(state, session, service, frame)).await
             }
@@ -1363,26 +1310,6 @@ async fn answer(
                     super::artifact_comments::write(state, session, service, &frame.id, target, ask)
                         .await
                 }
-            }
-            "conversation.rename" => {
-                let params = target_params!(ConversationRenameParams);
-                // The domain owns what a title may be; the schema only bounds it.
-                let title = ConversationTitle::new(&params.title)
-                    .map_err(|_| ConversationError::InvalidInput)?;
-                let applied = service
-                    .rename(
-                        conversation_id(&params.conversation_id)?,
-                        caller(params.request_id.clone()),
-                        title,
-                    )
-                    .await?;
-                Ok(success(
-                    &frame.id,
-                    &ConversationMutationResult {
-                        request_id: params.request_id,
-                        applied,
-                    },
-                ))
             }
             "conversation.decisions" => {
                 let params = target_params!(ConversationDecisionsParams);
@@ -1601,30 +1528,6 @@ async fn answer(
                     Err(code) => Ok(failure(&frame.id, code)),
                 }
             }
-            "conversation.delete" => {
-                let params = target_params!(
-                    ConversationDeleteParams,
-                    crate::conversation::application::AccessAction::Erase
-                );
-                let applied = service
-                    .delete_with(
-                        conversation_id(&params.conversation_id)?,
-                        caller(params.request_id.clone()),
-                        if params.delete_artifacts.unwrap_or(false) {
-                            nessa_artifacts::application::ChatArtifacts::Delete
-                        } else {
-                            nessa_artifacts::application::ChatArtifacts::Keep
-                        },
-                    )
-                    .await?;
-                Ok(success(
-                    &frame.id,
-                    &ConversationMutationResult {
-                        request_id: params.request_id,
-                        applied,
-                    },
-                ))
-            }
             _ => Ok(failure(
                 &frame.id,
                 ConversationErrorCode::UnknownMethod.as_str(),
@@ -1665,7 +1568,7 @@ pub(super) fn trace_refused(method: &str, code: &str) {
 
 /// Every cause behind a refusal answered as an error, beside its
 /// `conversation command refused` line: the wire code keeps only one.
-fn trace_refusal_causes(method: &str, error: &ConversationError) {
+pub(super) fn trace_refusal_causes(method: &str, error: &ConversationError) {
     tracing::warn!(
         method,
         code = error_code(error).as_str(),
@@ -1684,63 +1587,6 @@ fn interaction_key(key: &str) -> Result<(), ConversationError> {
     }
 }
 
-/// List and revoke remembered rules. Who may is the authenticated
-/// membership, not the turn-initiation category admission used.
-async fn dispatch_permission_rules(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    frame: RequestFrame,
-) -> OutgoingMessage {
-    let principal = match authenticated_rule_principal(state, session).await {
-        Ok(principal) => principal,
-        Err(code) => return failure(&frame.id, code),
-    };
-    let rules = match remembered_rules(state, &frame.id) {
-        Ok(rules) => rules,
-        Err(response) => return *response,
-    };
-    match frame.method.as_str() {
-        "conversation.permissionRules" => {
-            let Ok(params) =
-                serde_json::from_value::<ConversationPermissionRulesParams>(frame.params)
-            else {
-                return failure(&frame.id, ConversationErrorCode::InvalidRequest.as_str());
-            };
-            match rules.list(principal) {
-                Ok(listed) => success(
-                    &frame.id,
-                    &ConversationPermissionRulesResult {
-                        request_id: params.request_id,
-                        rules: listed.into_iter().filter_map(listed_rule).collect(),
-                    },
-                ),
-                Err(error) => failure(&frame.id, catalog_code(error)),
-            }
-        }
-        "conversation.revokePermissionRule" => {
-            let Ok(params) =
-                serde_json::from_value::<ConversationRevokePermissionRuleParams>(frame.params)
-            else {
-                return failure(&frame.id, ConversationErrorCode::InvalidRequest.as_str());
-            };
-            let Ok(actor) = caller(session, params.request_id.clone()).actor() else {
-                return failure(&frame.id, ConversationErrorCode::InvalidRequest.as_str());
-            };
-            match rules.revoke(&params.rule_id, principal, &actor) {
-                Ok(applied) => success(
-                    &frame.id,
-                    &ConversationRevokePermissionRuleResult {
-                        request_id: params.request_id,
-                        applied,
-                    },
-                ),
-                Err(error) => failure(&frame.id, catalog_code(error)),
-            }
-        }
-        _ => failure(&frame.id, ConversationErrorCode::UnknownMethod.as_str()),
-    }
-}
-
 /// The membership Cedar's rule policy is asked about.
 ///
 /// An admin is the local owner or one of that owner's surfaces. A member is
@@ -1750,17 +1596,9 @@ async fn authenticated_rule_principal(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
 ) -> Result<RulePrincipal, &'static str> {
-    let snapshot = ReadCurrentSession {
-        access: state.access.as_ref(),
-        clock: state.clock.as_ref(),
-    }
-    .execute(session)
-    .await
-    .map_err(super::socket::admission_code)?;
-    Ok(match snapshot.membership.role() {
-        MembershipRole::Admin => RulePrincipal::Owner,
-        MembershipRole::Member => RulePrincipal::Grant,
-    })
+    RulePrincipal::current(state.access.as_ref(), state.clock.as_ref(), session)
+        .await
+        .map_err(super::socket::admission_code)
 }
 
 /// Who an answer is recorded as.
@@ -1784,49 +1622,11 @@ fn noted_permission_caller(principal: RulePrincipal) -> PermissionCaller {
     }
 }
 
-/// The remembered rules, or the refusal when this gateway has none.
-///
-/// Who may read or change them is Cedar's answer, from the authenticated
-/// membership. This does not decide that.
-fn remembered_rules<'a>(
-    state: &'a ProductRouteState,
-    request_id: &str,
-) -> Result<&'a dyn PermissionRuleCatalog, Box<OutgoingMessage>> {
-    state
-        .conversation
-        .permission_rules
-        .as_deref()
-        .map(|rules| rules as &dyn PermissionRuleCatalog)
-        .ok_or_else(|| {
-            Box::new(failure(
-                request_id,
-                ConversationErrorCode::ConversationsNotConfigured.as_str(),
-            ))
-        })
-}
-
 fn catalog_code(error: RuleCatalogError) -> &'static str {
     match error {
         RuleCatalogError::Refused => "forbidden",
         RuleCatalogError::Unavailable => "temporarily_unavailable",
     }
-}
-
-fn listed_rule(rule: ListedPermissionRule) -> Option<PermissionRule> {
-    let effect = match rule.effect {
-        "allow" => PermissionRuleEffect::Allow,
-        "deny" => PermissionRuleEffect::Deny,
-        _ => return None,
-    };
-    Some(PermissionRule {
-        id: rule.id,
-        revision: rule.revision,
-        workspace: rule.workspace,
-        source: rule.source,
-        tool: rule.tool,
-        site: rule.site,
-        effect,
-    })
 }
 
 /// Registers the first-token clock for one freshly queued send.
@@ -2173,14 +1973,7 @@ fn usage_limit_preference_facts(
 /// The caller's optional client metadata is deliberately not used to
 /// attribute SDK commands.
 pub(super) fn caller(session: &AuthenticatedSession, request_id: String) -> ConversationCaller {
-    let context = session.context();
-    ConversationCaller {
-        organization_id: context.organization_id().clone(),
-        principal_id: context.principal_id().clone(),
-        surface_id: context.credential_id().as_str().to_owned(),
-        action_id: request_id,
-        person: None,
-    }
+    ConversationCaller::signed_in(session, request_id)
 }
 
 fn permission_answer_failure(

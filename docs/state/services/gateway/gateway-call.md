@@ -3,7 +3,7 @@ id: gateway-call
 title: Carry one request through the gateway
 kind: statechart
 status: implemented
-sourceRevision: 5ab001846a87dfdfdee06dcc124a0927dee51f59
+sourceRevision: 5cc6fb25fa372bf723b3d8cbd432ad12a7f1201d
 parent: gateway
 summary: One request takes a place in its lane, is allowed by Cedar, reaches one
   handler and is answered once. An answer that says nothing happened is always

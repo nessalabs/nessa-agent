@@ -534,7 +534,7 @@ fn a_kept_program_stays_kept_when_the_helper_went_away_as_it_started() {
         (TerminalError::Unavailable, true),
         (TerminalError::Unknown, true),
         (TerminalError::Spawn("no such shell".into()), false),
-        (TerminalError::StartUnanswered, false),
+        (TerminalError::StartUnsure("no answer".into()), false),
     ] {
         let store = Arc::new(MemoryResumeStore::default());
         store

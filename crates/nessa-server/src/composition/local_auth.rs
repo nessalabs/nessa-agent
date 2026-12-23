@@ -408,7 +408,7 @@ pub(super) async fn product_state(
                             box_releases.clone(),
                         )
                         .with_stable_address(Arc::new(
-                            nessa_gateway::cloud_boxes::infrastructure::WebSocketGatewayProbe,
+                            nessa_gateway_machines::cloud_boxes::infrastructure::WebSocketGatewayProbe,
                         )),
                     ),
                 },
@@ -771,7 +771,7 @@ pub(super) async fn product_state(
                     ))
                 })?;
                 #[cfg(unix)]
-                nessa_gateway::cloud_boxes::infrastructure::bind_box_homes(
+                nessa_gateway_machines::cloud_boxes::infrastructure::bind_box_homes(
                     &built.service,
                     &cloud_boxes_service,
                 );
@@ -1331,6 +1331,7 @@ pub(super) async fn product_state(
         ),
     ));
     product = product.with_enterprise(linked);
+    let mut attest = None;
     let native = match native {
         Some((prepared, commands, peers)) => {
             let shared_chats = Arc::new(crate::product::shared_chat::PeerCacheChats::new(
@@ -1338,22 +1339,20 @@ pub(super) async fn product_state(
                 product.clock.clone(),
                 product.uptime_clock.clone(),
             ));
-            product = product.with_org(Arc::new(
-                nessa_gateway::org_attest::application::OrgAttest::new(
-                    Arc::new(nessa_gateway::org_attest::infrastructure::SignerSeal(
-                        prepared.statement_signer(),
-                    )),
-                    org_offers,
-                    Arc::new(
-                        nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator::new()
-                            .map_err(setup_error)?,
-                    ),
-                    Arc::new(SystemClock),
-                    organization_name,
-                    std::env::var("NESSA_ORGANIZATION_RELAY")
-                        .ok()
-                        .filter(|relay| !relay.is_empty()),
+            attest = Some(nessa_gateway_people::OrgAttest::new(
+                Arc::new(nessa_gateway_people::SignerSeal(
+                    prepared.statement_signer(),
+                )),
+                org_offers,
+                Arc::new(
+                    nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator::new()
+                        .map_err(setup_error)?,
                 ),
+                Arc::new(SystemClock),
+                organization_name,
+                std::env::var("NESSA_ORGANIZATION_RELAY")
+                    .ok()
+                    .filter(|relay| !relay.is_empty()),
             ));
             product = product
                 .with_pairing(Arc::new(commands))
@@ -1608,11 +1607,17 @@ pub(super) async fn product_state(
         }
     }
     let roster = hosted.as_ref().map(super::identity::HostedSignIn::people);
-    if let Some(people) =
-        super::areas::people(&product, group_resources, roster, org_registry.clone())
-    {
+    if let Some(people) = super::areas::people(
+        &product,
+        group_resources,
+        roster,
+        org_registry.clone(),
+        attest,
+    ) {
         product = product.with_areas(people);
     }
+    let sessions = super::sessions_area::sessions(&product);
+    product = product.with_areas(sessions);
     let work = super::work_area::work(&product);
     product = product.with_areas(work);
     let terminals = super::desk_area::terminals(&product, terminal_host);

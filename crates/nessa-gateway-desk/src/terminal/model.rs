@@ -188,7 +188,7 @@ pub enum TerminalError {
     Invalid,
     /// The program could not be started.
     Spawn(String),
-    StartUnanswered,
+    StartUnsure(String),
     /// A kept program's file could not be changed.
     Storage(String),
     /// The helper refused the change, or the wait ended while it was still there.

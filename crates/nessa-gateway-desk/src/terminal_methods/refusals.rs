@@ -1,5 +1,6 @@
 use nessa_gateway_frame::Refused;
 use nessa_product_values::SharedRefusal;
+use nessa_protocol::product::generated::{TerminalResumeRuleDetails, TerminalResumeRulePart};
 use nessa_protocol::product::methods::{
     TerminalAttachError, TerminalCloseError, TerminalDetachError, TerminalFitError,
     TerminalFocusError, TerminalForgetSavedError, TerminalHistoryError, TerminalInputError,
@@ -16,15 +17,15 @@ pub(super) fn not_opened(error: TerminalError) -> Refused<TerminalOpenError> {
     use TerminalOpenError as Code;
     match error {
         TerminalError::Unavailable => Refused::Because(Code::TerminalUnavailable),
-        TerminalError::NotFound => Refused::Because(Code::TerminalNotFound),
+        TerminalError::NotFound => Refused::Unknown(Code::TerminalNotFound),
         TerminalError::Limit => Refused::Because(Code::TerminalLimit),
         TerminalError::Invalid => unreadable(),
         TerminalError::Spawn(reason) => {
             tracing::warn!(%reason, "terminal did not start");
             Refused::Because(Code::TerminalStartFailed)
         }
-        TerminalError::StartUnanswered => {
-            tracing::warn!("terminal helper did not say in time whether the terminal started");
+        TerminalError::StartUnsure(reason) => {
+            tracing::warn!(%reason, "terminal may have started");
             Refused::Unknown(Code::TerminalStartFailed)
         }
         TerminalError::Unknown
@@ -48,7 +49,7 @@ pub(super) trait OfAView: Sized {
             | TerminalError::Unknown
             | TerminalError::Refused
             | TerminalError::Closing
-            | TerminalError::StartUnanswered
+            | TerminalError::StartUnsure(_)
             | TerminalError::Spawn(_)
             | TerminalError::Storage(_) => Refused::Unknown(Self::UNAVAILABLE),
         }
@@ -92,7 +93,7 @@ pub(super) fn not_closed(error: TerminalError) -> Refused<TerminalCloseError> {
         | TerminalError::Unknown
         | TerminalError::Limit
         | TerminalError::Closing
-        | TerminalError::StartUnanswered
+        | TerminalError::StartUnsure(_)
         | TerminalError::Spawn(_) => Refused::Unknown(Code::TerminalUnavailable),
     }
 }
@@ -111,7 +112,7 @@ pub(super) fn not_renamed(error: TerminalError) -> Refused<TerminalRenameError> 
         | TerminalError::Unknown
         | TerminalError::Refused
         | TerminalError::Limit
-        | TerminalError::StartUnanswered
+        | TerminalError::StartUnsure(_)
         | TerminalError::Spawn(_) => Refused::Unknown(Code::TerminalUnavailable),
     }
 }
@@ -130,7 +131,7 @@ pub(super) fn not_forgotten(error: TerminalError) -> Refused<TerminalForgetSaved
         | TerminalError::Refused
         | TerminalError::Closing
         | TerminalError::Limit
-        | TerminalError::StartUnanswered
+        | TerminalError::StartUnsure(_)
         | TerminalError::Spawn(_) => Refused::Unknown(Code::TerminalUnavailable),
     }
 }
@@ -144,11 +145,13 @@ pub(super) fn not_set(error: ResumeSettingsError) -> Refused<TerminalSetResumeSe
         }
         ResumeSettingsError::Invalid(RuleError::Invalid(part)) => {
             let field = match part {
-                RulePart::Program => "program",
-                RulePart::Folder => "folder",
-                RulePart::Args => "args",
+                RulePart::Program => TerminalResumeRulePart::Program,
+                RulePart::Folder => TerminalResumeRulePart::Folder,
+                RulePart::Args => TerminalResumeRulePart::Args,
             };
-            Refused::Because(Code::TerminalResumeRuleInvalid { field })
+            Refused::Because(Code::TerminalResumeRuleInvalid(TerminalResumeRuleDetails {
+                field,
+            }))
         }
         ResumeSettingsError::Storage(reason) => {
             tracing::warn!(%reason, "terminal resume settings not kept");

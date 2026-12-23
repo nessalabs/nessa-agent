@@ -294,11 +294,11 @@ pub struct LinkingRoutes {
 pub struct MachineRoutes {
     /// The hub's devices (`devices.list`). `None` answers
     /// `devices_unavailable`.
-    pub devices: Option<Arc<crate::devices::application::Devices>>,
+    pub devices: Option<Arc<nessa_gateway_machines::devices::application::Devices>>,
     #[cfg(unix)]
-    pub workspaces: Option<Arc<crate::workspaces::application::Workspaces>>,
+    pub workspaces: Option<Arc<nessa_gateway_machines::workspaces::application::Workspaces>>,
     #[cfg(unix)]
-    pub cloud_boxes: Option<Arc<crate::workspaces::application::CloudBoxes>>,
+    pub cloud_boxes: Option<Arc<nessa_gateway_machines::workspaces::application::CloudBoxes>>,
     pub compute: Option<Arc<crate::compute::application::ComputeDesk>>,
     pub cloud_aws: Option<Arc<nessa_aws_setup::application::Desk>>,
     pub remote_gateways: Option<Arc<crate::remote_gateways::application::RemoteGateways>>,
@@ -347,7 +347,6 @@ pub struct AccountRoutes {
     /// Shared vault; each socket attaches a distinct non-owning lease.
     pub vault: Option<Arc<super::VaultRoutes>>,
     pub vault_lease: Option<nessa_vault::application::Lease>,
-    pub org: Option<Arc<crate::org_attest::application::OrgAttest>>,
     pub enterprise: Option<Arc<nessa_enterprise::link::application::LinkedOrganization>>,
     pub guests: Option<Arc<GuestRoutes>>,
     pub bridges: Option<Arc<crate::guest_bridge::application::GuestBridges>>,
@@ -844,12 +843,6 @@ impl ProductRouteState {
         self
     }
 
-    /// Register the organization's `org.*` and `share.offer*` methods.
-    pub fn with_org(mut self, org: Arc<crate::org_attest::application::OrgAttest>) -> Self {
-        self.accounts.org = Some(org);
-        self
-    }
-
     pub fn with_enterprise(
         mut self,
         linked: Arc<nessa_enterprise::link::application::LinkedOrganization>,
@@ -873,7 +866,7 @@ impl ProductRouteState {
     #[cfg(unix)]
     pub fn with_workspaces(
         mut self,
-        workspaces: Arc<crate::workspaces::application::Workspaces>,
+        workspaces: Arc<nessa_gateway_machines::workspaces::application::Workspaces>,
     ) -> Self {
         self.machines.workspaces = Some(workspaces);
         self
@@ -882,7 +875,7 @@ impl ProductRouteState {
     #[cfg(unix)]
     pub fn with_cloud_boxes(
         mut self,
-        cloud_boxes: Arc<crate::workspaces::application::CloudBoxes>,
+        cloud_boxes: Arc<nessa_gateway_machines::workspaces::application::CloudBoxes>,
     ) -> Self {
         self.machines.cloud_boxes = Some(cloud_boxes);
         self
@@ -954,7 +947,10 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_devices(mut self, devices: Arc<crate::devices::application::Devices>) -> Self {
+    pub fn with_devices(
+        mut self,
+        devices: Arc<nessa_gateway_machines::devices::application::Devices>,
+    ) -> Self {
         self.machines.devices = Some(devices);
         self
     }

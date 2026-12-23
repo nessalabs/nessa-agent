@@ -41,12 +41,9 @@ impl Handle<TerminalList> for TerminalsArea {
         _: NoParams,
     ) -> Result<TerminalListResult, Refused<TerminalListError>> {
         let terminals = self
-            .on_its_link(caller, |link| {
-                link.hub()?.available().then(|| link.list()).transpose()
-            })
+            .on_its_link(caller, TerminalLink::list)
             .await
             .and_then(Result::ok)
-            .flatten()
             .ok_or(Refused::Because(TerminalListError::TerminalUnavailable))?;
         Ok(TerminalListResult {
             terminals: terminals.iter().map(summary).collect(),

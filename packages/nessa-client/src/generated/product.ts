@@ -154,6 +154,11 @@ export const EnterpriseAdminErrorCode = {
 } as const
 export type EnterpriseAdminErrorCode =
   (typeof EnterpriseAdminErrorCode)[keyof typeof EnterpriseAdminErrorCode]
+/** Attached to a refusal coded enterprise_refused. */
+export interface EnterpriseRefusedDetails {
+  /** The rule the enterprise refused by, such as enterprise_of_one. */
+  refusal: string
+}
 /** The person who issued an open enterprise invite. */
 export interface EnterpriseInviteIssuer {
   /** The issuer's enterprise person id. */
@@ -8593,7 +8598,7 @@ export interface TerminalSavedProgram {
   /** Whether its terminal is running now. */
   open: boolean
 }
-/** Why the gateway refused a terminal method. invalid_request: a size, title, origin or view the method does not take. terminal_unavailable: this gateway runs no terminals, its terminal helper did not answer, or it is stopping. terminal_not_found: the caller has no such terminal, or this connection no such view of it; a terminal that ended takes no input. channel_not_found and conversation_not_found: the place the terminal was to open in. terminal_folder_missing: that place's folder is not on this machine. terminal_limit: the caller holds as many terminals, or the terminal as many views, as it may. terminal_start_failed: the program did not start, or the helper did not say in time that it did. terminal_closing: a close of this terminal waits for its answer. terminal_resume_storage_unavailable: the programs that come back could not be read or saved. terminal_resume_rules_limit: too many rules. terminal_resume_rule_invalid: a rule names no program, folder or arguments it could match (details: field, which is program, folder or args). */
+/** Why the gateway refused a terminal method. invalid_request: a size, title, origin or view the method does not take. terminal_unavailable: this gateway runs no terminals, its terminal helper did not answer, or it is stopping. terminal_not_found: the caller has no such terminal, or this connection no such view of it; a terminal that ended takes no input. channel_not_found and conversation_not_found: the place the terminal was to open in. terminal_folder_missing: that place's folder is not on this machine. terminal_limit: the caller holds as many terminals, or the terminal as many views, as it may. terminal_start_failed: the program did not start, or the helper did not say in time that it did. terminal_closing: a close of this terminal waits for its answer. terminal_resume_storage_unavailable: the programs that come back could not be read or saved. terminal_resume_rules_limit: too many rules. terminal_resume_rule_invalid: a rule names no program, folder or arguments it could match (details: TerminalResumeRuleDetails). */
 export const TerminalErrorCode = {
   InvalidRequest: "invalid_request",
   TerminalUnavailable: "terminal_unavailable",
@@ -8609,6 +8614,19 @@ export const TerminalErrorCode = {
   TerminalResumeRuleInvalid: "terminal_resume_rule_invalid",
 } as const
 export type TerminalErrorCode = (typeof TerminalErrorCode)[keyof typeof TerminalErrorCode]
+/** Attached to a refusal coded terminal_resume_rule_invalid. */
+export interface TerminalResumeRuleDetails {
+  /** The part of the rule that was refused. */
+  field: TerminalResumeRulePart
+}
+/** A part of a resume rule. */
+export const TerminalResumeRulePart = {
+  Program: "program",
+  Folder: "folder",
+  Args: "args",
+} as const
+export type TerminalResumeRulePart =
+  (typeof TerminalResumeRulePart)[keyof typeof TerminalResumeRulePart]
 /** The person's terminal resume settings and the programs kept under them. */
 export interface TerminalResumeState {
   /** The settings as kept. */

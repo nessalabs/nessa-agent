@@ -81,12 +81,18 @@ impl TerminalsArea {
             .on::<TerminalForgetSaved, _>(self)
     }
 
+    fn link_of(&self, caller: &Caller) -> Option<Arc<TerminalLink>> {
+        self.links
+            .find(caller.connection())
+            .filter(|_| self.hub.available())
+    }
+
     async fn on_its_link<Out: Send + 'static>(
         &self,
         caller: &Caller,
         work: impl FnOnce(&TerminalLink) -> Out + Send + 'static,
     ) -> Option<Out> {
-        let link = self.links.find(caller.connection())?;
+        let link = self.link_of(caller)?;
         Some(blocking(move || work(&link)).await)
     }
 }

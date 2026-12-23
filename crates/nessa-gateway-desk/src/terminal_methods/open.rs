@@ -22,7 +22,7 @@ impl Handle<TerminalOpen> for TerminalsArea {
         params: TerminalOpenParams,
     ) -> Result<TerminalOpenResult, NotOpened> {
         let unavailable = Refused::Because(TerminalOpenError::TerminalUnavailable);
-        let link = self.links.find(caller.connection()).ok_or(unavailable)?;
+        let link = self.link_of(caller).ok_or(unavailable)?;
         let size = size(params.cols, params.rows)?;
         let (starts_in, kind) = asked_for(&params)?;
         let folder = self
@@ -60,7 +60,6 @@ impl Handle<TerminalOpen> for TerminalsArea {
             terminal = %opened.id,
             principal = %caller.principal().as_str(),
             runs_on = %opened.runs_on,
-            folder = %opened.folder,
             run = matches!(opened.kind, TerminalKind::Run { .. }),
             "terminal opened"
         );

@@ -43,11 +43,14 @@ enum ControlFailure {
     TimedOut,
     Stopped,
     Failed(String),
+    BrokeAfterStart(String),
 }
 
 fn control_error(failure: ControlFailure) -> TerminalError {
     match failure {
-        ControlFailure::Stopped | ControlFailure::TimedOut => TerminalError::Unknown,
+        ControlFailure::Stopped | ControlFailure::TimedOut | ControlFailure::BrokeAfterStart(_) => {
+            TerminalError::Unknown
+        }
         ControlFailure::Failed(_) => TerminalError::Refused,
     }
 }
@@ -446,7 +449,8 @@ impl Drop for SupervisedEngine {
 fn start_error(failure: ControlFailure) -> TerminalError {
     match failure {
         ControlFailure::Failed(reason) => TerminalError::Spawn(reason),
-        ControlFailure::TimedOut => TerminalError::StartUnanswered,
+        ControlFailure::BrokeAfterStart(reason) => TerminalError::StartUnsure(reason),
+        ControlFailure::TimedOut => TerminalError::StartUnsure("no answer in time".into()),
         ControlFailure::Stopped => TerminalError::Unknown,
     }
 }
@@ -1662,14 +1666,23 @@ impl Supervisor {
                     pending.finish(Ok(()));
                 }
             }
-            HelperMessage::OpenFailed { id, reason } => {
+            HelperMessage::OpenFailed {
+                id,
+                reason,
+                may_have_run,
+            } => {
                 let pending = {
                     let mut state = self.lock();
                     state.sessions.remove(&id);
                     state.pending.remove(&id)
                 };
                 if let Some(pending) = pending {
-                    pending.finish(Err(ControlFailure::Failed(reason)));
+                    let failure = if may_have_run {
+                        ControlFailure::BrokeAfterStart(reason)
+                    } else {
+                        ControlFailure::Failed(reason)
+                    };
+                    pending.finish(Err(failure));
                 }
             }
             HelperMessage::Output {
@@ -2975,7 +2988,11 @@ mod delivery {
             ),
             (
                 super::ControlFailure::TimedOut,
-                TerminalError::StartUnanswered,
+                TerminalError::StartUnsure("no answer in time".into()),
+            ),
+            (
+                super::ControlFailure::BrokeAfterStart("no screen".into()),
+                TerminalError::StartUnsure("no screen".into()),
             ),
             (super::ControlFailure::Stopped, TerminalError::Unknown),
         ] {

@@ -133,7 +133,7 @@ impl GhosttyEngine {
             Ok(observer) => observer,
             Err(error) => {
                 let _ = session.cancel();
-                return Err(TerminalError::Spawn(format!("{error:?}")));
+                return Err(TerminalError::StartUnsure(format!("{error:?}")));
             }
         };
         // The terminal's first process, under which every program that may
@@ -152,7 +152,7 @@ impl GhosttyEngine {
             Ok(terminal) => terminal,
             Err(error) => {
                 let _ = session.cancel();
-                return Err(TerminalError::Spawn(format!("{error:?}")));
+                return Err(TerminalError::StartUnsure(format!("{error:?}")));
             }
         };
         let (sender, commands) = std_mpsc::channel();
@@ -193,7 +193,7 @@ impl GhosttyEngine {
                     end.returned = true;
                 }
             })
-            .map_err(|error| TerminalError::Spawn(error.to_string()))?;
+            .map_err(|error| TerminalError::StartUnsure(error.to_string()))?;
         Ok(SessionPump {
             commands: Mutex::new(sender),
         })

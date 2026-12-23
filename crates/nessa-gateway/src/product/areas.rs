@@ -47,6 +47,14 @@ answered_by_areas! {
     GroupDelete
     GroupAddMember
     GroupRemoveMember
+    ConversationRename
+    ConversationArchive
+    ConversationUnarchive
+    ConversationDelete
+    ConversationPermissionRules
+    ConversationRevokePermissionRule
+    ReplyStyleRead
+    ReplyStyleSet
     FolderList
     FolderCreate
     FolderRename
@@ -97,6 +105,12 @@ answered_by_areas! {
     DirectoryTeams
     OrgPolicyGet
     OrgPolicySet
+    OrgKeys
+    OrgAttestGateway
+    OrgAttestSession
+    ShareOffer
+    ShareOfferRevoke
+    ShareOffers
 }
 
 pub(super) use answered_by_an_area;

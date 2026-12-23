@@ -43,8 +43,12 @@ pub fn person(principal: &str, organization: &str) -> AuthenticatedSession {
     .expect("the person may sign in")
 }
 
+pub fn admitted(session: AuthenticatedSession, admitted_as: AdmittedAs) -> Caller {
+    Caller::new(connected(session), admitted_as, "frame".to_owned())
+}
+
 pub fn owner(session: AuthenticatedSession) -> Caller {
-    Caller::new(connected(session), AdmittedAs::Owner)
+    admitted(session, AdmittedAs::Owner)
 }
 
 pub fn owner_on(connection: &StandInConnection, session: AuthenticatedSession) -> Caller {
@@ -52,7 +56,7 @@ pub fn owner_on(connection: &StandInConnection, session: AuthenticatedSession) -
         connection: connection.id,
         ..connected(session)
     };
-    Caller::new(connected, AdmittedAs::Owner)
+    Caller::new(connected, AdmittedAs::Owner, "frame".to_owned())
 }
 
 pub fn connected(session: AuthenticatedSession) -> Connected {

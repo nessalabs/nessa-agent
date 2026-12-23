@@ -664,3 +664,135 @@ async fn an_apps_message_and_its_context_record_what_they_asked_and_turn_running
         );
     }
 }
+
+#[tokio::test]
+async fn spec_devrun_010_each_step_of_an_apps_call_is_told_once_without_the_app() {
+    let root = tempfile::tempdir().unwrap();
+    let audit = audit_at(&root.path().join("mcp-apps"), 500);
+    let permission_id = || "permission-1".to_owned();
+    let ticket_digest = || "ab".repeat(32);
+    let execution_id = || "turn-2".to_owned();
+    let code = ConversationErrorCode::McpTimedOut;
+    let steps = [
+        (
+            McpAppAuditPhase::Refused(ConversationErrorCode::McpAppUnknown),
+            "refused failure=mcp_app_unknown",
+        ),
+        (McpAppAuditPhase::Admitted, "admitted"),
+        (
+            McpAppAuditPhase::ApprovalRequested {
+                permission_id: permission_id(),
+            },
+            "person_asked",
+        ),
+        (
+            McpAppAuditPhase::Approved {
+                permission_id: permission_id(),
+            },
+            "approved",
+        ),
+        (
+            McpAppAuditPhase::AppTrusted {
+                permission_id: permission_id(),
+                kept: false,
+            },
+            "app_trust_not_kept",
+        ),
+        (
+            McpAppAuditPhase::Denied {
+                permission_id: permission_id(),
+            },
+            "denied",
+        ),
+        (
+            McpAppAuditPhase::Expired {
+                permission_id: permission_id(),
+            },
+            "nobody_answered",
+        ),
+        (
+            McpAppAuditPhase::Withdrawn {
+                permission_id: permission_id(),
+                cause: McpAppWithdrawal::AppTornDown,
+            },
+            "withdrawn cause=app_torn_down",
+        ),
+        (
+            McpAppAuditPhase::Completed(McpAppOutcome::Answered {
+                is_error: true,
+                bytes: 9,
+            }),
+            "answered outcome=error",
+        ),
+        (
+            McpAppAuditPhase::TicketIssued {
+                ticket_digest: ticket_digest(),
+                size: 9,
+                sha256: ticket_digest(),
+            },
+            "resource_ready",
+        ),
+        (
+            McpAppAuditPhase::TicketRedeemed {
+                ticket_digest: ticket_digest(),
+            },
+            "resource_fetched",
+        ),
+        (
+            McpAppAuditPhase::TicketEnded {
+                ticket_digest: ticket_digest(),
+                cause: TicketEnd::Expired,
+            },
+            "resource_let_go cause=expired",
+        ),
+        (
+            McpAppAuditPhase::MessageSent {
+                execution_id: execution_id(),
+                code: None,
+            },
+            "message_sent turn=turn-2",
+        ),
+        (
+            McpAppAuditPhase::MessageNotSent {
+                execution_id: execution_id(),
+                code,
+            },
+            "message_not_sent failure=mcp_timed_out turn=turn-2",
+        ),
+        (
+            McpAppAuditPhase::MessageUnresolved {
+                execution_id: execution_id(),
+                code,
+            },
+            "message_unconfirmed failure=mcp_timed_out turn=turn-2",
+        ),
+        (McpAppAuditPhase::ContextHeld { bytes: 9 }, "context_held"),
+        (McpAppAuditPhase::ContextCleared, "context_cleared"),
+        (
+            McpAppAuditPhase::ContextDropped {
+                cause: ContextDrop::NotSent,
+            },
+            "context_dropped cause=not_sent",
+        ),
+    ];
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        for (phase, _) in &steps {
+            let step = call(phase.clone(), app_initiator());
+            audit.record(step.clone()).await.unwrap();
+            audit.record(step).await.unwrap();
+        }
+        let mut failed = call(
+            McpAppAuditPhase::Completed(McpAppOutcome::Failed(code)),
+            app_initiator(),
+        );
+        failed.call_id = "call-2".into();
+        audit.record(failed).await.unwrap();
+    })
+    .await;
+    let of = "act=call_tool conversation=00000000-0000-4000-8000-000000000348 call";
+    let mut expected = steps
+        .map(|(_, line)| format!("app_call.{line} {of}=call-1"))
+        .to_vec();
+    expected.push(format!("app_call.failed failure=mcp_timed_out {of}=call-2"));
+    assert_eq!(told, expected);
+}

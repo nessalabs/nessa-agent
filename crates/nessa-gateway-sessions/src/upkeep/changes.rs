@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_conversation::application::AccessAction;
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::{Applied, SharedRefusal};
+use nessa_product_values::{Applied, Method, SharedRefusal};
 use nessa_protocol::product::generated::{
     ConversationArchiveParams, ConversationDeleteParams, ConversationMutationResult,
     ConversationRenameParams,
@@ -36,13 +36,13 @@ fn answer(request_id: String, changed: Result<bool, Failed>) -> Changed {
 }
 
 impl UpkeepArea {
-    async fn file_away(
+    async fn file_away<M: Method>(
         &self,
         caller: &Caller,
         params: ConversationArchiveParams,
         archived: bool,
     ) -> Changed {
-        let chat = open(
+        let chat = open::<M>(
             self.door.as_ref(),
             caller,
             &params.conversation_id,
@@ -57,7 +57,7 @@ impl UpkeepArea {
 #[async_trait]
 impl Handle<ConversationRename> for UpkeepArea {
     async fn handle(&self, caller: &Caller, params: ConversationRenameParams) -> Changed {
-        let chat = open(
+        let chat = open::<ConversationRename>(
             self.door.as_ref(),
             caller,
             &params.conversation_id,
@@ -74,21 +74,23 @@ impl Handle<ConversationRename> for UpkeepArea {
 #[async_trait]
 impl Handle<ConversationArchive> for UpkeepArea {
     async fn handle(&self, caller: &Caller, params: ConversationArchiveParams) -> Changed {
-        self.file_away(caller, params, true).await
+        self.file_away::<ConversationArchive>(caller, params, true)
+            .await
     }
 }
 
 #[async_trait]
 impl Handle<ConversationUnarchive> for UpkeepArea {
     async fn handle(&self, caller: &Caller, params: ConversationArchiveParams) -> Changed {
-        self.file_away(caller, params, false).await
+        self.file_away::<ConversationUnarchive>(caller, params, false)
+            .await
     }
 }
 
 #[async_trait]
 impl Handle<ConversationDelete> for UpkeepArea {
     async fn handle(&self, caller: &Caller, params: ConversationDeleteParams) -> Changed {
-        let chat = open(
+        let chat = open::<ConversationDelete>(
             self.door.as_ref(),
             caller,
             &params.conversation_id,
