@@ -24,14 +24,20 @@ export interface KeptRecord extends KeptAt {
   readonly numbers: readonly number[]
 }
 
+export interface KeptGateway {
+  readonly scope: string
+  readonly isForgotten: boolean
+}
+
 export interface KeptDocsStore {
   all(): Promise<readonly KeptRecord[]>
   add(at: KeptAt, change: KeptChange): Promise<KeptRecord | undefined>
   change(at: KeptAt, change: KeptChange): Promise<KeptRecord | undefined>
   takeNumber(at: KeptAt): Promise<{ canWrite: boolean; number?: number }>
   drop(at: KeptAt): Promise<void>
+  keepsKey(scope: string): Promise<boolean>
+  gateways(): Promise<readonly KeptGateway[]>
   forget(scope: string): Promise<void>
-  forgetting(): Promise<readonly string[]>
   forgot(scope: string): Promise<void>
 }
 

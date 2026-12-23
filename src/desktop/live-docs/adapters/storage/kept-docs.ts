@@ -2,12 +2,13 @@ import type {
   KeptAt,
   KeptChange,
   KeptDocsStore,
+  KeptGateway,
   KeptRecord,
 } from "../../application/kept"
 
 const DATABASE = "nessa.kept-docs"
 const DOCS = "docs"
-const FORGETTING = "forgetting"
+const GATEWAYS = "gateways"
 
 export function changedRecord(
   { scope, stream, key }: KeptAt,
@@ -45,7 +46,7 @@ export function indexedDbKeptDocs(): KeptDocsStore {
       const asked = indexedDB.open(DATABASE, 1)
       asked.onupgradeneeded = () => {
         asked.result.createObjectStore(DOCS, { keyPath: ["scope", "stream", "key"] })
-        asked.result.createObjectStore(FORGETTING, { keyPath: "scope" })
+        asked.result.createObjectStore(GATEWAYS, { keyPath: "scope" })
       }
       asked.onsuccess = () => {
         asked.result.onclose = () => (opening = undefined)
@@ -68,12 +69,12 @@ export function indexedDbKeptDocs(): KeptDocsStore {
     run: (
       docs: IDBObjectStore,
       answer: (value: T) => void,
-      forgetting: IDBObjectStore,
+      gateways: IDBObjectStore,
     ) => void,
   ): Promise<T> => {
     const database = await open()
     return new Promise<T>((resolve, reject) => {
-      const transaction = database.transaction([DOCS, FORGETTING], mode, {
+      const transaction = database.transaction([DOCS, GATEWAYS], mode, {
         durability: "strict",
       })
       let answered: { value: T } | undefined
@@ -87,7 +88,7 @@ export function indexedDbKeptDocs(): KeptDocsStore {
       run(
         transaction.objectStore(DOCS),
         (value) => (answered = { value }),
-        transaction.objectStore(FORGETTING),
+        transaction.objectStore(GATEWAYS),
       )
     })
   }
@@ -95,11 +96,11 @@ export function indexedDbKeptDocs(): KeptDocsStore {
   const idOf = ({ scope, stream, key }: KeptAt) => [scope, stream, key]
 
   const write = (at: KeptAt, change: KeptChange, creates: boolean) =>
-    within<KeptRecord | undefined>("readwrite", (table, answer, forgetting) => {
-      const forgotten: IDBRequest<number> = forgetting.count(at.scope)
+    within<KeptRecord | undefined>("readwrite", (table, answer, gateways) => {
+      const gateway: IDBRequest<KeptGateway | undefined> = gateways.get(at.scope)
       const asked: IDBRequest<KeptRecord | undefined> = table.get(idOf(at))
       asked.onsuccess = () => {
-        const next = mayWrite(asked.result, creates, forgotten.result > 0)
+        const next = mayWrite(asked.result, creates, gateway.result?.isForgotten ?? false)
           ? changedRecord(at, asked.result, change)
           : undefined
         if (next !== undefined) table.put(next)
@@ -131,20 +132,28 @@ export function indexedDbKeptDocs(): KeptDocsStore {
         table.delete(idOf(at))
         answer()
       }),
+    keepsKey: (scope) =>
+      within<boolean>("readwrite", (_, answer, gateways) => {
+        const asked: IDBRequest<KeptGateway | undefined> = gateways.get(scope)
+        asked.onsuccess = () => {
+          if (asked.result === undefined) gateways.put({ scope, isForgotten: false })
+          answer(!asked.result?.isForgotten)
+        }
+      }),
+    gateways: () =>
+      within<KeptGateway[]>("readonly", (_, answer, gateways) => {
+        const asked: IDBRequest<KeptGateway[]> = gateways.getAll()
+        asked.onsuccess = () => answer(asked.result)
+      }),
     forget: (scope) =>
-      within<void>("readwrite", (table, answer, forgetting) => {
-        forgetting.put({ scope })
+      within<void>("readwrite", (table, answer, gateways) => {
+        gateways.put({ scope, isForgotten: true })
         table.delete(IDBKeyRange.bound([scope], [scope, []]))
         answer()
       }),
-    forgetting: () =>
-      within<string[]>("readonly", (_, answer, forgetting) => {
-        const asked: IDBRequest<{ scope: string }[]> = forgetting.getAll()
-        asked.onsuccess = () => answer(asked.result.map(({ scope }) => scope))
-      }),
     forgot: (scope) =>
-      within<void>("readwrite", (_, answer, forgetting) => {
-        forgetting.delete(scope)
+      within<void>("readwrite", (_, answer, gateways) => {
+        gateways.delete(scope)
         answer()
       }),
   }

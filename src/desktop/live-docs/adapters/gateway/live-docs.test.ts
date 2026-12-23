@@ -260,7 +260,7 @@ describe("what is kept of documents", () => {
     await time.pass(5_000)
     await ready(() => !keys.held.has("home"))
     await settle()
-    expect(await computer.docs.forgetting()).toEqual([])
+    expect(await computer.docs.gateways()).toEqual([])
     quiet.mockRestore()
   })
 
@@ -329,6 +329,33 @@ describe("what is kept of documents", () => {
     expect(await computer.keys?.read("home")).toBeUndefined()
     expect(await later.docs.kept()).toEqual([])
   })
+
+  it.each([
+    ["while the app runs", true],
+    ["while the app is closed", false],
+  ])(
+    "[DOCAWAY-004|test|only-a-key-left] deletes the key of a gateway removed %s when none of its documents is left",
+    async (_, isOpen) => {
+      const { room, computer, app, doc } = await openedAt("home")
+      doc.leave()
+      app.kill()
+      room.gone = DocErrorCode.ArtifactNotFound
+      const later = newApp(room, computer, clock(), ["home"])
+      await allGone(computer)
+      expect(await computer.keys?.read("home")).toBeDefined()
+      if (isOpen) later.remove("home")
+      else {
+        later.kill()
+        newApp(room, computer, clock(), [])
+      }
+      let key: Uint8Array | undefined = new Uint8Array()
+      await ready(() => {
+        void computer.keys?.read("home").then((read) => (key = read))
+        return key === undefined
+      })
+      expect(await computer.docs.gateways()).toEqual([])
+    },
+  )
 
   it("[DOCAWAY-004|test|briefly-missing] deletes and shows nothing while it can't tell whether the gateway is set up", async () => {
     const { room, computer, app, doc } = await openedAt("home")

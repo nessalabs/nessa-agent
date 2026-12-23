@@ -65,7 +65,7 @@ stateDiagram-v2
 | Which numbers were given out, and to whom | the gateway's log of the document |
 | Whether the person may still have it | the gateway. `adapters/gateway/rechecks.ts` asks, and `access-over.ts` alone says which answers mean no |
 | Whether anything of a gateway may be kept here | `adapters/gateway/standings.ts`: a gateway is here, gone, or it can't tell before the SSH hosts were read. `forgetting.ts` puts the question before every key and record that is written |
-| That a gateway was removed and is still being forgotten | a mark in the database of `kept-docs.ts`, so that a restart goes on with it |
+| Which gateways have a key in the keychain, and which of them are being forgotten | a row for each in the database of `kept-docs.ts`, written before the key and deleted after it, so that a restart goes on with it |
 | Which rows the Library shows | `library/model/library-feed.ts` |
 
 ## Requirements
@@ -77,7 +77,7 @@ stateDiagram-v2
 - **DOCAWAY-003**: When the gateway says that the person may not have a document, or that it was deleted, its copy, its name and its numbers are deleted here. After each new connection this is asked for every document kept from that gateway, also for one that nobody has open. A gateway that can't be reached, or can't tell, deletes nothing, and is asked again while it is connected.
   Required scenarios: refused-while-open, refused-while-closed, can-not-tell, asked-again, copy-made-room
 - **DOCAWAY-004**: Nothing that is kept can be read without the person's key, and the key is only in the keychain. Without a keychain nothing is kept. When somebody else signs in to that gateway their key takes its place, and when the gateway is removed here its copies, names, numbers and key are deleted. That goes on until it is done, also after a restart, and nothing that was still on its way brings any of it back. A gateway that was removed while the app was closed is found at the next start. While it can't be told whether a gateway is set up here, nothing kept of it is shown, and nothing is deleted.
-  Required scenarios: nothing-readable-on-disk, no-keychain, keychain-refuses, somebody-else, gateway-removed, removed-while-closed, briefly-missing, removed-with-a-stuck-keychain, a-late-answer
+  Required scenarios: nothing-readable-on-disk, no-keychain, keychain-refuses, somebody-else, gateway-removed, removed-while-closed, only-a-key-left, briefly-missing, removed-with-a-stuck-keychain, a-late-answer
 - **DOCAWAY-005**: For a gateway that can't be reached, the Library shows the documents that can be opened without it, and still finds them by name and by kind. Once the gateway answered, only its own list is shown.
   Required scenarios: listed-while-away, found-by-name, answered-again, no-copy-no-row
 

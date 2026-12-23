@@ -47,13 +47,11 @@ export function createForgetting({
   }
 
   const lookAll = async () => {
-    const [begun, records, stored] = await Promise.all([
-      docs.forgetting(),
-      docs.all(),
-      copies.all(),
-    ])
-    const kept = new Set([...records, ...stored].map(({ scope }) => scope))
-    begun.forEach(forget)
+    const [gateways, stored] = await Promise.all([docs.gateways(), copies.all()])
+    const kept = new Set([...gateways, ...stored].map(({ scope }) => scope))
+    gateways
+      .filter(({ isForgotten }) => isForgotten)
+      .forEach(({ scope }) => forget(scope))
     ;[...kept].filter(isGone).forEach(forget)
   }
 
@@ -87,8 +85,8 @@ export function keepingFor(
     keys: {
       ...keys,
       keep: async (gateway, key) => {
-        const forgetting = await docs.forgetting()
-        if (forgetting.includes(gateway) || !mayKeep(gateway)) return false
+        if (!mayKeep(gateway) || !(await docs.keepsKey(gateway))) return false
+        if (!mayKeep(gateway)) return false
         return keys.keep(gateway, key)
       },
     },

@@ -30,10 +30,10 @@ export function memoryKeptDocs(): KeptDocsStore {
   const all = new Map<string, KeptRecord>()
   const nameOf = (at: { scope: string; stream: string; key: string }) =>
     JSON.stringify([at.scope, at.stream, at.key])
-  const forgetting = new Set<string>()
+  const gateways = new Map<string, boolean>()
   const write = async (at: KeptAt, change: KeptChange, creates: boolean) => {
     const before = all.get(nameOf(at))
-    if (!mayWrite(before, creates, forgetting.has(at.scope))) return undefined
+    if (!mayWrite(before, creates, gateways.get(at.scope) ?? false)) return undefined
     const next = changedRecord(at, before, change)
     all.set(nameOf(at), next)
     return next
@@ -50,12 +50,17 @@ export function memoryKeptDocs(): KeptDocsStore {
       return { canWrite: rest.canWrite, ...(number === undefined ? {} : { number }) }
     },
     drop: async (at) => void all.delete(nameOf(at)),
+    keepsKey: async (scope) => {
+      if (!gateways.has(scope)) gateways.set(scope, false)
+      return gateways.get(scope) === false
+    },
+    gateways: async () =>
+      [...gateways].map(([scope, isForgotten]) => ({ scope, isForgotten })),
     forget: async (scope) => {
-      forgetting.add(scope)
+      gateways.set(scope, true)
       for (const [name, one] of all) if (one.scope === scope) all.delete(name)
     },
-    forgetting: async () => [...forgetting],
-    forgot: async (scope) => void forgetting.delete(scope),
+    forgot: async (scope) => void gateways.delete(scope),
   }
 }
 
