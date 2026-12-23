@@ -10,11 +10,11 @@
  * renewed in the same run.
  */
 import {
-  NessaRpcError,
   OrgErrorCode,
   OrgLinkErrorCode,
   productBounds,
-  type OrgApi,
+  refusalCode,
+  type OrgLinkStatusResult,
 } from "@nessa/client/internal"
 import {
   linkMac,
@@ -35,8 +35,6 @@ export interface OfferKeeper {
   stop(): void
 }
 
-type OrgLinkStatusResult = Awaited<ReturnType<OrgApi["linkStatus"]>>
-
 function subjects(status: OrgLinkStatusResult): readonly OfferSubject[] {
   return (status.sharedWith ?? []).map((subject) => ({
     kind: subject.kind === "group" ? "group" : "person",
@@ -44,8 +42,7 @@ function subjects(status: OrgLinkStatusResult): readonly OfferSubject[] {
   }))
 }
 
-const gone = (error: unknown) =>
-  error instanceof NessaRpcError && error.code === OrgErrorCode.OfferNotFound
+const gone = (error: unknown) => refusalCode(error) === OrgErrorCode.OfferNotFound
 
 /** `name` cut to what an offer's title holds, whole characters only. */
 export function offerTitle(name: string): string {
@@ -80,10 +77,7 @@ async function run(ports: OrgLinkPorts): Promise<boolean> {
             changed = true
           },
           (error: unknown) => {
-            if (!(
-              error instanceof NessaRpcError &&
-              error.code === OrgLinkErrorCode.OrgLinkChanged
-            ))
+            if (refusalCode(error) !== OrgLinkErrorCode.OrgLinkChanged)
               console.warn("The Mac's link was not renewed", gatewayId, error)
           },
         )

@@ -1,6 +1,6 @@
 import { conversationErrorCode } from "../domain/conversation-error-code.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
-import { NessaRequestTooLargeError } from "../ports/request-too-large-error.js"
+import { appliedByCause } from "./applied-by-cause.js"
 import { fitsProductShape } from "../protocol/product-shape.js"
 import {
   ConversationErrorCode,
@@ -124,229 +124,6 @@ function exitedRefusal(cause: unknown): string {
 const rejectionCode = (cause: unknown): ConversationErrorCode | undefined =>
   cause instanceof NessaRpcError ? conversationErrorCode(cause.code) : undefined
 
-/**
- * Whether the gateway decided this code before dispatching the command, so the
- * caller certainly still has its message and its control certainly did nothing.
- *
- * One answer for both classes, because both questions have the same answer. A
- * creation asks whether its input could already have been admitted; a control
- * asks whether it could already have been applied \u2014 and a control resolves its
- * conversation before it is dispatched, so it meets exactly the refusals a
- * creation meets and meets them just as early.
- *
- * Answered for every code in the vocabulary rather than looked up in a list of
- * the ones that are certain. The list is how `conversation_state_unreadable`
- * came to be a refusal the gateway makes before it resolves the conversation at
- * all and this client reported as uncertain: adding the code to the vocabulary
- * compiled, nobody was asked what it meant here, and two sentences the panel
- * had written for it became unreachable. A `switch` with a declared return type
- * does not compile until the next code is answered.
- *
- * `false` is the safe reading and is what anything unproven gets: it says only
- * that the outcome is unknown, which costs a caller a read rather than a
- * message. Each `true` is checked against the gateway \u2014 in `submit` the image
- * and attachment codes are all raised before `enqueue` returns a receipt, and
- * startup ends before anything reaches the provider.
- */
-export function rejectedBeforeDispatch(code: ConversationErrorCode): boolean {
-  switch (code) {
-    case ConversationErrorCode.AgentNotConfigured:
-    case ConversationErrorCode.AgentUnsupported:
-    case ConversationErrorCode.AgentUnavailable:
-    case ConversationErrorCode.ContextNotRestored:
-    case ConversationErrorCode.ConversationsNotConfigured:
-    case ConversationErrorCode.InvalidRequest:
-    case ConversationErrorCode.AgentStartupDeadline:
-    case ConversationErrorCode.AgentExited:
-    case ConversationErrorCode.AgentSignInRequired: // the provider refused a session before any input reached it
-    case ConversationErrorCode.ConversationNotFound:
-    case ConversationErrorCode.ChannelNotFound:
-    case ConversationErrorCode.ConversationCapacity:
-    case ConversationErrorCode.ImageInputUnsupported:
-    case ConversationErrorCode.AttachmentNotFound:
-    case ConversationErrorCode.AttachmentUnavailable:
-    case ConversationErrorCode.ModelUnavailable:
-    case ConversationErrorCode.ModelNotOfferedByProvider:
-    case ConversationErrorCode.ApprovalModeUnavailable:
-    case ConversationErrorCode.ApprovalRequestConflict:
-    case ConversationErrorCode.ModelChangeNotApplied:
-    case ConversationErrorCode.SelectionChanged:
-    case ConversationErrorCode.TurnRunning:
-      return true
-    // No lease was granted for the agent's run, so the gateway never opened a
-    // provider: the refusal comes from the same startup that ends before
-    // anything reaches one. The same for a conversation an older build placed
-    // on another computer, or one of those builds' remote refusals — no
-    // lease, nothing opened.
-    case ConversationErrorCode.SandboxUnavailable:
-    case ConversationErrorCode.EnvironmentNotConfigured:
-    case ConversationErrorCode.EnvironmentUnavailable:
-      return true
-    // The gateway could not read what it saved for this conversation. It caches
-    // that and answers every later command from it without opening an agent, so
-    // nothing was admitted and nothing can have been applied.
-    case ConversationErrorCode.ConversationStateUnreadable:
-      return true
-    // Opening a restored conversation asks for its recorded version before any
-    // agent starts. The source is gone, or it no longer matches, so nothing
-    // was fetched and nothing was applied.
-    case ConversationErrorCode.DeferredSourceUnavailable:
-    case ConversationErrorCode.DeferredSourceChanged:
-      return true
-    // A deleted conversation's identity is refused from its tombstone, which
-    // the gateway reads before it resolves the conversation or admits
-    // anything, so nothing was taken and nothing applied.
-    case ConversationErrorCode.ConversationDeleted:
-      return true
-    // A share naming a credential that is not one of the owner's paired
-    // devices is refused before the grant table is written. So is a share
-    // whose comment or drive Cedar denied: nothing was written.
-    case ConversationErrorCode.ShareTargetNotPaired:
-    case ConversationErrorCode.CapabilitiesRefused:
-      return true
-    // A share or revoke whose expected revision the grant no longer holds is
-    // refused inside the transaction that would write it, which then writes
-    // nothing.
-    case ConversationErrorCode.ShareGrantChanged:
-    case ConversationErrorCode.ShareCommentOnly:
-      return true
-    // A note the conversation refused, because its request already left
-    // another or its author or the conversation is at its bound, is refused
-    // before anything is saved.
-    case ConversationErrorCode.IdempotencyConflict:
-    case ConversationErrorCode.MessageQuotaExceeded:
-      return true
-    // A Drive grant's message its tools could not all be checked for is
-    // refused before anything of it is saved or sent.
-    case ConversationErrorCode.DrivePolicyUnenforceable:
-      return true
-    // A Drive grant's send, or a steer that is queued rather than injected,
-    // whose grant was revoked or changed before the turn was saved. Nothing
-    // was saved. The command receipt is settled, so the same request is
-    // answered revoked again.
-    case ConversationErrorCode.Revoked:
-      return true
-    // An installed app over what it may keep or run is refused under its
-    // gate, before the create writes a record or the message reaches the
-    // agent.
-    case ConversationErrorCode.AppLimitReached:
-      return true
-    case ConversationErrorCode.ProfileRequired:
-    case ConversationErrorCode.ProfileNotUsable:
-    case ConversationErrorCode.ModelAccountMissing:
-    case ConversationErrorCode.OwnerRequired:
-    case ConversationErrorCode.SandboxResetDenied:
-    case ConversationErrorCode.AskNotSettled:
-    case ConversationErrorCode.ExplainWindowExpired:
-      return true
-    case ConversationErrorCode.MethodUnavailable:
-      return true
-    // `temporarily_unavailable` is the one worth naming: a supervising task
-    // also reports it when work it had already admitted was lost, so it is not
-    // a refusal at all. The rest are either certainly after dispatch, or not
-    // proven to be before it — `conversation_erasure_incomplete` certainly
-    // after: the delete happened, and only its erasure did not finish.
-    case ConversationErrorCode.UnknownMethod:
-    case ConversationErrorCode.ConversationClosed:
-    case ConversationErrorCode.ConversationConfigurationChanged:
-    case ConversationErrorCode.ConversationStorageUnavailable:
-    case ConversationErrorCode.TemporarilyUnavailable:
-    case ConversationErrorCode.AuditUnavailable:
-    case ConversationErrorCode.SubmissionConflict:
-    case ConversationErrorCode.SubmissionUnresolved:
-      return false
-    // A native steer was saved, then refused because the grant moved before
-    // injection. The saved attempt is settled as refused and nothing reached
-    // the agent. Retrying that same execution is answered the same way and
-    // is not a clean retry of a command that was never saved.
-    case ConversationErrorCode.RevokedAfterSave:
-      return false
-    // A native steer was saved, then could not be checked because the grant
-    // record could not be read before injection. The saved attempt is
-    // settled as unavailable, and nothing reached the agent. Retrying that
-    // same execution is answered the same way and is not a clean retry of a
-    // command that was never saved.
-    case ConversationErrorCode.UnavailableAfterSave:
-      return false
-    case ConversationErrorCode.SteeringUnconfirmed:
-      return false
-    case ConversationErrorCode.ArtifactNotFound:
-    case ConversationErrorCode.StaleVersion:
-    case ConversationErrorCode.ReplaceRequired:
-    case ConversationErrorCode.EditNotFound:
-    case ConversationErrorCode.EditAmbiguous:
-    case ConversationErrorCode.NotADocument:
-    case ConversationErrorCode.VersionCap:
-    case ConversationErrorCode.Quota:
-    case ConversationErrorCode.OutputsFull:
-    case ConversationErrorCode.CommentTargetGone:
-    case ConversationErrorCode.RateLimited:
-      return false
-    case ConversationErrorCode.StalePermission:
-    case ConversationErrorCode.AgentOperationFailed:
-    case ConversationErrorCode.AttachmentCapacity:
-    case ConversationErrorCode.AttachmentStorageUnavailable:
-    case ConversationErrorCode.AttachmentCleanupUnavailable:
-    case ConversationErrorCode.UploadTicketInvalid:
-    case ConversationErrorCode.UploadFailed:
-    case ConversationErrorCode.UnsupportedImage:
-    case ConversationErrorCode.ImageTooLarge:
-    case ConversationErrorCode.ConversationErasureIncomplete:
-    case ConversationErrorCode.ApprovalModeNotApplied:
-    case ConversationErrorCode.ApprovalModeUncertain:
-    case ConversationErrorCode.ModelChangeUncertain:
-      return false
-    // An MCP App's request refused before it took effect: for a call
-    // (mcp.callTool, mcp.readResource), before anything reached its server;
-    // for a message (mcp.sendMessage), before it became a turn; for a
-    // context (mcp.updateModelContext), before it was held. The app, its
-    // server or its tool is not one it may use, its request is too large,
-    // the review it needed was denied, expired, or withdrawn while it
-    // waited, or — mcp_cancelled with no review — its mount was released or
-    // its opening ended first, which for a message sends nothing. The same
-    // is true when the remote refused, could not be reached, or the token's
-    // scope was not enough: the tool was not run.
-    case ConversationErrorCode.McpAppUnknown:
-    case ConversationErrorCode.McpServerMismatch:
-    case ConversationErrorCode.McpToolNotForApp:
-    case ConversationErrorCode.McpRequestTooLarge:
-    case ConversationErrorCode.McpApprovalDenied:
-    case ConversationErrorCode.McpApprovalExpired:
-    case ConversationErrorCode.McpCancelled:
-    case ConversationErrorCode.McpUnauthorized:
-    case ConversationErrorCode.McpUnreachable:
-    case ConversationErrorCode.McpInsufficientScope:
-    case ConversationErrorCode.RuleNotFound:
-    case ConversationErrorCode.RuleStale:
-    case ConversationErrorCode.StaleRuleBasis:
-    case ConversationErrorCode.RuleLimitReached:
-    case ConversationErrorCode.RuleQuestionNotAllowed:
-    case ConversationErrorCode.AskNotReturned:
-      return true
-    // Possibly after the server was asked: its session ended, it did not
-    // answer in time, it answered with an error, or its answer was too large
-    // to hand back — so a tool with effects may have had them.
-    case ConversationErrorCode.McpSessionUnavailable:
-    case ConversationErrorCode.McpTimedOut:
-    case ConversationErrorCode.McpRemoteError:
-    case ConversationErrorCode.McpResultTooLarge:
-      return false
-  }
-}
-
-const refusedAtTheDoor: ReadonlySet<string> = new Set([
-  "forbidden",
-  "request_too_large",
-  "too_many_requests",
-])
-
-function certainlyRefused(cause: unknown): boolean {
-  if (cause instanceof NessaRequestTooLargeError) return true
-  if (cause instanceof NessaRpcError && refusedAtTheDoor.has(cause.code)) return true
-  const code = rejectionCode(cause)
-  return code !== undefined && rejectedBeforeDispatch(code)
-}
-
 /** Failed conversation creation or message admission with its original identities and a safe same-command retry. No request is replayed automatically. */
 export class NessaConversationMutationError<T> extends Error {
   readonly uncertain: boolean
@@ -362,16 +139,11 @@ export class NessaConversationMutationError<T> extends Error {
     readonly executionId: string | undefined,
     cause: unknown,
     private readonly repeat: () => Promise<T>,
-    ownerAnswer = false,
+    inDoubt = false,
   ) {
     super(refusal(cause) ?? "Conversation command failed", { cause })
     this.code = rejectionCode(cause)
-    // A refusal is a decision this gateway has already made, so the command
-    // never reached an agent and nothing about it is in doubt. Everything else
-    // may have been admitted before the failure and is reported as uncertain.
-    this.uncertain =
-      !(ownerAnswer && this.code === ConversationErrorCode.StalePermission) &&
-      !certainlyRefused(cause)
+    this.uncertain = inDoubt || appliedByCause(cause) !== "no"
     this.name = "NessaConversationMutationError"
   }
 
@@ -399,7 +171,7 @@ export class NessaConversationControlError extends Error {
     cause: unknown,
     /** Whether this command is a permission answer whose validated error details carry selection state. @internal */
     permissionAnswer = false,
-    selectionControl = false,
+    inDoubt = false,
   ) {
     // The same refusal, said the same way. `close`, `remove`, `answer`,
     // `cancel` and `reorder` all resolve the conversation before the control is
@@ -414,15 +186,11 @@ export class NessaConversationControlError extends Error {
     )
     this.permissionSelection = permissionAnswer ? permissionSelection(cause) : undefined
     this.code = rejectionCode(cause)
-    const settledRefusal =
-      selectionControl &&
-      this.code !== undefined &&
-      cause instanceof NessaRpcError &&
-      fitsProductShape(cause.details, "ConversationSelectionErrorDetails")
-    this.uncertain =
-      !settledRefusal &&
-      this.permissionSelection !== "pending" &&
-      !certainlyRefused(cause)
+    const settled =
+      this.permissionSelection === "pending" ||
+      (cause instanceof NessaRpcError &&
+        fitsProductShape(cause.details, "ConversationSelectionErrorDetails"))
+    this.uncertain = appliedByCause(cause) !== "no" || (inDoubt && !settled)
     this.name = "NessaConversationControlError"
   }
 }

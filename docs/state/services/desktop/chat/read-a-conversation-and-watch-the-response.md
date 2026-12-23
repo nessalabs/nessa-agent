@@ -11,6 +11,7 @@ sources:
   - "src/conversation/adapters/store/slice.ts"
   - "src/conversation/application/usecases/apply-view.ts"
   - "crates/nessa-conversation/src/application/service.rs"
+  - "crates/nessa-conversation/src/application/service/reading/views.rs"
   - "crates/nessa-projection/src/projection.rs"
   - "crates/nessa-session-view/src/view.rs"
   - "crates/nessa-gateway/src/product/conversation.rs"

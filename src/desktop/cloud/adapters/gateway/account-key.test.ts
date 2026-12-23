@@ -1,22 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   AccountKeyErrorCode,
-  NessaAccountKeyError,
   NessaRpcError,
   type AccountApproval,
   type AccountDevice,
-  type AccountKeyChangeResult,
   type AccountKeyStatus,
 } from "@nessa/client/internal"
+import { answeringClient, losing } from "@nessa/client/testing"
 import type { AccountKeyChange } from "../../model/account-key"
 import { mayHaveHappened, refusalOf } from "../../model/refusal"
-import {
-  askedPollMs,
-  gatewayAccountKey,
-  pageShown,
-  quietPollMs,
-  type CloudAccountKeyClient,
-} from "./account-key"
+import { askedPollMs, gatewayAccountKey, pageShown, quietPollMs } from "./account-key"
 
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
@@ -44,48 +37,46 @@ function gateway(first: AccountKeyStatus) {
     status: async () => first,
     pages: [[]] as AccountApproval[][],
     devices: [[]] as AccountDevice[][],
-    refusal: undefined as unknown,
+    refusal: undefined as Error | undefined,
     visible: true,
     reads: 0,
   }
   const sent: unknown[] = []
-  const takes = (method: string) => async (params: object) => {
+  const takes = (method: string) => (params: { requestId: string }) => {
     sent.push([method, params])
     if (world.refusal) throw world.refusal
-    return {} as AccountKeyChangeResult
+    return { requestId: params.requestId, status: first }
   }
-  const client: CloudAccountKeyClient = {
-    accountKey: {
-      status: async () => {
-        world.reads += 1
-        if (world.refusal) throw world.refusal
-        return world.status()
-      },
-      approvals: async (cursor) => {
-        const { rows, ...next } = pageAt(world.pages, cursor)
-        return { approvals: rows, ...next }
-      },
-      devices: async (cursor) => {
-        if (world.refusal) throw world.refusal
-        const { rows, ...next } = pageAt(world.devices, cursor)
-        return { devices: rows, ...next }
-      },
-      create: takes("create"),
-      requestApproval: takes("requestApproval"),
-      confirmRequest: takes("confirmRequest"),
-      cancelRequest: takes("cancelRequest"),
-      approve: takes("approve"),
-      deny: takes("deny"),
-      recover: takes("recover"),
-      acceptReplaced: takes("acceptReplaced"),
-      replaceCode: takes("replaceCode"),
-      removeDevice: takes("removeDevice"),
-      setServerAccess: takes("setServerAccess"),
+  const { calls } = answeringClient({
+    "accountKey.status": async () => {
+      world.reads += 1
+      if (world.refusal) throw world.refusal
+      return world.status()
     },
-  }
+    "accountKey.approvals": ({ cursor }) => {
+      const { rows, ...next } = pageAt(world.pages, cursor)
+      return { approvals: rows, ...next }
+    },
+    "accountKey.devices": ({ cursor }) => {
+      if (world.refusal) throw world.refusal
+      const { rows, ...next } = pageAt(world.devices, cursor)
+      return { devices: rows, ...next }
+    },
+    "accountKey.create": takes("create"),
+    "accountKey.requestApproval": takes("requestApproval"),
+    "accountKey.confirmRequest": takes("confirmRequest"),
+    "accountKey.cancelRequest": takes("cancelRequest"),
+    "accountKey.approve": takes("approve"),
+    "accountKey.deny": takes("deny"),
+    "accountKey.recover": takes("recover"),
+    "accountKey.acceptReplaced": takes("acceptReplaced"),
+    "accountKey.replaceCode": takes("replaceCode"),
+    "accountKey.removeDevice": takes("removeDevice"),
+    "accountKey.setServerAccess": takes("setServerAccess"),
+  })
   const comesBack = new Set<() => void>()
   const source = gatewayAccountKey({
-    connected: async () => client,
+    connected: async () => calls,
     returns: [
       (changed) => {
         comesBack.add(changed)
@@ -111,7 +102,7 @@ function gateway(first: AccountKeyStatus) {
   }
 }
 const refusal = (code: string, runId?: string) =>
-  new NessaAccountKeyError(new NessaRpcError(code, code, undefined, runId))
+  new NessaRpcError(code, code, undefined, runId)
 const refused = async (asked: Promise<unknown>) =>
   refusalOf(await asked.catch((error: unknown) => error))
 
@@ -179,6 +170,7 @@ describe("the account key through the gateway", () => {
 
   it("[ACCOUNTKEY-008|test|every-page] reads every computer that has the key, each once", async () => {
     const { world, source } = gateway(ready)
+    const id = (letter: string) => `device_${letter.repeat(32)}`
     const device = (deviceId: string, more: Partial<AccountDevice> = {}) => ({
       deviceId,
       name: "Mac mini",
@@ -187,13 +179,13 @@ describe("the account key through the gateway", () => {
       ...more,
     })
     world.devices = [
-      [device("a"), device("b", { kind: "server" })],
-      [device("b", { kind: "server" }), device("c", { thisDevice: true })],
+      [device(id("a")), device(id("b"), { kind: "server" })],
+      [device(id("b"), { kind: "server" }), device(id("c"), { thisDevice: true })],
     ]
     expect(await source.devices()).toEqual([
-      { deviceId: "a", name: "Mac mini", kind: "computer", here: false },
-      { deviceId: "b", name: "Mac mini", kind: "server", here: false },
-      { deviceId: "c", name: "Mac mini", kind: "computer", here: true },
+      { deviceId: id("a"), name: "Mac mini", kind: "computer", here: false },
+      { deviceId: id("b"), name: "Mac mini", kind: "server", here: false },
+      { deviceId: id("c"), name: "Mac mini", kind: "computer", here: true },
     ])
     world.refusal = refusal("account_key_missing")
     expect(await refused(source.devices())).toEqual({ kind: "changed_since" })
@@ -268,7 +260,7 @@ describe("the account key through the gateway", () => {
     ] as const)
       expect(await refused(source.change("id", change))).toEqual({ kind: "wrong_code" })
     expect(await refused(source.standing())).toEqual({ kind: "malformed" })
-    world.refusal = new Error("gone quiet")
+    world.refusal = losing()
     expect(await refused(source.standing())).toEqual({ kind: "unanswered" })
   })
 

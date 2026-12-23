@@ -1,7 +1,7 @@
-import type { DocsApi } from "@nessa/client/internal"
 import type { Copy, Lock, Place, Shown } from "@nessalabs/nessa-sync-web"
 import type { Keeping } from "../../application/kept"
 import type { Remembered } from "../../model/delivery"
+import type { GatewayDocs } from "./gateway-docs"
 
 export const UNUSED_NUMBERS = 4
 const NO_WRITER = 0
@@ -11,7 +11,7 @@ export interface KeptCopy extends Pick<Copy, "look" | "heard" | "arrived"> {
   letIn(
     shown: Shown,
     whole: Uint8Array,
-    given: { canWrite: boolean; startsOver: boolean; from: DocsApi },
+    given: { canWrite: boolean; startsOver: boolean; from: GatewayDocs },
   ): void
   joined(): void
   mayWrite(canWrite: boolean): void
@@ -42,7 +42,7 @@ export async function keptCopy(
     later("An unused writer number could not be put back", docs.update(at, { numbers }))
   }
 
-  const fill = async (from: DocsApi, canWrite: boolean) => {
+  const fill = async (from: GatewayDocs, canWrite: boolean) => {
     const record = await docs.add(at, { canWrite })
     if (record === undefined) return
     const missing = canWrite ? UNUSED_NUMBERS - record.numbers.length : 0

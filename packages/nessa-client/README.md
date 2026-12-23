@@ -331,8 +331,7 @@ document.querySelector("#start")?.addEventListener("click", async () => {
 
 | Member | What it does |
 | --- | --- |
-| `client` | The calls a plugin may make, [by topic](#calls-by-topic), ready at once. `records` keeps the plugin's own data; `records.set` for a key at another revision than `ifRevision` is refused `app_record_conflict`. |
-| `attachments` | Puts a file's bytes into a chat and reads them back, as today's class does. |
+| `client` | The calls a plugin may make, [by topic](#calls-by-topic), ready at once. `records` keeps the plugin's own data; `records.set` for a key at another revision than `ifRevision` is refused `app_record_conflict`. `files` puts a file's bytes into a chat (`upload`) and reads them back checked (`read`), as the app's own client does. |
 | `refusal` | The code a call was refused with, whichever error it rejected with. Undefined when nothing refused it. |
 | `context`, `onContext` | The page's view, place and project; `projectId` is absent until the window has read the plugin's setup. A subscriber is given the current one, then each change. |
 | `onCommand` | A command of the plugin's that the person picked. One picked before anyone listened goes to the first listener. |
@@ -347,7 +346,7 @@ refused the call and no answer came: that is a `CallFailed`, whose `reason` is
 `no` or `unknown`: whether the change may have happened all the same. After
 `unknown`, look before you repeat a change that takes no request ID.
 
-What `attachments.upload` finds wrong with the upload itself, such as
+What `files.upload` finds wrong with the upload itself, such as
 `ticket_invalid`, is on `error.code`. Beside the gateway's codes, the window answers
 these:
 
@@ -361,7 +360,7 @@ these:
 `artifacts` reads and changes artifacts as far as the plugin's permissions reach:
 its project's with `artifacts.read` or `artifacts.change`, all the person's with
 `….everywhere`. To write a new version, upload it into the chat that holds the
-artifact, then name the stored file. A page has no network, so `attachments.upload`
+artifact, then name the stored file. A page has no network, so `files.upload`
 sends the bytes over the plugin's session, 32 KiB at a time.
 
 ```ts
@@ -371,13 +370,14 @@ const digest = `sha256:${Array.from(new Uint8Array(bytes), (byte) =>
   byte.toString(16).padStart(2, "0"),
 ).join("")}`
 const file = { digest, mimeType: text.type, size: text.size }
-const { attachments, client } = nessa
-const begun = await attachments.begin(conversationId, file)
+const { artifacts, files, sessions } = nessa.client
+const begun = await sessions.beginAttachmentUpload({ conversationId, ...file })
 const upload =
-  begun.state === "stored"
-    ? begun.stored
-    : await attachments.upload(begun.ticket, { mimeType: text.type, bytes: text })
-await client.artifacts.addVersion(
+  begun.ticket === null
+    ? begun
+    : await files.upload({ ticket: begun.ticket, mimeType: text.type, bytes: text })
+if (upload.digest === null || upload.size === null) throw new Error("Nothing was kept")
+await artifacts.addVersion(
   {
     conversationId,
     artifactId,
@@ -691,16 +691,19 @@ begin again: bytes that did arrive answer `stored`. A code the gateway adds
 later surfaces as `unexpected_response` (or `refusal: "unexpected"`) until this
 list is taught it; it is never passed through as if known.
 
-A failed `send` or `steer` is a `NessaConversationMutationError`. When the
-message was refused before it was admitted, `uncertain` is `false` and `code`
+A failed `send` or `steer` is a `NessaConversationMutationError`. `uncertain` is
+`false` when the gateway said that nothing happened, or when this client never
+sent the message (too large, or no connection to send it on). After a try of the
+same message that may have happened it stays `true`, whatever a repeat is refused with, until
+the request is answered. For a message refused before it was admitted, `code`
 names why: `invalid_request`, `agent_not_configured`,
 `image_input_unsupported`, `attachment_not_found` (a named image is not held by
 the conversation — never uploaded into it, expired, or released when the
 conversation was closed), `attachment_unavailable` (held but unreadable),
 `conversation_not_found`, or `conversation_capacity`. After
 `attachment_not_found` the reference is dead: upload the bytes again and send
-the new one. `uncertain` is also `false`, with `code` undefined, when the message
-was `forbidden`, `too_many_requests` or too large: `refusalCode(error)` names the
+the new one. `code` is undefined when the message was `forbidden`,
+`too_many_requests` or never sent: `refusalCode(error)` names the
 gateway's and the window's codes. A refused create may still have recorded who
 owns the conversation; repeating it with its ID is safe. Any other failure leaves admission uncertain. A retried `send`
 re-sends the same references, so one execution ID always names one message.
@@ -810,8 +813,9 @@ became no turn; for a context, nothing was held: `mcp_app_unknown`,
 message, nothing was sent), `turn_running` — and `true` when it may have:
 `mcp_session_unavailable`, `mcp_timed_out`, `mcp_remote_error`,
 `mcp_result_too_large`, `submission_unresolved`, or no trustworthy answer.
-`temporarily_unavailable` and `audit_unavailable` are `true` for every
-method, a context's among them, though the gateway held nothing for either. With
+`temporarily_unavailable` can be either: `false` when the gateway was too busy to
+start, `true` when the request was under way. The gateway says which with each
+refusal, and an earlier try that may have happened keeps it `true`. With
 `mcp_remote_error`, `remoteError` is the server's own JSON-RPC error
 `{code, message}` when it sent one. `releaseApp` is a control and fails with
 `NessaConversationControlError`. `fetchResource` fails with

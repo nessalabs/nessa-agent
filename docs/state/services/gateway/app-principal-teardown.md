@@ -12,6 +12,7 @@ sources:
   - crates/nessa-conversation/src/application/service/sharing/principals.rs
   - crates/nessa-conversation/src/application/service/sending/background_tasks.rs
   - crates/nessa-conversation/src/application/service.rs
+  - crates/nessa-conversation/src/application/service/ending/delete.rs
   - crates/nessa-conversation/tests/conversation/principals.rs
   - crates/nessa-conversation/tests/conversation/resumption.rs
   - crates/nessa-conversation/tests/conversation/background_tasks.rs

@@ -1,5 +1,5 @@
+import { refusalAmong } from "../application/refusal-code.js"
 import type { RpcRequester } from "../ports/session-port.js"
-import { NessaRpcError } from "../ports/rpc-error.js"
 import {
   BudgetErrorCode,
   ProductMethod,
@@ -64,11 +64,4 @@ export function createBudgetApi(port: RpcRequester): BudgetApi {
   }
 }
 
-const refusals = new Set<string>(Object.values(BudgetErrorCode))
-
-/** The typed reason a budget or usage call was refused, when this build knows it. */
-export function budgetRefusal(error: unknown): BudgetErrorCode | undefined {
-  return error instanceof NessaRpcError && refusals.has(error.code)
-    ? (error.code as BudgetErrorCode)
-    : undefined
-}
+export const budgetRefusal = refusalAmong(BudgetErrorCode)

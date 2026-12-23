@@ -1,6 +1,7 @@
 //! When a close that did not reach the agent may still let go of the
 //! conversation's uploads: only when nothing saved can still ask for them.
 use super::*;
+use nessa_agent_domain::agent_execution::prompts::ImageReference;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_domain::agent_execution::{
     executions::{
@@ -10,6 +11,7 @@ use nessa_agent_domain::agent_execution::{
     sessions::{ExecutionSessionId, ProviderContext},
 };
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
+use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
 use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
     providers::ProviderIdentity,
