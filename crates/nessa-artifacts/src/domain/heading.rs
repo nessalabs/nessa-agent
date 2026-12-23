@@ -13,7 +13,7 @@ impl Heading {
 
     pub fn new(text: &str) -> Option<Self> {
         let words = seen_words(text);
-        let words = seen_words(&words[..words.floor_char_boundary(Self::MAX_BYTES)]);
+        let words = seen_words(start_within(&words, Self::MAX_BYTES));
         (!words.is_empty()).then_some(Self(words))
     }
 
@@ -91,6 +91,14 @@ fn grammar() -> Options {
 fn is_break(tag: &str) -> bool {
     tag.get(..3)
         .is_some_and(|start| start.eq_ignore_ascii_case("<br"))
+}
+
+fn start_within(text: &str, bytes: usize) -> &str {
+    let mut end = text.len().min(bytes);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
 }
 
 fn seen_words(text: &str) -> String {
