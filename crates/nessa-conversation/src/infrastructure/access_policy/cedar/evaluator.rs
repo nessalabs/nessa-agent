@@ -1111,10 +1111,8 @@ fn app_fact(app: &AppReach) -> Result<(&'static str, RestrictedExpression), Unav
         record([
             ("actsFor", reference(person_uid(&app.acts_for)?)),
             (
-                "capabilities",
-                RestrictedExpression::new_set(
-                    app.capabilities.iter().map(|held| string(held.as_str())),
-                ),
+                "rights",
+                RestrictedExpression::new_set(app.rights.iter().map(|held| string(held.as_str()))),
             ),
         ])?,
     ))

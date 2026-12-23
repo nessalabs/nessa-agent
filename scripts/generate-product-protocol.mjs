@@ -22,6 +22,13 @@ import {
   answerShapes,
   answerShapesTypescript,
 } from "./product-protocol/answer-shapes.mjs"
+import {
+  appRightConversionsRust,
+  appRights,
+  appRightsRust,
+  methodRightRust,
+  publishAppRights,
+} from "./product-protocol/app-rights.mjs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const pairingValues = JSON.parse(
@@ -68,6 +75,7 @@ const manifest = JSON.parse(
 // Each method names its params schema and the grant Cedar is asked for.
 // `grant: null` is a declaration that another owner admits the method.
 const productMethods = methodCatalog(manifest.methods)
+const rights = appRights(manifest)
 if (
   typeof manifest.handshakeMethod !== "string" ||
   !Object.hasOwn(productMethods, manifest.handshakeMethod)
@@ -79,6 +87,7 @@ const readyMethods = Object.keys(productMethods).filter(
 const ownedSchema = JSON.stringify(schema)
 const core = coreWireContract(root)
 applyCoreWireBounds(schema, core)
+publishAppRights(schema, rights)
 schema.$defs.ConversationListResult.properties.sharedConversationIds.maxItems =
   core.catalogue_max_entries
 // Pairing identity, key and code widths have one owner: Auth's wire-values.json.
@@ -1221,6 +1230,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[${readyMethods.map(JSON.stringify).
 `
 rs += actionForMethodRust()
 rs += methodEnumRust(productMethods)
+rs += appRightConversionsRust(rights)
 ts += `export const ProductHandshakeMethod = ${JSON.stringify(manifest.handshakeMethod)} as const
 export const productReadyMethods = ${JSON.stringify(readyMethods)} as const
 `
@@ -1262,6 +1272,11 @@ const formatted = spawnSync("rustfmt", ["--edition", "2021"], {
   encoding: "utf8",
 })
 if (formatted.status !== 0) throw new Error(formatted.stderr)
+const formattedRights = spawnSync("rustfmt", ["--edition", "2021"], {
+  input: appRightsRust(rights),
+  encoding: "utf8",
+})
+if (formattedRights.status !== 0) throw new Error(formattedRights.stderr)
 const formattedContract = spawnSync("rustfmt", ["--edition", "2021"], {
   input: contractRs,
   encoding: "utf8",
@@ -1316,6 +1331,7 @@ const outputs = [
   [productOutputs.typescript, ts],
   [productOutputs.answerShapes, answerShapesTs],
   [productOutputs.rust, formatted.stdout],
+  [productOutputs.appRights, formattedRights.stdout],
   [productOutputs.rustContract, formattedContract.stdout],
 ]
 for (const [path, contents] of outputs) {
@@ -1352,7 +1368,8 @@ function methodCatalog(methods) {
         key !== "grant" &&
         key !== "lane" &&
         key !== "result" &&
-        key !== "guest"
+        key !== "guest" &&
+        key !== "right"
       )
         throw new Error(`Product method ${method} has unknown field ${key}`)
     }
@@ -1492,6 +1509,14 @@ impl ProductMethod {
     pub const fn grant(self) -> Option<&'static str> {
         match self {
             ${entries.map(([method, spec]) => `ProductMethod::${rustVariant(method)} => ${spec.grant === null ? "None" : `Some(${JSON.stringify(spec.grant)})`},`).join("\n            ")}
+        }
+    }
+
+    /// What an app needs to call the method, or \`None\` when no app may
+    /// (manifest \`right\`).
+    pub const fn right(self) -> Option<nessa_types::app_rights::AppMethodRight> {
+        match self {
+            ${entries.map(([method]) => `ProductMethod::${rustVariant(method)} => ${methodRightRust(rights.methods[method])},`).join("\n            ")}
         }
     }
 

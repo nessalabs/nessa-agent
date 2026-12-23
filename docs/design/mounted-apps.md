@@ -65,7 +65,12 @@ Mount state is owned exclusively by the gateway (single authority, Gate 13):
 - **Single desktop reader/writer (`InstalledAppsProvider`):**
   - Lift `apps.installed()`, the `changes` mutation-epoch fence, `setMounted`, `uninstall`, and `keepOnlyInstalledApps` into `InstalledAppsProvider` (`src/desktop/installed-apps/ui/installed-apps-context.tsx`) so Settings, Sidebar rows, and `MountedAppPage` all read one reactive owner.
 
-## `@nessa/client`, `AppCapability`, and Voice Parity Roadmap
+## `@nessa/client`, app rights, and Voice Parity Roadmap
+
+The app access half of this roadmap is built another way: a method carries a
+`right` in the Product manifest and the app's credential holds rights
+([rights by group](../../design/features/gateway/plugin-rights.md)). The list below
+is the state this plan started from.
 
 1. **Current state (verified in `crates/nessa-auth`, `crates/nessa-gateway`, `crates/nessa-app-package`):**
    - `AppCapability` is closed to 6 conversation-only ops (`list`, `read`, `create`, `subscribe`, `stop`, `send`; `MAX_REQUESTED_CAPABILITIES = 5` in `static_package.rs:16`).
@@ -92,7 +97,7 @@ Mount state is owned exclusively by the gateway (single authority, Gate 13):
 | Desktop reactive inventory & mount mutations | `InstalledAppsProvider` (`src/desktop/installed-apps/ui/installed-apps-context.tsx`) | Separate `gateway.installed()` polling in Settings or Sidebar |
 | Active sidebar view (`tasks \| places \| shared \| library \| app`) & open `appId` | `src/desktop/workspace/model/sidebar-view.ts` (`nextSidebarView`) | Ad-hoc component state or overlays |
 | Sandboxed HTML frame, CSP, link handling, and theme/token injection | `SandboxedDocumentFrame` over `widgets/app/sandbox/proxy.html` + `csp.ts` | A second custom `<iframe>` renderer in `installed-apps/` |
-| What capabilities an app may call | Cedar policy + `AppCapability` grants on the app's integration principal | Frontend `if` checks |
+| What an app may call | Cedar policy + `AppRight` grants on the app's integration principal | Frontend `if` checks |
 | An installed app's session in this window, and its credential | `AppSessions` (`installed-apps/adapters/app-sessions.ts`) over `model/app-session-share.ts` | A credential per frame, or anything posted into the frame |
 | Voice WebRTC transport & ephemeral `clientSecret` | `src/desktop/voice/` (or mobile host) | Untrusted app frames |
 

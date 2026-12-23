@@ -1228,7 +1228,7 @@ export const screens = [
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await page.locator('[data-plugin="app:lab-notes"] .settings-plugin-open').click()
-      await page.locator('[data-app-permission="allChats"]').waitFor()
+      await page.locator('[data-app-permission="chats.change.everywhere"]').waitFor()
     },
     sources: [
       "src/desktop/installed-apps/model/app-permissions.ts",
@@ -1342,7 +1342,7 @@ export const screens = [
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await page.locator('[data-plugins-section="team"] [data-plugin-add]').click()
-      await page.locator('[data-setup-critical="allChats"]').waitFor()
+      await page.locator('[data-setup-critical="chats.change.everywhere"]').waitFor()
     },
     sources: [
       "src/desktop/installed-apps/model/setup-sheet.ts",

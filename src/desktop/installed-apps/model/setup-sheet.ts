@@ -1,20 +1,18 @@
 export type Trust = "nessa" | "team" | "local" | "blocked"
 
 export type GatewayAsk =
-  | "list"
-  | "read"
-  | "create"
-  | "subscribe"
-  | "stop"
-  | "send"
-  | "issues"
-  | "allIssues"
-  | "artifacts"
-  | "tabs"
-  | "readOthers"
-  | "allChats"
-  | "github"
-  | "records"
+  | "chats.read"
+  | "chats.change"
+  | "chats.read.everywhere"
+  | "chats.change.everywhere"
+  | "issues.read"
+  | "issues.change"
+  | "issues.read.everywhere"
+  | "issues.change.everywhere"
+  | "artifacts.change"
+  | "records.read"
+  | "records.change"
+  | "workspace.change"
 
 export type ComputerAsk = "localCode" | "notifications" | "tray"
 
@@ -28,49 +26,58 @@ export interface AskFacts {
   readonly startsOff?: boolean
 }
 
+const everywhere = (label: string, detail?: string): AskFacts => ({
+  label,
+  group: "Critical",
+  critical: true,
+  startsOff: true,
+  detail,
+})
+
 const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
-  list: { label: "See its own chats", group: "Its chats", critical: false },
-  read: { label: "Read its own chats", group: "Its chats", critical: false },
-  create: { label: "Start chats", group: "Its chats", critical: false },
-  subscribe: { label: "Follow its chats live", group: "Its chats", critical: false },
-  stop: { label: "Stop its chats", group: "Its chats", critical: false },
-  send: { label: "Send messages in its chats", group: "Its chats", critical: false },
-  tabs: { label: "Open tabs in its project", group: "Its project", critical: false },
-  issues: {
-    label: "Open issues an agent picks up",
+  "chats.read": { label: "Read its own chats", group: "Its chats", critical: false },
+  "chats.change": {
+    label: "Read, start and message its own chats",
+    group: "Its chats",
+    critical: false,
+  },
+  "issues.read": {
+    label: "Read its project’s issues",
     group: "Its project",
     critical: false,
   },
-  artifacts: {
+  "issues.change": {
+    label: "Read its project’s issues and open new ones",
+    group: "Its project",
+    critical: false,
+  },
+  "artifacts.change": {
     label: "Save artifacts under its name",
     group: "Its project",
     critical: false,
   },
-  records: {
+  "records.read": {
+    label: "Read the data it keeps",
+    group: "Its project",
+    critical: false,
+  },
+  "records.change": {
     label: "Keep data for itself and its agents",
     group: "Its project",
     critical: false,
   },
-  allIssues: {
-    label: "Reach issues in all your projects",
-    group: "Critical",
-    critical: true,
+  "workspace.change": {
+    label: "Open chats in Nessa’s window",
+    group: "Nessa’s window",
+    critical: false,
   },
-  readOthers: {
-    label: "Read all your chats",
-    group: "Critical",
-    critical: true,
-    startsOff: true,
-  },
-  allChats: {
-    label: "Use all your chats",
-    group: "Critical",
-    critical: true,
-    startsOff: true,
-    detail:
-      "It can read, start, message and stop any chat, even one whose agent has full access to this computer",
-  },
-  github: { label: "Use your GitHub sign-in", group: "Critical", critical: true },
+  "chats.read.everywhere": everywhere("Read all your chats"),
+  "chats.change.everywhere": everywhere(
+    "Use all your chats",
+    "It can read, start, message and stop any chat, even one whose agent has full access to this computer",
+  ),
+  "issues.read.everywhere": everywhere("Read issues in all your projects"),
+  "issues.change.everywhere": everywhere("Read and open issues in all your projects"),
 }
 
 const COMPUTER_ASKS: Readonly<Record<ComputerAsk, AskFacts>> = {

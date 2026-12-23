@@ -34,7 +34,7 @@ export default story(
         `[data-plugins-section="nessa"] [data-plugin="catalogue:${SIDE_CHAT}:${shipped.digest}"] [data-plugin-add]`,
       )
       .click()
-    await page.locator('[data-setup-critical="allChats"]').getByRole("switch").click()
+    await page.locator('[data-setup-critical="chats.change.everywhere"]').getByRole("switch").click()
     await answerSetup(page, abort, SIDE_CHAT, true)
     await waitFor(
       () => activity(owner, SIDE_CHAT),

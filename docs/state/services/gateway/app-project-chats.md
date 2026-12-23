@@ -77,7 +77,7 @@ stateDiagram-v2
 - **Its agents may write the app's records.** A chat's `madeFor` also says
   whose records its agent reaches (`list_records`, `read_record`,
   `write_record`, [plugin records](../../../../design/features/gateway/plugin-records.md)),
-  while the app holds `records`. Each record names the chat that wrote it.
+  while the app holds `records.change` (`records.read` for the reads). Each record names the chat that wrote it.
   Uninstall removes the records with the package, after the project and its
   chats are gone.
 - **Chat first, then the gate.** A save's chat and an issue's lead are each
@@ -101,7 +101,8 @@ stateDiagram-v2
 - **Only the app's project.** Uninstall removes nothing outside the
   project made for the install, and the app cannot act on a chat in any
   other project of the person's, even while that chat exists. The exception
-  is a permission the person turns on, `readOthers` or `allChats`
+  is a permission the person turns on, `chats.read.everywhere` or
+  `chats.change.everywhere`
   ([full chat access](../../../../design/features/gateway/plugin-chat-access.md)):
   it is a separate permit read from the app's live credential, and a chat
   reached only that way is not the app's work. Uninstall leaves it, and the

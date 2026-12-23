@@ -251,6 +251,84 @@ CREATE TABLE installed_app_records (
 
 PRAGMA user_version = 8;",
     ),
+    Upgrade::new(
+        8,
+        "CREATE TEMP TABLE right_names (old TEXT NOT NULL, name TEXT);
+INSERT INTO right_names VALUES
+    ('list', 'chats.read'), ('read', 'chats.read'), ('subscribe', 'chats.read'),
+    ('create', 'chats.change'), ('send', 'chats.change'), ('stop', 'chats.change'),
+    ('tabs', 'chats.change'), ('tabs', 'workspace.change'),
+    ('readOthers', 'chats.read.everywhere'), ('allChats', 'chats.change.everywhere'),
+    ('issues', 'issues.change'), ('allIssues', 'issues.change.everywhere'),
+    ('artifacts', 'artifacts.change'), ('records', 'records.change'),
+    ('github', NULL);
+
+INSERT INTO team_approvals_dropped (app_id, digest, store_version)
+    SELECT app_id, digest, 9 FROM team_approved_packages
+    WHERE CASE WHEN json_valid(CAST(manifest AS TEXT))
+        THEN EXISTS (SELECT 1
+            FROM json_each(CAST(manifest AS TEXT), '$.requestedCapabilities')
+            JOIN right_names ON old = value) ELSE 0 END;
+
+DELETE FROM team_approved_package_assets
+    WHERE (app_id, digest) IN
+        (SELECT app_id, digest FROM team_approvals_dropped WHERE store_version = 9);
+
+DELETE FROM team_approved_packages
+    WHERE (app_id, digest) IN
+        (SELECT app_id, digest FROM team_approvals_dropped WHERE store_version = 9);
+
+INSERT INTO installed_trust_lowered
+        (app_id, install_id, package_version, trust_before, store_version)
+    SELECT a.app_id, s.install_id,
+           json_extract(CAST(a.manifest AS TEXT), '$.packageVersion'), s.trust, 9
+    FROM installed_apps a JOIN installed_app_setup s ON s.app_id = a.app_id
+    WHERE s.trust = 'team' AND CASE WHEN json_valid(CAST(a.manifest AS TEXT))
+        THEN EXISTS (SELECT 1
+            FROM json_each(CAST(a.manifest AS TEXT), '$.requestedCapabilities')
+            JOIN right_names ON old = value) ELSE 0 END;
+
+UPDATE installed_app_setup SET trust = 'local'
+    WHERE app_id IN
+        (SELECT app_id FROM installed_trust_lowered WHERE store_version = 9);
+
+UPDATE installed_app_setup SET
+    turned_off = (SELECT json_group_array(name) FROM (SELECT DISTINCT name
+        FROM right_names JOIN json_each(turned_off) ON old = value WHERE name IS NOT NULL ORDER BY name)),
+    chosen_off = (SELECT json_group_array(name) FROM (SELECT DISTINCT name
+        FROM right_names JOIN json_each(chosen_off) ON old = value WHERE name IS NOT NULL ORDER BY name));
+
+WITH asked AS (
+    SELECT app_id, CAST(manifest AS TEXT) AS was,
+           CASE WHEN json_extract(CAST(manifest AS TEXT), '$.server') IS NULL
+               THEN '[]' ELSE '[\"records.read\"]' END AS least,
+           (SELECT json_group_array(name) FROM (SELECT DISTINCT name
+               FROM json_each(CAST(manifest AS TEXT), '$.requestedCapabilities')
+               JOIN right_names ON old = value WHERE name IS NOT NULL ORDER BY name)) AS named
+    FROM installed_apps
+    WHERE CASE WHEN json_valid(CAST(manifest AS TEXT))
+        THEN EXISTS (SELECT 1
+            FROM json_each(CAST(manifest AS TEXT), '$.requestedCapabilities')
+            JOIN right_names ON old = value) ELSE 0 END
+), renamed AS (
+    SELECT app_id,
+           json_set(was, '$.requestedCapabilities', json(least)) AS bare,
+           json_set(was, '$.requestedCapabilities',
+               json(CASE WHEN named = '[]' THEN least ELSE named END)) AS full
+    FROM asked
+)
+UPDATE installed_apps
+    SET manifest = (
+        SELECT CAST(
+            CASE WHEN length(CAST(full AS BLOB)) <= 65536 THEN full ELSE bare END
+            AS BLOB)
+        FROM renamed WHERE renamed.app_id = installed_apps.app_id)
+    WHERE app_id IN (SELECT app_id FROM renamed);
+
+DROP TABLE right_names;
+
+PRAGMA user_version = 9;",
+    ),
 ];
 
 pub const MAX_APPROVED_VERSIONS: usize = 256;

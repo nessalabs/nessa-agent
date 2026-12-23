@@ -12,8 +12,8 @@ does is these pieces put together:
 | --- | --- |
 | A view that opens beside | `views` in `manifest.json` |
 | A command on a chat | `commands` in `manifest.json`; the page is told `nessa/command` with the chat |
-| Full chat access | `allChats`, which lets the page call `conversation.fork` |
-| Opening a chat in the page's place | `nessa/open` with `opens: "here"`, which `tabs` allows |
+| Full chat access | `chats.change.everywhere`, which lets the page call `conversation.fork` |
+| Opening a chat in the page's place | `nessa/open` with `opens: "here"`, which `workspace.change` allows |
 
 `index.html` is written by hand. After changing it, format it and pack it from
 the repository root:

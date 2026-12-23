@@ -33,7 +33,7 @@ fn package_with_version(id: &str, version: &str, contents: Vec<u8>) -> VerifiedP
     }).collect::<Vec<_>>();
     let manifest = json!({
         "schemaVersion":1, "appId":id, "packageVersion":version,
-        "entrypoint":"index.html", "assets":declarations, "requestedCapabilities":["read"]
+        "entrypoint":"index.html", "assets":declarations, "requestedCapabilities":["chats.read"]
     });
     verify_package(serde_json::to_vec(&manifest).unwrap(), bytes).unwrap()
 }
@@ -428,7 +428,7 @@ fn inventory_and_load_refuse_oversized_stored_manifests() {
 #[test]
 fn refuses_an_unrelated_database_of_any_version_before_changing_journal_mode() {
     use nessa_local_database::OpenError;
-    for version in [1, 8] {
+    for version in [1, 9] {
         let (_fixture, path) = private_database();
         let _private =
             nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap();
@@ -445,7 +445,7 @@ fn refuses_an_unrelated_database_of_any_version_before_changing_journal_mode() {
         };
         assert!(
             match version {
-                8 => matches!(refused, OpenError::Damaged(_)),
+                9 => matches!(refused, OpenError::Damaged(_)),
                 _ => matches!(refused, OpenError::Upgrade { from: 5, .. }),
             },
             "{refused:?}"
@@ -525,7 +525,7 @@ PRAGMA user_version = 1;",
     let version: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 8);
+    assert_eq!(version, 9);
 }
 
 #[test]
@@ -674,7 +674,7 @@ fn spec_plugin_011_removal_leaves_no_setup() {
             &notes,
             nessa_apps_core::update::VersionTrust::Local,
             "install-2",
-            &["send"],
+            &["chats.change"],
             true,
         )
         .unwrap();
@@ -686,7 +686,7 @@ fn spec_plugin_011_removal_leaves_no_setup() {
     assert_eq!(fresh.install_id, "install-2");
     assert_eq!(
         fresh.turned_off,
-        ["send"],
+        ["chats.change"],
         "what setup turned off is kept with the row"
     );
     assert_eq!(fresh.step, SetupStep::Row);
@@ -701,10 +701,10 @@ fn spec_plugin_002_a_permission_change_moves_the_generation() {
     let id = notes.manifest().app_id().clone();
     let mut store = InstalledAppStore::open(&path).unwrap();
     store.install(&notes).unwrap();
-    let off = store.set_permission(&id, "issues", false).unwrap();
-    assert_eq!(off.turned_off, vec!["issues".to_owned()]);
+    let off = store.set_permission(&id, "issues.change", false).unwrap();
+    assert_eq!(off.turned_off, vec!["issues.change".to_owned()]);
     assert_eq!(off.generation.get(), 1);
-    let on = store.set_permission(&id, "issues", true).unwrap();
+    let on = store.set_permission(&id, "issues.change", true).unwrap();
     assert!(on.turned_off.is_empty());
     assert_eq!(on.generation.get(), 2);
 }
@@ -719,7 +719,13 @@ fn spec_plugin_005_an_update_keeps_the_install_and_moves_the_generation() {
     let id = notes.manifest().app_id().clone();
     let mut store = InstalledAppStore::open(&path).unwrap();
     store
-        .install_with(&notes, VersionTrust::Local, "install-1", &["read"], true)
+        .install_with(
+            &notes,
+            VersionTrust::Local,
+            "install-1",
+            &["chats.read"],
+            true,
+        )
         .unwrap();
     store
         .record_step(&id, "install-1", SetupStep::Project, Some("ch_aaaaaaaaaa"))
@@ -736,7 +742,9 @@ fn spec_plugin_005_an_update_keeps_the_install_and_moves_the_generation() {
         notes.digest(),
         "a refused update keeps the bytes"
     );
-    let updated = store.update_with(&next, "install-1", &["read"]).unwrap();
+    let updated = store
+        .update_with(&next, "install-1", &["chats.read"])
+        .unwrap();
     assert_eq!(updated.install_id, "install-1");
     assert_eq!(updated.step, SetupStep::Live);
     assert_eq!(updated.project_id.as_deref(), Some("ch_aaaaaaaaaa"));
@@ -746,7 +754,7 @@ fn spec_plugin_005_an_update_keeps_the_install_and_moves_the_generation() {
         VersionTrust::Local,
         "an app keeps the trust it was installed under"
     );
-    assert_eq!(updated.turned_off, ["read"]);
+    assert_eq!(updated.turned_off, ["chats.read"]);
     drop(store);
 
     let mut store = InstalledAppStore::open(&path).unwrap();
@@ -937,7 +945,7 @@ fn spec_plugin_018_a_version_4_stores_approvals_are_dropped_and_kept_to_record()
         .unwrap()
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 8);
+    assert_eq!(version, 9);
 }
 
 fn asked(request_id: &str) -> nessa_app_package::AppsRequester {
@@ -1395,4 +1403,169 @@ fn spec_apppane_001_a_version_6_stores_places_become_views() {
     assert_eq!(trust(&mut store, "pinned"), VersionTrust::Local);
     assert_eq!(trust(&mut store, "plain"), VersionTrust::ApprovedByTeam);
     store.remove(&app("pinned")).unwrap();
+}
+
+#[test]
+fn spec_appright_006_a_version_8_stores_permissions_become_rights() {
+    use nessa_apps_core::update::VersionTrust;
+    use nessa_types::app_rights::AppRight;
+    let (_fixture, path) = private_database();
+    let _private =
+        nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap();
+    let connection = Connection::open(&path).unwrap();
+    connection
+        .execute_batch(include_str!("fixtures/installed_store_v8.sql"))
+        .unwrap();
+    let script = b"export {}".to_vec();
+    let asking = |app: &str, asks: serde_json::Value, server: bool, version: Option<String>| {
+        let package = package(app, b"<h1>app</h1>".to_vec());
+        let mut manifest =
+            serde_json::from_slice::<serde_json::Value>(package.manifest().json()).unwrap();
+        manifest["requestedCapabilities"] = asks;
+        if server {
+            manifest["server"] = json!({"entry": "main.mjs", "runtime": "node"});
+            manifest["assets"].as_array_mut().unwrap().push(json!({
+                "path": "main.mjs",
+                "sizeBytes": script.len(),
+                "sha256": hex::encode(Sha256::digest(&script)),
+            }));
+        }
+        if let Some(version) = version {
+            manifest["packageVersion"] = json!(version);
+        }
+        (manifest.to_string(), package)
+    };
+    let every = json!([
+        "list",
+        "read",
+        "create",
+        "subscribe",
+        "stop",
+        "send",
+        "issues",
+        "allIssues",
+        "artifacts",
+        "tabs",
+        "readOthers",
+        "allChats",
+        "github",
+        "records"
+    ]);
+    let (whole, contents) = asking("whole", every.clone(), false, None);
+    let room = nessa_app_package::MAX_MANIFEST_BYTES
+        - asking("full", every.clone(), false, Some(String::new()))
+            .0
+            .len();
+    let (full, _) = asking("full", every, false, Some("1".repeat(room)));
+    assert_eq!(full.len(), nessa_app_package::MAX_MANIFEST_BYTES);
+    let (silent, _) = asking("silent", json!([]), false, None);
+    let (chatty, _) = asking("chatty", json!(["create", "send", "list"]), false, None);
+    let (signed, _) = asking("signed", json!(["github"]), true, None);
+    for (app, trust, off, manifest) in [
+        ("whole", "team", "[]", &whole),
+        ("full", "nessa", "[]", &full),
+        ("silent", "team", "[]", &silent),
+        ("chatty", "local", r#"["send"]"#, &chatty),
+        ("signed", "local", "[]", &signed),
+    ] {
+        connection
+            .execute(
+                "INSERT INTO installed_apps (app_id, manifest) VALUES (?1, ?2)",
+                params![app, manifest.as_bytes()],
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO installed_app_setup
+                 (app_id, install_id, step, generation, trust, turned_off, chosen_off)
+                 VALUES (?1, ?1, 3, 0, ?2, ?3, ?3)",
+                params![app, trust, off],
+            )
+            .unwrap();
+        for (name, bytes) in contents.assets() {
+            connection
+                .execute(
+                    "INSERT INTO installed_app_assets (app_id, path, bytes) VALUES (?1, ?2, ?3)",
+                    params![app, name, bytes],
+                )
+                .unwrap();
+        }
+    }
+    connection
+        .execute(
+            "INSERT INTO installed_app_assets (app_id, path, bytes)
+             VALUES ('signed', 'main.mjs', ?1)",
+            params![script],
+        )
+        .unwrap();
+    for (app, digest, manifest) in [
+        ("whole", "a".repeat(64), &whole),
+        ("silent", hex::encode(Sha256::digest(&silent)), &silent),
+    ] {
+        connection
+            .execute(
+                "INSERT INTO team_approved_packages (app_id, digest, manifest) VALUES (?1, ?2, ?3)",
+                params![app, digest, manifest.as_bytes()],
+            )
+            .unwrap();
+        for (name, bytes) in contents.assets() {
+            connection
+                .execute(
+                    "INSERT INTO team_approved_package_assets (app_id, digest, path, bytes)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![app, digest, name, bytes],
+                )
+                .unwrap();
+        }
+    }
+    drop(connection);
+
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    let app = |id: &str| ExtensionAppId::new(id).unwrap();
+    assert_eq!(store.inventory().unwrap().len(), 5);
+    for (id, asks) in [
+        (
+            "whole",
+            &[
+                AppRight::ChatsRead,
+                AppRight::ChatsChange,
+                AppRight::ChatsReadEverywhere,
+                AppRight::ChatsChangeEverywhere,
+                AppRight::IssuesChange,
+                AppRight::IssuesChangeEverywhere,
+                AppRight::ArtifactsChange,
+                AppRight::RecordsChange,
+                AppRight::WorkspaceChange,
+            ][..],
+        ),
+        ("full", &[][..]),
+        ("silent", &[][..]),
+        ("chatty", &[AppRight::ChatsRead, AppRight::ChatsChange][..]),
+        ("signed", &[AppRight::RecordsRead][..]),
+    ] {
+        let package = store.load(&app(id)).unwrap().unwrap();
+        let held: Vec<_> = package
+            .manifest()
+            .requested_capabilities()
+            .iter()
+            .copied()
+            .collect();
+        assert_eq!(held, asks, "{id}");
+    }
+    let setup = |store: &mut InstalledAppStore, id: &str| store.setup(&app(id)).unwrap().unwrap();
+    assert_eq!(setup(&mut store, "chatty").turned_off, ["chats.change"]);
+    assert_eq!(setup(&mut store, "whole").trust, VersionTrust::Local);
+    assert_eq!(
+        setup(&mut store, "silent").trust,
+        VersionTrust::ApprovedByTeam
+    );
+    assert_eq!(
+        store.dropped_approvals().unwrap(),
+        vec![nessa_app_package::DroppedApproval {
+            app: app("whole"),
+            digest: "a".repeat(64),
+            store_version: 9,
+        }]
+    );
+    assert_eq!(store.team_rules().unwrap().approved().count(), 1);
 }

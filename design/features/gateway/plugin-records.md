@@ -41,9 +41,10 @@ Sources:
   keeps at most 2,000 records and 16 MiB. A list page carries at most 56 KiB as it
   is sent and 100 records, so its work is at most
   one pass over the 2,000 an app may keep, and every other call is O(log records).
-- The page's calls are app session methods admitted by Cedar `app_call.records`
-  on the `records` capability. The agents' tools are admitted by the
-  conversation policy, `app.records`, on facts it is given: the app the chat was
+- The page's calls are app session methods admitted by Cedar `app_call.right`
+  on `records.read` or `records.change` ([rights by group](plugin-rights.md)). The
+  agents' tools are admitted by the conversation policy, `app.records.read` and
+  `app.records.change`, on facts it is given: the app the chat was
   made for and what that app holds now. A turn the app started, one the owner started and one another agent in the
   project woke may all use them, since a run that waits is woken to report; a
   turn a guest started may not. A turn another gateway sent under a Drive grant acts as the
@@ -66,19 +67,19 @@ Sources:
 | A write lands while a list is being paged | The record is on a later page, once |
 | A deletion lands while a list is being paged | The next page starts again and says so |
 | The app is uninstalled while an agent works | The write is refused; nothing is kept |
-| The person turns `records` off | The page's credential is reissued without it and the agents' next call is refused; a call already admitted may still land. Records are kept, and are there when it is turned on again |
+| The person turns `records.change` off | The page's credential is reissued without it and the agents' next call is refused; a call already admitted may still land. Records are kept, and are there when it is turned on again |
 
 ## Requirements
 
 - **PLUGREC-001**: A write takes the app's next revision when what it expects holds, and is otherwise refused with nothing changed. A revision is never used twice, and the app's count and bytes always equal its records'. `[provable]`
 - **PLUGREC-002**: A cursor continues only when no record was deleted since it was given and it is not ahead of the app; otherwise the list restarts. `[provable]`
-- **PLUGREC-003**: An app's page lists, reads, writes and deletes its own app's records while the person leaves `records` on, and no other app's. Without it every record method is refused.
+- **PLUGREC-003**: An app's page lists, reads, writes and deletes its own app's records while the person leaves `records.change` on, and only lists and reads them with `records.read`, and no other app's. Without it every record method is refused.
   Required scenarios: page-writes-and-lists, records-off-refused, other-app-sees-nothing
 - **PLUGREC-004**: An invalid key or prefix, a value that is not JSON or is too large, and a write past the app's count or bytes are each refused with nothing stored.
   Required scenarios: invalid-refused, full-refused
 - **PLUGREC-005**: Records survive a restart and an update, and go with the app at uninstall, so a reinstall starts with none.
   Required scenarios: kept-over-update, gone-with-app
-- **PLUGREC-006**: An agent in a chat made for the app lists, reads and writes that app's records with `list_records`, `read_record` and `write_record`, and each record it writes names that chat. In any other chat, in a turn a guest started, and while `records` is off, the tools are refused.
+- **PLUGREC-006**: An agent in a chat made for the app lists, reads and writes that app's records with `list_records`, `read_record` and `write_record`, and each record it writes names that chat. In any other chat, in a turn a guest started, and while the right a tool needs is off, it is refused.
   Required scenarios: agent-writes-for-its-app, other-chat-refused, guest-turn-refused, agent-refused-when-off
 - **PLUGREC-007**: Each deletion is in the apps audit before it happens and with its outcome, naming the key, the revision and the app; a deletion that cannot be recorded does not happen.
   Required scenarios: delete-audited, delete-without-audit-refused
@@ -88,7 +89,7 @@ Sources:
 ## Verification
 
 - PLUGREC-001, 002: `proof_plugrec_*` in `crates/nessa-apps-core/src/record_proofs.rs`.
-- PLUGREC-003: `spec_plugrec_003_*` in `crates/nessa-gateway/tests/product/app_records.rs`, and the `app_call.records` rows of `crates/nessa-auth/src/adapters/cedar/policy_table_tests.rs`.
+- PLUGREC-003: `spec_plugrec_003_*` in `crates/nessa-gateway/tests/product/app_records.rs`, and the `record.*` rows of `crates/nessa-auth/src/adapters/cedar/policy_table_tests.rs`.
 - PLUGREC-004, 005: `spec_plugrec_004_*`, `spec_plugrec_005_*` in `crates/nessa-app-package/tests/records.rs`; the frame sizes in `app_records.rs`.
 - PLUGREC-006: `spec_plugrec_006_*` in `crates/nessa-conversation/tests/conversation/access_policy.rs` (every subject, chat and holding), `agent_tools.rs` beside it (admission and its audit), and `crates/nessa-server/tests/composition/record_tools.rs` (what the tools answer).
 - PLUGREC-007: `spec_plugrec_007_*` in `crates/nessa-gateway/tests/product/app_records.rs`.

@@ -7,8 +7,8 @@ use nessa_app_package::{
     admit_inline_package, encode_inline_package, scaffold_inline_package,
     scaffold_inline_page_package, shipped_package, shipped_version, AppCommand,
     AppVersionPolicyEvaluator, AppView, DesktopRequest, InlinePackage, InlineRefusal,
-    PackageManifest, RequestedCapability, ServerRuntime, TeamRules, VerifiedPackage, VersionAction,
-    VersionDecision, VersionFacts, MAX_APPROVED_VERSIONS, MAX_PACKAGE_VERSION_BYTES,
+    PackageManifest, ServerRuntime, TeamRules, VerifiedPackage, VersionAction, VersionDecision,
+    VersionFacts, MAX_APPROVED_VERSIONS, MAX_PACKAGE_VERSION_BYTES,
 };
 use nessa_app_package::{AppEnding, AppSetup, AppsRequester, DroppedApproval, LoweredTrust};
 use nessa_apps_core::catalogue::{offered, Candidate, Held};
@@ -24,10 +24,11 @@ use nessa_apps_core::source_request::{next_step, HeldRequest, RequestStep, Sourc
 use nessa_apps_core::update::{
     decide, trust_of, widens, UpdateDecision, UpdateFacts, VersionTrust,
 };
-use nessa_auth::application::app_credential::{AppCapabilities, AppCapability, AppCredentials};
+use nessa_auth::application::app_credential::{AppCredentials, AppRights};
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_types::app_identity::{ExtensionAppId, MAX_EXTENSION_APP_ID_BYTES};
+use nessa_types::app_rights::AppRight;
 use uuid::Uuid;
 
 use super::records::AppRecords;
@@ -124,7 +125,7 @@ pub struct CatalogueEntry {
     pub digest: String,
     pub description: Option<String>,
     pub trust: VersionTrust,
-    pub requested_capabilities: Vec<AppCapability>,
+    pub requested_capabilities: Vec<AppRight>,
     pub desktop: Vec<DesktopRequest>,
     pub replaces: Option<String>,
 }
@@ -198,7 +199,7 @@ pub struct Review {
     pub digest: String,
     /// What the app asks to do in Nessa, in a fixed order. Installing it
     /// approves exactly these.
-    pub requested_capabilities: Vec<AppCapability>,
+    pub requested_capabilities: Vec<AppRight>,
     /// A dynamic app's program: its entry, and what runs it. None for a
     /// static app.
     pub server: Option<(String, ServerRuntime)>,
@@ -236,40 +237,19 @@ impl Review {
     }
 }
 
-/// The capabilities a verified package requests, as the credential
-/// store names them.
-fn requested(package: &VerifiedPackage) -> Vec<AppCapability> {
+fn requested(package: &VerifiedPackage) -> Vec<AppRight> {
     requested_of(package.manifest())
 }
 
-pub(super) fn requested_of(manifest: &PackageManifest) -> Vec<AppCapability> {
-    manifest
-        .requested_capabilities()
-        .iter()
-        .map(|capability| match capability {
-            RequestedCapability::List => AppCapability::List,
-            RequestedCapability::Read => AppCapability::Read,
-            RequestedCapability::Create => AppCapability::Create,
-            RequestedCapability::Subscribe => AppCapability::Subscribe,
-            RequestedCapability::Stop => AppCapability::Stop,
-            RequestedCapability::Send => AppCapability::Send,
-            RequestedCapability::Issues => AppCapability::Issues,
-            RequestedCapability::AllIssues => AppCapability::AllIssues,
-            RequestedCapability::Artifacts => AppCapability::Artifacts,
-            RequestedCapability::Tabs => AppCapability::Tabs,
-            RequestedCapability::ReadOthers => AppCapability::ReadOthers,
-            RequestedCapability::AllChats => AppCapability::AllChats,
-            RequestedCapability::Github => AppCapability::Github,
-            RequestedCapability::Records => AppCapability::Records,
-        })
-        .collect()
+pub(super) fn requested_of(manifest: &PackageManifest) -> Vec<AppRight> {
+    manifest.requested_capabilities().iter().copied().collect()
 }
 
 fn asks_of(package: &VerifiedPackage) -> Vec<&'static str> {
     let desktop = package.manifest().desktop();
     requested(package)
         .into_iter()
-        .map(AppCapability::as_str)
+        .map(AppRight::as_str)
         .chain(
             DesktopRequest::ALL
                 .into_iter()
@@ -285,7 +265,7 @@ pub struct IssuedAppCredential {
     pub credential_id: String,
     pub secret: String,
     pub expires_at: u64,
-    pub capabilities: Vec<AppCapability>,
+    pub rights: Vec<AppRight>,
 }
 
 /// Why the credential store refused.
@@ -301,13 +281,13 @@ pub enum CredentialRefusal {
 /// the same store.
 pub trait AppCredentialAuthority: Send + Sync {
     /// Revoke every live credential of `app`, then issue one holding exactly
-    /// `capabilities`, approved by `owner`.
+    /// `rights`, approved by `owner`.
     fn issue<'a>(
         &'a self,
         owner: &'a AuthenticatedSession,
         request_id: String,
         app: ExtensionAppId,
-        capabilities: AppCapabilities,
+        rights: AppRights,
     ) -> PortFuture<'a, IssuedAppCredential, CredentialRefusal>;
 
     /// Revoke every live credential of `app` in `organization` for
@@ -407,7 +387,7 @@ pub trait AppProjects: Send + Sync {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SetupChoice {
-    pub turned_off: Vec<AppCapability>,
+    pub turned_off: Vec<AppRight>,
     pub sidebar: bool,
 }
 
@@ -425,12 +405,12 @@ pub struct Installed {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppPermissions {
-    pub requested: Vec<AppCapability>,
-    pub turned_off: Vec<AppCapability>,
+    pub requested: Vec<AppRight>,
+    pub turned_off: Vec<AppRight>,
 }
 
 impl AppPermissions {
-    pub(super) fn of(requested: Vec<AppCapability>, turned_off: &[String]) -> Self {
+    pub(super) fn of(requested: Vec<AppRight>, turned_off: &[String]) -> Self {
         let turned_off = requested
             .iter()
             .copied()
@@ -442,7 +422,7 @@ impl AppPermissions {
         }
     }
 
-    pub fn on(&self) -> Vec<AppCapability> {
+    pub fn on(&self) -> Vec<AppRight> {
         self.requested
             .iter()
             .copied()
@@ -473,7 +453,7 @@ pub trait AppStore: AppRecords + Send {
         &mut self,
         package: &VerifiedPackage,
         install_id: &str,
-        turned_off: &[AppCapability],
+        turned_off: &[AppRight],
     ) -> Result<AppSetup, StoreRefusal>;
     fn setup(&mut self, app: &ExtensionAppId) -> Result<Option<AppSetup>, StoreRefusal>;
     fn record_step(
@@ -487,7 +467,7 @@ pub trait AppStore: AppRecords + Send {
     fn set_permission(
         &mut self,
         app: &ExtensionAppId,
-        permission: AppCapability,
+        permission: AppRight,
         on: bool,
     ) -> Result<AppSetup, StoreRefusal>;
     fn inventory(&mut self) -> Result<Vec<Installed>, StoreRefusal>;
@@ -711,7 +691,7 @@ pub enum UpdateApprover {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateApproval {
     pub reviewed_digest: String,
-    pub turned_off: Vec<AppCapability>,
+    pub turned_off: Vec<AppRight>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -723,8 +703,8 @@ pub enum UpdateOutcome {
     },
     Asked {
         review: Review,
-        turned_off: Vec<AppCapability>,
-        added: Vec<AppCapability>,
+        turned_off: Vec<AppRight>,
+        added: Vec<AppRight>,
     },
 }
 
@@ -1145,9 +1125,9 @@ impl InstalledApps {
         let [first, rest @ ..] = accepted.as_slice() else {
             return Err(AppsError::RequestsNothing);
         };
-        let capabilities = AppCapabilities::new(*first, rest);
+        let rights = AppRights::new(*first, rest);
         let issued = credentials
-            .issue(owner, request_id.clone(), app.clone(), capabilities)
+            .issue(owner, request_id.clone(), app.clone(), rights)
             .await
             .map_err(credential_error)?;
         // A credential with no issued record is not handed out: take it back
@@ -1159,11 +1139,7 @@ impl InstalledApps {
             &caller,
             AppsEvent::CredentialIssued {
                 credential_id: issued.credential_id.clone(),
-                capabilities: issued
-                    .capabilities
-                    .iter()
-                    .map(|capability| capability_name(*capability))
-                    .collect(),
+                capabilities: issued.rights.iter().map(|right| right.as_str()).collect(),
                 generation,
             },
         );
@@ -1216,7 +1192,7 @@ impl InstalledApps {
         conversations: Option<&dyn AppConversations>,
         request_id: String,
         app: ExtensionAppId,
-        permission: AppCapability,
+        permission: AppRight,
         on: bool,
     ) -> Result<AppPermissions, AppsError> {
         let _change = self.changes.lock().await;
@@ -2833,9 +2809,6 @@ pub fn step_name(step: SetupStep) -> &'static str {
 }
 
 /// A capability's wire name.
-pub fn capability_name(capability: AppCapability) -> &'static str {
-    capability.as_str()
-}
 
 /// The key the gateway revokes a credential under when its issued record was
 /// lost: a digest of the issue's request id, so no request id a client sends

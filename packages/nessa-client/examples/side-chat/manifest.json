@@ -4,7 +4,7 @@
   "packageVersion": "0.1.0",
   "entrypoint": "index.html",
   "icon": null,
-  "requestedCapabilities": ["allChats", "tabs"],
+  "requestedCapabilities": ["chats.change.everywhere", "workspace.change"],
   "views": [
     { "id": "aside", "title": "Side chat", "places": ["pane"], "opens": "beside" }
   ],
@@ -14,8 +14,8 @@
   "assets": [
     {
       "path": "index.html",
-      "sizeBytes": 8065,
-      "sha256": "f1ded17edf2f3a2ea046aa9b52787ca4dea67c45f085c37ff54c5982099b1c3c"
+      "sizeBytes": 8071,
+      "sha256": "00ca9df9b15d34d335a64602134be3cd1ebbba3c0ae43053d2c12ceb7612afbe"
     }
   ]
 }

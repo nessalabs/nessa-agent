@@ -4138,7 +4138,7 @@ export interface AppReview {
   /** Lowercase hex SHA-256 of the package's exact manifest bytes. The manifest declares every asset's size and digest, so this names the whole package. */
   digest: string
   /** What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: apps.issueCredential issues a credential that holds them and nothing else. */
-  requestedCapabilities: AppCapability[]
+  requestedCapabilities: AppRight[]
   /** The program a dynamic app runs on this computer while it is open. Absent for a static app, which runs no program. */
   server?: AppServer
   /** What the app asks for on this computer, in a fixed order: running its own program (a dynamic app always asks), notifications, a tray item. Asking grants nothing; the setup sheet asks the person once. */
@@ -4175,24 +4175,22 @@ export type AppDesktopRequest = (typeof AppDesktopRequest)[keyof typeof AppDeskt
 /** What runs a dynamic app's program: Node.js or Bun, as installed on this computer. */
 export const AppServerRuntime = { Node: "node", Bun: "bun" } as const
 export type AppServerRuntime = (typeof AppServerRuntime)[keyof typeof AppServerRuntime]
-/** One thing an app may do. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: start chats in the app's own project (conversation.create with its channelId) and have the window open a chat the app may read (reference.open). readOthers: list, read and page through every chat the person owns (critical). allChats: what readOthers admits, and start, fork, send to, steer and stop any chat the person owns, those with full access included (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). records: keep its own records on this gateway, and let agents in its own project read and write them (record.list, record.read, record.write, record.delete). Without readOthers or allChats an app sees only conversations it created and those in its own project. github is asked for on the setup sheet but no method honours it yet: holding one admits nothing more. */
-export const AppCapability = {
-  List: "list",
-  Read: "read",
-  Create: "create",
-  Subscribe: "subscribe",
-  Stop: "stop",
-  Send: "send",
-  Issues: "issues",
-  AllIssues: "allIssues",
-  Artifacts: "artifacts",
-  Tabs: "tabs",
-  ReadOthers: "readOthers",
-  AllChats: "allChats",
-  Github: "github",
-  Records: "records",
+/** One right an app may hold: a group of methods, whether it may read or change there, and how far it reaches. Which methods a group holds is the right each method names in manifest.json. A right to change includes reading. Without everywhere a right covers the app's own work: the chats it started and those in its project, its project's issues, and its own records. With everywhere it covers all of that kind its person has, and is critical: off until the person turns it on. chats.change.everywhere includes chats whose agent has full access to this computer, and starting one so. */
+export const AppRight = {
+  ChatsRead: "chats.read",
+  ChatsChange: "chats.change",
+  ChatsReadEverywhere: "chats.read.everywhere",
+  ChatsChangeEverywhere: "chats.change.everywhere",
+  IssuesRead: "issues.read",
+  IssuesChange: "issues.change",
+  IssuesReadEverywhere: "issues.read.everywhere",
+  IssuesChangeEverywhere: "issues.change.everywhere",
+  ArtifactsChange: "artifacts.change",
+  RecordsRead: "records.read",
+  RecordsChange: "records.change",
+  WorkspaceChange: "workspace.change",
 } as const
-export type AppCapability = (typeof AppCapability)[keyof typeof AppCapability]
+export type AppRight = (typeof AppRight)[keyof typeof AppRight]
 /** Where a list of an app's records stopped. Give it back as it was answered. */
 export interface AppRecordCursor {
   /** The revision reached. */
@@ -4329,7 +4327,7 @@ export interface AppsInstallParams {
   /** The digest the owner was shown and approved. A package whose digest differs is refused app_review_stale. */
   reviewedDigest: string
   /** What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off. */
-  turnedOff?: AppCapability[]
+  turnedOff?: AppRight[]
   /** The person left the sheet's Show in the sidebar on: the app is pinned in the same write as the installed row. Counts only for a package with a view that asks for the sidebar. Absent pins nothing. */
   mountedSidebar?: boolean
 }
@@ -4382,9 +4380,9 @@ export interface AppsPermissionsParams {
 /** An installed app's permissions in Nessa, as they stand. */
 export interface AppsPermissionsResult {
   /** What the installed package asks for, in a fixed order. Empty for an app that asks for nothing. */
-  requested: AppCapability[]
+  requested: AppRight[]
   /** Which of those the person turned off. */
-  turnedOff: AppCapability[]
+  turnedOff: AppRight[]
 }
 /** Turn one of an installed app's permissions off, or back on, from its settings (apps.setPermission). The app's live credentials are revoked, so the next one issued holds only what is on; nothing is asked again. */
 export interface AppsSetPermissionParams {
@@ -4393,7 +4391,7 @@ export interface AppsSetPermissionParams {
   /** The installed app. */
   appId: string
   /** The permission to turn off or on. */
-  permission: AppCapability
+  permission: AppRight
   /** true turns it back on; false turns it off. */
   on: boolean
 }
@@ -4402,7 +4400,7 @@ export interface AppsSetPermissionResult {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
   /** Every permission now turned off. */
-  turnedOff: AppCapability[]
+  turnedOff: AppRight[]
 }
 /** The updated installed app after apps.setMounted. */
 export interface AppsSetMountedResult {
@@ -4426,7 +4424,7 @@ export interface AppsUpdateParams {
   /** The digest the person was shown on the setup sheet and approved. Absent asks the gateway whether the version installs on its check alone. A package whose digest differs is refused app_review_stale. */
   reviewedDigest?: string
   /** With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off. */
-  turnedOff?: AppCapability[]
+  turnedOff?: AppRight[]
 }
 /** What apps.update did: app when the version was installed; otherwise the version asks again, and turnedOff names what the person has off now that the version still asks for, so the setup sheet opens with them off, and added names what it asks for the first time. */
 export interface AppsUpdateResult {
@@ -4435,9 +4433,9 @@ export interface AppsUpdateResult {
   review: AppReview
   app?: InstalledApp
   /** When the version asks again, what the person has turned off now that it still requests. */
-  turnedOff?: AppCapability[]
+  turnedOff?: AppRight[]
   /** When the version asks again, what it requests that the installed version did not. */
-  added?: AppCapability[]
+  added?: AppRight[]
 }
 /** Every installed app, in identity order (apps.installed). An empty list means none is installed. */
 export interface AppsInstalledResult {
@@ -4464,7 +4462,7 @@ export interface AppCatalogueEntry {
   /** Who vouches for the version, as Cedar answers it now. A version Cedar answers blocked is not listed. */
   trust: AppCatalogueTrust
   /** What the version asks to do in Nessa, in a fixed order. */
-  requestedCapabilities: AppCapability[]
+  requestedCapabilities: AppRight[]
   /** What the version asks for on this computer, in a fixed order. */
   desktop: AppDesktopRequest[]
   /** The digest of the installed version this one updates (apps.update). Absent for an app that is not installed, which this version would add (apps.install). */
@@ -4563,7 +4561,7 @@ export interface AppsIssueCredentialResult {
   /** When the credential stops working, in Unix seconds. */
   expiresAt: number
   /** What the credential lets the app do, in a fixed order. */
-  capabilities: AppCapability[]
+  capabilities: AppRight[]
 }
 /** Revoke every credential issued to one app (apps.revokeCredentials). A session signed in with one is ended at its next request. apps.uninstall does this too. */
 export interface AppsRevokeCredentialsParams {

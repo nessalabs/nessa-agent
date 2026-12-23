@@ -101,7 +101,7 @@ const review = {
   entrypoint: "index.html",
   assetCount: 1,
   digest,
-  requestedCapabilities: ["list", "create"],
+  requestedCapabilities: ["chats.read", "chats.change"],
   desktop: [],
   views: [],
   trust: "local",
@@ -234,7 +234,7 @@ it("issues and revokes an app's credential on their own methods", async () => {
     credentialId: "app-1",
     credential: "app-1.secret",
     expiresAt: 99,
-    capabilities: ["list", "create"],
+    capabilities: ["chats.read", "chats.change"],
   }
   const { asked, session } = requester([
     issued,
@@ -256,11 +256,11 @@ it("refuses credential answers that are not the documented shape", async () => {
     credentialId: "app-1",
     credential: "app-1.secret",
     expiresAt: 99,
-    capabilities: ["list"],
+    capabilities: ["chats.read"],
   }
   const { session } = requester([
     { ...issued, capabilities: [] },
-    { ...issued, capabilities: ["list", "list"] },
+    { ...issued, capabilities: ["chats.read", "chats.read"] },
     { ...issued, capabilities: ["admin"] },
     { ...issued, credential: "" },
     { ...issued, appId: "other" },
@@ -498,7 +498,7 @@ const entry = {
   packageVersion: "1.0.0",
   digest,
   trust: "team",
-  requestedCapabilities: ["list"],
+  requestedCapabilities: ["chats.read"],
   desktop: [],
 }
 
@@ -560,7 +560,7 @@ it("answers an update installed on its check, or asked again with what is off", 
     {
       requestId: "u2",
       review: { ...next, trust: "local" },
-      turnedOff: ["create"],
+      turnedOff: ["chats.change"],
       added: ["send"],
     },
     { requestId: "u3", review: next, app },
@@ -574,11 +574,11 @@ it("answers an update installed on its check, or asked again with what is off", 
   await expect(apps.update(pkg, "u2")).resolves.toEqual({
     kind: "asked",
     review: { ...next, trust: "local" },
-    turnedOff: ["create"],
+    turnedOff: ["chats.change"],
     added: ["send"],
   })
   await expect(
-    apps.update(pkg, "u3", { reviewedDigest: next.digest, turnedOff: ["list"] }),
+    apps.update(pkg, "u3", { reviewedDigest: next.digest, turnedOff: ["chats.read"] }),
   ).resolves.toEqual({ kind: "updated", app, review: next })
   expect(asked).toEqual([
     ["apps.update", { requestId: "u1", transfer: expect.any(String) }],
@@ -589,7 +589,7 @@ it("answers an update installed on its check, or asked again with what is off", 
         requestId: "u3",
         transfer: expect.any(String),
         reviewedDigest: next.digest,
-        turnedOff: ["list"],
+        turnedOff: ["chats.read"],
       },
     ],
   ])

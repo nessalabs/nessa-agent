@@ -12,11 +12,11 @@ use nessa_app_package::{
 };
 use nessa_apps_core::record::{Cursor, Expected};
 use nessa_auth::adapters::local::LocalCredentialStore;
-use nessa_auth::application::app_credential::AppCapability;
 use nessa_auth::domain::{AudienceId, OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_types::app_identity::ExtensionAppId;
+use nessa_types::app_rights::AppRight;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::{Arc, OnceLock};
@@ -67,7 +67,7 @@ impl AppsByPrincipal {
         })
     }
 
-    async fn holds_now(&self, principal: &PrincipalId) -> Result<Vec<AppCapability>, AppsError> {
+    async fn holds_now(&self, principal: &PrincipalId) -> Result<Vec<AppRight>, AppsError> {
         match self.app(principal).await? {
             Some(app) => self.apps.holds(&app).await,
             None => Ok(Vec::new()),
@@ -76,7 +76,7 @@ impl AppsByPrincipal {
 }
 
 impl AppHoldings for AppsByPrincipal {
-    fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<AppCapability>> {
+    fn holds<'a>(&'a self, app: &'a PrincipalId) -> ConversationFuture<'a, Vec<AppRight>> {
         Box::pin(async move {
             self.holds_now(app)
                 .await

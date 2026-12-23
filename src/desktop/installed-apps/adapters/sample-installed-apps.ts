@@ -1,6 +1,6 @@
 import {
   NessaRpcError,
-  type AppCapability,
+  type AppRight,
   type AppCatalogueEntry,
   type CheckedAppPackage,
   type InstalledApp,
@@ -49,7 +49,7 @@ async function pageManifest(
   appId: string,
   html: string,
   views?: readonly DeclaredView[],
-  requestedCapabilities: readonly AppCapability[] = ["artifacts", "tabs"],
+  requestedCapabilities: readonly AppRight[] = ["artifacts.change", "workspace.change"],
 ): Promise<string> {
   return JSON.stringify({
     schemaVersion: 1,
@@ -84,7 +84,7 @@ async function buildPackage(manifest: string, html: string): Promise<CheckedAppP
     appId: string
     packageVersion: string
     entrypoint: string
-    requestedCapabilities: AppCapability[]
+    requestedCapabilities: AppRight[]
     assets: readonly unknown[]
     views?: InstalledApp["views"]
   }
@@ -126,15 +126,19 @@ export function sampleInstalledApps({
 } = {}): InstalledAppsGateway {
   const installed = new Set(before)
   const mounted = new Set(pinned)
-  const turnedOff = new Map<string, readonly AppCapability[]>([[LAB, ["allChats"]]])
+  const turnedOff = new Map<string, readonly AppRight[]>([
+    [LAB, ["chats.change.everywhere"]],
+  ])
   const old = new Set(outdated)
   let cached: Promise<ReadonlyMap<string, CheckedAppPackage>> | undefined
   const packages = () =>
     (cached ??= Promise.all([
       buildPackage(studentManifest, studentHtml),
-      pageManifest(LAB, labHtml, labViews, ["artifacts", "tabs", "allChats"]).then(
-        (manifest) => buildPackage(manifest, labHtml),
-      ),
+      pageManifest(LAB, labHtml, labViews, [
+        "artifacts.change",
+        "workspace.change",
+        "chats.change.everywhere",
+      ]).then((manifest) => buildPackage(manifest, labHtml)),
       ...(before.includes(SIDE_CHAT)
         ? [buildPackage(sideChatManifest, sideChatHtml)]
         : []),

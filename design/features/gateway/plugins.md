@@ -47,9 +47,8 @@ trust tag, and the app then shows under Installed.
   columns to that one store (setup step, generation, source and trust, the
   derived project id) and creates no other store.
 - One owner per permission kind. Gateway permissions are values of the
-  generated `AppCapability` enum (`nessa-protocol`, mirrored in
-  `nessa-auth`'s app credential), extended here with open tabs, issues,
-  artifacts, read other projects and use your GitHub sign-in. What the
+  generated `AppRight` enum, a group, an access and a reach
+  ([rights by group](plugin-rights.md)). What the
   person turned off is owned by the store (`installed_app_setup.turned_off`),
   because a revoked credential cannot hold it; `issue_credential` issues
   the package's requests less that set, so each credential's binding is a
@@ -70,7 +69,7 @@ trust tag, and the app then shows under Installed.
   store's generation counts these for the audit. Revocation alone decides
   whether a credential is current; the model's generation stands for it.
 - Cedar alone decides what an app may do and whether a version installs.
-  The credential's accepted capabilities, the source domain and the
+  The credential's accepted rights, the source domain and the
   version's signature result are attributes of the app entity; the
   organization's approvals and domain blocks are inputs to the same policy,
   never a second decision.
@@ -185,7 +184,7 @@ trust tag, and the app then shows under Installed.
   (`model/frame-bridge.ts`, `AListeningDocumentKnowsItsContext`). The relay is `@nessa/client`'s
   `appRelay.call` on the app's session, the answer checked against the
   method's declared result: the window keeps no list of methods an app may
-  call, so `APP_METHODS` and Cedar stay the only ones. Opening something in the
+  call, so the manifest's rights and Cedar stay the only ones. Opening something in the
   window is `nessa/open`: the window asks `reference.open` on the same session
   first ([APPREF-001](../desktop/app-references.md)).
 - Who made an issue is one fact, written once: the issue's `created_by` and
@@ -211,8 +210,8 @@ trust tag, and the app then shows under Installed.
   KiB leaves the whole request inside one 64 KiB frame however its JSON is
   escaped (six bytes for a control character), so a save at the limit is
   answered rather than closing the session. It
-  is admitted by `app_call.artifacts` on the `artifacts` capability, and
-  `app_call.shape` lets its project be only the app's own (`ownProject`).
+  is admitted by `app_call.right` on `artifacts.change`, which reaches only
+  the app's own project.
   Each save starts a chat in that project the way a lead is started (as
   the app, `auto`, the person's, `made_for` the app) and records the file
   there as version 1 of a new artifact (`ConversationService::save_for_app`,
@@ -238,13 +237,13 @@ trust tag, and the app then shows under Installed.
   further down. An app is named as everywhere else in the window
   (`appName`), from its id, so an artifact of an app no longer installed
   still lists under a name.
-- App calls are the app session's own methods (`APP_METHODS` in
-  `product/app_session.rs`), each admitted by Cedar `appCredential.call`
-  (`app_call.*`) on the app's capabilities and what the request asks for
-  (`ownProject` when it names the app's own project). There is no separate
+- App calls are the app session's own methods, those the Product manifest gives
+  a `right` ([rights by group](plugin-rights.md)), each admitted by Cedar
+  `appCredential.call` (`app_call.*`) on the app's rights, whose work the
+  request names and what else it asks for. There is no separate
   plugin method and no MCP server. The one thing agents get is the built-in
   `nessa-records` tools, refused outside the chats of an app that holds
-  `records` ([plugin records](plugin-records.md)).
+  `records.read` or `records.change` ([plugin records](plugin-records.md)).
   Calls that use the person's GitHub sign-in are made by the host; the token
   never reaches the app.
 - Made by Nessa is a compiled list (PLUGIN-018). `nessa_apps_core::shipped`
@@ -417,10 +416,10 @@ trust tag, and the app then shows under Installed.
   Required scenarios: setup-runs-approved-bytes, swapped-asset-refused
 - **PLUGIN-002**: An app call runs only if it was admitted while the app was installed, under the current generation, with a credential issued at that generation; a grant change waits for admitted calls to land, then reissues the credential.
   Required scenarios: granted-call-runs, revoke-between-send-and-run, stale-credential-refused
-- **PLUGIN-003**: Setup is the only ask. After it, opening tabs, starting chats in the app's project, opening an issue with an agent lead, saving artifacts and notifying never ask again. This feature adds no destructive capability. A static app's page reaches these through the frame bridge: the desktop hears a call (`nessa/call`) only from the frame it mounted for that app, while the same document is loaded there, and sends it on the app's own session; the page never holds the credential, and the gateway's Cedar `appCredential.call` alone decides whether the call runs. An issue that asks for an agent lead (`startLead`) runs only in the app's own project and only when the person left both `issues` and `tabs` on.
-  An app saves an artifact (`artifact.save`) only in its own project and only when the person left `artifacts` on; each save starts a chat there that the person owns and that is made for the app, and records the file as version 1.
+- **PLUGIN-003**: Setup is the only ask. After it, opening tabs, starting chats in the app's project, opening an issue with an agent lead, saving artifacts and notifying never ask again. This feature adds no destructive capability. A static app's page reaches these through the frame bridge: the desktop hears a call (`nessa/call`) only from the frame it mounted for that app, while the same document is loaded there, and sends it on the app's own session; the page never holds the credential, and the gateway's Cedar `appCredential.call` alone decides whether the call runs. An issue that asks for an agent lead (`startLead`) runs only in the app's own project and only when the person left both `issues.change` and `chats.change` on.
+  An app saves an artifact (`artifact.save`) only in its own project and only when the person left `artifacts.change` on; each save starts a chat there that the person owns and that is made for the app, and records the file as version 1.
   Required scenarios: get-help-without-asking, save-study-sheet-without-asking, lead-only-in-own-project, save-only-in-own-project, frame-heard-only-from-its-document, get-help-from-the-page
-- **PLUGIN-004**: The setup sheet lists normal permissions one line each, folds them into groups past five, and shows every critical permission (run programs on this computer, read all your chats, use all your chats, reach all your issues, use your GitHub sign-in) as its own card with the app's reason, never folded. APPGRANT-003/004 ask on this sheet.
+- **PLUGIN-004**: The setup sheet lists normal permissions one line each, folds them into groups past five, and shows every critical permission (run programs on this computer, read all your chats, use all your chats, read issues in all your projects, read and open issues in all your projects) as its own card with the app's reason, never folded. APPGRANT-003/004 ask on this sheet.
   Required scenarios: small-app-flat-list, big-app-grouped, critical-cards-always-open, sheet-every-step, cancel-keeps-nothing, sheet-writes-each-owner
 - **PLUGIN-005**: Every sheet carries one trust tag: made by Nessa, approved by your team, local app, or blocked by your team. A blocked app can't be set up. A version installs on its signature check alone only if Nessa made it or the team approved that version and it asks for no new permission; every other version, and every local app's, asks again.
   A new permission is anything, in Nessa or on this computer, the installed version did not ask for. An update that asks again installs nothing until the person answers the setup sheet shown again; an update that installs keeps the app's install, project and setup, revokes its credentials and stops its running chats first, and moves its generation.
@@ -433,14 +432,14 @@ trust tag, and the app then shows under Installed.
   Required scenarios: slot-top-row, slot-none-project-only, place-accepted
 - **PLUGIN-008**: Setting an app up makes one project for that install, its view the first tab, and starts no conversation; a retried setup finds the same project; a reinstall makes a new one.
   Required scenarios: one-project-per-install, retried-setup-same-project, reinstall-new-project
-- **PLUGIN-009**: An app reaches only its own project unless it was granted reading all chats (`readOthers`) or using all chats (`allChats`), which [full chat access](plugin-chat-access.md) defines. Its issue calls stay in its own project, where a missing issue or parent is refused just as one in another project is and a list's head counts only the issues it was shown, unless the person granted it all issues (`allIssues`) and Cedar allows the `otherProject` ask; an organization policy can forbid that ask.
+- **PLUGIN-009**: An app reaches only its own project unless it was granted reading all chats (`chats.read.everywhere`) or using all chats (`chats.change.everywhere`), which [full chat access](plugin-chat-access.md) defines. Its issue calls stay in its own project, where a missing issue or parent is refused just as one in another project is and a list's head counts only the issues it was shown, unless the person granted it issues everywhere (`issues.read.everywhere`, `issues.change.everywhere`) and Cedar admits that reach; an organization policy can forbid it.
   Required scenarios: own-project-only, granted-read-others, issues-own-project-only, granted-all-issues
 - **PLUGIN-010**: Artifacts and issues an app makes name the app and the person; the Library lists them under the app's name. An issue or timeline entry an app writes records the app's id and the person it acts for (PLUGIN-021), and reads on the wire as `{kind: "app", id: <app id>, person: <principal id>}`. An artifact an app saves records that person as its actor, only when they own the chat, with the app's id as its source, and reads on the wire as `source: {kind: "app", app: <app id>}` beside `actor: {kind: "person", person: <principal id>}`; the window shows its writer as "<app> for <person>". Saving lists the chat made to hold the artifact, titled with the artifact's name, so the Library shows the artifact and opens it there.
   The Library's App menu lists every app that saved the newest version of an artifact the person can read, by its name, beside Type and From, and choosing one lists only that app's artifacts. Each Library row carries `app` when an app saved its newest version; `artifact.library` takes `app` (an app id) and narrows the admitted rows to those the app saved; a first page names `apps`, the app ids of every listed artifact that passes every filter of the ask but `app`, counted as `kinds` is (LIBRARY-011) and named when `kinds` is, unless more than `artifact.library_apps` (64) would be named. `kinds` likewise honours `app`. The window offers "Any app" and the apps every computer named once every one has answered its first page, the chosen app always; when a computer answered without `apps`, the apps of the rows drawn; and no App menu when there is nothing to offer.
   Required scenarios: artifact-by-app, issue-by-app, library-filters-by-app, library-app-menu-offers-apps-that-exist
 - **PLUGIN-011**: Uninstall ends the app through AppPrincipalTeardown and also removes its project and the conversations started in it, under the app's gate, so a reinstall starts with a new project and none of the old chats. A placement left by a create that never wrote its chat is let go, with every create held off, before the project goes. A folder Nessa made for the project is let go once the project is gone; if that fails, a retry of the uninstall lets it go even though the project row is already removed.
   Required scenarios: uninstall-leaves-nothing, reinstall-starts-clean
-- **PLUGIN-016**: An app starts chats in the project made for its install and acts on them (send, steer, read) because the chat's project was made for it; the person owns every such chat, so it is listed and controlled like the rest of the project. Each such chat, whoever started it, still counts as the app's own work: its kept count, its running limit (across a restart too) and a stop of its work include it; only uninstall's removal of the project deletes it, never the app's own delete. An app reaches no chat in any other project this way, and drives one with full access only with `allChats`.
+- **PLUGIN-016**: An app starts chats in the project made for its install and acts on them (send, steer, read) because the chat's project was made for it; the person owns every such chat, so it is listed and controlled like the rest of the project. Each such chat, whoever started it, still counts as the app's own work: its kept count, its running limit (across a restart too) and a stop of its work include it; only uninstall's removal of the project deletes it, never the app's own delete. An app reaches no chat in any other project this way, and drives one with full access only with `chats.change.everywhere`.
   Required scenarios: app-starts-chat-in-own-project, app-acts-on-own-project-chat, app-refused-other-project-chat, project-chats-count-toward-app-limits, restored-project-chat-work-counted-and-stopped
 - **PLUGIN-012**: An app's methods are reachable only from its own session (its own credential); agents and other apps can't call as it.
   Required scenarios: agent-cannot-call, other-app-cannot-call
@@ -549,7 +548,7 @@ Cores, bounds and reused parts, before code.
   recorded writes, O(1); listing apps is O(n), n <= `MAX_INSTALLED_APPS` =
   256, and an install is refused when the listing with it, each entry at its
   largest counts and setup, would not fit one frame (`listing_fits`); a sheet is O(p) in the manifest's permissions, p bounded by the
-  capability enum; a grant change waits for at most one admitted call per
+  right enum; a grant change waits for at most one admitted call per
   gate slot and does O(1) writes; a domain block is O(n) over installs.
   The team keeps at most `MAX_APPROVED_VERSIONS` = 256 approvals and
   `MAX_BLOCKED_SOURCES` = 256 blocked domains; one `app_version.*` check is
@@ -723,27 +722,25 @@ Checks that have landed:
   `crates/nessa-conversation/tests/conversation/principals.rs` (app issue
   calls run under the app's fence).
 - PLUGIN-009: `spec_plugin_009_*` in `tests/conversation/access_policy.rs`
-  (`app.channel_use`), and the `app_call` policy table rows for
-  `ownProject` and `issues`, and `app-all-issues-asked-for` for
-  `otherProject` and `allIssues`. An app's `issue.read`, `issue.list` and a
-  `issue.create` parent ask Cedar again (`ownProject` or `otherProject`)
+  (`app.channel_use`), and the `app-calls-its-right` rows of the policy
+  table at both reaches. An app's `issue.read`, `issue.list` and a
+  `issue.create` parent ask Cedar again, with the reach that project is at,
   once the issue's or the list's project is known.
   `spec_plugin_009_an_app_learns_nothing_of_issues_outside_what_it_is_shown`
   in `tests/product/issues.rs` (one refusal for missing and elsewhere, a
   list head from the shown issues only), and
   `spec_plugin_009_an_issue_call_naming_another_project_asks_for_it` in
-  `tests/product/app_session.rs` (the session's first ask is `otherProject`,
-  never `channel`, which `app_call.shape` refuses outright). For an app,
+  `tests/product/app_session.rs` (the session's first ask is for everywhere). For an app,
   that Cedar answer is the one reach decision: the project check after it
   only confirms the project is on the person's board (`on_board`), never
   `channel_use` as the app, which allows only its own project.
 - PLUGIN-004: `all-gateway-asks-off` in `installed-apps-tab.test.tsx` (a
   server app with every gateway ask turned off opens with no credential).
 - PLUGIN-003: `app-lead-in-own-project` in the `nessa-auth` policy table
-  (`spec_plugin_003_an_app_starts_a_lead_only_in_its_own_project_with_issues_and_tabs`:
-  allowed with `issues` and `tabs` and `ownProject`; refused without either
-  capability, without `ownProject`, in another project even with
-  `allIssues`, and on any other method), and
+  (`spec_plugin_003_an_app_starts_a_lead_only_in_its_own_project_with_issues_and_chats`:
+  allowed with `issues.change` and `chats.change` in its own project; refused
+  without either right, in another project even with
+  `issues.change.everywhere`, and on any other method), and
   `spec_plugin_003_an_issue_asking_for_a_lead_says_so` in
   `tests/product/app_session.rs`, and
   `spec_plugin_003_an_apps_issue_lead_is_the_persons_chat_made_for_the_app`
@@ -755,12 +752,9 @@ Checks that have landed:
   `spec_plugin_003_a_governed_apps_issue_lead_starts_before_its_gate_and_not_once_fenced`
   there (with principal admission bound, the lead and its issue land within
   a timeout; once fenced, neither a new lead nor the issue does).
-- PLUGIN-003: `app-saves-in-own-project` in the `nessa-auth` policy table
-  (`spec_plugin_003_an_app_saves_an_artifact_only_in_its_own_project_with_artifacts`:
-  allowed with `artifacts` and `ownProject`; refused in another project,
-  even with `allIssues`, with `channel`, with `startLead`, without
-  `artifacts`, and `artifacts` admits no `conversation.create`), with
-  `app_call.artifacts` in the mutant check, and
+- PLUGIN-003: the `artifact.save` rows of `app-calls-its-right` in the
+  `nessa-auth` policy table (allowed with `artifacts.change` in the app's own
+  project; refused everywhere else and with any other right), and
   `spec_plugin_003_a_save_asks_for_the_project_it_names` in
   `tests/product/app_session.rs`.
 - PLUGIN-010: `spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_for_it`
@@ -835,9 +829,10 @@ Checks that have landed:
   in `tests/product/issues.rs`, and `app-actor.test.ts` (the desktop names
   the app and the person).
 - PLUGIN-003, 010: eval story `verification/eval/desktop/stories/app-get-help.ts`
-  (an app with `issues` and `tabs` opens an issue with an agent lead in its
-  own project without any ask, and the issue names the app and the person;
-  the person opens the lead chat, and uninstall removes it; without `tabs`
+  (an app with `issues.change` and `chats.change` opens an issue with an agent
+  lead in its own project without any ask, and the issue names the app and the
+  person; the person opens the lead chat, and uninstall removes it; without
+  `chats.change`
   the same call is refused and nothing is written).
 - PLUGIN-003, 015: the frame bridge in the window.
   `sandboxed-document-frame.test.tsx` (a call is heard only from the
@@ -1055,7 +1050,7 @@ Checks that have landed:
   entries by name then version; an installed app at any version left out
   and back after uninstall; a blocked approval left out;
   `spec_plugin_018_the_largest_catalogue_fits_one_frame`: approvals of a
-  64-byte app id, 128-byte versions and every capability until one is
+  64-byte app id, 128-byte versions and every right until one is
   refused `app_team_rules_full`, recorded failed, after which the
   catalogue's answer is within one frame with room for every version Nessa
   may ship, whose longest words match the protocol's; `apps.catalogueRead` answers a
@@ -1183,5 +1178,5 @@ answered with the refusal, and a retry or an uninstall settles it. A
 permission change revokes the app's credentials and ends its work before it
 stores the new set, so a failed revoke changes nothing. The store's version 3 schema is not migrated from older
 stores (alpha: stores reset). An app's `issue.create` asking for an agent
-lead (`startLead`) without `tabs` left on, or outside its own project, is
+lead (`startLead`) without `chats.change` left on, or outside its own project, is
 refused by `app_call.shape` before anything is written.

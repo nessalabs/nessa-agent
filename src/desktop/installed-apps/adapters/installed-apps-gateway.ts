@@ -5,7 +5,7 @@
  */
 import {
   NessaRpcError,
-  type AppCapability,
+  type AppRight,
   type AppCatalogueEntry,
   type AppPackage,
   type AppSetupChoice,
@@ -76,10 +76,10 @@ export interface InstalledAppsGateway {
   permissions(appId: string): Promise<AppsPermissionsResult>
   setPermission(
     appId: string,
-    permission: AppCapability,
+    permission: AppRight,
     on: boolean,
     requestId: string,
-  ): Promise<readonly AppCapability[]>
+  ): Promise<readonly AppRight[]>
   issueCredential(
     appId: string,
     requestId: string,

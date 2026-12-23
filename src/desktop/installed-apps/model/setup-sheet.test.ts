@@ -1,9 +1,4 @@
-import type {
-  AppCapability,
-  AppDesktopRequest,
-  AppSetupView,
-  AppTrust,
-} from "@nessa/client"
+import type { AppRight, AppDesktopRequest, AppSetupView, AppTrust } from "@nessa/client"
 import { describe, expect, expectTypeOf, it } from "vitest"
 import { checkReachable, reachableStates } from "../../model/check-reachable"
 import {
@@ -30,7 +25,7 @@ const opens: readonly SheetEvent[] = [
     seq: 1,
     appId: "notes",
     digest: "d",
-    capabilities: ["list"],
+    capabilities: ["chats.read"],
     desktop: ["notifications", "localCode"],
     place: "sidebar",
     trust: "local",
@@ -40,7 +35,7 @@ const opens: readonly SheetEvent[] = [
     seq: 2,
     appId: "notes",
     digest: "d",
-    capabilities: ["issues", "readOthers"],
+    capabilities: ["issues.change", "chats.read.everywhere"],
     desktop: [],
     place: undefined,
     trust: "blocked",
@@ -50,7 +45,7 @@ const opens: readonly SheetEvent[] = [
     seq: 3,
     appId: "notes",
     digest: "d",
-    capabilities: ["send", "camera"],
+    capabilities: ["chats.change", "camera"],
     desktop: ["localCode"],
     place: undefined,
     trust: "local",
@@ -62,9 +57,9 @@ const updates: readonly SheetEvent[] = [
     seq: 4,
     appId: "notes",
     digest: "e",
-    capabilities: ["list", "send"],
+    capabilities: ["chats.read", "chats.change"],
     desktop: ["notifications"],
-    off: ["send", "notifications", "tray"],
+    off: ["chats.change", "notifications", "tray"],
     trust: "local",
   },
   {
@@ -72,7 +67,7 @@ const updates: readonly SheetEvent[] = [
     seq: 5,
     appId: "notes",
     digest: "e",
-    capabilities: ["list"],
+    capabilities: ["chats.read"],
     desktop: [],
     off: [],
     trust: "blocked",
@@ -82,13 +77,24 @@ const events: readonly SheetEvent[] = [
   ...opens,
   ...updates,
   ...(
-    ["list", "notifications", "localCode", "issues", "readOthers", "send"] as const
+    [
+      "chats.read",
+      "notifications",
+      "localCode",
+      "issues.change",
+      "chats.read.everywhere",
+      "chats.change",
+    ] as const
   ).flatMap((name) => [
     { type: "turn" as const, name, on: false },
     { type: "turn" as const, name, on: true },
   ]),
-  { type: "turnGroup", names: ["list", "send", "notifications"], on: false },
-  { type: "turnGroup", names: ["list", "send", "notifications"], on: true },
+  {
+    type: "turnGroup",
+    names: ["chats.read", "chats.change", "notifications"],
+    on: false,
+  },
+  { type: "turnGroup", names: ["chats.read", "chats.change", "notifications"], on: true },
   { type: "turnPlace", on: false },
   { type: "turnPlace", on: true },
   { type: "setUp" },
@@ -97,7 +103,7 @@ const events: readonly SheetEvent[] = [
 
 describe("setup sheet", () => {
   it("[PLUGIN-004|unit|asks-match-protocol] names every ask and trust the protocol names, and no other", () => {
-    expectTypeOf<GatewayAsk>().toEqualTypeOf<AppCapability>()
+    expectTypeOf<GatewayAsk>().toEqualTypeOf<AppRight>()
     expectTypeOf<ComputerAsk>().toEqualTypeOf<AppDesktopRequest>()
     expectTypeOf<Trust>().toEqualTypeOf<AppTrust>()
   })
@@ -179,60 +185,70 @@ describe("setup sheet", () => {
   })
 
   it("[PLUGIN-004|unit|small-app-flat-list] lists five or fewer normal asks one line each", () => {
-    const few = sheetLayout(["list", "read", "send", "tabs", "issues"])
+    const few = sheetLayout([
+      "chats.read",
+      "chats.change",
+      "artifacts.change",
+      "workspace.change",
+      "issues.change",
+    ])
     expect(few.normal).toEqual({
       kind: "flat",
-      lines: expect.arrayContaining([expect.objectContaining({ name: "issues" })]),
+      lines: expect.arrayContaining([expect.objectContaining({ name: "issues.change" })]),
     })
   })
 
   it("[PLUGIN-004|unit|critical-cards-always-open] keeps every critical ask its own card", () => {
-    const layout = sheetLayout(["list", "allIssues", "readOthers", "github", "localCode"])
+    const layout = sheetLayout([
+      "chats.read",
+      "issues.change.everywhere",
+      "chats.read.everywhere",
+      "localCode",
+    ])
     expect(layout.critical.map((line) => line.name)).toEqual([
-      "allIssues",
-      "readOthers",
-      "github",
+      "issues.change.everywhere",
+      "chats.read.everywhere",
       "localCode",
     ])
     expect(
       layout.normal.kind === "flat" && layout.normal.lines.map((line) => line.name),
-    ).toEqual(["list"])
+    ).toEqual(["chats.read"])
   })
 
   it("[PLUGIN-004|unit|big-app-grouped] folds normal asks past five and never folds critical ones", () => {
     const many = sheetLayout([
-      "list",
-      "read",
-      "create",
-      "send",
-      "tabs",
-      "issues",
+      "chats.read",
+      "chats.change",
+      "issues.change",
+      "artifacts.change",
+      "workspace.change",
       "notifications",
-      "github",
+      "issues.read.everywhere",
     ])
     expect(many.normal.kind).toBe("groups")
     if (many.normal.kind === "groups") {
       expect(many.normal.groups.map((group) => group.name)).toEqual([
         "Its chats",
         "Its project",
+        "Nessa’s window",
         "This computer",
       ])
       expect(many.normal.groups.flatMap((group) => group.lines).length).toBeGreaterThan(
         FOLD_AFTER,
       )
     }
-    expect(many.critical.map((line) => line.name)).toEqual(["github"])
+    expect(many.critical.map((line) => line.name)).toEqual(["issues.read.everywhere"])
   })
 
   it("[PLUGIN-007|unit|place-accepted] answers the pin and splits each answer by its owner", () => {
     let state = sheetReducer(closedSheet, opens[0])
-    state = sheetReducer(state, { type: "turn", name: "list", on: false })
+    state = sheetReducer(state, { type: "turn", name: "chats.read", on: false })
     state = sheetReducer(state, { type: "turn", name: "notifications", on: false })
     expect(setupAnswer(state)).toEqual({
       seq: 1,
       appId: "notes",
       computer: ["localCode"],
-      turnedOff: ["list"],
+      turnedOff: ["chats.read"],
       pin: true,
     })
     state = sheetReducer(state, { type: "turnPlace", on: false })
@@ -242,7 +258,7 @@ describe("setup sheet", () => {
 
   it("[PLUGIN-004|unit|unknown-ask-refused] names an ask it does not know and will not set the app up", () => {
     const state = sheetReducer(closedSheet, opens[2])
-    expect(state.kind === "open" && state.asks).toEqual(["send", "localCode"])
+    expect(state.kind === "open" && state.asks).toEqual(["chats.change", "localCode"])
     expect(state.kind === "open" && state.unknown).toEqual(["camera"])
     expect(setupAnswer(state)).toBeUndefined()
     expect(sheetReducer(state, { type: "setUp" })).toBe(state)
@@ -264,23 +280,23 @@ describe("an update that asks again", () => {
     expect(state).toMatchObject({
       kind: "open",
       purpose: "update",
-      asks: ["list", "send", "notifications"],
-      off: ["send", "notifications"],
+      asks: ["chats.read", "chats.change", "notifications"],
+      off: ["chats.change", "notifications"],
       place: undefined,
     })
     expect(setupAnswer(state)).toEqual({
       seq: 4,
       appId: "notes",
       computer: [],
-      turnedOff: ["send"],
+      turnedOff: ["chats.change"],
       pin: false,
     })
     expect(
       offBeforeUpdate(
-        { turnedOff: ["send"], added: ["issues"] },
+        { turnedOff: ["chats.change"], added: ["issues.change"] },
         { requested: ["notifications", "tray", "localCode"], granted: ["tray"] },
       ),
-    ).toEqual(["send", "notifications", "localCode"])
+    ).toEqual(["chats.change", "notifications", "localCode"])
   })
 
   it("[PLUGIN-005|unit|blocked-cannot-set-up] never answers a blocked version's update", () => {
@@ -292,10 +308,17 @@ describe("an update that asks again", () => {
 
 describe("full chat access", () => {
   it("[APPCHATS-001|unit|critical-cards] is a critical card of its own that says what it gives", () => {
-    const { critical } = sheetLayout(["list", "readOthers", "allChats"])
-    expect(critical.map((line) => line.name)).toEqual(["readOthers", "allChats"])
+    const { critical } = sheetLayout([
+      "chats.read",
+      "chats.read.everywhere",
+      "chats.change.everywhere",
+    ])
+    expect(critical.map((line) => line.name)).toEqual([
+      "chats.read.everywhere",
+      "chats.change.everywhere",
+    ])
     expect(critical[1]?.facts.detail).toMatch(/message .* full access to this computer/)
-    expect(namedAsk("allChats").caution).toBe(critical[1]?.facts.detail)
+    expect(namedAsk("chats.change.everywhere").caution).toBe(critical[1]?.facts.detail)
   })
 
   it("[APPCHATS-001|unit|off-until-allowed] opens off, set up or added by an update, and stays on once allowed", () => {
@@ -304,14 +327,21 @@ describe("full chat access", () => {
       seq: 1,
       appId: "notes",
       digest: "d",
-      capabilities: ["list", "readOthers", "allChats", "github"],
+      capabilities: ["chats.read", "chats.read.everywhere", "chats.change.everywhere"],
       desktop: [],
       place: undefined,
       trust: "local",
     })
-    expect(setupAnswer(opened)?.turnedOff).toEqual(["readOthers", "allChats"])
-    const allowed = sheetReducer(opened, { type: "turn", name: "allChats", on: true })
-    expect(setupAnswer(allowed)?.turnedOff).toEqual(["readOthers"])
+    expect(setupAnswer(opened)?.turnedOff).toEqual([
+      "chats.read.everywhere",
+      "chats.change.everywhere",
+    ])
+    const allowed = sheetReducer(opened, {
+      type: "turn",
+      name: "chats.change.everywhere",
+      on: true,
+    })
+    expect(setupAnswer(allowed)?.turnedOff).toEqual(["chats.read.everywhere"])
 
     const update = (added: readonly GatewayAsk[]) =>
       setupAnswer(
@@ -320,13 +350,15 @@ describe("full chat access", () => {
           seq: 1,
           appId: "notes",
           digest: "e",
-          capabilities: ["list", "allChats", "send"],
+          capabilities: ["chats.read", "chats.change.everywhere", "chats.change"],
           desktop: [],
           off: offBeforeUpdate({ turnedOff: [], added }, { requested: [], granted: [] }),
           trust: "local",
         }),
       )?.turnedOff
-    expect(update(["allChats", "send"])).toEqual(["allChats"])
+    expect(update(["chats.change.everywhere", "chats.change"])).toEqual([
+      "chats.change.everywhere",
+    ])
     expect(update([])).toEqual([])
   })
 })

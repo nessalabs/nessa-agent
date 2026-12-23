@@ -41,17 +41,16 @@ use nessa_app_package::{
     ServerRuntime, ViewOpens, ViewPlace,
 };
 use nessa_apps_core::source::AppSource;
-use nessa_auth::application::app_credential::AppCapability as GrantedCapability;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
-    AppCapability, AppCatalogueEntry, AppCatalogueTrust, AppCommand as WireAppCommand,
-    AppDesktopRequest, AppPackage, AppPackageAsset, AppReview, AppServer, AppServerRuntime,
-    AppSetupView, AppTransfer, AppTrust, AppView as WireAppView, AppViewOpens, AppViewPlace,
-    AppsApproveVersionParams, AppsApproveVersionResult, AppsBlockSourceParams,
-    AppsBlockSourceResult, AppsCatalogueReadParams, AppsCatalogueResult, AppsErrorCode,
-    AppsInstallParams, AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams,
-    AppsIssueCredentialResult, AppsPackageResult, AppsPermissionsParams, AppsPermissionsResult,
-    AppsReadParams, AppsReviewParams, AppsRevokeCredentialsParams, AppsRevokeCredentialsResult,
+    AppCatalogueEntry, AppCatalogueTrust, AppCommand as WireAppCommand, AppDesktopRequest,
+    AppPackage, AppPackageAsset, AppReview, AppServer, AppServerRuntime, AppSetupView, AppTransfer,
+    AppTrust, AppView as WireAppView, AppViewOpens, AppViewPlace, AppsApproveVersionParams,
+    AppsApproveVersionResult, AppsBlockSourceParams, AppsBlockSourceResult,
+    AppsCatalogueReadParams, AppsCatalogueResult, AppsErrorCode, AppsInstallParams,
+    AppsInstallResult, AppsInstalledResult, AppsIssueCredentialParams, AppsIssueCredentialResult,
+    AppsPackageResult, AppsPermissionsParams, AppsPermissionsResult, AppsReadParams,
+    AppsReviewParams, AppsRevokeCredentialsParams, AppsRevokeCredentialsResult,
     AppsSetMountedParams, AppsSetMountedResult, AppsSetPermissionParams, AppsSetPermissionResult,
     AppsStarterParams, AppsStopParams, AppsStopResult, AppsTransferBeginParams,
     AppsTransferBeginResult, AppsTransferReadParams, AppsTransferReadResult,
@@ -61,6 +60,7 @@ use nessa_protocol::product::generated::{
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock;
 use nessa_types::app_identity::ExtensionAppId;
+use nessa_types::app_rights::AppRight as GrantedRight;
 use serde::de::DeserializeOwned;
 use serde_json::json;
 
@@ -158,7 +158,8 @@ pub(super) async fn dispatch(
                     .turned_off
                     .iter()
                     .flatten()
-                    .map(granted_capability)
+                    .copied()
+                    .map(Into::into)
                     .collect(),
                 sidebar: params.mounted_sidebar.unwrap_or(false),
             };
@@ -215,7 +216,8 @@ pub(super) async fn dispatch(
                     turned_off: turned_off
                         .iter()
                         .flatten()
-                        .map(granted_capability)
+                        .copied()
+                        .map(Into::into)
                         .collect(),
                 }),
                 (None, None) => None,
@@ -255,8 +257,8 @@ pub(super) async fn dispatch(
                         request_id: params.request_id,
                         review: wire_review(review),
                         app: None,
-                        turned_off: Some(turned_off.into_iter().map(wire_capability).collect()),
-                        added: Some(added.into_iter().map(wire_capability).collect()),
+                        turned_off: Some(turned_off.into_iter().map(Into::into).collect()),
+                        added: Some(added.into_iter().map(Into::into).collect()),
                     },
                 ),
                 Err(error) => failure(&id, code(error).as_str()),
@@ -472,8 +474,7 @@ pub(super) async fn dispatch(
             else {
                 return failure(&id, "invalid_request");
             };
-            let wire =
-                |held: Vec<GrantedCapability>| held.into_iter().map(wire_capability).collect();
+            let wire = |held: Vec<GrantedRight>| held.into_iter().map(Into::into).collect();
             match apps.permissions(app).await {
                 Ok(held) => success(
                     &id,
@@ -495,7 +496,7 @@ pub(super) async fn dispatch(
             }) else {
                 return failure(&id, "invalid_request");
             };
-            let permission = granted_capability(&params.permission);
+            let permission = params.permission.into();
             match apps
                 .set_permission(
                     caller_of(session),
@@ -511,7 +512,7 @@ pub(super) async fn dispatch(
                     &id,
                     &AppsSetPermissionResult {
                         request_id: params.request_id,
-                        turned_off: held.turned_off.into_iter().map(wire_capability).collect(),
+                        turned_off: held.turned_off.into_iter().map(Into::into).collect(),
                     },
                 ),
                 Err(error) => failure(&id, code(error).as_str()),
@@ -750,52 +751,11 @@ fn issued_result(
         credential_id: issued.credential_id,
         credential: issued.secret,
         expires_at: issued.expires_at,
-        capabilities: issued
-            .capabilities
-            .into_iter()
-            .map(wire_capability)
-            .collect(),
+        capabilities: issued.rights.into_iter().map(Into::into).collect(),
     }
 }
 
 /// A capability as the wire names it.
-pub(super) fn wire_capability(capability: GrantedCapability) -> AppCapability {
-    match capability {
-        GrantedCapability::List => AppCapability::List,
-        GrantedCapability::Read => AppCapability::Read,
-        GrantedCapability::Create => AppCapability::Create,
-        GrantedCapability::Subscribe => AppCapability::Subscribe,
-        GrantedCapability::Stop => AppCapability::Stop,
-        GrantedCapability::Send => AppCapability::Send,
-        GrantedCapability::Issues => AppCapability::Issues,
-        GrantedCapability::AllIssues => AppCapability::AllIssues,
-        GrantedCapability::Artifacts => AppCapability::Artifacts,
-        GrantedCapability::Tabs => AppCapability::Tabs,
-        GrantedCapability::ReadOthers => AppCapability::ReadOthers,
-        GrantedCapability::AllChats => AppCapability::AllChats,
-        GrantedCapability::Github => AppCapability::Github,
-        GrantedCapability::Records => AppCapability::Records,
-    }
-}
-
-fn granted_capability(capability: &AppCapability) -> GrantedCapability {
-    match capability {
-        AppCapability::List => GrantedCapability::List,
-        AppCapability::Read => GrantedCapability::Read,
-        AppCapability::Create => GrantedCapability::Create,
-        AppCapability::Subscribe => GrantedCapability::Subscribe,
-        AppCapability::Stop => GrantedCapability::Stop,
-        AppCapability::Send => GrantedCapability::Send,
-        AppCapability::Issues => GrantedCapability::Issues,
-        AppCapability::AllIssues => GrantedCapability::AllIssues,
-        AppCapability::Artifacts => GrantedCapability::Artifacts,
-        AppCapability::Tabs => GrantedCapability::Tabs,
-        AppCapability::ReadOthers => GrantedCapability::ReadOthers,
-        AppCapability::AllChats => GrantedCapability::AllChats,
-        AppCapability::Github => GrantedCapability::Github,
-        AppCapability::Records => GrantedCapability::Records,
-    }
-}
 
 fn decode<T: DeserializeOwned>(frame: &RequestFrame) -> Option<T> {
     serde_json::from_value(frame.params.clone()).ok()
@@ -839,7 +799,7 @@ fn wire_review(review: Review) -> AppReview {
         requested_capabilities: review
             .requested_capabilities
             .into_iter()
-            .map(wire_capability)
+            .map(Into::into)
             .collect(),
         server: review.server.map(|(entry, runtime)| AppServer {
             entry,
@@ -963,7 +923,7 @@ fn wire_entry(entry: CatalogueEntry) -> Option<AppCatalogueEntry> {
         requested_capabilities: entry
             .requested_capabilities
             .into_iter()
-            .map(wire_capability)
+            .map(Into::into)
             .collect(),
         desktop: entry.desktop.into_iter().map(wire_desktop).collect(),
         replaces: entry.replaces,
@@ -985,7 +945,7 @@ pub fn catalogue_fits(entries: &[CatalogueEntry]) -> bool {
         .filter_map(|entry| {
             wire_entry(CatalogueEntry {
                 trust: nessa_apps_core::update::VersionTrust::MadeByNessa,
-                requested_capabilities: GrantedCapability::ALL.to_vec(),
+                requested_capabilities: GrantedRight::ALL.to_vec(),
                 desktop: DesktopRequest::ALL.to_vec(),
                 ..entry
             })

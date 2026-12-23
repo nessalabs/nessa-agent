@@ -163,7 +163,7 @@ describe("the side chat page", () => {
     await opening.pick("c1")
     await opening.answer()
     await opening.refuse("forbidden")
-    expect(opening.says()).toContain("“Open tabs in its project”")
+    expect(opening.says()).toContain("“Open chats in Nessa’s window”")
     expect(opening.offers()).toBe("Try again")
     await opening.press()
     expect(opens(opening.asked)).toHaveLength(2)

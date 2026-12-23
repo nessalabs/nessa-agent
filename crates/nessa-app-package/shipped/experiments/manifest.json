@@ -5,10 +5,9 @@
   "entrypoint": "index.html",
   "icon": null,
   "requestedCapabilities": [
-    "records",
-    "create",
-    "send",
-    "tabs"
+    "records.change",
+    "chats.change",
+    "workspace.change"
   ],
   "views": [
     {

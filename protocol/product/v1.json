@@ -11156,10 +11156,10 @@
           "description": "Lowercase hex SHA-256 of the package's exact manifest bytes. The manifest declares every asset's size and digest, so this names the whole package."
         },
         "requestedCapabilities": {
-          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "items": { "$ref": "#/$defs/AppCapability" },
-          "maxItems": 14,
+          "items": { "$ref": "#/$defs/AppRight" },
+          "maxItems": 12,
           "uniqueItems": true,
           "description": "What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: apps.issueCredential issues a credential that holds them and nothing else."
         },
@@ -11237,25 +11237,23 @@
       "enum": ["node", "bun"],
       "description": "What runs a dynamic app's program: Node.js or Bun, as installed on this computer."
     },
-    "AppCapability": {
+    "AppRight": {
       "type": "string",
       "enum": [
-        "list",
-        "read",
-        "create",
-        "subscribe",
-        "stop",
-        "send",
-        "issues",
-        "allIssues",
-        "artifacts",
-        "tabs",
-        "readOthers",
-        "allChats",
-        "github",
-        "records"
+        "chats.read",
+        "chats.change",
+        "chats.read.everywhere",
+        "chats.change.everywhere",
+        "issues.read",
+        "issues.change",
+        "issues.read.everywhere",
+        "issues.change.everywhere",
+        "artifacts.change",
+        "records.read",
+        "records.change",
+        "workspace.change"
       ],
-      "description": "One thing an app may do. list: list them (conversation.list). read: read one (conversation.read, conversation.readEarlier, conversation.receipt, conversation.messageStatus). create: start one (conversation.create). subscribe: page through its catalogue (conversation.observe). stop: stop a turn (conversation.stop). send: send a message or steer (conversation.send, conversation.steer). issues: open and read issues in the app's own project, with an agent lead (issue.create, issue.read, issue.list). allIssues: the same issue methods in every project of the person's, when policy allows it (critical). artifacts: save an artifact listed under the app's name. tabs: start chats in the app's own project (conversation.create with its channelId) and have the window open a chat the app may read (reference.open). readOthers: list, read and page through every chat the person owns (critical). allChats: what readOthers admits, and start, fork, send to, steer and stop any chat the person owns, those with full access included (critical). github: Nessa makes GitHub calls with the person's sign-in for the app, the token never reaches it (critical). records: keep its own records on this gateway, and let agents in its own project read and write them (record.list, record.read, record.write, record.delete). Without readOthers or allChats an app sees only conversations it created and those in its own project. github is asked for on the setup sheet but no method honours it yet: holding one admits nothing more."
+      "description": "One right an app may hold: a group of methods, whether it may read or change there, and how far it reaches. Which methods a group holds is the right each method names in manifest.json. A right to change includes reading. Without everywhere a right covers the app's own work: the chats it started and those in its project, its project's issues, and its own records. With everywhere it covers all of that kind its person has, and is critical: off until the person turns it on. chats.change.everywhere includes chats whose agent has full access to this computer, and starting one so."
     },
     "AppRecordCursor": {
       "type": "object",
@@ -11616,11 +11614,11 @@
           "description": "The digest the owner was shown and approved. A package whose digest differs is refused app_review_stale."
         },
         "turnedOff": {
-          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 14,
+          "maxItems": 12,
           "uniqueItems": true,
-          "items": { "$ref": "#/$defs/AppCapability" },
+          "items": { "$ref": "#/$defs/AppRight" },
           "description": "What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off."
         },
         "mountedSidebar": {
@@ -11766,19 +11764,19 @@
       "description": "An installed app's permissions in Nessa, as they stand.",
       "properties": {
         "requested": {
-          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 14,
+          "maxItems": 12,
           "uniqueItems": true,
-          "items": { "$ref": "#/$defs/AppCapability" },
+          "items": { "$ref": "#/$defs/AppRight" },
           "description": "What the installed package asks for, in a fixed order. Empty for an app that asks for nothing."
         },
         "turnedOff": {
-          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 14,
+          "maxItems": 12,
           "uniqueItems": true,
-          "items": { "$ref": "#/$defs/AppCapability" },
+          "items": { "$ref": "#/$defs/AppRight" },
           "description": "Which of those the person turned off."
         }
       },
@@ -11805,7 +11803,7 @@
           "description": "The installed app."
         },
         "permission": {
-          "$ref": "#/$defs/AppCapability",
+          "$ref": "#/$defs/AppRight",
           "description": "The permission to turn off or on."
         },
         "on": {
@@ -11828,10 +11826,10 @@
           "description": "Stable action identifier retained for retries of one logical command."
         },
         "turnedOff": {
-          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 14,
-          "items": { "$ref": "#/$defs/AppCapability" },
+          "maxItems": 12,
+          "items": { "$ref": "#/$defs/AppRight" },
           "description": "Every permission now turned off."
         }
       },
@@ -11897,11 +11895,11 @@
           "description": "The digest the person was shown on the setup sheet and approved. Absent asks the gateway whether the version installs on its check alone. A package whose digest differs is refused app_review_stale."
         },
         "turnedOff": {
-          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 14,
+          "maxItems": 12,
           "uniqueItems": true,
-          "items": { "$ref": "#/$defs/AppCapability" },
+          "items": { "$ref": "#/$defs/AppRight" },
           "description": "With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off."
         }
       },
@@ -11922,19 +11920,19 @@
         "review": { "$ref": "#/$defs/AppReview" },
         "app": { "$ref": "#/$defs/InstalledApp" },
         "turnedOff": {
-          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 14,
+          "maxItems": 12,
           "uniqueItems": true,
-          "items": { "$ref": "#/$defs/AppCapability" },
+          "items": { "$ref": "#/$defs/AppRight" },
           "description": "When the version asks again, what the person has turned off now that it still requests."
         },
         "added": {
-          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 14,
+          "maxItems": 12,
           "uniqueItems": true,
-          "items": { "$ref": "#/$defs/AppCapability" },
+          "items": { "$ref": "#/$defs/AppRight" },
           "description": "When the version asks again, what it requests that the installed version did not."
         }
       },
@@ -12014,10 +12012,10 @@
           "description": "Who vouches for the version, as Cedar answers it now. A version Cedar answers blocked is not listed."
         },
         "requestedCapabilities": {
-          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "items": { "$ref": "#/$defs/AppCapability" },
-          "maxItems": 14,
+          "items": { "$ref": "#/$defs/AppRight" },
+          "maxItems": 12,
           "uniqueItems": true,
           "description": "What the version asks to do in Nessa, in a fixed order."
         },
@@ -12323,11 +12321,11 @@
           "description": "When the credential stops working, in Unix seconds."
         },
         "capabilities": {
-          "x-whole": "crates/nessa-auth/src/application/app_credential.rs#AppCapability",
+          "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "items": { "$ref": "#/$defs/AppCapability" },
+          "items": { "$ref": "#/$defs/AppRight" },
           "minItems": 1,
-          "maxItems": 14,
+          "maxItems": 12,
           "uniqueItems": true,
           "description": "What the credential lets the app do, in a fixed order."
         }

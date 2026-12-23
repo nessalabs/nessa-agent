@@ -112,4 +112,4 @@ CREATE TABLE installed_app_records (
     UNIQUE (app_id, revision)
 ) STRICT;
 
-PRAGMA user_version = 8;
+PRAGMA user_version = 9;

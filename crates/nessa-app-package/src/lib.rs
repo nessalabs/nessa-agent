@@ -25,8 +25,8 @@ pub use domain::record::{
     MAX_RECORD_KEY_BYTES,
 };
 pub use domain::static_package::{
-    AppServer, PackageError, PackageManifest, RequestedCapability, ServerRuntime, VerifiedPackage,
-    MAX_FILES, MAX_MANIFEST_BYTES, MAX_PATH_BYTES,
+    AppServer, PackageError, PackageManifest, ServerRuntime, VerifiedPackage, MAX_FILES,
+    MAX_MANIFEST_BYTES, MAX_PATH_BYTES,
 };
 pub use domain::view::{
     AppView, ViewOpens, ViewPlace, DEFAULT_VIEW_ID, MAX_VIEWS, MAX_VIEW_TITLE_CHARS,

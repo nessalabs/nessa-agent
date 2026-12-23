@@ -10,6 +10,7 @@ use crate::{
     },
 };
 use cedar_policy::RestrictedExpression;
+use nessa_types::app_rights::AppRight;
 use std::collections::HashMap;
 
 /// Attributes of a Nessa::Actor, projected from its current membership and the
@@ -120,7 +121,7 @@ impl<'a> From<&'a Resource> for ResourceAttributes<'a> {
 
 impl ResourceAttributes<'_> {
     /// Encode exactly the fields and value types declared for Resource in schema.json.
-    pub(super) fn into_cedar(self) -> HashMap<String, RestrictedExpression> {
+    pub(super) fn into_cedar(self) -> Result<HashMap<String, RestrictedExpression>, AccessError> {
         let mut attrs = HashMap::from([
             (
                 "id".to_owned(),
@@ -151,13 +152,29 @@ impl ResourceAttributes<'_> {
                 RestrictedExpression::new_string(call.method.clone()),
             );
             attrs.insert(
-                "appCapabilities".to_owned(),
+                "appRights".to_owned(),
                 RestrictedExpression::new_set(
-                    call.capabilities
+                    call.rights
                         .iter()
-                        .map(|capability| RestrictedExpression::new_string(capability.clone())),
+                        .copied()
+                        .map(right)
+                        .collect::<Result<Vec<_>, _>>()?,
                 ),
             );
+            if let Some((need, reach)) = call.need {
+                attrs.insert(
+                    "appGroup".to_owned(),
+                    RestrictedExpression::new_string(need.group.as_str().to_owned()),
+                );
+                attrs.insert(
+                    "appAccess".to_owned(),
+                    RestrictedExpression::new_string(need.access.as_str().to_owned()),
+                );
+                attrs.insert(
+                    "appReach".to_owned(),
+                    RestrictedExpression::new_string(reach.as_str().to_owned()),
+                );
+            }
             attrs.insert(
                 "appAsks".to_owned(),
                 RestrictedExpression::new_set(
@@ -181,8 +198,25 @@ impl ResourceAttributes<'_> {
                 );
             }
         }
-        attrs
+        Ok(attrs)
     }
+}
+
+fn right(held: AppRight) -> Result<RestrictedExpression, AccessError> {
+    RestrictedExpression::new_record(
+        [
+            ("group", held.group().as_str()),
+            ("access", held.access().as_str()),
+            ("reach", held.reach().as_str()),
+        ]
+        .map(|(key, value)| {
+            (
+                key.to_owned(),
+                RestrictedExpression::new_string(value.to_owned()),
+            )
+        }),
+    )
+    .map_err(|_| AccessError::Unavailable)
 }
 
 /// A count as a Cedar long: one past what a long holds is still past every

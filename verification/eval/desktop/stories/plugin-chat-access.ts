@@ -74,7 +74,7 @@ export default story(
       writers.some(([text, plugin]) => text === "Ship on Friday" && plugin === undefined),
     )
 
-    await owner.apps.setPermission(WEEK_HELPER, "allChats", false, randomUUID())
+    await owner.apps.setPermission(WEEK_HELPER, "chats.change.everywhere", false, randomUUID())
     await inside.locator("#send").click()
     await inside
       .locator("#said")

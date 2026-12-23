@@ -112,7 +112,7 @@ permit (
 )
 when {
     principal has app &&
-    principal.app.capabilities.contains("allChats") &&
+    principal.app.rights.contains("chats.change.everywhere") &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace
@@ -126,7 +126,7 @@ permit (
 )
 when {
     principal has app &&
-    principal.app.capabilities.contains("allChats") &&
+    principal.app.rights.contains("chats.change.everywhere") &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace &&
@@ -143,7 +143,7 @@ when {
     principal has app &&
     resource has fullAccess &&
     resource.fullAccess &&
-    !principal.app.capabilities.contains("allChats")
+    !principal.app.rights.contains("chats.change.everywhere")
 };
 
 @id("app.no_decision_helper_chat")
@@ -170,7 +170,7 @@ permit (
 )
 when {
     principal has app &&
-    principal.app.capabilities.containsAny(["readOthers", "allChats"]) &&
+    principal.app.rights.containsAny(["chats.read.everywhere", "chats.change.everywhere"]) &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace &&
@@ -185,7 +185,7 @@ permit (
 )
 when {
     principal has app &&
-    principal.app.capabilities.containsAny(["readOthers", "allChats"]) &&
+    principal.app.rights.containsAny(["chats.read.everywhere", "chats.change.everywhere"]) &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace
@@ -554,7 +554,7 @@ permit (
 )
 when {
     principal has app &&
-    principal.app.capabilities.contains("allChats") &&
+    principal.app.rights.contains("chats.change.everywhere") &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization
 };
@@ -751,10 +751,10 @@ when {
     !resource.deleted
 };
 
-@id("agent.app_records")
+@id("agent.app_records_read")
 permit (
     principal is NessaConversation::AgentTurn,
-    action == NessaConversation::Action::"app.records",
+    action == NessaConversation::Action::"app.records.read",
     resource is NessaConversation::Conversation
 )
 when {
@@ -763,5 +763,20 @@ when {
     principal.organization == resource.organization &&
     !resource.deleted &&
     context has appHolds &&
-    context.appHolds.contains("records")
+    context.appHolds.containsAny(["records.read", "records.change"])
+};
+
+@id("agent.app_records_change")
+permit (
+    principal is NessaConversation::AgentTurn,
+    action == NessaConversation::Action::"app.records.change",
+    resource is NessaConversation::Conversation
+)
+when {
+    resource has madeFor &&
+    (principal in resource.owner || resource.madeFor == principal.id) &&
+    principal.organization == resource.organization &&
+    !resource.deleted &&
+    context has appHolds &&
+    context.appHolds.contains("records.change")
 };

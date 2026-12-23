@@ -371,7 +371,7 @@
                   "name": "Owner",
                   "required": true
                 },
-                "capabilities": {
+                "rights": {
                   "type": "Set",
                   "element": {
                     "type": "String"
@@ -1150,7 +1150,16 @@
           }
         }
       },
-      "app.records": {
+      "app.records.read": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "app.records.change": {
         "appliesTo": {
           "principalTypes": ["AgentTurn"],
           "resourceTypes": ["Conversation"],

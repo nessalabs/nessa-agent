@@ -4270,7 +4270,7 @@ pub struct AppReview {
     pub entrypoint: String,
     pub asset_count: u64,
     pub digest: String,
-    pub requested_capabilities: Vec<AppCapability>,
+    pub requested_capabilities: Vec<AppRight>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<AppServer>,
     pub desktop: Vec<AppDesktopRequest>,
@@ -4340,53 +4340,47 @@ impl AppServerRuntime {
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum AppCapability {
-    #[serde(rename = "list")]
-    List,
-    #[serde(rename = "read")]
-    Read,
-    #[serde(rename = "create")]
-    Create,
-    #[serde(rename = "subscribe")]
-    Subscribe,
-    #[serde(rename = "stop")]
-    Stop,
-    #[serde(rename = "send")]
-    Send,
-    #[serde(rename = "issues")]
-    Issues,
-    #[serde(rename = "allIssues")]
-    AllIssues,
-    #[serde(rename = "artifacts")]
-    Artifacts,
-    #[serde(rename = "tabs")]
-    Tabs,
-    #[serde(rename = "readOthers")]
-    ReadOthers,
-    #[serde(rename = "allChats")]
-    AllChats,
-    #[serde(rename = "github")]
-    Github,
-    #[serde(rename = "records")]
-    Records,
+pub enum AppRight {
+    #[serde(rename = "chats.read")]
+    ChatsRead,
+    #[serde(rename = "chats.change")]
+    ChatsChange,
+    #[serde(rename = "chats.read.everywhere")]
+    ChatsReadEverywhere,
+    #[serde(rename = "chats.change.everywhere")]
+    ChatsChangeEverywhere,
+    #[serde(rename = "issues.read")]
+    IssuesRead,
+    #[serde(rename = "issues.change")]
+    IssuesChange,
+    #[serde(rename = "issues.read.everywhere")]
+    IssuesReadEverywhere,
+    #[serde(rename = "issues.change.everywhere")]
+    IssuesChangeEverywhere,
+    #[serde(rename = "artifacts.change")]
+    ArtifactsChange,
+    #[serde(rename = "records.read")]
+    RecordsRead,
+    #[serde(rename = "records.change")]
+    RecordsChange,
+    #[serde(rename = "workspace.change")]
+    WorkspaceChange,
 }
-impl AppCapability {
+impl AppRight {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::List => "list",
-            Self::Read => "read",
-            Self::Create => "create",
-            Self::Subscribe => "subscribe",
-            Self::Stop => "stop",
-            Self::Send => "send",
-            Self::Issues => "issues",
-            Self::AllIssues => "allIssues",
-            Self::Artifacts => "artifacts",
-            Self::Tabs => "tabs",
-            Self::ReadOthers => "readOthers",
-            Self::AllChats => "allChats",
-            Self::Github => "github",
-            Self::Records => "records",
+            Self::ChatsRead => "chats.read",
+            Self::ChatsChange => "chats.change",
+            Self::ChatsReadEverywhere => "chats.read.everywhere",
+            Self::ChatsChangeEverywhere => "chats.change.everywhere",
+            Self::IssuesRead => "issues.read",
+            Self::IssuesChange => "issues.change",
+            Self::IssuesReadEverywhere => "issues.read.everywhere",
+            Self::IssuesChangeEverywhere => "issues.change.everywhere",
+            Self::ArtifactsChange => "artifacts.change",
+            Self::RecordsRead => "records.read",
+            Self::RecordsChange => "records.change",
+            Self::WorkspaceChange => "workspace.change",
         }
     }
 }
@@ -4540,7 +4534,7 @@ pub struct AppsInstallParams {
     pub transfer: Option<String>,
     pub reviewed_digest: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub turned_off: Option<Vec<AppCapability>>,
+    pub turned_off: Option<Vec<AppRight>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mounted_sidebar: Option<bool>,
 }
@@ -4586,22 +4580,22 @@ pub struct AppsPermissionsParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppsPermissionsResult {
-    pub requested: Vec<AppCapability>,
-    pub turned_off: Vec<AppCapability>,
+    pub requested: Vec<AppRight>,
+    pub turned_off: Vec<AppRight>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppsSetPermissionParams {
     pub request_id: String,
     pub app_id: String,
-    pub permission: AppCapability,
+    pub permission: AppRight,
     pub on: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppsSetPermissionResult {
     pub request_id: String,
-    pub turned_off: Vec<AppCapability>,
+    pub turned_off: Vec<AppRight>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4626,7 +4620,7 @@ pub struct AppsUpdateParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviewed_digest: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub turned_off: Option<Vec<AppCapability>>,
+    pub turned_off: Option<Vec<AppRight>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4636,9 +4630,9 @@ pub struct AppsUpdateResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<InstalledApp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub turned_off: Option<Vec<AppCapability>>,
+    pub turned_off: Option<Vec<AppRight>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub added: Option<Vec<AppCapability>>,
+    pub added: Option<Vec<AppRight>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4660,7 +4654,7 @@ pub struct AppCatalogueEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     pub trust: AppCatalogueTrust,
-    pub requested_capabilities: Vec<AppCapability>,
+    pub requested_capabilities: Vec<AppRight>,
     pub desktop: Vec<AppDesktopRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaces: Option<AppDigest>,
@@ -4752,7 +4746,7 @@ pub struct AppsIssueCredentialResult {
     pub credential_id: String,
     pub credential: String,
     pub expires_at: u64,
-    pub capabilities: Vec<AppCapability>,
+    pub capabilities: Vec<AppRight>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -14975,6 +14969,450 @@ impl ProductMethod {
         }
     }
 
+    /// What an app needs to call the method, or `None` when no app may
+    /// (manifest `right`).
+    pub const fn right(self) -> Option<nessa_types::app_rights::AppMethodRight> {
+        match self {
+            ProductMethod::SessionAuthenticate => None,
+            ProductMethod::AuthSession => None,
+            ProductMethod::SessionRefresh => None,
+            ProductMethod::ServerHealth => None,
+            ProductMethod::ServerReach => None,
+            ProductMethod::ProvidersCloseIssue => None,
+            ProductMethod::ProvidersProbe => None,
+            ProductMethod::ServerActivity => None,
+            ProductMethod::ServerDrain => None,
+            ProductMethod::ServerReopen => None,
+            ProductMethod::CredentialIssue => None,
+            ProductMethod::CredentialIssueWindow => None,
+            ProductMethod::CredentialList => None,
+            ProductMethod::CredentialRevoke => None,
+            ProductMethod::GroupList => None,
+            ProductMethod::GroupMembers => None,
+            ProductMethod::GroupCreate => None,
+            ProductMethod::PersonRename => None,
+            ProductMethod::PersonMembership => None,
+            ProductMethod::PersonInvite => None,
+            ProductMethod::PersonInvites => None,
+            ProductMethod::PersonWithdrawInvite => None,
+            ProductMethod::PersonRemove => None,
+            ProductMethod::PersonRestore => None,
+            ProductMethod::PersonSetRole => None,
+            ProductMethod::GroupRename => None,
+            ProductMethod::GroupMove => None,
+            ProductMethod::GroupDelete => None,
+            ProductMethod::GroupAddMember => None,
+            ProductMethod::GroupRemoveMember => None,
+            ProductMethod::BrowserLoginCode => None,
+            ProductMethod::ConversationCreate => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Chats,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::ConversationRead => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Chats,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::ConversationRecordsHead => None,
+            ProductMethod::ConversationRecordsPage => None,
+            ProductMethod::ConversationList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Chats,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::ConversationObserve => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Chats,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::ConversationSend => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Chats,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::ConversationSteer => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Chats,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::ConversationRemove => None,
+            ProductMethod::ConversationStop => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Chats,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::ConversationReceipt => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Chats,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::ConversationMessage => None,
+            ProductMethod::ConversationMessageStatus => {
+                Some(nessa_types::app_rights::AppMethodRight {
+                    group: nessa_types::app_rights::AppRightGroup::Chats,
+                    access: nessa_types::app_rights::AppRightAccess::Read,
+                })
+            }
+            ProductMethod::ConversationAnswer => None,
+            ProductMethod::ConversationPermissionReview => None,
+            ProductMethod::ConversationQuestionReview => None,
+            ProductMethod::ConversationAnswerQuestion => None,
+            ProductMethod::ConversationCancel => None,
+            ProductMethod::ConversationClose => None,
+            ProductMethod::ConversationArchive => None,
+            ProductMethod::ConversationUnarchive => None,
+            ProductMethod::ConversationRename => None,
+            ProductMethod::ConversationDecisions => None,
+            ProductMethod::ConversationPauseAutoPick => None,
+            ProductMethod::DecisionExplain => None,
+            ProductMethod::DecisionLog => None,
+            ProductMethod::DecisionOverview => None,
+            ProductMethod::DecisionHelperSettings => None,
+            ProductMethod::DecisionSetHelper => None,
+            ProductMethod::DecisionHelperQueue => None,
+            ProductMethod::DecisionShowAnyway => None,
+            ProductMethod::DecisionForgetNote => None,
+            ProductMethod::ProjectRules => None,
+            ProductMethod::RuleChange => None,
+            ProductMethod::ConversationDelete => None,
+            ProductMethod::ConversationReorder => None,
+            ProductMethod::ArtifactRead => None,
+            ProductMethod::ArtifactUnpublish => None,
+            ProductMethod::ArtifactGet => None,
+            ProductMethod::ArtifactVersions => None,
+            ProductMethod::ArtifactLibrary => None,
+            ProductMethod::ArtifactOpened => None,
+            ProductMethod::ArtifactRevise => None,
+            ProductMethod::ArtifactSave => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Artifacts,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::RecordList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Records,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::RecordRead => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Records,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::RecordWrite => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Records,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::RecordDelete => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Records,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::ReferenceOpen => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Workspace,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::ArtifactComments => None,
+            ProductMethod::ArtifactReplies => None,
+            ProductMethod::ArtifactComment => None,
+            ProductMethod::ArtifactReply => None,
+            ProductMethod::ArtifactResolve => None,
+            ProductMethod::AttachmentBegin => None,
+            ProductMethod::AttachmentWrite => None,
+            ProductMethod::AgentAccountList => None,
+            ProductMethod::AgentAccountAdd => None,
+            ProductMethod::AgentAccountRename => None,
+            ProductMethod::AgentAccountSetDefault => None,
+            ProductMethod::AgentAccountSetKey => None,
+            ProductMethod::AgentAccountRemove => None,
+            ProductMethod::AgentAccountSignInCommand => None,
+            ProductMethod::AgentsList => None,
+            ProductMethod::AgentsDescribe => None,
+            ProductMethod::AgentsApplyLaunchSources => None,
+            ProductMethod::AgentsSetLaunchSource => None,
+            ProductMethod::AgentsSetNativeHooks => None,
+            ProductMethod::AgentsSubscribe => None,
+            ProductMethod::AgentsUnsubscribe => None,
+            ProductMethod::AgentsRuntimeStatus => None,
+            ProductMethod::AgentsRecheckRuntimes => None,
+            ProductMethod::AgentsSetExecutablePath => None,
+            ProductMethod::AgentsSetEnabled => None,
+            ProductMethod::ConversationSetApprovalMode => None,
+            ProductMethod::ConversationSetUsageLimitAutoContinue => None,
+            ProductMethod::ConversationCatalogueHead => None,
+            ProductMethod::ConversationCatalogueManifest => None,
+            ProductMethod::ConversationCatalogueResolve => None,
+            ProductMethod::McpCallTool => None,
+            ProductMethod::McpReadResource => None,
+            ProductMethod::McpReleaseApp => None,
+            ProductMethod::McpSendMessage => None,
+            ProductMethod::McpUpdateModelContext => None,
+            ProductMethod::McpServersList => None,
+            ProductMethod::McpServersSave => None,
+            ProductMethod::McpServersRemove => None,
+            ProductMethod::McpServersInspect => None,
+            ProductMethod::McpServersAuthorize => None,
+            ProductMethod::McpServersRevoke => None,
+            ProductMethod::AppsTrusted => None,
+            ProductMethod::AppsUntrust => None,
+            ProductMethod::AppsStarter => None,
+            ProductMethod::AppsReview => None,
+            ProductMethod::AppsInstall => None,
+            ProductMethod::AppsUpdate => None,
+            ProductMethod::AppsInstalled => None,
+            ProductMethod::AppsRead => None,
+            ProductMethod::AppsCatalogue => None,
+            ProductMethod::AppsCatalogueRead => None,
+            ProductMethod::AppsUninstall => None,
+            ProductMethod::AppsApproveVersion => None,
+            ProductMethod::AppsBlockSource => None,
+            ProductMethod::AppsSetMounted => None,
+            ProductMethod::AppsPermissions => None,
+            ProductMethod::AppsSetPermission => None,
+            ProductMethod::AppsIssueCredential => None,
+            ProductMethod::AppsRevokeCredentials => None,
+            ProductMethod::AppsStop => None,
+            ProductMethod::AppsTransferBegin => None,
+            ProductMethod::AppsTransferWrite => None,
+            ProductMethod::AppsTransferRead => None,
+            ProductMethod::PhoneEndpoint => None,
+            ProductMethod::PhoneAuthorize => None,
+            ProductMethod::PhoneStatus => None,
+            ProductMethod::PairingCreate => None,
+            ProductMethod::PairingPending => None,
+            ProductMethod::PairingStatus => None,
+            ProductMethod::PairingApprove => None,
+            ProductMethod::PairingDeny => None,
+            ProductMethod::PairingCancel => None,
+            ProductMethod::PairingSetLinking => None,
+            ProductMethod::PairingSetTunnel => None,
+            ProductMethod::PairingTunnel => None,
+            ProductMethod::GithubLiveEvents => None,
+            ProductMethod::GithubStatus => None,
+            ProductMethod::GithubConnect => None,
+            ProductMethod::DevicesList => None,
+            ProductMethod::GithubCancel => None,
+            ProductMethod::GithubDisconnect => None,
+            ProductMethod::GithubRepositories => None,
+            ProductMethod::GithubFeed => None,
+            ProductMethod::GithubComments => None,
+            ProductMethod::GithubAddComment => None,
+            ProductMethod::GithubReactComment => None,
+            ProductMethod::GithubUnreactComment => None,
+            ProductMethod::PeerEnroll => None,
+            ProductMethod::PeerList => None,
+            ProductMethod::PeerForget => None,
+            ProductMethod::PeerRelay => None,
+            ProductMethod::PeerFollow => None,
+            ProductMethod::RemoteList => None,
+            ProductMethod::RemoteAdd => None,
+            ProductMethod::RemoteRemove => None,
+            ProductMethod::RemoteCredential => None,
+            ProductMethod::GrantsSubscribe => None,
+            ProductMethod::GrantsPage => None,
+            ProductMethod::GrantsUnsubscribe => None,
+            ProductMethod::ConversationSubscribe => None,
+            ProductMethod::ConversationSubscribeList => None,
+            ProductMethod::ConversationUnsubscribe => None,
+            ProductMethod::ConversationShare => None,
+            ProductMethod::ConversationUnshare => None,
+            ProductMethod::ConversationShares => None,
+            ProductMethod::DirectoryShare => None,
+            ProductMethod::DirectoryRevoke => None,
+            ProductMethod::DirectoryGrants => None,
+            ProductMethod::ConversationPermissionRules => None,
+            ProductMethod::ConversationRevokePermissionRule => None,
+            ProductMethod::WorkspacePublish => None,
+            ProductMethod::WorkspaceAnswer => None,
+            ProductMethod::WorkspaceArrange => None,
+            ProductMethod::WorkspaceClosePane => None,
+            ProductMethod::ChannelCreate => None,
+            ProductMethod::OwnerTransfer => None,
+            ProductMethod::OwnerChoices => None,
+            ProductMethod::OwnerPeople => None,
+            ProductMethod::ChannelList => None,
+            ProductMethod::ChannelSetCoordinator => None,
+            ProductMethod::ChannelSetDefaults => None,
+            ProductMethod::ChannelSetHome => None,
+            ProductMethod::ChannelFolderPack => None,
+            ProductMethod::ChannelFolderRead => None,
+            ProductMethod::ChannelIcon => None,
+            ProductMethod::ChannelFolderSeed => None,
+            ProductMethod::ReplyStyleRead => None,
+            ProductMethod::ReplyStyleSet => None,
+            ProductMethod::ConversationSubscribeEvents => None,
+            ProductMethod::ConversationReadEarlier => {
+                Some(nessa_types::app_rights::AppMethodRight {
+                    group: nessa_types::app_rights::AppRightGroup::Chats,
+                    access: nessa_types::app_rights::AppRightAccess::Read,
+                })
+            }
+            ProductMethod::ConversationWhoami => None,
+            ProductMethod::ConversationReadTranscript => None,
+            ProductMethod::ConversationSearchTranscript => None,
+            ProductMethod::ConversationReadAttachment => None,
+            ProductMethod::ConversationPeek => None,
+            ProductMethod::ConversationSetModel => None,
+            ProductMethod::ConversationSwitchAgent => None,
+            ProductMethod::ConversationStartFresh => None,
+            ProductMethod::ConversationFork => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Chats,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::VaultStatus => None,
+            ProductMethod::VaultSetup => None,
+            ProductMethod::VaultUnlock => None,
+            ProductMethod::VaultChangePassphrase => None,
+            ProductMethod::VaultLock => None,
+            ProductMethod::BoatStatus => None,
+            ProductMethod::BoatSave => None,
+            ProductMethod::BoatSignIn => None,
+            ProductMethod::BoatCancelSignIn => None,
+            ProductMethod::BoatDisconnect => None,
+            ProductMethod::Agent37Status => None,
+            ProductMethod::Agent37Save => None,
+            ProductMethod::Agent37Disconnect => None,
+            ProductMethod::CloudRead => None,
+            ProductMethod::CloudChoose => None,
+            ProductMethod::PreviewOpen => None,
+            ProductMethod::CloudAwsProfiles => None,
+            ProductMethod::CloudAwsBegin => None,
+            ProductMethod::CloudAwsRead => None,
+            ProductMethod::CloudAwsPlan => None,
+            ProductMethod::CloudAwsBack => None,
+            ProductMethod::CloudAwsApprove => None,
+            ProductMethod::CloudAwsRemove => None,
+            ProductMethod::CloudAwsAgain => None,
+            ProductMethod::CloudAwsClose => None,
+            ProductMethod::CloudAwsGateway => None,
+            ProductMethod::CloudBoxesList => None,
+            ProductMethod::CloudBoxesCreate => None,
+            ProductMethod::CloudBoxesEnsure => None,
+            ProductMethod::CloudBoxesWake => None,
+            ProductMethod::CloudBoxesSleep => None,
+            ProductMethod::CloudBoxesRename => None,
+            ProductMethod::CloudBoxesDelete => None,
+            ProductMethod::ConversationWebhookCursor => None,
+            ProductMethod::ConversationWebhookReset => None,
+            ProductMethod::ConversationResetSandbox => None,
+            ProductMethod::VoiceStatus => None,
+            ProductMethod::VoiceSaveKey => None,
+            ProductMethod::VoiceForgetKey => None,
+            ProductMethod::VoiceStartCall => None,
+            ProductMethod::VoiceRead => None,
+            ProductMethod::VoiceRenewCall => None,
+            ProductMethod::VoiceEndCall => None,
+            ProductMethod::TerminalOpen => None,
+            ProductMethod::TerminalList => None,
+            ProductMethod::TerminalAttach => None,
+            ProductMethod::TerminalFocus => None,
+            ProductMethod::TerminalFit => None,
+            ProductMethod::TerminalDetach => None,
+            ProductMethod::TerminalInput => None,
+            ProductMethod::TerminalHistory => None,
+            ProductMethod::TerminalClose => None,
+            ProductMethod::TerminalRename => None,
+            ProductMethod::TerminalResumeSettings => None,
+            ProductMethod::TerminalSetResumeSettings => None,
+            ProductMethod::TerminalForgetSaved => None,
+            ProductMethod::IssueCreate => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Issues,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::IssueList => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Issues,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::IssueRead => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Issues,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::IssueSlot => None,
+            ProductMethod::IssueSlotCall => None,
+            ProductMethod::IssueSlotClose => None,
+            ProductMethod::IssueReadText => None,
+            ProductMethod::IssueUpdate => None,
+            ProductMethod::IssueSetStatus => None,
+            ProductMethod::IssueHandOff => None,
+            ProductMethod::IssueSetHelper => None,
+            ProductMethod::IssueComment => None,
+            ProductMethod::IssueLinkExternal => None,
+            ProductMethod::ChangesRead => None,
+            ProductMethod::ChangesFile => None,
+            ProductMethod::ChangesGuideRead => None,
+            ProductMethod::ChangesGuideSet => None,
+            ProductMethod::IssueReadSource => None,
+            ProductMethod::IssueSetSource => None,
+            ProductMethod::IssueSync => None,
+            ProductMethod::IssueReadGithub => None,
+            ProductMethod::IssueSubscribe => None,
+            ProductMethod::IssuePage => None,
+            ProductMethod::IssueUnsubscribe => None,
+            ProductMethod::ShareGrant => None,
+            ProductMethod::ShareRevoke => None,
+            ProductMethod::ShareList => None,
+            ProductMethod::ShareReceived => None,
+            ProductMethod::ShareChats => None,
+            ProductMethod::ShareCandidates => None,
+            ProductMethod::OrgKeys => None,
+            ProductMethod::OrgAttestGateway => None,
+            ProductMethod::OrgAttestSession => None,
+            ProductMethod::ShareOffer => None,
+            ProductMethod::ShareOfferRevoke => None,
+            ProductMethod::ShareOffers => None,
+            ProductMethod::OrgLink => None,
+            ProductMethod::OrgGatewayProof => None,
+            ProductMethod::OrgUnlink => None,
+            ProductMethod::EnterpriseStatus => None,
+            ProductMethod::EnterpriseLeave => None,
+            ProductMethod::EnterpriseInspectInvite => None,
+            ProductMethod::EnterpriseJoin => None,
+            ProductMethod::EnterpriseRepin => None,
+            ProductMethod::EnterpriseInvites => None,
+            ProductMethod::EnterprisePrepareAdmin => None,
+            ProductMethod::EnterpriseInvite => None,
+            ProductMethod::EnterpriseWithdrawInvite => None,
+            ProductMethod::EnterpriseRemoveOrg => None,
+            ProductMethod::EnterpriseSetPolicy => None,
+            ProductMethod::EnterpriseSetIdentity => None,
+            ProductMethod::EnterpriseAdminsSet => None,
+            ProductMethod::EnterprisePersonRename => None,
+            ProductMethod::EnterprisePersonSuspend => None,
+            ProductMethod::EnterprisePersonRemove => None,
+            ProductMethod::EnterprisePersonRestore => None,
+            ProductMethod::EnterprisePeople => None,
+            ProductMethod::OrgPolicyGet => None,
+            ProductMethod::OrgPolicySet => None,
+            ProductMethod::DirectorySearch => None,
+            ProductMethod::DirectoryTeams => None,
+            ProductMethod::OrgLinkStatus => None,
+            ProductMethod::GuestRefresh => None,
+            ProductMethod::GuestKey => None,
+            ProductMethod::GuestDial => None,
+            ProductMethod::GuestHangUp => None,
+            ProductMethod::VisitorStatement => None,
+            ProductMethod::BudgetList => None,
+            ProductMethod::BudgetSet => None,
+            ProductMethod::BudgetRemove => None,
+            ProductMethod::ModelUsageList => None,
+            ProductMethod::UsageSummary => None,
+            ProductMethod::ModelAccountGet => None,
+            ProductMethod::ModelAccountSetKey => None,
+            ProductMethod::ModelAccountClearKey => None,
+            ProductMethod::ProfileList => None,
+            ProductMethod::ProfileSave => None,
+            ProductMethod::ProfileRemove => None,
+            ProductMethod::ProfileAttachConnector => None,
+            ProductMethod::ProfileDetachConnector => None,
+            ProductMethod::ConnectorList => None,
+            ProductMethod::ConnectorCreate => None,
+            ProductMethod::ConnectorRemove => None,
+            ProductMethod::ConversationSetProfile => None,
+            ProductMethod::ConnectorAuthorize => None,
+            ProductMethod::ConnectorRevoke => None,
+            ProductMethod::GithubAppRead => None,
+            ProductMethod::GithubAppRegister => None,
+            ProductMethod::NessaCloudStatus => None,
+            ProductMethod::NessaCloudSignIn => None,
+            ProductMethod::NessaCloudCancelSignIn => None,
+            ProductMethod::NessaCloudDisconnect => None,
+            ProductMethod::NessaCloudHooksList => None,
+            ProductMethod::NessaCloudHooksCreate => None,
+            ProductMethod::NessaCloudHooksRevoke => None,
+            ProductMethod::NessaCloudHooksQuota => None,
+            ProductMethod::NessaCloudHooksDeadLetters => None,
+            ProductMethod::NessaCloudHooksDismissDeadLetter => None,
+        }
+    }
+
     /// Whether a guest session may call the method (manifest `guest: true`):
     /// a teammate from another gateway, who reaches work here only through
     /// a share, so the work's own admission still decides each call.
@@ -18130,6 +18568,44 @@ impl ProductParams {
             ProductParams::NessaCloudHooksDismissDeadLetter(_) => {
                 ProductMethod::NessaCloudHooksDismissDeadLetter
             }
+        }
+    }
+}
+impl From<nessa_types::app_rights::AppRight> for AppRight {
+    fn from(right: nessa_types::app_rights::AppRight) -> Self {
+        match right {
+            nessa_types::app_rights::AppRight::ChatsRead => Self::ChatsRead,
+            nessa_types::app_rights::AppRight::ChatsChange => Self::ChatsChange,
+            nessa_types::app_rights::AppRight::ChatsReadEverywhere => Self::ChatsReadEverywhere,
+            nessa_types::app_rights::AppRight::ChatsChangeEverywhere => Self::ChatsChangeEverywhere,
+            nessa_types::app_rights::AppRight::IssuesRead => Self::IssuesRead,
+            nessa_types::app_rights::AppRight::IssuesChange => Self::IssuesChange,
+            nessa_types::app_rights::AppRight::IssuesReadEverywhere => Self::IssuesReadEverywhere,
+            nessa_types::app_rights::AppRight::IssuesChangeEverywhere => {
+                Self::IssuesChangeEverywhere
+            }
+            nessa_types::app_rights::AppRight::ArtifactsChange => Self::ArtifactsChange,
+            nessa_types::app_rights::AppRight::RecordsRead => Self::RecordsRead,
+            nessa_types::app_rights::AppRight::RecordsChange => Self::RecordsChange,
+            nessa_types::app_rights::AppRight::WorkspaceChange => Self::WorkspaceChange,
+        }
+    }
+}
+impl From<AppRight> for nessa_types::app_rights::AppRight {
+    fn from(right: AppRight) -> Self {
+        match right {
+            AppRight::ChatsRead => Self::ChatsRead,
+            AppRight::ChatsChange => Self::ChatsChange,
+            AppRight::ChatsReadEverywhere => Self::ChatsReadEverywhere,
+            AppRight::ChatsChangeEverywhere => Self::ChatsChangeEverywhere,
+            AppRight::IssuesRead => Self::IssuesRead,
+            AppRight::IssuesChange => Self::IssuesChange,
+            AppRight::IssuesReadEverywhere => Self::IssuesReadEverywhere,
+            AppRight::IssuesChangeEverywhere => Self::IssuesChangeEverywhere,
+            AppRight::ArtifactsChange => Self::ArtifactsChange,
+            AppRight::RecordsRead => Self::RecordsRead,
+            AppRight::RecordsChange => Self::RecordsChange,
+            AppRight::WorkspaceChange => Self::WorkspaceChange,
         }
     }
 }

@@ -13,8 +13,8 @@ use nessa_apps_core::setup::SetupStep;
 use nessa_apps_core::source::AppSource;
 use nessa_apps_core::source_request::HeldRequest;
 use nessa_apps_core::update::VersionTrust;
-use nessa_auth::application::app_credential::AppCapability;
 use nessa_types::app_identity::ExtensionAppId;
+use nessa_types::app_rights::AppRight;
 
 use crate::installed_apps::application::{AppStore, Installed, SetupChoice, StoreRefusal};
 use crate::installed_apps::records::{AppRecords, RecordsRefusal};
@@ -118,7 +118,7 @@ impl AppStore for SqliteAppStore {
         &mut self,
         package: &VerifiedPackage,
         install_id: &str,
-        turned_off: &[AppCapability],
+        turned_off: &[AppRight],
     ) -> Result<AppSetup, StoreRefusal> {
         let names: Vec<&str> = turned_off.iter().map(|each| each.as_str()).collect();
         self.store
@@ -149,7 +149,7 @@ impl AppStore for SqliteAppStore {
     fn set_permission(
         &mut self,
         app: &ExtensionAppId,
-        permission: AppCapability,
+        permission: AppRight,
         on: bool,
     ) -> Result<AppSetup, StoreRefusal> {
         self.store

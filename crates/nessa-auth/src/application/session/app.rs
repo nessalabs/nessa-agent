@@ -13,6 +13,7 @@ use crate::{
         Resource, ResourceId,
     },
 };
+use nessa_types::app_rights::{AppMethodRight, AppRightReach};
 
 /// Authenticated app identity. This is not an ordinary session and grants
 /// no request or conversation operation.
@@ -39,7 +40,7 @@ impl ScopedAppSession {
         self.identity.auth_revision()
     }
 
-    /// The app and the capabilities approved at entry. Ask
+    /// The app and the rights approved at entry. Ask
     /// [`ReadCurrentAppSession`] before acting on them.
     pub fn binding(&self) -> &AppCredentialBinding {
         &self.binding
@@ -47,7 +48,7 @@ impl ScopedAppSession {
 
     /// The app's own identity as a session, for the one dispatcher that
     /// serves an app: it checks [`ReadCurrentAppSession`] and the method's
-    /// capability first, and acts only on conversations this principal
+    /// right first, and acts only on conversations this principal
     /// owns. Never hand it to the ordinary Product dispatcher, which
     /// authorizes by grants this identity does not hold.
     pub fn app_identity(&self) -> &AuthenticatedSession {
@@ -109,7 +110,7 @@ impl AuthenticateAppSession<'_> {
     }
 }
 
-/// Current app identity and approved capabilities, for a caller to ask
+/// Current app identity and approved rights, for a caller to ask
 /// policy about a separate operation. The binding is not a permission verdict.
 pub struct ReadCurrentAppSession<'a> {
     pub credentials: &'a dyn AppCredentials,
@@ -133,16 +134,12 @@ impl ReadCurrentAppSession<'_> {
     }
 }
 
-/// Something a request asks for beyond its method, which policy decides
-/// apart from the operations the owner approved (`app_call.shape`).
+/// Something a request asks for beyond its method's right, which policy
+/// decides apart from it (`app_call.shape`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AppCallAsk {
     /// A new conversation in `full` approval mode.
     FullAccess,
-    /// A new conversation in one of the owner's channels.
-    Channel,
-    OwnProject,
-    OtherProject,
     StartLead,
     /// A new conversation in a named environment.
     Environment,
@@ -155,14 +152,21 @@ impl AppCallAsk {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::FullAccess => "fullAccess",
-            Self::Channel => "channel",
-            Self::OwnProject => "ownProject",
-            Self::OtherProject => "otherProject",
             Self::StartLead => "startLead",
             Self::Environment => "environment",
             Self::LinkedFiles => "linkedFiles",
         }
     }
+}
+
+/// One call as policy reads it: what its method needs, whose work it names,
+/// and what else it asks for.
+#[derive(Clone, Copy, Debug)]
+pub struct AppCallFacts<'a> {
+    pub method: &'a str,
+    pub right: AppMethodRight,
+    pub reach: AppRightReach,
+    pub asks: &'a [AppCallAsk],
 }
 
 /// What an app already has, as the conversation service finds it where a
@@ -178,9 +182,8 @@ pub struct AppUsage {
     pub starts_work: bool,
 }
 
-/// Whether an app session may call `method` now: its credential is still
-/// current, and policy admits the method, with what the request `asks`, for
-/// the operations its owner approved. `Denied` is a refusal of this one
+/// Whether an app session may make a call now: its credential is still
+/// current, and policy admits the call for the rights its owner approved. `Denied` is a refusal of this one
 /// call; any other error ends the session.
 pub struct AdmitAppCall<'a> {
     pub credentials: &'a dyn AppCredentials,
@@ -192,8 +195,7 @@ impl AdmitAppCall<'_> {
     pub async fn execute(
         &self,
         session: &ScopedAppSession,
-        method: &str,
-        asks: &[AppCallAsk],
+        call: AppCallFacts<'_>,
     ) -> Result<AppCredentialBinding, AccessError> {
         let AppCredentialSnapshot { access, binding } = self
             .credentials
@@ -204,20 +206,25 @@ impl AdmitAppCall<'_> {
             return Err(AccessError::IdentityMismatch);
         }
         let action = Action::new("appCredential.call").map_err(|_| AccessError::Unavailable)?;
-        let call = Resource::new(
+        let resource = Resource::new(
             session.context().organization_id().clone(),
             ResourceId::new(session.context().audience_id().as_str())
                 .map_err(|_| AccessError::Unavailable)?,
         )
         .with_app_call(AppCall {
-            method: method.to_owned(),
-            capabilities: capabilities(&binding),
-            asks: asks.iter().map(|ask| ask.as_str().to_owned()).collect(),
+            method: call.method.to_owned(),
+            rights: binding.rights().iter().collect(),
+            need: Some((call.right, call.reach)),
+            asks: call
+                .asks
+                .iter()
+                .map(|ask| ask.as_str().to_owned())
+                .collect(),
             usage: None,
         });
         match self
             .policy
-            .evaluate(session.context(), &action, &call, &access)?
+            .evaluate(session.context(), &action, &resource, &access)?
         {
             Decision::Allow => Ok(binding),
             _ => Err(AccessError::Denied),
@@ -280,7 +287,8 @@ impl AdmitAppUsage<'_> {
                 "conversation.send"
             }
             .to_owned(),
-            capabilities: capabilities(&binding),
+            rights: binding.rights().iter().collect(),
+            need: None,
             asks: Vec::new(),
             usage: Some(AppCallUsage {
                 conversations: usage.kept,
@@ -297,13 +305,4 @@ impl AdmitAppUsage<'_> {
             Err(error) => Err(error),
         }
     }
-}
-
-/// The operations the owner approved, as policy spells them.
-fn capabilities(binding: &AppCredentialBinding) -> Vec<String> {
-    binding
-        .capabilities()
-        .iter()
-        .map(|capability| capability.as_str().to_owned())
-        .collect()
 }
