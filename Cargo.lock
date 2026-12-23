@@ -4537,7 +4537,6 @@ name = "nessa-conversation"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "axum",
  "base64 0.22.1",
  "cedar-policy",
  "dunce",
@@ -4548,7 +4547,6 @@ dependencies = [
  "image",
  "jsonschema",
  "libc",
- "minisign-verify",
  "nessa-agent-launch",
  "nessa-artifacts",
  "nessa-attachments",
@@ -4577,10 +4575,8 @@ dependencies = [
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
- "nessa-vault",
  "regex",
  "reqwest 0.13.4",
- "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4592,7 +4588,6 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
- "workspace_sdk",
  "zeroize",
 ]
 
@@ -4902,7 +4897,9 @@ dependencies = [
  "nessa-gateway-endpoint",
  "nessa-gateway-follows",
  "nessa-gateway-frame",
+ "nessa-gateway-machines",
  "nessa-gateway-people",
+ "nessa-gateway-sessions",
  "nessa-gateway-work",
  "nessa-github",
  "nessa-github-https",
@@ -4954,7 +4951,6 @@ dependencies = [
  "sha2 0.10.9",
  "socket2",
  "subtle",
- "sysinfo",
  "tar",
  "tempfile",
  "time",
@@ -4983,8 +4979,8 @@ dependencies = [
  "hex",
  "libc",
  "nessa-client-core",
- "nessa-conversation",
  "nessa-host-core",
+ "nessa-host-release",
  "nessa-login-shell",
  "nessa-processes",
  "nessa-ssh-forward",
@@ -5061,6 +5057,44 @@ version = "0.1.0"
 [[package]]
 name = "nessa-gateway-machines"
 version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "fs2",
+ "futures-util",
+ "getrandom 0.3.4",
+ "libc",
+ "nessa-agent-domain",
+ "nessa-agent-engine",
+ "nessa-auth",
+ "nessa-conversation",
+ "nessa-conversation-stores",
+ "nessa-host-release",
+ "nessa-local-storage",
+ "nessa-protocol",
+ "nessa-session-store",
+ "nessa-session-view",
+ "nessa-telemetry",
+ "nessa-timer",
+ "nessa-types",
+ "nessa-vault",
+ "reqwest 0.13.4",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sysinfo",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+ "workspace_sdk",
+ "zeroize",
+]
 
 [[package]]
 name = "nessa-gateway-people"
@@ -5088,12 +5122,19 @@ dependencies = [
  "nessa-conversation",
  "nessa-conversation-stores",
  "nessa-gateway-frame",
+ "nessa-gateway-frame-core",
  "nessa-gateway-sessions",
+ "nessa-local-storage",
  "nessa-product-values",
  "nessa-protocol",
  "nessa-session-view",
  "nessa-types",
+ "serde",
+ "serde_json",
+ "tempfile",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
  "uuid",
 ]
 
@@ -5182,6 +5223,16 @@ name = "nessa-host-pattern"
 version = "0.1.0"
 dependencies = [
  "idna",
+]
+
+[[package]]
+name = "nessa-host-release"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "minisign-verify",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

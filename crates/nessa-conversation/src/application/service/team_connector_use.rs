@@ -293,6 +293,7 @@ impl ConversationService {
             principal: None,
             owner_initiated: false,
             allowed: false,
+            undecided: false,
             policies: Vec::new(),
             reason: None,
         };
@@ -301,6 +302,13 @@ impl ConversationService {
             .await;
         evidence.allowed = answer.is_ok();
         if let Err(error) = &answer {
+            evidence.undecided = !matches!(
+                error,
+                ConversationError::NotFound
+                    | ConversationError::ProfileNotUsable
+                    | ConversationError::ProfileRequired
+                    | ConversationError::InvalidInput
+            );
             evidence.reason.get_or_insert_with(|| format!("{error:?}"));
         }
         audit.record(evidence).await?;
