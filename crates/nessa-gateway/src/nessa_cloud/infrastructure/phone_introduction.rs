@@ -1,20 +1,18 @@
+use sha2::{Digest, Sha256};
 use std::{sync::Arc, time::Duration};
 
 use nessa_account_key::application::SignedIn;
 use nessa_auth::application::{pairing::VerifiedIntroduction, ports::PortFuture};
 use nessa_auth::domain::pairing::{DeviceKey, IntroductionRefusal};
 use nessa_cloud_contract::DeviceKind as ListedKind;
-use nessa_cloud_sealing::from_text_32;
+use nessa_cloud_sealing::{from_text_32, introduction_statement, signed_by, IntroductionStatement};
 use nessa_device_pairing::application::{
     Introducing, IntroductionAudit, IntroductionAuditOutcome, IntroductionAuditRecord,
     IntroductionAuditUnavailable, IntroductionVerifier,
 };
 use nessa_protocol::nessa_cloud::{
     decode_hex_32,
-    devices::{
-        validate_name, validate_platform, DeviceIntroductionMessage, DeviceKind,
-        IntroductionMessage,
-    },
+    devices::{validate_name, validate_platform, DeviceKind, IntroductionMessage},
     encode_hex,
     fingerprint::short_fingerprint_of,
     tokens::verify_phone_token,
@@ -120,27 +118,26 @@ impl CloudIntroductionVerifier {
         }
         let signing =
             from_text_32(&listed.signing).map_err(|_| IntroductionRefusal::Unavailable)?;
-        let message = DeviceIntroductionMessage {
-            native_key: gateway_key,
-            device_key: *device_key.bytes(),
-            attempt: *wire.attempt.bytes(),
-            issued_at_ms: wire.issued_at_ms,
+        let statement = introduction_statement(IntroductionStatement {
             account: &wire.account,
             device: &wire.device,
             sign_in: &wire.sign_in,
-            device_name: &wire.device_name,
+            native_key: &gateway_key,
+            pairing_key: device_key.bytes(),
+            attempt: wire.attempt.bytes(),
+            issued_at_ms: wire.issued_at_ms,
+            name: &wire.device_name,
             platform: &wire.platform,
-        };
-        if !message.verify(&signing, &wire.signature) {
+        });
+        if !signed_by(&signing, &statement, &wire.signature) {
             return Err(IntroductionRefusal::Invalid);
         }
-        let digest = message.digest().map_err(|_| IntroductionRefusal::Invalid)?;
         Ok(VerifiedIntroduction::new(
             signing,
             wire.device_name.clone(),
             wire.platform.clone(),
             wire.attempt,
-            digest,
+            Sha256::digest(&statement).into(),
         ))
     }
 }

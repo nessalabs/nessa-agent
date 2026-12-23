@@ -6,7 +6,6 @@ use crate::nessa_cloud::domain::{
     listed, page_answer, phone_name, CloudAccount, CloudDevice, CloudFailure, CloudPerson,
 };
 use crate::pairing::{IntroducingKey, PhoneIntroduction};
-use nessa_auth::application::ports::Clock as WallClock;
 use nessa_cloud_client::{
     contract::{Account, Refusal},
     CallError, CallProblem, CloudClient, SeedKey, Target,
@@ -27,8 +26,6 @@ pub struct CloudSetup {
     pub keychain: Arc<dyn CloudKeychain>,
     /// Randomness for the phone's id and keys.
     pub entropy: Arc<dyn Entropy>,
-    /// The time an introduction is signed at.
-    pub wall: Arc<dyn WallClock>,
 }
 
 /// The phone's Nessa Cloud account
@@ -38,7 +35,6 @@ pub struct CloudSetup {
 pub struct NessaCloud {
     cloud: CloudClient,
     sign_in_page: Url,
-    wall: Arc<dyn WallClock>,
     book: Arc<Book>,
     ending: AsyncMutex<()>,
 }
@@ -50,7 +46,6 @@ impl NessaCloud {
             book: Book::new(setup.keychain, setup.entropy, setup.cloud.clone()),
             cloud: setup.cloud,
             sign_in_page: setup.sign_in_page,
-            wall: setup.wall,
             ending: AsyncMutex::default(),
         }
     }
@@ -63,8 +58,9 @@ impl NessaCloud {
         self.book.account()
     }
 
-    /// Sign in through `browser` as [`phone_name`]`(device_name)`. Blocks
-    /// the calling thread while the page is open. What was signed in before
+    /// Sign in through `browser` as `device_name`, or as `iPhone` when that
+    /// shows nothing or is not a valid name. Blocks the calling thread while
+    /// the page is open. What was signed in before
     /// stays until the new sign-in is kept.
     ///
     /// # Errors
@@ -92,7 +88,11 @@ impl NessaCloud {
         let code = pending.open(&said.state, &said.answer)?;
         let finishing = self.book.may_finish(attempt).await?;
         let key = SeedKey::new(identity.signing);
-        let new = self.cloud.finish_sign_in(&pending, &code, &key).await?;
+        let new = self
+            .cloud
+            .finish_sign_in(&pending, &code, &key)
+            .await
+            .inspect_err(|error| finishing.came_to_nothing(error.applied()))?;
         finishing.keep(new.token)
     }
 
@@ -192,7 +192,7 @@ impl NessaCloud {
     }
 
     /// What this phone tells a computer on the list to be paired with it as
-    /// [`phone_name`]`(device_name)`, at this moment.
+    /// `device_name`, named as in [`Self::sign_in`], at this moment.
     ///
     /// # Errors
     /// [`CloudFailure::SignedOut`] or [`CloudFailure::EndedElsewhere`] when
@@ -204,7 +204,7 @@ impl NessaCloud {
             device: token.device().to_owned(),
             sign_in: token.sign_in().to_owned(),
             device_name: phone_name(device_name),
-            issued_at_ms: self.wall.unix_milliseconds(),
+            issued_at_ms: self.cloud.service_now_ms(),
             key: Box::new(PhoneKey(signing)),
         })
     }

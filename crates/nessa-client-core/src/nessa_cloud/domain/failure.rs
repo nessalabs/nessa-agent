@@ -15,7 +15,8 @@ pub enum CloudFailure {
     InvalidAnswer,
     /// The person said no, or Nessa Cloud refused the request.
     Refused,
-    /// Nobody is signed in on this phone.
+    /// Nobody is signed in on this phone, or its sign-in no longer counts
+    /// because a newer one of the same person took its place.
     SignedOut,
     /// The service ended this phone's sign-in: it was removed from another
     /// device, or not used for 90 days.

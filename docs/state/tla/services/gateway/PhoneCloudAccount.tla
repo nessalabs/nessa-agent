@@ -2,10 +2,11 @@
 \* One phone and its sign-ins to Nessa Cloud, as the same or as another person.
 \* A sign-in waits in the browser, is finished at the service, and is then kept
 \* on the phone. The person can sign out, start another sign-in or remove the
-\* phone from another device at any of those moments, the keychain can fail, and
-\* what the service says about a sign-in can arrive late. One run has one sign-out
-\* and one mishap, a removal or a failing keychain, which keeps it small. A sign-in
-\* that comes to nothing stays in the browser.
+\* phone from another device at any of those moments, the keychain can fail, the
+\* service's answer can be lost, and what it says about a sign-in can arrive late.
+\* One run has one sign-out and one mishap, which keeps it small. A sign-in that
+\* comes to nothing stays in the browser, and a sign-out that can't be saved
+\* changes nothing.
 EXTENDS Naturals
 
 OneFinishesAtATime == TRUE
@@ -15,7 +16,8 @@ KeepWhatWasFinished == TRUE
 LeaveTheOtherPerson == TRUE
 LeaveWhatIsNotKept == TRUE
 HearOnlyForItsOwn == TRUE
-HearAfterFinishing == TRUE
+DoubtBeforeFinishing == TRUE
+DoubtWhatIsNotKept == TRUE
 
 SignIns == 1..3
 Nobody == 0
@@ -32,9 +34,11 @@ VARIABLES
   refused,    \* the service refused a call of this sign-in; the news is on its way
   told,       \* the sign-in the phone says was ended somewhere else, or Nobody
   elsewhere,  \* removed from another device
-  unsaved     \* the keychain failed after one was finished
+  doubts,     \* those that may have replaced the one this phone works with
+  lost,       \* finished, and the service's answer never came
+  unsaved     \* finished, and the keychain failed
 vars == <<person, step, latest, cancelled, rows, kept, out, leaving, refused,
-          told, elsewhere, unsaved>>
+          told, elsewhere, doubts, lost, unsaved>>
 
 People == {"a", "b"}
 
@@ -50,7 +54,9 @@ TypeOK ==
   /\ refused \subseteq SignIns
   /\ told \in 0..3
   /\ elsewhere \subseteq SignIns
-  /\ unsaved \in BOOLEAN
+  /\ doubts \subseteq SignIns
+  /\ lost \subseteq SignIns
+  /\ unsaved \subseteq SignIns
 
 \* It begins with the first sign-in kept. The second is for the same person as the
 \* other two or for somebody else.
@@ -66,7 +72,9 @@ Init ==
   /\ refused = {}
   /\ told = Nobody
   /\ elsewhere = {}
-  /\ unsaved = FALSE
+  /\ doubts = {}
+  /\ lost = {}
+  /\ unsaved = {}
 
 Begins(n) ==
   /\ step[n] = "new"
@@ -74,21 +82,31 @@ Begins(n) ==
   /\ step' = [step EXCEPT ![n] = "browser"]
   /\ latest' = n
   /\ UNCHANGED <<person, cancelled, rows, kept, out, leaving, refused, told,
-                 elsewhere, unsaved>>
+                 elsewhere, doubts, lost, unsaved>>
 
-\* The service gives a phone one row for each person.
+\* The service gives a phone one row for each person. The phone can't know yet
+\* whose sign-in it finishes, so it first writes down that the one it works with
+\* may be replaced.
 Finishes(n) ==
   /\ step[n] = "browser"
   /\ OneFinishesAtATime => \A m \in SignIns : step[m] # "finishing"
   /\ LookBeforeFinishing => latest = n /\ n \notin cancelled
   /\ step' = [step EXCEPT ![n] = "finishing"]
   /\ rows' = {m \in rows : person[m] # person[n]} \cup {n}
+  /\ doubts' = IF kept # Nobody /\ DoubtBeforeFinishing THEN doubts \cup {n} ELSE doubts
   /\ UNCHANGED <<person, latest, cancelled, kept, out, leaving, refused, told,
-                 elsewhere, unsaved>>
+                 elsewhere, lost, unsaved>>
 
 MayKeep(n) ==
   /\ LookBeforeKeeping => n \notin cancelled
   /\ KeepWhatWasFinished \/ latest = n
+
+\* Finished for another person, it can't have replaced this one.
+GivesUp(n) ==
+  /\ leaving' = IF LeaveWhatIsNotKept THEN leaving \cup {n} ELSE leaving
+  /\ doubts' = IF kept # Nobody /\ person[n] = person[kept] /\ DoubtWhatIsNotKept
+               THEN doubts ELSE doubts \ {n}
+  /\ UNCHANGED <<kept, told>>
 
 Keeps(n) ==
   /\ step[n] = "finishing"
@@ -96,19 +114,30 @@ Keeps(n) ==
   /\ IF MayKeep(n)
      THEN /\ kept' = n
           /\ told' = Nobody
+          /\ doubts' = {}
           /\ leaving' = IF kept # Nobody /\ person[kept] # person[n] /\ LeaveTheOtherPerson
                         THEN leaving \cup {kept} ELSE leaving
-     ELSE /\ leaving' = IF LeaveWhatIsNotKept THEN leaving \cup {n} ELSE leaving
-          /\ UNCHANGED <<kept, told>>
-  /\ UNCHANGED <<out, person, latest, cancelled, rows, refused, elsewhere, unsaved>>
+     ELSE GivesUp(n)
+  /\ UNCHANGED <<out, person, latest, cancelled, rows, refused, elsewhere, lost, unsaved>>
+
+NoMishapYet == elsewhere = {} /\ lost = {} /\ unsaved = {}
 
 CannotSave(n) ==
   /\ step[n] = "finishing"
-  /\ ~unsaved /\ elsewhere = {}
+  /\ NoMishapYet
   /\ step' = [step EXCEPT ![n] = "over"]
-  /\ unsaved' = TRUE
-  /\ leaving' = IF LeaveWhatIsNotKept THEN leaving \cup {n} ELSE leaving
-  /\ UNCHANGED <<person, latest, cancelled, rows, kept, out, refused, told, elsewhere>>
+  /\ GivesUp(n)
+  /\ unsaved' = {n}
+  /\ UNCHANGED <<person, latest, cancelled, rows, out, refused, elsewhere, lost>>
+
+\* The service finished it and the phone never hears that.
+LosesTheAnswer(n) ==
+  /\ step[n] = "finishing"
+  /\ NoMishapYet
+  /\ step' = [step EXCEPT ![n] = "over"]
+  /\ lost' = {n}
+  /\ UNCHANGED <<person, latest, cancelled, rows, kept, out, leaving, refused, told,
+                 elsewhere, doubts, unsaved>>
 
 SignsOut ==
   /\ ~out
@@ -117,8 +146,9 @@ SignsOut ==
   /\ cancelled' = cancelled \cup {n \in SignIns : step[n] \in {"browser", "finishing"}}
   /\ kept' = Nobody
   /\ told' = Nobody
+  /\ doubts' = {}
   /\ leaving' = IF kept = Nobody THEN leaving ELSE leaving \cup {kept}
-  /\ UNCHANGED <<person, step, latest, rows, refused, elsewhere, unsaved>>
+  /\ UNCHANGED <<person, step, latest, rows, refused, elsewhere, lost, unsaved>>
 
 \* The service ends them. Asking again after a lost answer changes nothing more.
 Leaves ==
@@ -126,69 +156,71 @@ Leaves ==
   /\ rows' = rows \ leaving
   /\ leaving' = {}
   /\ UNCHANGED <<person, step, latest, cancelled, kept, out, refused, told,
-                 elsewhere, unsaved>>
+                 elsewhere, doubts, lost, unsaved>>
 
 \* Removing one that is leaving anyway changes nothing.
 RemovedElsewhere(n) ==
   /\ n \in rows \ leaving
-  /\ elsewhere = {} /\ ~unsaved
+  /\ NoMishapYet
   /\ rows' = rows \ {n}
   /\ elsewhere' = {n}
   /\ UNCHANGED <<person, step, latest, cancelled, kept, out, leaving, refused,
-                 told, unsaved>>
+                 told, doubts, lost, unsaved>>
 
 IsRefused ==
   /\ kept # Nobody
   /\ kept \notin rows
   /\ refused' = refused \cup {kept}
   /\ UNCHANGED <<person, step, latest, cancelled, rows, kept, out, leaving, told,
-                 elsewhere, unsaved>>
+                 elsewhere, doubts, lost, unsaved>>
 
+\* In doubt the phone is signed out without a reason.
 HearsOf(n) ==
   /\ n \in refused
-  /\ HearAfterFinishing => \A m \in SignIns : step[m] # "finishing"
   /\ refused' = refused \ {n}
   /\ IF kept # Nobody /\ (HearOnlyForItsOwn => kept = n)
-     THEN kept' = Nobody /\ told' = kept
-     ELSE UNCHANGED <<kept, told>>
-  /\ UNCHANGED <<person, step, latest, cancelled, rows, out, leaving, elsewhere, unsaved>>
+     THEN kept' = Nobody /\ told' = (IF doubts = {} THEN kept ELSE Nobody) /\ doubts' = {}
+     ELSE UNCHANGED <<kept, told, doubts>>
+  /\ UNCHANGED <<person, step, latest, cancelled, rows, out, leaving, elsewhere, lost, unsaved>>
 
 \* Must be reachable: a probe expects each to break.
 NeverToldOfAnEnd == told = Nobody
 NeverLeavesTwo == ~(\E n, m \in leaving : n # m)
 NeverKeepsAfterNewerBegan == ~(kept = 2 /\ step[3] = "browser")
+NeverSignedOutInDoubt == ~(kept = Nobody /\ told = Nobody /\ ~out /\ lost # {})
 
 \* What the service lists for this phone is known to the phone, which works
-\* with it, ends it, or is about to do one of the two.
+\* with it, ends it, or is about to do one of the two. Only a lost answer can
+\* leave one that no phone knows.
 NothingIsLeftBehind ==
-  \A n \in rows : n = kept \/ n \in leaving \/ step[n] = "finishing"
+  \A n \in rows : n = kept \/ n \in leaving \/ step[n] = "finishing" \/ n \in lost
 
 \* After signing out, a sign-in that had begun before never signs the phone in.
 SignedOutStaysSignedOut == kept \notin cancelled
 
-\* An earlier sign-in never takes the place of a later one.
+\* An earlier sign-in never takes the place of a later one, and one that was
+\* finished is never dropped.
 TheLatestStays ==
   kept # Nobody =>
-    \A n \in SignIns : n > kept /\ step[n] = "over" => n \notin rows \/ n \in leaving
+    \A n \in SignIns : n > kept /\ step[n] = "over" => n \in lost \cup unsaved
 
-\* The phone says "ended somewhere else" only when it was. A failing keychain
-\* can cost the earlier sign-in too, because the service has replaced it.
-ToldOnlyWhenTrue == told # Nobody => told \in elsewhere \/ unsaved
+\* The phone says "ended somewhere else" only when it was.
+ToldOnlyWhenTrue == told # Nobody => told \in elsewhere
 
-\* The phone never ends what it works with by its own doing.
+\* The phone replaces what it works with only while a sign-in finishes or after
+\* a mishap, and never without the note that it may have.
 WhatIsKeptCounts ==
-  kept # Nobody =>
-    \/ kept \in rows
-    \/ kept \in elsewhere
-    \/ unsaved
-    \/ \E n \in SignIns : step[n] = "finishing"
+  \/ kept = Nobody
+  \/ kept \in rows \cup elsewhere
+  \/ /\ doubts # {}
+     /\ lost # {} \/ unsaved # {} \/ \E n \in SignIns : step[n] = "finishing"
 
 \* A step that already broke a rule isn't followed further, which keeps the
 \* controls small.
 Next ==
   /\ NothingIsLeftBehind /\ TheLatestStays /\ ToldOnlyWhenTrue /\ WhatIsKeptCounts
   /\ \/ \E n \in 2..3 : Begins(n)
-     \/ \E n \in 2..3 : Finishes(n) \/ Keeps(n) \/ CannotSave(n)
+     \/ \E n \in 2..3 : Finishes(n) \/ Keeps(n) \/ CannotSave(n) \/ LosesTheAnswer(n)
      \/ \E n \in SignIns : RemovedElsewhere(n) \/ HearsOf(n)
      \/ SignsOut
      \/ Leaves

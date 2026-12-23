@@ -13,7 +13,6 @@
 //!
 //! Arrows are calls. This type owns the runtime the calls run on. It also ends
 //! each sign-in the phone no longer uses, so Swift never has to ask for that.
-use crate::infrastructure::Wall;
 use crate::native_hosted::NativeHostedBrowser;
 use nessa_client_core::nessa_cloud::{
     sign_in_page, CloudAccount, CloudBrowser, CloudDevice, CloudFailure, CloudKeychain,
@@ -40,7 +39,8 @@ pub enum NativeCloudError {
     InvalidAnswer,
     /// The person said no, or Nessa Cloud refused the request.
     Refused,
-    /// Nobody is signed in on this phone.
+    /// Nobody is signed in on this phone, or its sign-in no longer counts
+    /// because a newer one of the same person took its place.
     SignedOut,
     /// This phone was removed from another device, or not used for 90 days.
     EndedElsewhere,
@@ -290,24 +290,7 @@ impl NativeNessaCloud {
         let cloud = CloudClient::builder(address, transport)
             .build()
             .map_err(|_| NativeCloudError::Unavailable)?;
-        let runtime = Builder::new_multi_thread()
-            .worker_threads(1)
-            .enable_all()
-            .build()
-            .map_err(|_| NativeCloudError::Unavailable)?;
-        let made = Arc::new(Self {
-            value: Arc::new(NessaCloud::new(CloudSetup {
-                cloud,
-                sign_in_page: sign_in_page(&defaults.web_url)?,
-                keychain: Arc::new(Keychain(keychain)),
-                entropy: Arc::new(SystemEntropy),
-                wall: Arc::new(Wall),
-            })),
-            return_to: Url::parse(CLOUD_CALLBACK).map_err(|_| invalid)?,
-            runtime,
-        });
-        made.finish_signing_out();
-        Ok(made)
+        Self::over(cloud, sign_in_page(&defaults.web_url)?, keychain)
     }
     /// Who the phone is signed in as. Reads only the Keychain.
     ///
@@ -375,6 +358,30 @@ impl NativeNessaCloud {
     }
 }
 impl NativeNessaCloud {
+    fn over(
+        cloud: CloudClient,
+        sign_in_page: Url,
+        keychain: Arc<dyn NativeCloudKeychain>,
+    ) -> Result<Arc<Self>, NativeCloudError> {
+        let runtime = Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .map_err(|_| NativeCloudError::Unavailable)?;
+        let made = Arc::new(Self {
+            value: Arc::new(NessaCloud::new(CloudSetup {
+                cloud,
+                sign_in_page,
+                keychain: Arc::new(Keychain(keychain)),
+                entropy: Arc::new(SystemEntropy),
+            })),
+            return_to: Url::parse(CLOUD_CALLBACK).map_err(|_| NativeCloudError::InvalidAnswer)?,
+            runtime,
+        });
+        made.finish_signing_out();
+        Ok(made)
+    }
+
     pub(crate) fn introduction(
         &self,
         device_name: &str,
@@ -389,3 +396,7 @@ impl NativeNessaCloud {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/cloud/account.rs"]
+mod tests;

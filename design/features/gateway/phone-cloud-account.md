@@ -16,21 +16,21 @@ itself.
   Required scenarios: the-id-and-keys-stay-after-signing-out, an-unknown-item-starts-again, a-locked-keychain-changes-nothing
 - **PHONECLOUD-002**: Signing in opens the website's device page with this phone's public keys and takes only the answer to this attempt. Closing the page, saying no and an answer for another attempt are told apart, and none of them changes who is signed in. The phone's name fits the contract and has something to see.
   Required scenarios: a-person-signs-the-phone-in, every-way-the-page-ends-is-told-apart, a-name-the-page-would-refuse-is-iphone
-- **PHONECLOUD-003**: The phone works with one sign-in: the last one that was finished and saved. A sign-in that began before the person signed out never signs the phone in, and one that was overtaken by a later one is not finished. When the keychain can't save a step, the phone stays as it was and says so.
-  Required scenarios: signing-out-ends-a-sign-in-that-waits, a-later-sign-in-takes-over, a-step-that-is-not-saved-did-not-happen, a-finished-sign-in-is-kept-although-another-began
+- **PHONECLOUD-003**: The phone works with one sign-in: the last one that was finished and saved. A sign-in that began before the person signed out never signs the phone in, and one that was overtaken by a later one is not finished. When the keychain can't save a step, the phone stays as it was and says so, and a sign-out that wasn't saved stops nothing.
+  Required scenarios: signing-out-ends-a-sign-in-that-waits, a-later-sign-in-takes-over, a-step-that-is-not-saved-did-not-happen, a-finished-sign-in-is-kept-although-another-began, a-sign-out-that-is-not-saved-stops-no-sign-in
   Model rules: gateway-phone-cloud-account#SignedOutStaysSignedOut, gateway-phone-cloud-account#TheLatestStays, gateway-phone-cloud-account#WhatIsKeptCounts
 - **PHONECLOUD-004**: Each sign-in the phone gives up is ended at the service too: after signing out, after somebody else signed in, and when it couldn't be kept. An end the service hasn't confirmed is kept and asked again, for the last 8 of them. Signed out, the phone sends nothing else.
-  Required scenarios: signing-out-ends-it-at-the-service, signing-out-without-network-is-asked-again, another-person-ends-the-first-ones-sign-in, a-sign-in-that-cannot-be-kept-is-ended, signed-out-sends-nothing-else
+  Required scenarios: signing-out-ends-it-at-the-service, the-app-ends-it-without-being-asked, signing-out-without-network-is-asked-again, another-person-ends-the-first-ones-sign-in, a-sign-in-that-cannot-be-kept-is-ended, signed-out-sends-nothing-else
   Model rules: gateway-phone-cloud-account#NothingIsLeftBehind
-- **PHONECLOUD-005**: When the service no longer knows the phone's sign-in, the phone says that it was signed out from elsewhere, until the person has read it or signs in again. A refusal counts only for the sign-in it was given to, and one that comes while a sign-in is finishing waits for that.
-  Required scenarios: a-removed-phone-says-so-after-a-restart-too, a-late-refusal-does-not-end-a-later-sign-in, a-refusal-while-finishing-waits
+- **PHONECLOUD-005**: When the service no longer knows the phone's sign-in, the phone says that it was signed out from elsewhere, until the person has read it or signs in again. It never says so when the phone itself may have replaced that sign-in, by one whose answer was lost: then it is only signed out. A refusal counts only for the sign-in it was given to.
+  Required scenarios: a-removed-phone-says-so-after-a-restart-too, a-late-refusal-does-not-end-a-later-sign-in, a-refusal-while-finishing-is-not-from-elsewhere, a-lost-answer-is-not-from-elsewhere, a-sign-in-that-was-refused-replaces-nothing, a-later-refusal-does-not-undo-a-lost-answer
   Model rules: gateway-phone-cloud-account#ToldOnlyWhenTrue
-- **PHONECLOUD-006**: The phone shows the account's devices as the service lists them, and marks itself. A computer can be reached only through what that computer signed. The phone keeps the key and the highest sequence it has seen for each of the last 100 computers. A computer with another key, or an older place, is listed and can't be reached.
-  Required scenarios: the-list-marks-this-phone, a-computer-is-reached-only-where-it-signed, a-computer-never-changes-its-key, an-older-place-is-not-used, a-list-of-another-account-is-refused
+- **PHONECLOUD-006**: The phone shows the account's devices as the service lists them, and marks itself. A computer can be reached only through what that computer signed. The phone keeps the key and the highest sequence it has seen for each computer of the account that signed where it is reached, 100 at most. None is forgotten to make room: the next one can't be reached. A computer with another key, or an older place, is listed and can't be reached.
+  Required scenarios: the-list-marks-this-phone, a-computer-is-reached-only-where-it-signed, a-computer-never-changes-its-key, an-older-place-is-not-used, a-list-of-another-account-is-refused, a-known-computer-is-never-pushed-out, a-computer-that-signed-nothing-is-not-remembered
 - **PHONECLOUD-007**: A signed-in phone removes another device by its sign-in. One that is gone already counts as removed. Removing this phone is signing out.
   Required scenarios: another-device-is-removed, a-device-that-is-gone-counts-as-removed, removing-this-phone-signs-it-out
 - **PHONECLOUD-008**: The phone introduces itself to a computer on the list with a statement it signs for that computer, and never sends its token to anybody but Nessa Cloud. The computer's owner still approves it ([NDEV-064 to NDEV-067](nessa-cloud-devices.md)).
-  Required scenarios: a-signed-in-phone-introduces-itself, signed-out-there-is-no-introduction
+  Required scenarios: a-signed-in-phone-introduces-itself, signed-out-there-is-no-introduction, a-wrong-clock-does-not-date-an-introduction
 - **PHONECLOUD-009**: While somebody is signed in, the phone can ask Nessa Cloud for that person's name and email to show whose account it is. Either may be missing, neither is an id, and neither is kept on the phone. An answer for another account is refused.
   Required scenarios: the-person-is-told, a-person-of-another-account-is-refused
 
@@ -47,8 +47,9 @@ itself.
 ## Known bounds
 
 - The phone doesn't hold the account key yet. So it takes a computer's key from the list the first time it sees it, and keeps to that one. A list that lied at that moment would name a wrong computer. The owner's approval on the real computer, with the short number both show, is what stops it.
+- Signing in to another account forgets the computers of the first one, so it takes their keys anew after signing in there again.
 - The phone's own name changes on the list only when it signs in again.
-- A gateway answers a phone's introduction with "not this account" until the `gateway` step of [the one client](cloud-client.md) hands it the computer's own sign-in.
+- A gateway answers a phone's introduction with "unavailable" until the `gateway` step of [the one client](cloud-client.md) hands it the computer's own sign-in.
 
 ## Plan
 
@@ -61,4 +62,6 @@ itself.
 
 - State and model: [A phone's sign-in to Nessa Cloud](../../../docs/state/services/gateway/phone-cloud-account.md), with controls that break each rule.
 - `crates/nessa-client-core/tests/nessa_cloud/`: every rule over the client's stand-in service. `orders.rs` runs every order of the steps on the pure record.
+- `crates/nessa-device-client/tests/cloud/account.rs`: the object Swift calls, over the same stand-in.
+- `crates/nessa-cloud-sealing/tests/introduction.rs`: what the introduction's signature binds.
 - `crates/nessa-gateway/tests/nessa_cloud/device_introduction.rs` and `crates/nessa-server/tests/device_pairing/device_introduction.rs` for NDEV-064 to NDEV-067.

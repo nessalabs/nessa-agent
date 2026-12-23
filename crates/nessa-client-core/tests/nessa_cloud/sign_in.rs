@@ -207,11 +207,33 @@ async fn spec_phonecloud_003_a_step_that_is_not_saved_did_not_happen() {
     assert_eq!(world.phone.sign_out(), Err(CloudFailure::Store));
     assert_eq!(world.phone.account().unwrap(), signed_in(ANN));
     assert_eq!(world.phone.devices().await.unwrap().len(), 1);
+    let sent = world.sent();
     assert_eq!(world.sign_in(BEN).await, Err(CloudFailure::Store));
+    assert_eq!(world.sent(), sent);
     assert_eq!(world.phone.account().unwrap(), signed_in(ANN));
     world.keychain.is_full.store(false, Ordering::SeqCst);
-    world.phone.finish_signing_out().await.unwrap();
-    assert_eq!(world.rows(BEN), Vec::<String>::new());
     world.restart();
     assert_eq!(world.phone.account().unwrap(), signed_in(ANN));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_phonecloud_003_a_sign_out_that_is_not_saved_stops_no_sign_in() {
+    let world = World::new();
+    world.sign_in(ANN).await.unwrap();
+    let (service, phone, keychain) = (
+        world.service.clone(),
+        world.phone.clone(),
+        world.keychain.clone(),
+    );
+    let sheet = Sheet(move |page: &Url| {
+        keychain.is_full.store(true, Ordering::SeqCst);
+        assert_eq!(phone.sign_out(), Err(CloudFailure::Store));
+        keychain.is_full.store(false, Ordering::SeqCst);
+        Some(approved(&service, ANN, page))
+    });
+    assert_eq!(
+        world.phone.sign_in(&sheet, "iPhone").await,
+        Ok(signed_in(ANN))
+    );
+    assert_eq!(world.phone.devices().await.unwrap().len(), 1);
 }

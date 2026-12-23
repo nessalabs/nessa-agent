@@ -1,7 +1,8 @@
 use super::SeenComputer;
 use nessa_cloud_client::{contract::DeviceKind, DeviceCard, DeviceToken};
 use nessa_cloud_sealing::{
-    public_half, signing_half, Entropy, SealingProblem, SealingSecret, SigningSecret,
+    public_half, random_id, signing_half, Entropy, SealingProblem, SealingSecret, SigningSecret,
+    DEVICE_PREFIX,
 };
 
 const MOST_LEAVING: usize = 8;
@@ -33,10 +34,8 @@ pub(crate) struct PhoneIdentity {
 
 impl PhoneIdentity {
     pub(crate) fn new(entropy: &dyn Entropy) -> Result<Self, SealingProblem> {
-        let mut id = [0; 16];
-        entropy.fill(&mut id)?;
         Ok(Self {
-            device: format!("device_{:032x}", u128::from_be_bytes(id)),
+            device: random_id(entropy, DEVICE_PREFIX)?,
             signing: SigningSecret::random(entropy)?,
             sealing: SealingSecret::random(entropy)?,
         })
@@ -53,11 +52,22 @@ impl PhoneIdentity {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Replaced {
+    No,
+    Maybe,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Standing {
     SignedOut,
-    SignedIn(DeviceToken),
-    EndedElsewhere { account: String },
+    SignedIn {
+        token: DeviceToken,
+        replaced: Replaced,
+    },
+    EndedElsewhere {
+        account: String,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -81,7 +91,7 @@ impl PhoneRecord {
     pub(crate) fn account(&self) -> CloudAccount {
         match &self.standing {
             Standing::SignedOut => CloudAccount::SignedOut,
-            Standing::SignedIn(token) => CloudAccount::SignedIn {
+            Standing::SignedIn { token, .. } => CloudAccount::SignedIn {
                 account: token.account().to_owned(),
             },
             Standing::EndedElsewhere { account } => CloudAccount::EndedElsewhere {
@@ -92,34 +102,51 @@ impl PhoneRecord {
 
     pub(crate) fn token(&self) -> Option<&DeviceToken> {
         match &self.standing {
-            Standing::SignedIn(token) => Some(token),
+            Standing::SignedIn { token, .. } => Some(token),
             Standing::SignedOut | Standing::EndedElsewhere { .. } => None,
         }
     }
 
-    fn works_with(&self, sign_in: &str) -> bool {
-        self.token().is_some_and(|token| token.sign_in() == sign_in)
-    }
-
     pub(crate) fn signed_in(mut self, token: DeviceToken) -> Self {
-        if let Standing::SignedIn(earlier) = &self.standing {
-            self.leaving.push(earlier.clone());
+        if let Some(earlier) = self.token().cloned() {
+            self.leaving.push(earlier);
         }
         self.leaving
             .retain(|leaving| leaving.account() != token.account());
-        self.standing = Standing::SignedIn(token);
+        self.seen.retain(|seen| seen.account == token.account());
+        self.standing = Standing::SignedIn {
+            token,
+            replaced: Replaced::No,
+        };
         self.bounded()
     }
 
     pub(crate) fn signed_out(mut self) -> Self {
-        if let Standing::SignedIn(token) = &self.standing {
-            self.leaving.push(token.clone());
+        if let Some(token) = self.token().cloned() {
+            self.leaving.push(token);
         }
         self.standing = Standing::SignedOut;
         self.bounded()
     }
 
+    pub(crate) fn is_replaced(&self) -> Replaced {
+        match self.standing {
+            Standing::SignedIn { replaced, .. } => replaced,
+            Standing::SignedOut | Standing::EndedElsewhere { .. } => Replaced::No,
+        }
+    }
+
+    pub(crate) fn replaced(mut self, now: Replaced) -> Self {
+        if let Standing::SignedIn { replaced, .. } = &mut self.standing {
+            *replaced = now;
+        }
+        self
+    }
+
     pub(crate) fn given_up(mut self, token: DeviceToken) -> Self {
+        if self.token().map(DeviceToken::account) == Some(token.account()) {
+            self = self.replaced(Replaced::Maybe);
+        }
         self.leaving.push(token);
         self.bounded()
     }
@@ -130,21 +157,28 @@ impl PhoneRecord {
     }
 
     pub(crate) fn refused(mut self, sign_in: &str) -> Self {
-        if let Standing::SignedIn(token) = &self.standing {
-            if token.sign_in() == sign_in {
-                self.standing = Standing::EndedElsewhere {
-                    account: token.account().to_owned(),
+        match &self.standing {
+            Standing::SignedIn { token, replaced } if token.sign_in() == sign_in => {
+                self.standing = match replaced {
+                    Replaced::Maybe => Standing::SignedOut,
+                    Replaced::No => Standing::EndedElsewhere {
+                        account: token.account().to_owned(),
+                    },
                 };
             }
+            _ => {}
         }
         self
     }
 
-    pub(crate) fn renewed(mut self, token: DeviceToken) -> Option<Self> {
-        self.works_with(token.sign_in()).then(|| {
-            self.standing = Standing::SignedIn(token);
-            self
-        })
+    pub(crate) fn renewed(mut self, renewed: DeviceToken) -> Option<Self> {
+        match &mut self.standing {
+            Standing::SignedIn { token, .. } if token.sign_in() == renewed.sign_in() => {
+                *token = renewed;
+                Some(self)
+            }
+            _ => None,
+        }
     }
 
     pub(crate) fn has_seen(mut self, seen: Vec<SeenComputer>) -> Self {

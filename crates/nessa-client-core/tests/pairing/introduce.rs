@@ -10,9 +10,12 @@ use nessa_auth::domain::pairing::{
 use nessa_auth::domain::{
     AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
 };
-use nessa_cloud_sealing::{sign_as_device, signing_half, SigningSecret};
+use nessa_cloud_sealing::{
+    introduction_statement, sign_as_device, signed_by, signing_half, IntroductionStatement,
+    SigningSecret,
+};
 use nessa_protocol::clock::Clock;
-use nessa_protocol::nessa_cloud::devices::{DeviceIntroductionMessage, PHONE_PLATFORM};
+use nessa_protocol::nessa_cloud::devices::PHONE_PLATFORM;
 use nessa_protocol::pairing::wire::{
     decode_request, encode_introduction_refused, encode_refused, encode_status,
     NativePairingRequest, NativePairingStatus,
@@ -170,18 +173,19 @@ fn gateway(answer: Answer) -> (TcpStream, JoinHandle<Option<DeviceKey>>) {
         else {
             panic!("expected an introduction");
         };
-        let message = DeviceIntroductionMessage {
-            native_key: gateway_identity().public_key(),
-            device_key: *device.bytes(),
-            attempt: *request.attempt.bytes(),
-            issued_at_ms: request.issued_at_ms,
+        let statement = introduction_statement(IntroductionStatement {
             account: &request.account,
             device: &request.device,
             sign_in: &request.sign_in,
-            device_name: &request.device_name,
+            native_key: &gateway_identity().public_key(),
+            pairing_key: device.bytes(),
+            attempt: request.attempt.bytes(),
+            issued_at_ms: request.issued_at_ms,
+            name: &request.device_name,
             platform: &request.platform,
-        };
-        assert!(message.verify(&signing_half(&phone_secret()), &request.signature));
+        });
+        let signing = signing_half(&phone_secret());
+        assert!(signed_by(&signing, &statement, &request.signature));
         assert_eq!(request.account, ACCOUNT);
         assert_eq!(request.device, DEVICE);
         assert_eq!(request.sign_in, SIGN_IN);

@@ -6,12 +6,14 @@ use nessa_auth::{
     domain::pairing::{AttemptId, DeviceKey, IntroductionRefusal},
 };
 use nessa_cloud_contract::{Device, DeviceKind, DeviceList};
-use nessa_cloud_sealing::{sign_as_device, signing_half, to_text, SigningSecret};
-use nessa_device_pairing::application::{Introducing, IntroductionVerifier};
-use nessa_protocol::{
-    nessa_cloud::devices::DeviceIntroductionMessage, pairing::wire::DeviceIntroduction,
+use nessa_cloud_sealing::{
+    introduction_statement, sign_as_device, signing_half, to_text, IntroductionStatement,
+    SigningSecret,
 };
+use nessa_device_pairing::application::{Introducing, IntroductionVerifier};
+use nessa_protocol::pairing::wire::DeviceIntroduction;
 use nessa_timer::clock::sleep;
+use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use super::directory_support::{cloud, issuer, NOW_MS};
@@ -94,22 +96,22 @@ fn introduction(signer: u8, change: impl FnOnce(&mut DeviceIntroduction)) -> Dev
         signature: [0; 64],
     };
     change(&mut said);
-    said.signature = sign_as_device(&secret(signer), &message(&said).bytes().unwrap());
+    said.signature = sign_as_device(&secret(signer), &statement(&said));
     said
 }
 
-fn message(said: &DeviceIntroduction) -> DeviceIntroductionMessage<'_> {
-    DeviceIntroductionMessage {
-        native_key: GATEWAY,
-        device_key: DEVICE_KEY,
-        attempt: *said.attempt.bytes(),
-        issued_at_ms: said.issued_at_ms,
+fn statement(said: &DeviceIntroduction) -> Vec<u8> {
+    introduction_statement(IntroductionStatement {
         account: &said.account,
         device: &said.device,
         sign_in: &said.sign_in,
-        device_name: &said.device_name,
+        native_key: &GATEWAY,
+        pairing_key: &DEVICE_KEY,
+        attempt: said.attempt.bytes(),
+        issued_at_ms: said.issued_at_ms,
+        name: &said.device_name,
         platform: &said.platform,
-    }
+    })
 }
 
 async fn verify_for(
@@ -144,7 +146,10 @@ async fn spec_ndev_065_a_phone_on_the_list_is_verified() {
     assert_eq!(verified.device_name(), "Ada’s iPhone");
     assert_eq!(verified.platform(), "ios");
     assert_eq!(verified.attempt(), AttemptId::new([0x55; 16]));
-    assert_eq!(verified.digest(), &message(&said).digest().unwrap());
+    assert_eq!(
+        verified.digest(),
+        &<[u8; 32]>::from(Sha256::digest(statement(&said)))
+    );
 }
 
 #[tokio::test]

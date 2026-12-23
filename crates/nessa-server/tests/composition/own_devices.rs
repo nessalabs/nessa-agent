@@ -41,11 +41,13 @@ fn signed_in() -> (StandInCloud, SignedInClient) {
 #[tokio::test]
 async fn spec_ndev_066_nobody_signed_in_here_has_no_devices() {
     assert_eq!(
-        OwnDevices(|| None).read_now().await,
+        OwnDevices(|| Err(DevicesUnread::SignedOut))
+            .read_now()
+            .await,
         Err(DevicesUnread::SignedOut)
     );
     let (service, client) = signed_in();
-    let own = OwnDevices(move || Some(client.clone()));
+    let own = OwnDevices(move || Ok(client.clone()));
     let list = own.read_now().await.unwrap();
     assert_eq!(list.account, ACCOUNT);
     service.remove(&list.devices[0].sign_in);
@@ -57,7 +59,7 @@ async fn spec_ndev_066_a_service_that_does_not_answer_is_unavailable() {
     let (service, client) = signed_in();
     service.next(vec![Fault::NeverLeaves; 20]);
     assert_eq!(
-        OwnDevices(move || Some(client.clone())).read_now().await,
+        OwnDevices(move || Ok(client.clone())).read_now().await,
         Err(DevicesUnread::Unavailable)
     );
 }

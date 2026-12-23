@@ -1,8 +1,7 @@
 use super::{
-    phone_name, sign_in_page, CloudAccount, CloudBrowser, CloudFailure, CloudKeychain, CloudSetup,
-    NessaCloud,
+    domain::phone_name, sign_in_page, CloudAccount, CloudBrowser, CloudFailure, CloudKeychain,
+    CloudSetup, NessaCloud,
 };
-use nessa_auth::application::ports::Clock as WallClock;
 use nessa_cloud_client::{
     contract::{DeviceKind, Refusal},
     stand_in::{refusal, Fault, StandInCloud},
@@ -30,29 +29,27 @@ const BEN: &str = "account_b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2";
 const CALLBACK: &str = "nessa://cloud/callback";
 
 #[derive(Clone, Default)]
-struct Time(TokioTimer);
+struct Time {
+    timer: TokioTimer,
+    ahead_ms: i64,
+}
 
 impl Timer for Time {
     fn now(&self) -> Moment {
-        self.0.now()
+        self.timer.now()
     }
 
     fn sleep_until(&self, deadline: Moment) -> Sleep {
-        self.0.sleep_until(deadline)
+        self.timer.sleep_until(deadline)
     }
 }
 
 impl Clock for Time {
     fn wall_ms(&self) -> u64 {
-        START_MS + u64::try_from(self.0.now().since_origin().as_millis()).unwrap()
-    }
-}
-
-struct Wall;
-
-impl WallClock for Wall {
-    fn unix_milliseconds(&self) -> u64 {
-        START_MS
+        let since = u64::try_from(self.timer.now().since_origin().as_millis()).unwrap();
+        (START_MS + since)
+            .checked_add_signed(self.ahead_ms)
+            .unwrap()
     }
 }
 
@@ -108,6 +105,7 @@ where
 }
 
 struct World {
+    ahead_ms: i64,
     service: StandInCloud,
     keychain: Arc<Keychain>,
     phone: Arc<NessaCloud>,
@@ -115,6 +113,10 @@ struct World {
 
 impl World {
     fn new() -> Self {
+        Self::with_clock_ahead(0)
+    }
+
+    fn with_clock_ahead(ahead_ms: i64) -> Self {
         let service_time = Time::default();
         let service = StandInCloud::new(
             ServiceAddress::read("https://cloud.example").unwrap(),
@@ -122,8 +124,9 @@ impl World {
             |_| refusal(404, not_found()),
         );
         let keychain = Arc::new(Keychain::default());
-        let phone = phone(&service, &keychain);
+        let phone = phone(&service, &keychain, ahead_ms);
         Self {
+            ahead_ms,
             service,
             keychain,
             phone,
@@ -131,7 +134,7 @@ impl World {
     }
 
     fn restart(&mut self) {
-        self.phone = phone(&self.service, &self.keychain);
+        self.phone = phone(&self.service, &self.keychain, self.ahead_ms);
     }
 
     fn says_yes(&self, account: &'static str) -> Sheet<impl Fn(&Url) -> Option<String>> {
@@ -158,10 +161,13 @@ impl World {
     }
 }
 
-fn phone(service: &StandInCloud, keychain: &Arc<Keychain>) -> Arc<NessaCloud> {
+fn phone(service: &StandInCloud, keychain: &Arc<Keychain>, ahead_ms: i64) -> Arc<NessaCloud> {
     let address = ServiceAddress::read("https://cloud.example").unwrap();
     let cloud = CloudClient::builder(address, service.clone())
-        .clock(Time::default())
+        .clock(Time {
+            ahead_ms,
+            ..Time::default()
+        })
         .build()
         .unwrap();
     Arc::new(NessaCloud::new(CloudSetup {
@@ -169,7 +175,6 @@ fn phone(service: &StandInCloud, keychain: &Arc<Keychain>) -> Arc<NessaCloud> {
         sign_in_page: sign_in_page(&Url::parse("https://web.example").unwrap()).unwrap(),
         keychain: keychain.clone(),
         entropy: Arc::new(SystemEntropy),
-        wall: Arc::new(Wall),
     }))
 }
 

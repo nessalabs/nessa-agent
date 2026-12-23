@@ -844,9 +844,6 @@ enum Exchanged {
     /// The first envelope selected the product session, admitted to its pool.
     ProductSelected(PoolPermit),
 }
-/// One enrollment exchange. Only a first envelope can select the product
-/// session, only when `product` admission is composed, and only with a free
-/// product session permit (design rows PR1, PR2, PR10, PR13).
 fn answer_introduction<R: RngCore + CryptoRng>(
     gateway: &GatewayPairing,
     handle: &Handle,
@@ -864,6 +861,9 @@ fn answer_introduction<R: RngCore + CryptoRng>(
     write_reply(channel, reply)
 }
 
+/// One enrollment exchange. Only a first envelope can select the product
+/// session, only when `product` admission is composed, and only with a free
+/// product session permit (design rows PR1, PR2, PR10, PR13).
 fn exchange<R: RngCore + CryptoRng>(
     gateway: &GatewayPairing,
     handle: &Handle,

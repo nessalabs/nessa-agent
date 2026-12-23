@@ -11,9 +11,10 @@ pub use following::{
     code_of, halves_of, still_approved, Behind, CodeHalves, EarlierKey, EarlierSecretHere,
     KnownKey, OwnKey,
 };
-pub use ids::{device_id, has_hex, new_id, DEVICE_PREFIX};
+pub use ids::{device_id, has_hex};
 pub use kept::{Accepted, Answered, Held, Kept, KeptJoining, KeptLettingIn, SentYes, Settled};
 pub use limits::{APPROVAL_LASTS_MS, LONGEST_CHAIN_MS, MOST_VERSIONS_BEHIND};
+pub use nessa_cloud_sealing::{random_id as new_id, DEVICE_PREFIX};
 pub use problem::{AccountKeyProblem, KeyServiceProblem};
 pub use records::{
     device_lock, device_of, devices_of, earlier_secret, first_record, names_each_device_once,

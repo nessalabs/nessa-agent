@@ -40,6 +40,7 @@ pub struct ReachableComputer {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct SeenComputer {
+    pub(crate) account: String,
     pub(crate) device: String,
     pub(crate) signing: [u8; 32],
     pub(crate) sequence: u64,
@@ -65,8 +66,6 @@ pub(crate) fn listed(
             computer: reached(&list.account, row, &mut seen),
         })
         .collect();
-    let too_many = seen.len().saturating_sub(MOST_SEEN);
-    seen.drain(..too_many);
     (devices, seen)
 }
 
@@ -75,24 +74,27 @@ fn reached(account: &str, row: &Device, seen: &mut Vec<SeenComputer>) -> Option<
         return None;
     }
     let signing = from_text_32(&row.signing).ok()?;
-    let mut known = match seen.iter().position(|one| one.device == row.device) {
-        Some(at) => seen.remove(at),
-        None => SeenComputer {
+    let reach = row
+        .reach
+        .as_ref()
+        .filter(|reach| is_reach_of(account, &row.device, &signing, reach))?;
+    let has_room = seen.len() < MOST_SEEN;
+    match seen
+        .iter_mut()
+        .find(|one| one.account == account && one.device == row.device)
+    {
+        Some(known) if known.signing == signing && reach.sequence >= known.sequence => {
+            known.sequence = reach.sequence;
+        }
+        Some(_) => return None,
+        None if has_room => seen.push(SeenComputer {
+            account: account.to_owned(),
             device: row.device.clone(),
             signing,
-            sequence: 0,
-        },
-    };
-    let reach = row.reach.as_ref().filter(|reach| {
-        known.signing == signing
-            && reach.sequence >= known.sequence
-            && is_reach_of(account, &row.device, &signing, reach)
-    });
-    if let Some(reach) = reach {
-        known.sequence = reach.sequence;
+            sequence: reach.sequence,
+        }),
+        None => return None,
     }
-    seen.push(known);
-    let reach = reach?;
     Some(ReachableComputer {
         native_key: from_text_32(&reach.native_key).ok()?,
         relay: RelayAddress::from_url(&reach.relay).ok()?,

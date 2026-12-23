@@ -9,7 +9,6 @@ use sha2::{Digest, Sha256};
 pub const RECORD_CONTEXT: &[u8] = b"nessa-device-record-v1\0";
 pub const REQUEST_CONTEXT: &[u8] = b"nessa-devices-req-v1\0";
 pub const INTRODUCE_CONTEXT: &[u8] = b"nessa-phone-introduce-v1\0";
-pub const DEVICE_INTRODUCE_CONTEXT: &[u8] = b"nessa-device-introduce-v1\0";
 pub use nessa_auth::adapters::pairing::DEVICE_RECORD_NATIVE_CONTEXT;
 
 pub const MAX_NAME_BYTES: usize = 64;
@@ -199,14 +198,6 @@ pub fn request_message(
     message
 }
 
-pub fn valid_nonce(nonce: &str) -> bool {
-    !nonce.is_empty()
-        && nonce.len() <= NONCE_BYTES_MAX
-        && nonce
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct IntroductionMessage<'a> {
     pub native_key: [u8; 32],
@@ -241,48 +232,6 @@ impl IntroductionMessage<'_> {
     pub fn verify(&self, phone_key: &[u8; 32], signature: &[u8; 64]) -> bool {
         self.bytes()
             .is_ok_and(|message| verify_ed25519(phone_key, &message, signature))
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct DeviceIntroductionMessage<'a> {
-    pub native_key: [u8; 32],
-    pub device_key: [u8; 32],
-    pub attempt: [u8; 16],
-    pub issued_at_ms: u64,
-    pub account: &'a str,
-    pub device: &'a str,
-    pub sign_in: &'a str,
-    pub device_name: &'a str,
-    pub platform: &'a str,
-}
-
-impl DeviceIntroductionMessage<'_> {
-    pub fn bytes(&self) -> Result<Vec<u8>, RecordProblem> {
-        let mut message = DEVICE_INTRODUCE_CONTEXT.to_vec();
-        message.extend_from_slice(&self.native_key);
-        message.extend_from_slice(&self.device_key);
-        message.extend_from_slice(&self.attempt);
-        message.extend_from_slice(&self.issued_at_ms.to_be_bytes());
-        for text in [
-            self.account,
-            self.device,
-            self.sign_in,
-            self.device_name,
-            self.platform,
-        ] {
-            push_str16(&mut message, text)?;
-        }
-        Ok(message)
-    }
-
-    pub fn digest(&self) -> Result<[u8; 32], RecordProblem> {
-        Ok(Sha256::digest(self.bytes()?).into())
-    }
-
-    pub fn verify(&self, signing: &[u8; 32], signature: &[u8; 64]) -> bool {
-        self.bytes()
-            .is_ok_and(|message| verify_ed25519(signing, &message, signature))
     }
 }
 

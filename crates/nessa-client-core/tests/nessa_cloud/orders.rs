@@ -1,11 +1,12 @@
 use super::*;
-use crate::nessa_cloud::domain::{PhoneIdentity, PhoneRecord, Standing};
+use crate::nessa_cloud::domain::{PhoneIdentity, PhoneRecord, Replaced, Standing};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug)]
 enum Step {
     SignsIn(&'static str),
     FinishesTooLate(&'static str),
+    LosesTheAnswer(&'static str),
     SignsOut,
     IsRefused,
     IsRefusedLate,
@@ -13,11 +14,13 @@ enum Step {
     Leaves,
 }
 
-const STEPS: [Step; 9] = [
+const STEPS: [Step; 11] = [
     Step::SignsIn(ANN),
     Step::SignsIn(BEN),
     Step::FinishesTooLate(ANN),
     Step::FinishesTooLate(BEN),
+    Step::LosesTheAnswer(ANN),
+    Step::LosesTheAnswer(BEN),
     Step::SignsOut,
     Step::IsRefused,
     Step::IsRefusedLate,
@@ -36,6 +39,14 @@ struct Place {
     record: PhoneRecord,
     listed: BTreeSet<(String, String)>,
     earlier: Vec<String>,
+    lost: BTreeSet<String>,
+}
+
+impl Place {
+    fn is_listed(&self, token: &DeviceToken) -> bool {
+        let row = (token.account().to_owned(), token.sign_in().to_owned());
+        self.listed.contains(&row)
+    }
 }
 
 impl Walk {
@@ -59,12 +70,13 @@ impl Walk {
                 record.signed_in(token)
             }
             Step::FinishesTooLate(account) => {
-                let same = current.is_some_and(|token| token.account() == account);
-                if same {
-                    return place;
-                }
                 let token = self.finishes(&mut place, account);
                 record.given_up(token)
+            }
+            Step::LosesTheAnswer(account) => {
+                let token = self.finishes(&mut place, account);
+                place.lost.insert(token.sign_in().to_owned());
+                record.replaced(Replaced::Maybe)
             }
             Step::SignsOut => record.signed_out(),
             Step::IsRefused => match current {
@@ -73,7 +85,9 @@ impl Walk {
                         .listed
                         .retain(|(_, sign_in)| sign_in != token.sign_in());
                     let next = record.refused(token.sign_in());
-                    assert!(matches!(next.standing, Standing::EndedElsewhere { .. }));
+                    if !before.is_listed(&token) {
+                        assert_eq!(next.standing, Standing::SignedOut);
+                    }
                     next
                 }
                 None => record,
@@ -118,11 +132,12 @@ impl Walk {
             .map(DeviceToken::sign_in)
             .collect();
         for (_, sign_in) in &place.listed {
-            assert!(known.contains(sign_in.as_str()), "{path:?}");
+            let is_known = known.contains(sign_in.as_str()) || place.lost.contains(sign_in);
+            assert!(is_known, "{path:?}");
         }
         if let Some(token) = place.record.token() {
-            let own = (token.account().to_owned(), token.sign_in().to_owned());
-            assert!(place.listed.contains(&own), "{path:?}");
+            let may_be_replaced = place.record.is_replaced() == Replaced::Maybe;
+            assert!(place.is_listed(token) || may_be_replaced, "{path:?}");
             assert!(!place.record.leaving.contains(token), "{path:?}");
         }
     }
@@ -157,6 +172,7 @@ fn start() -> (Walk, Place) {
         record: PhoneRecord::new(identity),
         listed: BTreeSet::new(),
         earlier: vec![],
+        lost: BTreeSet::new(),
     };
     (walk, place)
 }
@@ -165,7 +181,7 @@ fn start() -> (Walk, Place) {
 fn spec_phonecloud_004_in_every_order_each_listed_sign_in_is_known() {
     let (mut walk, place) = start();
     walk.all(&place, &mut vec![], 4);
-    assert_eq!(walk.visited, 1 + 9 + 81 + 729 + 6_561);
+    assert_eq!(walk.visited, 1 + 11 + 121 + 1_331 + 14_641);
 }
 
 #[test]

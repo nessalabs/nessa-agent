@@ -18,8 +18,7 @@ mod domain;
 
 pub use application::{CloudBrowser, CloudKeychain, CloudSetup, NessaCloud};
 pub use domain::{
-    phone_name, sign_in_page, CloudAccount, CloudDevice, CloudFailure, CloudPerson,
-    ReachableComputer, DEFAULT_PHONE_NAME,
+    sign_in_page, CloudAccount, CloudDevice, CloudFailure, CloudPerson, ReachableComputer,
 };
 pub use nessa_cloud_client::contract::DeviceKind;
 

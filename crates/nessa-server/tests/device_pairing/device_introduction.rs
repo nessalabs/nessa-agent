@@ -1,5 +1,5 @@
 use super::account_introduction::{audited, bind};
-use super::support::{pending, sockets, Fixture, WAIT};
+use super::support::{pending, sockets, Fixture, GatewayTime, WAIT};
 use async_trait::async_trait;
 use nessa_auth::{
     adapters::pairing::OsEntropy,
@@ -20,7 +20,7 @@ use nessa_cloud_client::{
     contract::{DeviceList, Refusal},
     stand_in::{refusal, StandInCloud, StandInSignIn},
     Clock as CloudClock, CloudClient, DeviceCard, ReachClaim, SeedKey, ServiceAddress,
-    SignedInClient, SystemClock, SystemEntropy,
+    SignedInClient, SystemEntropy,
 };
 use nessa_cloud_sealing::{signing_half, SigningSecret};
 use nessa_device_pairing::infrastructure::NativeEnrollmentConnections;
@@ -29,6 +29,7 @@ use nessa_protocol::{
     clock::Clock as ElapsedClock, pairing::wire::NativePairingStatus, relay::RelayAddress,
 };
 use nessa_server::app::dependencies::RuntimeDependencies;
+use nessa_timer::{Moment, Sleep, Timer, TokioTimer};
 use std::sync::{Arc, Mutex};
 use url::Url;
 use zeroize::Zeroizing;
@@ -70,6 +71,25 @@ impl CloudBrowser for Sheet {
     }
 }
 
+#[derive(Clone)]
+struct Time {
+    timer: TokioTimer,
+    wall: Arc<GatewayTime>,
+}
+impl Timer for Time {
+    fn now(&self) -> Moment {
+        self.timer.now()
+    }
+    fn sleep_until(&self, deadline: Moment) -> Sleep {
+        self.timer.sleep_until(deadline)
+    }
+}
+impl CloudClock for Time {
+    fn wall_ms(&self) -> u64 {
+        self.wall.unix_milliseconds()
+    }
+}
+
 struct Devices(SignedInClient);
 #[async_trait]
 impl AccountDevices for Devices {
@@ -81,10 +101,11 @@ impl AccountDevices for Devices {
     }
 }
 
-fn service() -> StandInCloud {
+fn service(fixture: &Fixture) -> StandInCloud {
+    let time = fixture.time.clone();
     StandInCloud::new(
         ServiceAddress::read(ADDRESS).unwrap(),
-        || SystemClock::default().wall_ms(),
+        move || time.unix_milliseconds(),
         |_| {
             let message = "nothing there".to_owned();
             refusal(404, Refusal::NotFound { message })
@@ -92,8 +113,12 @@ fn service() -> StandInCloud {
     )
 }
 
-fn cloud(service: &StandInCloud) -> CloudClient {
+fn cloud(service: &StandInCloud, time: &Arc<GatewayTime>) -> CloudClient {
     CloudClient::builder(ServiceAddress::read(ADDRESS).unwrap(), service.clone())
+        .clock(Time {
+            timer: TokioTimer::default(),
+            wall: time.clone(),
+        })
         .build()
         .unwrap()
 }
@@ -110,8 +135,8 @@ async fn computer(service: &StandInCloud, fixture: &Fixture) -> SignedInClient {
             sealing: [9; 32],
         },
     );
-    let client =
-        cloud(service).signed_in(StandInSignIn::new(token.clone(), SeedKey::new(secret())));
+    let client = cloud(service, &fixture.time)
+        .signed_in(StandInSignIn::new(token.clone(), SeedKey::new(secret())));
     let relay = RelayAddress::try_from("relay.example:443".to_owned()).unwrap();
     let reach = client
         .signed_reach(ReachClaim {
@@ -133,13 +158,12 @@ async fn computer(service: &StandInCloud, fixture: &Fixture) -> SignedInClient {
     client
 }
 
-fn phone(service: &StandInCloud, wall: Arc<dyn Clock>) -> NessaCloud {
+fn phone(service: &StandInCloud, time: &Arc<GatewayTime>) -> NessaCloud {
     NessaCloud::new(CloudSetup {
-        cloud: cloud(service),
+        cloud: cloud(service, time),
         sign_in_page: sign_in_page(&Url::parse("https://web.example").unwrap()).unwrap(),
         keychain: Arc::new(Keychain::default()),
         entropy: Arc::new(SystemEntropy),
-        wall,
     })
 }
 
@@ -171,10 +195,10 @@ async fn introduce(
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn spec_ndev_067_a_listed_phone_is_approved_by_the_owner() {
     let fixture = Fixture::phone_owner().await;
-    let service = service();
+    let service = service(&fixture);
     let computer = computer(&service, &fixture).await;
     bind(&fixture, Arc::new(Devices(computer.clone())));
-    let phone = phone(&service, fixture.time.clone());
+    let phone = phone(&service, &fixture.time);
     phone
         .sign_in(&Sheet(service.clone()), "Ada’s iPhone")
         .await
@@ -215,10 +239,10 @@ async fn spec_ndev_067_a_listed_phone_is_approved_by_the_owner() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn spec_ndev_067_a_removed_phone_is_refused() {
     let fixture = Fixture::phone_owner().await;
-    let service = service();
+    let service = service(&fixture);
     let computer = computer(&service, &fixture).await;
     bind(&fixture, Arc::new(Devices(computer.clone())));
-    let phone = phone(&service, fixture.time.clone());
+    let phone = phone(&service, &fixture.time);
     phone
         .sign_in(&Sheet(service.clone()), "Ada’s iPhone")
         .await

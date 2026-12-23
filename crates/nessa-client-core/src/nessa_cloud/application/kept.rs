@@ -1,5 +1,5 @@
 use crate::nessa_cloud::domain::{
-    CloudFailure, PhoneIdentity, PhoneRecord, SeenComputer, Standing,
+    CloudFailure, PhoneIdentity, PhoneRecord, Replaced, SeenComputer, Standing,
 };
 use nessa_cloud_client::DeviceToken;
 use nessa_cloud_sealing::{from_text_32, to_text, SealingSecret, SigningSecret};
@@ -26,13 +26,19 @@ struct Item {
 )]
 enum KeptStanding {
     SignedOut {},
-    SignedIn { token: Zeroizing<String> },
-    EndedElsewhere { account: String },
+    SignedIn {
+        token: Zeroizing<String>,
+        maybe_replaced: bool,
+    },
+    EndedElsewhere {
+        account: String,
+    },
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct KeptComputer {
+    account: String,
     device: String,
     signing: String,
     sequence: u64,
@@ -50,8 +56,9 @@ pub(super) fn encode(record: &PhoneRecord) -> Result<Zeroizing<Vec<u8>>, CloudFa
         sealing: Zeroizing::new(to_text(identity.sealing.expose())),
         standing: match &record.standing {
             Standing::SignedOut => KeptStanding::SignedOut {},
-            Standing::SignedIn(token) => KeptStanding::SignedIn {
+            Standing::SignedIn { token, replaced } => KeptStanding::SignedIn {
                 token: text_of(token),
+                maybe_replaced: *replaced == Replaced::Maybe,
             },
             Standing::EndedElsewhere { account } => KeptStanding::EndedElsewhere {
                 account: account.clone(),
@@ -62,6 +69,7 @@ pub(super) fn encode(record: &PhoneRecord) -> Result<Zeroizing<Vec<u8>>, CloudFa
             .seen
             .iter()
             .map(|seen| KeptComputer {
+                account: seen.account.clone(),
                 device: seen.device.clone(),
                 signing: to_text(&seen.signing),
                 sequence: seen.sequence,
@@ -89,7 +97,17 @@ pub(super) fn decode(bytes: &[u8]) -> Option<PhoneRecord> {
         },
         standing: match item.standing {
             KeptStanding::SignedOut {} => Standing::SignedOut,
-            KeptStanding::SignedIn { token } => Standing::SignedIn(ours(token)?),
+            KeptStanding::SignedIn {
+                token,
+                maybe_replaced,
+            } => Standing::SignedIn {
+                token: ours(token)?,
+                replaced: if maybe_replaced {
+                    Replaced::Maybe
+                } else {
+                    Replaced::No
+                },
+            },
             KeptStanding::EndedElsewhere { account } => Standing::EndedElsewhere { account },
         },
         leaving: item.leaving.into_iter().map(ours).collect::<Option<_>>()?,
@@ -99,6 +117,7 @@ pub(super) fn decode(bytes: &[u8]) -> Option<PhoneRecord> {
             .map(|seen| {
                 Some(SeenComputer {
                     signing: from_text_32(&seen.signing).ok()?,
+                    account: seen.account,
                     device: seen.device,
                     sequence: seen.sequence,
                 })

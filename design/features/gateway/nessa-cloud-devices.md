@@ -152,7 +152,7 @@ owns the chart. The desktop approval is
 - **NDEV-064**: A phone signed in to Nessa Cloud introduces itself with its account, device and sign-in, signed with its device key over the computer's native key, the key its TLS proved, the attempt, the time, its name and its platform. It sends no token.
   Required scenarios: the-statement-binds-each-of-its-parts, a-phone-introduces-itself-without-its-token
 
-- **NDEV-065**: The computer checks such an introduction against the device list of its own sign-in, read from Nessa Cloud for each introduction and never from a kept copy. It accepts a phone that is on that list now, with that sign-in, whose listed key signed the statement at most 300 s ago. The record names the phone by that key.
+- **NDEV-065**: The computer checks such an introduction against the device list of its own sign-in, read from Nessa Cloud for each introduction and never from a kept copy. It accepts a phone that is on that list now, with that sign-in, whose listed key signed the statement within 300 s of the computer's time. The record names the phone by that key.
   Required scenarios: a-phone-on-the-list-is-verified, the-list-is-read-for-each-introduction
 
 - **NDEV-066**: A phone of another account, one that isn't on the list, or a later or earlier sign-in of the same phone is refused `notThisAccount`, and so is every phone when the computer is signed out. A statement for another computer, key or attempt, one signed by another key, a computer's row and an old time are `invalid`. When the list can't be read the answer is `unavailable`.

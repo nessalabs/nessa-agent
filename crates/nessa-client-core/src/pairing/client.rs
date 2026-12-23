@@ -16,8 +16,9 @@ use nessa_auth::{
         CredentialId,
     },
 };
+use nessa_cloud_sealing::{introduction_statement, IntroductionStatement};
 use nessa_protocol::clock::Clock;
-use nessa_protocol::nessa_cloud::devices::{DeviceIntroductionMessage, PHONE_PLATFORM};
+use nessa_protocol::nessa_cloud::devices::{validate_name, PHONE_PLATFORM};
 use nessa_protocol::pairing::{
     socket::{
         begin_enrollment_phase, check_deadline, worker_fault, DeadlineError, DeadlineStream,
@@ -245,20 +246,20 @@ impl NativeEnrollmentClient {
             entropy
                 .try_fill_bytes(&mut attempt)
                 .map_err(|_| NativeClientError::Entropy)?;
-            let message = DeviceIntroductionMessage {
-                native_key,
-                device_key: identity.public_key(),
-                attempt,
-                issued_at_ms: introduction.issued_at_ms,
+            validate_name(&introduction.device_name)
+                .map_err(|_| NativeClientError::Wire(NativeWireError::Invalid))?;
+            let statement = introduction_statement(IntroductionStatement {
                 account: &introduction.account,
                 device: &introduction.device,
                 sign_in: &introduction.sign_in,
-                device_name: &introduction.device_name,
+                native_key: &native_key,
+                pairing_key: &identity.public_key(),
+                attempt: &attempt,
+                issued_at_ms: introduction.issued_at_ms,
+                name: &introduction.device_name,
                 platform: PHONE_PLATFORM,
-            }
-            .bytes()
-            .map_err(|_| NativeClientError::Wire(NativeWireError::Invalid))?;
-            let signature = introduction.key.sign(&message);
+            });
+            let signature = introduction.key.sign(&statement);
             send(
                 &mut channel,
                 NativePairingRequest::IntroduceDevice(DeviceIntroduction {

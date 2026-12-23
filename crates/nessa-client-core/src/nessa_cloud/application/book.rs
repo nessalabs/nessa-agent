@@ -3,11 +3,11 @@ use super::{
     ports::CloudKeychain,
 };
 use crate::nessa_cloud::domain::{
-    CloudAccount, CloudFailure, PhoneIdentity, PhoneRecord, SeenComputer,
+    CloudAccount, CloudFailure, PhoneIdentity, PhoneRecord, Replaced, SeenComputer,
 };
 use async_trait::async_trait;
 use nessa_cloud_client::{
-    CloudClient, DeviceKey, DeviceToken, NotKept, SeedKey, SignIn, SignedInClient,
+    Applied, CloudClient, DeviceKey, DeviceToken, NotKept, SeedKey, SignIn, SignedInClient,
 };
 use nessa_cloud_sealing::{Entropy, SigningSecret};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -29,8 +29,6 @@ struct Page {
     open: Option<Open>,
     began: u64,
     signed_out: u64,
-    is_finishing: bool,
-    refused_meanwhile: Option<String>,
 }
 
 pub(super) struct Book {
@@ -109,23 +107,29 @@ impl Book {
         if page.began != attempt.began || page.signed_out != attempt.signed_out {
             return Err(CloudFailure::Superseded);
         }
-        page.is_finishing = true;
+        let open = self.opened(&mut page)?;
+        let earlier = open.record.is_replaced();
+        if open.record.token().is_some() && earlier == Replaced::No {
+            let next = open.record.clone().replaced(Replaced::Maybe);
+            self.save(open, next)?;
+        }
         Ok(Finishing {
             book: self,
             attempt,
+            earlier,
             _turn: turn,
         })
     }
 
     pub(super) fn sign_out(self: &Arc<Self>) -> Result<(), CloudFailure> {
         let mut page = self.page();
-        page.signed_out += 1;
         let open = self.opened(&mut page)?;
-        if open.record.account() == CloudAccount::SignedOut {
-            return Ok(());
+        if open.record.account() != CloudAccount::SignedOut {
+            let next = open.record.clone().signed_out();
+            self.save(open, next)?;
         }
-        let next = open.record.clone().signed_out();
-        self.save(open, next)
+        page.signed_out += 1;
+        Ok(())
     }
 
     pub(super) fn left(self: &Arc<Self>, sign_in: &str) -> Result<(), CloudFailure> {
@@ -155,10 +159,6 @@ impl Book {
 
     fn refused(self: &Arc<Self>, sign_in: &str) {
         let mut page = self.page();
-        if page.is_finishing {
-            page.refused_meanwhile = Some(sign_in.to_owned());
-            return;
-        }
         if let Ok(open) = self.opened(&mut page) {
             let next = open.record.clone().refused(sign_in);
             if next.standing != open.record.standing {
@@ -271,10 +271,22 @@ impl From<CloudAccount> for CloudFailure {
 pub(super) struct Finishing<'a> {
     book: &'a Arc<Book>,
     attempt: Attempt,
+    earlier: Replaced,
     _turn: AsyncMutexGuard<'a, ()>,
 }
 
 impl Finishing<'_> {
+    pub(super) fn came_to_nothing(&self, applied: Applied) {
+        if applied == Applied::Unknown {
+            return;
+        }
+        let mut page = self.book.page();
+        if let Ok(open) = self.book.opened(&mut page) {
+            let next = open.record.clone().replaced(self.earlier);
+            self.book.save_or_remember(open, next);
+        }
+    }
+
     pub(super) fn keep(&self, token: DeviceToken) -> Result<CloudAccount, CloudFailure> {
         let mut page = self.book.page();
         let was_signed_out = page.signed_out != self.attempt.signed_out;
@@ -286,22 +298,9 @@ impl Finishing<'_> {
             self.book.save(open, next)
         };
         kept.map(|()| open.record.account()).inspect_err(|_| {
-            let next = open.record.clone().given_up(token);
+            let next = open.record.clone().replaced(self.earlier).given_up(token);
             self.book.save_or_remember(open, next);
         })
-    }
-}
-
-impl Drop for Finishing<'_> {
-    fn drop(&mut self) {
-        let refused = {
-            let mut page = self.book.page();
-            page.is_finishing = false;
-            page.refused_meanwhile.take()
-        };
-        if let Some(sign_in) = refused {
-            self.book.refused(&sign_in);
-        }
     }
 }
 

@@ -131,7 +131,7 @@ async fn spec_phonecloud_005_a_late_refusal_does_not_end_a_later_sign_in() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_phonecloud_005_a_refusal_while_finishing_waits() {
+async fn spec_phonecloud_005_a_refusal_while_finishing_is_not_from_elsewhere() {
     for is_saved in [true, false] {
         let world = World::new();
         world.sign_in(ANN).await.unwrap();
@@ -147,15 +147,52 @@ async fn spec_phonecloud_005_a_refusal_while_finishing_waits() {
                 () = tokio::task::yield_now() => {}
             }
         }
-        assert_eq!(world.phone.devices().await, Err(CloudFailure::Superseded));
-        assert_eq!(world.phone.account().unwrap(), signed_in(ANN));
+        assert_eq!(world.phone.devices().await, Err(CloudFailure::SignedOut));
         world.keychain.is_full.store(!is_saved, Ordering::SeqCst);
         if is_saved {
             assert_eq!(finishing.await, Ok(signed_in(ANN)));
             assert_eq!(world.phone.devices().await.unwrap().len(), 1);
         } else {
             assert_eq!(finishing.await, Err(CloudFailure::Store));
-            assert_eq!(world.phone.account().unwrap(), ended(ANN));
+            assert_eq!(world.phone.account().unwrap(), CloudAccount::SignedOut);
         }
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_phonecloud_005_a_lost_answer_is_not_from_elsewhere() {
+    let mut world = World::new();
+    world.sign_in(ANN).await.unwrap();
+    let first = world.rows(ANN);
+    world.service.next(vec![Fault::LosesTheAnswer; 4]);
+    assert_eq!(world.sign_in(ANN).await, Err(CloudFailure::Unreachable));
+    assert_ne!(world.rows(ANN), first);
+    world.restart();
+    assert_eq!(world.phone.account().unwrap(), signed_in(ANN));
+    assert_eq!(world.phone.devices().await, Err(CloudFailure::SignedOut));
+    assert_eq!(world.phone.account().unwrap(), CloudAccount::SignedOut);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_phonecloud_005_a_sign_in_that_was_refused_replaces_nothing() {
+    let world = World::new();
+    world.sign_in(ANN).await.unwrap();
+    world.service.next([Fault::Says(refusal(404, not_found()))]);
+    assert_eq!(world.sign_in(ANN).await, Err(CloudFailure::TooLate));
+    world.service.remove(&world.rows(ANN)[0]);
+    assert_eq!(
+        world.phone.devices().await,
+        Err(CloudFailure::EndedElsewhere)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_phonecloud_005_a_later_refusal_does_not_undo_a_lost_answer() {
+    let world = World::new();
+    world.sign_in(ANN).await.unwrap();
+    world.service.next(vec![Fault::LosesTheAnswer; 4]);
+    assert_eq!(world.sign_in(ANN).await, Err(CloudFailure::Unreachable));
+    world.service.next([Fault::Says(refusal(404, not_found()))]);
+    assert_eq!(world.sign_in(ANN).await, Err(CloudFailure::TooLate));
+    assert_eq!(world.phone.devices().await, Err(CloudFailure::SignedOut));
 }

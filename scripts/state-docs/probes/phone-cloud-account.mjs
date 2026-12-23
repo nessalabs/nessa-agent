@@ -17,7 +17,8 @@ const without = (rule, name, expectedRules) => ({
 // Two sign-ins finishing for two people would pass the checker's limit.
 const forOnePerson = (probe) => ({
   ...probe,
-  mutate: (spec) => replaceOnce(probe.mutate(spec), `p[3] = "a"`, `p[2] = "a" /\\ p[3] = "a"`),
+  mutate: (spec) =>
+    replaceOnce(probe.mutate(spec), `p[3] = "a"`, `p[2] = "a" /\\ p[3] = "a"`),
 })
 
 const reaches = (witness, name) => ({
@@ -38,14 +39,14 @@ export const probes = [
   ),
   forOnePerson(
     without("LookBeforeFinishing", "Finish a sign-in after a later one began", [
-      "WhatIsKeptCounts",
+      "TheLatestStays",
     ]),
   ),
   without("LookBeforeKeeping", "Keep a sign-in after the person signed out", [
     "SignedOutStaysSignedOut",
   ]),
   without("KeepWhatWasFinished", "Drop a finished sign-in because a later one began", [
-    "WhatIsKeptCounts",
+    "TheLatestStays",
   ]),
   without("LeaveTheOtherPerson", "Forget the other person's sign-in", [
     "NothingIsLeftBehind",
@@ -56,10 +57,19 @@ export const probes = [
   without("HearOnlyForItsOwn", "Believe a refusal of an earlier sign-in", [
     "ToldOnlyWhenTrue",
   ]),
-  without("HearAfterFinishing", "Believe a refusal while the same person signs in again", [
-    "ToldOnlyWhenTrue",
+  without(
+    "DoubtBeforeFinishing",
+    "Finish a sign-in without noting that it may replace one",
+    ["WhatIsKeptCounts"],
+  ),
+  without("DoubtWhatIsNotKept", "Forget that a sign-in that wasn't kept replaced one", [
+    "WhatIsKeptCounts",
   ]),
   reaches("NeverToldOfAnEnd", "The phone can hear that it was removed"),
+  reaches("NeverSignedOutInDoubt", "A lost answer can sign the phone out"),
   reaches("NeverLeavesTwo", "Two sign-ins can wait to end"),
-  reaches("NeverKeepsAfterNewerBegan", "One can be kept while a later one is in the browser"),
+  reaches(
+    "NeverKeepsAfterNewerBegan",
+    "One can be kept while a later one is in the browser",
+  ),
 ]

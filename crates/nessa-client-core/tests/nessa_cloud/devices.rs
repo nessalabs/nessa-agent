@@ -5,7 +5,7 @@ use nessa_cloud_client::{
     stand_in::{success, StandInSignIn},
     ReachClaim, RequestId,
 };
-use nessa_protocol::nessa_cloud::devices::{DeviceIntroductionMessage, PHONE_PLATFORM};
+use nessa_cloud_sealing::signed_by;
 use nessa_protocol::relay::RelayAddress;
 
 const NATIVE: [u8; 32] = [0x4b; 32];
@@ -256,21 +256,21 @@ async fn spec_phonecloud_008_a_signed_in_phone_introduces_itself() {
     assert_eq!(introduction.account, ANN);
     assert_eq!(introduction.device, row.device);
     assert_eq!(introduction.sign_in, row.sign_in);
-    assert_eq!(introduction.issued_at_ms, START_MS);
-    let message = DeviceIntroductionMessage {
-        native_key: NATIVE,
-        device_key: [2; 32],
-        attempt: [3; 16],
-        issued_at_ms: introduction.issued_at_ms,
-        account: &introduction.account,
-        device: &introduction.device,
-        sign_in: &introduction.sign_in,
-        device_name: &introduction.device_name,
-        platform: PHONE_PLATFORM,
-    };
-    let signature = introduction.key.sign(&message.bytes().unwrap());
+    assert!(introduction.issued_at_ms.abs_diff(START_MS) < 60_000);
     let signing = nessa_cloud_sealing::from_text_32(&row.signing).unwrap();
-    assert!(message.verify(&signing, &signature));
+    let signature = introduction.key.sign(b"a statement");
+    assert!(signed_by(&signing, b"a statement", &signature));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_phonecloud_008_a_wrong_clock_does_not_date_an_introduction() {
+    for ahead_ms in [-3_600_000, 3_600_000] {
+        let world = World::with_clock_ahead(ahead_ms);
+        world.sign_in(ANN).await.unwrap();
+        world.phone.devices().await.unwrap();
+        let introduction = world.phone.introduction("iPhone").unwrap();
+        assert!(introduction.issued_at_ms.abs_diff(START_MS) < 60_000);
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -282,4 +282,39 @@ async fn spec_phonecloud_008_signed_out_there_is_no_introduction() {
     world.service.remove(&world.rows(ANN)[0]);
     let _ = world.phone.devices().await;
     assert_eq!(refused(&world), Some(CloudFailure::EndedElsewhere));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_phonecloud_006_a_known_computer_is_never_pushed_out() {
+    let mut world = World::new();
+    world.sign_in(ANN).await.unwrap();
+    let known = Computer::signs_in(&world, ANN, 1);
+    known.says(known.reach(7).await).await;
+    assert!(computer_of(&world).await.computer.is_some());
+    for byte in 2..=101 {
+        let other = Computer::signs_in(&world, ANN, byte);
+        other.says(other.reach(1).await).await;
+    }
+    let reached = |devices: Vec<CloudDevice>| -> Vec<String> {
+        devices
+            .into_iter()
+            .filter(|device| device.computer.is_some())
+            .map(|device| device.device)
+            .collect()
+    };
+    let first = reached(world.phone.devices().await.unwrap());
+    assert_eq!(first.len(), 100);
+    assert!(first.contains(&known.token.device().to_owned()));
+    world.restart();
+    assert_eq!(reached(world.phone.devices().await.unwrap()), first);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_phonecloud_006_a_computer_that_signed_nothing_is_not_remembered() {
+    let world = World::new();
+    world.sign_in(ANN).await.unwrap();
+    let saves = world.keychain.saves.load(Ordering::SeqCst);
+    Computer::signs_in(&world, ANN, 1);
+    assert_eq!(computer_of(&world).await.computer, None);
+    assert_eq!(world.keychain.saves.load(Ordering::SeqCst), saves);
 }

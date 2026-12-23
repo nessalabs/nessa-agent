@@ -7,10 +7,10 @@ pub(super) struct OwnDevices<Current>(pub(super) Current);
 #[async_trait]
 impl<Current> AccountDevices for OwnDevices<Current>
 where
-    Current: Fn() -> Option<SignedInClient> + Send + Sync,
+    Current: Fn() -> Result<SignedInClient, DevicesUnread> + Send + Sync,
 {
     async fn read_now(&self) -> Result<DeviceList, DevicesUnread> {
-        let client = (self.0)().ok_or(DevicesUnread::SignedOut)?;
+        let client = (self.0)()?;
         client
             .devices()
             .await

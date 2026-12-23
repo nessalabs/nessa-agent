@@ -16,10 +16,10 @@ model:
   config: tla/services/gateway/PhoneCloudAccount.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T11:08:23.362Z
+  date: 2026-12-23T12:15:43.846Z
   config: tla/services/gateway/PhoneCloudAccount.cfg
-  modelDigest: def963422afc0c370dacb642d28eb24d5f7ba803f32c665297a2b0640e8b9a7f
-  states: 1487
+  modelDigest: eafd158b3c33c8c98849a2f2c2be022ef2e9f5f949ccc79a96ae08e3e8cfe0bc
+  states: 1714
   held:
     - TypeOK
     - NothingIsLeftBehind
@@ -46,18 +46,23 @@ stateDiagram-v2
     SignedIn --> SignedIn: a later sign-in was finished and saved
     SignedIn --> SignedOut: the person signs out
     SignedIn --> EndedElsewhere: the service refuses this sign-in
+    SignedIn --> SignedOut: refused, and a lost answer may have replaced it
     EndedElsewhere --> SignedIn: a sign-in was finished and saved
     EndedElsewhere --> SignedOut: the person has read it
 ```
 
 Each step is saved before it counts. When the keychain can't save it, the phone
-stays as it was and says so. The one exception is `EndedElsewhere`: the service
-has ended the sign-in whether the phone can write that down or not.
+stays as it was and says so. Three things count at once, because they are true
+whether the phone can write them down or not: the service refused the sign-in,
+the service finished one that the phone could not keep, and what the phone saw
+of a computer.
 
 Signing in again as the same person replaces the earlier sign-in at the service
-before the phone has the new one. So a refusal that comes while a sign-in is
-finishing waits until that is over, and counts only when the phone still works
-with the refused one.
+before the phone has the new one, and the phone can't know yet whose sign-in it
+is. So before it finishes one, it notes that the sign-in it works with may be
+replaced. The note goes when the service says no, or when the new one is for
+somebody else. It stays when the answer never came. A refusal with that note
+signs the phone out without a reason, since "removed somewhere else" may be untrue.
 
 ## One sign-in from the browser to the phone
 
@@ -82,15 +87,15 @@ out, that is all the phone sends.
 ## Rules the model checks
 
 Three sign-ins, the second as the same or as another person, one sign-out, and either
-a keychain that fails or a removal from another device. Refusals can arrive late.
+a lost answer or a removal from another device. The keychain can fail at any time. Refusals can arrive late.
 
 | Rule | Meaning |
 |---|---|
 | `NothingIsLeftBehind` | The phone works with each sign-in the service lists for it, or is ending it. |
 | `SignedOutStaysSignedOut` | A sign-in that began before the person signed out never signs the phone in. |
-| `TheLatestStays` | An earlier sign-in never takes the place of a later one. |
-| `ToldOnlyWhenTrue` | "Ended somewhere else" is said only when it was, or when a failing keychain cost the sign-in. |
-| `WhatIsKeptCounts` | The phone never ends the sign-in it works with by its own doing. |
+| `TheLatestStays` | An earlier sign-in never takes the place of a later one, and a finished one is never dropped. |
+| `ToldOnlyWhenTrue` | "Ended somewhere else" is said only when it was. |
+| `WhatIsKeptCounts` | The phone replaces the sign-in it works with only while another finishes or after a mishap, and never without the note that it may have. |
 
 Each control in
 [phone-cloud-account.mjs](../../../../scripts/state-docs/probes/phone-cloud-account.mjs)
@@ -98,7 +103,7 @@ takes one step of care away and breaks a rule.
 
 ## Left out
 
-- An answer to finishing that never comes, and the phone being closed between the service's answer and the save. The service then lists a sign-in that no phone has. It ends when the same person signs in
+- What ends a sign-in whose answer never came, also when the phone is closed between the service's answer and the save. The service then lists a sign-in that no phone has. It ends when the same person signs in
   again, when it is removed from the list, or after 90 days.
 - A closed phone whose keychain failed. What it was still ending is lost with it,
   in the same way.
