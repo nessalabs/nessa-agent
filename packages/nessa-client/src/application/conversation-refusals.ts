@@ -6,6 +6,10 @@ import {
 import { fitsProductShape } from "../protocol/product-shape.js"
 import { refusalCode, refusalDetails } from "./refusal-code.js"
 
+export const conversationCommandFailed = "Conversation command failed"
+export const conversationControlUnanswered =
+  "Conversation control did not return a trustworthy acknowledgement"
+
 const REFUSALS: Partial<Record<ConversationErrorCode, string>> = {
   conversations_not_configured: "This gateway is not set up to run conversations.",
   agent_not_configured:
