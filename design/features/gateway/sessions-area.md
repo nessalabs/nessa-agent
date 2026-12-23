@@ -23,10 +23,16 @@ with it. Its tests need no gateway, disk or network.
   question in front of all three. Their rules and Cedar's stay where they are.
 - The door names the person the work is done as. A person a share let in works
   as the chat's owner, so a handler never works that out from the connection.
-- The conversation service says why it refused, not whether it had begun. Which
-  refusals can only come before the first write was read from its code, and
-  the shared test runs against the service itself. Every other refusal is
-  "unknown", also when nothing happened.
+- The conversation service says why it refused, not whether it had begun.
+  `applied` beside its error codes says that, once for each command. Which
+  refusals can only come before the first write was read from the service's
+  code. Every other refusal is "unknown", also when nothing happened.
+- For a new chat, "nothing happened" means that nothing was said in it. A chat
+  whose agent did not start may be on record, and the same request opens it.
+- The same word can come before or after the work. "Not found" from a send is
+  a refusal, but a send that was already taken can answer it too, when the
+  chat's record can't be read back. So the caller of that later read says that
+  it can't tell, and never asks the table.
 - Deleting writes a mark first and cleans up after. Not found
   comes before any write, and a reused request finds the mark already there and
   leaves it as it is. A bad request can also
@@ -50,6 +56,8 @@ with it. Its tests need no gateway, disk or network.
   Required scenarios: contract-on-the-stand-in, contract-on-the-service
 - **SESSAREA-005**: A deletion keeps the chat's files unless the request says to delete them.
   Required scenarios: not-said-or-said-no, said-yes
+- **SESSAREA-006**: The live gateway and this area give one answer to whether a refused chat command happened, from one place, for that command. It says that nothing happened only for a refusal that comes before that command's work, or that the work itself reports as not applied. A command that isn't listed there can't tell.
+  Required scenarios: refused-before-the-work, cannot-tell, same-words-after-the-work, said-by-the-work-itself, a-method-that-is-not-listed-cannot-tell, an-accepted-send-that-cannot-be-described-may-have-happened, the-live-gateway-says-what-the-service-knows
 
 ## Plan
 
@@ -60,7 +68,8 @@ with it. Its tests need no gateway, disk or network.
   handlers. Further groups follow the same shape: creating, sending, reviewing,
   sharing, moving, ending, reading, tools.
 - `conversation_service`: the only folder that knows `ConversationService`. One
-  public method of the service per call, and what a refusal of it means.
+  public method of the service per call. What a refusal of it means comes from
+  `applied` in nessa-conversation, which the live gateway asks too.
 - `contract_tests.rs` and `stand_ins`, behind `contract-tests`, as in
   [shared port tests](../../../docs/design/port-tests.md).
 - One call is one question to the door and one to the port, O(1) here.
@@ -82,6 +91,7 @@ malformed chat id as a bad request, before it says that it has none.
 | SESSAREA-001, 002, 005 | `crates/nessa-gateway-sessions/tests/upkeep.rs`, tests named `spec_sessarea_<number>_<scenario>` |
 | SESSAREA-003 | the same file for the handlers, `tests/upkeep_contract.rs` and `src/conversation_service/upkeep.rs` for the service |
 | SESSAREA-004 | `tests/upkeep_contract.rs` |
+| SESSAREA-006 | `crates/nessa-conversation/tests/conversation/applied.rs`, `crates/nessa-gateway/tests/conversation/gateway_refusals.rs` |
 
 ## Adversarial review
 

@@ -7197,7 +7197,14 @@ mod tests {
                     | ProductMethod::ReferenceOpen
                     | ProductMethod::ProvidersCloseIssue
             );
-            if !method.changes() || only_for_apps || stopped_before.contains(&code.as_str()) {
+            let no_chats_here = code == "conversations_not_configured"
+                && (method.as_str().starts_with("conversation.")
+                    || method.as_str().starts_with("mcp."));
+            if !method.changes()
+                || only_for_apps
+                || no_chats_here
+                || stopped_before.contains(&code.as_str())
+            {
                 reads += 1;
                 assert_eq!(applied, Applied::No, "{} {code}", method.as_str());
             } else if code != "forbidden" && !perhaps_not_built {
