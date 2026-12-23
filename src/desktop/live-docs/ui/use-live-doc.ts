@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from "react"
-import type { DocSession, LiveDocKey, LiveDocs } from "../application/ports"
-import type { NotSaved } from "../model/doc"
+import type { DocSession, LiveDocKey, LiveDocs, Lost } from "../application/ports"
 import {
   liveOpening,
   liveShown,
@@ -49,7 +48,7 @@ export function useLiveDoc(
   docs: LiveDocs | undefined,
   { gatewayId, artifactId }: LiveDocKey,
   { waits, editing }: OldWay,
-  notSaved: (reason: NotSaved) => void,
+  notSaved: (lost: Lost) => Promise<void>,
 ): LiveDocView | undefined {
   const told = useRef(notSaved)
   told.current = notSaved
@@ -67,7 +66,7 @@ export function useLiveDoc(
       docs.session(
         { gatewayId, artifactId },
         {
-          notSaved: (reason) => told.current(reason),
+          notSaved: (lost) => told.current(lost),
           notLive: () => tell({ type: "not_live" }),
         },
       ),

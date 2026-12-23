@@ -2384,6 +2384,12 @@
       "lane": "artifactReads",
       "result": "DocJoinResult"
     },
+    "doc.typingKey": {
+      "params": "DocTypingKeyParams",
+      "grant": "conversation.read",
+      "lane": "requests",
+      "result": "DocTypingKeyResult"
+    },
     "doc.part": {
       "params": "DocPartParams",
       "grant": "conversation.read",

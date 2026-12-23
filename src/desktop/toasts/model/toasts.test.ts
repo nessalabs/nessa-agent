@@ -104,6 +104,22 @@ describe("failure toasts", () => {
       Array.from({ length: KEPT }, (_, index) => `k${index + 2}`),
     )
   })
+
+  it("[TOAST-002|test|not-pushed-out] keeps a card that has to be seen however many failures follow", () => {
+    const raised = (key: string, seen?: () => void): ToastsEvent => ({
+      type: "raised",
+      failure: { key, title: key, ...(seen ? { seen } : {}) },
+      at: 0,
+    })
+    const lost = Array.from({ length: KEPT + 1 }, (_, index) =>
+      raised(`lost${index}`, () => {}),
+    )
+    const passing = Array.from({ length: KEPT + 1 }, (_, index) => raised(`k${index}`))
+    expect(run([...lost, ...passing]).toasts.map((toast) => toast.key)).toEqual([
+      ...lost.map((_, index) => `lost${index}`),
+      ...passing.slice(1).map((_, index) => `k${index + 1}`),
+    ])
+  })
 })
 
 function mulberry32(seed: number) {
@@ -116,6 +132,15 @@ function mulberry32(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
+
+it("[TOAST-002|test|not-pushed-out] still tells whoever waits when the same failure comes again", () => {
+  const seen = () => {}
+  const state = run([
+    { type: "raised", failure: { ...devbox, seen }, at: 0 },
+    { type: "raised", failure: devbox, at: 1 },
+  ])
+  expect(state.toasts[0].seen).toBe(seen)
+})
 
 describe("failure toasts under any order of events", () => {
   it("[TOAST-002|test|any-order] hold the model's rules", () => {

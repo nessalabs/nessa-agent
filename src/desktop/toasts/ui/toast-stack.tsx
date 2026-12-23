@@ -12,6 +12,7 @@ export interface ToastView {
   readonly title: string
   readonly body?: string
   readonly details?: string
+  readonly copyLabel?: string
   readonly action?: ToastAction
   readonly repeats?: number
 }
@@ -121,7 +122,7 @@ function Toast({
         <IconButton
           className="desktop-toast-copy"
           icon={copied ? "check" : "copy"}
-          label={copied ? "Copied" : "Copy details"}
+          label={copied ? "Copied" : (toast.copyLabel ?? "Copy details")}
           size="sm"
           tone="faint"
           onClick={() =>

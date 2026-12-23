@@ -495,10 +495,14 @@ list follows a chat created, archived, unarchived and deleted elsewhere.
   from another part of the window.
 - A window's end of a live document
   ([contract](../design/features/desktop/live-doc-session.md)) is
-  `src/desktop/live-docs/`. `model/delivery.ts` owns what is not saved yet and
-  when to save, wait or join again. `application/ports.ts` is `DocSession`, what a
-  live editor reads. `adapters/gateway/` carries it over `client.docs`, and
-  `testing/docs-room.ts` is a gateway in memory. `model/shown.ts` owns what a
+  `src/desktop/live-docs/`. `model/delivery.ts` owns when to save,
+  wait or join again. What is not saved yet is in the sync engine's queue on this
+  computer's disk (`@nessalabs/nessa-sync-web`), which
+  `adapters/storage/window-outboxes.ts` opens and `adapters/crypto/typing-lock.ts`
+  locks. `adapters/gateway/courier.ts` sends what closed windows left.
+  `application/ports.ts` is `DocSession`, what a live editor reads.
+  `adapters/gateway/` carries it over `client.docs`, and `testing/` has a gateway
+  and windows in memory. `model/shown.ts` owns what a
   view shows of a live document
   ([contract](../design/features/desktop/live-doc-view.md)), `ui/use-live-doc.ts`
   follows it, and `ArtifactDocument` in the workspace draws it.
