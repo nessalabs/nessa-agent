@@ -27,7 +27,8 @@ export function rustMethodTypes({
   const names = Object.keys(methods)
   const errors = errorEnumByMethod(names, defs, errorTable)
   const changes = methodChanges(names, hints)
-  const used = [...new Set(Object.values(errors).filter((name) => name !== null))].sort()
+  const found = new Set(Object.values(errors))
+  const used = Object.keys(defs).filter((name) => found.has(name))
   const path = (name) =>
     Object.hasOwn(externalTypes, name) ? externalTypes[name] : `dto::${name}`
   const errorPath = (name) => `${sharedEnums.has(name) ? "outcomes" : "dto"}::${name}`

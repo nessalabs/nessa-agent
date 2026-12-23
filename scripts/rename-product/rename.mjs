@@ -9,13 +9,18 @@ const languageOf = (file) => (file.endsWith(".rs") ? "rust" : "typescript")
 
 const sum = (counts) => Object.values(counts).reduce((total, count) => total + count, 0)
 
-function namesDeclared(before, after) {
+function namesDeclared(before, after, plan) {
   return [...before]
     .filter(([file]) => /\.(rs|ts)$/.test(file))
-    .map(([file, text]) => ({
-      file,
-      ...declaredRenames(text, after.get(file), languageOf(file)),
-    }))
+    .map(([file, text]) => {
+      const { names } = declaredRenames(text, after.get(file), languageOf(file))
+      for (const { from, to, declares } of names) {
+        const target = plan.types.get(from)?.target
+        if (declares && target !== undefined && target !== to)
+          throw new Error(`${file}: ${from} stands where ${to} is, not ${target}`)
+      }
+      return { file, names }
+    })
 }
 
 export async function renameProduct({ tree, table, earlier = [], decisions, tools }) {
@@ -32,9 +37,18 @@ export async function renameProduct({ tree, table, earlier = [], decisions, tool
     return { changes, files: new Map(), problems: [], undecided }
   }
 
-  const generator = joinEdits(
-    tree.generatorSources().flatMap(([file, text]) => schemaReadEdits(file, text, plan)),
+  const words = wordsOfPlan(plan, tree.elsewhere())
+  const placeOf = ({ file, start }) => `${file}:${start}`
+  const generatorSources = tree.generatorSources()
+  const reads = generatorSources.flatMap(([file, text]) =>
+    schemaReadEdits(file, text, plan),
   )
+  const generatorText = decideText({
+    matches: textMatches({ files: generatorSources, words, compiled: () => false }),
+    decisions,
+    taken: new Set(reads.map(placeOf)),
+  })
+  const generator = joinEdits([...reads, ...generatorText.edits])
   const generatorFiles = new Map(
     [...generator].map(([file, edits]) => [file, applyEdits(tree.read(file), edits)]),
   )
@@ -44,7 +58,7 @@ export async function renameProduct({ tree, table, earlier = [], decisions, tool
   const left = planRename({ table, earlier, contract: tree.contractIn(generated) })
   if (sum(changesIn(left)) > 0)
     throw new Error("the generator did not work from the renamed contract")
-  const declared = namesDeclared(tree.generated(), await generate({ apart: true }))
+  const declared = namesDeclared(tree.generated(), await generate({ apart: true }), plan)
   const compiled = []
   const missed = []
   const read = new Set()
@@ -59,30 +73,32 @@ export async function renameProduct({ tree, table, earlier = [], decisions, tool
     missed.push(...result.missed)
     for (const file of result.read ?? []) read.add(file)
   }
+  const ours = new Set(generatorSources.map(([file]) => file))
   const uses = [...compiled, ...[...generator.values()].flat()].filter(
     ({ file }) => !generated.has(file),
   )
   const text = decideText({
     matches: textMatches({
-      files: tree.sources().filter(([file]) => !generated.has(file)),
-      words: wordsOfPlan(plan, tree.elsewhere()),
+      files: tree.sources().filter(([file]) => !generated.has(file) && !ours.has(file)),
+      words,
       compiled: (file) => file.endsWith(".rs") || read.has(file),
     }),
     decisions,
-    taken: new Set(uses.map(({ file, start }) => `${file}:${start}`)),
+    taken: new Set(uses.map(placeOf)),
   })
   const problems = [
     ...missed.map(({ file, start, from, why }) => `${file} at ${start}: ${from}: ${why}`),
-    ...text.stale.map(
-      (decision) => `decision matches nothing: ${JSON.stringify(decision)}`,
-    ),
+    ...text.stale
+      .filter((decision) => generatorText.stale.includes(decision))
+      .map((decision) => `decision matches nothing: ${JSON.stringify(decision)}`),
   ]
   const edits = joinEdits([...uses, ...text.edits])
   const files = new Map([
     ...generated,
     ...[...edits].map(([file, list]) => [file, applyEdits(tree.read(file), list)]),
   ])
-  return { changes, files, edits, problems, undecided: text.undecided }
+  const undecided = [...generatorText.undecided, ...text.undecided]
+  return { changes, files, edits, problems, undecided }
 }
 
 export function finish(result, { dryRun, write }) {

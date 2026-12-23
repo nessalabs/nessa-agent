@@ -129,6 +129,14 @@ export function renameManifest(manifest, plan) {
   return {
     ...manifest,
     path: plan.path?.[manifest.path] ?? manifest.path,
+    ...(manifest.sharedErrors && {
+      sharedErrors: mapObject(manifest.sharedErrors, (name, { wire, ...error }) => [
+        name,
+        wire === undefined || Object.hasOwn(plan.sharedErrors, name)
+          ? error
+          : { wire, ...error },
+      ]),
+    }),
     methods: mapObject(manifest.methods, (method, declared) => [
       rename.method(method),
       mapObject(declared, (key, value) => {

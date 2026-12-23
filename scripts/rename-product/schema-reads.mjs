@@ -2,6 +2,31 @@ import ts from "typescript"
 
 const definitionsName = "$defs"
 
+function prefixTargets(methods, texts) {
+  const names = [...methods.keys()]
+  const covers = (key, name) => (key.endsWith(".") ? name.startsWith(key) : name === key)
+  const keys = [...texts].filter((text) => names.some((name) => covers(text, name)))
+  const owned = new Map(keys.map((key) => [key, []]))
+  for (const name of names) {
+    const [longest] = keys
+      .filter((key) => covers(key, name))
+      .sort((one, other) => other.length - one.length)
+    if (longest !== undefined) owned.get(longest).push(methods.get(name).target)
+  }
+  const targets = [...methods.values()].map(({ target }) => target)
+  return new Map(
+    [...owned]
+      .filter(([key, found]) => key.endsWith(".") && found.length)
+      .map(([key, found]) => {
+        const start = found[0].slice(0, found[0].indexOf(".") + 1)
+        const whole = targets.every(
+          (target) => target.startsWith(start) === found.includes(target),
+        )
+        return [key, whole ? [start] : [...new Set(found)]]
+      }),
+  )
+}
+
 export function schemaReadEdits(file, source, plan) {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const bound = new Map()
@@ -51,6 +76,13 @@ export function schemaReadEdits(file, source, plan) {
     seen.set(node, place)
     return place
   }
+  const texts = new Set()
+  const collect = (node) => {
+    if (ts.isStringLiteral(node)) texts.add(node.text)
+    ts.forEachChild(node, collect)
+  }
+  collect(tree)
+  const prefixes = prefixTargets(plan.methods, texts)
   const visit = (node) => {
     if (ts.isVariableDeclaration(node) && node.initializer) {
       const place = placeOf(node.initializer)
@@ -73,6 +105,10 @@ export function schemaReadEdits(file, source, plan) {
         plan.everywhere.get(node.text) ?? targetOf(plan.types, node.text),
         true,
       )
+    if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name))
+      edit(node.name, node.name.text, targetOf(plan.types, node.name.text), false)
+    if (ts.isStringLiteral(node) && prefixes.has(node.text))
+      edit(node, node.text, prefixes.get(node.text).join('", "'), true)
     ts.forEachChild(node, visit)
   }
   visit(tree)

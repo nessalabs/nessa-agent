@@ -170,6 +170,7 @@ export function planRename({ table, earlier = [], contract }) {
     everywhere: uniformFields(definitions, fields),
     values,
     path: table.connection,
+    sharedErrors: table.sharedErrors ?? {},
   }
 }
 

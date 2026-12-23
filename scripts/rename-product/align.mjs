@@ -8,10 +8,21 @@ const mergedMark = /_?merged\d+/i
 
 function wordsOf(source, language) {
   const tokens = []
+  const borrows = language === "rust" ? "use" : "import"
+  let borrowing = false
+  let borrowed = false
   for (const match of source.matchAll(tokenPatterns[language])) {
     const text = match[0]
     if (text.startsWith("//") || text.startsWith("/*")) continue
-    if (text === ",") continue
+    const starts = tokens.length === 0 || /^[;}\]]$/.test(tokens.at(-1).text)
+    if (text === borrows && (starts || borrowed)) borrowing = true
+    borrowed = borrowing
+    if (borrowing) {
+      const ends = language === "rust" ? text === ";" : isText(text)
+      if (ends) borrowing = false
+      continue
+    }
+    if (text === "," || (text === ";" && language === "typescript")) continue
     if (text === "|" && /^[=(:<]$/.test(tokens.at(-1)?.text ?? "=")) continue
     tokens.push({ text, start: match.index })
   }
@@ -37,7 +48,20 @@ export function declaredRenames(before, after, language) {
       else other += 1
       continue
     }
-    const change = { start: old[one]?.start, from, to: to.replace(mergedMark, "") }
+    const inList = isText(old[one - 1]?.text ?? "") && isText(next[other - 1]?.text ?? "")
+    if (inList && isText(from) !== isText(to)) {
+      if (isText(from)) one += 1
+      else other += 1
+      continue
+    }
+    const change = {
+      start: old[one]?.start,
+      from,
+      to: to.replace(mergedMark, ""),
+      declares:
+        /^(interface|type|struct|enum)$/.test(old[one - 1]?.text) &&
+        old[one + 1]?.text !== ";",
+    }
     if (from !== to)
       if (isName(from) && isName(to)) names.push(change)
       else if (isText(from) && isText(to)) texts.push(change)

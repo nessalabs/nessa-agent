@@ -281,6 +281,22 @@ test("[RENAME-002|test|samples] a sample is read by the constant in it", () => {
   })
 })
 
+test("[RENAME-002|test|shared-errors] a shared error is sent under its own name", () => {
+  const from = contract()
+  from.manifest.sharedErrors = {
+    busy: { wire: "later", meaning: "Later." },
+    odd: { wire: "strange", meaning: "Odd." },
+  }
+  const plan = planRename({
+    table: { ...table(), sharedErrors: { busy: "Later." } },
+    contract: from,
+  })
+  assert.deepEqual(renameContract(from, plan).manifest.sharedErrors, {
+    busy: { meaning: "Later." },
+    odd: { wire: "strange", meaning: "Odd." },
+  })
+})
+
 test("[RENAME-002|test|one-name-twice] two fields can't get one name", () => {
   const names = table()
   names.fields.Chat.state = "sessionId"
@@ -342,6 +358,64 @@ test("[RENAME-003|test|comments-left] a comment that differs is no rename", () =
   assert.deepEqual(names, [])
 })
 
+test("[RENAME-003|test|declarations] a list of imports may change its order", () => {
+  const rust = (list, name) => `#![x]\nuse a::{${list}};\nuse b::C;\nstruct ${name};`
+  const { names } = declaredRenames(
+    rust("Chat, Gone", "A"),
+    rust("Gone, View", "B"),
+    "rust",
+  )
+  assert.deepEqual(
+    names.map(({ from, to }) => [from, to]),
+    [["A", "B"]],
+  )
+  const script = (list, name) =>
+    `import type { ${list} } from "./a"\nimport b from "b"\ntype ${name} = 1`
+  assert.deepEqual(
+    declaredRenames(
+      script("Chat, Gone", "A"),
+      script("Gone, View", "B"),
+      "typescript",
+    ).names.map(({ from, to }) => [from, to]),
+    [["A", "B"]],
+  )
+})
+
+test("[RENAME-003|test|other-difference] a type that changed its place stops it", async () => {
+  const { tree, tools } = world(contract(), {})
+  const generate = tools.generate
+  tools.generate = async (next) => {
+    const [[file, text]] = await generate(next)
+    return new Map([
+      [
+        file,
+        text
+          .split(/(?=export)/)
+          .reverse()
+          .join(""),
+      ],
+    ])
+  }
+  const names = table()
+  names.fields = {}
+  await assert.rejects(
+    renameProduct({ tree, tools, table: names, decisions: [] }),
+    /stands where|differs in more than names/,
+  )
+})
+
+test("[RENAME-003|test|declarations] a list of codes may get longer", () => {
+  const { names } = declaredRenames(
+    'const all = ["one", "same"]\ntype A = 1',
+    'const all = ["one", "two", "three"]\ntype B = 1',
+    "typescript",
+  )
+  assert.deepEqual(
+    names.map(({ from, to }) => [from, to]),
+    [["A", "B"]],
+  )
+})
+
 test("[RENAME-003|test|other-difference] code that differs otherwise stops it", () => {
   assert.throws(
     () => declaredRenames("type A = B", "type A = B[]", "typescript"),
@@ -372,6 +446,20 @@ test("[RENAME-003|test|declarations] the generator's own reads follow the plan",
       'const named = ["SessionView", "other"]',
       "const any = definition.properties?.sessionId",
     ].join("\n"),
+  )
+})
+
+test("[RENAME-003|test|declarations] a start of method names becomes what it covered", () => {
+  const plan = planRename({ table: table(), contract: contract() })
+  const run = (source) =>
+    applied(schemaReadEdits("errors.mjs", source, plan), { "errors.mjs": source })[
+      "errors.mjs"
+    ]
+  assert.equal(run('of({ Chat: ["a"] })'), 'of({ SessionView: ["a"] })')
+  assert.equal(run('of(["chat."], "Gone.")'), 'of(["sessions."], "Gone.")')
+  assert.equal(
+    run('of(["chat."], ["chat.read"])'),
+    'of(["sessions.list"], ["chat.read"])',
   )
 })
 
