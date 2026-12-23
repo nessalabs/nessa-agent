@@ -3,9 +3,9 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use nessa_builders::application::{
     AuditRecord, BuildersAudit, BuildersParts, Caller, Handed, KeptRequest, KeptRequests, Outcome,
-    PageBuilders, Pages, ReleaseMaker, ReleaseRecord, ReleaseRecords, Source, TakenRecord,
+    PageBuilders, Pages, ReleaseMaker, ReleaseRecord, ReleaseRecords, TakenRecord,
 };
-use nessa_builders::domain::{digest_of, BuildersProblem, PageHosts};
+use nessa_builders::domain::{BuildersProblem, PageHosts};
 use nessa_builders::infrastructure::stand_in::{
     StandInKeys, StandInMaker, StandInPages, StandInService, StandInShelf, StandInWire,
 };
@@ -14,6 +14,7 @@ use nessa_cloud_contract::{Page, PageKind, PageRole};
 use nessa_deployment::Epoch;
 use nessa_sql::SqlStore;
 use tempfile::TempDir;
+use tokio::sync::Barrier;
 
 pub const MOST_FILE_BYTES: u64 = 1000;
 
@@ -98,6 +99,7 @@ impl ReleaseRecords for Records {
 pub struct Requests {
     kept: SqlReleaseRecords,
     pub forget_answers: Mutex<bool>,
+    pub finish_together: Mutex<Option<Arc<Barrier>>>,
 }
 
 #[async_trait]
@@ -115,9 +117,13 @@ impl KeptRequests for Requests {
         self.kept.begin(key, ask, plan).await
     }
 
-    async fn finish(&self, key: &str, answer: &str) -> Result<(), BuildersProblem> {
+    async fn finish(&self, key: &str, answer: &str) -> Result<String, BuildersProblem> {
         if *self.forget_answers.lock().unwrap() {
             return Err(BuildersProblem::StorageUnavailable);
+        }
+        let together = self.finish_together.lock().unwrap().clone();
+        if let Some(together) = together {
+            together.wait().await;
         }
         self.kept.finish(key, answer).await
     }
@@ -192,8 +198,9 @@ impl Nessa {
         let requests = Arc::new(Requests {
             kept: records.kept.clone(),
             forget_answers: Mutex::new(false),
+            finish_together: Mutex::new(None),
         });
-        let maker = StandInMaker::new(pages.clone(), shelf.clone());
+        let maker = StandInMaker::new(pages.clone(), shelf.clone(), records.clone());
         let builders = PageBuilders::new(BuildersParts {
             pages: cloud.clone(),
             shelf: shelf.clone(),
@@ -245,15 +252,6 @@ impl Nessa {
                 artifact,
                 version,
             )
-            .await?;
-        let bytes = self.shelf.versions_of(artifact)[version as usize - 1].clone();
-        let source = Source {
-            artifact: artifact.to_owned(),
-            version,
-            note: None,
-        };
-        self.builders
-            .made(page, &made.release, &digest_of(&bytes), source)
             .await?;
         Ok(made.release)
     }

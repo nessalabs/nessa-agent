@@ -5299,6 +5299,7 @@ dependencies = [
  "nessa-aws",
  "nessa-aws-setup",
  "nessa-backup",
+ "nessa-builders",
  "nessa-catalog",
  "nessa-changes",
  "nessa-client-core",
@@ -5378,6 +5379,7 @@ dependencies = [
  "nessa-docs-core",
  "nessa-shared-docs",
  "nessa-shared-docs-core",
+ "nessa-sync",
  "nessa-timer",
  "reqwest 0.13.4",
  "ring",
@@ -5431,7 +5433,7 @@ dependencies = [
 [[package]]
 name = "nessa-sync"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/sync-engine?rev=71dd64ee76f12bc5e82a0198a78f8adaba070efa#71dd64ee76f12bc5e82a0198a78f8adaba070efa"
+source = "git+https://github.com/nessalabs/sync-engine?rev=387b655079325f44810788bd7fb64bc0e12e4f48#387b655079325f44810788bd7fb64bc0e12e4f48"
 dependencies = [
  "sha2 0.10.9",
  "tokio",

@@ -119,7 +119,7 @@ fn nessa_cloud() -> Vec<(&'static str, Value)> {
         ),
         (
             "page.checkOut",
-            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001"}),
+            json!({"requestId": "request-1", "pageId": "page_00000000000000000000000000000001", "access": "public"}),
         ),
         ("accountKey.unlocks", json!({})),
     ]

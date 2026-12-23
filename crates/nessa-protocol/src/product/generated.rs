@@ -12698,7 +12698,8 @@ pub struct PageDraft {
     pub artifact_id: Option<ArtifactId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact_version: Option<ArtifactVersion>,
-    pub by: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
     pub at: u64,
     pub has_live: bool,
 }
@@ -12798,7 +12799,8 @@ pub struct PageRelease {
     pub artifact_version: Option<ArtifactVersion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
-    pub by: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
     pub at: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_live_at: Option<u64>,
@@ -12992,6 +12994,7 @@ pub struct PageCopyParams {
 pub struct PageCheckOutParams {
     pub request_id: String,
     pub page_id: CloudPageId,
+    pub access: PageAccess,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub over: Option<ArtifactVersion>,
 }

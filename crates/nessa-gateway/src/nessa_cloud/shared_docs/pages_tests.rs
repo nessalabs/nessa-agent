@@ -159,7 +159,6 @@ impl Gateway {
                 clock: Arc::new(ManualClock::default()),
                 document_bytes: 1 << 20,
             })),
-            merge: Arc::new(YrsMerge),
             names: Arc::new(Nobody),
             moving: Arc::new(NoApps),
             entropy: Arc::new(StandInEntropy::default()),

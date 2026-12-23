@@ -667,3 +667,44 @@ async fn spec_pagebuild_018_a_change_that_could_not_be_remembered_is_done() {
         assert!(matches!(last, Outcome::Done { left: None, .. }));
     }
 }
+
+#[tokio::test]
+async fn spec_pagebuild_023_only_who_may_read_it_opens_a_page_to_others() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        let (dana, me) = (&both.dana.builders, caller());
+        let invited = dana
+            .invite(&me, "one", &both.page, "lee@example.com", InviteRole::View)
+            .await
+            .unwrap();
+        both.dana.shelf.close_to_everyone();
+        let refused = Err(BuildersProblem::ArtifactNotFound);
+        let again = dana.invite(&me, "two", &both.page, "kai@example.com", InviteRole::View);
+        assert_eq!(again.await, refused);
+        let raised = dana.set_role(
+            &me,
+            "three",
+            &both.page,
+            &invited.member.member,
+            invited.member.revision,
+            InviteRole::Build,
+        );
+        assert_eq!(raised.await, refused);
+        let put_back = dana.restore_save(&me, "four", &both.page, "save_1", 1);
+        assert_eq!(
+            put_back.await.err(),
+            Some(BuildersProblem::ArtifactNotFound)
+        );
+        let people = dana.everyone(&both.page).await.unwrap();
+        assert_eq!(people.len(), 3);
+        dana.remove_person(
+            &me,
+            "five",
+            &both.page,
+            &invited.member.member,
+            invited.member.revision,
+        )
+        .await
+        .unwrap();
+    }
+}

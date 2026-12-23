@@ -1,8 +1,8 @@
 use super::*;
 use crate::application::service::{artifacts::owned_as, load_conversation};
 use crate::application::{
-    AccessAction, AccessAsk, AccessDecision, AccessDenial, AgentPlace, ChannelFolders,
-    ConversationAccessPolicyEvaluator, ConversationAgent, ConversationAgentFuture,
+    AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AgentPlace,
+    ChannelFolders, ConversationAccessPolicyEvaluator, ConversationAgent, ConversationAgentFuture,
     ConversationAgentSource, ConversationAgents, ConversationDependencies, ConversationFuture,
     ConversationLimits, FolderRefusal, ProviderSessionEraser, ProviderSessionErasers,
     RequestedConversation, SubmissionMode, SubmittedMessage,
@@ -152,7 +152,7 @@ impl ConversationAgentSource for InAnyFolder {
 
 #[derive(Default)]
 struct Shared {
-    no_library: Mutex<Option<AccessDenial>>,
+    no_library: Mutex<Option<(AccessDenial, Vec<Owner>)>>,
     with_reader: Mutex<Vec<(String, Option<u64>)>>,
     down: AtomicBool,
     mate_left: AtomicBool,
@@ -210,8 +210,15 @@ struct LibraryDenied {
 
 impl ConversationAccessPolicyEvaluator for LibraryDenied {
     fn evaluate(&self, ask: &AccessAsk<'_>) -> AccessDecision {
-        match self.shared.no_library.lock().unwrap().clone() {
-            Some(denial) if ask.action == AccessAction::LibraryEdit => AccessDecision::Deny(denial),
+        match (
+            self.shared.no_library.lock().unwrap().as_ref(),
+            ask.resource,
+        ) {
+            (Some((denial, of)), AccessResource::Library { owner, .. })
+                if ask.action == AccessAction::LibraryEdit && of.contains(owner) =>
+            {
+                AccessDecision::Deny(denial.clone())
+            }
             _ => self.policy.evaluate(ask),
         }
     }

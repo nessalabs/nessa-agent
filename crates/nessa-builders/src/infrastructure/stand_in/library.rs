@@ -1,14 +1,15 @@
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_cloud_contract::{KeyRef, Page, PageKind};
+use nessa_cloud_contract::{KeyRef, Mode, Page, PageKind};
 use tokio::sync::Barrier;
 
 use super::{hold, StandInPages, StandInService};
 use crate::application::{
-    Added, Caller, Filed, Handed, KeyTurn, Locked, Made, MadeRelease, PageKeys, Place,
-    ReleaseMaker, Shelf, VersionHere,
+    Added, Caller, Filed, Filing, Handed, KeyTurn, Locked, Made, MadeRelease, PageKeys, Place,
+    ReleaseMaker, ReleaseRecord, ReleaseRecords, Shelf, VersionHere,
 };
 use crate::domain::{digest_of, request_id_for, BuildersProblem, NewFile, PagesProblem};
 
@@ -24,8 +25,11 @@ struct Library {
     artifacts: BTreeMap<String, Kept>,
     links: BTreeMap<String, String>,
     requests: BTreeMap<String, (String, Filed)>,
+    seen: BTreeMap<String, Mode>,
     before_add: Option<Vec<u8>>,
     refuse_filing: bool,
+    refuse_link: bool,
+    is_closed: bool,
     unavailable: bool,
 }
 
@@ -114,6 +118,14 @@ impl StandInShelf {
         hold(&self.library).refuse_filing = true;
     }
 
+    pub fn close_to_everyone(&self) {
+        hold(&self.library).is_closed = true;
+    }
+
+    pub fn stop_before_the_next_link(&self) {
+        hold(&self.library).refuse_link = true;
+    }
+
     pub fn set_unavailable(&self, unavailable: bool) {
         hold(&self.library).unavailable = unavailable;
     }
@@ -142,6 +154,10 @@ impl StandInShelf {
 
     pub fn linked(&self, page: &str) -> Option<String> {
         hold(&self.library).links.get(page).cloned()
+    }
+
+    pub fn seen_as(&self, page: &str) -> Option<Mode> {
+        hold(&self.library).seen.get(page).copied()
     }
 
     fn open(&self) -> Result<std::sync::MutexGuard<'_, Library>, BuildersProblem> {
@@ -173,6 +189,15 @@ impl Shelf for StandInShelf {
         Ok(self.open()?.links.get(page).cloned())
     }
 
+    async fn may_open_up(&self, _: &Caller, page: &str) -> Result<(), BuildersProblem> {
+        let library = self.open()?;
+        if library.is_closed && library.links.contains_key(page) {
+            Err(BuildersProblem::ArtifactNotFound)
+        } else {
+            Ok(())
+        }
+    }
+
     async fn versions(
         &self,
         _: &Caller,
@@ -195,12 +220,19 @@ impl Shelf for StandInShelf {
             .collect())
     }
 
-    async fn filed(&self, _: &Caller, request: &str) -> Result<Option<Filed>, BuildersProblem> {
+    async fn filed(
+        &self,
+        _: &Caller,
+        request: &str,
+        filing: Filing<'_>,
+    ) -> Result<Option<Filed>, BuildersProblem> {
         let library = self.open()?;
-        Ok(library
-            .requests
-            .get(request)
-            .map(|(_, filed)| filed.clone()))
+        let filed = library.requests.get(request).map(|(_, filed)| filed);
+        let there = |filed: &&Filed| match filing {
+            Filing::New => true,
+            Filing::Page(page) => library.links.get(page) == Some(&filed.artifact),
+        };
+        Ok(filed.filter(there).cloned())
     }
 
     async fn make(
@@ -223,24 +255,47 @@ impl Shelf for StandInShelf {
         _: &Caller,
         request: &str,
         page: &str,
+        access: Mode,
         file: NewFile,
     ) -> Result<Made, BuildersProblem> {
         self.first_takes.wait().await;
         let mut library = self.filing()?;
-        let digest = digest_of(&file.bytes);
-        if let Some(filed) = library.answered(request, &digest)? {
-            return Ok(Made::Filed(filed));
-        }
+        let before = library
+            .requests
+            .get(request)
+            .map(|(_, filed)| filed.clone());
         if let Some(artifact) = library.links.get(page) {
-            return Ok(Made::AlreadyThere {
-                artifact: artifact.clone(),
+            return Ok(match before {
+                Some(filed) if filed.artifact == *artifact => Made::Filed(filed),
+                _ => Made::AlreadyThere {
+                    artifact: artifact.clone(),
+                },
             });
         }
-        let filed = library.make(request, digest, Place::default(), file);
+        let filed = before.unwrap_or_else(|| {
+            let digest = digest_of(&file.bytes);
+            library.make(request, digest, Place::default(), file)
+        });
+        if std::mem::take(&mut library.refuse_link) {
+            return Err(BuildersProblem::StorageUnavailable);
+        }
         library
             .links
             .insert(page.to_owned(), filed.artifact.clone());
+        library.seen.insert(page.to_owned(), access);
         Ok(Made::Filed(filed))
+    }
+
+    async fn seen(
+        &self,
+        _: &Caller,
+        _: &str,
+        page: &str,
+        _: &str,
+        access: Mode,
+    ) -> Result<(), BuildersProblem> {
+        self.open()?.seen.insert(page.to_owned(), access);
+        Ok(())
     }
 
     async fn add(
@@ -399,12 +454,23 @@ impl PageKeys for StandInKeys {
 pub struct StandInMaker {
     pages: Arc<StandInPages>,
     shelf: Arc<StandInShelf>,
+    records: Arc<dyn ReleaseRecords>,
+    sent: AtomicU64,
 }
 
 impl StandInMaker {
     #[must_use]
-    pub fn new(pages: Arc<StandInPages>, shelf: Arc<StandInShelf>) -> Arc<Self> {
-        Arc::new(Self { pages, shelf })
+    pub fn new(
+        pages: Arc<StandInPages>,
+        shelf: Arc<StandInShelf>,
+        records: Arc<dyn ReleaseRecords>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            pages,
+            shelf,
+            records,
+            sent: AtomicU64::new(0),
+        })
     }
 }
 
@@ -424,13 +490,20 @@ impl ReleaseMaker for StandInMaker {
             .and_then(|at| versions.get(at as usize))
             .cloned()
             .ok_or(BuildersProblem::ArtifactNotFound)?;
+        let sealed = self.sent.fetch_add(1, Ordering::Relaxed);
         let release = self.pages.service().start_release(
             page,
             self.pages.as_whom(),
-            &request_id_for("start_release", page, request),
+            &request_id_for("start_release", page, &format!("{request} {sealed}")),
             StandInService::plain_content(PageKind::App, &bytes),
-            vec![bytes],
+            vec![bytes.clone()],
         )?;
+        let record = ReleaseRecord {
+            release: release.clone(),
+            digest: digest_of(&bytes),
+            was_live: false,
+        };
+        self.records.keep(page, &record).await?;
         Ok(MadeRelease { release })
     }
 }

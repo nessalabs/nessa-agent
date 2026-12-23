@@ -28,11 +28,10 @@ impl SignedInAccounts {
             pages_url,
         })
     }
-}
 
-#[async_trait]
-impl Accounts for SignedInAccounts {
-    async fn session(&self) -> Result<Session, AccountProblem> {
+    pub(in crate::nessa_cloud) async fn service(
+        &self,
+    ) -> Result<(HttpPages, Account), AccountProblem> {
         let (_, access) = self
             .connections
             .account_access()
@@ -42,17 +41,28 @@ impl Accounts for SignedInAccounts {
                 _ => AccountProblem::Unavailable,
             })?
             .ok_or(AccountProblem::NotConnected)?;
-        Ok(Session {
-            pages: Arc::new(HttpPages::new(
+        Ok((
+            HttpPages::new(
                 self.http.clone(),
                 self.pages_url.clone(),
                 Zeroizing::new(access.token.as_str().to_owned()),
-            )),
-            account: Account {
+            ),
+            Account {
                 id: access.account,
                 username: access.username,
                 badge: access.tier == CloudTier::Free,
             },
+        ))
+    }
+}
+
+#[async_trait]
+impl Accounts for SignedInAccounts {
+    async fn session(&self) -> Result<Session, AccountProblem> {
+        let (pages, account) = self.service().await?;
+        Ok(Session {
+            pages: Arc::new(pages),
+            account,
         })
     }
 }

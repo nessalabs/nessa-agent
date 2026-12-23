@@ -38,7 +38,6 @@ CREATE TABLE releases (
     release TEXT NOT NULL,
     artifact TEXT NOT NULL,
     version INTEGER NOT NULL,
-    digest TEXT NOT NULL,
     note TEXT,
     PRIMARY KEY (account, page, release)
 ) STRICT;

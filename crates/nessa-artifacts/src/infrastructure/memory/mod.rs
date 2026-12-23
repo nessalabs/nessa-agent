@@ -7,8 +7,8 @@ use crate::application::{
     AuditAction, AuditEntry, Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten,
     CommentsRead, FacetsBound, Folder, FolderAuditEntry, FolderWalk, LibraryFacet, LibraryWalk,
     Linked, LinkedArtifact, ListedArtifact, ListedFolder, Marked, OpenedMark, Released,
-    RemovedArtifact, RepliesRead, UnlinkBy, VersionAsk, VersionDraft, WriteRequest, WriteTarget,
-    WritingChat, Written,
+    RemovedArtifact, RepliesRead, RequestScope, UnlinkBy, VersionAsk, VersionDraft, WriteRequest,
+    WriteTarget, WritingChat, Written,
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{
@@ -32,13 +32,6 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
     sync::{Mutex, MutexGuard, PoisonError},
 };
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-enum Scope {
-    Chat(ConversationId),
-    Maker(String),
-    Artifact(ArtifactId),
-}
 
 #[derive(Clone)]
 struct Answer {
@@ -89,7 +82,7 @@ struct State {
     links: Vec<(ArtifactId, ChatLink)>,
     gone: HashMap<ConversationId, Released>,
     removed: HashSet<BlobName>,
-    receipts: HashMap<Scope, VecDeque<Answer>>,
+    receipts: HashMap<RequestScope, VecDeque<Answer>>,
     link_receipts: HashMap<ArtifactId, VecDeque<LinkAnswer>>,
     audit: Vec<AuditEntry>,
     opened: HashMap<(String, ArtifactId), u64>,
@@ -209,7 +202,7 @@ impl State {
 
     fn made_with(&self, principal: &str, request: &str) -> bool {
         self.receipts
-            .get(&Scope::Maker(principal.to_owned()))
+            .get(&RequestScope::Maker(principal.to_owned()))
             .is_some_and(|answers| {
                 answers
                     .iter()
@@ -232,36 +225,31 @@ impl State {
             };
             self.move_owner(conversation, owner, &event)?;
         }
-        let (scope, conversation, found) = match &write.target {
+        let scope = write
+            .target
+            .request_scope(write.version.author.principal_id());
+        let (conversation, found) = match &write.target {
             WriteTarget::Named {
                 conversation,
                 owner,
                 name,
                 ..
             } => (
-                Scope::Chat(conversation.clone()),
                 Some(conversation.clone()),
                 self.linked_as(conversation, name)
                     .filter(|id| self.get(id).is_some_and(|kept| &kept.owner == owner)),
             ),
-            WriteTarget::Unlinked { .. } => (
-                Scope::Maker(write.version.author.principal_id().to_owned()),
-                None,
-                None,
-            ),
+            WriteTarget::Unlinked { .. } => (None, None),
             WriteTarget::Artifact {
                 id,
                 chat: Some(WritingChat { conversation, .. }),
             } => (
-                Scope::Chat(conversation.clone()),
                 Some(conversation.clone()),
                 self.link_of(conversation, id).map(|_| *id),
             ),
-            WriteTarget::Artifact { id, chat: None } => (
-                Scope::Artifact(*id),
-                None,
-                self.get(id).is_some().then_some(*id),
-            ),
+            WriteTarget::Artifact { id, chat: None } => {
+                (None, self.get(id).is_some().then_some(*id))
+            }
         };
         let standing_artifact = found.and_then(|id| self.get(&id));
         let target = match (standing_artifact, &write.target) {
@@ -641,7 +629,7 @@ impl State {
         }
         self.removed
             .extend(kept.versions.iter().map(|(_, blob)| *blob));
-        self.receipts.remove(&Scope::Artifact(id));
+        self.receipts.remove(&RequestScope::Artifact(id));
         self.link_receipts.remove(&id);
         self.opened.retain(|(_, artifact), _| artifact != &id);
         self.keep(
@@ -677,7 +665,8 @@ impl State {
             },
         )?;
         let mut released = Released::default();
-        self.receipts.remove(&Scope::Chat(conversation.clone()));
+        self.receipts
+            .remove(&RequestScope::Chat(conversation.clone()));
         let mut linked: Vec<ArtifactId> = self
             .links
             .iter()
@@ -807,15 +796,11 @@ impl ArtifactRecords for MemoryRecords {
 
     async fn answered(
         &self,
-        conversation: Option<ConversationId>,
+        scope: RequestScope,
         author: ActionContext,
         request: WriteRequest,
     ) -> Result<Option<Written>, RecordsError> {
         let state = self.state();
-        let scope = conversation.map_or_else(
-            || Scope::Maker(author.principal_id().to_owned()),
-            Scope::Chat,
-        );
         let kept = state
             .receipts
             .get(&scope)

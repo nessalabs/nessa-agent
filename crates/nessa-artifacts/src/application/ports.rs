@@ -3,7 +3,7 @@ use super::{
     Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound,
     Folder, FolderAuditEntry, FolderWalk, LibraryFacet, LibraryWalk, Linked, LinkedArtifact,
     ListedArtifact, ListedFolder, Marked, OpenedMark, Released, RemovedArtifact, RepliesRead,
-    UnlinkBy, WriteRequest, Written,
+    RequestScope, UnlinkBy, WriteRequest, Written,
 };
 use crate::domain::{
     BlobName, CommentId, CommentRefusal, FoldedName, FolderId, ProjectId, Refusal, RoomLeft,
@@ -57,7 +57,7 @@ pub trait ArtifactRecords: Send + Sync {
 
     async fn answered(
         &self,
-        conversation: Option<ConversationId>,
+        scope: RequestScope,
         author: ActionContext,
         request: WriteRequest,
     ) -> Result<Option<Written>, RecordsError>;
