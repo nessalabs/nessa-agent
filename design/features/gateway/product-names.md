@@ -46,36 +46,48 @@ the call today.
 | `window.show` | Show a session in the window | `reference.open` | experiments, side-chat |
 
 A call takes one object. An id says what it is the id of, a guard starts with
-`if`, and a list answers `items`, with `next` when there is more:
+`if`, and a list answers `items`:
 
 ```ts
-const { items, next } = await nessa.issues.list({ projectId, after })
+const { items, next, more } = await nessa.issues.list({ projectId, after })
 await nessa.sessions.send({ sessionId, turnId, requestId, text, attachments: [], files: [] })
 await nessa.plugins.setRecord({ key, json, ifRevision: 4 })
 ```
 
+How a list goes on still differs from call to call, and a rename can't mend it.
+`issues.list` and `plugins.listRecords` say with `more` whether there is more
+now. `sessions.listAll` gives `next` until the end. `sessions.list` stops at 500
+and says `complete: false`. Records also answer a `place`, to ask later what has
+changed. One rule for all of them is a proposal below.
+
 ### What a plugin asks the person for
 
 A plugin asks in the same words as everything else in Nessa, `<what>:read` or
-`<what>:write`. This replaces fourteen names by seven pairs, so the setup sheet
-has fewer questions.
+`<what>:write`. Twelve permissions replace fourteen.
 
 | The plugin asks for | What the person allows | Today |
 | --- | --- | --- |
 | `sessions:read` | Read its own sessions and those of its project | `list`, `read`, `subscribe` |
-| `sessions:write` | Start sessions there, send to them and stop them | `create`, `send`, `stop` |
+| `sessions:write` | Start sessions, send to its own and stop them | `create`, `send`, `stop` |
 | `allSessions:read` | The same reading, in every session of the person | `readOthers` |
-| `allSessions:write` | The same changes, in every session of the person | `allChats`, together with `allSessions:read` |
+| `allSessions:write` | The same changes in every session of the person, and copying one with `sessions.fork` | `allChats`, together with `allSessions:read` |
 | `issues:read`, `issues:write` | Issues of its own project | `issues` |
-| `allIssues:read`, `allIssues:write` | Issues of every project | `allIssues` |
+| `allIssues:read`, `allIssues:write` | With the two above: issues of every project | `allIssues`, together with `issues` |
 | `artifacts:write` | Save artifacts under the plugin's name | `artifacts` |
 | `records:read`, `records:write` | Keep its own records | `records` |
 | `tabs:write` | Open tabs, and show a session in the window | `tabs` |
 
-`github` goes away. A plugin can ask for it today, and nothing honours it.
+**This part is more than a rename, and it is a choice to make:**
 
-**This one is more than a rename.** A person can allow "read" without "list"
-today, or "start" without "stop". After it they can't.
+- Three permissions become one, twice. A plugin that may only start sessions
+  today could also send to them and stop them, and one that may only list its
+  sessions could also read them. So every installed plugin asks the person
+  again; no old yes is carried over. `pluginGains` in the table lists exactly
+  what each old permission would gain, and the check holds that list.
+- Starting a session in the plugin's own project, or an agent on an issue,
+  needs `tabs` as well today. That moves to `sessions:write`, where a person
+  would look for it.
+- `github` goes away. A plugin can ask for it today, and nothing honours it.
 
 ### When a call is refused
 
@@ -83,7 +95,8 @@ Nine reasons mean the same for every call: `invalid_request`, `not_allowed`,
 `not_signed_in`, `too_large`, `busy`, `unavailable`, `not_supported`,
 `revision_moved`, `request_reused`. A call adds its own only when it can say
 something more exact, such as `session_not_found`. Today those nine have
-95 other spellings.
+83 other spellings. When Nessa can't write down what it is asked to do, the
+answer is `audit_unavailable`, because then the caller must look what happened.
 
 A plugin can't follow a session yet: it reads again. Our programs outside Nessa
 sign in as the person and may call everything the person may, so what they call
@@ -121,10 +134,10 @@ rule, so nobody chooses it.
 
 | Verb | Means, everywhere |
 | --- | --- |
-| `get`, `list` | Read one thing. Read many, a page at a time. |
+| `get`, `list` | Read one thing. Read many, answered as `items`. |
 | `read`, `write` | A range of bytes, for what is too large for one answer or request. |
 | `create`, `add` | Make a new thing. Put something on a list. |
-| `set`, `update` | Replace one setting. Change the fields that are named. |
+| `set`, `update` | Replace one setting, or switch one thing on or off. Change the fields that are named. |
 | `save` | Create it, or replace the one that is there. |
 | `delete` | End the thing. It is gone. |
 | `remove` | Take it off a list. The thing itself may go on. |
@@ -137,7 +150,7 @@ rule, so nobody chooses it.
 | Everywhere | Is called |
 | --- | --- |
 | Ids | `sessionId`, `projectId`, `turnId`, `issueId`: the thing, then `Id` |
-| A guard against an old copy | `ifRevision` |
+| A guard against an old copy | `ifRevision`, with the `revision` that was read. Another guard is `if` and what it guards: `ifName`, `ifDraft` |
 | Pages of a list | `after` and `limit` in, `items` and `next` out |
 | Where a change stands, to follow on from | `place` |
 | A moment | `…AtMs` or `…AtSeconds`, because today both units are called `…At` |
@@ -187,18 +200,24 @@ by itself: docs, pages, copies, the account key, records, tabs. The same words n
 what our policy (Cedar) decides. There are 47, and `names.json` lists them.
 Four have another word, because the policy already tells them apart:
 
-- `sessions:history` reads stored records, transcripts and attachments. Paired
-  gateways and webhooks hold only that today, and must not get more.
+- `sessions:history` reads stored records, transcripts and attachments.
 - `pages:publish` and `pages:share` are apart from `pages:read`.
 - `organization:visit` signs what a visitor shows to another gateway.
 
 Holding is said, never guessed: `sessions:write` does not include
 `sessions:read`.
 
-Each new permission comes with exactly one that a credential holds today, so
-nobody can do more after the rename. One holder can do less: reading the list of
-people in an enterprise goes with the other reads of the organization, and a
-paired gateway no longer has it.
+No credential can do more after the rename. Each new permission stands for one
+decision of today's policy: the same grant, the same conditions, the same
+exceptions. One can do less: the list of people in an enterprise goes with the
+other reads of the organization, so a paired gateway no longer has it.
+
+Two rules stay beside the permissions, because they decide more than a name can:
+
+- A paired gateway holds only the reading ones, `sessions:history` among them.
+  Inside what it was given, a rule of its own lets it read and use sessions with
+  that. It never gets `sessions:read`. `pairedReads` lists the 11 calls.
+- Five calls ask for a second permission. `alsoNeeds` lists them.
 
 ## Proposals, not part of the rename
 
@@ -209,6 +228,10 @@ Each changes what a call does, so it needs its own yes.
   `artifacts.createBlank` into `artifacts.create`. `agents.listDetails` into
   `agents.list`. `boat.*` and `agent37.*` into one set for any provider of boxes.
   `copies.list`, `find`, `read` and `setArtifact` into `artifacts`.
+- **One way to go on in a list.** `next` only when there is more, everywhere, and
+  pages for `sessions.list`.
+- **A plugin can ask after a note but can't leave one.** Take `sessions.getNote`
+  off its list, or give it `sessions.addNote`.
 - **Nobody calls them.** `artifacts.listSessions` and `folders.move`.
   `plugins.setVersionApproved` and `plugins.setSourceBlocked` have no screen
   yet, but an agent can reach them. `accountKey.listUnlocks` is new and waits
@@ -234,7 +257,8 @@ the place. `moving` in `names.json` lists them.
 - **`…AtMs` and `…AtSeconds`** come from each field's description. Whoever runs
   the script checks them against the code that fills the field.
 - **Shared refusals** merge codes. A screen that tells two of them apart needs
-  the detail that says which.
+  the detail that says which. `temporarily_unavailable` becomes `busy`; where it
+  is said for something that is down, the code has to say `unavailable` first.
 - **Codes and one event the contract doesn't declare.** The gateway pushes
   `browser.agent`, and answers codes such as `terminal_limit`, which no list in
   the schema has. They get a row here when the contract declares them.
@@ -247,12 +271,12 @@ the place. `moving` in `names.json` lists them.
   Required scenarios: table-as-it-is, row-missing, row-left-over
 - **NAMES-002**: No two methods, client calls, events, types, fields of one type, or error codes get the same new name, unless the table lists them as merged.
   Required scenarios: one-name-twice, listed-merge
-- **NAMES-003**: A new name is a listed noun and a listed verb. Its area and its client call follow from it. What is called `list` answers `items`. No retired word, and no other spelling of a guard or a page, is left in a name.
-  Required scenarios: unknown-words, area-and-client, client-calls, list-answers-items, retired-words
-- **NAMES-004**: A method has one permission, and that permission comes with exactly one grant a credential holds today, except where the table says a holder loses it. Plugins and policy name only listed permissions.
-  Required scenarios: no-wider-holder, one-vocabulary, reading-policies
-- **NAMES-005**: The methods marked for plugins are those the gateway lets plugins call, and every method our own plugins and examples call is marked with who calls it.
-  Required scenarios: plugin-flag, own-callers, reading-sources
+- **NAMES-003**: A new name is a listed noun and a listed verb. Its area and its client call follow from it. What is called `list` answers `items`. No retired word is left, and a guard, a page and a moment are spelled one way.
+  Required scenarios: unknown-words, area-and-client, client-calls, list-answers-items, retired-words, one-spelling
+- **NAMES-004**: A method has one permission, about the thing it touches and what it does to it. Each permission stands for one decision of today's policy, so no credential can do more, except where the table says a holder loses it. The policy's other actions, the paired gateway's reads and second permissions are listed.
+  Required scenarios: right-fits, no-wider-holder, policy-actions, reading-policies
+- **NAMES-005**: The methods marked for plugins are those the gateway lets plugins call, and every method our own plugins and examples call is marked with who calls it. A plugin permission loses nothing it allows today, and what it gains is listed.
+  Required scenarios: plugin-flag, plugin-rights, own-callers, reading-sources
 - **NAMES-006**: Nothing that says `session` today for another reason than a piece of work with an agent still says it after the rename.
   Required scenarios: two-sessions
 
@@ -261,4 +285,6 @@ the place. `moving` in `names.json` lists them.
 All six: `scripts/product-protocol/names.test.mjs`, which holds the table against
 the manifest, the schema, the gateway's list for plugins, the Cedar policy and
 the sources of our plugins. It runs with `pnpm protocol:check`. Each rule's tests
-break the real table once and expect it to be found.
+break the real table and expect it to be found. The check can't judge meaning:
+that a code merged into `unavailable` really means that, or that a name fits what
+the method does, is for the people who review a row.

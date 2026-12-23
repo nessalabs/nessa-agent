@@ -8,8 +8,7 @@
 const adjectives = ["Received", "Saved", "Settled"]
 
 /** Words the rename takes off the wire, wherever they stand in a name. */
-const retiredWords =
-  /conversation|channel|execution|subscri|mimeType|appId|(^|_)thread(_|$)|threadId/i
+const retiredWords = /conversation|channel|execution|subscri|chat|thread|mimeType|appId/i
 
 const upper = (word) => word[0].toUpperCase() + word.slice(1)
 const own = (record, key) => (Object.hasOwn(record, key) ? record[key] : undefined)
@@ -172,6 +171,14 @@ function unique({ names, definitions }, add) {
       Object.values(node).forEach(visit)
     }
     visit(schema)
+    const values = own(names.values, type)
+    if (values)
+      sharedNames(
+        schema.enum.map((value) => [value, own(values, value) ?? value]),
+        {},
+        `values of ${type}:`,
+        add,
+      )
     if (type.endsWith("ErrorCode"))
       for (const code of schema.enum ?? [])
         codes.push([code, own(own(names.errors, type) ?? {}, code) ?? code])
@@ -252,58 +259,125 @@ function wording({ names, manifest, definitions }, add) {
   }
   for (const [what, name] of final)
     if (retiredWords.test(String(name))) add(`${what} keeps a retired word: ${name}`)
-  const paramTypes = new Set(Object.values(manifest.methods).map(({ params }) => params))
-  for (const type of paramTypes) {
-    if (!type) continue
-    for (const field of Object.keys(own(definitions, type)?.properties ?? {})) {
-      const name = own(own(names.fields, type) ?? {}, field) ?? field
-      if (/^expected[A-Z]|^cursor$|^pageSize$/.test(name))
-        add(`field ${type}.${field}: a guard is if…, a page is after and limit`)
-    }
-  }
 }
 
-/**
- * NAMES-004: every permission is one that somebody can hold today, so the new
- * vocabulary never lets a holder do more.
- */
-function permissions({ names, manifest, definitions, policyActions, heldGrants }, add) {
+/** NAMES-003: guards, pages and moments are spelled one way in every type. */
+function shapes({ names, manifest, definitions }, add) {
+  const nameOf = (type, field) => own(own(names.fields, type) ?? {}, field) ?? field
+  const typesOf = (part) =>
+    new Set(
+      Object.values(manifest.methods)
+        .flatMap((method) => method[part] ?? [])
+        .filter((type) => Object.hasOwn(definitions, type)),
+    )
+  for (const type of typesOf("params"))
+    for (const field of Object.keys(definitions[type].properties ?? {})) {
+      const name = nameOf(type, field)
+      const place = `${type}.${field}`
+      const bare = /^(version|revision|baseRev|change)$/.test(name)
+      if (/^expected[A-Z]/.test(name) || /^(cursor|pageSize)$/.test(name))
+        add(`field ${place}: a guard is if…, a page is after and limit`)
+      if (bare !== Object.hasOwn(names.notGuards, place))
+        add(`field ${place}: ${name} is a guard, called if…, or notGuards says why not`)
+    }
+  for (const type of typesOf("result"))
+    for (const field of Object.keys(definitions[type].properties ?? {}))
+      if (nameOf(type, field) === "cursor")
+        add(`field ${type}.${field}: an answer goes on with next, a change with place`)
+  for (const [type, schema] of Object.entries(definitions))
+    for (const [field, value] of Object.entries(schema.properties ?? {})) {
+      const whole = value.type === "integer" || value.type?.includes?.("integer")
+      if (!/(At|^at)$/.test(field) || !whole) continue
+      const unit = /millisecond|second/i.exec(value.description ?? "")?.[0].toLowerCase()
+      const ending = { millisecond: "Ms", second: "Seconds" }[unit]
+      if (!ending) add(`field ${type}.${field}: its description names no unit`)
+      else if (nameOf(type, field) !== `${field}${ending}`)
+        add(`field ${type}.${field} is in ${unit}s and is called ${nameOf(type, field)}`)
+    }
+}
+
+/** Verbs that change nothing. */
+const readingVerbs = new Set([
+  "get",
+  "list",
+  "find",
+  "search",
+  "read",
+  "follow",
+  "unfollow",
+  "check",
+  "review",
+  "prepare",
+])
+
+/** NAMES-004: a method's permission is about the thing it touches, and what it does to it. */
+function rights({ names, manifest }, add) {
   const used = new Set()
   for (const [today, row] of Object.entries(names.methods)) {
     const grant = own(manifest.methods, today)?.grant ?? null
     if ((grant === null) !== (row.permission === null))
       add(`${today}: a method has a permission exactly when it has a grant`)
-    if (grant === null || row.permission === null) continue
+    if (row.permission === null) continue
     used.add(row.permission)
-    const permission = own(names.permissions, row.permission)
-    if (!permission) {
+    if (!Object.hasOwn(names.permissions, row.permission))
       add(`${today}: ${row.permission} is not a listed permission`)
-      continue
-    }
-    const held = own(heldGrants, grant) ?? grant
-    const wrong = held !== permission.heldWith
-    if (wrong !== Object.hasOwn(names.narrowed, today))
+    const words = wordsOf(row.name, names.verbs)
+    if (!words) continue
+    const [subject, right] = row.permission.split(":")
+    const group = own(names.nouns, words.noun)?.client
+    if (
+      ![words.noun, group].includes(subject) &&
+      !(subject === "tabs" && group === "window")
+    )
+      add(`${today}: ${row.permission} is not about ${row.name}`)
+    const reads = ["read", "history"].includes(right)
+    const unexpected = right !== "manage" && reads !== readingVerbs.has(words.verb)
+    if (unexpected !== Object.hasOwn(names.unexpectedRights, today))
       add(
-        `${today}: ${row.permission} comes with ${permission.heldWith}, ` +
-          `the method with ${held}; narrowed must say so exactly then`,
+        `${today}: ${row.permission} for ${row.name}; unexpectedRights says why, or goes`,
       )
   }
   for (const permission of Object.keys(names.permissions))
     if (!used.has(permission)) add(`permission ${permission} has no method`)
-  const capabilities = new Set(definitions.AppCapability?.enum ?? [])
-  differences(
-    new Set(Object.keys(names.pluginPermissions)),
-    capabilities,
-    "plugin permission",
-    add,
-  )
-  for (const [capability, list] of Object.entries(names.pluginPermissions))
-    for (const permission of list)
-      if (
-        !Object.hasOwn(names.permissions, permission) &&
-        !Object.hasOwn(names.pluginReach, permission)
+}
+
+/**
+ * NAMES-004: every permission stands for exactly the conditions one or more of
+ * today's policy actions have, so the new vocabulary lets no credential do more.
+ */
+function holders({ names, manifest, policy, policyActions, pairedReads }, add) {
+  const conditions = new Map()
+  for (const [today, row] of Object.entries(names.methods)) {
+    const grant = own(manifest.methods, today)?.grant
+    const permission = row.permission && own(names.permissions, row.permission)
+    if (!grant || !permission) continue
+    const rule = own(policy, grant)
+    if (!rule) {
+      add(`${today}: the policy never permits ${grant}`)
+      continue
+    }
+    const narrowed = rule.held !== permission.heldWith
+    if (narrowed !== Object.hasOwn(names.narrowed, today))
+      add(
+        `${today}: ${row.permission} comes with ${permission.heldWith}, ` +
+          `the method with ${rule.held}; narrowed must say so exactly then`,
       )
-        add(`plugin permission ${capability}: ${permission} is not listed`)
+    if (narrowed) continue
+    const known = conditions.get(row.permission) ?? rule.conditions
+    conditions.set(row.permission, known)
+    if (known !== rule.conditions)
+      add(`${today}: ${row.permission} has methods the policy decides in another way`)
+  }
+  for (const [today, permission] of Object.entries(names.alsoNeeds))
+    if (
+      !Object.hasOwn(manifest.methods, today) ||
+      !Object.hasOwn(names.permissions, permission)
+    )
+      add(`alsoNeeds ${today}: ${permission} is not a method and a permission`)
+  const paired = names.pairedReads
+  if (!Object.hasOwn(names.permissions, paired.permission))
+    add(`pairedReads: ${paired.permission} is not listed`)
+  differences(new Set(paired.methods), pairedReads, "paired read", add)
   const grants = new Set(Object.values(manifest.methods).map(({ grant }) => grant))
   for (const action of policyActions)
     if (!grants.has(action) && !Object.hasOwn(names.policyChecks, action))
@@ -312,8 +386,52 @@ function permissions({ names, manifest, definitions, policyActions, heldGrants }
     if (!policyActions.includes(action)) add(`policy action ${action} is gone`)
 }
 
+/**
+ * NAMES-005: what a plugin was allowed still covers the calls it covered, and
+ * what it newly covers is written down.
+ */
+function pluginRights({ names, definitions, pluginMethods, pluginCalls }, add) {
+  differences(
+    new Set(Object.keys(names.pluginPermissions)),
+    new Set(definitions.AppCapability?.enum ?? []),
+    "plugin permission",
+    add,
+  )
+  const listed = (permission) =>
+    Object.hasOwn(names.permissions, permission) ||
+    Object.hasOwn(names.pluginReach, permission)
+  for (const [today, row] of Object.entries(names.methods)) {
+    const asks = row.pluginPermission ?? []
+    if (pluginMethods.has(today) !== asks.length > 0)
+      add(`${today}: a pluginPermission goes with a call plugins can make`)
+    for (const permission of asks)
+      if (!listed(permission)) add(`${today}: ${permission} is not listed`)
+  }
+  for (const [capability, list] of Object.entries(names.pluginPermissions)) {
+    for (const permission of list)
+      if (!listed(permission))
+        add(`plugin permission ${capability}: ${permission} is not listed`)
+    const before = own(pluginCalls, capability) ?? []
+    const after = Object.entries(names.methods)
+      .filter(([, row]) => row.pluginPermission?.some((name) => list.includes(name)))
+      .map(([today]) => today)
+    for (const method of before)
+      if (!after.includes(method)) add(`plugin permission ${capability} loses ${method}`)
+    const gained = after.filter((method) => !before.includes(method)).sort()
+    const written = [...(own(names.pluginGains, capability) ?? [])].sort()
+    if (gained.join() !== written.join())
+      add(
+        `plugin permission ${capability} gains [${gained}], pluginGains says [${written}]`,
+      )
+  }
+}
+
 /** NAMES-005: what plugins may call, and what our own plugins and examples do. */
-function plugins({ names, pluginMethods, calls }, add) {
+function plugins({ names, pluginMethods, calls, programs }, add) {
+  const files = Object.values(names.callers).map(({ file }) => file)
+  for (const program of programs)
+    if (!files.some((file) => file === program || file.startsWith(`${program}/`)))
+      add(`${program} is not among the callers`)
   for (const [today, row] of Object.entries(names.methods)) {
     if (row.plugins !== pluginMethods.has(today))
       add(`${today}: plugins ${row.plugins ? "cannot" : "can"} call it`)
@@ -367,7 +485,17 @@ function sessions({ names, definitions }, add) {
 export function namesProblems(input) {
   const problems = []
   const add = (problem) => problems.push(problem)
-  for (const rule of [rows, unique, wording, permissions, plugins, sessions])
+  for (const rule of [
+    rows,
+    unique,
+    wording,
+    shapes,
+    rights,
+    holders,
+    plugins,
+    pluginRights,
+    sessions,
+  ])
     rule(input, add)
   return problems
 }
