@@ -80,12 +80,17 @@ export function keepingFor(
   mayKeep: (gateway: string) => boolean,
 ): Keeping {
   const { keys, docs } = keeping
+  const isWritten = (gateway: string) =>
+    docs.keepsKey(gateway).catch((cause: unknown) => {
+      console.error("That a key is kept could not be written down", cause)
+      return false
+    })
   return {
     ...keeping,
     keys: {
       ...keys,
       keep: async (gateway, key) => {
-        if (!mayKeep(gateway) || !(await docs.keepsKey(gateway))) return false
+        if (!mayKeep(gateway) || !(await isWritten(gateway))) return false
         if (!mayKeep(gateway)) return false
         return keys.keep(gateway, key)
       },
