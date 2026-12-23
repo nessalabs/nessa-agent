@@ -301,10 +301,11 @@ impl ComputeDesk {
             Ok(()) => self.record(cloud, AccountAction::Connected, by).await,
             Err(problem) => Err(problem.into()),
         };
-        if kept.is_err() {
-            forget(entry).await?;
+        match kept {
+            Err(DeskError::VaultLocked) => kept,
+            Err(_) if forget(entry).await.is_err() => Err(DeskError::StorageUnavailable),
+            kept => kept,
         }
-        kept
     }
 
     pub async fn disconnect(

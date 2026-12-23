@@ -321,6 +321,8 @@ impl CompositionRoot {
         };
         let super::local_auth::LocalProduct {
             routes: product,
+            devices,
+            compute,
             webhook_delivery,
             record_reader,
             catalogue_reader,
@@ -437,9 +439,7 @@ impl CompositionRoot {
                     native_listen_addr = %bound.local_address(),
                     "native pairing listening"
                 );
-                if let Some(devices) = &product.machines.devices {
-                    devices.listening(bound.local_address());
-                }
+                devices.listening(bound.local_address());
                 Some(
                     bound
                         .with_announcer(nessa_device_pairing::infrastructure::platform_announcer()),
@@ -610,12 +610,10 @@ impl CompositionRoot {
         if let Some(sandboxes) = &sandboxes {
             sandboxes.run(&scheduler);
         }
-        if let Some(compute) = shutdown_product.machines.compute.clone() {
-            scheduler.spawn(
-                "compute_sweep",
-                Box::pin(async move { compute.run_sweep().await }),
-            );
-        }
+        scheduler.spawn(
+            "compute_sweep",
+            Box::pin(async move { compute.run_sweep().await }),
+        );
         if let Some(service) = conversations.clone() {
             scheduler.spawn("resume", Box::pin(async move {
                 if let Err(error) = service.resume_background_tasks().await {

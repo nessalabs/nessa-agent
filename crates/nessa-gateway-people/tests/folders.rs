@@ -1,11 +1,7 @@
-#[path = "support/asking.rs"]
-mod asking;
-
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
-use asking::{ask, Happened, Said};
 use async_trait::async_trait;
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
 use nessa_contract_people::methods::{DirectoryGrants, DirectoryRevoke, DirectoryShare};
@@ -16,6 +12,7 @@ use nessa_conversation::domain::{
     DirectoryCapabilities, DirectoryCapability, DirectoryConstraint, DirectoryGrant,
     DirectoryResource, DirectorySubject, DirectorySubjectKind, ReceiverBinding,
 };
+use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_people::{FolderAsk, FolderGrants, FoldersArea};

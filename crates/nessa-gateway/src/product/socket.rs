@@ -20,10 +20,6 @@ use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(test)]
 use nessa_auth::application::session::SessionKind;
 use nessa_contract_desk::shapes::{GatewayRuntimeStatus, ServerHealthResult};
-use nessa_contract_machines::limits::{
-    MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES,
-    MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS, MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS,
-};
 use nessa_product_values::limits::PRODUCT_HANDSHAKE_METHOD;
 #[cfg(test)]
 use nessa_product_values::shapes::wire_shape_product_session_ready;
@@ -31,7 +27,6 @@ use nessa_product_values::shapes::SessionCloseReason;
 use nessa_protocol::protocol::{
     unique_envelope, OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES,
 };
-use nessa_telemetry::Run;
 use nessa_timer::clock::interval;
 use serde_json::json;
 use std::collections::{HashMap, VecDeque};
@@ -1006,291 +1001,6 @@ async fn answer_request(
     }
 }
 
-async fn set_launch_source(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    frame: RequestFrame,
-) -> OutgoingMessage {
-    use nessa_contract_machines::shapes::{
-        AgentsSetLaunchSourceParams, AgentsSetLaunchSourceResult,
-    };
-    use nessa_gateway_machines::agents::application::{LaunchSourceChange, LaunchSourceChoice};
-    use nessa_gateway_machines::agents::infrastructure::LaunchSourceError;
-    let Some(sources) = state.agents.launch_sources.clone() else {
-        return failure(&frame.id, "conversations_not_configured");
-    };
-    let Ok(params) = serde_json::from_value::<AgentsSetLaunchSourceParams>(frame.params) else {
-        return failure(&frame.id, "invalid_request");
-    };
-    if !launch_source_request_id(&params.request_id) {
-        return failure(&frame.id, "invalid_request");
-    }
-    let agent = nessa_types::agents::AgentId::parse(&params.agent);
-    let choice = serde_json::to_value(params.source)
-        .ok()
-        .and_then(|name| LaunchSourceChoice::named(name.as_str()?));
-    let (Some(agent), Some(choice)) = (agent, choice) else {
-        return failure(&frame.id, "invalid_request");
-    };
-    let caller = LaunchSourceCaller::of(state, session);
-    let change = LaunchSourceChange {
-        agent,
-        setting: choice.into(),
-        asked: None,
-        request_id: params.request_id,
-        organization_id: caller.organization_id,
-        principal_id: caller.principal_id,
-        surface_id: caller.surface_id,
-        caller_kind: caller.caller_kind,
-    };
-    match nessa_telemetry::blocking(move || sources.set(change)).await {
-        Ok(Ok(applied)) => success(&frame.id, &AgentsSetLaunchSourceResult { applied }),
-        Ok(Err(LaunchSourceError::NotOffered | LaunchSourceError::RequestReused)) => {
-            failure(&frame.id, "invalid_request")
-        }
-        Ok(Err(LaunchSourceError::Storage)) | Err(_) => {
-            failure(&frame.id, "temporarily_unavailable")
-        }
-        Ok(Err(LaunchSourceError::Audit)) => failure(&frame.id, "audit_unavailable"),
-    }
-}
-
-/// Who asked for a launch source change or restart, for the audit.
-pub(super) struct LaunchSourceCaller {
-    pub(super) organization_id: String,
-    pub(super) principal_id: String,
-    pub(super) surface_id: String,
-    pub(super) caller_kind: String,
-}
-
-impl LaunchSourceCaller {
-    pub(super) fn of(state: &ProductRouteState, session: &AuthenticatedSession) -> Self {
-        let context = session.context();
-        let caller_kind = state
-            .agents
-            .caller_kinds
-            .as_ref()
-            .map(|source| {
-                source
-                    .caller_kind(context.principal_id().as_str())
-                    .to_owned()
-            })
-            .unwrap_or_else(|| "unknown".to_owned());
-        Self {
-            organization_id: context.organization_id().as_str().to_owned(),
-            principal_id: context.principal_id().as_str().to_owned(),
-            surface_id: context.credential_id().as_str().to_owned(),
-            caller_kind,
-        }
-    }
-}
-
-/// Whether a launch source command's request id is within the schema's
-/// bounds: it names the command's audit records and the restart it holds.
-fn launch_source_request_id(request_id: &str) -> bool {
-    request_id.chars().count() >= MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS
-        && request_id.len() <= MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES
-}
-
-/// The name the restart owner knows a launch sources restart command by.
-fn launch_sources_command(principal_id: &str, request_id: &str) -> String {
-    json!(["launch_sources", principal_id, request_id]).to_string()
-}
-
-/// How long the answer has to reach the caller before the restart closes
-/// its connection.
-const RESTART_ANSWER_GRACE: std::time::Duration = std::time::Duration::from_millis(250);
-
-async fn apply_launch_sources(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    frame: RequestFrame,
-) -> OutgoingMessage {
-    use crate::core::self_restart::{RestartEnd, Scheduled};
-    use nessa_contract_machines::shapes::{
-        AgentStartedSource, AgentsApplyLaunchSourcesParams, AgentsApplyLaunchSourcesResult,
-    };
-    use nessa_gateway_machines::agents::application::{
-        LaunchSourceRestart, LaunchSourceRestartPhase, StartedSource,
-    };
-    let (Some(sources), Some(catalog)) =
-        (state.agents.launch_sources.clone(), state.agents_listing())
-    else {
-        return failure(&frame.id, "conversations_not_configured");
-    };
-    let Ok(params) = serde_json::from_value::<AgentsApplyLaunchSourcesParams>(frame.params) else {
-        return failure(&frame.id, "invalid_request");
-    };
-    if !launch_source_request_id(&params.request_id) {
-        return failure(&frame.id, "invalid_request");
-    }
-    let caller = LaunchSourceCaller::of(state, session);
-    let command = launch_sources_command(&caller.principal_id, &params.request_id);
-    let _one_at_a_time = state.agents.restart_commands.lock().await;
-    if state
-        .agents
-        .restart
-        .as_ref()
-        .is_some_and(|restart| restart.holds(&command))
-    {
-        return success(
-            &frame.id,
-            &AgentsApplyLaunchSourcesResult { restarting: true },
-        );
-    }
-    let started = catalog.agents.iter().filter_map(|row| {
-        let agent = nessa_types::agents::AgentId::parse(&row.agent)?;
-        let source = match row.launch_source {
-            AgentStartedSource::Default => StartedSource::Default,
-            AgentStartedSource::Mock => StartedSource::Mock,
-            AgentStartedSource::MockMissing => StartedSource::MockMissing,
-        };
-        Some((agent, source))
-    });
-    let owed = sources.selection().owed(started);
-    if owed.is_empty() {
-        return success(
-            &frame.id,
-            &AgentsApplyLaunchSourcesResult { restarting: false },
-        );
-    }
-    let Some(restart) = state.agents.restart.clone() else {
-        return failure(&frame.id, "unsupported");
-    };
-    let record = Arc::new(LaunchSourceRestart {
-        request_id: params.request_id,
-        organization_id: caller.organization_id,
-        principal_id: caller.principal_id,
-        surface_id: caller.surface_id,
-        caller_kind: caller.caller_kind,
-        owed,
-    });
-    let requested = {
-        let sources = sources.clone();
-        let record = record.clone();
-        nessa_telemetry::blocking(move || {
-            sources.record_restart(&record, LaunchSourceRestartPhase::Requested)
-        })
-        .await
-    };
-    if !matches!(requested, Ok(Ok(()))) {
-        return failure(&frame.id, "audit_unavailable");
-    }
-    let report: crate::core::self_restart::RestartReport = {
-        let sources = sources.clone();
-        let record = record.clone();
-        let run = Run::here();
-        Box::new(move |end| {
-            let phase = match end {
-                RestartEnd::Exec => LaunchSourceRestartPhase::Exec,
-                RestartEnd::ExecFailed => LaunchSourceRestartPhase::ExecFailed,
-                RestartEnd::Cancelled => LaunchSourceRestartPhase::Cancelled,
-            };
-            run.within(|| {
-                if sources.record_restart(&record, phase).is_err() {
-                    tracing::error!(
-                        phase = phase.name(),
-                        "the launch sources restart outcome was not audited"
-                    );
-                }
-            });
-        })
-    };
-    match restart.schedule_for(&command, report) {
-        Scheduled::Held => {}
-        Scheduled::AlreadyHeld => {
-            return success(
-                &frame.id,
-                &AgentsApplyLaunchSourcesResult { restarting: true },
-            );
-        }
-        Scheduled::Refused => {
-            let ended = nessa_telemetry::blocking(move || {
-                sources.record_restart(&record, LaunchSourceRestartPhase::Cancelled)
-            })
-            .await;
-            if !matches!(ended, Ok(Ok(()))) {
-                tracing::error!("the refused launch sources restart was not audited");
-            }
-            return failure(&frame.id, "temporarily_unavailable");
-        }
-    }
-    tokio::spawn(async move {
-        nessa_timer::clock::sleep(RESTART_ANSWER_GRACE).await;
-        restart.request();
-    });
-    success(
-        &frame.id,
-        &AgentsApplyLaunchSourcesResult { restarting: true },
-    )
-}
-
-async fn set_native_hooks(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    frame: RequestFrame,
-) -> OutgoingMessage {
-    use nessa_contract_machines::shapes::{AgentsSetNativeHooksParams, AgentsSetNativeHooksResult};
-    use nessa_gateway_machines::agents::application::{
-        NativeHooksAgent as Choice, NativeHooksChange, NativeHooksError,
-    };
-    let Some(hooks) = state.agents.native_hooks.as_ref() else {
-        return failure(&frame.id, "conversations_not_configured");
-    };
-    let params: AgentsSetNativeHooksParams = match serde_json::from_value(frame.params) {
-        Ok(params) => params,
-        Err(_) => return failure(&frame.id, "invalid_request"),
-    };
-    if params.request_id.chars().count() < MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS
-        || params.request_id.len() > MAX_NATIVE_HOOKS_REQUEST_ID_BYTES
-    {
-        return failure(&frame.id, "invalid_request");
-    }
-    let Some(agent) = serde_json::to_value(params.agent)
-        .ok()
-        .and_then(|name| Choice::named(name.as_str()?))
-    else {
-        return failure(&frame.id, "invalid_request");
-    };
-    let context = session.context();
-    let enabled = params.enabled;
-    let request_id = params.request_id.clone();
-    let caller_kind = state
-        .agents
-        .caller_kinds
-        .as_ref()
-        .map(|source| {
-            source
-                .caller_kind(context.principal_id().as_str())
-                .to_owned()
-        })
-        .unwrap_or_else(|| "unknown".to_owned());
-    let change = NativeHooksChange {
-        agent,
-        enabled,
-        request_id: params.request_id,
-        organization_id: context.organization_id().as_str().to_owned(),
-        principal_id: context.principal_id().as_str().to_owned(),
-        surface_id: context.credential_id().as_str().to_owned(),
-        caller_kind,
-    };
-    match hooks.set(change).await {
-        Ok(selection) => success(
-            &frame.id,
-            &AgentsSetNativeHooksResult {
-                request_id,
-                agent: params.agent,
-                enabled: selection.get(agent),
-            },
-        ),
-        Err(NativeHooksError::Audit) => failure(&frame.id, "audit_unavailable"),
-        // A crashed save is not a new wire code. The command can be retried.
-        Err(NativeHooksError::Storage | NativeHooksError::Interrupted) => {
-            failure(&frame.id, "temporarily_unavailable")
-        }
-    }
-}
-
 pub(super) async fn server_facts(
     state: &ProductRouteState,
     method: ProductMethod,
@@ -1325,12 +1035,6 @@ pub(super) async fn server_facts(
             )
         }
         ProductMethod::ServerActivity => success(&frame.id, &server_activity(state).await),
-        ProductMethod::DevicesList => {
-            let Some(devices) = state.machines.devices.as_ref() else {
-                return failure(&frame.id, "devices_unavailable");
-            };
-            success(&frame.id, &device_list(devices.list().await))
-        }
         _ => failure(&frame.id, "unknown_method"),
     }
 }
@@ -1409,43 +1113,6 @@ async fn server_reopen(state: &ProductRouteState) {
     }
 }
 
-pub(super) async fn agents(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    method: ProductMethod,
-    frame: RequestFrame,
-) -> OutgoingMessage {
-    match method {
-        ProductMethod::AgentsList | ProductMethod::AgentsDescribe if frame.params != json!({}) => {
-            failure(&frame.id, "invalid_request")
-        }
-        ProductMethod::AgentsList => match state.agents_catalog_now() {
-            Some(catalog) => success(&frame.id, &catalog),
-            None => failure(&frame.id, "conversations_not_configured"),
-        },
-        ProductMethod::AgentsDescribe => success(
-            &frame.id,
-            &super::agents_describe::describe(&state.agents.gateway_catalog),
-        ),
-        ProductMethod::AgentsRuntimeStatus => super::agent_runtime::runtime_status(state, frame),
-        ProductMethod::AgentsRecheckRuntimes => {
-            super::agent_runtime::recheck_runtimes(state, session, frame).await
-        }
-        ProductMethod::AgentsSetExecutablePath => {
-            super::agent_runtime::set_executable_path(state, session, frame).await
-        }
-        ProductMethod::AgentsSetEnabled => {
-            super::agent_runtime::set_enabled(state, session, frame).await
-        }
-        ProductMethod::AgentsSetNativeHooks => set_native_hooks(state, session, frame).await,
-        ProductMethod::AgentsApplyLaunchSources => {
-            apply_launch_sources(state, session, frame).await
-        }
-        ProductMethod::AgentsSetLaunchSource => set_launch_source(state, session, frame).await,
-        _ => failure(&frame.id, "unknown_method"),
-    }
-}
-
 fn dispatch_authorized<'a>(
     state: &'a ProductRouteState,
     session: &'a AuthenticatedSession,
@@ -1489,26 +1156,6 @@ fn dispatch_authorized<'a>(
         }
         ProductMethod::WorkspaceRead => {
             Box::pin(async move { super::workspace::read(state, session, None, frame).await })
-        }
-        ProductMethod::AgentsList
-        | ProductMethod::AgentsDescribe
-        | ProductMethod::AgentsRuntimeStatus
-        | ProductMethod::AgentsRecheckRuntimes
-        | ProductMethod::AgentsSetExecutablePath
-        | ProductMethod::AgentsSetEnabled
-        | ProductMethod::AgentsSetNativeHooks
-        | ProductMethod::AgentsApplyLaunchSources
-        | ProductMethod::AgentsSetLaunchSource => {
-            Box::pin(async move { agents(state, session, method, frame).await })
-        }
-        ProductMethod::AgentAccountList
-        | ProductMethod::AgentAccountAdd
-        | ProductMethod::AgentAccountRename
-        | ProductMethod::AgentAccountSetDefault
-        | ProductMethod::AgentAccountSetKey
-        | ProductMethod::AgentAccountSignInCommand
-        | ProductMethod::AgentAccountRemove => {
-            Box::pin(async move { super::agent_accounts::dispatch(state, session, frame).await })
         }
         ProductMethod::ConversationWebhookCursor | ProductMethod::ConversationWebhookReset => {
             Box::pin(async move { super::webhook_reset::dispatch(state, session, frame).await })
@@ -1625,26 +1272,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ChangesGuideSet => {
             Box::pin(async move { super::changes::dispatch(state, session, frame).await })
         }
-        ProductMethod::Agent37Status
-        | ProductMethod::Agent37Save
-        | ProductMethod::Agent37Disconnect => {
-            Box::pin(async move { super::agent37::dispatch(state, session, frame).await })
-        }
-        ProductMethod::CloudRead | ProductMethod::CloudChoose => {
-            Box::pin(async move { super::cloud::dispatch(state, session, frame).await })
-        }
-        ProductMethod::CloudAwsProfiles
-        | ProductMethod::CloudAwsBegin
-        | ProductMethod::CloudAwsRead
-        | ProductMethod::CloudAwsPlan
-        | ProductMethod::CloudAwsBack
-        | ProductMethod::CloudAwsApprove
-        | ProductMethod::CloudAwsRemove
-        | ProductMethod::CloudAwsAgain
-        | ProductMethod::CloudAwsClose
-        | ProductMethod::CloudAwsGateway => {
-            Box::pin(async move { super::cloud_aws::dispatch(state, session, frame).await })
-        }
         ProductMethod::CloudBoxesList
         | ProductMethod::CloudBoxesCreate
         | ProductMethod::CloudBoxesEnsure
@@ -1654,29 +1281,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::CloudBoxesDelete
         | ProductMethod::CloudBoxesRemove => {
             Box::pin(async move { super::cloud_boxes::dispatch(state, session, frame).await })
-        }
-        ProductMethod::ComputeAccounts
-        | ProductMethod::ComputeConnect
-        | ProductMethod::ComputeDisconnect
-        | ProductMethod::ComputeOffers
-        | ProductMethod::ComputePrices
-        | ProductMethod::ComputeGroups
-        | ProductMethod::ComputeGroup
-        | ProductMethod::ComputeStart
-        | ProductMethod::ComputeStop
-        | ProductMethod::ComputeAddresses
-        | ProductMethod::ComputeRun
-        | ProductMethod::ComputeStartJob
-        | ProductMethod::ComputeReadJob
-        | ProductMethod::ComputeStopJob => {
-            Box::pin(async move { super::compute::dispatch(state, session, frame).await })
-        }
-        ProductMethod::BoatStatus
-        | ProductMethod::BoatSave
-        | ProductMethod::BoatSignIn
-        | ProductMethod::BoatCancelSignIn
-        | ProductMethod::BoatDisconnect => {
-            Box::pin(async move { super::boat::dispatch(state, session, frame).await })
         }
         ProductMethod::VaultStatus
         | ProductMethod::VaultSetup
@@ -1823,8 +1427,7 @@ fn dispatch_authorized<'a>(
         }
         method @ (ProductMethod::ServerHealth
         | ProductMethod::ServerReach
-        | ProductMethod::ServerActivity
-        | ProductMethod::DevicesList) => {
+        | ProductMethod::ServerActivity) => {
             Box::pin(async move { server_facts(state, method, frame).await })
         }
         ProductMethod::ServerDrain => Box::pin(async move {
@@ -1943,48 +1546,10 @@ pub mod route_fixture {
     include!("../../tests/product/socket/route_fixture.rs");
     include!("../../tests/product/socket/host_fixture.rs");
 }
+
 #[cfg(any(test, feature = "test-support"))]
 pub use route_fixture::HostProductFixture;
 
-/// `list` answered for `request_id` in one frame of at most
-/// [`MAX_PAYLOAD_BYTES`]. A page whose machines report many disks can run
-/// past it, so workers are dropped from its end until it fits, and `next`
-/// names the last one kept: the next page starts right after it. A page
-/// keeps at least one worker, since every report's text is bounded so that
-/// one always fits (`a_page_of_the_largest_reports_fits_one_frame`).
-/// `devices.list`'s answer, in the protocol's words.
-fn device_list(
-    list: nessa_gateway_machines::devices::application::DeviceList,
-) -> nessa_contract_machines::shapes::DevicesListResult {
-    use nessa_contract_machines::shapes::{DeviceDisk, DeviceMachine, DevicesListResult};
-    let machine = |report: nessa_protocol::lease::MachineReport| DeviceMachine {
-        hostname: report.hostname,
-        os: report.os,
-        os_version: report.os_version,
-        arch: report.arch,
-        cpus: u64::from(report.cpus),
-        cpu_permille: u64::from(report.cpu_permille),
-        memory_total_bytes: report.memory_total_bytes,
-        memory_used_bytes: report.memory_used_bytes,
-        disk_total_bytes: report.disk_total_bytes,
-        disk_used_bytes: report.disk_used_bytes,
-        disks: Some(
-            report
-                .disks
-                .into_iter()
-                .map(|disk| DeviceDisk {
-                    mount: disk.mount,
-                    total_bytes: disk.total_bytes,
-                    used_bytes: disk.used_bytes,
-                })
-                .collect(),
-        ),
-    };
-    DevicesListResult {
-        hub: list.hub.map(machine),
-        listening: list.listening.map(|address| address.to_string()),
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::super::state::SessionSettings;
@@ -2282,9 +1847,6 @@ mod tests {
 
     mod voice_tests {
         include!("../../tests/product/socket/voice.rs");
-    }
-    mod runtime_commands {
-        include!("../../tests/product/socket/runtime_commands.rs");
     }
     mod subscriptions {
         include!("../../tests/product/socket/subscriptions.rs");
@@ -4242,6 +3804,7 @@ mod tests {
                 MembershipStatus::Active,
                 &nessa_types::permissions::manage_and(&["machines.read", "agents.read"]),
             );
+            let state = answering_agents(state, Arc::new(APerson));
             let session = authenticate(&state).await;
             for (method, params) in &commands {
                 let (ok, answer) = mcp_servers_call(&state, &session, method, params.clone()).await;
@@ -4347,83 +3910,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn devices_list_names_the_hub() {
-        use nessa_gateway_machines::devices::application::{Devices, MachineProbe};
-        use nessa_protocol::lease::MachineReport;
-        struct Hub;
-        impl MachineProbe for Hub {
-            fn read(&self) -> Option<MachineReport> {
-                Some(MachineReport {
-                    hostname: "studio".into(),
-                    os: "macos".into(),
-                    os_version: "26.1".into(),
-                    arch: "aarch64".into(),
-                    cpus: 12,
-                    cpu_permille: 230,
-                    memory_total_bytes: 48,
-                    memory_used_bytes: 14,
-                    disk_total_bytes: 1000,
-                    disk_used_bytes: 400,
-                    disks: vec![nessa_protocol::lease::MachineDisk {
-                        mount: "/".into(),
-                        total_bytes: 1000,
-                        used_bytes: 400,
-                    }],
-                })
-            }
-        }
-        let (state, _authority) = fixture(MembershipRole::Member);
-        let session = authenticate(&state).await;
-        let OutgoingMessage::Response(refused) =
-            dispatch(&state, &session, request("1", "devices.list")).await
-        else {
-            panic!("response expected")
-        };
-        assert_eq!(refused.error.unwrap().code, "devices_unavailable");
-
-        let state = state.with_devices(Arc::new(Devices::new(Arc::new(Hub))));
-        let OutgoingMessage::Response(answer) =
-            dispatch(&state, &session, request("2", "devices.list")).await
-        else {
-            panic!("response expected")
-        };
-        assert!(answer.ok);
-        assert_eq!(
-            answer.payload.unwrap(),
-            json!({
-                "hub": {
-                    "hostname": "studio", "os": "macos", "osVersion": "26.1",
-                    "arch": "aarch64", "cpus": 12, "cpuPermille": 230,
-                    "memoryTotalBytes": 48, "memoryUsedBytes": 14,
-                    "diskTotalBytes": 1000, "diskUsedBytes": 400,
-                    "disks": [{"mount": "/", "totalBytes": 1000, "usedBytes": 400}],
-                },
-            })
-        );
-
-        // A page asked for, as the paired workers were listed, is refused.
-        let mut paged = request("3", "devices.list");
-        paged.params = json!({"after": format!("peer:{}", "ff".repeat(32))});
-        let OutgoingMessage::Response(refused) = dispatch(&state, &session, paged).await else {
-            panic!("response expected")
-        };
-        assert_eq!(refused.error.unwrap().code, "invalid_request");
-    }
-
-    async fn refusal_of(
-        state: &ProductRouteState,
-        session: &AuthenticatedSession,
-        method: &str,
-    ) -> Option<(String, Applied)> {
-        let mut frame = request("1", method);
-        frame.params = json!({ "nonsense": true });
-        let OutgoingMessage::Response(response) = dispatch(state, session, frame).await else {
-            panic!("response expected")
-        };
-        response.error.map(|error| (error.code, error.applied))
-    }
-
-    #[tokio::test]
     async fn spec_contract_020_a_visitor_is_told_whether_a_refused_call_may_have_happened() {
         let (state, _) = fixture(MembershipRole::Member);
         let session = authenticate(&state).await;
@@ -4444,6 +3930,19 @@ mod tests {
             }
         }
         assert!(reads > 10, "{reads}");
+    }
+
+    async fn refusal_of(
+        state: &ProductRouteState,
+        session: &AuthenticatedSession,
+        method: &str,
+    ) -> Option<(String, Applied)> {
+        let mut frame = request("1", method);
+        frame.params = json!({ "nonsense": true });
+        let OutgoingMessage::Response(response) = dispatch(state, session, frame).await else {
+            panic!("response expected")
+        };
+        response.error.map(|error| (error.code, error.applied))
     }
 
     #[tokio::test]
@@ -4493,7 +3992,7 @@ mod tests {
             }
         }
         assert!(
-            reads > 100 && changes > 70,
+            reads > 100 && changes > 50,
             "{reads} reads, {changes} changes"
         );
 
@@ -4652,10 +4151,25 @@ mod tests {
         }
     }
 
-    struct AgentCaller;
-    impl nessa_gateway_machines::agents::application::CallerKindSource for AgentCaller {
+    fn answering_agents(
+        state: ProductRouteState,
+        caller_kinds: Arc<dyn nessa_gateway_machines::agents::application::CallerKindSource>,
+    ) -> ProductRouteState {
+        let parts = nessa_gateway_machines::AgentProgramsParts {
+            shown: state.agents.clone(),
+            readiness: state.agent_readiness.clone(),
+            standard_sign_ins: None,
+            enablements: None,
+            restart: None,
+            caller_kinds,
+        };
+        state.with_areas(nessa_gateway_machines::AgentProgramsArea::new(parts).routes())
+    }
+
+    struct APerson;
+    impl nessa_gateway_machines::agents::application::CallerKindSource for APerson {
         fn caller_kind(&self, _: &str) -> &'static str {
-            "agent"
+            "person"
         }
     }
 
@@ -4678,7 +4192,7 @@ mod tests {
             MembershipStatus::Active,
             &nessa_types::permissions::owner(),
         );
-        let state = state.with_native_hooks(preferences);
+        let state = answering_agents(state.with_native_hooks(preferences), Arc::new(APerson));
         let session = authenticate(&state).await;
         assert_eq!(
             action_for_method("agents.setNativeHooks"),
@@ -4706,38 +4220,6 @@ mod tests {
             })
             .count();
         assert_eq!(records, 0);
-    }
-
-    #[tokio::test]
-    async fn an_agent_caller_is_recorded_as_an_agent() {
-        let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("data");
-        let preferences =
-            nessa_gateway_machines::agents::infrastructure::NativeHooksPreferences::open(
-                directory.clone(),
-                Arc::new(HooksClock),
-            )
-            .unwrap();
-        let (state, _) = fixture(MembershipRole::Admin);
-        let state = state
-            .with_native_hooks(preferences)
-            .with_caller_kinds(Arc::new(AgentCaller));
-        let session = authenticate(&state).await;
-        let (ok, _) = mcp_servers_call(
-            &state,
-            &session,
-            "agents.setNativeHooks",
-            json!({"requestId": "turn", "agent": "claude", "enabled": true}),
-        )
-        .await;
-        assert!(ok);
-        let recorded = std::fs::read_dir(directory.join("audit").join("native-hooks"))
-            .unwrap()
-            .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
-            .find(|text| text.contains("\"phase\":\"requested\""))
-            .unwrap();
-        let value: Value = serde_json::from_str(&recorded).unwrap();
-        assert_eq!(value["initiator"]["kind"], "agent");
     }
 
     struct RecordingGrantPolicy {
@@ -7632,711 +7114,6 @@ mod tests {
     }
     include!("../../tests/attachments/gateway.rs");
     include!("../../tests/mcp_servers/gateway.rs");
-
-    mod apply_launch_sources {
-        use super::*;
-        use crate::core::self_restart::{Scheduled, SelfRestart};
-        use nessa_gateway_machines::agents::application::{
-            LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange, LaunchSourceChoice,
-            LaunchSourceEvidence, LaunchSourceRestart, LaunchSourceRestartPhase,
-        };
-        use nessa_gateway_machines::agents::infrastructure::LaunchSourcePreferences;
-        use nessa_telemetry::RunId;
-        use nessa_types::agents::AgentId;
-
-        #[derive(Default)]
-        struct Restarts {
-            phases: Mutex<Vec<(String, LaunchSourceRestartPhase)>>,
-            runs: Mutex<Vec<RunId>>,
-            refuse: AtomicBool,
-        }
-
-        impl LaunchSourceAudit for Restarts {
-            fn requested(
-                &self,
-                _: &LaunchSourceChange,
-            ) -> Result<Option<LaunchSourceEvidence>, LaunchSourceAuditFailed> {
-                Ok(None)
-            }
-            fn finished(&self, _: &LaunchSourceChange) -> Result<bool, LaunchSourceAuditFailed> {
-                Ok(false)
-            }
-            fn record(&self, _: &LaunchSourceEvidence) -> Result<(), LaunchSourceAuditFailed> {
-                Ok(())
-            }
-            fn record_restart(
-                &self,
-                restart: &LaunchSourceRestart,
-                phase: LaunchSourceRestartPhase,
-            ) -> Result<(), LaunchSourceAuditFailed> {
-                if self.refuse.load(Ordering::SeqCst) {
-                    return Err(LaunchSourceAuditFailed);
-                }
-                self.runs.lock().unwrap().push(Run::here().id());
-                self.phases
-                    .lock()
-                    .unwrap()
-                    .push((restart.request_id.clone(), phase));
-                Ok(())
-            }
-        }
-
-        struct Setup {
-            state: ProductRouteState,
-            audit: Arc<Restarts>,
-            _directory: tempfile::TempDir,
-        }
-
-        fn setup(stored_mock: bool, restart: Option<Arc<SelfRestart>>) -> Setup {
-            let directory = tempfile::tempdir().unwrap();
-            let audit = Arc::new(Restarts::default());
-            let preferences =
-                LaunchSourcePreferences::open(directory.path().join("agents"), &[], audit.clone())
-                    .unwrap();
-            if stored_mock {
-                preferences
-                    .set(LaunchSourceChange {
-                        agent: AgentId::CODEX,
-                        setting: LaunchSourceChoice::Mock.into(),
-                        asked: None,
-                        request_id: "set-1".into(),
-                        organization_id: "org".into(),
-                        principal_id: "principal".into(),
-                        surface_id: "surface".into(),
-                        caller_kind: "person".into(),
-                    })
-                    .unwrap();
-            }
-            let catalog = serde_json::from_value(json!({
-                "agents": [{
-                    "agent": "codex", "defaultModel": "m", "models": [],
-                    "launchSource": "default"
-                }],
-                "defaultAgent": "codex",
-                "nativeHooks": { "claude": "off", "codex": "off" }, "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"}, "snapshotId": 1, "gatewayEpoch": "0123456789abcdef0123456789abcdef",
-                "launchSources": [{ "agent": "codex", "source": "default" }],
-                "runtimes": []
-            }))
-            .unwrap();
-            let (state, _) = fixture(MembershipRole::Admin);
-            let mut state = state
-                .with_agents_catalog(catalog)
-                .with_launch_sources(preferences);
-            if let Some(restart) = restart {
-                state = state.with_self_restart(restart);
-            }
-            Setup {
-                state,
-                audit,
-                _directory: directory,
-            }
-        }
-
-        async fn apply(setup: &Setup, request_id: &str) -> Result<bool, String> {
-            let session = authenticate(&setup.state).await;
-            let mut frame = request("apply", "agents.applyLaunchSources");
-            frame.params = json!({ "requestId": request_id });
-            let OutgoingMessage::Response(response) = dispatch(&setup.state, &session, frame).await
-            else {
-                panic!("response expected")
-            };
-            match response.error {
-                Some(error) => Err(error.code),
-                None => Ok(response.payload.unwrap()["restarting"].as_bool().unwrap()),
-            }
-        }
-
-        fn phases(setup: &Setup) -> Vec<(String, LaunchSourceRestartPhase)> {
-            setup.audit.phases.lock().unwrap().clone()
-        }
-
-        #[tokio::test]
-        async fn nothing_owed_answers_no_restart_and_records_nothing() {
-            let setup = setup(false, Some(Arc::new(SelfRestart::default())));
-            assert_eq!(apply(&setup, "r1").await, Ok(false));
-            assert!(phases(&setup).is_empty());
-        }
-
-        #[tokio::test]
-        async fn a_request_id_outside_the_schema_bounds_is_refused() {
-            let setup = setup(true, Some(Arc::new(SelfRestart::default())));
-            assert_eq!(apply(&setup, "").await, Err("invalid_request".into()));
-            let long = "x".repeat(MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES + 1);
-            assert_eq!(apply(&setup, &long).await, Err("invalid_request".into()));
-            assert!(phases(&setup).is_empty());
-        }
-
-        #[tokio::test]
-        async fn a_set_with_a_request_id_outside_the_schema_bounds_is_refused() {
-            let setup = setup(false, None);
-            let session = authenticate(&setup.state).await;
-            for request_id in [
-                String::new(),
-                "x".repeat(MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES + 1),
-            ] {
-                let mut frame = request("set", "agents.setLaunchSource");
-                frame.params =
-                    json!({ "requestId": request_id, "agent": "codex", "source": "mock" });
-                assert_eq!(
-                    code_of(dispatch(&setup.state, &session, frame).await),
-                    "invalid_request"
-                );
-            }
-        }
-
-        #[tokio::test]
-        async fn a_gateway_that_cannot_restart_says_so() {
-            let setup = setup(true, None);
-            assert_eq!(apply(&setup, "r1").await, Err("unsupported".into()));
-            assert!(phases(&setup).is_empty());
-        }
-
-        #[tokio::test]
-        async fn an_unrecorded_restart_does_not_happen() {
-            let restart = Arc::new(SelfRestart::default());
-            let setup = setup(true, Some(restart.clone()));
-            setup.audit.refuse.store(true, Ordering::SeqCst);
-            assert_eq!(apply(&setup, "r1").await, Err("audit_unavailable".into()));
-            assert!(restart.serving());
-        }
-
-        #[tokio::test]
-        async fn the_restart_is_recorded_held_and_a_retry_is_told_it_holds_it() {
-            let restart = Arc::new(SelfRestart::default());
-            let setup = setup(true, Some(restart.clone()));
-            assert_eq!(apply(&setup, "r1").await, Ok(true));
-            setup
-                .state
-                .agents
-                .launch_sources
-                .as_ref()
-                .unwrap()
-                .set(LaunchSourceChange {
-                    agent: AgentId::CODEX,
-                    setting: LaunchSourceChoice::Default.into(),
-                    asked: None,
-                    request_id: "set-2".into(),
-                    organization_id: "org".into(),
-                    principal_id: "principal".into(),
-                    surface_id: "surface".into(),
-                    caller_kind: "person".into(),
-                })
-                .unwrap();
-            assert_eq!(apply(&setup, "r1").await, Ok(true));
-            assert_eq!(
-                phases(&setup),
-                vec![("r1".to_owned(), LaunchSourceRestartPhase::Requested)]
-            );
-            assert!(!restart.serving());
-            restart.finish(crate::core::self_restart::RestartEnd::Exec);
-            assert_eq!(
-                phases(&setup).last(),
-                Some(&("r1".to_owned(), LaunchSourceRestartPhase::Exec))
-            );
-            let runs = setup.audit.runs.lock().unwrap();
-            assert_eq!(runs.len(), 2);
-            assert_eq!(runs[0], runs[1]);
-        }
-
-        #[tokio::test]
-        async fn another_command_while_one_is_held_is_refused_and_recorded_cancelled() {
-            let restart = Arc::new(SelfRestart::default());
-            assert_eq!(
-                restart.schedule_for("someone else", Box::new(|_| {})),
-                Scheduled::Held
-            );
-            let setup = setup(true, Some(restart));
-            assert_eq!(
-                apply(&setup, "r2").await,
-                Err("temporarily_unavailable".into())
-            );
-            assert_eq!(
-                phases(&setup),
-                vec![
-                    ("r2".to_owned(), LaunchSourceRestartPhase::Requested),
-                    ("r2".to_owned(), LaunchSourceRestartPhase::Cancelled)
-                ]
-            );
-        }
-    }
-
-    mod agent_account_routes {
-        use super::*;
-        use nessa_gateway_machines::agents::application::AgentAccounts;
-        use nessa_gateway_machines::agents::infrastructure::accounts::{
-            agent_accounts_path, CedarAgentAccountPolicy, DiskAccountFolders, RandomAccountIds,
-            SqliteAgentAccounts,
-        };
-
-        fn state(directory: &std::path::Path) -> ProductRouteState {
-            state_as(directory, MembershipRole::Admin)
-        }
-
-        fn state_as(directory: &std::path::Path, role: MembershipRole) -> ProductRouteState {
-            state_with(
-                directory,
-                role,
-                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
-                Arc::new(nessa_gateway_machines::agents::application::NoAccountKeys),
-            )
-        }
-
-        #[derive(Default)]
-        struct Keys(std::sync::Mutex<std::collections::BTreeMap<String, Vec<u8>>>);
-
-        impl nessa_gateway_machines::agents::application::AccountKeys for Keys {
-            fn read(
-                &self,
-                _: AgentId,
-                id: &nessa_types::agents::accounts::AgentAccountId,
-            ) -> Result<
-                Option<zeroize::Zeroizing<Vec<u8>>>,
-                nessa_gateway_machines::agents::application::KeyFailed,
-            > {
-                Ok(self
-                    .0
-                    .lock()
-                    .unwrap()
-                    .get(id.as_str())
-                    .cloned()
-                    .map(zeroize::Zeroizing::new))
-            }
-            fn write(
-                &self,
-                _: AgentId,
-                id: &nessa_types::agents::accounts::AgentAccountId,
-                key: &[u8],
-            ) -> Result<(), nessa_gateway_machines::agents::application::KeyFailed> {
-                self.0
-                    .lock()
-                    .unwrap()
-                    .insert(id.as_str().to_owned(), key.to_vec());
-                Ok(())
-            }
-            fn delete(
-                &self,
-                _: AgentId,
-                id: &nessa_types::agents::accounts::AgentAccountId,
-            ) -> Result<(), nessa_gateway_machines::agents::application::KeyFailed> {
-                self.0.lock().unwrap().remove(id.as_str());
-                Ok(())
-            }
-        }
-
-        struct CodexOnly;
-
-        impl nessa_gateway_machines::agents::application::AgentPrograms for CodexOnly {
-            fn program(
-                &self,
-                agent: AgentId,
-            ) -> Result<
-                Option<std::path::PathBuf>,
-                nessa_gateway_machines::agents::application::ProgramUnknown,
-            > {
-                Ok((agent == AgentId::CODEX).then(|| "/agents/codex/bin/codex".into()))
-            }
-
-            fn account_sign_in(
-                &self,
-                account: &nessa_gateway_machines::agents::application::AccountLaunch,
-            ) -> nessa_gateway_machines::agents::application::AccountSignIn {
-                nessa_gateway_machines::agents::application::AccountSignIn {
-                    provider: nessa_gateway_machines::agents::application::SignInProvider::Own,
-                    home: account.home.clone(),
-                }
-            }
-        }
-
-        fn state_with(
-            directory: &std::path::Path,
-            role: MembershipRole,
-            grants: &[&str],
-            keys: Arc<dyn nessa_gateway_machines::agents::application::AccountKeys>,
-        ) -> ProductRouteState {
-            let store = SqliteAgentAccounts::open(&agent_accounts_path(directory)).unwrap();
-            let accounts = AgentAccounts::new(
-                Box::new(store.clone()),
-                Box::new(CedarAgentAccountPolicy::new().unwrap()),
-                Box::new(DiskAccountFolders::new(directory)),
-                Box::new(RandomAccountIds),
-                std::sync::Arc::new(
-                    nessa_catalog::infrastructure::baseline_listing(
-                        nessa_types::agents::AgentRegistry::of_compiled(&[
-                            AgentId::CLAUDE,
-                            AgentId::CODEX,
-                        ])
-                        .expect("registry"),
-                    )
-                    .expect("catalog"),
-                ),
-                nessa_gateway_machines::agents::application::AdmissionParts {
-                    records: Box::new(store),
-                    groups: Box::new(nessa_gateway_machines::agents::infrastructure::accounts::SystemProcessGroups),
-                    gateway_run: "run".to_owned(),
-                    now_ms: || 0,
-                },
-            )
-            .with_keys(keys)
-            .with_programs(Arc::new(CodexOnly));
-            accounts.start().unwrap();
-            let (state, authority) = fixture(role);
-            *authority.snapshot.lock().unwrap() =
-                snapshot_with(role, MembershipStatus::Active, grants);
-            state.with_agent_accounts(Arc::new(accounts))
-        }
-
-        async fn call(
-            state: &ProductRouteState,
-            method: &str,
-            params: Value,
-        ) -> Result<Value, String> {
-            let session = authenticate(state).await;
-            let mut frame = request("accounts", method);
-            frame.params = params;
-            let OutgoingMessage::Response(response) = dispatch(state, &session, frame).await else {
-                panic!("response expected")
-            };
-            match response.error {
-                Some(error) => Err(error.code),
-                None => Ok(response.payload.unwrap()),
-            }
-        }
-
-        #[tokio::test]
-        async fn a_person_adds_renames_and_picks_a_default_account() {
-            let directory = tempfile::tempdir().unwrap();
-            let state = state(directory.path());
-            let listed = call(&state, "agentAccount.list", json!({})).await.unwrap();
-            assert_eq!(listed["accounts"].as_array().unwrap().len(), 2);
-            let add = json!({
-                "requestId": "r1", "agent": "codex", "label": "Work", "kind": "folder"
-            });
-            let work = call(&state, "agentAccount.add", add.clone()).await.unwrap();
-            assert_eq!(work["state"], "active");
-            assert_eq!(work["signIn"], "unknown");
-            assert_eq!(call(&state, "agentAccount.add", add).await.unwrap(), work);
-            let id = work["id"].as_str().unwrap().to_owned();
-            assert!(directory.path().join("accounts/codex").join(&id).is_dir());
-            assert_eq!(
-                call(
-                    &state,
-                    "agentAccount.add",
-                    json!({ "requestId": "r2", "agent": "codex", "label": "Work", "kind": "folder" })
-                )
-                .await,
-                Err("label_taken".into())
-            );
-            assert_eq!(
-                call(
-                    &state,
-                    "agentAccount.add",
-                    json!({ "requestId": "r3", "agent": "codex", "label": "Key", "kind": "apiKey" })
-                )
-                .await,
-                Err("invalid_request".into())
-            );
-            let renamed = call(
-                &state,
-                "agentAccount.rename",
-                json!({ "agent": "codex", "id": id, "label": "Job", "expectedRevision": 1 }),
-            )
-            .await
-            .unwrap();
-            assert_eq!(renamed["revision"], 2);
-            assert_eq!(
-                call(
-                    &state,
-                    "agentAccount.rename",
-                    json!({ "agent": "codex", "id": id, "label": "Old", "expectedRevision": 1 })
-                )
-                .await,
-                Err("revision_conflict".into())
-            );
-            assert_eq!(
-                call(
-                    &state,
-                    "agentAccount.setDefault",
-                    json!({ "agent": "codex", "id": id })
-                )
-                .await,
-                Ok(json!({}))
-            );
-            assert_eq!(
-                call(
-                    &state,
-                    "agentAccount.setDefault",
-                    json!({ "agent": "codex", "id": "acct_zzzzzzzzzz" })
-                )
-                .await,
-                Err("account_not_found".into())
-            );
-            let listed = call(&state, "agentAccount.list", json!({})).await.unwrap();
-            let accounts = listed["accounts"].as_array().unwrap();
-            assert_eq!(accounts.len(), 3);
-            assert_eq!(accounts[2]["label"], "Job");
-            assert_eq!(accounts[2]["isDefault"], true);
-            let retried = call(
-                &state,
-                "agentAccount.add",
-                json!({ "requestId": "r1", "agent": "codex", "label": "Work", "kind": "folder" }),
-            )
-            .await
-            .unwrap();
-            assert_eq!(retried, accounts[2].clone());
-        }
-
-        #[tokio::test]
-        async fn a_member_adds_their_own_account_but_does_not_rename_the_shared_default() {
-            let directory = tempfile::tempdir().unwrap();
-            let state = state_as(directory.path(), MembershipRole::Member);
-            let work = call(
-                &state,
-                "agentAccount.add",
-                json!({ "requestId": "r1", "agent": "codex", "label": "Work", "kind": "folder" }),
-            )
-            .await
-            .unwrap();
-            assert_eq!(
-                call(
-                    &state,
-                    "agentAccount.rename",
-                    json!({ "agent": "codex", "id": "default", "label": "Mine", "expectedRevision": 0 })
-                )
-                .await,
-                Err("forbidden".into())
-            );
-            assert_eq!(
-                call(
-                    &state,
-                    "agentAccount.setDefault",
-                    json!({ "agent": "codex", "id": work["id"] })
-                )
-                .await,
-                Ok(json!({}))
-            );
-        }
-
-        #[tokio::test]
-        async fn a_member_sets_their_own_key_accounts_key_and_it_is_never_answered_back() {
-            let directory = tempfile::tempdir().unwrap();
-            let keys = Arc::new(Keys::default());
-            let state = state_with(
-                directory.path(),
-                MembershipRole::Member,
-                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
-                keys.clone(),
-            );
-            let made = call(
-                &state,
-                "agentAccount.add",
-                json!({ "requestId": "r1", "agent": "claude", "label": "Key", "kind": "apiKey" }),
-            )
-            .await
-            .unwrap();
-            assert_eq!(made["keySet"], false);
-            let id = made["id"].as_str().unwrap().to_owned();
-            let set = json!({
-                "requestId": "k1", "agent": "claude", "id": id, "key": "sk-secret-1",
-                "expectedRevision": made["revision"]
-            });
-            let keyed = call(&state, "agentAccount.setKey", set.clone())
-                .await
-                .unwrap();
-            assert_eq!(keyed["keySet"], true);
-            assert_eq!(keyed["revision"], made["revision"].as_u64().unwrap() + 1);
-            assert!(!keyed.to_string().contains("sk-secret"), "{keyed}");
-            assert_eq!(
-                call(&state, "agentAccount.setKey", set).await.unwrap(),
-                keyed
-            );
-            assert_eq!(
-                keys.0.lock().unwrap().get(&id).map(Vec::as_slice),
-                Some(&b"sk-secret-1"[..])
-            );
-            let refused = [
-                (
-                    json!({ "requestId": "k2", "agent": "claude", "id": id, "key": "sk-secret-2", "expectedRevision": made["revision"] }),
-                    "revision_conflict",
-                ),
-                (
-                    json!({ "requestId": "k1", "agent": "claude", "id": id, "key": "sk-secret-2", "expectedRevision": keyed["revision"] }),
-                    "invalid_request",
-                ),
-                (
-                    json!({ "requestId": "k3", "agent": "claude", "id": id, "key": "has space", "expectedRevision": keyed["revision"] }),
-                    "invalid_request",
-                ),
-                (
-                    json!({ "requestId": "k4", "agent": "claude", "id": "default", "key": "sk-secret-2", "expectedRevision": 0 }),
-                    "forbidden",
-                ),
-                (
-                    json!({ "requestId": "k5", "agent": "claude", "id": "acct_zzzzzzzzzz", "key": "sk-secret-2", "expectedRevision": 1 }),
-                    "account_not_found",
-                ),
-            ];
-            for (params, code) in refused {
-                assert_eq!(
-                    call(&state, "agentAccount.setKey", params.clone()).await,
-                    Err(code.into()),
-                    "{params}"
-                );
-            }
-            let listed = call(&state, "agentAccount.list", json!({})).await.unwrap();
-            let row = listed["accounts"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|account| account["id"] == id.as_str())
-                .unwrap()
-                .clone();
-            assert_eq!(row, keyed);
-        }
-
-        #[tokio::test]
-        async fn a_member_gets_the_sign_in_for_their_own_folder_account_on_its_folder() {
-            let directory = tempfile::tempdir().unwrap();
-            let state = state_with(
-                directory.path(),
-                MembershipRole::Member,
-                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
-                Arc::new(Keys::default()),
-            );
-            let mut made = std::collections::BTreeMap::new();
-            for (agent, kind) in [
-                ("codex", "folder"),
-                ("claude", "folder"),
-                ("claude", "apiKey"),
-            ] {
-                let account = call(
-                    &state,
-                    "agentAccount.add",
-                    json!({ "requestId": format!("{agent}-{kind}"), "agent": agent, "label": kind, "kind": kind }),
-                )
-                .await
-                .unwrap();
-                made.insert((agent, kind), account["id"].as_str().unwrap().to_owned());
-            }
-            let codex = &made[&("codex", "folder")];
-            let command = call(
-                &state,
-                "agentAccount.signInCommand",
-                json!({ "agent": "codex", "id": codex }),
-            )
-            .await
-            .unwrap();
-            let folder = nessa_gateway_machines::agents::application::AccountFolders::path(
-                &DiskAccountFolders::new(directory.path()),
-                AgentId::CODEX,
-                &nessa_types::agents::accounts::AgentAccountId::parse(codex).unwrap(),
-            );
-            assert_eq!(
-                command,
-                json!({
-                    "program": "/agents/codex/bin/codex",
-                    "args": ["login"],
-                    "environment": [{ "name": "CODEX_HOME", "value": folder.to_str().unwrap() }]
-                })
-            );
-            let refused = [
-                (
-                    json!({ "agent": "claude", "id": made[&("claude", "folder")] }),
-                    "agent_not_installed",
-                ),
-                (
-                    json!({ "agent": "claude", "id": made[&("claude", "apiKey")] }),
-                    "invalid_request",
-                ),
-                (json!({ "agent": "codex", "id": "default" }), "forbidden"),
-                (
-                    json!({ "agent": "codex", "id": "acct_zzzzzzzzzz" }),
-                    "account_not_found",
-                ),
-                (
-                    json!({ "agent": "codex", "id": codex, "extra": 1 }),
-                    "invalid_request",
-                ),
-            ];
-            for (params, code) in refused {
-                assert_eq!(
-                    call(&state, "agentAccount.signInCommand", params.clone()).await,
-                    Err(code.into()),
-                    "{params}"
-                );
-            }
-        }
-
-        #[tokio::test]
-        async fn a_member_removes_their_own_account_answered_removing_then_gone() {
-            let directory = tempfile::tempdir().unwrap();
-            let state = state_with(
-                directory.path(),
-                MembershipRole::Member,
-                &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
-                Arc::new(Keys::default()),
-            );
-            let made = call(
-                &state,
-                "agentAccount.add",
-                json!({ "requestId": "r1", "agent": "codex", "label": "Work", "kind": "folder" }),
-            )
-            .await
-            .unwrap();
-            let id = made["id"].as_str().unwrap().to_owned();
-            let refused = [
-                (
-                    json!({ "agent": "codex", "id": id, "expectedRevision": 99 }),
-                    "revision_conflict",
-                ),
-                (
-                    json!({ "agent": "codex", "id": "default", "expectedRevision": 0 }),
-                    "forbidden",
-                ),
-                (
-                    json!({ "agent": "codex", "id": "acct_zzzzzzzzzz", "expectedRevision": 1 }),
-                    "account_not_found",
-                ),
-            ];
-            for (params, code) in refused {
-                assert_eq!(
-                    call(&state, "agentAccount.remove", params.clone()).await,
-                    Err(code.into()),
-                    "{params}"
-                );
-            }
-            let removing = call(
-                &state,
-                "agentAccount.remove",
-                json!({ "agent": "codex", "id": id, "expectedRevision": made["revision"] }),
-            )
-            .await
-            .unwrap();
-            assert_eq!(removing["state"], "removing");
-            assert_eq!(removing["revision"], made["revision"].as_u64().unwrap() + 1);
-            for _ in 0..200 {
-                let listed = call(&state, "agentAccount.list", json!({})).await.unwrap();
-                if listed["accounts"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .all(|account| account["id"] != id.as_str())
-                {
-                    return;
-                }
-                nessa_timer::clock::sleep(std::time::Duration::from_millis(10)).await;
-            }
-            panic!("the removed account is still listed");
-        }
-
-        #[tokio::test]
-        async fn a_gateway_without_the_registry_says_so() {
-            let state = fixture(MembershipRole::Admin).0;
-            assert_eq!(
-                call(&state, "agentAccount.list", json!({})).await,
-                Err("account_store_unavailable".into())
-            );
-        }
-    }
 
     struct FailingAccess(AccessError);
     impl AccessReader for FailingAccess {

@@ -287,6 +287,33 @@ no area sets up fails the test that composes a real server.
   be read or saved, that it may have happened. A chat that couldn't be read is the
   first on a gateway with webhooks, which reads it before the change begins, and the
   second on one without. Every store that fails is `conversation_storage_unavailable`.
+- `boat.*`, `agent37.*`, `cloud.read`, `cloud.choose` and `cloud.aws.*`: a change whose
+  save failed, or whose new state couldn't be read back, says that it may have happened. So does
+  a key or token that a cloud refused after it had begun to set up the workspace for it,
+  choosing Boat when its sign-in has run out, because that sign-in is then forgotten, and
+  leaving Agent37 with a locked vault, because new boxes may already go to Boat again. A
+  gateway on Windows refuses the first four as `unknown_method`, and an installed app is no longer offered a method its gateway doesn't answer. When the vault or a cloud
+  fails in a way that only making a box can, the answer is `temporarily_unavailable`.
+- `compute.*`: a refusal whose cause is the provider's own words now holds them as
+  `reason` in its details. They used to be in the message, which is now only the code.
+  Settings reads them there. A size, time or script outside the limits is told by its code alone. Once a provider was
+  asked to start, stop or run something, its refusal says that it may have happened, because
+  a part of it can have. So does a change that couldn't be recorded, and an account that
+  couldn't be saved or forgotten.
+- `agentAccount.*`: a `revision_conflict` now says the revision there is. A change that
+  couldn't be saved, or whose key couldn't be kept or put back, says that it may have
+  happened. One that breaks answers `account_store_unavailable`, and one
+  that takes more than 25 seconds is refused as unknown.
+- `agents.*`, the agents' programs: params that can't be read are refused as
+  `invalid_request` before a gateway without agents says so. `agents.list` says
+  `temporarily_unavailable` when the list can't be made, where it said that no agents
+  are configured. For the native hooks, the launch source and the restart that applies
+  it, a record that couldn't be written is `agent_runtime_audit_failed` instead of
+  `audit_unavailable`, a choice that couldn't be stored is
+  `agent_runtime_storage_failed`, and a request id used for another choice is
+  `request_reused` instead of `invalid_request`. A gateway that can't start itself
+  again says `gateway_cannot_restart` instead of `unsupported`. Our windows show the
+  same words for these as before.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review

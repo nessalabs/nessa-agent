@@ -20,9 +20,6 @@
       "ProfileRevisionConflictDetails"
     ],
     "machines": [
-      "AgentExecutableInvalidDetails",
-      "AgentRuntimeRateLimitedDetails",
-      "BoatErrorCode",
       "BoatRuntimeSelection",
       "BudgetRevisionConflictDetails",
       "ModelAccountRevisionConflictDetails",

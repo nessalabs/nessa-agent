@@ -3251,8 +3251,18 @@ mod admission {
         }
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn spec_appright_015_an_app_sees_computers_and_only_one_that_may_forgets_one() {
+        use nessa_gateway_machines::{
+            workspaces::{
+                application::Workspaces,
+                infrastructure::{BoatProvider, FileCloudBoxAudit, LocalBoxSettings},
+            },
+            devices::application::{Devices, MachineProbe},
+            CloudAccountsArea, ThisComputerArea,
+        };
+        use workspace_sdk::testing::MemoryRetiredKeys;
         use crate::remote_gateways::{
             application::{
                 AuditUnavailable, RemoteAudit, RemoteCaller, RemoteGateways, RemotePorts,
@@ -3281,6 +3291,13 @@ mod admission {
             fn record(&self, record: &RemoteRecord) -> Result<(), AuditUnavailable> {
                 self.1.lock().unwrap().push(record.clone());
                 Ok(())
+            }
+        }
+
+        struct Unread;
+        impl MachineProbe for Unread {
+            fn read(&self) -> Option<nessa_protocol::lease::MachineReport> {
+                None
             }
         }
 
@@ -3330,9 +3347,26 @@ mod admission {
                     },
                 )
                 .unwrap();
+            let place = tempfile::tempdir().unwrap();
+            let clouds = CloudAccountsArea {
+                workspaces: Workspaces::new(
+                    Arc::new(LocalBoxSettings),
+                    Arc::new(BoatProvider {
+                        api_base: "https://boat.invalid".into(),
+                        image: None,
+                        retired: Arc::new(MemoryRetiredKeys::default()),
+                    }),
+                    Arc::new(FileCloudBoxAudit::new(place.path().into())),
+                ),
+            };
+            let computer = ThisComputerArea {
+                devices: Arc::new(Devices::new(Arc::new(Unread))),
+            };
             let state = gateway
                 .started_unchecked()
-                .with_remote_gateways(Arc::new(remotes));
+                .with_remote_gateways(Arc::new(remotes))
+                .with_areas(clouds.routes())
+                .with_areas(computer.routes());
             let (mut peer, ready) = gateway.sign_in_to(state).await;
             let mut offered = reads.to_vec();
             if changing {
@@ -3344,7 +3378,12 @@ mod admission {
             methods.sort();
             assert_eq!(methods, offered);
 
-            for method in ["server.health", "server.reach", "server.activity"] {
+            for method in [
+                "server.health",
+                "server.reach",
+                "server.activity",
+                "devices.list",
+            ] {
                 let read = asked_of(&mut peer, method, method, json!({})).await;
                 assert_eq!(read["ok"], true, "{read}");
             }
@@ -3361,7 +3400,11 @@ mod admission {
             assert_eq!(key["error"]["code"], "forbidden", "{key}");
 
             for method in &changes[1..] {
-                let answer = asked_of(&mut peer, method, method, json!({})).await;
+                let params = match method {
+                    &"cloud.choose" => json!({ "cloud": "agent37" }),
+                    _ => json!({}),
+                };
+                let answer = asked_of(&mut peer, method, method, params).await;
                 let code = if changing {
                     "cloud_not_configured"
                 } else {
@@ -3866,10 +3909,8 @@ mod admission {
             Arc::new(Now),
         )
         .unwrap();
-        let state = gateway
-            .started_unchecked()
-            .with_native_hooks(hooks)
-            .with_caller_kinds(gateway.registry.clone());
+        let state = gateway.started_unchecked().with_native_hooks(hooks);
+        let state = answering_agents(state, gateway.registry.clone());
         (state, folder.join("audit").join("native-hooks"))
     }
 
@@ -4044,10 +4085,12 @@ mod admission {
         let gateway = with_an_app_that(AppRight::Everything).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;
         let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        let waiting = board.state.methods_not_set_up();
         let open: Vec<_> = ProductMethod::ALL
             .iter()
             .filter(|method| method.right().is_some())
             .map(|method| method.as_str())
+            .filter(|method| !waiting.contains(method))
             .collect();
         assert_eq!(ready["payload"]["methods"], json!(open), "{ready}");
         assert_eq!(

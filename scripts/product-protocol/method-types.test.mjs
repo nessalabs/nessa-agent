@@ -160,12 +160,12 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
   assert.deepEqual(expected["org.policy.set"], ["OrgPolicyErrorCode"])
   assert.deepEqual(expected["apps.install"], ["AppsErrorCode"])
   assert.deepEqual(expected["issue.create"], ["IssueErrorCode"])
-  assert.deepEqual(expected["agents.list"], [])
+  assert.deepEqual(expected["agents.list"], ["AgentRuntimeCommandErrorCode"])
   assert.deepEqual(expected["apps.trusted"], [])
-  assert.deepEqual(expected["boat.save"], [])
+  assert.deepEqual(expected["devices.list"], [])
 })
 
-const UNLISTED_METHODS = 93
+const UNLISTED_METHODS = 74
 
 test("[CONTRACT-010|test|no-enum-is-lost] a method keeps the error type it has", () => {
   const unlisted = published.filter(({ error }) => error === "UnlistedCode").length

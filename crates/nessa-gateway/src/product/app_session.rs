@@ -224,11 +224,15 @@ async fn offered(
     )
     .await
     .map_err(|_| AccessError::Unavailable)??;
+    let areas = state.areas.routes();
     let mut methods = Vec::new();
     for method in ProductMethod::ALL {
         let Some(right) = method.right() else {
             continue;
         };
+        if areas.waits(method.as_str()) {
+            continue;
+        }
         if still_reaches(state, session, method.as_str(), right.reach).await? {
             methods.push(method.as_str().to_owned());
         }
@@ -617,7 +621,7 @@ async fn dispatch(
     };
     let app = session.app_identity();
     match right.group {
-        AppRightGroup::Agents => super::socket::agents(state, app, method, frame).await,
+        AppRightGroup::Agents => nothing_done(&frame.id, "unknown_method"),
         AppRightGroup::Artifacts => match method {
             ProductMethod::ArtifactRead => {
                 super::attachment::dispatch_read(state, app, frame).await
@@ -626,18 +630,15 @@ async fn dispatch(
             ProductMethod::AttachmentWrite => super::attachment::dispatch_write(state, frame).await,
             _ => in_chats(state, app, frame, client).await,
         },
-        AppRightGroup::Compute => super::compute::dispatch(state, app, frame).await,
         AppRightGroup::Devices => match method {
             ProductMethod::RemoteList | ProductMethod::RemoteRemove => {
                 super::remote::dispatch(state, app, frame)
             }
-            ProductMethod::CloudRead | ProductMethod::CloudChoose => {
-                super::cloud::dispatch(state, app, frame).await
-            }
             ProductMethod::ServerHealth
             | ProductMethod::ServerReach
-            | ProductMethod::ServerActivity
-            | ProductMethod::DevicesList => super::socket::server_facts(state, method, frame).await,
+            | ProductMethod::ServerActivity => {
+                super::socket::server_facts(state, method, frame).await
+            }
             _ => super::cloud_boxes::dispatch(state, app, frame).await,
         },
         AppRightGroup::Workspace if method == ProductMethod::TabOpen => {
@@ -666,9 +667,10 @@ async fn dispatch(
             let person = session.binding().person();
             super::workspace::control(state, app, Some(person), frame).await
         }
-        AppRightGroup::Records | AppRightGroup::Sharing | AppRightGroup::Voice => {
-            nothing_done(&frame.id, "forbidden")
-        }
+        AppRightGroup::Compute
+        | AppRightGroup::Records
+        | AppRightGroup::Sharing
+        | AppRightGroup::Voice => nothing_done(&frame.id, "forbidden"),
         AppRightGroup::Issues => match own_project {
             Some(project) => {
                 super::issues::dispatch_for_app(state, session, journal, project, frame).await

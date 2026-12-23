@@ -1,13 +1,9 @@
-#[path = "support/asking.rs"]
-mod asking;
-
 use std::collections::BTreeSet;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use asking::{ask, Happened, Said};
 use async_trait::async_trait;
 use nessa_auth::application::ports::{
     AccessError, AccessReader, AccessSnapshot, Clock, PortFuture,
@@ -33,6 +29,7 @@ use nessa_conversation::domain::{
 };
 use nessa_conversation_stores::conversation_test_support::{access_policy, access_policy_ref};
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
+use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person, SignedIn};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_people::{ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke, WebhookGrants};

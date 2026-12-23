@@ -70,7 +70,7 @@ A launch the status does not admit is refused with
   second program); the pin-to-status step is RUNUPD-003 and RUNUPD-004.
 - RUNUPD-002 `status-starts-no-runtime-check`:
   `spec_runupd_002_status_starts_no_runtime_check` in
-  `crates/nessa-gateway/tests/product/socket/runtime_commands.rs` (status reads
+  `crates/nessa-gateway-machines/tests/agent_programs/runtimes.rs` (status reads
   admit, re-check and validate nothing and start no generation).
   Review decision (2026-12-17): RUNUPD-002 said a status read starts "no
   process", which was never true: an `agents.runtimeStatus` read refreshes

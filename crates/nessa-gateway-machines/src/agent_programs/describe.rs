@@ -4,10 +4,9 @@ use nessa_contract_machines::shapes::{
 use nessa_conversation::application::agent_profiles::team_agent;
 use nessa_types::agents::{AccountKind, Credential, RegistryEntry};
 
-/// The answer, in descriptor order.
-pub(crate) fn describe(
-    catalog: &nessa_gateway_machines::agents::application::GatewayCatalog,
-) -> AgentsDescribeResult {
+use crate::agents::application::GatewayCatalog;
+
+pub fn describe(catalog: &GatewayCatalog) -> AgentsDescribeResult {
     let snapshot = catalog.current();
     let wire = catalog.wire_of(&snapshot);
     AgentsDescribeResult {
@@ -111,8 +110,7 @@ mod tests {
             )
             .unwrap(),
         );
-        let gateway =
-            nessa_gateway_machines::agents::application::GatewayCatalog::start(catalog.clone());
+        let gateway = crate::agents::application::GatewayCatalog::start(catalog.clone());
         let described = super::describe(&gateway);
         let snapshot = gateway.current();
         assert_eq!(

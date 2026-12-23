@@ -20,7 +20,12 @@ const voiceMethodsOfChats = ["voice.startCall", "voice.read"]
 export const methodErrorEnums = {
   AccountKeyErrorCode: ["accountKey."],
   Agent37ErrorCode: ["agent37."],
+  AgentAccountErrorCode: ["agentAccount."],
   AgentRuntimeCommandErrorCode: [
+    "agents.list",
+    "agents.applyLaunchSources",
+    "agents.setLaunchSource",
+    "agents.setNativeHooks",
     "agents.recheckRuntimes",
     "agents.setExecutablePath",
     "agents.setEnabled",
@@ -60,6 +65,7 @@ export const methodErrorEnums = {
     "record.",
   ],
   AwsSetupErrorCode: ["cloud.aws."],
+  BoatErrorCode: ["boat."],
   BudgetErrorCode: ["budget.", "modelUsage.", "usage."],
   CatalogueReadErrorCode: [
     "conversation.catalogueHead",

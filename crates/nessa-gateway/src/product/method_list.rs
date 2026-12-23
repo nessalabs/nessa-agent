@@ -5189,6 +5189,23 @@ impl ProductMethod {
             ProductMethod::ConversationStartFresh => {
                 within::<nessa_contract_sessions::methods::ConversationStartFresh>()
             }
+            ProductMethod::BoatStatus => within::<nessa_contract_machines::methods::BoatStatus>(),
+            ProductMethod::BoatSave => within::<nessa_contract_machines::methods::BoatSave>(),
+            ProductMethod::BoatSignIn => within::<nessa_contract_machines::methods::BoatSignIn>(),
+            ProductMethod::BoatCancelSignIn => {
+                within::<nessa_contract_machines::methods::BoatCancelSignIn>()
+            }
+            ProductMethod::BoatDisconnect => {
+                within::<nessa_contract_machines::methods::BoatDisconnect>()
+            }
+            ProductMethod::Agent37Save => within::<nessa_contract_machines::methods::Agent37Save>(),
+            ProductMethod::CloudChoose => within::<nessa_contract_machines::methods::CloudChoose>(),
+            ProductMethod::CloudAwsBegin => {
+                within::<nessa_contract_machines::methods::CloudAwsBegin>()
+            }
+            ProductMethod::CloudAwsGateway => {
+                within::<nessa_contract_machines::methods::CloudAwsGateway>()
+            }
             ProductMethod::CloudBoxesCreate => {
                 within::<nessa_contract_machines::methods::CloudBoxesCreate>()
             }

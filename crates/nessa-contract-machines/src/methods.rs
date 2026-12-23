@@ -2,6 +2,7 @@
 use std::time::Duration;
 
 use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, TimeLimit, UnlistedCode};
+use serde_json::{json, Value};
 
 use crate::shapes;
 
@@ -204,6 +205,192 @@ pub mod names {
     ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentAccountListError {
+    AccountStoreUnavailable,
+}
+impl ErrorCode for AgentAccountListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AccountStoreUnavailable => "account_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentAccountAddError {
+    AccountLimitReached,
+    AccountNotFound,
+    AccountStoreUnavailable,
+    AgentUnavailable,
+    LabelTaken,
+}
+impl ErrorCode for AgentAccountAddError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AccountLimitReached => "account_limit_reached",
+            Self::AccountNotFound => "account_not_found",
+            Self::AccountStoreUnavailable => "account_store_unavailable",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::LabelTaken => "label_taken",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentAccountRenameError {
+    AccountNotFound,
+    AccountStoreUnavailable,
+    LabelTaken,
+}
+impl ErrorCode for AgentAccountRenameError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AccountNotFound => "account_not_found",
+            Self::AccountStoreUnavailable => "account_store_unavailable",
+            Self::LabelTaken => "label_taken",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentAccountSetDefaultError {
+    AccountNotActive,
+    AccountNotFound,
+    AccountStoreUnavailable,
+}
+impl ErrorCode for AgentAccountSetDefaultError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AccountNotActive => "account_not_active",
+            Self::AccountNotFound => "account_not_found",
+            Self::AccountStoreUnavailable => "account_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentAccountSetKeyError {
+    AccountNotActive,
+    AccountNotFound,
+    AccountStoreUnavailable,
+    AgentUnavailable,
+}
+impl ErrorCode for AgentAccountSetKeyError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AccountNotActive => "account_not_active",
+            Self::AccountNotFound => "account_not_found",
+            Self::AccountStoreUnavailable => "account_store_unavailable",
+            Self::AgentUnavailable => "agent_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentAccountRemoveError {
+    AccountNotFound,
+    AccountStoreUnavailable,
+}
+impl ErrorCode for AgentAccountRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AccountNotFound => "account_not_found",
+            Self::AccountStoreUnavailable => "account_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentAccountSignInCommandError {
+    AccountNotActive,
+    AccountNotFound,
+    AccountStoreUnavailable,
+    AgentNotInstalled,
+    AgentSignsInWithItsProvider,
+    AgentUnavailable,
+}
+impl ErrorCode for AgentAccountSignInCommandError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AccountNotActive => "account_not_active",
+            Self::AccountNotFound => "account_not_found",
+            Self::AccountStoreUnavailable => "account_store_unavailable",
+            Self::AgentNotInstalled => "agent_not_installed",
+            Self::AgentSignsInWithItsProvider => "agent_signs_in_with_its_provider",
+            Self::AgentUnavailable => "agent_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentsListError {
+    ConversationsNotConfigured,
+}
+impl ErrorCode for AgentsListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentsDescribeError {}
+impl ErrorCode for AgentsDescribeError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentsApplyLaunchSourcesError {
+    AgentRuntimeAuditFailed,
+    ConversationsNotConfigured,
+    GatewayCannotRestart,
+}
+impl ErrorCode for AgentsApplyLaunchSourcesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::GatewayCannotRestart => "gateway_cannot_restart",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentsSetLaunchSourceError {
+    AgentRuntimeAuditFailed,
+    AgentRuntimeStorageFailed,
+    ConversationsNotConfigured,
+}
+impl ErrorCode for AgentsSetLaunchSourceError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
+            Self::AgentRuntimeStorageFailed => "agent_runtime_storage_failed",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentsSetNativeHooksError {
+    AgentRuntimeAuditFailed,
+    AgentRuntimeStorageFailed,
+    ConversationsNotConfigured,
+}
+impl ErrorCode for AgentsSetNativeHooksError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
+            Self::AgentRuntimeStorageFailed => "agent_runtime_storage_failed",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentsFollowError {
     FollowLimitReached,
 }
@@ -211,6 +398,416 @@ impl ErrorCode for AgentsFollowError {
     fn code(&self) -> &'static str {
         match *self {
             Self::FollowLimitReached => "follow_limit_reached",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentsRuntimeStatusError {}
+impl ErrorCode for AgentsRuntimeStatusError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AgentsRecheckRuntimesError {
+    AgentRuntimeManaged,
+    RateLimited(shapes::AgentRuntimeRateLimitedDetails),
+}
+impl ErrorCode for AgentsRecheckRuntimesError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::AgentRuntimeManaged => "agent_runtime_managed",
+            Self::RateLimited(_) => "rate_limited",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::RateLimited(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AgentsSetExecutablePathError {
+    AgentExecutableInvalid(shapes::AgentExecutableInvalidDetails),
+    AgentRuntimeAuditFailed,
+    AgentRuntimeManaged,
+    AgentRuntimeStorageFailed,
+    ConversationsNotConfigured,
+}
+impl ErrorCode for AgentsSetExecutablePathError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::AgentExecutableInvalid(_) => "agent_executable_invalid",
+            Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
+            Self::AgentRuntimeManaged => "agent_runtime_managed",
+            Self::AgentRuntimeStorageFailed => "agent_runtime_storage_failed",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::AgentExecutableInvalid(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentsSetEnabledError {
+    AgentRuntimeAuditFailed,
+    AgentRuntimeStorageFailed,
+    ConversationsNotConfigured,
+    LaunchChanged,
+    NotACatalogAgent,
+}
+impl ErrorCode for AgentsSetEnabledError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AgentRuntimeAuditFailed => "agent_runtime_audit_failed",
+            Self::AgentRuntimeStorageFailed => "agent_runtime_storage_failed",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::LaunchChanged => "launch_changed",
+            Self::NotACatalogAgent => "not_a_catalog_agent",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DevicesListError {}
+impl ErrorCode for DevicesListError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoatStatusError {
+    BoatStorageUnavailable,
+    BoatUnreachable,
+}
+impl ErrorCode for BoatStatusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::BoatStorageUnavailable => "boat_storage_unavailable",
+            Self::BoatUnreachable => "boat_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoatSaveError {
+    VaultLocked,
+    BoatWorkerUnavailable,
+    BoatEnvironmentBlocksCredentials,
+    BoatResourceMissing,
+    BoatStorageUnavailable,
+    BoatUnreachable,
+}
+impl ErrorCode for BoatSaveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::BoatWorkerUnavailable => "boat_worker_unavailable",
+            Self::BoatEnvironmentBlocksCredentials => "boat_environment_blocks_credentials",
+            Self::BoatResourceMissing => "boat_resource_missing",
+            Self::BoatStorageUnavailable => "boat_storage_unavailable",
+            Self::BoatUnreachable => "boat_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoatSignInError {
+    VaultLocked,
+    BoatSignInUnavailable,
+    BoatStorageUnavailable,
+    BoatUnreachable,
+}
+impl ErrorCode for BoatSignInError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::BoatSignInUnavailable => "boat_sign_in_unavailable",
+            Self::BoatStorageUnavailable => "boat_storage_unavailable",
+            Self::BoatUnreachable => "boat_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoatCancelSignInError {
+    BoatStorageUnavailable,
+    BoatUnreachable,
+}
+impl ErrorCode for BoatCancelSignInError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::BoatStorageUnavailable => "boat_storage_unavailable",
+            Self::BoatUnreachable => "boat_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoatDisconnectError {
+    VaultLocked,
+    BoatStorageUnavailable,
+    BoatUnreachable,
+}
+impl ErrorCode for BoatDisconnectError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::BoatStorageUnavailable => "boat_storage_unavailable",
+            Self::BoatUnreachable => "boat_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Agent37StatusError {
+    Agent37StorageUnavailable,
+    Agent37Unavailable,
+}
+impl ErrorCode for Agent37StatusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::Agent37StorageUnavailable => "agent37_storage_unavailable",
+            Self::Agent37Unavailable => "agent37_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Agent37SaveError {
+    VaultLocked,
+    Agent37NotConfigured,
+    Agent37Unavailable,
+    Agent37ResourceMissing,
+    Agent37StorageUnavailable,
+    Agent37Unreachable,
+}
+impl ErrorCode for Agent37SaveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::Agent37NotConfigured => "agent37_not_configured",
+            Self::Agent37Unavailable => "agent37_unavailable",
+            Self::Agent37ResourceMissing => "agent37_resource_missing",
+            Self::Agent37StorageUnavailable => "agent37_storage_unavailable",
+            Self::Agent37Unreachable => "agent37_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Agent37DisconnectError {
+    VaultLocked,
+    Agent37NotConfigured,
+    Agent37StorageUnavailable,
+}
+impl ErrorCode for Agent37DisconnectError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::Agent37NotConfigured => "agent37_not_configured",
+            Self::Agent37StorageUnavailable => "agent37_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudReadError {
+    CloudStorageUnavailable,
+}
+impl ErrorCode for CloudReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::CloudStorageUnavailable => "cloud_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudChooseError {
+    VaultLocked,
+    CloudNotConfigured,
+    CloudStorageUnavailable,
+}
+impl ErrorCode for CloudChooseError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotConfigured => "cloud_not_configured",
+            Self::CloudStorageUnavailable => "cloud_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsProfilesError {
+    AwsSetupUnavailable,
+}
+impl ErrorCode for CloudAwsProfilesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsBeginError {
+    AwsSetupUnavailable,
+    AwsProfileUnknown,
+    AwsRegionNeeded,
+    AwsDenied,
+    AwsUnavailable,
+    AwsStackStuck,
+    AwsAuditUnavailable,
+}
+impl ErrorCode for CloudAwsBeginError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::AwsProfileUnknown => "aws_profile_unknown",
+            Self::AwsRegionNeeded => "aws_region_needed",
+            Self::AwsDenied => "aws_denied",
+            Self::AwsUnavailable => "aws_unavailable",
+            Self::AwsStackStuck => "aws_stack_stuck",
+            Self::AwsAuditUnavailable => "aws_audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsReadError {
+    AwsSetupUnavailable,
+}
+impl ErrorCode for CloudAwsReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsPlanError {
+    AwsSetupUnavailable,
+    AwsSetupNotOpen,
+    AwsSetupMovedOn,
+}
+impl ErrorCode for CloudAwsPlanError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::AwsSetupNotOpen => "aws_setup_not_open",
+            Self::AwsSetupMovedOn => "aws_setup_moved_on",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsBackError {
+    AwsSetupUnavailable,
+    AwsSetupNotOpen,
+    AwsSetupMovedOn,
+}
+impl ErrorCode for CloudAwsBackError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::AwsSetupNotOpen => "aws_setup_not_open",
+            Self::AwsSetupMovedOn => "aws_setup_moved_on",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsApproveError {
+    AwsSetupUnavailable,
+    AwsSetupNotOpen,
+    AwsSetupMovedOn,
+}
+impl ErrorCode for CloudAwsApproveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::AwsSetupNotOpen => "aws_setup_not_open",
+            Self::AwsSetupMovedOn => "aws_setup_moved_on",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsRemoveError {
+    AwsSetupUnavailable,
+    AwsSetupNotOpen,
+    AwsSetupMovedOn,
+}
+impl ErrorCode for CloudAwsRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::AwsSetupNotOpen => "aws_setup_not_open",
+            Self::AwsSetupMovedOn => "aws_setup_moved_on",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsAgainError {
+    AwsSetupUnavailable,
+    AwsSetupNotOpen,
+    AwsSetupMovedOn,
+}
+impl ErrorCode for CloudAwsAgainError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::AwsSetupNotOpen => "aws_setup_not_open",
+            Self::AwsSetupMovedOn => "aws_setup_moved_on",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsCloseError {
+    AwsSetupUnavailable,
+    AwsAuditUnavailable,
+}
+impl ErrorCode for CloudAwsCloseError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::AwsAuditUnavailable => "aws_audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsGatewayError {
+    AwsSetupUnavailable,
+    AwsSetupNotOpen,
+    AwsSetupMovedOn,
+    AwsDenied,
+    AwsUnavailable,
+    AwsStackStuck,
+}
+impl ErrorCode for CloudAwsGatewayError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::AwsSetupNotOpen => "aws_setup_not_open",
+            Self::AwsSetupMovedOn => "aws_setup_moved_on",
+            Self::AwsDenied => "aws_denied",
+            Self::AwsUnavailable => "aws_unavailable",
+            Self::AwsStackStuck => "aws_stack_stuck",
         }
     }
 }
@@ -248,6 +845,112 @@ impl ErrorCode for CloudBoxesRemoveError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComputeAccountsError {
+    ComputeStorageUnavailable,
+    VaultLocked,
+}
+impl ErrorCode for ComputeAccountsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeConnectError {
+    ComputeAccountRefused(shapes::ComputeReasonDetails),
+    ComputeAlreadyConnected,
+    ComputeInUse,
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotFound,
+    ComputeQuota,
+    ComputeRejected(shapes::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(shapes::ComputeReasonDetails),
+    ComputeUncertain(shapes::ComputeReasonDetails),
+    ComputeUnrecorded,
+    VaultLocked,
+}
+impl ErrorCode for ComputeConnectError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeAlreadyConnected => "compute_already_connected",
+            Self::ComputeInUse => "compute_in_use",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::ComputeUnrecorded => "compute_unrecorded",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeDisconnectError {
+    ComputeAccountRefused(shapes::ComputeReasonDetails),
+    ComputeInUse,
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotFound,
+    ComputeQuota,
+    ComputeRejected(shapes::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(shapes::ComputeReasonDetails),
+    ComputeUncertain(shapes::ComputeReasonDetails),
+    ComputeUnrecorded,
+    VaultLocked,
+}
+impl ErrorCode for ComputeDisconnectError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeInUse => "compute_in_use",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::ComputeUnrecorded => "compute_unrecorded",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ComputePricesError {
     ComputeNotConfigured,
 }
@@ -255,6 +958,465 @@ impl ErrorCode for ComputePricesError {
     fn code(&self) -> &'static str {
         match *self {
             Self::ComputeNotConfigured => "compute_not_configured",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeOffersError {
+    ComputeAccountRefused(shapes::ComputeReasonDetails),
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeQuota,
+    ComputeRejected(shapes::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(shapes::ComputeReasonDetails),
+    ComputeUncertain(shapes::ComputeReasonDetails),
+    VaultLocked,
+}
+impl ErrorCode for ComputeOffersError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeGroupsError {
+    ComputeAccountRefused(shapes::ComputeReasonDetails),
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeQuota,
+    ComputeRejected(shapes::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(shapes::ComputeReasonDetails),
+    ComputeUncertain(shapes::ComputeReasonDetails),
+    VaultLocked,
+}
+impl ErrorCode for ComputeGroupsError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeGroupError {
+    ComputeAccountRefused(shapes::ComputeReasonDetails),
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeQuota,
+    ComputeRejected(shapes::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(shapes::ComputeReasonDetails),
+    ComputeUncertain(shapes::ComputeReasonDetails),
+    VaultLocked,
+}
+impl ErrorCode for ComputeGroupError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeStartError {
+    ComputeAccountRefused(shapes::ComputeReasonDetails),
+    ComputeGroupDiffers,
+    ComputeKeyRefused,
+    ComputeLeftRunning(shapes::ComputeReasonDetails),
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeOutOfBounds,
+    ComputeQuota,
+    ComputeRejected(shapes::ComputeReasonDetails),
+    ComputeShapeNotOffered,
+    ComputeStorageUnavailable,
+    ComputeUnavailable(shapes::ComputeReasonDetails),
+    ComputeUncertain(shapes::ComputeReasonDetails),
+    ComputeUnrecorded,
+    VaultLocked,
+}
+impl ErrorCode for ComputeStartError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeGroupDiffers => "compute_group_differs",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeLeftRunning(_) => "compute_left_running",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeOutOfBounds => "compute_out_of_bounds",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeShapeNotOffered => "compute_shape_not_offered",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::ComputeUnrecorded => "compute_unrecorded",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeLeftRunning(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeStopError {
+    ComputeAccountRefused(shapes::ComputeReasonDetails),
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeQuota,
+    ComputeRejected(shapes::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(shapes::ComputeReasonDetails),
+    ComputeUncertain(shapes::ComputeReasonDetails),
+    ComputeUnrecorded,
+    VaultLocked,
+}
+impl ErrorCode for ComputeStopError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::ComputeUnrecorded => "compute_unrecorded",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeAddressesError {
+    ComputeAccountRefused(shapes::ComputeReasonDetails),
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeQuota,
+    ComputeRejected(shapes::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(shapes::ComputeReasonDetails),
+    ComputeUncertain(shapes::ComputeReasonDetails),
+    VaultLocked,
+}
+impl ErrorCode for ComputeAddressesError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeRunError {
+    ComputeAccountRefused(shapes::ComputeReasonDetails),
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeOutOfBounds,
+    ComputeQuota,
+    ComputeRejected(shapes::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(shapes::ComputeReasonDetails),
+    ComputeUncertain(shapes::ComputeReasonDetails),
+    ComputeUnrecorded,
+    VaultLocked,
+}
+impl ErrorCode for ComputeRunError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeOutOfBounds => "compute_out_of_bounds",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::ComputeUnrecorded => "compute_unrecorded",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeStartJobError {
+    ComputeAccountRefused(shapes::ComputeReasonDetails),
+    ComputeJobDiffers,
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeOutOfBounds,
+    ComputeQuota,
+    ComputeRejected(shapes::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(shapes::ComputeReasonDetails),
+    ComputeUncertain(shapes::ComputeReasonDetails),
+    ComputeUnrecorded,
+    VaultLocked,
+}
+impl ErrorCode for ComputeStartJobError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeJobDiffers => "compute_job_differs",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeOutOfBounds => "compute_out_of_bounds",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::ComputeUnrecorded => "compute_unrecorded",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeReadJobError {
+    ComputeAccountRefused(shapes::ComputeReasonDetails),
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeOutOfBounds,
+    ComputeQuota,
+    ComputeRejected(shapes::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(shapes::ComputeReasonDetails),
+    ComputeUncertain(shapes::ComputeReasonDetails),
+    VaultLocked,
+}
+impl ErrorCode for ComputeReadJobError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeOutOfBounds => "compute_out_of_bounds",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComputeStopJobError {
+    ComputeAccountRefused(shapes::ComputeReasonDetails),
+    ComputeKeyRefused,
+    ComputeNoRoom,
+    ComputeNotConfigured,
+    ComputeNotConnected,
+    ComputeNotFound,
+    ComputeOutOfBounds,
+    ComputeQuota,
+    ComputeRejected(shapes::ComputeReasonDetails),
+    ComputeStorageUnavailable,
+    ComputeUnavailable(shapes::ComputeReasonDetails),
+    ComputeUncertain(shapes::ComputeReasonDetails),
+    ComputeUnrecorded,
+    VaultLocked,
+}
+impl ErrorCode for ComputeStopJobError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::ComputeAccountRefused(_) => "compute_account_refused",
+            Self::ComputeKeyRefused => "compute_key_refused",
+            Self::ComputeNoRoom => "compute_no_room",
+            Self::ComputeNotConfigured => "compute_not_configured",
+            Self::ComputeNotConnected => "compute_not_connected",
+            Self::ComputeNotFound => "compute_not_found",
+            Self::ComputeOutOfBounds => "compute_out_of_bounds",
+            Self::ComputeQuota => "compute_quota",
+            Self::ComputeRejected(_) => "compute_rejected",
+            Self::ComputeStorageUnavailable => "compute_storage_unavailable",
+            Self::ComputeUnavailable(_) => "compute_unavailable",
+            Self::ComputeUncertain(_) => "compute_uncertain",
+            Self::ComputeUnrecorded => "compute_unrecorded",
+            Self::VaultLocked => "vault_locked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::ComputeAccountRefused(details) => Some(json!(details)),
+            Self::ComputeRejected(details) => Some(json!(details)),
+            Self::ComputeUnavailable(details) => Some(json!(details)),
+            Self::ComputeUncertain(details) => Some(json!(details)),
+            _ => None,
         }
     }
 }
@@ -267,7 +1429,7 @@ impl Method for AgentAccountList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AgentAccountListResult;
-    type Error = UnlistedCode;
+    type Error = AgentAccountListError;
 }
 pub struct AgentAccountAdd;
 impl Method for AgentAccountAdd {
@@ -278,7 +1440,7 @@ impl Method for AgentAccountAdd {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentAccountAddParams;
     type Answer = shapes::AgentAccount;
-    type Error = UnlistedCode;
+    type Error = AgentAccountAddError;
 }
 pub struct AgentAccountRename;
 impl Method for AgentAccountRename {
@@ -289,7 +1451,7 @@ impl Method for AgentAccountRename {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentAccountRenameParams;
     type Answer = shapes::AgentAccount;
-    type Error = UnlistedCode;
+    type Error = AgentAccountRenameError;
 }
 pub struct AgentAccountSetDefault;
 impl Method for AgentAccountSetDefault {
@@ -300,7 +1462,7 @@ impl Method for AgentAccountSetDefault {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentAccountSetDefaultParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = UnlistedCode;
+    type Error = AgentAccountSetDefaultError;
 }
 pub struct AgentAccountSetKey;
 impl Method for AgentAccountSetKey {
@@ -311,7 +1473,7 @@ impl Method for AgentAccountSetKey {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentAccountSetKeyParams;
     type Answer = shapes::AgentAccount;
-    type Error = UnlistedCode;
+    type Error = AgentAccountSetKeyError;
 }
 pub struct AgentAccountRemove;
 impl Method for AgentAccountRemove {
@@ -322,7 +1484,7 @@ impl Method for AgentAccountRemove {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentAccountRemoveParams;
     type Answer = shapes::AgentAccount;
-    type Error = UnlistedCode;
+    type Error = AgentAccountRemoveError;
 }
 pub struct AgentAccountSignInCommand;
 impl Method for AgentAccountSignInCommand {
@@ -333,7 +1495,7 @@ impl Method for AgentAccountSignInCommand {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentAccountSignInCommandParams;
     type Answer = shapes::AgentAccountSignInCommandResult;
-    type Error = UnlistedCode;
+    type Error = AgentAccountSignInCommandError;
 }
 pub struct AgentsList;
 impl Method for AgentsList {
@@ -344,7 +1506,7 @@ impl Method for AgentsList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AgentsListResult;
-    type Error = UnlistedCode;
+    type Error = AgentsListError;
 }
 pub struct AgentsDescribe;
 impl Method for AgentsDescribe {
@@ -355,7 +1517,7 @@ impl Method for AgentsDescribe {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AgentsDescribeResult;
-    type Error = UnlistedCode;
+    type Error = AgentsDescribeError;
 }
 pub struct AgentsApplyLaunchSources;
 impl Method for AgentsApplyLaunchSources {
@@ -366,7 +1528,7 @@ impl Method for AgentsApplyLaunchSources {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentsApplyLaunchSourcesParams;
     type Answer = shapes::AgentsApplyLaunchSourcesResult;
-    type Error = UnlistedCode;
+    type Error = AgentsApplyLaunchSourcesError;
 }
 pub struct AgentsSetLaunchSource;
 impl Method for AgentsSetLaunchSource {
@@ -377,7 +1539,7 @@ impl Method for AgentsSetLaunchSource {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentsSetLaunchSourceParams;
     type Answer = shapes::AgentsSetLaunchSourceResult;
-    type Error = UnlistedCode;
+    type Error = AgentsSetLaunchSourceError;
 }
 pub struct AgentsSetNativeHooks;
 impl Method for AgentsSetNativeHooks {
@@ -388,7 +1550,7 @@ impl Method for AgentsSetNativeHooks {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentsSetNativeHooksParams;
     type Answer = shapes::AgentsSetNativeHooksResult;
-    type Error = UnlistedCode;
+    type Error = AgentsSetNativeHooksError;
 }
 pub struct AgentsFollow;
 impl Method for AgentsFollow {
@@ -410,7 +1572,7 @@ impl Method for AgentsRuntimeStatus {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AgentsRuntimeStatusResult;
-    type Error = UnlistedCode;
+    type Error = AgentsRuntimeStatusError;
 }
 pub struct AgentsRecheckRuntimes;
 impl Method for AgentsRecheckRuntimes {
@@ -421,7 +1583,7 @@ impl Method for AgentsRecheckRuntimes {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentsRecheckRuntimesParams;
     type Answer = shapes::AgentsRecheckRuntimesResult;
-    type Error = shapes::AgentRuntimeCommandErrorCode;
+    type Error = AgentsRecheckRuntimesError;
 }
 pub struct AgentsSetExecutablePath;
 impl Method for AgentsSetExecutablePath {
@@ -432,7 +1594,7 @@ impl Method for AgentsSetExecutablePath {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentsSetExecutablePathParams;
     type Answer = shapes::AgentsSetExecutablePathResult;
-    type Error = shapes::AgentRuntimeCommandErrorCode;
+    type Error = AgentsSetExecutablePathError;
 }
 pub struct AgentsSetEnabled;
 impl Method for AgentsSetEnabled {
@@ -443,7 +1605,7 @@ impl Method for AgentsSetEnabled {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AgentsSetEnabledParams;
     type Answer = shapes::AgentsSetEnabledResult;
-    type Error = shapes::AgentRuntimeCommandErrorCode;
+    type Error = AgentsSetEnabledError;
 }
 pub struct PhoneEndpoint;
 impl Method for PhoneEndpoint {
@@ -586,7 +1748,7 @@ impl Method for DevicesList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::DevicesListResult;
-    type Error = UnlistedCode;
+    type Error = DevicesListError;
 }
 pub struct PeerEnroll;
 impl Method for PeerEnroll {
@@ -781,10 +1943,10 @@ impl Method for BoatStatus {
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = NoParams;
     type Answer = shapes::BoatStatus;
-    type Error = UnlistedCode;
+    type Error = BoatStatusError;
 }
 pub struct BoatSave;
 impl Method for BoatSave {
@@ -792,10 +1954,10 @@ impl Method for BoatSave {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(240000));
     type Params = shapes::BoatSaveParams;
     type Answer = shapes::BoatStatus;
-    type Error = UnlistedCode;
+    type Error = BoatSaveError;
 }
 pub struct BoatSignIn;
 impl Method for BoatSignIn {
@@ -803,10 +1965,10 @@ impl Method for BoatSignIn {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = NoParams;
     type Answer = shapes::BoatStatus;
-    type Error = UnlistedCode;
+    type Error = BoatSignInError;
 }
 pub struct BoatCancelSignIn;
 impl Method for BoatCancelSignIn {
@@ -814,10 +1976,10 @@ impl Method for BoatCancelSignIn {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = NoParams;
     type Answer = shapes::BoatStatus;
-    type Error = UnlistedCode;
+    type Error = BoatCancelSignInError;
 }
 pub struct BoatDisconnect;
 impl Method for BoatDisconnect {
@@ -825,10 +1987,10 @@ impl Method for BoatDisconnect {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = NoParams;
     type Answer = shapes::BoatStatus;
-    type Error = UnlistedCode;
+    type Error = BoatDisconnectError;
 }
 pub struct Agent37Status;
 impl Method for Agent37Status {
@@ -839,7 +2001,7 @@ impl Method for Agent37Status {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::Agent37Status;
-    type Error = shapes::Agent37ErrorCode;
+    type Error = Agent37StatusError;
 }
 pub struct Agent37Save;
 impl Method for Agent37Save {
@@ -847,10 +2009,10 @@ impl Method for Agent37Save {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::Agent37SaveParams;
     type Answer = shapes::Agent37Status;
-    type Error = shapes::Agent37ErrorCode;
+    type Error = Agent37SaveError;
 }
 pub struct Agent37Disconnect;
 impl Method for Agent37Disconnect {
@@ -861,7 +2023,7 @@ impl Method for Agent37Disconnect {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::Agent37Status;
-    type Error = shapes::Agent37ErrorCode;
+    type Error = Agent37DisconnectError;
 }
 pub struct CloudRead;
 impl Method for CloudRead {
@@ -872,7 +2034,7 @@ impl Method for CloudRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::CloudChoice;
-    type Error = shapes::CloudErrorCode;
+    type Error = CloudReadError;
 }
 pub struct CloudChoose;
 impl Method for CloudChoose {
@@ -880,10 +2042,10 @@ impl Method for CloudChoose {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = shapes::CloudChooseParams;
     type Answer = shapes::CloudChoice;
-    type Error = shapes::CloudErrorCode;
+    type Error = CloudChooseError;
 }
 pub struct CloudAwsProfiles;
 impl Method for CloudAwsProfiles {
@@ -894,7 +2056,7 @@ impl Method for CloudAwsProfiles {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AwsProfilesResult;
-    type Error = shapes::AwsSetupErrorCode;
+    type Error = CloudAwsProfilesError;
 }
 pub struct CloudAwsBegin;
 impl Method for CloudAwsBegin {
@@ -902,10 +2064,10 @@ impl Method for CloudAwsBegin {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::AwsSetupBeginParams;
     type Answer = shapes::AwsSetupResult;
-    type Error = shapes::AwsSetupErrorCode;
+    type Error = CloudAwsBeginError;
 }
 pub struct CloudAwsRead;
 impl Method for CloudAwsRead {
@@ -916,7 +2078,7 @@ impl Method for CloudAwsRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::AwsSetupReadResult;
-    type Error = shapes::AwsSetupErrorCode;
+    type Error = CloudAwsReadError;
 }
 pub struct CloudAwsPlan;
 impl Method for CloudAwsPlan {
@@ -927,7 +2089,7 @@ impl Method for CloudAwsPlan {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AwsSetupPlanParams;
     type Answer = shapes::AwsSetupResult;
-    type Error = shapes::AwsSetupErrorCode;
+    type Error = CloudAwsPlanError;
 }
 pub struct CloudAwsBack;
 impl Method for CloudAwsBack {
@@ -938,7 +2100,7 @@ impl Method for CloudAwsBack {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AwsSetupPressParams;
     type Answer = shapes::AwsSetupResult;
-    type Error = shapes::AwsSetupErrorCode;
+    type Error = CloudAwsBackError;
 }
 pub struct CloudAwsApprove;
 impl Method for CloudAwsApprove {
@@ -949,7 +2111,7 @@ impl Method for CloudAwsApprove {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AwsSetupPressParams;
     type Answer = shapes::AwsSetupResult;
-    type Error = shapes::AwsSetupErrorCode;
+    type Error = CloudAwsApproveError;
 }
 pub struct CloudAwsRemove;
 impl Method for CloudAwsRemove {
@@ -960,7 +2122,7 @@ impl Method for CloudAwsRemove {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AwsSetupPressParams;
     type Answer = shapes::AwsSetupResult;
-    type Error = shapes::AwsSetupErrorCode;
+    type Error = CloudAwsRemoveError;
 }
 pub struct CloudAwsAgain;
 impl Method for CloudAwsAgain {
@@ -971,7 +2133,7 @@ impl Method for CloudAwsAgain {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AwsSetupPressParams;
     type Answer = shapes::AwsSetupResult;
-    type Error = shapes::AwsSetupErrorCode;
+    type Error = CloudAwsAgainError;
 }
 pub struct CloudAwsClose;
 impl Method for CloudAwsClose {
@@ -982,7 +2144,7 @@ impl Method for CloudAwsClose {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::AwsSetupCloseParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = shapes::AwsSetupErrorCode;
+    type Error = CloudAwsCloseError;
 }
 pub struct CloudAwsGateway;
 impl Method for CloudAwsGateway {
@@ -990,10 +2152,10 @@ impl Method for CloudAwsGateway {
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("machines.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = shapes::AwsSetupGatewayParams;
     type Answer = shapes::AwsSetupGatewayResult;
-    type Error = shapes::AwsSetupErrorCode;
+    type Error = CloudAwsGatewayError;
 }
 pub struct CloudBoxesList;
 impl Method for CloudBoxesList {
@@ -1180,7 +2342,7 @@ impl Method for ComputeAccounts {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = shapes::ComputeAccounts;
-    type Error = shapes::ComputeErrorCode;
+    type Error = ComputeAccountsError;
 }
 pub struct ComputeConnect;
 impl Method for ComputeConnect {
@@ -1191,7 +2353,7 @@ impl Method for ComputeConnect {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeConnectParams;
     type Answer = shapes::ComputeAccounts;
-    type Error = shapes::ComputeErrorCode;
+    type Error = ComputeConnectError;
 }
 pub struct ComputeDisconnect;
 impl Method for ComputeDisconnect {
@@ -1202,7 +2364,7 @@ impl Method for ComputeDisconnect {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeDisconnectParams;
     type Answer = shapes::ComputeAccounts;
-    type Error = shapes::ComputeErrorCode;
+    type Error = ComputeDisconnectError;
 }
 pub struct ComputePrices;
 impl Method for ComputePrices {
@@ -1224,7 +2386,7 @@ impl Method for ComputeOffers {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeCloudParams;
     type Answer = shapes::ComputeOffers;
-    type Error = shapes::ComputeErrorCode;
+    type Error = ComputeOffersError;
 }
 pub struct ComputeGroups;
 impl Method for ComputeGroups {
@@ -1235,7 +2397,7 @@ impl Method for ComputeGroups {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeCloudParams;
     type Answer = shapes::ComputeGroups;
-    type Error = shapes::ComputeErrorCode;
+    type Error = ComputeGroupsError;
 }
 pub struct ComputeGroup;
 impl Method for ComputeGroup {
@@ -1246,7 +2408,7 @@ impl Method for ComputeGroup {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeGroupParams;
     type Answer = shapes::ComputeGroup;
-    type Error = shapes::ComputeErrorCode;
+    type Error = ComputeGroupError;
 }
 pub struct ComputeStart;
 impl Method for ComputeStart {
@@ -1257,7 +2419,7 @@ impl Method for ComputeStart {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(2700000));
     type Params = shapes::ComputeStartParams;
     type Answer = shapes::ComputeGroup;
-    type Error = shapes::ComputeErrorCode;
+    type Error = ComputeStartError;
 }
 pub struct ComputeStop;
 impl Method for ComputeStop {
@@ -1268,7 +2430,7 @@ impl Method for ComputeStop {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeGroupParams;
     type Answer = shapes::ComputeStopResult;
-    type Error = shapes::ComputeErrorCode;
+    type Error = ComputeStopError;
 }
 pub struct ComputeAddresses;
 impl Method for ComputeAddresses {
@@ -1279,7 +2441,7 @@ impl Method for ComputeAddresses {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(2700000));
     type Params = shapes::ComputeGroupParams;
     type Answer = shapes::ComputeAddresses;
-    type Error = shapes::ComputeErrorCode;
+    type Error = ComputeAddressesError;
 }
 pub struct ComputeRun;
 impl Method for ComputeRun {
@@ -1290,7 +2452,7 @@ impl Method for ComputeRun {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Plus("seconds", Duration::from_millis(150000));
     type Params = shapes::ComputeRunParams;
     type Answer = shapes::ComputeRunResult;
-    type Error = shapes::ComputeErrorCode;
+    type Error = ComputeRunError;
 }
 pub struct ComputeStartJob;
 impl Method for ComputeStartJob {
@@ -1301,7 +2463,7 @@ impl Method for ComputeStartJob {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeStartJobParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = shapes::ComputeErrorCode;
+    type Error = ComputeStartJobError;
 }
 pub struct ComputeReadJob;
 impl Method for ComputeReadJob {
@@ -1312,7 +2474,7 @@ impl Method for ComputeReadJob {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeReadJobParams;
     type Answer = shapes::ComputeJobRead;
-    type Error = shapes::ComputeErrorCode;
+    type Error = ComputeReadJobError;
 }
 pub struct ComputeStopJob;
 impl Method for ComputeStopJob {
@@ -1323,5 +2485,5 @@ impl Method for ComputeStopJob {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = shapes::ComputeJobParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = shapes::ComputeErrorCode;
+    type Error = ComputeStopJobError;
 }

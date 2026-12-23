@@ -1,9 +1,5 @@
-#[path = "support/asking.rs"]
-mod asking;
-
 use std::sync::{Arc, Mutex};
 
-use asking::{ask, Happened, Said};
 use async_trait::async_trait;
 use nessa_auth::application::ports::{
     AccessAdmission, AccessError, AccessHold, AccessReader, PortFuture,
@@ -16,6 +12,7 @@ use nessa_conversation::application::{
     ChannelError, ConversationCaller, OwnerTransferred, TransferredWork,
 };
 use nessa_conversation::domain::ProfileId;
+use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person, SignedIn};
 use nessa_gateway_people::{OwnerTransfers, TransferArea};
 use serde_json::{json, Value};

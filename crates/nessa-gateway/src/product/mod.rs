@@ -27,8 +27,6 @@
 
 mod acting;
 mod admission;
-pub(crate) mod agents_describe;
-pub mod agents_listing;
 mod app_conversations;
 mod app_references;
 mod app_session;
@@ -72,22 +70,16 @@ pub use org_link::ServiceLinks;
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{
-    catalog_status, GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState,
-    SessionSettings,
+    GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState, SessionSettings,
 };
 
-mod agent37;
-mod boat;
 mod budgets;
 mod call_access;
 mod changes;
 mod channel;
 mod chat_access;
-mod cloud;
 mod cloud_account;
-mod cloud_aws;
 mod cloud_boxes;
-mod compute;
 mod conversation;
 mod credential_shapes;
 #[cfg(test)]
@@ -131,9 +123,6 @@ mod second_right;
 mod terminal;
 
 pub use native::{DeviceCredentials, NativeSessions};
-
-mod agent_accounts;
-mod agent_runtime;
 
 #[cfg(test)]
 pub use conversation::dispatch as dispatch_conversation;

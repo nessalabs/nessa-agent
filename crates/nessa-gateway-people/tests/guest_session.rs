@@ -1,10 +1,6 @@
-#[path = "support/asking.rs"]
-mod asking;
-
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use asking::{ask, Happened, Said};
 use nessa_auth::adapters::guest_roster::GuestRoster;
 use nessa_auth::adapters::org_statement::{open, seal};
 use nessa_auth::adapters::pairing::NativeIdentity;
@@ -19,6 +15,7 @@ use nessa_auth::domain::org_statement::{OrgStatement, StatementBody};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId, PrincipalId};
 use nessa_contract_people::methods::GuestRefresh;
+use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_people::{GuestSessionArea, GuestSessions};

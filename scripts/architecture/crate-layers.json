@@ -683,11 +683,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-aws-setup",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-browser-contracts",
       "piece": "P"
     },
@@ -725,11 +720,6 @@
       "from": "nessa-gateway",
       "to": "nessa-cloud-sealing",
       "piece": "cloud"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-compute",
-      "piece": "P"
     },
     {
       "from": "nessa-gateway",

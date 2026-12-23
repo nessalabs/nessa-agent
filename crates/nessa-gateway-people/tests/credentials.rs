@@ -1,5 +1,3 @@
-#[path = "support/asking.rs"]
-mod asking;
 #[path = "support/world.rs"]
 mod support;
 
@@ -7,7 +5,6 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use asking::{ask, Happened, Said};
 use async_trait::async_trait;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
@@ -26,6 +23,7 @@ use nessa_contract_people::methods::{
     BrowserLoginCode, CredentialIssue, CredentialIssueWindow, CredentialList, CredentialRevoke,
 };
 use nessa_contract_people::{limits::MAX_LISTED_CREDENTIALS, shapes::CredentialListResult};
+use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_people::{

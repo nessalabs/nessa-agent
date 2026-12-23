@@ -12,7 +12,7 @@ parent: gateway-host-agent-runtimes
 sources:
   - crates/nessa-gateway-machines/src/agents/application/launch_sources.rs
   - crates/nessa-gateway-machines/src/agents/infrastructure/launch_sources.rs
-  - crates/nessa-gateway/src/product/agents_describe.rs
+  - crates/nessa-gateway-machines/src/agent_programs/describe.rs
   - crates/nessa-auth/src/adapters/cedar/policies.cedar
 diagramLinks: {}
 model:

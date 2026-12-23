@@ -1,10 +1,6 @@
-#[path = "support/asking.rs"]
-mod asking;
-
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use asking::{ask, Happened, Said};
 use async_trait::async_trait;
 use nessa_auth::application::group_admin::{
     GroupAdmin, GroupAdminError, GroupChangeOutcome, GroupChangeRequest, GroupMember, GroupsView,
@@ -27,6 +23,7 @@ use nessa_conversation::application::{
     ResourceShareTransition, ShareAnswer, ShareAsk, SharedTarget, SharedWork, MAX_RECEIVED_PAGE,
 };
 use nessa_gateway_frame::testing::{admitted, owner, person, SignedIn};
+use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::{AdmittedAs, Caller};
 use nessa_gateway_people::{Eligible, NotShared, SharedChats, SharingArea, WorkShares};
 use nessa_types::app_identity::ExtensionAppId;

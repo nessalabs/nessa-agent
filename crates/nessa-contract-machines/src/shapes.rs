@@ -259,7 +259,11 @@ pub struct AgentsRuntimeStatusResult {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentsRecheckRuntimesParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nessa_product_values::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub agent: Option<String>,
     pub request_id: String,
 }
@@ -329,6 +333,8 @@ pub enum AgentRuntimeCommandErrorCode {
     NotACatalogAgent,
     #[serde(rename = "launch_changed")]
     LaunchChanged,
+    #[serde(rename = "gateway_cannot_restart")]
+    GatewayCannotRestart,
 }
 impl AgentRuntimeCommandErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -343,6 +349,7 @@ impl AgentRuntimeCommandErrorCode {
             Self::TemporarilyUnavailable => "temporarily_unavailable",
             Self::NotACatalogAgent => "not_a_catalog_agent",
             Self::LaunchChanged => "launch_changed",
+            Self::GatewayCannotRestart => "gateway_cannot_restart",
         }
     }
 }
@@ -351,12 +358,12 @@ impl nessa_product_values::ErrorCode for AgentRuntimeCommandErrorCode {
         self.as_str()
     }
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentExecutableInvalidDetails {
     pub reason: AgentRuntimeInvalidReason,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentRuntimeRateLimitedDetails {
     pub retry_after_ms: u64,
@@ -484,6 +491,44 @@ pub struct AgentAccount {
     pub is_default: bool,
     pub revision: u64,
     pub key_set: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum AgentAccountErrorCode {
+    #[serde(rename = "account_store_unavailable")]
+    AccountStoreUnavailable,
+    #[serde(rename = "account_not_found")]
+    AccountNotFound,
+    #[serde(rename = "account_not_active")]
+    AccountNotActive,
+    #[serde(rename = "account_limit_reached")]
+    AccountLimitReached,
+    #[serde(rename = "label_taken")]
+    LabelTaken,
+    #[serde(rename = "agent_not_installed")]
+    AgentNotInstalled,
+    #[serde(rename = "agent_unavailable")]
+    AgentUnavailable,
+    #[serde(rename = "agent_signs_in_with_its_provider")]
+    AgentSignsInWithItsProvider,
+}
+impl AgentAccountErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AccountStoreUnavailable => "account_store_unavailable",
+            Self::AccountNotFound => "account_not_found",
+            Self::AccountNotActive => "account_not_active",
+            Self::AccountLimitReached => "account_limit_reached",
+            Self::LabelTaken => "label_taken",
+            Self::AgentNotInstalled => "agent_not_installed",
+            Self::AgentUnavailable => "agent_unavailable",
+            Self::AgentSignsInWithItsProvider => "agent_signs_in_with_its_provider",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for AgentAccountErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1323,8 +1368,6 @@ pub struct BoatSaveParams {
 pub enum BoatErrorCode {
     #[serde(rename = "vault_locked")]
     VaultLocked,
-    #[serde(rename = "boat_not_configured")]
-    BoatNotConfigured,
     #[serde(rename = "invalid_request")]
     InvalidRequest,
     #[serde(rename = "boat_storage_unavailable")]
@@ -1344,7 +1387,6 @@ impl BoatErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::VaultLocked => "vault_locked",
-            Self::BoatNotConfigured => "boat_not_configured",
             Self::InvalidRequest => "invalid_request",
             Self::BoatStorageUnavailable => "boat_storage_unavailable",
             Self::BoatResourceMissing => "boat_resource_missing",
@@ -1353,6 +1395,11 @@ impl BoatErrorCode {
             Self::BoatEnvironmentBlocksCredentials => "boat_environment_blocks_credentials",
             Self::BoatSignInUnavailable => "boat_sign_in_unavailable",
         }
+    }
+}
+impl nessa_product_values::ErrorCode for BoatErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
     }
 }
 #[derive(Deserialize, Serialize)]
@@ -2369,6 +2416,11 @@ impl ComputeCloud {
             Self::Lambda => "lambda",
         }
     }
+}
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputeReasonDetails {
+    pub reason: String,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ComputeErrorCode {

@@ -949,8 +949,8 @@ public price list, read from the main branch by
 `nessa-gateway-machines/src/compute/infrastructure/prices.rs` and never built in.
 `crates/nessa-gateway-machines/src/compute` keeps the accounts in the vault, decides
 when one may be connected or let go, runs the sweep and writes the evidence to
-`conversations/audit/compute`; `product/compute.rs` answers the `compute.*`
-methods from it, and `crates/nessa-server/src/composition/compute.rs` wires it, and
+`conversations/audit/compute`; `rented_machines` in `nessa-gateway-machines` answers the
+`compute.*` methods from it, `crates/nessa-server/src/composition/compute.rs` wires it, and
 `composition/machine_tools.rs` beside it is the built-in `nessa-machines` tools an
 agent in a plugin's chat uses.
 
@@ -1243,7 +1243,7 @@ calls of one connection.
 | `crates/nessa-gateway-frame-core` | With no I/O: whether a failed end may say that nothing happened |
 | `crates/nessa-gateway-frame` | `Caller`, `Handle`, `Routes`, `Lanes` and the order a request goes through them. Its `testing` module, behind `test-support`, has the stand-ins for a handler test |
 | `crates/nessa-gateway-people` | Handlers for groups, people, owners, organizations (`enterprise`, `org_policy`), statements and share offers (`attest`), links and guest visits (`linking`), credentials and browser login codes (`credentials`), shared work and what an enterprise is offered of it (`sharing`), folders shared with a paired device (`folders`), the grants a paired device or a webhook holds on a chat (`chat_grants`), giving work to another owner (`transfer`), a guest's session (`guest_session`), vouching for a member who visits another organization (`vouching`) and a team's profiles, connectors and GitHub App (`team`) |
-| `crates/nessa-gateway-machines` | `devices` (this computer, as `devices.list` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets), `agents` (which agent programs are here, their accounts, launches and versions), `compute` (the two rented-compute accounts) and `agent_warm_up` (an agent's first launch). Its handlers are still in `nessa-gateway/src/product`; they come here one file at a time, with agent accounts, model keys, budgets and usage |
+| `crates/nessa-gateway-machines` | `devices` (this computer, as `devices.list` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets), `agents` (which agent programs are here, their accounts, launches and versions), `compute` (the two rented-compute accounts) and `agent_warm_up` (an agent's first launch). `cloud_accounts` answers the requests about Boat, Agent37 and the choice of cloud, `team_setup` those that set up a team gateway in AWS, `rented_machines` those about rented computers, `agent_accounts` those about a person's accounts for an agent, and `this_computer` `devices.list`. The other handlers are still in `nessa-gateway/src/product`; they come here one file at a time, with model keys, budgets and usage |
 | `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice. `area.rs` puts the area together; `door.rs` asks who may touch a chat, which `product/chat_access.rs` and `product/call_access.rs` in the gateway answer; `voice` keeps the voice key and the calls; `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
 | `crates/nessa-gateway-work` | The handlers for the Library's artifacts and folders, for MCP servers, for what a plugin's window asks, for GitHub and for a plugin's records, and the store and the audit of plugins. Its handlers for what is inside an artifact, for issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-github-access` | What connecting, keeping and ending a GitHub sign-in does, for a person and for a team's app, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
@@ -2527,8 +2527,10 @@ merges those choices after validating configured models and prices, then
 publishes through the same audit and admission gate as an override.
 `agents/application/gateway_catalog.rs` holds the snapshot and
 the per-process gateway epoch, `agents/application/runtime_commands.rs` holds
-the Re-check budget and the pin command, and `product/agent_runtime.rs` serves
-`agents.runtimeStatus`, `agents.recheckRuntimes` and `agents.setExecutablePath`.
+the Re-check budget and the pin command. `agent_programs/` in
+`nessa-gateway-machines` answers the `agents.*` methods, and its `ShownAgents` is
+what both `agents.list` and `agents.follow` show. It asks for the gateway's own
+restart through the port `GatewayRestart`, which nessa-server fills in.
 An admin's pin lives in `launch-sources.json` beside the mock choice
 (`agents/{application,infrastructure}/launch_sources.rs`); HostRuntimes reads
 it and nothing else writes it.

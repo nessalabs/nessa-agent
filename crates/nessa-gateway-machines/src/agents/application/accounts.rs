@@ -131,7 +131,7 @@ pub enum Inserted {
 pub enum Renamed {
     Committed(AgentAccount),
     NotFound,
-    RevisionMoved,
+    RevisionMoved(u64),
     LabelTaken,
 }
 
@@ -152,7 +152,7 @@ pub enum KeySet {
     NotFound,
     /// The account is being removed.
     NotActive,
-    RevisionMoved,
+    RevisionMoved(u64),
     /// The account does not keep a key.
     NotApiKey,
 }
@@ -164,7 +164,7 @@ pub enum MarkedRemoving {
     /// It was already being removed: a retry, answered with the row.
     AlreadyRemoving(AgentAccount),
     NotFound,
-    RevisionMoved,
+    RevisionMoved(u64),
 }
 
 /// What setting a default found.
@@ -317,7 +317,7 @@ pub enum AccountCommandError {
     AgentUnavailable,
     NotFound,
     LabelTaken,
-    RevisionMoved,
+    RevisionMoved(u64),
     /// The request id already made a different account.
     RequestReused,
     /// The account is being removed.
@@ -619,7 +619,7 @@ impl AgentAccounts {
         )? {
             Renamed::Committed(account) => Ok(account),
             Renamed::NotFound => Err(AccountCommandError::NotFound),
-            Renamed::RevisionMoved => Err(AccountCommandError::RevisionMoved),
+            Renamed::RevisionMoved(now) => Err(AccountCommandError::RevisionMoved(now)),
             Renamed::LabelTaken => Err(AccountCommandError::LabelTaken),
         }
     }

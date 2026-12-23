@@ -26,6 +26,7 @@ use super::socket::{
 use super::state::{note_limit, ProductRouteState};
 
 mod methods {
+    pub use nessa_contract_machines::methods::*;
     pub use nessa_contract_people::methods::*;
     pub use nessa_contract_sessions::methods::*;
     pub use nessa_contract_work::methods::*;
@@ -188,6 +189,40 @@ answered_by_areas! {
     DirectoryShare
     DirectoryRevoke
     DirectoryGrants
+    BoatStatus
+    BoatSave
+    BoatSignIn
+    BoatCancelSignIn
+    BoatDisconnect
+    Agent37Status
+    Agent37Save
+    Agent37Disconnect
+    CloudRead
+    CloudChoose
+    CloudAwsProfiles
+    CloudAwsBegin
+    CloudAwsRead
+    CloudAwsPlan
+    CloudAwsBack
+    CloudAwsApprove
+    CloudAwsRemove
+    CloudAwsAgain
+    CloudAwsClose
+    CloudAwsGateway
+    ComputeAccounts
+    ComputeConnect
+    ComputeDisconnect
+    ComputeOffers
+    ComputePrices
+    ComputeGroups
+    ComputeGroup
+    ComputeAddresses
+    ComputeStart
+    ComputeStop
+    ComputeRun
+    ComputeStartJob
+    ComputeReadJob
+    ComputeStopJob
     RecordList
     RecordRead
     RecordWrite
@@ -224,6 +259,23 @@ answered_by_areas! {
     IssueSetHelper
     IssueComment
     IssueLinkExternal
+    DevicesList
+    AgentsList
+    AgentsDescribe
+    AgentsRuntimeStatus
+    AgentsRecheckRuntimes
+    AgentsSetExecutablePath
+    AgentsSetEnabled
+    AgentsSetNativeHooks
+    AgentsSetLaunchSource
+    AgentsApplyLaunchSources
+    AgentAccountList
+    AgentAccountAdd
+    AgentAccountRename
+    AgentAccountSetDefault
+    AgentAccountSetKey
+    AgentAccountRemove
+    AgentAccountSignInCommand
 }
 
 pub(super) use answered_by_an_area;

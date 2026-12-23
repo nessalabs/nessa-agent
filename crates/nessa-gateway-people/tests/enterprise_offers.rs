@@ -1,5 +1,3 @@
-#[path = "support/asking.rs"]
-mod asking;
 #[allow(dead_code)]
 #[path = "support/world.rs"]
 mod world;
@@ -9,7 +7,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
-use asking::ask;
 use async_trait::async_trait;
 use nessa_auth::adapters::org_statement::{open, seal};
 use nessa_auth::adapters::pairing::NativeIdentity;
@@ -43,6 +40,7 @@ use nessa_enterprise::link::publication::OwnFacts;
 use nessa_enterprise::link::visitor::{
     OfferEntry, OfferLedger, VisitorAdmitError, VisitorRoster, VisitorRosterConfig,
 };
+use nessa_gateway_frame::testing::ask;
 use nessa_gateway_frame::testing::{owner, person as signed_in};
 use nessa_gateway_people::{EnterpriseOffers, SharingArea};
 use nessa_session_view::domain::ConversationId;
@@ -432,7 +430,11 @@ async fn a_team_of_a_sibling_is_offered_what_a_person_is() {
     let mut unknown = with("group-Sales");
     unknown["access"] = "read".into();
     let refused = ask::<ShareGrant>(&gateway.sharing, &by, unknown).await;
-    let gone = (asking::Happened::Nothing, "share_subject_not_found", None);
+    let gone = (
+        nessa_gateway_frame::testing::Happened::Nothing,
+        "share_subject_not_found",
+        None,
+    );
     assert_eq!(refused, Err(gone));
     let mut design = with("group-Design");
     design["access"] = "read".into();
@@ -613,7 +615,11 @@ async fn a_sibling_that_takes_nothing_in_cannot_be_shared_with() {
     params["access"] = "use".into();
     let by = owner(signed_in("owner", "o1"));
     let refused = ask::<ShareGrant>(&gateway.sharing, &by, params).await;
-    let gone = (asking::Happened::Nothing, "share_subject_not_found", None);
+    let gone = (
+        nessa_gateway_frame::testing::Happened::Nothing,
+        "share_subject_not_found",
+        None,
+    );
     assert_eq!(refused, Err(gone));
     assert_eq!(here.authority.told(), (vec![], vec![]));
 }

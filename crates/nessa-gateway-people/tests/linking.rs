@@ -1,9 +1,5 @@
-#[path = "support/asking.rs"]
-mod asking;
-
 use std::sync::{Arc, Mutex};
 
-use asking::{ask, Happened, Said};
 use async_trait::async_trait;
 use nessa_auth::adapters::guest_roster::GuestRoster;
 use nessa_auth::adapters::org_statement::seal;
@@ -20,6 +16,7 @@ use nessa_contract_people::methods::{
     GuestDial, GuestHangUp, GuestKey, OrgGatewayProof, OrgLink as LinkOrganization, OrgLinkStatus,
     OrgUnlink,
 };
+use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_people::{

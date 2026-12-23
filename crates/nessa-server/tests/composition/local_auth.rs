@@ -111,7 +111,7 @@ fn listed(
     )
     .and_then(|listing| listing.compiled_defaults(snapshot))
     .unwrap();
-    crate::product::agents_listing::AgentsListing::list(&listing, snapshot).unwrap()
+    nessa_gateway_machines::agent_programs::AgentsListing::list(&listing, snapshot).unwrap()
 }
 
 #[test]

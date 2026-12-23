@@ -161,6 +161,8 @@ impl Clock for SystemClock {
 /// has to own. The warm-up is started once the gateway is listening, so it
 /// cannot be started here.
 pub(super) struct LocalProduct {
+    pub(super) compute: Arc<nessa_gateway_machines::compute::application::ComputeDesk>,
+    pub(super) devices: Arc<nessa_gateway_machines::devices::application::Devices>,
     pub(super) routes: ProductRouteState,
     /// Prepared only; the root starts delivery after fallible startup settles.
     pub(super) webhook_delivery: Option<DeliveryDependencies>,
@@ -971,7 +973,6 @@ pub(super) async fn product_state(
         nessa_gateway::product::preview::GatewayPreviewConnections,
     ))
     .with_vault(vault)
-    .with_caller_kinds(caller_kinds)
     .with_windows(admin.clone())
     .with_admin(admin)
     .with_groups(groups, group_admission)
@@ -1021,9 +1022,8 @@ pub(super) async fn product_state(
     }
     product = product.with_gateway_catalog(gateway_catalog.clone());
     let standard_changes = agent_probe.1.as_ref().map(|sign_ins| sign_ins.changes());
-    if let Some(sign_ins) = agent_probe.1 {
-        product = product.with_standard_sign_ins(sign_ins);
-    }
+    let standard_sign_ins = agent_probe.1;
+    let mut enablements = None;
     #[cfg(unix)]
     {
         product = product.with_host_runtimes(host_launch.runtimes().clone());
@@ -1048,12 +1048,12 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     {
         product = product
-            .with_workspaces(workspace_service)
-            .with_cloud_boxes(cloud_boxes_service);
-        if let Some(desk) = cloud_aws_service {
-            product = product.with_cloud_aws(desk);
-        }
+            .with_cloud_boxes(cloud_boxes_service)
+            .with_areas(super::machines_area::cloud_accounts(&workspace_service));
     }
+    #[cfg(not(unix))]
+    let cloud_aws_service = None;
+    product = product.with_areas(super::machines_area::aws_setup(cloud_aws_service));
     #[cfg(unix)]
     let github_live = github.as_ref().and_then(|github| github.live.clone());
     #[cfg(unix)]
@@ -1066,7 +1066,7 @@ pub(super) async fn product_state(
     if let Some(github) = github {
         product = product.with_github(github.connections);
     }
-    product = product.with_compute(compute);
+    product = product.with_areas(super::machines_area::rented_machines(compute.clone()));
     let publishing = nessa_cloud
         .as_ref()
         .map(|cloud| (cloud.accounts.clone(), cloud.pages_url.clone()));
@@ -1162,11 +1162,12 @@ pub(super) async fn product_state(
     }
     // The hub's devices: this machine. Every other computer runs a gateway
     // of its own (ADR 1417).
-    product = product.with_devices(Arc::new(crate::devices::application::Devices::new(
-        Arc::new(crate::devices::infrastructure::SystemMachine::new(
-            namespace.to_path_buf(),
-        )),
+    let devices = Arc::new(crate::devices::application::Devices::new(Arc::new(
+        crate::devices::infrastructure::SystemMachine::new(namespace.to_path_buf()),
     )));
+    product = product.with_areas(super::machines_area::this_computer(devices.clone()));
+    let accounts = super::machines_area::agent_accounts(&product, agent_accounts.clone());
+    product = product.with_areas(accounts);
     let organization_name = std::env::var("NESSA_ORGANIZATION_NAME")
         .ok()
         .filter(|name| !name.is_empty());
@@ -1539,28 +1540,19 @@ pub(super) async fn product_state(
             .with_attachments(attachments.0, attachments.1)
             .with_agents_listing(agents_catalog)
             .with_native_hooks(native_hooks)
-            .with_launch_sources(launch_sources)
-            .with_agent_enablements(Arc::new(
-                nessa_gateway_machines::agents::application::EnablementCommands::new(
-                    Arc::new(super::catalog::CatalogEnabler(catalog_service.clone())),
-                    Arc::new(
-                        nessa_gateway_machines::agents::infrastructure::DurableEnablementAudit::new(
-                            super::catalog::namespace(directory)?,
-                            Arc::new(SystemClock),
-                        )
-                        .map_err(|_| setup_error("agent enablement audit could not be opened"))?,
-                    ),
+            .with_launch_sources(launch_sources);
+        enablements = Some(Arc::new(
+            nessa_gateway_machines::agents::application::EnablementCommands::new(
+                Arc::new(super::catalog::CatalogEnabler(catalog_service.clone())),
+                Arc::new(
+                    nessa_gateway_machines::agents::infrastructure::DurableEnablementAudit::new(
+                        super::catalog::namespace(directory)?,
+                        Arc::new(SystemClock),
+                    )
+                    .map_err(|_| setup_error("agent enablement audit could not be opened"))?,
                 ),
-            ))
-            .with_agent_accounts(
-                agent_accounts
-                    .clone()
-                    .expect("opened for a gateway that composes agents"),
-            );
-        #[cfg(unix)]
-        {
-            product = product.with_self_restart(restart.clone());
-        }
+            ),
+        ));
         // The route redeems on the store the conversation service issues on.
         if let Some((tickets, audit)) = resource_route {
             product = product.with_resource_tickets(tickets, audit);
@@ -1596,6 +1588,18 @@ pub(super) async fn product_state(
     }
     let sessions = super::sessions_area::sessions(&product, voice.clone());
     product = product.with_areas(sessions);
+    #[cfg(unix)]
+    let run_restart = Some(super::machines_area::run_restart(restart.clone()));
+    #[cfg(not(unix))]
+    let run_restart = None;
+    let programs = super::machines_area::agent_programs(
+        &product,
+        standard_sign_ins,
+        enablements,
+        run_restart,
+        caller_kinds,
+    );
+    product = product.with_areas(programs);
     let work = super::work_area::work(&product, github_answered);
     product = product.with_areas(work);
     // The auth directory's parent is the stage namespace. Timings sit in its
@@ -1611,6 +1615,8 @@ pub(super) async fn product_state(
     }
     Ok(LocalProduct {
         routes: product,
+        compute,
+        devices,
         webhook_delivery,
         record_reader,
         catalogue_reader,
@@ -1776,7 +1782,7 @@ struct BuiltConversations {
     metadata: Arc<LocalConversationStore>,
     share_grants: Arc<dyn ShareGrants>,
     attachments: (AttachmentService, HeldReads),
-    agents_catalog: Arc<dyn crate::product::agents_listing::AgentsListing>,
+    agents_catalog: Arc<dyn nessa_gateway_machines::agent_programs::AgentsListing>,
     native_hooks: Arc<crate::agents::infrastructure::NativeHooksPreferences>,
     launch_sources: Arc<crate::agents::infrastructure::LaunchSourcePreferences>,
     /// Which configured agents this run cannot start even though they are
@@ -2597,9 +2603,9 @@ async fn conversations(
         built.started_sources.clone(),
     )?
     .compiled_defaults(&start_catalog)?;
-    crate::product::agents_listing::AgentsListing::list(&agents_catalog, &start_catalog)
+    nessa_gateway_machines::agent_programs::AgentsListing::list(&agents_catalog, &start_catalog)
         .map_err(RunError::Agent)?;
-    let agents_catalog: Arc<dyn crate::product::agents_listing::AgentsListing> =
+    let agents_catalog: Arc<dyn nessa_gateway_machines::agent_programs::AgentsListing> =
         Arc::new(agents_catalog);
     // The one registry of how each agent deletes its own record of a session:
     // the fixed agents' bindings, built above, and OpenCode's, whose binding
@@ -3066,7 +3072,7 @@ impl ComposedAgentsListing {
 }
 
 #[cfg(unix)]
-impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
+impl nessa_gateway_machines::agent_programs::AgentsListing for ComposedAgentsListing {
     fn list(
         &self,
         snapshot: &nessa_catalog::application::CatalogSnapshot,
@@ -3156,7 +3162,7 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
             .map_err(|error| error.to_string())?,
             launch_sources: Vec::new(),
             runtimes: Vec::new(),
-            catalog: nessa_gateway::product::catalog_status(&wire),
+            catalog: nessa_gateway_machines::agent_programs::catalog_status(&wire),
             snapshot_id: wire.snapshot_id,
             gateway_epoch: wire.gateway_epoch,
         })

@@ -1,12 +1,9 @@
-#[path = "support/asking.rs"]
-mod asking;
 #[path = "support/world.rs"]
 mod world;
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use asking::{ask, Happened, Said};
 use nessa_auth::adapters::org_statement::open;
 use nessa_auth::adapters::pairing::NativeIdentity;
 use nessa_auth::application::org_publication::{
@@ -27,6 +24,7 @@ use nessa_enterprise::domain::{
 };
 use nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy;
 use nessa_enterprise::link::application::EnterpriseLink;
+use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person as signed_in};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_people::{SignerSeal, Voucher, VouchingArea};

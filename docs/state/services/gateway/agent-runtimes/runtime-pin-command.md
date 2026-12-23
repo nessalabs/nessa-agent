@@ -10,7 +10,7 @@ summary: "An admin pins the file an agent's own program is. The path is
   still starts the generation, so what is published follows what is stored."
 parent: gateway-agent-runtime-status
 sources:
-  - crates/nessa-gateway/src/product/agent_runtime.rs
+  - crates/nessa-gateway-machines/src/agent_programs/mod.rs
   - crates/nessa-gateway-machines/src/agents/application/launch_sources.rs
   - crates/nessa-gateway-machines/src/agents/infrastructure/launch_sources.rs
   - crates/nessa-gateway-machines/src/agents/application/runtime_commands.rs

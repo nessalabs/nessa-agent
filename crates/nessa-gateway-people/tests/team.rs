@@ -1,10 +1,6 @@
-#[path = "support/asking.rs"]
-mod asking;
-
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use asking::{ask, Happened, Said};
 use async_trait::async_trait;
 use nessa_auth::application::ports::{
     AccessAdmission, AccessError, AccessHold, AccessReader, Clock, PortFuture,
@@ -24,6 +20,7 @@ use nessa_conversation::application::{
 };
 use nessa_conversation::domain::ProfileId;
 use nessa_deployment_core::Revision;
+use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::testing::{owner, person, SignedIn};
 use nessa_gateway_frame::Handle;
 use nessa_gateway_people::{

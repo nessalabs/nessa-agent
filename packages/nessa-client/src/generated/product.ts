@@ -5188,7 +5188,7 @@ export interface AgentLaunchSourceChoice {
   /** The program the next start of the gateway builds this agent from. */
   source: AgentLaunchSource
 }
-/** Store which program an agent starts from. The gateway reads it once when it starts, so the change applies after the gateway restarts; agents.list shows the source the running gateway started with beside the choice stored now. Refused invalid_request for mock on an agent that has no mock, and for a requestId already used for another choice or whose first attempt's choice has since moved. Each change is recorded with its caller before the stored choice moves and again after; audit_unavailable means a record was not written: when the first one was not, nothing changed, and when the second was not, the change stands and agents.list shows it. */
+/** Store which program an agent starts from. The gateway reads it once when it starts, so the change applies after the gateway restarts; agents.list shows the source the running gateway started with beside the choice stored now. Refused invalid_request for mock on an agent that has no mock, and request_reused for a requestId already used for another choice or whose first attempt's choice has since moved. Each change is recorded with its caller before the stored choice moves and again after; agent_runtime_audit_failed means a record was not written: when the first one was not, nothing changed, and when the second was not, the change stands and agents.list shows it. */
 export interface AgentsSetLaunchSourceParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -5202,7 +5202,7 @@ export interface AgentsSetLaunchSourceResult {
   /** False when the agent already had that source stored. */
   applied: boolean
 }
-/** Restart the gateway so each configured agent starts from its stored launch source, when one started from another. The gateway answers first and then drains and starts itself again as one process, so running turns end the way a restart ends them. A retry of the same request id before the restart begins answers restarting true; a retry after it finds nothing owed and answers restarting false. Refused temporarily_unavailable while a restart is already held or the gateway is stopping, unsupported where the gateway cannot start itself again, and audit_unavailable when the restart could not be recorded with its caller and the agents it changes, in which case nothing restarts. */
+/** Restart the gateway so each configured agent starts from its stored launch source, when one started from another. The gateway answers first and then drains and starts itself again as one process, so running turns end the way a restart ends them. A retry of the same request id before the restart begins answers restarting true; a retry after it finds nothing owed and answers restarting false. Refused temporarily_unavailable while a restart is already held or the gateway is stopping, gateway_cannot_restart where the gateway cannot start itself again, and agent_runtime_audit_failed when the restart could not be recorded with its caller and the agents it changes, in which case nothing restarts. */
 export interface AgentsApplyLaunchSourcesParams {
   /** Stable action identifier retained for retries of one logical command. */
   requestId: string
@@ -5416,7 +5416,7 @@ export interface AgentsSetEnabledResult {
   /** The gateway process this enablement was applied in (on a retry after a restart, the earlier process, so the answer names the snapshot of that process; read agents.describe for this process's state). A client orders answers by (gatewayEpoch, snapshotId). */
   gatewayEpoch: GatewayEpoch
 }
-/** Why the gateway refused agents.recheckRuntimes, agents.setExecutablePath or agents.setEnabled. For agents.setEnabled (keyed by principal and requestId), request_reused is another agent, choice or launch, or an earlier attempt with that requestId that never finished because the gateway stopped (read agents.describe, then send a new requestId); a refused attempt may be sent again with the same requestId; launch_changed: the catalog's launch for the agent is no longer the one launchDigest names, and nothing was stored (enabled true without a launchDigest is invalid_request), so read agents.describe and ask the admin again; agent_runtime_storage_failed and agent_runtime_audit_failed mean the change may still be in effect, so read agents.describe again; not_a_catalog_agent: the agent is not a standard-acp agent the catalog lists now (and, for disabling, has no enablement stored), and nothing was stored. request_reused: nothing was done because the requestId was used before for another command. For agents.recheckRuntimes, that is the same principal's requestId among the gateway's last x-recheckBudget.remembered Re-checks, asked for another agent. For agents.setExecutablePath (keyed by agent, principal and requestId), it is another path, a launch-source choice, or an unfinished first attempt whose pin has since been changed by another command. A retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again. conversations_not_configured: this gateway runs no agents, so it keeps no pins. temporarily_unavailable: the gateway could not look at its own computer right now; nothing was stored, and the same request may be sent again. */
+/** Why the gateway refused a method of the agents group. For agents.setEnabled (keyed by principal and requestId), request_reused is another agent, choice or launch, or an earlier attempt with that requestId that never finished because the gateway stopped (read agents.describe, then send a new requestId); a refused attempt may be sent again with the same requestId; launch_changed: the catalog's launch for the agent is no longer the one launchDigest names, and nothing was stored (enabled true without a launchDigest is invalid_request), so read agents.describe and ask the admin again; agent_runtime_storage_failed and agent_runtime_audit_failed mean the change may still be in effect, so read agents.describe again; not_a_catalog_agent: the agent is not a standard-acp agent the catalog lists now (and, for disabling, has no enablement stored), and nothing was stored. request_reused: nothing was done because the requestId was used before for another command. For agents.recheckRuntimes, that is the same principal's requestId among the gateway's last x-recheckBudget.remembered Re-checks, asked for another agent. For agents.setExecutablePath (keyed by agent, principal and requestId), it is another path, a launch-source choice, or an unfinished first attempt whose pin has since been changed by another command. A retry of the same command with the same requestId is answered as the first one was. agent_executable_invalid: the path is not a program this gateway would start, and nothing was stored (details: AgentExecutableInvalidDetails). rate_limited: the Re-check budget is spent, and nothing was started (details: AgentRuntimeRateLimitedDetails). agent_runtime_managed: the agent's program belongs to the image this gateway runs in, so it is neither pinned nor looked for again. agent_runtime_storage_failed: the pin could not be made durable; it may still be in effect, so read the status again. agent_runtime_audit_failed: the pin's record could not be written; the pin may still be in effect, so read the status again. conversations_not_configured: this gateway runs no agents, so it has none to list, pin or change. temporarily_unavailable: the gateway could not do it right now, and the same request may be sent again; the refusal's `applied` says whether something may have changed. For agents.setNativeHooks and agents.setLaunchSource, agent_runtime_storage_failed and agent_runtime_audit_failed mean the choice may still be in effect, so read agents.list again, and request_reused is another choice sent with a requestId that was used before. For agents.applyLaunchSources, agent_runtime_audit_failed means the restart could not be recorded, so it does not happen, and gateway_cannot_restart means this gateway cannot start itself again, so a stored choice takes effect the next time somebody starts it. */
 export const AgentRuntimeCommandErrorCode = {
   RequestReused: "request_reused",
   AgentExecutableInvalid: "agent_executable_invalid",
@@ -5428,6 +5428,7 @@ export const AgentRuntimeCommandErrorCode = {
   TemporarilyUnavailable: "temporarily_unavailable",
   NotACatalogAgent: "not_a_catalog_agent",
   LaunchChanged: "launch_changed",
+  GatewayCannotRestart: "gateway_cannot_restart",
 } as const
 export type AgentRuntimeCommandErrorCode =
   (typeof AgentRuntimeCommandErrorCode)[keyof typeof AgentRuntimeCommandErrorCode]
@@ -5564,6 +5565,19 @@ export interface AgentAccount {
   /** Whether an apiKey account has its key, as its last answered agentAccount.setKey left it. Always false for other kinds. */
   keySet: boolean
 }
+/** Why an agent account was refused. */
+export const AgentAccountErrorCode = {
+  AccountStoreUnavailable: "account_store_unavailable",
+  AccountNotFound: "account_not_found",
+  AccountNotActive: "account_not_active",
+  AccountLimitReached: "account_limit_reached",
+  LabelTaken: "label_taken",
+  AgentNotInstalled: "agent_not_installed",
+  AgentUnavailable: "agent_unavailable",
+  AgentSignsInWithItsProvider: "agent_signs_in_with_its_provider",
+} as const
+export type AgentAccountErrorCode =
+  (typeof AgentAccountErrorCode)[keyof typeof AgentAccountErrorCode]
 /** Every account the calling person may run chats on, per agent, in listing order: default first, then their own accounts in the order they were added. */
 export interface AgentAccountListResult {
   /** The accounts. */
@@ -7948,7 +7962,6 @@ export interface BoatSaveParams {
 /** Typed Boat connection refusals. boat_sign_in_unavailable: this build names no Boat OAuth app, so boat.signIn is not offered; a pasted token still is. Worker unavailable requires a matching Nessa release image; environment blocks credentials requires allowing connected agents in the dedicated Boat environment. No code or diagnostic contains credential values. */
 export const BoatErrorCode = {
   VaultLocked: "vault_locked",
-  BoatNotConfigured: "boat_not_configured",
   InvalidRequest: "invalid_request",
   BoatStorageUnavailable: "boat_storage_unavailable",
   BoatResourceMissing: "boat_resource_missing",
@@ -8014,7 +8027,7 @@ export type Cloud = (typeof Cloud)[keyof typeof Cloud]
 export interface CloudChooseParams {
   cloud: Cloud
 }
-/** Typed refusals of the cloud choice. Not configured: the cloud chosen has no saved connection. Storage unavailable: the choice, or its record, could not be read or kept; nothing changed. */
+/** Typed refusals of the cloud choice. Not configured: the cloud chosen has no saved connection. Storage unavailable: the choice, or its record, could not be read or kept. */
 export const CloudErrorCode = {
   VaultLocked: "vault_locked",
   CloudNotConfigured: "cloud_not_configured",
@@ -12626,6 +12639,11 @@ export type TabErrorCode = (typeof TabErrorCode)[keyof typeof TabErrorCode]
 /** A provider that rents machines. boat is the account signed in for cloud boxes and has no GPUs. */
 export const ComputeCloud = { Boat: "boat", Modal: "modal", Lambda: "lambda" } as const
 export type ComputeCloud = (typeof ComputeCloud)[keyof typeof ComputeCloud]
+/** Attached to a refusal coded compute_account_refused, compute_rejected, compute_unavailable, compute_uncertain or compute_left_running. */
+export interface ComputeReasonDetails {
+  /** Why, in the provider's own words where it gave any; for compute_left_running, why the start failed and why its machines may still run. At most 600 characters. */
+  reason: string
+}
 /** Why a compute method did not do what was asked. compute_not_configured: this gateway rents no machines. compute_not_connected: no account of that provider is saved. compute_already_connected: disconnect the saved account first. compute_in_use: the account still has machines of Nessa's, or something is starting there, so it cannot be disconnected yet. compute_key_refused, compute_account_refused, compute_quota, compute_no_room, compute_rejected: the provider said no, and nothing was changed. compute_shape_not_offered: the provider has no such machine. compute_out_of_bounds: a size, time or script outside the limits. compute_group_differs, compute_job_differs: the name is in use for something else. compute_not_found: no such group, machine or job. compute_unavailable: nothing was changed; ask again. compute_uncertain: it may have happened; asking the same again is safe for every method but compute.run. compute_left_running: the start failed and machines of it may still run; stop the group. compute_unrecorded: the record could not be kept. Nothing new was started; what was asked to end may have ended. compute_storage_unavailable: the vault could not save or delete the account; compute.accounts says whether it is saved. vault_locked: unlock Nessa first. */
 export const ComputeErrorCode = {
   ComputeNotConfigured: "compute_not_configured",

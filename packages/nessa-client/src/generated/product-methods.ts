@@ -1267,40 +1267,94 @@ export interface ProductMethods {
     requestId: true
   }
   "attachment.write": { params: AttachmentWriteParams; result: AttachmentWriteResult }
-  "agentAccount.list": { params: Record<string, never>; result: AgentAccountListResult }
+  "agentAccount.list": {
+    params: Record<string, never>
+    result: AgentAccountListResult
+    errors: "account_store_unavailable"
+  }
   "agentAccount.add": {
     params: Omit<AgentAccountAddParams, "requestId">
     result: AgentAccount
     requestId: true
+    errors:
+      | "account_limit_reached"
+      | "account_not_found"
+      | "account_store_unavailable"
+      | "agent_unavailable"
+      | "label_taken"
   }
-  "agentAccount.rename": { params: AgentAccountRenameParams; result: AgentAccount }
-  "agentAccount.setDefault": { params: AgentAccountSetDefaultParams; result: EmptyResult }
+  "agentAccount.rename": {
+    params: AgentAccountRenameParams
+    result: AgentAccount
+    errors: "account_not_found" | "account_store_unavailable" | "label_taken"
+  }
+  "agentAccount.setDefault": {
+    params: AgentAccountSetDefaultParams
+    result: EmptyResult
+    errors: "account_not_active" | "account_not_found" | "account_store_unavailable"
+  }
   "agentAccount.setKey": {
     params: Omit<AgentAccountSetKeyParams, "requestId">
     result: AgentAccount
     requestId: true
+    errors:
+      | "account_not_active"
+      | "account_not_found"
+      | "account_store_unavailable"
+      | "agent_unavailable"
   }
-  "agentAccount.remove": { params: AgentAccountRemoveParams; result: AgentAccount }
+  "agentAccount.remove": {
+    params: AgentAccountRemoveParams
+    result: AgentAccount
+    errors: "account_not_found" | "account_store_unavailable"
+  }
   "agentAccount.signInCommand": {
     params: AgentAccountSignInCommandParams
     result: AgentAccountSignInCommandResult
+    errors:
+      | "account_not_active"
+      | "account_not_found"
+      | "account_store_unavailable"
+      | "agent_not_installed"
+      | "agent_signs_in_with_its_provider"
+      | "agent_unavailable"
   }
-  "agents.list": { params: Record<string, never>; result: AgentsListResult }
-  "agents.describe": { params: Record<string, never>; result: AgentsDescribeResult }
+  "agents.list": {
+    params: Record<string, never>
+    result: AgentsListResult
+    errors: "conversations_not_configured"
+  }
+  "agents.describe": {
+    params: Record<string, never>
+    result: AgentsDescribeResult
+    errors: never
+  }
   "agents.applyLaunchSources": {
     params: Omit<AgentsApplyLaunchSourcesParams, "requestId">
     result: AgentsApplyLaunchSourcesResult
     requestId: true
+    errors:
+      | "agent_runtime_audit_failed"
+      | "conversations_not_configured"
+      | "gateway_cannot_restart"
   }
   "agents.setLaunchSource": {
     params: Omit<AgentsSetLaunchSourceParams, "requestId">
     result: AgentsSetLaunchSourceResult
     requestId: true
+    errors:
+      | "agent_runtime_audit_failed"
+      | "agent_runtime_storage_failed"
+      | "conversations_not_configured"
   }
   "agents.setNativeHooks": {
     params: Omit<AgentsSetNativeHooksParams, "requestId">
     result: AgentsSetNativeHooksResult
     requestId: true
+    errors:
+      | "agent_runtime_audit_failed"
+      | "agent_runtime_storage_failed"
+      | "conversations_not_configured"
   }
   "agents.follow": {
     params: AgentsFollowParams
@@ -1312,21 +1366,35 @@ export interface ProductMethods {
   "agents.runtimeStatus": {
     params: Record<string, never>
     result: AgentsRuntimeStatusResult
+    errors: never
   }
   "agents.recheckRuntimes": {
     params: Omit<AgentsRecheckRuntimesParams, "requestId">
     result: AgentsRecheckRuntimesResult
     requestId: true
+    errors: "agent_runtime_managed" | "rate_limited"
   }
   "agents.setExecutablePath": {
     params: Omit<AgentsSetExecutablePathParams, "requestId">
     result: AgentsSetExecutablePathResult
     requestId: true
+    errors:
+      | "agent_executable_invalid"
+      | "agent_runtime_audit_failed"
+      | "agent_runtime_managed"
+      | "agent_runtime_storage_failed"
+      | "conversations_not_configured"
   }
   "agents.setEnabled": {
     params: Omit<AgentsSetEnabledParams, "requestId">
     result: AgentsSetEnabledResult
     requestId: true
+    errors:
+      | "agent_runtime_audit_failed"
+      | "agent_runtime_storage_failed"
+      | "conversations_not_configured"
+      | "launch_changed"
+      | "not_a_catalog_agent"
   }
   "conversation.setApprovalMode": {
     params: Omit<ConversationSetApprovalModeParams, "requestId">
@@ -1757,7 +1825,11 @@ export interface ProductMethods {
       | "github_audit_unavailable"
       | "github_live_unavailable"
   }
-  "devices.list": { params: Record<string, never>; result: DevicesListResult }
+  "devices.list": {
+    params: Record<string, never>
+    result: DevicesListResult
+    errors: never
+  }
   "github.cancel": {
     params: Record<string, never>
     result: GithubConnection
@@ -2140,27 +2212,136 @@ export interface ProductMethods {
   "vault.confirmRecoveryCode": { params: VaultRecoveryCodeParams; result: VaultStatus }
   "vault.unlockWithRecoveryCode": { params: VaultRecoveryCodeParams; result: VaultStatus }
   "vault.lock": { params: Record<string, never>; result: VaultStatus }
-  "boat.status": { params: Record<string, never>; result: BoatStatus }
-  "boat.save": { params: BoatSaveParams; result: BoatStatus }
-  "boat.signIn": { params: Record<string, never>; result: BoatStatus }
-  "boat.cancelSignIn": { params: Record<string, never>; result: BoatStatus }
-  "boat.disconnect": { params: Record<string, never>; result: BoatStatus }
-  "agent37.status": { params: Record<string, never>; result: Agent37Status }
-  "agent37.save": { params: Agent37SaveParams; result: Agent37Status }
-  "agent37.disconnect": { params: Record<string, never>; result: Agent37Status }
-  "cloud.read": { params: Record<string, never>; result: CloudChoice }
-  "cloud.choose": { params: CloudChooseParams; result: CloudChoice }
+  "boat.status": {
+    params: Record<string, never>
+    result: BoatStatus
+    errors: "boat_storage_unavailable" | "boat_unreachable"
+  }
+  "boat.save": {
+    params: BoatSaveParams
+    result: BoatStatus
+    errors:
+      | "vault_locked"
+      | "boat_worker_unavailable"
+      | "boat_environment_blocks_credentials"
+      | "boat_resource_missing"
+      | "boat_storage_unavailable"
+      | "boat_unreachable"
+  }
+  "boat.signIn": {
+    params: Record<string, never>
+    result: BoatStatus
+    errors:
+      | "vault_locked"
+      | "boat_sign_in_unavailable"
+      | "boat_storage_unavailable"
+      | "boat_unreachable"
+  }
+  "boat.cancelSignIn": {
+    params: Record<string, never>
+    result: BoatStatus
+    errors: "boat_storage_unavailable" | "boat_unreachable"
+  }
+  "boat.disconnect": {
+    params: Record<string, never>
+    result: BoatStatus
+    errors: "vault_locked" | "boat_storage_unavailable" | "boat_unreachable"
+  }
+  "agent37.status": {
+    params: Record<string, never>
+    result: Agent37Status
+    errors: "agent37_storage_unavailable" | "agent37_unavailable"
+  }
+  "agent37.save": {
+    params: Agent37SaveParams
+    result: Agent37Status
+    errors:
+      | "vault_locked"
+      | "agent37_not_configured"
+      | "agent37_unavailable"
+      | "agent37_resource_missing"
+      | "agent37_storage_unavailable"
+      | "agent37_unreachable"
+  }
+  "agent37.disconnect": {
+    params: Record<string, never>
+    result: Agent37Status
+    errors: "vault_locked" | "agent37_not_configured" | "agent37_storage_unavailable"
+  }
+  "cloud.read": {
+    params: Record<string, never>
+    result: CloudChoice
+    errors: "cloud_storage_unavailable"
+  }
+  "cloud.choose": {
+    params: CloudChooseParams
+    result: CloudChoice
+    errors: "vault_locked" | "cloud_not_configured" | "cloud_storage_unavailable"
+  }
   "preview.open": { params: PreviewOpenParams; result: PreviewOpenResult }
-  "cloud.aws.profiles": { params: Record<string, never>; result: AwsProfilesResult }
-  "cloud.aws.begin": { params: AwsSetupBeginParams; result: AwsSetupResult }
-  "cloud.aws.read": { params: Record<string, never>; result: AwsSetupReadResult }
-  "cloud.aws.plan": { params: AwsSetupPlanParams; result: AwsSetupResult }
-  "cloud.aws.back": { params: AwsSetupPressParams; result: AwsSetupResult }
-  "cloud.aws.approve": { params: AwsSetupPressParams; result: AwsSetupResult }
-  "cloud.aws.remove": { params: AwsSetupPressParams; result: AwsSetupResult }
-  "cloud.aws.again": { params: AwsSetupPressParams; result: AwsSetupResult }
-  "cloud.aws.close": { params: AwsSetupCloseParams; result: EmptyResult }
-  "cloud.aws.gateway": { params: AwsSetupGatewayParams; result: AwsSetupGatewayResult }
+  "cloud.aws.profiles": {
+    params: Record<string, never>
+    result: AwsProfilesResult
+    errors: "aws_setup_unavailable"
+  }
+  "cloud.aws.begin": {
+    params: AwsSetupBeginParams
+    result: AwsSetupResult
+    errors:
+      | "aws_setup_unavailable"
+      | "aws_profile_unknown"
+      | "aws_region_needed"
+      | "aws_denied"
+      | "aws_unavailable"
+      | "aws_stack_stuck"
+      | "aws_audit_unavailable"
+  }
+  "cloud.aws.read": {
+    params: Record<string, never>
+    result: AwsSetupReadResult
+    errors: "aws_setup_unavailable"
+  }
+  "cloud.aws.plan": {
+    params: AwsSetupPlanParams
+    result: AwsSetupResult
+    errors: "aws_setup_unavailable" | "aws_setup_not_open" | "aws_setup_moved_on"
+  }
+  "cloud.aws.back": {
+    params: AwsSetupPressParams
+    result: AwsSetupResult
+    errors: "aws_setup_unavailable" | "aws_setup_not_open" | "aws_setup_moved_on"
+  }
+  "cloud.aws.approve": {
+    params: AwsSetupPressParams
+    result: AwsSetupResult
+    errors: "aws_setup_unavailable" | "aws_setup_not_open" | "aws_setup_moved_on"
+  }
+  "cloud.aws.remove": {
+    params: AwsSetupPressParams
+    result: AwsSetupResult
+    errors: "aws_setup_unavailable" | "aws_setup_not_open" | "aws_setup_moved_on"
+  }
+  "cloud.aws.again": {
+    params: AwsSetupPressParams
+    result: AwsSetupResult
+    errors: "aws_setup_unavailable" | "aws_setup_not_open" | "aws_setup_moved_on"
+  }
+  "cloud.aws.close": {
+    params: AwsSetupCloseParams
+    result: EmptyResult
+    errors: "aws_setup_unavailable" | "aws_audit_unavailable"
+  }
+  "cloud.aws.gateway": {
+    params: AwsSetupGatewayParams
+    result: AwsSetupGatewayResult
+    errors:
+      | "aws_setup_unavailable"
+      | "aws_setup_not_open"
+      | "aws_setup_moved_on"
+      | "aws_denied"
+      | "aws_unavailable"
+      | "aws_stack_stuck"
+  }
   "cloud.boxes.list": { params: Record<string, never>; result: CloudBoxesListResult }
   "cloud.boxes.create": { params: CloudBoxCreateParams; result: CloudBoxCreateResult }
   "cloud.boxes.ensure": { params: CloudBoxEnsureParams; result: CloudBoxCreateResult }
@@ -3217,24 +3398,237 @@ export interface ProductMethods {
     result: AccountKeyUnlocksResult
   }
   "nessaCloud.usage": { params: Record<string, never>; result: CloudUsage }
-  "compute.accounts": { params: Record<string, never>; result: ComputeAccounts }
-  "compute.connect": { params: ComputeConnectParams; result: ComputeAccounts }
-  "compute.disconnect": { params: ComputeDisconnectParams; result: ComputeAccounts }
+  "compute.accounts": {
+    params: Record<string, never>
+    result: ComputeAccounts
+    errors: "compute_storage_unavailable" | "vault_locked"
+  }
+  "compute.connect": {
+    params: ComputeConnectParams
+    result: ComputeAccounts
+    errors:
+      | "compute_account_refused"
+      | "compute_already_connected"
+      | "compute_in_use"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_found"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "compute_unrecorded"
+      | "vault_locked"
+  }
+  "compute.disconnect": {
+    params: ComputeDisconnectParams
+    result: ComputeAccounts
+    errors:
+      | "compute_account_refused"
+      | "compute_in_use"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_found"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "compute_unrecorded"
+      | "vault_locked"
+  }
   "compute.prices": {
     params: Record<string, never>
     result: ComputePrices
     errors: "compute_not_configured"
   }
-  "compute.offers": { params: ComputeCloudParams; result: ComputeOffers }
-  "compute.groups": { params: ComputeCloudParams; result: ComputeGroups }
-  "compute.group": { params: ComputeGroupParams; result: ComputeGroup }
-  "compute.start": { params: ComputeStartParams; result: ComputeGroup }
-  "compute.stop": { params: ComputeGroupParams; result: ComputeStopResult }
-  "compute.addresses": { params: ComputeGroupParams; result: ComputeAddresses }
-  "compute.run": { params: ComputeRunParams; result: ComputeRunResult }
-  "compute.startJob": { params: ComputeStartJobParams; result: EmptyResult }
-  "compute.readJob": { params: ComputeReadJobParams; result: ComputeJobRead }
-  "compute.stopJob": { params: ComputeJobParams; result: EmptyResult }
+  "compute.offers": {
+    params: ComputeCloudParams
+    result: ComputeOffers
+    errors:
+      | "compute_account_refused"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "vault_locked"
+  }
+  "compute.groups": {
+    params: ComputeCloudParams
+    result: ComputeGroups
+    errors:
+      | "compute_account_refused"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "vault_locked"
+  }
+  "compute.group": {
+    params: ComputeGroupParams
+    result: ComputeGroup
+    errors:
+      | "compute_account_refused"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "vault_locked"
+  }
+  "compute.start": {
+    params: ComputeStartParams
+    result: ComputeGroup
+    errors:
+      | "compute_account_refused"
+      | "compute_group_differs"
+      | "compute_key_refused"
+      | "compute_left_running"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_out_of_bounds"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_shape_not_offered"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "compute_unrecorded"
+      | "vault_locked"
+  }
+  "compute.stop": {
+    params: ComputeGroupParams
+    result: ComputeStopResult
+    errors:
+      | "compute_account_refused"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "compute_unrecorded"
+      | "vault_locked"
+  }
+  "compute.addresses": {
+    params: ComputeGroupParams
+    result: ComputeAddresses
+    errors:
+      | "compute_account_refused"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "vault_locked"
+  }
+  "compute.run": {
+    params: ComputeRunParams
+    result: ComputeRunResult
+    errors:
+      | "compute_account_refused"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_out_of_bounds"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "compute_unrecorded"
+      | "vault_locked"
+  }
+  "compute.startJob": {
+    params: ComputeStartJobParams
+    result: EmptyResult
+    errors:
+      | "compute_account_refused"
+      | "compute_job_differs"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_out_of_bounds"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "compute_unrecorded"
+      | "vault_locked"
+  }
+  "compute.readJob": {
+    params: ComputeReadJobParams
+    result: ComputeJobRead
+    errors:
+      | "compute_account_refused"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_out_of_bounds"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "vault_locked"
+  }
+  "compute.stopJob": {
+    params: ComputeJobParams
+    result: EmptyResult
+    errors:
+      | "compute_account_refused"
+      | "compute_key_refused"
+      | "compute_no_room"
+      | "compute_not_configured"
+      | "compute_not_connected"
+      | "compute_not_found"
+      | "compute_out_of_bounds"
+      | "compute_quota"
+      | "compute_rejected"
+      | "compute_storage_unavailable"
+      | "compute_unavailable"
+      | "compute_uncertain"
+      | "compute_unrecorded"
+      | "vault_locked"
+  }
 }
 
 /** The codes any method may be refused with. */

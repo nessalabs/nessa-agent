@@ -590,7 +590,7 @@ mod registry_adapters {
         );
         assert_eq!(
             accounts.set_key(asked("sk-two", "k2")),
-            Err(AccountCommandError::RevisionMoved)
+            Err(AccountCommandError::RevisionMoved(2))
         );
         let listed = accounts.list(&me).expect("list");
         let row = listed
@@ -638,7 +638,7 @@ mod registry_adapters {
         assert!(folder.exists());
         assert_eq!(
             accounts.remove(&me, AgentId::CODEX, made.id(), made.revision() + 1),
-            Err(AccountCommandError::RevisionMoved)
+            Err(AccountCommandError::RevisionMoved(made.revision()))
         );
         let marked = accounts
             .remove(&me, AgentId::CODEX, made.id(), made.revision())
@@ -772,7 +772,7 @@ mod registry_adapters {
         );
         assert_eq!(
             accounts.rename(&caller("p1"), AgentId::CODEX, first.1.id(), "Again", 1),
-            Err(AccountCommandError::RevisionMoved)
+            Err(AccountCommandError::RevisionMoved(2))
         );
         assert_eq!(
             accounts.set_default(&caller("p2"), AgentId::CODEX, first.0.id()),
