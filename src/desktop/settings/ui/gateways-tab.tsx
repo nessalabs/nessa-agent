@@ -56,7 +56,7 @@ export function GatewaysTab() {
   const [credential, setCredential] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [rowError, setRowError] = useState<string | null>(null)
+  const [rowError, setRowError] = useState<{ of: string; says: string } | null>(null)
   const [connectOpen, setConnectOpen] = useState(false)
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(() => new Set())
   const [connectTracker] = useState(attempts)
@@ -131,7 +131,10 @@ export function GatewaysTab() {
     } catch (err) {
       if (!mountedRef.current || registryGenerationRef.current !== generation) return
       if (!(err instanceof GatewayRegistryError && err.reason === "said-on-row"))
-        setRowError(err instanceof Error ? err.message : fallbackError)
+        setRowError({
+          of: gatewayId,
+          says: err instanceof Error ? err.message : fallbackError,
+        })
     } finally {
       if (mountedRef.current && registryGenerationRef.current === generation) {
         pendingRef.current.delete(gatewayId)
@@ -209,7 +212,7 @@ export function GatewaysTab() {
         </Button>
       </div>
 
-      <Group note={rowError ?? undefined} leading>
+      <Group leading>
         {gateways
           .filter((gateway) => !gateway.sshHost)
           .map((gateway) => {
@@ -223,7 +226,9 @@ export function GatewaysTab() {
               gateway.status !== "connected" &&
               box !== undefined &&
               cloudBoxActions(box).includes("tryAgain")
-            const said = connectedBoxDetail(gateway.detail, box && noteOf(box))
+            const failure =
+              rowError?.of === gateway.gatewayId ? rowError.says : gateway.detail
+            const said = connectedBoxDetail(failure, box && noteOf(box))
             return (
               <ItemRow
                 key={gateway.gatewayId}
@@ -243,11 +248,11 @@ export function GatewaysTab() {
                   gateway.isLocal ? (
                     `Local host · ${gatewayStatusLabel(gateway.status)}`
                   ) : (
-                    <>
+                    <span aria-live="polite">
                       {`${cloudBox ? cloudProvider(cloudBox.cloud).name : gateway.url} · ${gatewayStatusLabel(gateway.status)}${
                         said ? ` — ${said}` : ""
                       }`}
-                    </>
+                    </span>
                   )
                 }
                 control={
@@ -324,7 +329,7 @@ export function GatewaysTab() {
                                 void runRowAction(
                                   gateway.gatewayId,
                                   () => deleteCloudBox(gateway.gatewayId),
-                                  "Could not delete Cloud Box VM.",
+                                  "Could not delete the box.",
                                 ),
                             ),
                           ]

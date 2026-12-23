@@ -4,6 +4,7 @@ import {
   cloudBoxActions,
   cloudBoxNote,
   cloudBoxRefusalWords,
+  connectedBoxDetail,
   hasNoCloudBoxes,
   type CloudBox,
   type CloudBoxAction,
@@ -106,10 +107,9 @@ export function deleteChoice(
   box: CloudBox | undefined,
   run: () => void,
 ): RowChoice {
-  const empty = box?.state === "failed"
   return {
     id: "delete",
-    label: empty ? "Delete box" : "Delete VM",
+    label: "Delete box",
     icon: "delete",
     run,
     ask: {
@@ -141,7 +141,7 @@ export function CloudBoxRow({ box, act }: { box: CloudBox; act: Act }) {
       setBusy(false)
     }
   }
-  const said = refused ?? noteOf(box) ?? "Not connected to this window."
+  const said = connectedBoxDetail(refused, noteOf(box)) || "Not connected to this window."
   return (
     <ItemRow
       data-cloud-box={box.boxId}

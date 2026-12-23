@@ -917,6 +917,24 @@ html
   gap: 4px;
 }
 
+.settings-row-actions[data-working] {
+  position: relative;
+}
+
+.settings-row-actions[data-working] > button[data-row-control] {
+  color: transparent;
+}
+
+.settings-row-actions[data-working] > .desktop-working {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: max-content;
+  height: max-content;
+  margin: auto;
+  pointer-events: none;
+}
+
 /*
  * Not available yet, or not in this layout: the name stays readable, and
  * the control rests, dimmed, taking no pointer — the kit's disabled row,

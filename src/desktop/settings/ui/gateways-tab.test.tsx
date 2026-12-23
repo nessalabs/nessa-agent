@@ -93,7 +93,9 @@ describe("GatewaysTab", () => {
     expect(sleepCloudBox).toHaveBeenCalledTimes(1)
     expect(host.textContent).not.toContain("Still at work")
     await sleep()
-    expect(host.textContent).toContain("Not now")
+    expect(host.querySelector('[data-gateway-row="box"]')?.textContent).toContain(
+      "Not now",
+    )
   })
 
   it("places Connect at the top, opens a modal dialog, and submits a remote gateway", async () => {
@@ -323,6 +325,34 @@ describe("GatewaysTab", () => {
     expect(port.delete).toHaveBeenCalledWith(studio.boxId)
   })
 
+  it("shows that a box is being worked on until the cloud answered", async () => {
+    let answer = () => {}
+    await show(
+      { boxes: [studio] },
+      { tryAgain: () => new Promise<void>((resolve) => (answer = resolve)) },
+    )
+    const working = () =>
+      host.querySelector('[data-cloud-box] [role="status"][aria-label="Working"]')
+    await press("tryAgain")
+    expect(working()).not.toBeNull()
+    await act(async () => answer())
+    await settle()
+    expect(working()).toBeNull()
+  })
+
+  it("keeps focus on a row's only button while it works, and asks once", async () => {
+    const takeOffTheList = vi.fn(() => new Promise<void>(() => {}))
+    await show({ boxes: [{ ...studio, onAnotherAccount: true }] }, { takeOffTheList })
+    await settle()
+    const button = host.querySelector<HTMLElement>('[data-row-action="takeOff"]')
+    await act(async () => button?.focus())
+    await click('[data-row-action="takeOff"]')
+    await click('[data-row-action="takeOff"]')
+    expect(takeOffTheList).toHaveBeenCalledTimes(1)
+    expect(document.activeElement).toBe(button)
+    expect(button?.getAttribute("aria-disabled")).toBe("true")
+  })
+
   it("shows a box this window has no connection to, and tries it again", async () => {
     const port = await show({ boxes: [studio] })
     const row = host.querySelector(`[data-cloud-box="${studio.boxId}"]`)
@@ -331,6 +361,19 @@ describe("GatewaysTab", () => {
     await press("tryAgain")
     expect(port.tryAgain).toHaveBeenCalledWith(studio)
     expect(port.list).toHaveBeenCalledTimes(2)
+  })
+
+  it("keeps what a machine costs beside a failure", async () => {
+    await show(
+      { boxes: [studio] },
+      { delete: vi.fn(async () => Promise.reject(new Error("lost"))) },
+    )
+    await press("delete")
+    await click('[data-row-action="confirm"]')
+    await settle()
+    const row = host.querySelector("[data-cloud-box]")?.textContent
+    expect(row).toContain("Something may have changed")
+    expect(row).toContain("cost money")
   })
 
   it("says on the row what the cloud refused", async () => {
