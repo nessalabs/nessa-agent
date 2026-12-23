@@ -4571,7 +4571,6 @@ version = "0.1.0"
 dependencies = [
  "nessa-product-values",
  "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -4607,7 +4606,6 @@ version = "0.1.0"
 dependencies = [
  "nessa-product-values",
  "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -4617,7 +4615,6 @@ dependencies = [
  "nessa-product-values",
  "nessa-types",
  "serde",
- "serde_json",
 ]
 
 [[package]]

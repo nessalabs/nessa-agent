@@ -9,7 +9,6 @@ description = "The cloud area of the gateway's API: the methods, shapes, events 
 [dependencies]
 nessa-product-values = { path = "../nessa-product-values" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 
 [lints]
 workspace = true

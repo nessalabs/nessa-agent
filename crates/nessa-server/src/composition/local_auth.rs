@@ -106,6 +106,7 @@ use nessa_conversation_stores::infrastructure::{
 };
 use nessa_gateway::nessa_cloud::{builders::PageKeysNotReady, publish::Approvers};
 use nessa_local_database::OpenError;
+#[cfg(unix)]
 use nessa_product_values::shapes::{
     ApprovalMode as WireApprovalMode, ApprovalModeChoice as WireApprovalModeChoice,
 };
