@@ -111,7 +111,6 @@ impl TerminalHub {
                     saved_at_ms: now,
                     resumed: false,
                 };
-                let program = stage.argv.first().cloned().unwrap_or_default();
                 match self.apply_with(
                     terminal,
                     super::super::record::RecordEvent::SaveReport,
