@@ -527,7 +527,7 @@ pub struct AwaitedTurn {
 }
 impl Drop for AwaitedTurn {
     fn drop(&mut self) {
-        self.service.inner.thread_reports.await_turn(
+        self.service.inner.sending.thread_reports.await_turn(
             &self.child,
             &self.execution,
             &self.parent,
@@ -540,10 +540,19 @@ impl Drop for AwaitedTurn {
 }
 
 impl ConversationService {
+    pub(in crate::application::service) async fn pending_thread_reports(
+        &self,
+    ) -> Result<Option<Vec<PendingReport>>, ConversationError> {
+        match self.inner.sending.thread_reports.store() {
+            Some(store) => store.pending().await.map(Some),
+            None => Ok(None),
+        }
+    }
+
     /// Keep waiting reports in `store`, so a restart keeps them. Without one
     /// they last as long as this process.
     pub fn bind_thread_reports(&self, store: Arc<dyn ThreadReportStore>) {
-        let _ = self.inner.thread_reports.store.set(store);
+        let _ = self.inner.sending.thread_reports.store.set(store);
     }
 
     /// Queue `report` into its parent once `execution` in `child` finishes.
@@ -558,7 +567,7 @@ impl ConversationService {
         if child == report.parent {
             return ReportRegistration::Refused;
         }
-        let reports = &self.inner.thread_reports;
+        let reports = &self.inner.sending.thread_reports;
         let _registering = reports.registering.lock().await;
         if reports.holds(&child, &report.execution) {
             return ReportRegistration::AlreadyWaiting;
@@ -614,7 +623,7 @@ impl ConversationService {
         };
         // An earlier run left it unfinished: its report says how it ended,
         // and so does this.
-        let restored = self.inner.thread_reports.restored(child, execution);
+        let restored = self.inner.sending.thread_reports.restored(child, execution);
         match found {
             Found::Finished(outcome, reply) => ThreadTurn::Ended(outcome, reply),
             Found::Settling(saved) | Found::Waiting(saved) if restored => {
@@ -636,6 +645,7 @@ impl ConversationService {
         parent: &ConversationId,
     ) -> AwaitedTurn {
         self.inner
+            .sending
             .thread_reports
             .await_turn(child, execution, parent, 1);
         AwaitedTurn {
@@ -679,10 +689,11 @@ impl ConversationService {
                 return;
             }
         }
-        for report in self
-            .inner
-            .thread_reports
-            .claim(child, execution, source.conversation())
+        for report in
+            self.inner
+                .sending
+                .thread_reports
+                .claim(child, execution, source.conversation())
         {
             self.settle_saved(child, &report).await;
         }
@@ -690,14 +701,14 @@ impl ConversationService {
 
     /// Drop a report whose turn will never run.
     pub async fn forget_thread_report(&self, child: &ConversationId, report: &str) {
-        self.inner.thread_reports.forget(child, report);
+        self.inner.sending.thread_reports.forget(child, report);
         self.settle_saved(child, report).await;
     }
 
     /// Let go of the reports on, or to, a deleted conversation.
     pub async fn forget_thread_reports_of(&self, id: &ConversationId) {
-        self.inner.thread_reports.forget_conversation(id);
-        if let Some(store) = self.inner.thread_reports.store() {
+        self.inner.sending.thread_reports.forget_conversation(id);
+        if let Some(store) = self.inner.sending.thread_reports.store() {
             if let Err(error) = store.forget_conversation(id).await {
                 tracing::warn!(conversation_id = %id, %error, "saved thread reports of a deleted conversation were not let go");
             }
@@ -705,13 +716,13 @@ impl ConversationService {
     }
 
     async fn settle_saved(&self, child: &ConversationId, report: &str) {
-        if let Some(store) = self.inner.thread_reports.store() {
+        if let Some(store) = self.inner.sending.thread_reports.store() {
             if let Err(error) = store.settle(child, report).await {
                 tracing::warn!(report, %error, "a settled thread report stays saved; the next start settles it");
                 return;
             }
         }
-        self.inner.thread_reports.fresh().remove(report);
+        self.inner.sending.thread_reports.fresh().remove(report);
     }
 
     /// Load the reports an earlier run saved and look at each thread they
@@ -720,7 +731,7 @@ impl ConversationService {
     /// # Errors
     /// The store's error when its reports cannot be read at all.
     pub async fn resume_thread_reports(&self) -> Result<usize, ConversationError> {
-        let Some(store) = self.inner.thread_reports.store() else {
+        let Some(store) = self.inner.sending.thread_reports.store() else {
             return Ok(0);
         };
         let pending = store.pending().await?;
@@ -730,6 +741,7 @@ impl ConversationService {
             // Saved by this run, not an earlier one: it is that send's.
             if self
                 .inner
+                .sending
                 .thread_reports
                 .fresh()
                 .contains(&saved.report.execution)
@@ -737,9 +749,12 @@ impl ConversationService {
                 continue;
             }
             children.insert(saved.child.clone());
-            self.inner
-                .thread_reports
-                .insert(saved.child, saved.execution, saved.report, true);
+            self.inner.sending.thread_reports.insert(
+                saved.child,
+                saved.execution,
+                saved.report,
+                true,
+            );
         }
         let looks = Arc::new(tokio::sync::Semaphore::new(RESUME_LOOKS));
         let mut running = tokio::task::JoinSet::new();
@@ -797,7 +812,12 @@ impl ConversationService {
     /// cancelled: those count as settling too. One look runs per thread at a
     /// time; one asked for meanwhile runs after it.
     pub async fn look_for_reports(&self, child: ConversationId, failure: bool) {
-        if !self.inner.thread_reports.begin_look(&child, failure) {
+        if !self
+            .inner
+            .sending
+            .thread_reports
+            .begin_look(&child, failure)
+        {
             return;
         }
         let mut failure = failure;
@@ -810,7 +830,7 @@ impl ConversationService {
                     break;
                 }
             }
-            match self.inner.thread_reports.end_look(&child) {
+            match self.inner.sending.thread_reports.end_look(&child) {
                 Some(again) => failure = again,
                 None => return,
             }
@@ -823,7 +843,7 @@ impl ConversationService {
         let service = self.clone();
         let conversation = child.clone();
         tokio::spawn(async move { service.drop_unread_changes(&conversation).await });
-        if !self.inner.thread_reports.watched(child) {
+        if !self.inner.sending.thread_reports.watched(child) {
             return;
         }
         let service = self.clone();
@@ -834,12 +854,17 @@ impl ConversationService {
     /// One look; whether a watched turn is settling.
     async fn look_once(&self, child: &ConversationId, failure: bool) -> bool {
         let mut admitted: Vec<ConversationCaller> = Vec::new();
-        for caller in self.inner.thread_reports.callers(child) {
+        for caller in self.inner.sending.thread_reports.callers(child) {
             match self.check_view_access(child, &caller).await {
                 Ok(()) => admitted.push(caller),
                 // Refused, or gone for good: this person is told nothing.
                 Err(ConversationError::NotFound | ConversationError::Deleted) => {
-                    for report in self.inner.thread_reports.drop_person(child, &caller) {
+                    for report in self
+                        .inner
+                        .sending
+                        .thread_reports
+                        .drop_person(child, &caller)
+                    {
                         self.settle_saved(child, &report).await;
                     }
                 }
@@ -854,15 +879,16 @@ impl ConversationService {
             return false;
         };
         let limit = self.inner.limits.max_input_bytes;
-        let taken = self
-            .inner
-            .thread_reports
-            .take(child, &admitted, |execution, restored| {
-                match watched(child, &history, execution, failure, restored, limit) {
-                    Watched::Finished(text) => Some(text),
-                    Watched::Settling | Watched::Waiting => None,
-                }
-            });
+        let taken =
+            self.inner
+                .sending
+                .thread_reports
+                .take(child, &admitted, |execution, restored| {
+                    match watched(child, &history, execution, failure, restored, limit) {
+                        Watched::Finished(text) => Some(text),
+                        Watched::Settling | Watched::Waiting => None,
+                    }
+                });
         // Each delivery runs on its own, so a parent that cannot take its
         // report yet holds up no other.
         for taken in taken {
@@ -870,6 +896,7 @@ impl ConversationService {
             tokio::spawn(async move { service.deliver_report(taken).await });
         }
         self.inner
+            .sending
             .thread_reports
             .waiting_on(child, &admitted)
             .iter()
@@ -893,8 +920,8 @@ impl ConversationService {
     async fn deliver_report(&self, mut taken: Taken) {
         let report = taken.report.clone();
         let text = taken.text.clone();
-        let retain_for_stop =
-            self.inner.ownership.get().is_some() && self.inner.thread_reports.store.get().is_some();
+        let retain_for_stop = self.inner.ownership.get().is_some()
+            && self.inner.sending.thread_reports.store.get().is_some();
         let pending = PendingReport {
             child: taken.child.clone(),
             execution: taken.watched_execution.clone(),
@@ -1001,7 +1028,8 @@ impl ConversationService {
                 }
             }
             if !paused
-                && (delivered || (waiting && self.inner.thread_reports.store.get().is_none()))
+                && (delivered
+                    || (waiting && self.inner.sending.thread_reports.store.get().is_none()))
             {
                 break;
             }

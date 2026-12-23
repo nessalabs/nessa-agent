@@ -36,7 +36,7 @@ use nessa_agent_domain::agent_execution::permissions::{
 };
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::permissions::{
-    is_remember_option, ActionContext, ApprovalAttribution, ApprovalBasis, ApprovalModeSnapshot,
+    once_option, ActionContext, ApprovalAttribution, ApprovalBasis, ApprovalModeSnapshot,
     PermissionAnswer,
 };
 use nessa_conversation_core::ConversationId;
@@ -56,14 +56,7 @@ pub(in crate::application::service) fn allowed_once(
 }
 
 fn once_allow(choices: &[PermissionOption]) -> Option<&PermissionOptionId> {
-    choices
-        .iter()
-        .find(|option| {
-            option.decision().effect() == PermissionEffect::Allow
-                && !option.kept_by_harness()
-                && !is_remember_option(option.id().as_str())
-        })
-        .map(|option| option.id())
+    once_option(choices, PermissionEffect::Allow).map(PermissionOption::id)
 }
 
 /// The review keys a raise to Full could not answer, under that raise's

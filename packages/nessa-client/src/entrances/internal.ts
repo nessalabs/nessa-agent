@@ -111,10 +111,7 @@ export type {
   ConversationListOptions,
   ConversationPrepareOptions,
   ConversationSubmitOptions,
-  PreparedSubmission,
-  SubmissionInput,
   ConversationShareOptions,
-  ConversationSubmission,
 } from "../presentation/conversation-api.js"
 export type {
   AttachmentApi,
@@ -182,11 +179,20 @@ export {
 } from "../domain/conversation-lease.js"
 export type { CatalogueReadApi } from "../presentation/catalogue-read-api.js"
 export type { DecodedCatalogueResolve } from "../protocol/catalogue-read-validate.js"
+export { conversationTitle } from "../presentation/conversation-api.js"
 export {
-  conversationTitle,
   prepareSubmission,
   preparedSubmissionFields,
-} from "../presentation/conversation-api.js"
+  type ConversationSubmission,
+  type PreparedSubmission,
+  type SubmissionInput,
+} from "../application/prepared-submission.js"
+export type {
+  ChatReadOptions,
+  ChatSendOptions,
+  ClientChat,
+} from "../application/client-chat.js"
+export { reviewSelection } from "../application/review-selection.js"
 export type {
   SendMessageOptions,
   ThreadMessageMode,
@@ -242,7 +248,10 @@ export {
 } from "../application/guest-reach.js"
 export type { ChangesApi } from "../presentation/changes-api.js"
 export { artifactBounds } from "../presentation/artifacts-api.js"
-export type { ArtifactsApi } from "../presentation/artifacts-api.js"
+export type {
+  ArtifactsApi,
+  ArtifactVersionsWhole,
+} from "../presentation/artifacts-api.js"
 export type { LibraryApi } from "../presentation/library-api.js"
 export type { Agent37Api } from "../presentation/agent37-api.js"
 export type { CloudApi, CloudBoxesApi } from "../presentation/cloud-api.js"

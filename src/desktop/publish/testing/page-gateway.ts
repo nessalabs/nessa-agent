@@ -65,11 +65,13 @@ const codes: Partial<Record<CloudRefusalKind, string>> = {
 
 export const usedLittle: NessaCloudUsage = {
   account: "user_sam",
+  username: "sam",
+  needsUsername: false,
   tier: "free",
   publishing: "allowed",
   pages: { used: 1, limit: 10 },
   liveSeconds: { used: 0 },
-  copiedBytes: { used: 0 },
+  storedBytes: { used: 0 },
   publishesToday: { used: 1, limit: 50 },
   liveBytes: 10,
   pageBytes: 20,
@@ -78,7 +80,7 @@ export const usedLittle: NessaCloudUsage = {
 
 export const signedIn: NessaCloudStatus = {
   state: "connected",
-  account: { userId: "user_sam", username: "sam", tier: "free", expiresAt: 1 },
+  account: { account: "user_sam", name: "Sam" },
 }
 
 const chatId = "00000000-0000-4000-8000-000000000001"

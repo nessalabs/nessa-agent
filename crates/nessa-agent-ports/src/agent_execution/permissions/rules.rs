@@ -17,7 +17,9 @@
 
 use crate::agent_execution::permissions::{ActionContext, ApprovalRuleReference};
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, PermissionId};
+use nessa_agent_domain::agent_execution::permissions::{
+    PermissionEffect, PermissionId, PermissionOption, PermissionScope,
+};
 
 /// Option id of Nessa's "always allow in this project" choice.
 pub const REMEMBER_ALLOW: &str = "nessa.remember.allow";
@@ -27,6 +29,22 @@ pub const REMEMBER_DENY: &str = "nessa.remember.deny";
 /// Whether `id` is one of Nessa's remember choices.
 pub fn is_remember_option(id: &str) -> bool {
     id == REMEMBER_ALLOW || id == REMEMBER_DENY
+}
+
+/// The answer of `effect` that holds for this request alone, whatever order the
+/// agent lists its choices in: neither one that the agent program keeps by itself
+/// nor one that Nessa remembers.
+pub fn once_option(
+    choices: &[PermissionOption],
+    effect: PermissionEffect,
+) -> Option<&PermissionOption> {
+    choices.iter().find(|option| {
+        let decision = option.decision();
+        decision.effect() == effect
+            && decision.scope() == &PermissionScope::request()
+            && !option.kept_by_harness()
+            && !is_remember_option(option.id().as_str())
+    })
 }
 
 /// The effect a remember option stores. `None` when `id` is not one.
@@ -238,4 +256,32 @@ pub struct IdleReviewNotices;
 impl ReviewNotices for IdleReviewNotices {
     fn waiting(&self, _: &ReviewNotice) {}
     fn clear(&self, _: &str, _: &ExecutionId, _: &PermissionId) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nessa_agent_domain::agent_execution::permissions::{
+        PermissionApplicationId, PermissionDecision, PermissionOptionId,
+    };
+
+    fn option(id: &str, scope: PermissionScope) -> PermissionOption {
+        let decision = PermissionDecision::new(PermissionEffect::Allow, scope);
+        PermissionOption::new(PermissionOptionId::new(id).unwrap(), id, decision).unwrap()
+    }
+
+    #[test]
+    fn spec_embed_022_once_is_only_this_request() {
+        let application = PermissionApplicationId::new("app").unwrap();
+        let mut choices = vec![
+            option("everywhere", PermissionScope::application(application)),
+            option("always", PermissionScope::request()).kept_by_the_harness(),
+            option(REMEMBER_ALLOW, PermissionScope::request()),
+        ];
+        assert_eq!(once_option(&choices, PermissionEffect::Allow), None);
+        choices.push(option("once", PermissionScope::request()));
+        let once = once_option(&choices, PermissionEffect::Allow).unwrap();
+        assert_eq!(once.id().as_str(), "once");
+        assert_eq!(once_option(&choices, PermissionEffect::Deny), None);
+    }
 }

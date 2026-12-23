@@ -65,7 +65,6 @@ export const cleanRust = [
   "crates/nessa-gateway/src/product/docs.rs",
   "crates/nessa-gateway/src/product/issue_source.rs",
   "crates/nessa-gateway/src/product/issues.rs",
-  "crates/nessa-gateway/tests/product/github.rs",
   "crates/nessa-gateway/tests/product/issue_source.rs",
   "crates/nessa-gateway/tests/product/socket/live_docs.rs",
   "crates/nessa-gateway/tests/product/issues.rs",
@@ -474,7 +473,7 @@ export function commentBlocks(text, path) {
       .trim()
       .replace(/^pub(?:\([^)]*\))? |\b(?:super|self|crate)::/gu, "")
     const item =
-      /^(?:async |const |unsafe )*(?:fn|struct|enum|trait|type|const|static|mod) \w+/u
+      /^(?:async |const |unsafe )*(?:fn|struct|enum|trait|type|const|static|mod) \w+|^\w+:(?!:)/u
     return {
       lines: at,
       key: [

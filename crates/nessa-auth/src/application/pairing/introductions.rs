@@ -25,9 +25,10 @@ pub const MAX_OPEN_INTRODUCTIONS: usize = 4;
 /// How long after the owner declines a phone the same phone is refused.
 pub const DECLINE_COOL_DOWN_MS: u64 = 600_000;
 
-/// An introduction the verifier accepted: the token verified under the
-/// issuer, it is for this gateway's account, and the phone's account key
-/// signed this gateway's native key and the connection's device key.
+/// An introduction the verifier accepted: the phone is of this gateway's
+/// account, by a token the issuer signed or by the account's device list, and
+/// the phone's key signed this gateway's native key and the connection's
+/// device key.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct VerifiedIntroduction {
     phone_key: [u8; 32],
@@ -38,7 +39,8 @@ pub struct VerifiedIntroduction {
 }
 impl VerifiedIntroduction {
     /// Facts the introduction verifier checked. `digest` is SHA-256 of the
-    /// phone token the introduction was signed over.
+    /// phone token the introduction was signed over, or of the statement a
+    /// listed phone signed.
     pub fn new(
         phone_key: [u8; 32],
         device_name: String,
@@ -54,7 +56,7 @@ impl VerifiedIntroduction {
             digest,
         }
     }
-    /// The phone's Nessa Cloud account key.
+    /// The phone's Nessa Cloud key.
     pub fn phone_key(&self) -> &[u8; 32] {
         &self.phone_key
     }
@@ -70,7 +72,7 @@ impl VerifiedIntroduction {
     pub fn attempt(&self) -> AttemptId {
         self.attempt
     }
-    /// SHA-256 of the phone token.
+    /// SHA-256 of the phone token or of the signed statement.
     pub fn digest(&self) -> &[u8; 32] {
         &self.digest
     }

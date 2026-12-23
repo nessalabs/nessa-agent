@@ -1,29 +1,13 @@
 import { conversationErrorCode } from "../domain/conversation-error-code.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { appliedByCause } from "./applied-by-cause.js"
+import { reviewSelection } from "./review-selection.js"
 import { fitsProductShape } from "../protocol/product-shape.js"
 import {
   ConversationErrorCode,
   type ConversationAgentExit,
   type ConversationPermissionSelectionState,
 } from "../generated/product.js"
-
-function permissionSelection(
-  cause: unknown,
-): ConversationPermissionSelectionState | undefined {
-  if (
-    !(cause instanceof NessaRpcError) ||
-    !cause.details ||
-    typeof cause.details !== "object" ||
-    Array.isArray(cause.details) ||
-    Object.keys(cause.details).length !== 1
-  )
-    return undefined
-  const value = (cause.details as Record<string, unknown>).selectionState
-  return value === "pending" || value === "consumed" || value === "unknown"
-    ? value
-    : undefined
-}
 
 /** Refusals this gateway states outright, and what each one means to a person.
  *
@@ -184,7 +168,7 @@ export class NessaConversationControlError extends Error {
         "Conversation control did not return a trustworthy acknowledgement",
       { cause },
     )
-    this.permissionSelection = permissionAnswer ? permissionSelection(cause) : undefined
+    this.permissionSelection = permissionAnswer ? reviewSelection(cause) : undefined
     this.code = rejectionCode(cause)
     const settled =
       this.permissionSelection === "pending" ||

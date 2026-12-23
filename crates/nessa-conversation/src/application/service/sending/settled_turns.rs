@@ -47,7 +47,12 @@ impl InvocationHook for SettledTurnHook {
             return Ok(());
         };
         let service = ConversationService { inner };
-        if service.inner.thread_reports.watched(&self.conversation) {
+        if service
+            .inner
+            .sending
+            .thread_reports
+            .watched(&self.conversation)
+        {
             let service = service.clone();
             let child = self.conversation.clone();
             let failed = result.is_err();

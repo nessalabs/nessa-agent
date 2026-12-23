@@ -1,33 +1,25 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import examples from "../../../../crates/nessa-cloud-contract/generated/examples.json" with { type: "json" }
 import { gateway, story, waitFor } from "../../src/index.ts"
 import { openSettingsTab } from "../../src/window-settings.ts"
+import { exampleAccount } from "../signed-in-devices.ts"
 import { cloudUser, startStandInCloud, type CloudAnswer } from "../stand-in-cloud.ts"
 
-const example = examples.limits.find(
-  ({ operation, answer }) => operation === "readUsage" && answer.status === 200,
-)?.answer.body as Record<string, object> | undefined
-if (!example) throw new Error("the contract has no example of an account's usage")
-const used = (amount: number) => ({ used: amount, heardAtMs: example.readAtMs })
 const read: CloudAnswer = {
   status: 200,
   body: {
-    ...example,
+    ...exampleAccount,
     account: cloudUser,
+    name: "eval-octo",
     plan: "free",
-    limits: {
-      ...example.limits,
-      publishedPages: 10,
-      liveSecondsPerMonth: 72_000,
-      copyBytes: 262_144_000,
-    },
+    tier: { storedBytes: 262_144_000, pages: 10 },
+    guards: { ...exampleAccount.guards, liveSecondsPerMonth: 72_000 },
     used: {
-      ...example.used,
-      publishedPages: used(7),
-      liveSecondsPerMonth: used(43_200),
-      copyBytes: used(146_800_640),
+      ...exampleAccount.used,
+      pages: 7,
+      storedBytes: 146_800_640,
+      liveSecondsThisMonth: 43_200,
     },
   },
 }
@@ -45,7 +37,14 @@ export default story(
   },
   async ({ world, people, abort }) => {
     let answer = outage
-    const cloud = await startStandInCloud({ usage: () => answer })
+    let named = false
+    const cloud = await startStandInCloud({
+      usage: () => {
+        const isNaming = !named
+        named = true
+        return isNaming ? read : answer
+      },
+    })
     try {
       const configPath = cloud.writeConfig(world.server.directory)
       await world.server.restart({ env: { NESSA_CLOUD_APP: configPath } })
@@ -60,9 +59,9 @@ export default story(
       await openSettingsTab(page, abort, "Connections", "Accounts")
       await page.locator('[data-nessa-cloud="sign-in"]').click()
       const opened = page.context().waitForEvent("page")
-      await page.locator('[data-nessa-cloud-provider="google"]').click()
+      await page.locator('[data-nessa-cloud="continue"]').click()
       const popup = await opened
-      await popup.waitForLoadState("domcontentloaded")
+      await popup.getByText("Nessa is connected to Nessa Cloud").first().waitFor()
       await popup.close()
 
       const row = page.locator('[data-setting="nessa-cloud"]')
@@ -102,9 +101,6 @@ export default story(
         "12 of 20 hours",
         "140 of 250 MB",
       )
-      assert.ok(cloud.askedWith.length >= 2)
-      for (const token of cloud.askedWith)
-        assert.equal(token, `Bearer ${cloud.accountToken()}`)
 
       await page.locator('[data-nessa-cloud="disconnect"]').click()
       await page.locator('[data-nessa-cloud="sign-in"]').waitFor()

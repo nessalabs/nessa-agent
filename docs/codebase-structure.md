@@ -1160,7 +1160,8 @@ private-file adapter through physical-write observer loss, failure and recovery.
 
 Client permission controls capture related IDs through
 `packages/nessa-client/src/domain/permission-target.ts` and consume those
-opaque targets in `presentation/conversation-api.ts`. Panel effects and control
+opaque targets in `application/client-chat.ts` and the older
+`presentation/conversation-api.ts`. Panel effects and control
 arguments carry the same target; the desktop gateway source captures it from its
 enclosing read. The factory's tests sit beside it, and panel routing/interleaving
 tests live in `src/conversation/adapters/store/permission-targets.test.ts`.
@@ -1175,8 +1176,9 @@ Client regressions sit beside the factory and panel routing tests live in
 `src/conversation/adapters/store/question-targets.test.ts`; see
 [question targets](design/question-targets.md) for ownership and orderings.
 
-Client message preparation in `presentation/conversation-api.ts` issues copied
-`PreparedSubmission` values before effects and consumes them through `submit`.
+Client message preparation in `application/prepared-submission.ts` issues copied
+`PreparedSubmission` values before effects. `client.chat.send`
+(`application/client-chat.ts`) and the older `submit` consume them.
 `domain/execution-target.ts` captures read-only conversation/execution intent
 for stop/remove from those values or an enclosing view.
 `adapters/store/prepared-operation-table.ts` owns the panel's internal prepared
@@ -1238,7 +1240,7 @@ calls of one connection.
 | `crates/nessa-gateway-people` | Handlers for groups, people, owners, organizations (`enterprise`, `org_policy`), statements and share offers (`attest`), links and guest visits (`linking`), and credentials and browser login codes (`credentials`). Shares and team profiles move here next |
 | `crates/nessa-gateway-machines` | `devices` (this computer, as `devices.list` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets), `agents` (which agent programs are here, their accounts, launches and versions), `compute` (the two rented-compute accounts) and `agent_warm_up` (an agent's first launch). Its handlers are still in `nessa-gateway/src/product`; they come here one file at a time, with agent accounts, model keys, budgets and usage |
 | `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice. `area.rs` puts the area together; `door.rs` asks who may touch a chat, which `product/chat_access.rs` in the gateway answers; `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
-| `crates/nessa-gateway-work` | The handlers for the Library's folders, and the store and the audit of plugins. Its handlers for artifacts, issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
+| `crates/nessa-gateway-work` | The handlers for the Library's folders, for MCP servers and for GitHub, and the store and the audit of plugins. Its handlers for artifacts, issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-github-access` | What connecting, keeping and ending a GitHub sign-in does, for a person and for a team's app, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-installed-apps` | What installing, updating, setting up and removing a plugin does, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews. `terminal/` is the person's terminals ([terminals](design/terminals.md)); its engine runs in `nessa-terminal-helper`, which names this crate and not the gateway. `host_client/` is `nessa host`, which sets a gateway up on another machine over SSH. The gateway still names this crate, until its socket reaches terminals through the way in |
@@ -1331,6 +1333,10 @@ the `own-tests` feature, so they run in their crate only.
 The conversation service (`crates/nessa-conversation/src/application/service/`) has one
 folder per use case. A new method goes with the use case it serves. `service.rs` keeps
 what all of them share: the service's state, how it is built, and who may see a chat.
+State that one use case alone needs is in that folder's own struct, such as
+`SendingState` in `service/sending.rs`. Its fields are private to the folder, so another
+use case asks through a method and the compiler refuses anything else. `Inner` in
+`service.rs` holds only what two or more use cases need.
 
 | Folder | What it does |
 | --- | --- |
@@ -1695,8 +1701,8 @@ grant, carrying what its stand-ins forward), the store an MCP App's
 resources wait in behind their tickets, and the view's tool UI lookup
 (`infrastructure`), and `GET /mcp-resources`, where a ticket is redeemed
 (`entrypoint`); managing the stored servers — `mcpServers.list`, `.save`,
-`.remove` and `.inspect`, their wire in `product/mcp_servers.rs` (which fits
-an inspection to the frame's bound) — is `application/settings.rs` over its
+`.remove` and `.inspect`, their wire in `nessa-gateway-work/src/mcp_servers`
+(which fits an inspection to the frame's bound) — is `application/settings.rs` over its
 ports (`application/ports.rs`), with the adapters
 `infrastructure/stored_servers.rs` (the one reader and writer of
 `agents.mcpServers`), `infrastructure/config_store.rs` (`config.json`, its
@@ -2282,9 +2288,10 @@ used once. `infrastructure/sql/` is the records on SQLite and Postgres through
 the `test-support` feature, `infrastructure/memory/` stands in for both and
 `infrastructure/faults.rs` makes either port slow, offline, deposed, malformed,
 absent or unsure of its outcome. `domain/comments.rs` is what a comment may be
-and how a page of them is cut. `crates/nessa-artifacts-core/` decides what a
-write, a link and a chat's deletion do, with no I/O and Kani proofs. The rules
-are in the [artifact store feature](../design/features/gateway/artifact-store.md).
+and how a page of them is cut. `domain/heading.rs` reads a document's
+first heading. `crates/nessa-artifacts-core/` decides what a write, a link and a
+chat's deletion do, and whether a heading or the name is the title, with no I/O
+and Kani proofs. The rules are in the [artifact store feature](../design/features/gateway/artifact-store.md).
 
 An app's records ([plugin records](../design/features/gateway/plugin-records.md))
 follow the same layers: `nessa-apps-core/src/record.rs` decides revisions, limits
@@ -2292,7 +2299,7 @@ and cursors, `nessa-app-package/src/domain/record.rs` holds keys and values,
 `infrastructure/record_json.rs` checks that a value is JSON, and
 `infrastructure/record_store.rs` keeps them in the installed-app database.
 `nessa-installed-apps/src/records.rs` is the use case,
-`product/app_records.rs` the page's methods, and
+`nessa-gateway-work/src/records.rs` the page's methods, and
 `nessa-server/src/composition/record_tools.rs` the built-in `nessa-records` tools
 an agent in the app's chats uses. Packages built in other repositories and shipped
 with Nessa are in `nessa-app-package/shipped/`.
@@ -3195,7 +3202,7 @@ HTTPS/WebSocket and encrypted SQLite. `application/catch_up.rs` obtains the
 existing zeroizing credential for each page request; `transport.rs` owns bounded
 success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `nessa-gateway-work/src/github/token_vault.rs` uses a separate vault entry for sign-in. `nessa-keychain` holds this computer's vault key and is the legacy import adapter. `nessa-local-database::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
 and `infrastructure/selection.rs` commits selection changes and cleanup evidence.
-`product/github.rs` serializes enable/disable with sign-out;
+`nessa-gateway-work/src/github/standing.rs` serializes enable/disable with sign-out;
 `settings/ui/github-row.tsx` presents that state. Composition
 owns optional lifecycle and CLI output. Tests under `tests/github_relay` exercise
 real SQLite, failures, competing consumers, identity isolation and reconnect
@@ -3207,55 +3214,57 @@ and shared bounds are `protocol/defaults/github-relays.json` and
 [The runbook](../packages/github-webhooks/README.md) and
 [ADR 1117](adr/todo/1117-github-relay.md) describe limits and operations.
 
-The optional `crates/nessa-gateway/src/nessa_cloud` context owns user sign-in,
-gateway enrollment, HPKE encrypted incoming webhooks, the account device directory and phone
-introductions with Nessa Cloud
-([contract](design/nessa-cloud.md)): domain account, key, tier, sign-in provider,
-and webhook (`webhooks/domain`) values; `application/connections.rs` loopback
-enrollment state machine and `webhooks/application` hook lifecycle + supervised
-inbox stream; and infrastructure adapters for the dedicated
-`<namespace>/nessa-cloud/gateway-key` Ed25519 identity, offline
-`hooksAdmissionToken` verification against `protocol/defaults/nessa-cloud.json`,
-vault entries `nessa-cloud.account`, `nessa-cloud.inbox-keys` (`N-1` X25519 HPKE
+The optional `crates/nessa-gateway/src/nessa_cloud` context owns signing in to
+Nessa Cloud, HPKE encrypted incoming webhooks, this computer's row in the account's
+list of devices and phone introductions
+([contract](design/nessa-cloud.md)). `domain/` has the account and the sign-ins the
+gateway keeps, `application/connections.rs` signs in and out through
+`nessa-cloud-client`, `sign_ins.rs` hands the sign-in to those who work under it, and
+`webhooks/` owns the hooks and their inbox stream. `infrastructure/` has
+the `<namespace>/nessa-cloud/gateway-key` Ed25519 identity, the vault entries
+`nessa-cloud.sign-ins` and `nessa-cloud.device` (`vault_store.rs`),
+`nessa-cloud.inbox-keys` (`N-1` X25519 HPKE
 keys), and `nessa-cloud.webhooks`, RFC 9180 HPKE (`DHKEM(X25519, HKDF-SHA256)` +
 `HKDF-SHA256` + `ChaCha20Poly1305`) + PADME + bounded `zstd` envelope opening,
 constant-time provider signature verification and `<= 16 KiB` extraction,
 `ResumeSession` + `EventBinding::admit` turn delivery,
 `directory/{domain,application,infrastructure}` (`NessaCloudDirectory`, which
-lists the Mac with the signed `SignedDevicesHttpClient` and keeps the last
-listing in vault entry `nessa-cloud.directory`, removing it on sign-out through
-the `CloudDeparture` hook), `usage/` (`CloudUsageReader`, which asks Nessa Cloud
-what the connected account uses and keeps nothing,
+keeps this computer's name and address in the account's list of devices),
+`usage/` (`CloudUsageReader`, which reads Nessa Cloud's record of
+the signed-in account and keeps nothing,
 [rules](../design/features/gateway/nessa-cloud-usage.md)),
 `infrastructure/service_http.rs` (the one HTTP client setup and answer limit for
 calls to Nessa's own services), `infrastructure/phone_introduction.rs` (the phone
-introduction verifier and audit native pairing binds), ephemeral
+introduction verifier and audit native pairing binds; a phone that signs with its
+own key is looked up through the directory's `AccountDevices` port), ephemeral
 `/nessa-cloud/callback` listener, and durable private audit records under
 `<namespace>/conversations/audit/nessa-cloud`. `product/nessa_cloud.rs`,
 `product/cloud_usage.rs` and `product/nessa_cloud_hooks.rs` serve `nessaCloud.*`
 and `nessaCloudHooks.*` wire routes without exposing stored tokens or keys;
 `nessa-server/src/composition/nessa_cloud.rs` composes them; and
-`src/desktop/settings/{adapters,ui}/` renders the native provider sign-in modal
+`src/desktop/settings/{adapters,ui}/` renders the sign-in dialog
 and `Settings › Connections › Webhooks`.
 
 The app contract for Library items, live docs, pages, copies, the account key
 and usage ([feature file](../design/features/gateway/nessa-cloud-app-contract.md))
 has one handler file per area in `product/`: `artifacts.rs`, `docs.rs`,
 `publish.rs`, `page_people.rs`, `page_builds.rs`, `copies.rs`,
-`account_key.rs` and `cloud_usage.rs`; `folder.*` is in `nessa-gateway-work`. Until an area is built its file answers
+`account_key.rs` and `cloud_usage.rs`; `folder.*`, `mcpServers.*` and `github.*` are in `nessa-gateway-work`. Until an area is built its file answers
 through `not_available.rs`; `tests/product/socket/not_available.rs` holds one
 row per method.
 
-The phone's side is `crates/nessa-client-core/src/nessa_cloud`: phone sign-in
-through nessa-cloud's phone page, the account key and account in one keychain
-item (`CloudKeychain` port), the signed device directory client (PUT/DELETE
-`self`, `GET ?kind=gateway`) and gateway record verification, all over the
-`nessa_protocol::nessa_cloud` owners; tests are its `tests/nessa_cloud/`.
-`pairing/client.rs::introduce` sends the account introduction over TLS pinned
+The phone's side is `crates/nessa-client-core/src/nessa_cloud`
+([rules](../design/features/gateway/phone-cloud-account.md)): `NessaCloud` signs
+in through the website's device page, lists and removes the account's devices
+and introduces the phone, all over `nessa-cloud-client`. `domain/record.rs`
+(`PhoneRecord`) decides what each step does to the phone's one keychain item, and
+`application/book.rs` (`Book`) is the only one that reads or writes it. Tests are
+its `tests/nessa_cloud/`.
+`pairing/client.rs::introduce` sends the signed introduction over TLS pinned
 to the gateway's native key (`tests/pairing/introduce.rs`), and
 `retained::dial_pinned` dials a gateway known only by its relay.
 `crates/nessa-device-client/src/native_nessa_cloud.rs` is the UniFFI surface
-(`NativeNessaCloud`, `NativeCloudGateway`), with
+(`NativeNessaCloud`, `NativeCloudComputer`), with
 `NativeDeviceSession::introduce` (`tests/session/introduce.rs`).
 
 ## Nessa Cloud formats
@@ -3284,7 +3293,7 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 - `crates/nessa-account-key`: runs those decisions. `application/keys.rs` keeps the key,
   `approvals.rs` lets devices in, `upkeep.rs` and `lock_again.rs` finish what a change
   left, `artifact_keys.rs` makes and shares artifact keys, `ports.rs` names what a caller
-  supplies. `infrastructure/http.rs` calls the key service; `stand_in.rs` is one in memory
+  supplies. `infrastructure/cloud.rs` calls the key service through `nessa-cloud-client`; `stand_in.rs` is one in memory
   that can fail on demand (feature `stand-in`). `application/signed_in.rs` is the
   one owner of "this sign-in still counts": work holds its pass, and signing out waits
   for it ([how](state/services/gateway/sign-in-door.md)). `keeper.rs` runs the background work and the app's changes;
@@ -3312,8 +3321,8 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
 - `crates/nessa-publish-core`: the decisions of a publish and the bounds of a page's
   name and note, with no I/O. `publish_proofs.rs` holds the Kani proofs.
 - `crates/nessa-publish`: publishing, going back, access and take-down for pages on
-  Nessa pages. `application/` has the steps and ports, `infrastructure/` the HTTP
-  client, the SQLite ledger and a stand-in for the service; `tests/pages/` runs over
+  Nessa pages. `application/` has the steps and ports, `infrastructure/` the calls
+  through `nessa-cloud-client`, the SQLite ledger and a stand-in for the service; `tests/pages/` runs over
   both.
 - `crates/nessa-gateway/src/nessa_cloud/publish`: the signed-in account, artifacts,
   audit files and the agent's question. `product/publish.rs` is the wire, and
@@ -3497,6 +3506,7 @@ charts are [Build one app together](state/services/gateway/page-builders.md) and
 | `crates/nessa-builders/src/application` | `PageBuilders`: standing, taking in, copies, drafts, people and saves. The ports are in `ports.rs` |
 | `crates/nessa-builders/src/infrastructure` | The contract's requests and answers over `PagesWire`, the SQL record of releases and of requests, the audit files, and `stand_in` with faults a test can order |
 | `crates/nessa-gateway/src/product/page_people.rs`, `page_builds.rs` | The `page.*` requests of builders, mapped to `PageBuilders` |
+| `crates/nessa-gateway/src/product/page_building.rs` | Opens one sign-in for each request and gives it to every part the request uses: the wire, the shelf, the release maker, the keys and the page views |
 | `crates/nessa-gateway/src/nessa_cloud/builders` | The builders' ports in the gateway: `shelf.rs` over the artifact store, `wire.rs` over the signed-in account, `maker.rs` over publishing, `keys.rs`, and `gate.rs`, where publishing asks whether a version may go live |
 | `crates/nessa-server/src/composition/pages.rs` | Puts publishing and `PageBuilders` together, over the leader's `page-builders.sqlite3` |
 
@@ -3508,7 +3518,7 @@ application::PageBuilders ──decides with──▶ nessa-builders-core
        │ asks
        ▼
 application::ports
-  Pages           ◀── infrastructure::WirePages ──▶ PagesWire ◀── SignedInWire, StandInPages
+  Pages           ◀── infrastructure::WirePages ──▶ PagesWire ◀── OneSignIn, StandInPages
   Shelf           ◀── ArtifactShelf, StandInShelf
   ReleaseRecords  ◀── infrastructure::SqlReleaseRecords
   KeptRequests    ◀── infrastructure::SqlReleaseRecords
@@ -3516,6 +3526,14 @@ application::ports
   ReleaseMaker    ◀── PublishedReleases, StandInMaker
   BuildersAudit   ◀── infrastructure::DurableBuildersAudit
 ```
+
+`PageBuilders` as the server makes it belongs to nobody: what needs a sign-in in
+its wire, shelf, maker and keys is refused. A request gets its own from
+`PageBuilding::for_one_sign_in`. Publishing asks through the gate, which puts in
+only the wire of the sign-in publishing already has. The keys of private pages
+look the sign-in up themselves, so `KeysOfOneSignIn` holds the request's pass
+while they work. Signing out waits for it, refuses new work meanwhile, and stops
+a read that takes too long ([KEYRUN-013](../design/features/gateway/account-key-connection.md)).
 
 Which artifact is a page's is publishing's record; the shelf asks it and keeps
 no copy. The methods answer `not_available_yet` on a gateway that has no Nessa

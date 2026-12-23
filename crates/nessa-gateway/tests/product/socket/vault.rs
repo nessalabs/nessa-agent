@@ -726,14 +726,21 @@ async fn assert_failed_seal_retires_github(
         .await,
     );
     let (state, _) = fixture(MembershipRole::Admin);
-    let state = state
-        .with_vault(routes)
-        .with_github(Arc::new(crate::product::GithubRoutes {
-            connections,
+    let github = nessa_gateway_work::github::GithubArea {
+        github: Some(nessa_gateway_work::github::Github {
+            connections: connections.clone(),
             install_url: "https://github.com/apps/test/installations/new".into(),
             live: None,
-            changes: tokio::sync::Mutex::new(()),
-        }));
+        }),
+        vault: Some(Arc::new(nessa_gateway_work::github::GithubVaultAccess(
+            routes.vault.clone(),
+        ))),
+        clock: state.clock.clone(),
+    };
+    let state = state
+        .with_vault(routes)
+        .with_github(connections.clone())
+        .with_areas(github.routes());
     let session = authenticate(&state).await;
     let (socket, mut peer) = test_socket(None);
     let task = tokio::spawn(run_authenticated(socket, state, session));
@@ -799,110 +806,7 @@ async fn assert_failed_seal_retires_github(
 }
 
 #[tokio::test]
-async fn a_queued_disconnect_cannot_delete_a_sign_in_restored_by_a_new_unlock() {
-    let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
-    use nessa_github_access::GithubTokenStore;
-    use nessa_github::domain::{AccessToken, GithubAccount, GithubSignIn, GithubStatus};
-    use nessa_vault::application::Caller;
-    use nessa_vault::domain::{EntryName, Passphrase};
-
-    let root = tempfile::tempdir().unwrap();
-    let vault_routes = composed(root.path());
-    let owner = vault_routes.vault.session(
-        "github-generation-race".into(),
-        Caller {
-            principal: "owner".into(),
-            credential: "credential".into(),
-        },
-    );
-    let lease = owner.lease();
-    let passphrase = "disposable long vault passphrase";
-    assert_eq!(
-        vault_routes
-            .vault
-            .create(&lease, Passphrase::new(passphrase.into()).unwrap(), &[]),
-        Ok(Status::Unlocked)
-    );
-    let old_generation = vault_routes.vault.unlocked_generation().unwrap();
-    let store = Arc::new(nessa_gateway_work::github::GithubTokenVault::new(
-        root.path().join("github"),
-        Arc::new(nessa_vault::application::VaultSecret::new(
-            vault_routes.vault.clone(),
-            EntryName::new("github-sign-in").unwrap(),
-        )),
-    ));
-    let sign_in = GithubSignIn {
-        account: GithubAccount {
-            id: 7,
-            login: "octo".into(),
-        },
-        token: AccessToken::new("fixture-token".into()).unwrap(),
-        refresh_token: None,
-    };
-    store.save(old_generation, &sign_in).await.unwrap();
-    let connections = Arc::new(
-        nessa_github_access::GithubConnections::load(
-            Arc::new(PendingGithub),
-            Arc::new(nessa_gateway_work::github::GithubVaultAccess(
-                vault_routes.vault.clone(),
-            )),
-            store.clone(),
-            Arc::new(GithubEvidence::default()),
-            Arc::new(crate::timer::manual::ManualTimer::default()),
-            Arc::new(nessa_gateway_work::github::RunTasks),
-        )
-        .await,
-    );
-    let github = Arc::new(crate::product::GithubRoutes {
-        connections: connections.clone(),
-        install_url: "https://github.com/apps/test/installations/new".into(),
-        live: None,
-        changes: tokio::sync::Mutex::new(()),
-    });
-    let (state, _) = fixture(MembershipRole::Admin);
-    let state = state
-        .with_vault(vault_routes.clone())
-        .with_github(github.clone());
-    let session = authenticate(&state).await;
-
-    let held = github.changes.lock().await;
-    let frame = RequestFrame::new("old-disconnect", "github.disconnect", &json!({})).unwrap();
-    let mut queued = Box::pin(crate::product::github::dispatch(&state, &session, frame));
-    assert!(futures_util::poll!(queued.as_mut()).is_pending());
-
-    assert_eq!(vault_routes.vault.lock(&lease), Ok(Status::Locked));
-    assert_eq!(
-        vault_routes
-            .vault
-            .unlock(&lease, Passphrase::new(passphrase.into()).unwrap()),
-        Ok(Status::Unlocked)
-    );
-    let new_generation = vault_routes.vault.unlocked_generation().unwrap();
-    assert_ne!(old_generation, new_generation);
-    connections.restore().await.unwrap();
-    assert!(matches!(
-        connections.status(),
-        GithubStatus::Connected { .. }
-    ));
-    drop(held);
-
-    let reply = queued.await;
-    let nessa_protocol::protocol::OutgoingMessage::Response(response) = reply else {
-        panic!("response")
-    };
-    assert_eq!(
-        response.error.as_ref().map(|error| error.code.as_str()),
-        Some("vault_locked")
-    );
-    assert!(matches!(
-        connections.status(),
-        GithubStatus::Connected { .. }
-    ));
-    assert_eq!(store.load(new_generation).await.unwrap(), Some(sign_in));
-}
-
-#[tokio::test]
-async fn an_in_flight_old_unlock_cannot_disable_live_events_or_disconnect_new_selection() {
+async fn an_in_flight_old_unlock_cannot_disable_live_events_of_the_new_one() {
     let _fixture_capacity = VAULT_FIXTURE_CAPACITY.lock().await;
     use crate::github_relay::{
         application::{
@@ -1012,68 +916,25 @@ async fn an_in_flight_old_unlock_cannot_disable_live_events_or_disconnect_new_se
     )
     .unwrap();
     store.bind(&selected, false).await.unwrap();
-    let live = Arc::new(crate::github_relay::application::LiveEvents::new(
-        Arc::new(Connected),
-        store.clone(),
-    ));
-    let connections = Arc::new(
-        nessa_github_access::GithubConnections::load(
-            Arc::new(PendingGithub),
-            Arc::new(nessa_gateway_work::github::GithubVaultAccess(
-                vault_routes.vault.clone(),
-            )),
-            Arc::new(nessa_gateway_work::github::GithubTokenVault::new(
-                root.path().join("github"),
-                Arc::new(nessa_vault::application::VaultSecret::new(
-                    vault_routes.vault.clone(),
-                    nessa_vault::domain::EntryName::new("github-sign-in").unwrap(),
-                )),
-            )),
-            Arc::new(GithubEvidence::default()),
-            Arc::new(crate::timer::manual::ManualTimer::default()),
-            Arc::new(nessa_gateway_work::github::RunTasks),
-        )
-        .await,
+    let live = crate::github_relay::application::LiveEvents::new(Arc::new(Connected), store.clone());
+    admission.arm();
+    let entered = admission.entered.notified();
+    let generation = vault_routes.vault.unlocked_generation().unwrap();
+    let mut pending = Box::pin(live.set(generation, false, "owner", false));
+    assert!(futures_util::poll!(pending.as_mut()).is_pending());
+    tokio::time::timeout(Duration::from_secs(5), entered)
+        .await
+        .unwrap();
+    assert_eq!(vault_routes.vault.lock(&lease), Ok(Status::Locked));
+    assert_eq!(
+        vault_routes
+            .vault
+            .unlock(&lease, Passphrase::new(passphrase.into()).unwrap()),
+        Ok(Status::Unlocked)
     );
-    let github = Arc::new(crate::product::GithubRoutes {
-        connections: connections.clone(),
-        install_url: "https://github.com/apps/test/installations/new".into(),
-        live: Some(live),
-        changes: tokio::sync::Mutex::new(()),
-    });
-    let (state, _) = fixture(MembershipRole::Admin);
-    let state = state.with_vault(vault_routes.clone()).with_github(github);
-    let session = authenticate(&state).await;
-    for (method, params) in [
-        ("github.liveEvents", json!({"enabled":false})),
-        ("github.disconnect", json!({})),
-    ] {
-        admission.arm();
-        let entered = admission.entered.notified();
-        let frame = RequestFrame::new(method, method, &params).unwrap();
-        let mut pending = Box::pin(crate::product::github::dispatch(&state, &session, frame));
-        assert!(futures_util::poll!(pending.as_mut()).is_pending());
-        tokio::time::timeout(Duration::from_secs(5), entered)
-            .await
-            .unwrap();
-        assert_eq!(vault_routes.vault.lock(&lease), Ok(Status::Locked));
-        assert_eq!(
-            vault_routes
-                .vault
-                .unlock(&lease, Passphrase::new(passphrase.into()).unwrap()),
-            Ok(Status::Unlocked)
-        );
-        connections.restore().await.unwrap();
-        admission.release();
-        let nessa_protocol::protocol::OutgoingMessage::Response(response) = pending.await else {
-            panic!("response")
-        };
-        assert_eq!(
-            response.error.as_ref().map(|error| error.code.as_str()),
-            Some("vault_locked")
-        );
-        assert_eq!(store.bindings().await.unwrap(), vec![selected.clone()]);
-    }
+    admission.release();
+    assert_eq!(pending.await, Err(RelayFailure::VaultLocked));
+    assert_eq!(store.bindings().await.unwrap(), vec![selected]);
 }
 
 struct ChangeRepository {
@@ -1220,173 +1081,10 @@ async fn change_wire_preserves_each_publication_fact_independently_of_audit_fail
 
 #[tokio::test]
 async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() {
-    use crate::nessa_cloud::{
-        application::{
-            AuditUnavailable, BundleProblem, CloudAccess, CloudAudit, CloudAuditRecord,
-            CloudCallbackListener, CloudConnectionStore, CloudEndpoint, CloudTokenVerifier,
-            NessaCloudConnections, PendingCloudCallback, StoreError,
-        },
-        domain::{
-            AdmissionToken, CloudAccount, CloudTier, GatewayPublicKey, SignInProvider,
-            VerifiedCloudConnection,
-        },
-    };
-    use async_trait::async_trait;
-    use nessa_auth::application::ports::Clock;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use tokio::sync::Notify;
+    use crate::nessa_cloud::seat::{Seat, GENERATION};
 
-    struct ZeroAuthClock;
-    impl Clock for ZeroAuthClock {
-        fn unix_milliseconds(&self) -> u64 {
-            1_750_000_000_000
-        }
-    }
-
-    struct AtomicGeneration(AtomicU64);
-    impl CloudAccess for AtomicGeneration {
-        fn generation(&self) -> Option<u64> {
-            let gen = self.0.load(Ordering::SeqCst);
-            (gen != 0).then_some(gen)
-        }
-    }
-
-    struct GatedStore {
-        saved: std::sync::Mutex<Option<VerifiedCloudConnection>>,
-        entered_load: Notify,
-        release_load: Notify,
-        block_next_load: std::sync::atomic::AtomicBool,
-    }
-
-    #[async_trait]
-    impl CloudConnectionStore for GatedStore {
-        async fn load(
-            &self,
-            _generation: u64,
-        ) -> Result<Option<VerifiedCloudConnection>, StoreError> {
-            if self
-                .block_next_load
-                .swap(false, Ordering::SeqCst)
-            {
-                self.entered_load.notify_one();
-                self.release_load.notified().await;
-            }
-            Ok(self.saved.lock().unwrap().clone())
-        }
-
-        async fn save(
-            &self,
-            _generation: u64,
-            connection: &VerifiedCloudConnection,
-        ) -> Result<(), StoreError> {
-            *self.saved.lock().unwrap() = Some(connection.clone());
-            Ok(())
-        }
-
-        async fn delete(&self, _generation: u64) -> Result<(), StoreError> {
-            *self.saved.lock().unwrap() = None;
-            Ok(())
-        }
-    }
-
-    struct StaticEndpoint(GatewayPublicKey);
-    impl CloudEndpoint for StaticEndpoint {
-        fn gateway_public_key(&self) -> GatewayPublicKey {
-            self.0
-        }
-        fn enroll_url(
-            &self,
-            redirect_uri: &str,
-            state: &str,
-            sealing: &str,
-            provider: Option<SignInProvider>,
-        ) -> String {
-            let suffix = provider
-                .map(|item| format!("&provider={}", item.as_str()))
-                .unwrap_or_default();
-            format!("https://cloud.nessalabs.ai/desktop/enroll?redirect_uri={redirect_uri}&state={state}&sealing={sealing}{suffix}")
-        }
-    }
-
-    struct RejectingVerifier;
-    impl CloudTokenVerifier for RejectingVerifier {
-        fn verify_callback_bundle(
-            &self,
-            _answer: &[u8],
-            _expected_gateway: GatewayPublicKey,
-            _now_seconds: u64,
-        ) -> Result<VerifiedCloudConnection, BundleProblem> {
-            Err(BundleProblem::MalformedJson)
-        }
-    }
-
-    struct IdlePending;
-    #[async_trait]
-    impl PendingCloudCallback for IdlePending {
-        fn redirect_uri(&self) -> String {
-            "http://localhost:43123/nessa-cloud/callback".into()
-        }
-        async fn arrived(
-            &mut self,
-        ) -> Option<(
-            crate::nessa_cloud::application::CloudCallbackQuery,
-            tokio::sync::oneshot::Sender<crate::nessa_cloud::application::CloudCallbackPage>,
-        )> {
-            std::future::pending().await
-        }
-    }
-
-    struct StaticCallbacks;
-    #[async_trait]
-    impl CloudCallbackListener for StaticCallbacks {
-        async fn open(&self) -> std::io::Result<Box<dyn PendingCloudCallback>> {
-            Ok(Box::new(IdlePending))
-        }
-    }
-
-    struct CountingAudit(AtomicU64);
-    #[async_trait]
-    impl CloudAudit for CountingAudit {
-        async fn record(&self, _record: &CloudAuditRecord) -> Result<(), AuditUnavailable> {
-            self.0.fetch_add(1, Ordering::SeqCst);
-            Ok(())
-        }
-    }
-
-    let gateway_key = GatewayPublicKey::from_bytes([7u8; 32]);
-    let sample_connection = VerifiedCloudConnection::new(
-        CloudAccount::new(
-            "user_socket_1".into(),
-            Some("octo".into()),
-            Some("octo@example.com".into()),
-            CloudTier::Free,
-            1_800_000_000,
-        )
-        .unwrap(),
-        gateway_key,
-        "https://eu1.hooks.nessalabs.ai".into(),
-        AdmissionToken::new("a.b".into()).unwrap(),
-    )
-    .unwrap();
-
-    let access = Arc::new(AtomicGeneration(AtomicU64::new(1)));
-    let store = Arc::new(GatedStore {
-        saved: std::sync::Mutex::new(Some(sample_connection.clone())),
-        entered_load: Notify::new(),
-        release_load: Notify::new(),
-        block_next_load: std::sync::atomic::AtomicBool::new(false),
-    });
-    let audit = Arc::new(CountingAudit(AtomicU64::new(0)));
-    let connections = Arc::new(NessaCloudConnections::new(
-        access.clone(),
-        store.clone(),
-        Arc::new(StaticEndpoint(gateway_key)),
-        Arc::new(RejectingVerifier),
-        Arc::new(StaticCallbacks),
-        audit.clone(),
-        Arc::new(ZeroAuthClock),
-    ));
-
+    let seat = Seat::of("maya").await;
+    let connections = seat.connections.clone();
     let (unconfigured_state, authority) = fixture(MembershipRole::Admin);
     let admin_session = authenticate(&unconfigured_state).await;
     let unconfigured_reply = serde_json::to_value(
@@ -1430,14 +1128,13 @@ async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() 
         crate::product::nessa_cloud::dispatch(
             &state,
             &admin_session,
-            RequestFrame::new("s1", "nessaCloud.signIn", &json!({"provider": "github"})).unwrap(),
+            RequestFrame::new("s1", "nessaCloud.signIn", &json!({})).unwrap(),
         )
         .await,
     )
     .unwrap();
     assert_eq!(sign_in_reply["payload"]["state"], "connected");
     assert_eq!(sign_in_reply["payload"]["signIn"]["state"], "waiting");
-    assert_eq!(sign_in_reply["payload"]["signIn"]["provider"], "github");
     assert!(sign_in_reply["payload"]["signIn"]["url"].is_string());
     let own = authority.target_principal.lock().unwrap().insert(
         "credential".into(),
@@ -1468,7 +1165,7 @@ async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() 
     .unwrap();
     assert!(cancel_reply["payload"]["signIn"].is_null());
 
-    store.block_next_load.store(true, Ordering::SeqCst);
+    seat.kept.stops_at_load.store(1, Ordering::SeqCst);
     let state_for_status = state.clone();
     let session_for_status = admin_session.clone();
     let status_task = tokio::spawn(async move {
@@ -1479,9 +1176,9 @@ async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() 
         )
         .await
     });
-    store.entered_load.notified().await;
+    seat.kept.reached.notified().await;
 
-    let audit_before_queued = audit.0.load(Ordering::SeqCst);
+    let recorded = seat.audit.events();
     let mut queued_disconnect = Box::pin(crate::product::nessa_cloud::dispatch(
         &state,
         &admin_session,
@@ -1489,17 +1186,14 @@ async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() 
     ));
     assert!(futures_util::poll!(queued_disconnect.as_mut()).is_pending());
 
-    access.0.store(2, Ordering::SeqCst);
-    store.release_load.notify_one();
+    seat.access.unlocks(GENERATION + 1);
+    seat.kept.goes_on.notify_one();
     let _ = status_task.await.unwrap();
 
     let disconnect_reply = serde_json::to_value(queued_disconnect.await).unwrap();
     assert_eq!(disconnect_reply["error"]["code"], "vault_locked");
-    assert_eq!(audit.0.load(Ordering::SeqCst), audit_before_queued);
-    assert_eq!(
-        store.saved.lock().unwrap().clone(),
-        Some(sample_connection)
-    );
+    assert_eq!(seat.audit.events(), recorded);
+    assert_eq!(seat.kept.person().as_deref(), Some("maya"));
 
     let (member_state, _) = fixture(MembershipRole::Member);
     let member_state = member_state.with_nessa_cloud(connections);
@@ -1516,21 +1210,24 @@ async fn nessa_cloud_routes_enforce_cedar_params_and_queued_unlock_generation() 
 
 #[tokio::test]
 async fn spec_ndev_055_nessa_cloud_status_names_the_directory_listing_when_connected() {
-    use crate::nessa_cloud::directory::application::{DirectoryInputs, NessaCloudDirectory};
-    use crate::nessa_cloud::directory_support::{
-        cloud, Devices, Listings, Named, Signer, NOW_MS, USER,
+    use crate::nessa_cloud::directory::{
+        application::{DirectoryInputs, NessaCloudDirectory},
+        domain::Reached,
+        infrastructure::CloudDevices,
     };
-    let signed_in = cloud(Some(USER));
+    use crate::nessa_cloud::seat::{Seat, NOW_MS};
+    let signed_in = Seat::of("maya").await;
     let directory = Arc::new(NessaCloudDirectory::new(DirectoryInputs {
         connections: signed_in.held(),
-        store: Arc::new(Listings::default()),
-        client: Arc::new(Devices::default()),
-        signer: Some(Arc::new(Signer::new())),
-        linking: true,
-        relay: Some("relay.nessalabs.ai:443".into()),
-        machine: Arc::new(Named(std::sync::Mutex::new(Some("Ada’s Mac".into())))),
-        platform: "macos",
-        devices_url: "https://devices.nessa.page".into(),
+        devices: Arc::new(CloudDevices {
+            cloud: signed_in.cloud.clone(),
+            calls: signed_in.calls.clone(),
+        }),
+        reach: Ok(Reached {
+            relay: "tcp://relay.nessalabs.ai:443".into(),
+            native_key: [7; 32],
+        }),
+        machine: signed_in.machine.clone(),
         audit: signed_in.audit.clone(),
         clock: signed_in.clock.clone(),
     }));

@@ -74,7 +74,7 @@ pub fn read_model_choices(
             duplicates.insert(id);
         }
     }
-    let limits = super::binding_limits();
+    let limits = super::bundled_limits();
     let text = ModalitiesDto {
         text: true,
         image: false,

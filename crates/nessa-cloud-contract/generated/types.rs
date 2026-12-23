@@ -13,6 +13,13 @@ pub struct Account {
     pub guards: GuardLimits,
     pub used: AccountUse,
     pub on: ServiceSwitches,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<EmailAddress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<Username>,
+    pub needs_username: bool,
     pub read_at_ms: TimeMs,
 }
 

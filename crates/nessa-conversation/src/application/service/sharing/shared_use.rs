@@ -159,11 +159,11 @@ impl ConversationService {
         revisions: Arc<dyn AuthRevisionSource>,
         rows: Arc<dyn ShareRows>,
     ) {
-        if self.inner.registry_fence.set(fence).is_err() {
+        if self.inner.sharing.registry_fence.set(fence).is_err() {
             return;
         }
-        let _ = self.inner.share_rows.set(rows);
-        let wake = Arc::downgrade(&self.inner.shared_turns);
+        let _ = self.inner.sharing.share_rows.set(rows);
+        let wake = Arc::downgrade(&self.inner.sharing.shared_turns);
         match revisions.subscribe() {
             // A thread of its own, not the runtime's blocking pool: the
             // runtime waits for its blocking tasks when it shuts down, and
@@ -202,7 +202,9 @@ impl ConversationService {
         let RegistrySteady {
             _registry: registry,
         } = self.registry_steady().await?;
-        let shares = Arc::clone(&self.inner.share_guard).read_owned().await;
+        let shares = Arc::clone(&self.inner.sharing.share_guard)
+            .read_owned()
+            .await;
         Ok(SharedSteady {
             _shares: shares,
             _registry: registry,
@@ -212,7 +214,7 @@ impl ConversationService {
     /// The registry fence alone held still: the first of the registry,
     /// owner moves and the share rows, in the order every path takes them.
     pub async fn registry_steady(&self) -> Result<RegistrySteady, ConversationError> {
-        let registry = match self.inner.registry_fence.get() {
+        let registry = match self.inner.sharing.registry_fence.get() {
             Some(fence) => Some(
                 fence
                     .steady()
@@ -231,7 +233,9 @@ impl ConversationService {
     /// guard, as [`Self::shared_steady`] takes them.
     pub async fn shares_steady(&self) -> SharesSteady {
         SharesSteady {
-            _shares: Arc::clone(&self.inner.share_guard).read_owned().await,
+            _shares: Arc::clone(&self.inner.sharing.share_guard)
+                .read_owned()
+                .await,
         }
     }
 
@@ -541,7 +545,7 @@ impl ConversationService {
 
     /// Wake the settling task: a shared turn was saved, or a share changed.
     pub(in crate::application::service) fn shared_turns_changed(&self) {
-        self.inner.shared_turns.notify_one();
+        self.inner.sharing.shared_turns.notify_one();
     }
 
     pub(in crate::application::service) async fn review_is_for(
@@ -777,8 +781,7 @@ impl ConversationService {
             .await?;
         self.inner.live_changes.publish(id);
         if let Some(settled) = settled {
-            self.inner
-                .decision_traces
+            self.decision_traces()
                 .settled(&self.telemetry(), id, &settled);
             self.on_rule_question_settled(id, &project_id, &settled, None)
                 .await;
@@ -790,7 +793,7 @@ impl ConversationService {
     /// The earliest end time, after now, of the share rows that reach a chat
     /// open here with a turn a share started. `None` when no such row ends.
     async fn next_share_end(&self) -> Option<u64> {
-        let rows = self.inner.share_rows.get()?;
+        let rows = self.inner.sharing.share_rows.get()?;
         let now = self.inner.clock.unix_milliseconds();
         let ids: Vec<ConversationId> = self
             .inner
@@ -897,7 +900,7 @@ async fn settle_shared_turns(service: Weak<super::super::Inner>) {
             .min(SETTLE_AT_MOST),
             None => SETTLE_AT_MOST,
         };
-        let wake = Arc::clone(&current.inner.shared_turns);
+        let wake = Arc::clone(&current.inner.sharing.shared_turns);
         drop(current);
         tokio::select! {
             () = wake.notified() => {}

@@ -163,6 +163,7 @@ export async function establishManagedSession(options: NessaClientConnectOptions
     profile: initial.session.profile,
     newRequestId: systemIds.requestId,
     requester,
+    requestTimeoutMs: config.requestTimeoutMs,
     // Uploads go to the gateway this session is connected to, and nowhere a
     // caller names later. `fetch` is looked up per request, so a runtime
     // without one fails at the upload, as a typed `unreachable`.

@@ -4,10 +4,10 @@ use std::sync::atomic::Ordering;
 
 use nessa_account_key::application::{Action, KeyDirectory, Outcome, Status, UnsignedCopy, Upkept};
 use nessa_account_key::domain::{
-    device_of, devices_of, new_id, own_secret, AccountKeyProblem, Draft, KeyServiceProblem,
+    device_of, devices_of, own_secret, AccountKeyProblem, Draft, KeyServiceProblem,
     LONGEST_CHAIN_MS, MOST_VERSIONS_BEHIND,
 };
-use nessa_account_key::infrastructure::stand_in::{Fault, Lie};
+use nessa_account_key::infrastructure::stand_in::{keys_of, Fault, Lie};
 use nessa_cloud_contract::{
     AccountKey, AccountKeyHolder, ArtifactKey, KeyHolder, KeyUse, SaveAccountKeyRequest,
     ServerAccess,
@@ -54,7 +54,7 @@ impl Thief {
     ) -> (SaveAccountKeyRequest, AccountSecret) {
         let next = AccountSecret::random(&OsEntropy).unwrap();
         let draft = next_draft(&self.record, &self.secret, newest, &next, code);
-        let id = new_id(&OsEntropy, "request_").unwrap();
+        let id = nessa_cloud_sealing::random_id(&OsEntropy, "request_").unwrap();
         let request = draft.sign(id, &KeyPairs::of(&next).unwrap()).unwrap();
         (request, next)
     }
@@ -647,7 +647,7 @@ async fn spec_acctkey_027_a_lock_the_thief_spoiled_does_not_stop_the_code() {
         };
         spoils_the_lock_of(&mut record, &laptop.name, changes_the_half);
         draft.locks = record.locks;
-        let id = new_id(&OsEntropy, "request_").unwrap();
+        let id = nessa_cloud_sealing::random_id(&OsEntropy, "request_").unwrap();
         let request = draft.sign(id, &KeyPairs::of(&next).unwrap()).unwrap();
         phone.directory.save_account_key(&request).await.unwrap();
         assert_eq!(status(&laptop).await, Status::Replaced { version: 2 });
@@ -667,7 +667,7 @@ async fn spec_acctkey_026_a_thief_can_not_shut_a_device_out_of_the_key_it_has() 
         let thief = Thief::with(&cloud, &phone);
         let mut record = now(&cloud);
         spoils_the_lock_of(&mut record, &laptop.name, changes_the_half);
-        let id = new_id(&OsEntropy, "request_").unwrap();
+        let id = nessa_cloud_sealing::random_id(&OsEntropy, "request_").unwrap();
         let request = Draft::of(&record)
             .sign(id, &KeyPairs::of(&thief.secret).unwrap())
             .unwrap();
@@ -685,13 +685,11 @@ async fn spec_acctkey_026_a_thief_can_not_shut_a_device_out_of_the_key_it_has() 
         assert_eq!(desktop.secret(), laptop.secret());
         let restarted = cloud.device(1, 1, None);
         assert_eq!(restarted.name, laptop.name);
-        assert!(own_secret(
-            &now(&cloud),
-            &laptop.name,
-            &laptop.vault.kept(&laptop.account).sealing
-        )
-        .unwrap()
-        .is_some());
+        assert!(
+            own_secret(&now(&cloud), &laptop.name, &keys_of(&laptop.name).sealing)
+                .unwrap()
+                .is_some()
+        );
     }
 }
 
@@ -841,7 +839,7 @@ async fn spec_acctkey_026_a_key_that_hides_an_earlier_one_is_refused() {
     let next = AccountSecret::random(&OsEntropy).unwrap();
     let mut draft = next_draft(&thief.record, &thief.secret, &newest, &next, (1, Some(1)));
     draft.earlier.clear();
-    let id = new_id(&OsEntropy, "request_").unwrap();
+    let id = nessa_cloud_sealing::random_id(&OsEntropy, "request_").unwrap();
     let request = draft.sign(id, &KeyPairs::of(&next).unwrap()).unwrap();
     assert!(phone.directory.save_account_key(&request).await.is_err());
     support::stores_unchecked(&cloud, &laptop.account, request);
@@ -856,7 +854,7 @@ async fn spec_acctkey_026_a_key_that_hides_an_earlier_one_is_refused() {
 async fn writes_again(thief: &Device, cloud: &Cloud, change: impl FnOnce(&mut Draft)) {
     let mut draft = Draft::of(&now(cloud));
     change(&mut draft);
-    let id = new_id(&OsEntropy, "request_").unwrap();
+    let id = nessa_cloud_sealing::random_id(&OsEntropy, "request_").unwrap();
     let keys = KeyPairs::of(&secret_of(thief)).unwrap();
     let request = draft.sign(id, &keys).unwrap();
     thief.directory.save_account_key(&request).await.unwrap();
@@ -866,7 +864,7 @@ async fn writes_again(thief: &Device, cloud: &Cloud, change: impl FnOnce(&mut Dr
 async fn spec_acctkey_025_a_thief_who_changed_another_devices_lock_is_still_removed() {
     let cloud = Cloud::new();
     let (laptop, desktop, phone) = stolen(&cloud).await;
-    let theirs = phone.vault.kept(&phone.account).sealing;
+    let theirs = keys_of(&phone.name).sealing;
     writes_again(&phone, &cloud, |draft| {
         for lock in &mut draft.locks {
             if let AccountKeyHolder::Device {
@@ -919,7 +917,7 @@ async fn spec_acctkey_027_a_replacement_without_any_code_does_not_stop_the_code(
     let statement = next_account_key_statement(&draft.public_key).unwrap();
     let continues = KeyPairs::of(&thief.secret).unwrap().sign(&statement);
     draft.public_key.follows.as_mut().unwrap().continues = to_text(&continues);
-    let id = new_id(&OsEntropy, "request_").unwrap();
+    let id = nessa_cloud_sealing::random_id(&OsEntropy, "request_").unwrap();
     let request = draft.sign(id, &KeyPairs::of(&next).unwrap()).unwrap();
     phone.directory.save_account_key(&request).await.unwrap();
     assert_eq!(status(&laptop).await, Status::Replaced { version: 2 });
@@ -1231,7 +1229,7 @@ async fn spec_acctkey_025_the_code_never_changes_within_a_version() {
             *sealing = to_text(&support::half(66));
         }
     }
-    let id = new_id(&OsEntropy, "request_").unwrap();
+    let id = nessa_cloud_sealing::random_id(&OsEntropy, "request_").unwrap();
     let request = draft.sign(id, &KeyPairs::of(&secret_of(&phone)).unwrap());
     let request = request.unwrap();
     assert!(phone.directory.save_account_key(&request).await.is_err());

@@ -149,7 +149,7 @@ function BesideChat({
         <p className="artifact-tab-chat-about">
           <ArtifactGlyph kind={artifactKindOf(tab.file)} />
           <span>
-            {artifactTitleOf(tab.file.name)}
+            {artifactTitleOf(tab.file)}
             <small>Its first chat was deleted. This one can edit it too.</small>
           </span>
         </p>

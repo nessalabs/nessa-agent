@@ -4,7 +4,7 @@ use crate::application::{
     LinkedArtifact,
 };
 use crate::application::{Changed, RecordsError, StoredFile};
-use crate::domain::{BlobName, Place};
+use crate::domain::{BlobName, FoldedName, Heading, Place};
 use nessa_agent_domain::{
     agent_execution::{executions::ExecutionId, leases::LeaseId},
     common::value_objects::{MediaType, Sha256Digest},
@@ -21,7 +21,7 @@ use std::collections::HashMap;
 
 pub(super) const HEAD: &str =
     "id, organization, owner_kind, owner, app, name, made_in, created_at, change, newest, held,
-    folder, project";
+    folder, project, renamed";
 
 pub(super) struct Head {
     pub id: ArtifactId,
@@ -33,6 +33,7 @@ pub(super) struct Head {
     pub newest: u32,
     pub held: u64,
     pub place: Place,
+    pub renamed: bool,
 }
 
 impl Head {
@@ -112,6 +113,7 @@ pub(super) fn head(row: &Row) -> Result<Head, RecordsError> {
         newest: row.get(9)?,
         held: row.get(10)?,
         place: folders::place(row.get(11)?, row.get(12)?)?,
+        renamed: row.get::<u64>(13)? != 0,
     })
 }
 
@@ -167,10 +169,11 @@ pub(super) fn insert_version(
             .collect::<Vec<_>>()
             .join(",")
     });
+    let folded = file.heading.as_ref().map(Heading::folded);
     tx.execute(
         "INSERT INTO versions(artifact, number, blob, digest, media_type, size, source, lease,
-                              turn, app, recorded_at, replaced, comment)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                              turn, app, recorded_at, replaced, comment, heading, heading_folded)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
             id.to_string(),
             number,
@@ -184,7 +187,9 @@ pub(super) fn insert_version(
             app,
             draft.recorded_at_ms,
             replaced,
-            write.ask.comment().map(|comment| comment.to_string())
+            write.ask.comment().map(|comment| comment.to_string()),
+            file.heading.as_ref().map(Heading::as_str),
+            folded.as_ref().map(FoldedName::as_str)
         ],
     )?;
     for (position, person) in std::iter::once(&draft.author)
@@ -257,7 +262,7 @@ pub(super) fn versions(
     }
     tx.query(
         "SELECT number, blob, digest, media_type, size, source, lease, turn, app, recorded_at,
-                replaced, comment
+                replaced, comment, heading
          FROM versions WHERE artifact = ? AND number BETWEEN ? AND ? ORDER BY number",
         params![id.to_string(), first, last],
     )?
@@ -294,9 +299,29 @@ fn version(
                 .get::<Option<String>>(first + 11)?
                 .map(|text| artifact_id(&text))
                 .transpose()?,
+            heading: heading(row, first + 12)?,
         },
         blob(&row.get::<String>(first + 1)?)?,
     ))
+}
+
+pub(super) fn heading(row: &Row, at: usize) -> Result<Option<Heading>, RecordsError> {
+    row.get::<Option<String>>(at)?
+        .map(|text| Heading::new(&text).ok_or_else(|| corrupt("a heading")))
+        .transpose()
+}
+
+pub(super) fn newest_heading(
+    tx: &mut dyn Tx,
+    head: &Head,
+) -> Result<Option<Heading>, RecordsError> {
+    let row = tx
+        .query_opt(
+            "SELECT heading FROM versions WHERE artifact = ? AND number = ?",
+            params![head.id.to_string(), head.newest],
+        )?
+        .ok_or_else(|| corrupt("an artifact with no newest version"))?;
+    heading(&row, 0)
 }
 
 fn shown(head: Head, newest: ArtifactVersion) -> Artifact {
@@ -304,6 +329,7 @@ fn shown(head: Head, newest: ArtifactVersion) -> Artifact {
         id: head.id,
         owner: head.owner,
         name: head.name,
+        renamed: head.renamed,
         place: head.place,
         made_in: head.made_in,
         created_at_ms: head.created_at_ms,
@@ -358,10 +384,11 @@ pub(super) fn in_chat(
         "SELECT artifacts.id, artifacts.organization, artifacts.owner_kind, artifacts.owner, artifacts.app,
                 artifacts.name, artifacts.made_in, artifacts.created_at, artifacts.change,
                 artifacts.newest, artifacts.held, artifacts.folder,
-                artifacts.project, versions.number, versions.blob,
+                artifacts.project, artifacts.renamed, versions.number, versions.blob,
                 versions.digest, versions.media_type, versions.size, versions.source,
                 versions.lease, versions.turn, versions.app, versions.recorded_at,
-                versions.replaced, versions.comment, links.name, links.linked_at
+                versions.replaced, versions.comment, versions.heading, links.name,
+                links.linked_at
          FROM links JOIN artifacts ON artifacts.id = links.artifact
          JOIN versions ON versions.artifact = artifacts.id AND versions.number = artifacts.newest
          WHERE links.conversation = ? ORDER BY artifacts.seq",
@@ -371,12 +398,12 @@ pub(super) fn in_chat(
     .map(|row| {
         let head = head(row)?;
         let who = people.remove(&head.id.to_string()).unwrap_or_default();
-        let (newest, _) = version(row, 13, who)?;
+        let (newest, _) = version(row, 14, who)?;
         Ok(LinkedArtifact {
             link: ChatLink {
                 conversation: conversation.clone(),
-                name: row.get::<Option<String>>(25)?.map(name).transpose()?,
-                linked_at_ms: row.get(26)?,
+                name: row.get::<Option<String>>(27)?.map(name).transpose()?,
+                linked_at_ms: row.get(28)?,
             },
             artifact: shown(head, newest),
         })

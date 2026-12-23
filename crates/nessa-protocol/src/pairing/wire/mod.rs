@@ -91,6 +91,28 @@ pub struct AccountIntroduction {
     pub signature: [u8; 64],
 }
 
+/// Untrusted introduction of a phone that is signed in to Nessa Cloud, without
+/// its token. The gateway looks the sign-in up in its own account's list.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PhoneOnListIntroduction {
+    /// Fresh attempt chosen by the phone; the claimed record's attempt.
+    pub attempt: AttemptId,
+    /// The account the phone is signed in to.
+    pub account: String,
+    /// The phone's device id in that account's list.
+    pub device: String,
+    /// The phone's sign-in in that list.
+    pub sign_in: String,
+    /// The name the phone shows for itself.
+    pub device_name: String,
+    /// The phone's platform.
+    pub platform: String,
+    /// When the phone signed the introduction, in Unix milliseconds.
+    pub issued_at_ms: u64,
+    /// The signature by the phone's device key over the introduction message.
+    pub signature: [u8; 64],
+}
+
 /// Decoded requests remain untrusted input until the runtime admission owner acts.
 #[derive(Debug)]
 pub enum NativePairingRequest {
@@ -141,6 +163,8 @@ pub enum NativePairingRequest {
     /// account. Only a first envelope selects it; it creates a claimed
     /// enrollment that still waits for the owner's approval.
     Introduce(AccountIntroduction),
+    /// The same ask by a phone on this gateway's own Nessa Cloud device list.
+    IntroduceDevice(PhoneOnListIntroduction),
 }
 /// Client-side decoded enrollment state; no variant grants product access.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -322,6 +346,30 @@ pub fn decode_request(bytes: &[u8]) -> Result<NativePairingRequest, NativeWireEr
                 .try_into()
                 .map_err(|_| NativeWireError::Invalid)?,
         })),
+        WireRequest::IntroduceDevice {
+            attempt,
+            account,
+            device,
+            sign_in,
+            device_name,
+            platform,
+            issued_at_ms,
+            signature,
+        } => Ok(NativePairingRequest::IntroduceDevice(
+            PhoneOnListIntroduction {
+                attempt: AttemptId::new(attempt),
+                account: account.into_owned(),
+                device: device.into_owned(),
+                sign_in: sign_in.into_owned(),
+                device_name: device_name.into_owned(),
+                platform: platform.into_owned(),
+                issued_at_ms,
+                signature: signature
+                    .as_ref()
+                    .try_into()
+                    .map_err(|_| NativeWireError::Invalid)?,
+            },
+        )),
     }
 }
 /// Encode a client request without retaining an unbounded serde output buffer.
@@ -368,6 +416,16 @@ pub fn encode_request(request: &NativePairingRequest) -> Result<Vec<u8>, NativeW
             attempt: *introduction.attempt.bytes(),
             phone_token: Cow::Borrowed(&introduction.phone_token),
             phone_key: introduction.phone_key,
+            device_name: Cow::Borrowed(&introduction.device_name),
+            platform: Cow::Borrowed(&introduction.platform),
+            issued_at_ms: introduction.issued_at_ms,
+            signature: Cow::Borrowed(&introduction.signature),
+        },
+        NativePairingRequest::IntroduceDevice(introduction) => WireRequest::IntroduceDevice {
+            attempt: *introduction.attempt.bytes(),
+            account: Cow::Borrowed(&introduction.account),
+            device: Cow::Borrowed(&introduction.device),
+            sign_in: Cow::Borrowed(&introduction.sign_in),
             device_name: Cow::Borrowed(&introduction.device_name),
             platform: Cow::Borrowed(&introduction.platform),
             issued_at_ms: introduction.issued_at_ms,

@@ -1,9 +1,9 @@
-use crate::served::{served, sign_ins, signed_in};
+use crate::served::{calls_to, served, sign_ins, signed_in};
 use crate::world::{OWNER, PAGE};
 use nessa_account_key::application::SignedIn;
 use nessa_cloud_contract::Mode;
 use nessa_shared_docs::application::{LiveService, ServiceProblem};
-use nessa_shared_docs::infrastructure::HttpLive;
+use nessa_shared_docs::infrastructure::CloudLive;
 use nessa_shared_docs::stand_ins::StandInLive;
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,7 +16,7 @@ async fn spec_shareddoc_020_signing_out_closes_the_line_and_asks_nothing_more() 
     let room = live.publish(PAGE, Mode::Public);
     let vault = Arc::new(sign_ins(OWNER));
     let who = Arc::new(SignedIn::new(vault.clone()));
-    let ours = HttpLive::new(served(&live).await, who.clone()).unwrap();
+    let ours = CloudLive::new(calls_to(&served(&live).await), who.clone());
     let mut line = ours.connect(&room).await.unwrap();
 
     who.ends().await;

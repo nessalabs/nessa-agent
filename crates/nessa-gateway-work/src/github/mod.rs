@@ -1,11 +1,19 @@
 mod app_jwt;
+mod area;
 mod audit;
+mod comments;
+mod feed;
+mod refusals;
+mod repositories;
+mod rows;
+mod standing;
 mod tasks;
 mod token_vault;
 mod vault_access;
 mod vault_secret;
 
 pub use app_jwt::RsaAppJwt;
+pub use area::{Github, GithubArea, LiveChoice, LiveEvents, LiveNow, LiveUnread, NotChosen};
 pub use audit::DurableGithubAudit;
 pub use tasks::RunTasks;
 pub use token_vault::{remove_plaintext_sign_in, GithubTokenVault};

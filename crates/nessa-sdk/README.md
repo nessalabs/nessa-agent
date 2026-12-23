@@ -22,18 +22,44 @@ runs it twice on one records folder, and prints how many crates were built and h
 long that took. CI does the same for every change that reaches nessa-sdk. It takes
 its versions from the workspace's `Cargo.lock`, so it keeps no lock file.
 
-Today it opens saved sessions and shows that a session has one owner at a time. It
-can't start an agent yet: a model is made from an `AgentRegistry`, which only
-nessa-types has. The [agent API plan](../../design/features/agents/agent-api.md)
-closes that gap with EMBED-011, and the example then holds a conversation.
+It starts an agent through `AgentBuilder`, asks it two things, allows the file it
+wants to write, and closes it. In CI the agent is a scripted one, so it costs
+nothing. With Claude's own program it is a real conversation:
+
+```sh
+cargo run --manifest-path crates/nessa-sdk/examples/outside/Cargo.toml -- claude-agent-acp ./records
+```
+
+## Start an agent
+
+`AgentBuilder::new(Claude::at("claude-agent-acp"), folder)` needs nothing more.
+Know three of its defaults:
+
+- **Nothing is audited.** `audit(sink)` keeps a record of every message, answer and close.
+- Sessions are in memory and gone with the process. `sessions(store)` keeps them, and
+  you shut that store down after you closed the agent.
+- The agent asks before it changes a file.
+
+`Claude` runs on macOS and Linux.
+
+Claude can't run shell commands this way: its own shell is refused, because nothing
+here could stop what a command leaves running ([Claude guide](docs/claude-acp.md)).
+
+`send` gives a `Turn`. Its `next()` gives what the agent says, does and asks, and
+`result()` how it ended. Answer what it asks with `agent.reviews()`. A failed call
+says with `applied()` whether it may have happened all the same. The
+[agent API plan](../../design/features/agents/agent-api.md) has the rules.
 
 ## Names
 
-The root is a list of topics, such as `nessa_sdk::sessions` and
-`nessa_sdk::permissions`. Each joins what the crates behind nessa-sdk say about
-it, so you never need to know which of them holds a name. `Agent` sits at the
-root itself. Everything our own crates use from those crates is offered here:
-`node scripts/check-architecture.mjs` refuses a name that isn't.
+What a program needs to run an agent is at the root: `AgentBuilder`, `Claude`,
+`Agent`, `Turn`, `Reviews`, `Close` and their errors. The topics, such as
+`nessa_sdk::sessions` and `nessa_sdk::permissions`, are for a host that brings parts
+of its own, like our server. Each joins what the crates behind nessa-sdk say about
+it, so you never need to know which of them holds a name. Everything our own crates
+use from those crates is offered here: `node scripts/check-architecture.mjs` refuses
+a name that isn't. `nessa_sdk::agents::Agent` is the engine's older entry point. It
+goes once our server uses the one at the root.
 
 ## Cargo features
 

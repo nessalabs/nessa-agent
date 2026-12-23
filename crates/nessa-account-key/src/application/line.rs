@@ -9,11 +9,14 @@ use nessa_cloud_contract::{
     LockForServersRequest, MakeArtifactKeyRequest, OwnedKeyPage, RemoveArtifactKeyRequest,
     SaveAccountKeyRequest, ServerLock, ShowApprovalRequest,
 };
+use nessa_cloud_sealing::SealingProblem;
 use nessa_timer::clock;
 use tokio::sync::watch;
 
 use super::{keys::hold, Holding, Initiator, KeptStore, KeyDirectory, Over, Session, StoreProblem};
-use crate::domain::{AccountKeyProblem, KeyServiceProblem};
+use crate::domain::{
+    AccountKeyProblem, DeviceCard, DeviceKeys, Introducer, Kept, KeyServiceProblem,
+};
 
 type Answer<Value> = Result<Value, AccountKeyProblem>;
 
@@ -155,6 +158,24 @@ pub(super) struct Line {
 impl Line {
     pub(super) fn session(&self) -> &Session {
         self.holding.pass().session()
+    }
+
+    pub(super) fn keys(&self) -> &DeviceKeys {
+        self.holding.keys()
+    }
+
+    pub(super) fn card(&self) -> Result<DeviceCard, SealingProblem> {
+        self.keys().card(&self.session().device)
+    }
+
+    pub(super) fn introducer<'a>(&'a self, kept: &'a Kept) -> Introducer<'a> {
+        let Session { account, device } = self.session();
+        Introducer {
+            account,
+            device,
+            signing: &self.keys().signing,
+            compared: &kept.compared,
+        }
     }
 
     pub(super) fn generation(&self) -> u64 {

@@ -1651,6 +1651,8 @@ pub struct ArtifactLibraryRow {
     pub conversation_id: Option<String>,
     pub artifact_id: ArtifactId,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub mime_type: String,
     pub kind: ArtifactKind,
     pub size: u64,
@@ -1703,12 +1705,15 @@ pub struct ArtifactVersionsParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversation_id: Option<String>,
     pub artifact_id: ArtifactId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<ArtifactVersion>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ArtifactVersionsResult {
     pub artifact_id: ArtifactId,
     pub versions: Vec<ConversationArtifact>,
+    pub more: bool,
     pub change: u64,
 }
 #[derive(Deserialize, Serialize)]
@@ -2555,6 +2560,8 @@ pub struct ConversationArtifact {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execution_id: Option<String>,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub digest: String,
     pub mime_type: String,
     pub size: u64,
@@ -4118,7 +4125,7 @@ pub struct McpReadResourceResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefers_border: Option<bool>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpRemoteErrorDetails {
     pub code: i64,
@@ -4594,7 +4601,7 @@ impl AppRecordErrorCode {
         }
     }
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppRecordConflict {
     pub revision: u64,
@@ -5011,7 +5018,7 @@ pub struct McpServersRevokeResult {
     pub remote_observation: Option<McpRemoteObservation>,
     pub evidence_acknowledged: bool,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersAuthorizationHeldDetails {
     pub applied: bool,
@@ -5110,7 +5117,7 @@ impl McpServerProblemCode {
         }
     }
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersInvalidDetails {
     pub problem: McpServerProblemCode,
@@ -5119,24 +5126,24 @@ pub struct McpServersInvalidDetails {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersRevisionConflictDetails {
     pub revision: String,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersAuditUnavailableDetails {
     pub applied: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<McpServersErrorCode>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersConfigTooLargeDetails {
     pub revision: String,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct McpServersStorageUnavailableDetails {
     pub applied: bool,
@@ -11724,27 +11731,6 @@ pub struct UsageSummaryResult {
     pub next: Option<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
-pub enum NessaCloudProvider {
-    #[serde(rename = "google")]
-    Google,
-    #[serde(rename = "apple")]
-    Apple,
-    #[serde(rename = "github")]
-    Github,
-    #[serde(rename = "email")]
-    Email,
-}
-impl NessaCloudProvider {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Google => "google",
-            Self::Apple => "apple",
-            Self::Github => "github",
-            Self::Email => "email",
-        }
-    }
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum NessaCloudTier {
     #[serde(rename = "free")]
     Free,
@@ -11764,12 +11750,6 @@ impl NessaCloudTier {
             Self::Custom => "custom",
         }
     }
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct NessaCloudSignInParams {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider: Option<NessaCloudProvider>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum NessaCloudErrorCode {
@@ -11801,13 +11781,11 @@ impl NessaCloudErrorCode {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NessaCloudAccount {
-    pub user_id: String,
+    pub account: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub username: Option<String>,
+    pub name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
-    pub tier: NessaCloudTier,
-    pub expires_at: u64,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum NessaCloudSignInCause {
@@ -11819,6 +11797,10 @@ pub enum NessaCloudSignInCause {
     Rejected,
     #[serde(rename = "vault_locked")]
     VaultLocked,
+    #[serde(rename = "nessa_cloud_unreachable")]
+    NessaCloudUnreachable,
+    #[serde(rename = "signed_out_by_nessa_cloud")]
+    SignedOutByNessaCloud,
     #[serde(rename = "nessa_cloud_storage_unavailable")]
     NessaCloudStorageUnavailable,
     #[serde(rename = "nessa_cloud_audit_unavailable")]
@@ -11831,6 +11813,8 @@ impl NessaCloudSignInCause {
             Self::Expired => "expired",
             Self::Rejected => "rejected",
             Self::VaultLocked => "vault_locked",
+            Self::NessaCloudUnreachable => "nessa_cloud_unreachable",
+            Self::SignedOutByNessaCloud => "signed_out_by_nessa_cloud",
             Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
             Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
         }
@@ -11842,8 +11826,6 @@ pub struct NessaCloudSignInState {
     pub state: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider: Option<NessaCloudProvider>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<NessaCloudSignInCause>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13713,6 +13695,8 @@ pub struct AccountKeyApprovalsResult {
     pub approvals: Vec<AccountApproval>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ListCursor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number_pending: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -13841,11 +13825,14 @@ pub struct CloudUsageAmount {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CloudUsage {
     pub account: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    pub needs_username: bool,
     pub tier: NessaCloudTier,
     pub publishing: String,
     pub pages: CloudUsageAmount,
     pub live_seconds: CloudUsageAmount,
-    pub copied_bytes: CloudUsageAmount,
+    pub stored_bytes: CloudUsageAmount,
     pub publishes_today: CloudUsageAmount,
     pub live_bytes: u64,
     pub page_bytes: u64,
@@ -19963,7 +19950,22 @@ impl ProductMethod {
             ProductMethod::McpUpdateModelContext => {
                 TimeLimit::Always(Duration::from_millis(370000))
             }
+            ProductMethod::McpServersSave => TimeLimit::Always(Duration::from_millis(70000)),
+            ProductMethod::McpServersRemove => TimeLimit::Always(Duration::from_millis(70000)),
             ProductMethod::McpServersInspect => TimeLimit::Always(Duration::from_millis(40000)),
+            ProductMethod::McpServersAuthorize => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::McpServersRevoke => TimeLimit::Always(Duration::from_millis(70000)),
+            ProductMethod::GithubLiveEvents => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::GithubStatus => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::GithubConnect => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::GithubCancel => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::GithubDisconnect => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::GithubRepositories => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::GithubFeed => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::GithubComments => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::GithubAddComment => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::GithubReactComment => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::GithubUnreactComment => TimeLimit::Always(Duration::from_millis(120000)),
             ProductMethod::ConversationSubscribe => TimeLimit::Always(Duration::from_millis(40000)),
             ProductMethod::ConversationSubscribeEvents => {
                 TimeLimit::Always(Duration::from_millis(40000))
@@ -21707,7 +21709,8 @@ impl ProductMethod {
                 ProductParams::NessaCloudStatus
             }
             ProductMethod::NessaCloudSignIn => {
-                ProductParams::NessaCloudSignIn(decode::<methods::NessaCloudSignIn>(params)?)
+                decode::<methods::NessaCloudSignIn>(params)?;
+                ProductParams::NessaCloudSignIn
             }
             ProductMethod::NessaCloudCancelSignIn => {
                 decode::<methods::NessaCloudCancelSignIn>(params)?;
@@ -22369,7 +22372,7 @@ pub enum ProductParams {
     GithubAppRead(GithubAppReadParams),
     GithubAppRegister(GithubAppRegisterParams),
     NessaCloudStatus,
-    NessaCloudSignIn(NessaCloudSignInParams),
+    NessaCloudSignIn,
     NessaCloudCancelSignIn,
     NessaCloudDisconnect,
     NessaCloudHooksList,
@@ -22858,7 +22861,7 @@ impl ProductParams {
             ProductParams::GithubAppRead(_) => ProductMethod::GithubAppRead,
             ProductParams::GithubAppRegister(_) => ProductMethod::GithubAppRegister,
             ProductParams::NessaCloudStatus => ProductMethod::NessaCloudStatus,
-            ProductParams::NessaCloudSignIn(_) => ProductMethod::NessaCloudSignIn,
+            ProductParams::NessaCloudSignIn => ProductMethod::NessaCloudSignIn,
             ProductParams::NessaCloudCancelSignIn => ProductMethod::NessaCloudCancelSignIn,
             ProductParams::NessaCloudDisconnect => ProductMethod::NessaCloudDisconnect,
             ProductParams::NessaCloudHooksList => ProductMethod::NessaCloudHooksList,

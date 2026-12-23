@@ -11,20 +11,17 @@ async fn spec_keyrun_005_a_second_computer_is_let_in_with_the_number_both_show()
     assert_eq!(first.state().await["state"], "none");
     has_a_key(&first).await;
     assert_eq!(second.state().await["state"], "missing");
-    *first.names.listed.lock().unwrap() = vec![NamedDevice {
-        device: second.device(),
-        name: "Studio".into(),
-        kind: NamedKind::Server,
-    }];
+    first.names.calls(&second.device(), "Studio");
     let (approval, number) = shows_numbers(&first, &second).await;
     let listed = first.asks("accountKey.approvals", json!({})).await;
     let row = &listed["approvals"][0];
     assert_eq!(row["approvalId"], approval);
     assert_eq!(row["number"], number);
     assert_eq!(row["deviceName"], "Studio");
-    assert_eq!(row["kind"], "server");
+    assert_eq!(row["kind"], "computer");
     assert_eq!(row["askedAt"], NOW_MS);
     assert!(listed.get("next").is_none());
+    assert!(listed.get("numberPending").is_none());
 
     let wrong = if number == "000000" { "000001" } else { "000000" };
     let guessed = json!({"requestId": "guess", "approvalId": approval, "number": wrong});
@@ -47,7 +44,7 @@ async fn spec_keyrun_005_a_second_computer_is_let_in_with_the_number_both_show()
     };
     assert_eq!(devices.as_array().unwrap().len(), 2);
     let own = json!({"deviceId": first.device(), "name": "Laptop 1", "kind": "computer", "thisDevice": true});
-    let other = json!({"deviceId": second.device(), "name": "Studio", "kind": "server", "thisDevice": false});
+    let other = json!({"deviceId": second.device(), "name": "Studio", "kind": "computer", "thisDevice": false});
     assert_eq!(find(&first), [own]);
     assert_eq!(find(&second), [other]);
 }
@@ -263,10 +260,11 @@ async fn spec_keyrun_008_the_history_names_who_did_what_and_holds_no_secret() {
     let let_in = records.iter().find(|one| one["action"] == "let-in").unwrap();
     assert_eq!(let_in["target"]["device"], second.device());
     for computer in [&first, &second] {
+        let token = computer.token().await.unwrap();
         let texts = files(&computer.root.path().join("audit"));
         for path in texts {
             let text = std::fs::read_to_string(path).unwrap();
-            assert!(!text.contains(TOKEN) && !text.contains(&code));
+            assert!(!text.contains(token.as_str()) && !text.contains(&code));
         }
     }
 }
@@ -283,11 +281,9 @@ async fn spec_keyrun_001_signing_out_ends_what_the_methods_answer_for() {
 async fn spec_keyrun_001_a_sign_out_whose_history_failed_still_ends_the_answers() {
     let (first, _, _) = two_computers().await;
     has_a_key(&first).await;
-    let generation = first.vault.unlocked_generation().unwrap();
-    let store = VaultCloudConnectionStore(first.vault.clone());
     first.cloud_audit.refuses_the_end.store(true, Ordering::SeqCst);
     assert!(first.connections.disconnect(cloud_caller()).await.is_err());
-    assert!(store.load(generation).await.unwrap().is_none());
+    assert!(first.token().await.is_none());
     has_code(&first, "accountKey.status", json!({}), "nessa_cloud_not_connected").await;
 }
 
@@ -308,11 +304,7 @@ async fn spec_keyrun_009_names_never_hold_up_the_list_and_are_asked_for_sparingl
     let asked = || first.names.asked.load(Ordering::SeqCst);
     assert_eq!(name(&asks().await), fallback);
     assert_eq!(asked(), 0);
-    *first.names.listed.lock().unwrap() = vec![NamedDevice {
-        device: second.device(),
-        name: "Studio".into(),
-        kind: NamedKind::Server,
-    }];
+    first.names.calls(&second.device(), "Studio");
     first.time.set(NOW_MS + 30_000);
     assert_eq!(name(&asks().await), "Studio");
     first.time.set(NOW_MS + 300_000);

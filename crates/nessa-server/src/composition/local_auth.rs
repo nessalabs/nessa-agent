@@ -180,6 +180,7 @@ pub(super) struct LocalProduct {
     pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     pub(super) deployment_secrets: Option<super::stores::secrets::DeploymentSecrets>,
     pub(super) github_app: Option<super::github_app::TeamGithubApp>,
+    pub(super) github_live: Option<Arc<crate::github_relay::application::LiveEvents>>,
 }
 
 #[cfg(unix)]
@@ -1042,8 +1043,16 @@ pub(super) async fn product_state(
         }
     }
     #[cfg(unix)]
+    let github_live = github.as_ref().and_then(|github| github.live.clone());
+    #[cfg(unix)]
+    let github_answered = github
+        .as_ref()
+        .map(super::github::GithubComposition::answered);
+    #[cfg(not(unix))]
+    let (github_live, github_answered) = (None, None);
+    #[cfg(unix)]
     if let Some(github) = github {
-        product = product.with_github(github.routes);
+        product = product.with_github(github.connections);
     }
     product = product.with_compute(compute);
     if let Some(voice) = voice {
@@ -1051,7 +1060,7 @@ pub(super) async fn product_state(
     }
     let publishing = nessa_cloud
         .as_ref()
-        .map(|cloud| (cloud.held.clone(), cloud.pages_url.clone()));
+        .map(|cloud| (cloud.accounts.clone(), cloud.pages_url.clone()));
     let nessa_cloud_hooks_admitter = nessa_cloud
         .as_ref()
         .map(|nc| (nc.admitter.clone(), nc.webhooks.clone()));
@@ -1062,19 +1071,13 @@ pub(super) async fn product_state(
     if let Some(nessa_cloud) = nessa_cloud {
         product = product
             .with_nessa_cloud(nessa_cloud.connections)
-            .with_nessa_cloud_hooks(nessa_cloud.webhooks);
-        if let Some(account_key) = nessa_cloud.account_key {
-            product = product.with_account_key(account_key.routes.clone());
-            shared_account = Some(account_key);
-        }
+            .with_nessa_cloud_hooks(nessa_cloud.webhooks)
+            .with_nessa_cloud_directory(nessa_cloud.directory)
+            .with_nessa_cloud_usage(nessa_cloud.usage)
+            .with_account_key(nessa_cloud.account_key.routes.clone());
+        shared_account = Some(nessa_cloud.account_key);
         if let Some(copies) = nessa_cloud.copies {
             product = product.with_copies(copies);
-        }
-        if let Some(directory) = nessa_cloud.directory {
-            product = product.with_nessa_cloud_directory(directory);
-        }
-        if let Some(usage) = nessa_cloud.usage {
-            product = product.with_nessa_cloud_usage(usage);
         }
     }
     product = product.with_remote_gateways(remote_gateways);
@@ -1462,11 +1465,11 @@ pub(super) async fn product_state(
         }
         #[cfg(not(unix))]
         drop(shared_account);
-        if let Some((connections, pages_url)) = publishing {
+        if let Some((accounts, pages_url)) = publishing {
             if let Some(composed) = super::pages::compose(
                 super::pages::Inputs {
                     directory,
-                    connections,
+                    accounts,
                     account_key: product.accounts.account_key.as_deref(),
                     pages_url,
                     conversations: shared_service.clone(),
@@ -1624,7 +1627,7 @@ pub(super) async fn product_state(
     }
     let sessions = super::sessions_area::sessions(&product);
     product = product.with_areas(sessions);
-    let work = super::work_area::work(&product);
+    let work = super::work_area::work(&product, github_answered);
     product = product.with_areas(work);
     // The auth directory's parent is the stage namespace. Timings sit in its
     // logs folder, the same place `nessa doctor` reads, and stay on this machine.
@@ -1650,6 +1653,7 @@ pub(super) async fn product_state(
         sandboxes,
         deployment_secrets,
         github_app,
+        github_live,
     })
 }
 
