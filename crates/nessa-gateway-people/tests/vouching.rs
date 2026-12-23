@@ -19,7 +19,11 @@ use nessa_auth::application::session::{SessionEvent, SessionJournal, SessionReco
 use nessa_auth::domain::org_statement::{StatementBody, MAX_SESSION_LIFE_MS};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{DirectoryListing, OrganizationId, OrganizationRule};
-use nessa_enterprise::domain::{Revision, ViewParts};
+use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
+use nessa_enterprise::domain::{
+    Revision, Sharing, ViewParts, VisitorAdmitFacts, VisitorCallFacts, VisitorShareGrantFacts,
+    VisitorVouchFacts,
+};
 use nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy;
 use nessa_enterprise::link::application::EnterpriseLink;
 use nessa_gateway_frame::testing::{owner, person as signed_in};
@@ -135,7 +139,10 @@ fn nothing(code: &'static str) -> Result<Value, Said> {
 async fn a_member_is_vouched_for_and_it_is_written_down() {
     let mut world = World::holding(Some(view()));
     let known = world.registry.held.as_mut().unwrap();
-    known.teams[0].members.push(caller().principal().clone());
+    let mut theirs = known.teams[0].clone();
+    theirs.group = team("o1", "Writing").group;
+    theirs.members = vec![caller().principal().clone()];
+    known.teams.push(theirs);
     let (said, journal) = vouch(world, &caller(), "o2").await;
     let said = said.unwrap();
     let until = NOW_MS + MAX_SESSION_LIFE_MS;
@@ -161,7 +168,7 @@ async fn a_member_is_vouched_for_and_it_is_written_down() {
     assert_eq!((window_key.bytes(), toward), (&WINDOW, &org("o2")));
     assert_eq!(enterprise, "ent-e");
     assert_eq!((*view_revision, *registry_revision), (2, 4));
-    assert_eq!(groups, &[team("o1", "Design").group]);
+    assert_eq!(groups, &[team("o1", "Writing").group]);
 
     let kept = journal.kept.lock().unwrap();
     let [record] = kept.as_slice() else {
@@ -191,6 +198,8 @@ async fn a_refused_vouch_names_the_rule_and_is_written_down() {
         sharing_out: true,
         sharing_in: false,
     });
+    let mut shut = view();
+    shut.policy.sharing_in = Sharing::Off;
     let stranger = owner(signed_in("stranger", "o1"));
     for (world, by, toward, rule) in [
         (World::holding(None), caller(), "o2", "view_too_old"),
@@ -214,6 +223,7 @@ async fn a_refused_vouch_names_the_rule_and_is_written_down() {
             "not_active_member",
         ),
         (closed, caller(), "o2", "sharing_in_off"),
+        (World::holding(Some(shut)), caller(), "o2", "sharing_in_off"),
         (World::served(), caller(), "o2", "target_has_no_origin"),
     ] {
         let (said, journal) = vouch(world, &by, toward).await;
@@ -282,7 +292,56 @@ async fn a_visit_that_is_not_named_well_is_refused_and_one_nobody_vouches_for_to
         let said = ask::<VisitorStatement>(&area, &caller(), params).await;
         assert_eq!(said, nothing("invalid_request"));
     }
+    let mut unread = World::holding(Some(view()));
+    unread.registry.held = Err(AccessError::Unavailable);
+    let (said, journal) = vouch(unread, &caller(), "o2").await;
+    assert_eq!(said, nothing("temporarily_unavailable"));
+    assert!(journal.kept.lock().unwrap().is_empty());
     area.voucher = None;
     let said = ask::<VisitorStatement>(&area, &caller(), to("o2")).await;
     assert_eq!(said, nothing("temporarily_unavailable"));
+}
+
+struct Refuses(&'static str);
+
+impl VisitorPolicyEvaluator for Refuses {
+    fn evaluate_vouch(&self, _: &VisitorVouchFacts) -> VisitorDecision {
+        VisitorDecision::Deny(self.0.to_owned())
+    }
+
+    fn evaluate_admit(&self, _: &VisitorAdmitFacts) -> VisitorDecision {
+        VisitorDecision::Allow
+    }
+
+    fn evaluate_refresh(&self, _: &VisitorAdmitFacts) -> VisitorDecision {
+        VisitorDecision::Allow
+    }
+
+    fn evaluate_share_grant(&self, _: &VisitorShareGrantFacts) -> VisitorDecision {
+        VisitorDecision::Allow
+    }
+
+    fn evaluate_call(&self, _: &VisitorCallFacts) -> VisitorDecision {
+        VisitorDecision::Allow
+    }
+}
+
+#[tokio::test]
+async fn a_rule_without_a_code_of_its_own_only_says_no() {
+    for (rule, told, written) in [
+        ("a_new_rule", "forbidden", "denied"),
+        (
+            "not_person_session",
+            "not_person_session",
+            "not_person_session",
+        ),
+    ] {
+        let journal = Arc::new(Journal::default());
+        let mut area = vouching(World::holding(Some(view())), journal.clone());
+        area.voucher.as_mut().unwrap().policy = Arc::new(Refuses(rule));
+        let said = ask::<VisitorStatement>(&area, &caller(), to("o2")).await;
+        assert_eq!(said, nothing(told));
+        let kept = journal.kept.lock().unwrap();
+        assert_eq!(kept[0].event, SessionEvent::VouchRefused(written));
+    }
 }

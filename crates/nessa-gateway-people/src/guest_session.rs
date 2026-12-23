@@ -45,9 +45,11 @@ impl Handle<GuestRefresh> for GuestSessionArea {
         caller: &Caller,
         params: GuestRefreshParams,
     ) -> Result<GuestRefreshResult, Refused<GuestRefreshError>> {
-        let a_guest = caller.session().kind() == SessionKind::Guest;
-        let sessions = self.sessions.clone().filter(|_| a_guest);
-        let sessions = sessions.ok_or(Refused::Because(GuestRefreshError::NotAGuest))?;
+        if caller.session().kind() != SessionKind::Guest {
+            return Err(Refused::Because(GuestRefreshError::NotAGuest));
+        }
+        let unavailable = Refused::Shared(SharedRefusal::Unavailable);
+        let sessions = self.sessions.clone().ok_or(unavailable)?;
         let statement = open(&params.statement).map_err(because)?;
         let until_ms = sessions.refresh(caller.credential(), statement).await;
         Ok(GuestRefreshResult {

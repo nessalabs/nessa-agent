@@ -1,7 +1,7 @@
 use super::*;
 use crate::application::agent_profiles::{
-    profile_id_from_entropy, AgentProfile, OrganizationGroups, OrganizationRoot, ProfileChange,
-    ProfileName, TeamProfiles,
+    profile_id_from_entropy, AgentProfile, BindingApplied, BindingRequest, OrganizationGroups,
+    OrganizationRoot, ProfileBindings, ProfileChange, ProfileName, TeamProfiles,
 };
 use crate::application::{ProfileTarget, RegistryApplied, RegistryCaller, TeamRegistryError};
 use crate::domain::ProfileId;
@@ -48,7 +48,70 @@ struct Team {
     _directory: tempfile::TempDir,
 }
 
+struct GoneWhenMoved(Arc<TeamProfileStore>);
+
+#[async_trait::async_trait]
+impl ProfileBindings for GoneWhenMoved {
+    async fn bind(
+        &self,
+        organization: &OrganizationId,
+        conversation: &ConversationId,
+        profile: &ProfileId,
+        owner: &GroupId,
+        request: Option<&BindingRequest>,
+    ) -> Result<BindingApplied, TeamStoreError> {
+        match request {
+            None => Ok(BindingApplied::ProfileGone),
+            asked => {
+                let bound = self
+                    .0
+                    .bind(organization, conversation, profile, owner, asked);
+                bound.await
+            }
+        }
+    }
+
+    async fn binding_reply(
+        &self,
+        organization: &OrganizationId,
+        conversation: &ConversationId,
+        profile: &ProfileId,
+        request: &BindingRequest,
+    ) -> Result<Option<BindingApplied>, TeamStoreError> {
+        let reply = self
+            .0
+            .binding_reply(organization, conversation, profile, request);
+        reply.await
+    }
+
+    async fn unbind(&self, conversation: &ConversationId) -> Result<(), TeamStoreError> {
+        self.0.unbind(conversation).await
+    }
+
+    async fn erase(
+        &self,
+        organization: &OrganizationId,
+        conversation: &ConversationId,
+    ) -> Result<(), TeamStoreError> {
+        self.0.erase(organization, conversation).await
+    }
+
+    async fn bound(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<Option<ProfileId>, TeamStoreError> {
+        self.0.bound(conversation).await
+    }
+}
+
 fn team(policy: crate::infrastructure::CedarConversationAccessPolicy) -> Team {
+    team_binding(policy, |store| store)
+}
+
+fn team_binding(
+    policy: crate::infrastructure::CedarConversationAccessPolicy,
+    bindings: fn(Arc<TeamProfileStore>) -> Arc<dyn ProfileBindings>,
+) -> Team {
     let closure = Arc::new(InRootAndTeam);
     let policy: Arc<dyn ConversationAccessPolicyEvaluator> =
         Arc::new(policy.with_groups(closure.clone()));
@@ -70,7 +133,7 @@ fn team(policy: crate::infrastructure::CedarConversationAccessPolicy) -> Team {
     ));
     stored.service.bind_team_profiles(TeamProfiles {
         profiles: store.clone(),
-        bindings: store.clone(),
+        bindings: bindings(store.clone()),
         connectors: store.clone(),
         roots: Arc::new(Groups),
         accounts: store.clone(),
@@ -654,6 +717,35 @@ async fn spec_tprof_003_transfer_moves_then_binds() {
         .unwrap();
     assert_eq!(bound(&org.id).await, Some(0));
     team.stored.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_profile_that_goes_after_the_chat_moved_does_not_say_that_nothing_moved() {
+    use crate::application::{ChannelError, TransferredWork};
+    use nessa_auth::domain::{Owner, OwnerRef};
+    let policy = crate::infrastructure::CedarConversationAccessPolicy::new().unwrap();
+    let team = team_binding(policy, |store| Arc::new(GoneWhenMoved(store)));
+    let org = profile(2, "root");
+    save(&team, MembershipRole::Admin, &org).await.unwrap();
+    let chat = stored_owned(&team.stored, "org", ("group", "team"), 1, false, |n| n + 1)
+        .pop()
+        .unwrap();
+    let to = Owner::new(
+        OrganizationId::new("org").unwrap(),
+        OwnerRef::Group(GroupId::new("root").unwrap()),
+    );
+    let work = TransferredWork::Conversation(chat.clone());
+    let service = &team.stored.service;
+    let cut_short = service
+        .transfer_owner(&owner(), &work, to.clone(), Some(&org.id))
+        .await;
+    assert!(
+        matches!(cut_short, Err(ChannelError::Unavailable)),
+        "{cut_short:?}"
+    );
+    let moved = ConversationRepository::load(team.stored.store.as_ref(), &chat).await;
+    assert_eq!(moved.unwrap().unwrap().owner(), &to);
+    service.shutdown().await.unwrap();
 }
 
 struct HalfMoved {

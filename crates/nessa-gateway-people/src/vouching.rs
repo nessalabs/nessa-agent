@@ -46,7 +46,7 @@ struct Visit {
 
 struct Known {
     view: Option<EnterpriseView>,
-    registry: Option<OrganizationSnapshot>,
+    registry: OrganizationSnapshot,
     person: Option<PersonId>,
     now_ms: u64,
 }
@@ -66,8 +66,9 @@ impl Handle<VisitorStatement> for VouchingArea {
         let voucher = self.voucher.as_ref().ok_or(unavailable())?;
         let person = voucher.linked.local_person(caller.principal()).await;
         let organization = voucher.linked.link.organization();
+        let registry = voucher.linked.registry.snapshot(organization).await;
         let known = Known {
-            registry: voucher.linked.registry.snapshot(organization).await.ok(),
+            registry: registry.map_err(|_| unavailable())?,
             view: voucher.linked.link.cache().held(),
             person,
             now_ms: self.clock.unix_milliseconds(),
@@ -106,7 +107,7 @@ impl Known {
         let Some(view) = &self.view else {
             return false;
         };
-        let rule = self.registry.as_ref().and_then(|read| read.rule.as_ref());
+        let rule = self.registry.rule.as_ref();
         rule.map_or(view.policy().sharing_in == Sharing::On, |rule| {
             rule.sharing_in
         })
@@ -117,12 +118,8 @@ impl Known {
         Some(entry.origin.as_ref()?.as_str().to_owned())
     }
 
-    fn registry_revision(&self) -> u64 {
-        self.registry.as_ref().map_or(0, |read| read.revision)
-    }
-
     fn groups(&self, caller: &Caller, person: &PersonId) -> Vec<GroupId> {
-        let teams = self.registry.iter().flat_map(|read| &read.teams);
+        let teams = self.registry.teams.iter();
         let theirs = teams.filter(|team| {
             let mut members = team.members.iter();
             members.any(|m| m.as_str() == person.as_str() || m == caller.principal())
@@ -162,7 +159,7 @@ impl Known {
                 enterprise: view
                     .map_or_else(String::new, |view| view.enterprise().as_str().to_owned()),
                 statement_view_revision: view.map_or(0, |view| view.revision().get()),
-                registry_revision: self.registry_revision(),
+                registry_revision: self.registry.revision,
                 b_view_revision: 0,
                 subject: format!("org:{}", visit.toward.as_str()),
                 dialed_revision: 0,
@@ -220,7 +217,7 @@ impl Voucher {
                 toward: visit.toward.clone(),
                 enterprise: view.enterprise().as_str().to_owned(),
                 view_revision: view.revision().get(),
-                registry_revision: known.registry_revision(),
+                registry_revision: known.registry.revision,
                 groups: known.groups(caller, person),
             },
         );

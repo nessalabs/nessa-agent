@@ -25,7 +25,7 @@ use crate::conversation::domain::{
 use base64::Engine as _;
 use nessa_auth::application::ports::AccessHold;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_auth::domain::{GroupId, Owner, OwnerRef, PrincipalId};
+use nessa_auth::domain::{Owner, OwnerRef};
 use nessa_protocol::product::generated::{
     ApprovalMode, Channel as WireChannel, ChannelCreateParams, ChannelCreateResult,
     ChannelErrorCode, ChannelFolderPack, ChannelFolderPackParams, ChannelFolderPackResult,
@@ -568,11 +568,7 @@ fn requested_owner(whose: &Owner, wire: Option<&WorkOwner>) -> Option<Owner> {
     let Some(wire) = wire else {
         return Some(whose.clone());
     };
-    let subject = match wire.kind.as_str() {
-        "person" => OwnerRef::Person(PrincipalId::new(wire.id.clone()).ok()?),
-        "group" => OwnerRef::Group(GroupId::new(wire.id.clone()).ok()?),
-        _ => return None,
-    };
+    let subject = OwnerRef::parse(&wire.kind, &wire.id)?;
     Some(Owner::new(whose.organization().clone(), subject))
 }
 

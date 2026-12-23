@@ -238,6 +238,20 @@ async fn a_statement_that_does_not_fit_leaves_the_session_as_it_was() {
         assert_eq!(world.refresh(statement).await, nothing(code));
         assert_eq!(world.held_until(), Some(NOW + LIFE));
     }
+    let kept = world.journal.kept.lock().unwrap();
+    let told = kept[1..].iter().map(|event| match event {
+        SessionEvent::Refused(code) => *code,
+        other => panic!("not a refusal: {other:?}"),
+    });
+    let told: Vec<_> = told.collect();
+    assert_eq!(
+        told,
+        [
+            "statement_older",
+            "statement_other_gateway",
+            "statement_other_key"
+        ]
+    );
 }
 
 #[tokio::test]
@@ -282,5 +296,5 @@ async fn only_a_guest_refreshes_a_visit() {
     let area = GuestSessionArea { sessions: None };
     let params = json!({ "statement": NEXT.sealed() });
     let refused = ask::<GuestRefresh>(&area, &guest, params).await;
-    assert_eq!(refused, nothing("not_a_guest"));
+    assert_eq!(refused, nothing("temporarily_unavailable"));
 }
