@@ -49,6 +49,33 @@ flowchart LR
   match needs a line in `decisions.json`, which says by path and word to rename it
   or to keep it. Without one, nothing is written.
 
+## Running it
+
+```sh
+node scripts/rename-product.mjs --dry-run --report /tmp/rename.json
+node scripts/rename-product.mjs
+node scripts/rename-product.mjs --from <commit with an earlier names.json>
+```
+
+It reads the last commit, so commit first. It needs `rust-analyzer`
+(`rustup component add rust-analyzer`), about 11 GB of memory and a quarter of an
+hour. The report has every edit and every undecided match with its line.
+
+To bring in a branch that still has today's names, run the script on that branch
+first and then merge. Both sides then have the new names.
+
+## What stays for a person
+
+- **Copies of the API's shapes.** Code that declares a type of its own with the
+  same fields as an API type keeps its field names, because to a compiler it is
+  another type. The type check then fails at each place where the two meet.
+- **Values.** `"channel"` as the kind of a share becomes `"project"`, and
+  TypeScript can't tell it from another `"channel"`. Those are matches in text.
+- **Codes that became one.** Code that treats two merged codes in two ways needs
+  a choice.
+- **Sentences.** Prose in comments, documents and messages that says
+  "conversation" is not a name, and isn't touched.
+
 ## Requirements
 
 - **RENAME-001**: The plan has one new name for each thing in the contract. A thing the table doesn't know, or that has both its old and its new name in the contract, stops the script.

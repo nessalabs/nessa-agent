@@ -2455,6 +2455,13 @@ event without a row there fails the product protocol check.
 `scripts/product-protocol/names.mjs` holds the rules, and `names-input.mjs` reads
 what they compare.
 
+`scripts/rename-product.mjs` applies that table to the whole repository
+([rules](../design/features/gateway/product-rename.md)). In
+`scripts/rename-product/`, `plan.mjs`, `contract.mjs`, `align.mjs`, `text.mjs` and
+`edits.mjs` decide what changes and touch no file. `tree.mjs`, `typescript.mjs` and
+`rust.mjs` reach the files, TypeScript's language service and rust-analyzer.
+`decisions.json` says what happens to names in text.
+
 `protocol/product/manifest.json` currently generates method-name constants, the
 advertised ready-method list and grant lookup. It does not generate a closed Rust
 method identity or prove gateway dispatch. [ADR 921](adr/todo/921-close-product-method-classification.md)
