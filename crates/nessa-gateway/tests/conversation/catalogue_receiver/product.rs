@@ -24,12 +24,11 @@ use nessa_session_view::read_scope::ReadRefusal;
 use nessa_product_codecs::catalogue_read;
 use nessa_contract_sessions::shapes::{CatalogueDescriptor, ConversationCatalogueHeadResult, ConversationCatalogueManifestResult, ConversationCatalogueResolveResult};
 use nessa_protocol::product::passive_read;
-use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
-use nessa_sdk::application::agent_execution::providers::{
-    ExecutionReport, ProviderExecutionReply, ProviderSessionState,
-};
-use nessa_sdk::domain::agent_execution::executions::ExecutionOutcome;
-use nessa_sdk::infrastructure::session_storage::{InMemoryStorage, RuntimeMessageCommitClock};
+use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
+use nessa_agent_ports::agent_execution::providers::{ExecutionReport, ProviderExecutionReply, ProviderSessionState};
+use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_session_store::InMemoryStorage;
 use nessa_sync::replication::catalogue::{
     apply_next_page, begin_or_resume, validate_catalogue_pass, validate_manifest_request,
     validate_resolved, CatalogueError, CataloguePass, CatalogueSource, CatalogueSourceError,
@@ -328,7 +327,7 @@ async fn gateway_child() {
     // store. The gateway root outlives the child, so the receipt database
     // stays beside the seeded metadata.
     let commands = Arc::new(
-        nessa_sdk::infrastructure::session_storage::RecordStorage::new(root.join("records"))
+        nessa_session_store::RecordStorage::new(root.join("records"))
             .expect("command store"),
     );
     service.bind_commands(commands);

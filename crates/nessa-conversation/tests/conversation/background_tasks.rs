@@ -11,13 +11,11 @@ use crate::{
     domain::{BackgroundCommand, BackgroundTaskId, TaskCause, TaskDelivery, TaskOutcome, TaskStop},
     infrastructure::LocalBackgroundTasks,
 };
-use nessa_sdk::{
-    application::agent_execution::executions::ExecutionUpdate,
-    domain::agent_execution::{
-        prompts::MessageSender,
-        tools::{McpTool, ToolCallId, ToolCallInput, ToolCallUpdate, ToolStatus},
-    },
+use nessa_agent_domain::agent_execution::{
+    prompts::MessageSender,
+    tools::{McpTool, ToolCallId, ToolCallInput, ToolCallUpdate, ToolStatus},
 };
+use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
     Arc, Mutex as StdMutex,

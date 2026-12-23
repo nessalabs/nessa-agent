@@ -144,8 +144,10 @@ pub(super) async fn run(
                 .await
                 .map_err(code)?;
             if p.offset.is_none()
-                && nessa_sdk::domain::common::value_objects::ImageMediaType::parse(&range.mime_type)
-                    .is_ok()
+                && nessa_agent_domain::common::value_objects::ImageMediaType::parse(
+                    &range.mime_type,
+                )
+                .is_ok()
                 && range.next_offset.is_none()
             {
                 return Ok(

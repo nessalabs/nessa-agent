@@ -148,6 +148,7 @@ fn begin_install(namespace: &Path, live: &Path) -> Result<(), String> {
             ));
         }
     }
+    nessa_gateway::env::write_fresh_incarnation(namespace).map_err(|error| error.to_string())?;
     for name in ["conversations", "auth"] {
         let directory = namespace.join(name);
         create_directory(&directory).map_err(|error| error.to_string())?;

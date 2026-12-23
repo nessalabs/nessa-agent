@@ -124,6 +124,7 @@ fn settled_view(conversation: &str) -> ConversationView {
             resumed_from: None,
             resume_attempt: None,
             retry_owed: None,
+            not_sent: None,
             retry_at_ms: None,
             attachments: Vec::new(),
             files: Vec::new(),

@@ -10,7 +10,8 @@ use crate::conversation::application::{
     ConversationService, LibraryChange, LibraryRefusal,
 };
 use crate::conversation::library_wire::{place_asked, place_told};
-use crate::product::method_list::ProductMethod;
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_agent_ports::agent_execution::sessions::{ArtifactName, PublishedFile};
 use nessa_artifacts::domain::Place;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_work::shapes::{
@@ -23,8 +24,6 @@ use nessa_contract_work::shapes::{
 use nessa_product_values::shapes::ArtifactPlace;
 use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_sdk::application::agent_execution::sessions::{ArtifactName, PublishedFile};
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 

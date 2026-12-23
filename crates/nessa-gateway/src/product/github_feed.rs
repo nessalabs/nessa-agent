@@ -2,11 +2,6 @@ use super::{
     github::GithubRoutes,
     socket::{failure, success},
 };
-use crate::github::application::{GithubReadError, GithubReadFailure};
-use crate::github::domain::{
-    parse_rfc3339, CommitSha, GithubReadKind, GithubRepository, GithubStatus, GithubUserRead,
-    GithubWriteKind,
-};
 use futures_util::stream::{self, StreamExt};
 use nessa_contract_work::shapes::{
     GithubAddCommentParams, GithubAddCommentResult, GithubCommentsParams, GithubCommentsResult,
@@ -14,6 +9,12 @@ use nessa_contract_work::shapes::{
     GithubFeedPull, GithubFeedResult, GithubReactCommentParams, GithubReactCommentResult,
     GithubUnreactCommentParams, GithubUnreactCommentResult,
 };
+use nessa_github::application::GithubReadFailure;
+use nessa_github::domain::{
+    parse_rfc3339, CommitSha, GithubReadKind, GithubRepository, GithubStatus, GithubUserRead,
+    GithubWriteKind,
+};
+use nessa_github_access::GithubReadError;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use serde_json::Value;
 use std::cmp::Reverse;

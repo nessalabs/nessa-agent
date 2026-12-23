@@ -2,7 +2,7 @@ use super::{created_documents, named_candidates, named_paths, Call, FirstSeen};
 use crate::application::{
     FolderFile, FolderFileRefusal, FolderFiles, FolderPath, NamedFileFound, PublishFuture,
 };
-use nessa_sdk::domain::agent_execution::tools::{
+use nessa_agent_domain::agent_execution::tools::{
     FileLocation, FilePath, ToolCallId, ToolCallUpdate, ToolContent, ToolKind, ToolStatus,
 };
 use std::path::{Path, PathBuf};

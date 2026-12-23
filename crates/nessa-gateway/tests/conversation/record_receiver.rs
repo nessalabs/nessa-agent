@@ -18,14 +18,11 @@ use nessa_contract_sessions::shapes::{ConversationRecordsHeadResult, Conversatio
 use nessa_protocol::product::passive_read::{decode_scope, wire_scope};
 use nessa_product_codecs::record_read::decode_page_request;
 use nessa_contract_sessions::shapes::RecordReadErrorCode;
-use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
-use nessa_sdk::application::agent_execution::sessions::{
-    ProviderContext, SessionChange, SessionSaveUnit, SessionStorage,
-};
-use nessa_sdk::domain::agent_execution::sessions::{ExecutionSessionId, SessionId};
-use nessa_sdk::infrastructure::session_storage::{
-    RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-};
+use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
+use nessa_agent_ports::agent_execution::sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage};
+use nessa_agent_domain::agent_execution::sessions::{ExecutionSessionId, SessionId};
+use nessa_session_records::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
+use nessa_session_store::RecordStorage;
 use nessa_sync::replication::application::{RecordSource, SourceError};
 use nessa_sync::replication::domain::{
     validate_page, Checkpoint, Id, Limits, Page, PageRequest, Record, Scope,

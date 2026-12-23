@@ -18,31 +18,34 @@ use crate::mcp_servers::{
         built_in_digest, read_line, write_line, Answer, ConversationGrants, Hello, OsTokens, Relay,
     },
 };
+#[cfg(unix)]
+use nessa_acp::sessions::StandInGrants;
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, ExecutionOutcome, Initiation};
+#[cfg(unix)]
+use nessa_agent_domain::agent_execution::{
+    executions::{Initiator, MessageChunk},
+    prompts::{MessageSender, NoteAuthor},
+    sessions::SessionId,
+    tools::{McpTool, ToolCallId, ToolCallUpdate, ToolStatus},
+};
+use nessa_agent_engine::agent_execution::agents::Resumed;
+use nessa_agent_ports::agent_execution::{
+    agents::resumed_turn_id,
+    commands::{
+        CreationFuture, CreationReceipt, CreationStorage, CreationStorageError,
+        CreationStorageLease, MutationReceipt,
+    },
+    executions::ExecutionUpdate,
+    providers,
+    sessions::StorageError,
+};
+#[cfg(unix)]
+use nessa_agent_ports::{
+    agent_execution::executions::SubmissionMode as InvocationSubmissionMode, clock::RuntimeClock,
+};
 use nessa_auth::domain::PrincipalId;
 #[cfg(unix)]
-use nessa_sdk::{
-    application::agent_execution::executions::SubmissionMode as InvocationSubmissionMode,
-    domain::agent_execution::{
-        executions::{Initiator, MessageChunk},
-        prompts::{MessageSender, NoteAuthor},
-        sessions::SessionId,
-        tools::{McpTool, ToolCallId, ToolCallUpdate, ToolStatus},
-    },
-    infrastructure::{acp::sessions::StandInGrants, clock::RuntimeClock, mcp::McpServers},
-};
-use nessa_sdk::{
-    application::agent_execution::{
-        agents::{resumed_turn_id, Resumed},
-        commands::{
-            CreationFuture, CreationReceipt, CreationStorage, CreationStorageError,
-            CreationStorageLease, MutationReceipt,
-        },
-        executions::ExecutionUpdate,
-        providers,
-        sessions::StorageError,
-    },
-    domain::agent_execution::executions::{ExecutionId, ExecutionOutcome, Initiation},
-};
+use nessa_mcp_client::McpServers;
 use nessa_types::app_rights::AppRight;
 #[cfg(unix)]
 use serde_json::{json, Value};
@@ -2030,7 +2033,8 @@ async fn settled_send(
     text: &str,
 ) {
     send(service, target, execution, text).await;
-    let turn = nessa_sdk::domain::agent_execution::executions::ExecutionId::new(execution).unwrap();
+    let turn =
+        nessa_agent_domain::agent_execution::executions::ExecutionId::new(execution).unwrap();
     tokio::time::timeout(Duration::from_secs(30), async {
         loop {
             let live = service.resolve(target, &caller("create")).await.unwrap();
@@ -2631,7 +2635,7 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
             &source,
             &"d".repeat(32),
             crate::application::AnswerAttempt {
-                execution: nessa_sdk::domain::agent_execution::executions::ExecutionId::new(
+                execution: nessa_agent_domain::agent_execution::executions::ExecutionId::new(
                     "never-taken",
                 )
                 .unwrap(),

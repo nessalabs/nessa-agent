@@ -9,6 +9,7 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::ChannelId;
 use crate::conversation::library_wire::place_told;
+use nessa_agent_ports::agent_execution::sessions::ArtifactSource;
 use nessa_artifacts::{application::LibraryPlace, domain::FolderId};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_work::{
@@ -20,7 +21,6 @@ use nessa_contract_work::{
 };
 use nessa_product_values::shapes::{ArtifactActorKind, ArtifactKind};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_sdk::application::agent_execution::sessions::ArtifactSource;
 use nessa_types::app_identity::ExtensionAppId;
 
 pub(super) async fn dispatch(

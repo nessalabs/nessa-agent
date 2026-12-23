@@ -289,6 +289,18 @@ impl Fate {
             }
     }
 
+    /// Whether the host ended the newest turn before the agent was given the words
+    /// in any turn, and nobody stopped it or decided about it since. Unless it is
+    /// still owed a turn it will never be sent, and sending it again is safe.
+    pub fn was_left_unsent(&self) -> bool {
+        let turn = &self.turn;
+        let host = |cause| matches!(cause, Cause::Restart | Cause::RunnerStopped);
+        turn.end.is_some_and(host)
+            && turn.stop.is_none_or(host)
+            && !turn.declined
+            && !self.may_have_been_given()
+    }
+
     /// Whether the newest turn's ending is written down.
     pub(crate) fn is_ended(&self) -> bool {
         self.turn.end.is_some()

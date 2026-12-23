@@ -182,6 +182,21 @@ pub fn write_fresh_incarnation(
     Ok(fresh)
 }
 
+pub fn forget_incarnation(namespace: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(incarnation_file(namespace)) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => sync_directory(namespace),
+    }
+}
+
+fn sync_directory(directory: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    File::open(directory)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = directory;
+    Ok(())
+}
+
 fn replace_file(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     let mut staged = path.as_os_str().to_owned();
     staged.push(".next");
@@ -193,13 +208,7 @@ fn replace_file(path: &Path, contents: &[u8]) -> std::io::Result<()> {
         file.sync_all()?;
     }
     std::fs::rename(&staged, path)?;
-    if let Some(parent) = path.parent() {
-        #[cfg(unix)]
-        File::open(parent)?.sync_all()?;
-        #[cfg(not(unix))]
-        let _ = parent;
-    }
-    Ok(())
+    path.parent().map_or(Ok(()), sync_directory)
 }
 
 fn lease_io(error: std::io::Error) -> nessa_deployment::application::LeaseError {

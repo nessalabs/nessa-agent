@@ -8,12 +8,12 @@ use crate::application::{
     ConversationAgentSwitch, ConversationAgentSwitchState, ConversationError, ConversationFuture,
     ConversationModelRequestState, SelectionRecord, SwitchOrigin,
 };
+use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use nessa_local_database::OpenError;
 use nessa_product_values::shapes::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
 

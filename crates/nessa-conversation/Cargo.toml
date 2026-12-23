@@ -12,7 +12,10 @@ contract-tests = []
 test-support = [
     "nessa-artifacts/test-support",
     "nessa-attachments/test-support",
-    "nessa-sdk/test-support",
+    "dep:nessa-mcp-client",
+    "nessa-agent-domain/test-support",
+    "nessa-agent-engine/test-support",
+    "nessa-agent-ports/test-support",
     "nessa-timer/test-support",
 ]
 
@@ -39,7 +42,10 @@ nessa-projection = { path = "../nessa-projection" }
 nessa-projection-core = { path = "../nessa-projection-core" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-publish-core = { path = "../nessa-publish-core" }
-nessa-sdk = { path = "../nessa-sdk" }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-agent-engine = { path = "../nessa-agent-engine" }
+nessa-mcp-client = { path = "../nessa-mcp-client", optional = true }
 nessa-sync = { workspace = true }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-telemetry = { path = "../nessa-telemetry" }
@@ -79,7 +85,12 @@ image = { version = "0.25.10", default-features = false, features = ["png"] }
 nessa-policy-table = { path = "../nessa-policy-table" }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 nessa-attachments = { path = "../nessa-attachments", features = ["test-support"] }
-nessa-sdk = { path = "../nessa-sdk", features = ["test-support"] }
+nessa-acp = { path = "../nessa-acp" }
+nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
+nessa-agent-engine = { path = "../nessa-agent-engine", features = ["test-support"] }
+nessa-agent-ports = { path = "../nessa-agent-ports", features = ["test-support"] }
+nessa-session-records = { path = "../nessa-session-records", features = ["test-support"] }
+nessa-session-store = { path = "../nessa-session-store", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 tokio = { version = "1", features = ["test-util", "io-util"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

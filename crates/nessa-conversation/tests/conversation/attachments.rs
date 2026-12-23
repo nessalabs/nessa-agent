@@ -16,6 +16,18 @@ use crate::{
     },
     domain::Conversation,
 };
+use nessa_agent_domain::model_metadata::value_objects::ImageInputLimits;
+use nessa_agent_domain::{
+    agent_execution::{prompts::ImageReference, sessions::SessionId},
+    common::value_objects::{ImageMediaType, Sha256Digest},
+};
+use nessa_agent_ports::agent_execution::{
+    agents::AgentError,
+    sessions::{
+        CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus,
+        SessionStorage, SessionStorageLease, StorageFuture,
+    },
+};
 use nessa_attachments::test_support::{
     begin_request, caller as attachment_caller, Fixture, CONVERSATION,
 };
@@ -27,21 +39,7 @@ use nessa_attachments::{
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::domain::model_metadata::value_objects::ImageInputLimits;
-use nessa_sdk::{
-    application::agent_execution::{
-        agents::AgentError,
-        sessions::{
-            CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus,
-            SessionStorage, SessionStorageLease, StorageFuture,
-        },
-    },
-    domain::{
-        agent_execution::{prompts::ImageReference, sessions::SessionId},
-        common::value_objects::{ImageMediaType, Sha256Digest},
-    },
-    infrastructure::session_storage::InMemoryStorage,
-};
+use nessa_session_store::InMemoryStorage;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::view::{ConversationAttachment, ConversationMessageStatus};
 use nessa_types::agents::AgentId;
@@ -322,7 +320,7 @@ async fn a_view_echoes_a_turns_images_while_it_waits_once_it_ran_and_after_a_res
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -447,7 +445,7 @@ async fn a_close_that_never_reached_the_agent_keeps_the_uploads_its_queue_may_st
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -688,7 +686,7 @@ async fn spec_catalog_010_a_held_image_the_current_model_refuses_is_refused_befo
     assert!(matches!(
         send(&service, &id, "first", "look", &[gif]).await,
         Err(ConversationError::Agent(AgentError::ImageInputRefused(
-            nessa_sdk::application::agent_execution::providers::ImageInputRefusal::MediaType(_)
+            nessa_agent_ports::agent_execution::providers::ImageInputRefusal::MediaType(_)
         )))
     ));
     assert!(provider.executions.lock().unwrap().is_empty());
@@ -907,7 +905,7 @@ async fn a_history_read_reaches_the_head_it_first_saw_or_says_it_could_not() {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),

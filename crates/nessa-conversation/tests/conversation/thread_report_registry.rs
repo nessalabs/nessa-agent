@@ -4,8 +4,13 @@ use super::*;
 use crate::application::{ConversationLimits, RequestedConversation};
 use crate::conversation_test_support::{fixture, TestClock};
 use crate::infrastructure::{DurableOwnershipAudit, LocalThreadReports};
-use nessa_sdk::application::agent_execution::{
-    agents::{AgentError, AttachmentRequest, Resumed},
+use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, MessageChunk};
+use nessa_agent_engine::agent_execution::{
+    agents::{AttachmentRequest, Resumed},
+    subagents::{LiveCapacity, MemoryOwnershipStore, OwnershipCoordinator, OwnershipDependencies},
+};
+use nessa_agent_ports::agent_execution::{
+    agents::AgentError,
     commands::{
         CreationFuture, CreationStorage, CreationStorageError, CreationStorageLease,
         MutationReceipt,
@@ -13,9 +18,7 @@ use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
     providers::{ExecutionReport, ProviderExecutionReply, ProviderSessionState},
     sessions::StorageError,
-    subagents::{LiveCapacity, MemoryOwnershipStore, OwnershipCoordinator, OwnershipDependencies},
 };
-use nessa_sdk::domain::agent_execution::executions::{ExecutionOutcome, MessageChunk};
 use std::future::{poll_fn, Future};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::Poll;
@@ -569,14 +572,14 @@ async fn an_awaited_report_is_held_and_a_claim_calls_off_one_being_queued() {
 fn failed_then_not_resumed(
     result: Option<Result<ExecutionOutcome, AgentError>>,
 ) -> InvocationRecord {
-    use nessa_sdk::application::agent_execution::executions::ExecutionRequest;
-    use nessa_sdk::application::agent_execution::sessions::{
-        InvocationSchedulingEvent, SubmissionAcknowledgement,
-    };
-    use nessa_sdk::domain::agent_execution::executions::{
+    use nessa_agent_domain::agent_execution::executions::{
         ExecutionId, Initiation, InvocationKind, SchedulingCause, SubmissionMode,
     };
-    use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
+    use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
+    use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
+    use nessa_agent_ports::agent_execution::sessions::{
+        InvocationSchedulingEvent, SubmissionAcknowledgement,
+    };
     let edge = |before, stage, cause, actor| InvocationSchedulingEvent {
         kind: InvocationKind::Queued,
         target: None,

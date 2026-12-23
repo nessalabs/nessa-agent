@@ -8,12 +8,12 @@ use super::{
     ReviewNoticeAuditCause, ReviewNoticeAuditFailure, ReviewNoticeAuditRecord, ReviewNoticeAuditor,
     ReviewNoticeClaim,
 };
+use nessa_agent_domain::agent_execution::{executions::ExecutionId, permissions::PermissionId};
 use nessa_auth::application::{
     ports::{AccessReader, Clock},
     session::{AuthenticatedSession, ReadCurrentSession},
 };
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::domain::agent_execution::{executions::ExecutionId, permissions::PermissionId};
 use std::sync::Arc;
 
 /// A full policy selection whose exact immutable record was acknowledged.

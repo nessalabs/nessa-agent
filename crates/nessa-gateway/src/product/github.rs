@@ -7,16 +7,15 @@ use super::{
     socket::{failure, success},
     state::ProductRouteState,
 };
-use crate::github::application::{
-    GithubCaller, GithubConnections, GithubError, GithubReadError, GithubReadFailure,
-};
-use crate::github::domain::{ConnectEnd, GithubStatus, GithubUserRead};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_work::shapes::{
     GithubAccount, GithubCode, GithubConnectEnd, GithubConnectState, GithubConnection,
     GithubErrorCode, GithubLiveEvents, GithubLiveEventsParams, GithubRepositoriesResult,
     GithubRepository,
 };
+use nessa_github::application::GithubReadFailure;
+use nessa_github::domain::{ConnectEnd, GithubStatus, GithubUserRead};
+use nessa_github_access::{GithubCaller, GithubConnections, GithubError, GithubReadError};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use serde_json::json;
 

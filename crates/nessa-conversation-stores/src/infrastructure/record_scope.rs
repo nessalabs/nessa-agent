@@ -1,7 +1,8 @@
 //! Translate an admitted receiver into the exact SDK record source scope.
 
 use crate::application::PrincipalRecordScope;
-use nessa_sdk::infrastructure::session_storage::{NessaRecordSource, RecordStreamIdentity};
+use nessa_session_records::RecordStreamIdentity;
+use nessa_session_store::NessaRecordSource;
 use nessa_session_view::read_scope::{
     passive_read_selector, validate_record_selector, ReadRefusal, ReceiverReadScope,
 };

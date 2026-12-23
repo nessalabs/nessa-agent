@@ -85,8 +85,8 @@ async fn future_event_subscription_filters_without_replaying_old_turns() {
 /// sign it has caught up, so the first frame of a replay is the turn's end.
 #[tokio::test]
 async fn pages_of_unpublished_text_send_no_frame_before_the_head() {
-    use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
-    use nessa_sdk::domain::agent_execution::executions::MessageChunk;
+    use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
+    use nessa_agent_domain::agent_execution::executions::MessageChunk;
     let fixture = SubscriptionFixture::new().await;
     // Several 16-event source pages of nothing but streamed text.
     fixture.provider.execution_updates.lock().unwrap().extend(
@@ -236,9 +236,7 @@ async fn unsubscribe_events_allows_a_fresh_subscription() {
 #[tokio::test]
 async fn capacity_wait_rechecks_event_admission() {
     use crate::product::subscription::{read_event, Target};
-    use nessa_sdk::application::agent_execution::sessions::{
-        CommittedEventReader, EventFuture, EventRead, EventReadError, EventReadLimits,
-    };
+    use nessa_agent_ports::agent_execution::sessions::{CommittedEventReader, EventFuture, EventRead, EventReadError, EventReadLimits};
 
     struct Unread(Arc<std::sync::atomic::AtomicUsize>);
     impl CommittedEventReader for Unread {
@@ -287,11 +285,8 @@ async fn event_read_reauthorizes_page_and_idle_before_publication() {
     use crate::conversation::application::{conversation_session, ShareGrantTransition};
     use crate::conversation::domain::ShareAccess;
     use crate::product::subscription::{read_event, Target};
-    use nessa_sdk::application::agent_execution::sessions::{
-        CommittedEvent, CommittedEventCursor, CommittedEventPage, CommittedEventReader,
-        EventFuture, EventRead, EventReadLimits, SessionChange,
-    };
-    use nessa_sdk::application::agent_execution::sessions::StreamIncarnation;
+    use nessa_agent_ports::agent_execution::sessions::{CommittedEvent, CommittedEventCursor, CommittedEventPage, CommittedEventReader, EventFuture, EventRead, EventReadLimits, SessionChange};
+    use nessa_agent_ports::agent_execution::sessions::StreamIncarnation;
 
     struct GatedReader {
         entered: Arc<AtomicBool>,
@@ -635,9 +630,7 @@ async fn unpaired_read_credential_keeps_manifest_peek_admission() {
 #[tokio::test(start_paused = true)]
 async fn event_reader_capacity_retries_are_bounded_cancelable_and_reauthorized() {
     use crate::product::subscription::{read_event, Target};
-    use nessa_sdk::application::agent_execution::sessions::{
-        CommittedEventReader, EventFuture, EventRead, EventReadError, EventReadLimits,
-    };
+    use nessa_agent_ports::agent_execution::sessions::{CommittedEventReader, EventFuture, EventRead, EventReadError, EventReadLimits};
     struct Busy {
         reads: Arc<std::sync::atomic::AtomicUsize>,
         succeeds: bool,

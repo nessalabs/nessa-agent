@@ -4,21 +4,17 @@
 //! audit records alike.
 use super::error_code;
 use crate::application::{ConversationError, DeletionFailures};
-use nessa_product_values::shapes::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::{
-    providers::ImageInputRefusal, sessions::StorageError,
-};
-use nessa_sdk::{
-    application::agent_execution::{
-        agents::{
-            AgentError, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
-            AttachmentFailureCode, AttachmentPhase,
-        },
-        providers::UserImageError,
-        sessions::UnknownApp,
+use nessa_agent_domain::common::value_objects::ImageMediaType;
+use nessa_agent_ports::agent_execution::{
+    agents::{
+        AgentError, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
+        AttachmentFailureCode, AttachmentPhase,
     },
-    domain::common::value_objects::ImageMediaType,
+    providers::UserImageError,
+    sessions::UnknownApp,
 };
+use nessa_agent_ports::agent_execution::{providers::ImageInputRefusal, sessions::StorageError};
+use nessa_product_values::shapes::ConversationErrorCode;
 
 #[test]
 fn configuration_mismatch_is_not_a_transient_outage() {
@@ -39,7 +35,7 @@ fn configuration_mismatch_is_not_a_transient_outage() {
 
 #[test]
 fn a_remote_hosts_refusals_are_unavailable_and_never_this_gateways_configuration() {
-    use nessa_sdk::domain::agent_execution::leases::LeaseRefusal;
+    use nessa_agent_domain::agent_execution::leases::LeaseRefusal;
     for (refusal, code) in [
         (
             LeaseRefusal::EnvironmentUnreachable,

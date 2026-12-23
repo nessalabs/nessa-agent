@@ -2,7 +2,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::product::method_list::ProductMethod;
+use crate::product::method_list::ProductMethod;
 use async_trait::async_trait;
+use nessa_agent_domain::agent_execution::executions::{GrantInitiator, SharedInitiator};
 use nessa_contract_people::methods::{GroupDelete, GroupDeleteError, GroupList, GroupListError};
 use nessa_contract_people::shapes::{
     GroupChangeResult, GroupDeleteParams, GroupListResult, GroupView,
@@ -10,7 +12,6 @@ use nessa_contract_people::shapes::{
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::limits::MAX_PAYLOAD_BYTES;
 use nessa_product_values::{Applied, NoParams, ProductLane, SharedRefusal};
-use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, SharedInitiator};
 use nessa_telemetry::{Event, Failure, Runs, Shape, Sink, StartedBy, Telemetry};
 use serde_json::{json, Value};
 use tokio::sync::Semaphore;

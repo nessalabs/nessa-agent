@@ -1,8 +1,8 @@
 mod selection {
     use super::*;
     use crate::conversation::application::SwitchAuditPhase;
-    use nessa_sdk::application::agent_execution::sessions::SessionStorage;
-    use nessa_sdk::infrastructure::session_storage::RecordStorage;
+    use nessa_agent_ports::agent_execution::sessions::SessionStorage;
+    use nessa_session_store::RecordStorage;
 
     #[tokio::test]
     async fn spec_model_070_requested_audit_refusal_replays_the_same_details() {

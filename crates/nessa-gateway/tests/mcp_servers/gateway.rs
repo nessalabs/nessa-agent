@@ -1047,8 +1047,8 @@ mod mcp_app_lane {
         (fixture, peer, task)
     }
 
-    fn page() -> nessa_sdk::domain::mcp_apps::UiResource {
-        use nessa_sdk::domain::mcp_apps::{UiCsp, UiPermissions, UiResource, UiResourceUri};
+    fn page() -> nessa_agent_domain::mcp_apps::UiResource {
+        use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions, UiResource, UiResourceUri};
         UiResource::new(
             UiResourceUri::new(crate::app_call_test_support::URI).unwrap(),
             "<p>chart</p>".into(),

@@ -22,7 +22,7 @@ use conversation_support::{
 use nessa_contract_machines::shapes::AgentsListResult;
 use nessa_contract_people::limits::MAX_SHARE_PAGE;
 use nessa_product_values::limits::{MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, SUBSCRIPTION_DELIVERY_TIMEOUT_MS};
-use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
+use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use std::task::Waker;
 use tempfile::TempDir;
 use tokio::sync::{oneshot, Notify};
@@ -334,7 +334,7 @@ fn conversation_service_with_summaries(
     repository: Arc<dyn ConversationRepository>,
     mode_audit: Arc<dyn ConversationModeAudit>,
     summaries: Arc<dyn crate::conversation::application::ConversationSummaries>,
-    commands: Arc<dyn nessa_sdk::application::agent_execution::commands::CreationStorage>,
+    commands: Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorage>,
     access_policy: Arc<dyn ConversationAccessPolicyEvaluator>,
 ) -> Arc<ConversationService> {
     let service = ConversationService::new(
@@ -359,7 +359,7 @@ fn conversation_service_with_summaries(
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: nessa_conversation_stores::infrastructure::in_process_environment().into(),
@@ -453,7 +453,7 @@ impl SubscriptionFixture {
     ) -> Self {
         Self::open(summaries, |storage| {
             storage.clone()
-                as Arc<dyn nessa_sdk::application::agent_execution::commands::CreationStorage>
+                as Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorage>
         })
         .await
     }
@@ -465,7 +465,7 @@ impl SubscriptionFixture {
             -> Arc<dyn crate::conversation::application::ConversationSummaries>,
         commands: impl FnOnce(
             &Arc<RecordStorage>,
-        ) -> Arc<dyn nessa_sdk::application::agent_execution::commands::CreationStorage>,
+        ) -> Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorage>,
     ) -> Self {
         Self::open_with(summaries, commands, |_| {
             crate::conversation_test_support::access_policy()
@@ -480,7 +480,7 @@ impl SubscriptionFixture {
             -> Arc<dyn crate::conversation::application::ConversationSummaries>,
         commands: impl FnOnce(
             &Arc<RecordStorage>,
-        ) -> Arc<dyn nessa_sdk::application::agent_execution::commands::CreationStorage>,
+        ) -> Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorage>,
         policy: impl FnOnce(&std::path::Path) -> Arc<dyn ConversationAccessPolicyEvaluator>,
     ) -> Self {
         let directory = tempfile::tempdir().unwrap();
@@ -738,7 +738,7 @@ impl SubscriptionFixture {
     async fn initiation_of(
         &self,
         execution: &str,
-    ) -> nessa_sdk::domain::agent_execution::executions::Initiation {
+    ) -> nessa_agent_domain::agent_execution::executions::Initiation {
         let session = crate::conversation::application::conversation_session(&self.id);
         let committed = self.storage.read_committed(session).await.unwrap().unwrap();
         committed
@@ -829,14 +829,14 @@ async fn a_view_carries_the_gateways_time_from_its_clock() {
     }
     let mut fixture = SubscriptionFixture::new().await;
     fixture.authority.now.store(123, Ordering::SeqCst);
-    let before = nessa_sdk::infrastructure::clock::process_unix_ms();
+    let before = nessa_agent_ports::clock::process_unix_ms();
     let read = fixture
         .call(
             "conversation.read",
             json!({"conversationId": fixture.id.to_string()}),
         )
         .await;
-    let after = nessa_sdk::infrastructure::clock::process_unix_ms();
+    let after = nessa_agent_ports::clock::process_unix_ms();
     let stamped = read["payload"]["serverNowMs"].as_u64().unwrap();
     assert!(
         (before..=after).contains(&stamped),
@@ -2020,8 +2020,8 @@ async fn a_long_list_replays_in_frames_then_sends_only_what_changed() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "a measurement, not a regression: several minutes"]
 async fn measure_commit_to_frame_latency_on_the_largest_realistic_fixture() {
-    use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
-    use nessa_sdk::domain::agent_execution::executions::MessageChunk;
+    use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
+    use nessa_agent_domain::agent_execution::executions::MessageChunk;
     const HISTORY_TURNS: usize = 990;
     const LIVE_TURNS: usize = 30;
     let answer = "an answer of about two kilobytes ".repeat(62);
@@ -2056,7 +2056,7 @@ async fn measure_commit_to_frame_latency_on_the_largest_realistic_fixture() {
     let watching = tokio::spawn(async move {
         while matches!(
             watch.changed().await,
-            nessa_sdk::application::agent_execution::sessions::ChangeWatchState::Dirty
+            nessa_agent_ports::agent_execution::sessions::ChangeWatchState::Dirty
         ) {
             seen.lock().unwrap().push(Instant::now());
         }
@@ -2951,7 +2951,7 @@ fn link_person(fixture: &SubscriptionFixture) {
 async fn a_peer_comments_and_drives_under_its_grant() {
     use crate::conversation::application::ShareGrantTransition;
     use crate::conversation::domain::{Capabilities, ShareAccess};
-    use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiator};
+    use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiator};
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
     let other = fixture.create().await;
@@ -3024,7 +3024,7 @@ async fn a_peer_comments_and_drives_under_its_grant() {
     let grant = GrantInitiator::new("receiver", drive_epoch).unwrap();
     assert_eq!(
         driven,
-        nessa_sdk::domain::agent_execution::executions::Initiation::checked_grant(grant)
+        nessa_agent_domain::agent_execution::executions::Initiation::checked_grant(grant)
     );
     let uses = grant_uses(&fixture);
     let driven_use = use_for(&uses, "send-driven");
@@ -3884,9 +3884,7 @@ async fn a_driver_sends_text_and_names_nothing_of_the_owners() {
 async fn a_turn_is_saved_with_who_started_it() {
     use crate::conversation::application::{ShareGrantTransition, ShareGrants};
     use crate::conversation::domain::{Capabilities, ShareAccess, ToolPolicy, ToolPreset};
-    use nessa_sdk::domain::agent_execution::executions::{
-        GrantInitiator, Initiation, ToolChecking,
-    };
+    use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation, ToolChecking};
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
     let fixture = fixture.with_devices(this_device(true));
@@ -3982,7 +3980,7 @@ async fn owner_call(fixture: &SubscriptionFixture, method: &str, params: Value) 
 
 impl SubscriptionFixture {
     /// The notes the fixture's conversation keeps, as its records hold them.
-    async fn notes(&self) -> Vec<nessa_sdk::application::agent_execution::sessions::NoteRecord> {
+    async fn notes(&self) -> Vec<nessa_agent_ports::agent_execution::sessions::NoteRecord> {
         let session = crate::conversation::application::conversation_session(&self.id);
         let committed = self.storage.read_committed(session).await.unwrap().unwrap();
         committed.snapshot().unwrap().notes.clone()
@@ -3991,8 +3989,8 @@ impl SubscriptionFixture {
     /// Where `note` stands in the fixture's conversation's records.
     async fn note_state(
         &self,
-        note: &nessa_sdk::application::agent_execution::sessions::NoteRecord,
-    ) -> nessa_sdk::application::agent_execution::sessions::NoteState {
+        note: &nessa_agent_ports::agent_execution::sessions::NoteRecord,
+    ) -> nessa_agent_ports::agent_execution::sessions::NoteState {
         let session = crate::conversation::application::conversation_session(&self.id);
         let committed = self.storage.read_committed(session).await.unwrap().unwrap();
         committed.snapshot().unwrap().note_state(note)
@@ -4029,8 +4027,8 @@ impl SubscriptionFixture {
 /// actor; and it starts no turn.
 #[tokio::test]
 async fn the_owner_leaves_a_note_saved_with_who_left_it_and_no_turn() {
-    use nessa_sdk::application::agent_execution::sessions::NoteState;
-    use nessa_sdk::domain::agent_execution::executions::Initiator;
+    use nessa_agent_ports::agent_execution::sessions::NoteState;
+    use nessa_agent_domain::agent_execution::executions::Initiator;
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
     let turns = fixture.turns().await;
@@ -4080,7 +4078,7 @@ async fn the_owner_leaves_a_note_saved_with_who_left_it_and_no_turn() {
 async fn a_comment_or_drive_grant_leaves_notes_on_the_conversation_it_names() {
     use crate::conversation::application::{ShareGrantTransition, ShareGrants};
     use crate::conversation::domain::{Capabilities, ShareAccess};
-    use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiator};
+    use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiator};
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
     let other = fixture.create().await;
@@ -4296,8 +4294,8 @@ async fn a_retried_note_answers_its_first_receipt_and_another_conflicts() {
     assert_eq!(notes.len(), 2);
     assert_eq!(
         notes[1].author,
-        nessa_sdk::domain::agent_execution::executions::Initiator::Grant(
-            nessa_sdk::domain::agent_execution::executions::GrantInitiator::new(
+        nessa_agent_domain::agent_execution::executions::Initiator::Grant(
+            nessa_agent_domain::agent_execution::executions::GrantInitiator::new(
                 "receiver", commented
             )
             .unwrap()
@@ -4312,7 +4310,7 @@ async fn a_retried_note_answers_its_first_receipt_and_another_conflicts() {
 async fn an_author_past_its_note_rate_is_refused_and_another_is_not() {
     use crate::conversation::application::ShareGrantTransition;
     use crate::conversation::domain::{Capabilities, ShareAccess};
-    use nessa_sdk::application::agent_execution::sessions::NoteRecord;
+    use nessa_agent_ports::agent_execution::sessions::NoteRecord;
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
     for index in 0..NoteRecord::MAX_PER_AUTHOR_IN_WINDOW {
@@ -4411,7 +4409,7 @@ async fn message_status_finds_the_callers_own_note_by_its_request() {
 /// `conversation_deleted`.
 #[tokio::test]
 async fn a_note_outside_its_bounds_or_on_a_deleted_conversation_is_refused() {
-    use nessa_sdk::application::agent_execution::sessions::NoteText;
+    use nessa_agent_ports::agent_execution::sessions::NoteText;
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
     let longest = "x".repeat(NoteText::MAX_BYTES);
@@ -4811,7 +4809,7 @@ impl ConversationModeAudit for HeldModeAudit {
 async fn retained_stopping_publication_refuses_wire_and_subscription_until_cleanup() {
     use conversation_support::{MemoryRepository, ModeReadbackFault};
     use nessa_session_view::domain::ConversationApprovalMode;
-    use nessa_sdk::application::agent_execution::agents::AgentError;
+    use nessa_agent_ports::agent_execution::agents::AgentError;
     for terminal_mode in [false, true] {
         let expected_mode = if terminal_mode { "auto" } else { "ask" };
         let mut fixture = SubscriptionFixture::new().await;
@@ -4968,7 +4966,7 @@ fn status_params(id: &ConversationId, request: &str) -> Value {
 /// takes nothing.
 #[tokio::test]
 async fn the_next_turn_takes_a_pending_note_and_it_stays_assigned_to_that_turn() {
-    use nessa_sdk::domain::agent_execution::prompts::{NoteAuthor, NoteContext};
+    use nessa_agent_domain::agent_execution::prompts::{NoteAuthor, NoteContext};
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
     fixture.settled_read(1).await;
@@ -5149,9 +5147,9 @@ async fn a_grants_note_is_taken_while_it_holds_comment_and_retired_once_it_does_
         .unwrap();
     assert!(matches!(
         fixture.note_state(lowered_note).await,
-        nessa_sdk::application::agent_execution::sessions::NoteState::Retired(retirement)
+        nessa_agent_ports::agent_execution::sessions::NoteState::Retired(retirement)
             if retirement.reason
-                == nessa_sdk::application::agent_execution::sessions::NoteRetirementReason::PermissionLost
+                == nessa_agent_ports::agent_execution::sessions::NoteRetirementReason::PermissionLost
     ));
 
     // Revoked: the same.
@@ -5175,7 +5173,7 @@ async fn a_grants_note_is_taken_while_it_holds_comment_and_retired_once_it_does_
         .unwrap();
     assert!(matches!(
         fixture.note_state(revoked_note).await,
-        nessa_sdk::application::agent_execution::sessions::NoteState::Retired(_)
+        nessa_agent_ports::agent_execution::sessions::NoteState::Retired(_)
     ));
     let view = fixture.settled_read(4).await;
     let shown = view["notes"]
@@ -5334,7 +5332,7 @@ async fn a_drive_turn_is_admitted_with_the_agents_hooks_on() {
 async fn a_drivers_tool_call_is_checked_against_the_grants_policy() {
     use crate::conversation::application::{ShareGrantTransition, ShareGrants};
     use crate::conversation::domain::ToolPreset;
-    use nessa_sdk::application::agent_execution::permissions::ApprovalBasis;
+    use nessa_agent_ports::agent_execution::permissions::ApprovalBasis;
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
     fixture.settled_read(1).await;
@@ -5580,20 +5578,20 @@ struct SettledSaveGate {
 }
 
 struct SettledSaveLease {
-    original: Arc<dyn nessa_sdk::application::agent_execution::commands::CreationStorageLease>,
+    original: Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorageLease>,
     started: Arc<std::sync::Mutex<Option<oneshot::Sender<()>>>>,
     release: Arc<std::sync::Mutex<Option<oneshot::Receiver<()>>>>,
 }
 
-impl nessa_sdk::application::agent_execution::commands::CreationStorage for SettledSaveGate {
+impl nessa_agent_ports::agent_execution::commands::CreationStorage for SettledSaveGate {
     fn open_creation(
         &self,
         principal: String,
         request: String,
         create: bool,
-    ) -> nessa_sdk::application::agent_execution::commands::CreationFuture<
+    ) -> nessa_agent_ports::agent_execution::commands::CreationFuture<
         '_,
-        Option<Arc<dyn nessa_sdk::application::agent_execution::commands::CreationStorageLease>>,
+        Option<Arc<dyn nessa_agent_ports::agent_execution::commands::CreationStorageLease>>,
     > {
         let inner = Arc::clone(&self.inner);
         let started = Arc::clone(&self.started);
@@ -5609,7 +5607,7 @@ impl nessa_sdk::application::agent_execution::commands::CreationStorage for Sett
                         release,
                     })
                         as Arc<
-                            dyn nessa_sdk::application::agent_execution::commands::CreationStorageLease,
+                            dyn nessa_agent_ports::agent_execution::commands::CreationStorageLease,
                         >
                 }))
         })
@@ -5618,9 +5616,9 @@ impl nessa_sdk::application::agent_execution::commands::CreationStorage for Sett
     fn creations(
         &self,
         principal: String,
-    ) -> nessa_sdk::application::agent_execution::commands::CreationFuture<
+    ) -> nessa_agent_ports::agent_execution::commands::CreationFuture<
         '_,
-        Vec<nessa_sdk::application::agent_execution::commands::CreationReceipt>,
+        Vec<nessa_agent_ports::agent_execution::commands::CreationReceipt>,
     > {
         self.inner.creations(principal)
     }
@@ -5628,52 +5626,52 @@ impl nessa_sdk::application::agent_execution::commands::CreationStorage for Sett
     fn mutations(
         &self,
         principal: String,
-    ) -> nessa_sdk::application::agent_execution::commands::CreationFuture<
+    ) -> nessa_agent_ports::agent_execution::commands::CreationFuture<
         '_,
-        Vec<nessa_sdk::application::agent_execution::commands::MutationReceipt>,
+        Vec<nessa_agent_ports::agent_execution::commands::MutationReceipt>,
     > {
         self.inner.mutations(principal)
     }
 }
 
-impl nessa_sdk::application::agent_execution::commands::CreationStorageLease for SettledSaveLease {
+impl nessa_agent_ports::agent_execution::commands::CreationStorageLease for SettledSaveLease {
     fn load(
         &self,
         request_id: &str,
-    ) -> nessa_sdk::application::agent_execution::commands::CreationFuture<
+    ) -> nessa_agent_ports::agent_execution::commands::CreationFuture<
         '_,
-        Option<nessa_sdk::application::agent_execution::commands::CreationReceipt>,
+        Option<nessa_agent_ports::agent_execution::commands::CreationReceipt>,
     > {
         self.original.load(request_id)
     }
 
     fn save(
         &self,
-        receipt: nessa_sdk::application::agent_execution::commands::CreationReceipt,
-    ) -> nessa_sdk::application::agent_execution::commands::CreationFuture<'_, ()> {
+        receipt: nessa_agent_ports::agent_execution::commands::CreationReceipt,
+    ) -> nessa_agent_ports::agent_execution::commands::CreationFuture<'_, ()> {
         self.original.save(receipt)
     }
 
     fn load_mutation(
         &self,
         request_id: &str,
-    ) -> nessa_sdk::application::agent_execution::commands::CreationFuture<
+    ) -> nessa_agent_ports::agent_execution::commands::CreationFuture<
         '_,
-        Option<nessa_sdk::application::agent_execution::commands::MutationReceipt>,
+        Option<nessa_agent_ports::agent_execution::commands::MutationReceipt>,
     > {
         self.original.load_mutation(request_id)
     }
 
     fn save_mutation(
         &self,
-        receipt: nessa_sdk::application::agent_execution::commands::MutationReceipt,
-    ) -> nessa_sdk::application::agent_execution::commands::CreationFuture<'_, ()> {
+        receipt: nessa_agent_ports::agent_execution::commands::MutationReceipt,
+    ) -> nessa_agent_ports::agent_execution::commands::CreationFuture<'_, ()> {
         let stage = receipt.stage();
         let original = Arc::clone(&self.original);
         let started = Arc::clone(&self.started);
         let release = Arc::clone(&self.release);
         Box::pin(async move {
-            if stage == nessa_sdk::application::agent_execution::commands::MutationStage::Settled {
+            if stage == nessa_agent_ports::agent_execution::commands::MutationStage::Settled {
                 let notify = started.lock().expect("save gate").take();
                 let wait = release.lock().expect("save gate").take();
                 if let Some(notify) = notify {
@@ -5904,7 +5902,7 @@ impl crate::conversation::application::HostNoteGate for PausingGate {
     fn check<'a>(
         &'a self,
         _: &'a ConversationId,
-        marks: &'a [nessa_sdk::application::agent_execution::sessions::HostMark],
+        marks: &'a [nessa_agent_ports::agent_execution::sessions::HostMark],
     ) -> ConversationFuture<'a, crate::conversation::application::HostNoteVerdicts> {
         Box::pin(async move {
             let mut verdicts = crate::conversation::application::HostNoteVerdicts::default();
@@ -5930,10 +5928,9 @@ impl crate::conversation::application::HostNoteGate for PausingGate {
 /// note, and the gate never judges it.
 #[tokio::test]
 async fn a_host_marked_note_is_taken_at_most_once_by_the_turn_its_gate_allows() {
-    use nessa_sdk::application::agent_execution::permissions::ActionContext;
-    use nessa_sdk::application::agent_execution::sessions::{
-        HostMark, NoteRetirementReason, NoteState, NoteWithdrawal,
-    };
+    use nessa_agent_ports::agent_execution::permissions::ActionContext;
+    use nessa_agent_engine::agent_execution::sessions::NoteWithdrawal;
+    use nessa_agent_ports::agent_execution::sessions::{HostMark, NoteRetirementReason, NoteState};
     let fixture = SubscriptionFixture::new().await;
     fixture.turn("first").await;
     fixture.settled_read(1).await;

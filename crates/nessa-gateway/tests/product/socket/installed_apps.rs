@@ -2871,7 +2871,7 @@ mod admission {
         ));
         conversations.bind_app_reaches(reaches);
         conversations.bind_commands(Arc::new(
-            nessa_sdk::infrastructure::session_storage::RecordStorage::new(root.join("records"))
+            nessa_session_store::RecordStorage::new(root.join("records"))
                 .unwrap(),
         ));
         let person = ConversationCaller {

@@ -74,8 +74,8 @@ fn a_servers_message_is_bounded_in_characters_with_control_characters_as_spaces(
 #[test]
 fn the_schema_states_the_bounds_these_commands_keep() {
     use super::{MAX_IDENTITY_BYTES, MAX_REMOTE_CODE, MAX_REMOTE_MESSAGE_CHARS};
-    use nessa_sdk::domain::agent_execution::tools::MAX_MCP_NAME_BYTES;
-    use nessa_sdk::domain::mcp_apps::MAX_UI_URI_BYTES;
+    use nessa_agent_domain::agent_execution::tools::MAX_MCP_NAME_BYTES;
+    use nessa_agent_domain::mcp_apps::MAX_UI_URI_BYTES;
     let schema: serde_json::Value = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../protocol/product/v1.json"

@@ -12,7 +12,8 @@
  */
 
 /** Where a chain's retries stand, as the caption says it. */
-export type RetryPhase = "waiting" | "running" | "recovered" | "failed" | "stopped"
+export type RetryPhase =
+  "waiting" | "running" | "recovered" | "failed" | "stopped" | "unsent"
 
 /** The caption over a message the gateway is sending, or sent, again. */
 export interface RetryCaption {
@@ -43,6 +44,7 @@ export interface RetryAttempt {
     | "injected"
     | "unresolved"
   readonly retryOwed?: boolean
+  readonly notSent?: boolean
   readonly error?: string
 }
 
@@ -65,12 +67,6 @@ export function retryChains<T extends RetryAttempt>(turns: readonly T[]): T[][] 
   return chains
 }
 
-/**
- * Where one chain stands, or nothing for a first try that did not fail and
- * will not be sent again. A failure, retried or not, is `failed`: the window
- * says it once, under the person's message. `atMs` is the gateway's due
- * time already moved onto this window's clock.
- */
 export function retryCaption(
   chain: readonly RetryAttempt[],
   atMs?: number,
@@ -93,6 +89,7 @@ export function retryCaption(
       ...(atMs === undefined ? {} : { atMs }),
       errors,
     }
+  if (latest.notSent === true) return { phase: "unsent", tries, errors }
   if (latest.status === "failed") return { phase: "failed", tries, errors }
   if (tries === 1) return undefined
   switch (latest.status) {
@@ -142,6 +139,10 @@ export function answeringTurns<
   }
 }
 
+export function saidUnderMessage(caption: RetryCaption | undefined): boolean {
+  return caption?.phase === "failed" || caption?.phase === "unsent"
+}
+
 /** Whether a chain's newest attempt shows how it ended: only once no retry waits. */
 export function showsTerminal(chain: readonly RetryAttempt[]): boolean {
   return chain[chain.length - 1]?.retryOwed !== true
@@ -161,6 +162,8 @@ export function retryCaptionText(caption: RetryCaption, nowMs: number): string {
     case "recovered":
     case "stopped":
       return caption.tries === 2 ? "Retried 1 time" : `Retried ${caption.tries - 1} times`
+    case "unsent":
+      return "Not sent"
     case "failed":
       return caption.tries === 1 ? "Failed" : `Failed after ${caption.tries} tries`
   }

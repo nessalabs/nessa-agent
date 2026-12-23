@@ -3,11 +3,11 @@
 //! every step. The rules are `mcp_servers::domain`'s; the flow is the
 //! conversation service's.
 use super::{AppCallPolicyEvaluator, ConversationFuture};
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_domain::mcp_apps::{ListedTool, UiResource, UiResourceUri};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_product_values::{limits::MCP_RESOURCE_TICKET_MS, shapes::ConversationErrorCode};
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::domain::mcp_apps::{ListedTool, UiResource, UiResourceUri};
 use serde_json::Value;
 use std::{future::Future, pin::Pin, sync::Arc};
 

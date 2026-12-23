@@ -5,6 +5,7 @@ use crate::product::method_list::{action_for_method, ProductMethod, ProductParam
 use base64::Engine as _;
 use nessa_account_key::application::{Holding, Over};
 use nessa_account_key::domain::{has_hex, DEVICE_PREFIX};
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_contract_cloud::shapes::{
     ArtifactCopy, ArtifactCopyState, CopiesChangeResult, CopiesComputersResult, CopiesErrorCode,
@@ -19,7 +20,6 @@ use nessa_copies::application::{
 };
 use nessa_copies::domain::{ByPerson, MOST_FILE_BYTES};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use nessa_telemetry::Run;
 use serde::Serialize;
 

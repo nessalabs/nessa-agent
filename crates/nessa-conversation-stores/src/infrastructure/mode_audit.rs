@@ -306,9 +306,9 @@ mod tests {
     use crate::application::{
         ConversationAgentSwitchState, ConversationModeRequestState, SwitchOrigin,
     };
+    use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
     use nessa_auth::domain::{OrganizationId, PrincipalId};
     use nessa_product_values::shapes::ConversationErrorCode;
-    use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
     use nessa_session_view::domain::{
         ConversationApprovalMode, ConversationId, ConversationModelId,
     };

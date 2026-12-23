@@ -53,7 +53,7 @@ impl BackgroundCommand {
     // A JSON-escaped command and its task/timeout fields must fit the SDK's
     // retained native call input, which admission uses for row correlation.
     pub const MAX_BYTES: usize =
-        (nessa_sdk::domain::agent_execution::tools::MAX_TOOL_INPUT_BYTES - 256) / 6;
+        (nessa_agent_domain::agent_execution::tools::MAX_TOOL_INPUT_BYTES - 256) / 6;
     pub const MAX_TIMEOUT_SECONDS: u64 = 3600;
     pub const DEFAULT_TIMEOUT_SECONDS: u64 = 120;
 

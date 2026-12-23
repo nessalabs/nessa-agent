@@ -769,7 +769,7 @@ async fn github_app(
     }
     let begun = registrations
         .begin(
-            crate::github::application::Initiated {
+            nessa_github_access::Initiated {
                 organization_id: who.caller.organization_id.as_str().to_owned(),
                 initiator: initiator(who),
                 request: params.request_id,
@@ -789,7 +789,7 @@ async fn github_installation(
     state: &ProductRouteState,
     installation: u64,
 ) -> Result<ConnectorKind, Refusal> {
-    use crate::github::application::InstallationFailure;
+    use nessa_github_access::InstallationFailure;
     let (Some(registrations), Some(tokens)) = (
         state.mcp.github_app.as_ref(),
         state.mcp.github_tokens.as_ref(),

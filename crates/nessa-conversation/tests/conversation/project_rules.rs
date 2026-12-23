@@ -1,11 +1,11 @@
 use std::sync::{Arc, Mutex};
 
+use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
 use nessa_auth::application::ports::{AccessError, Clock};
 use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_conversation_core::project_rules::RuleState;
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::domain::agent_execution::executions::Initiator;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationSummary,
 };
@@ -129,20 +129,20 @@ struct Harness {
 
 struct ChannelAwareAgentSource {
     provider: Arc<ProviderFactory>,
-    audit: Arc<dyn nessa_sdk::application::agent_execution::executions::ExecutionAudit>,
+    audit: Arc<dyn nessa_agent_ports::agent_execution::executions::ExecutionAudit>,
 }
 
 impl ChannelAwareAgentSource {
     fn agent(&self, model: &str, mode: ConversationApprovalMode) -> ConversationAgent {
         let approval = match mode {
             ConversationApprovalMode::Ask => {
-                nessa_sdk::application::agent_execution::providers::ApprovalMode::Ask
+                nessa_agent_ports::agent_execution::providers::ApprovalMode::Ask
             }
             ConversationApprovalMode::Auto => {
-                nessa_sdk::application::agent_execution::providers::ApprovalMode::Auto
+                nessa_agent_ports::agent_execution::providers::ApprovalMode::Auto
             }
             ConversationApprovalMode::Full => {
-                nessa_sdk::application::agent_execution::providers::ApprovalMode::Full
+                nessa_agent_ports::agent_execution::providers::ApprovalMode::Full
             }
         };
         ConversationAgent {
@@ -155,7 +155,7 @@ impl ChannelAwareAgentSource {
             execution_audit: Arc::clone(&self.audit),
             reserved_output_tokens: 4096,
             readiness: None,
-            sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+            sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
         }
     }
 }

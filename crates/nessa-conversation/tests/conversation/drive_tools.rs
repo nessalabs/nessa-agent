@@ -4,8 +4,8 @@ use crate::application::{
     ToolPolicyUnavailable,
 };
 use crate::domain::ToolPreset;
+use nessa_agent_domain::agent_execution::executions::GrantInitiator;
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::domain::agent_execution::executions::GrantInitiator;
 
 /// Refuses what its list names, with that name as the rule; fails on
 /// `broken`; answers Unavailable for any other policy than the one kept.
@@ -423,9 +423,9 @@ mod directory {
 
 mod unasked {
     use super::*;
-    use nessa_sdk::application::agent_execution::executions::ExecutionEvent;
-    use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-    use nessa_sdk::domain::agent_execution::tools::{ToolCallId, ToolCallUpdate};
+    use nessa_agent_domain::agent_execution::executions::ExecutionId;
+    use nessa_agent_domain::agent_execution::tools::{ToolCallId, ToolCallUpdate};
+    use nessa_agent_ports::agent_execution::executions::ExecutionEvent;
 
     fn ran(id: &str, title: &str) -> ExecutionEvent {
         ExecutionEvent::new(

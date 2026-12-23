@@ -50,6 +50,9 @@ use crate::domain::{
     ProviderSessionErasure, ProviderSessionLink,
 };
 use cached::CachedSql;
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
 use nessa_auth::domain::{
     AppNamespace, OrganizationId, Owner, OwnerRef, PrincipalId, MAX_IDENTIFIER_BYTES,
 };
@@ -58,9 +61,6 @@ use nessa_local_database::rusqlite::{
     params, Connection, Error, OptionalExtension, Row, TransactionBehavior,
 };
 use nessa_local_database::{rusqlite, OpenError, Schema};
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_session_view::domain::{
     conversation_catalogue_schema, conversation_catalogue_stream, ConversationApprovalMode,
     ConversationModelId, ConversationPreview, ConversationSummary, ConversationTitle,

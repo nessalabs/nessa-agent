@@ -167,7 +167,7 @@ pub(in crate::product) fn serve(
         let mut wakes = tokio::task::JoinSet::new();
         wakes.spawn_on(
             async move {
-                use nessa_sdk::application::agent_execution::sessions::ChangeWatchState;
+                use nessa_agent_ports::agent_execution::sessions::ChangeWatchState;
                 while watch.changed().await == ChangeWatchState::Dirty {
                     if signal.notify().is_err() {
                         break;

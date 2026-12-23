@@ -9,10 +9,8 @@ use crate::conversation_test_support::{
     MemoryListing, MemoryRepository, MemorySummaries, Provider, ProviderFactory,
     RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
-use nessa_sdk::{
-    domain::common::value_objects::{MediaType, Sha256Digest},
-    infrastructure::session_storage::InMemoryStorage,
-};
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
+use nessa_session_store::InMemoryStorage;
 use sha2::{Digest, Sha256};
 
 pub(in crate::application) struct Fixture {
@@ -79,7 +77,7 @@ impl Fixture {
                 provider_sessions: ProviderSessionErasers::default(),
                 deletion_budgets: DELETION_BUDGETS,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 environment: crate::infrastructure::in_process_environment().into(),
                 clock: Arc::new(TestClock),

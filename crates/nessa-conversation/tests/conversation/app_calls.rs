@@ -10,17 +10,18 @@ use crate::application::app_reviews::{ALLOW, DENY, MAX_APP_REVIEW_BYTES, MAX_OPE
 use crate::application::mcp_apps::TicketEnd;
 use crate::application::DeletionFailures;
 use crate::mcp_servers::domain::MAX_APP_ARGUMENTS_BYTES;
+use nessa_agent_domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
+use nessa_agent_domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
+use nessa_agent_domain::mcp_apps::{ToolHints, ToolUi, UiCsp, UiResource, UiVisibility};
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
 use nessa_auth::domain::PrincipalId;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_projection::{
     question_entry, review_entry, MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_BYTES,
     MAX_REVIEW_ENTRY_TOOL_NAME_BYTES, MAX_VIEW_BYTES,
 };
-use nessa_sdk::application::agent_execution::agents::AgentError;
-use nessa_sdk::application::agent_execution::permissions::PermissionCaller;
-use nessa_sdk::domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
-use nessa_sdk::domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
-use nessa_sdk::domain::mcp_apps::{ToolHints, ToolUi, UiCsp, UiResource, UiVisibility};
 use nessa_session_view::view::{
     ConversationMessage, ConversationPermissionOrigin, ConversationReviewEntry,
     ConversationReviewKind, ConversationTranscriptState,
@@ -1253,7 +1254,7 @@ async fn a_busy_session_is_refused_and_on_record_as_nothing_sent() {
 async fn a_resource_no_answer_could_carry_is_refused_and_never_held() {
     let fixture = Fixture::new().await;
     let sources = |list: &str| -> Vec<String> {
-        (0..nessa_sdk::domain::mcp_apps::MAX_CSP_SOURCES)
+        (0..nessa_agent_domain::mcp_apps::MAX_CSP_SOURCES)
             .map(|index| format!("https://{list}{index}.{}.example", "x".repeat(400)))
             .collect()
     };
@@ -1640,6 +1641,7 @@ async fn overfull(fixture: &Fixture) -> ConversationView {
             resumed_from: None,
             resume_attempt: None,
             retry_owed: None,
+            not_sent: None,
             retry_at_ms: None,
             ..message.clone()
         })

@@ -86,7 +86,7 @@ export function agentProgramViolations(path, source) {
   if (MAY_NAME_IT.some((crate) => file.startsWith(crate))) return []
   return namesTheAdapter(source)
     ? [
-        "only nessa-server wires the agent program adapter; ask a port for what you need from it, and import what you use from nessa_sdk::infrastructure by name (design/features/agents/agent-programs.md, PROGRAM-002)",
+        "only nessa-server wires the agent program adapter; ask a port in nessa_agent_ports for what you need from it (design/features/agents/agent-programs.md, PROGRAM-002)",
       ]
     : []
 }

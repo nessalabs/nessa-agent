@@ -1171,6 +1171,7 @@ mod tests {
     use super::include_retained;
 
     use async_trait::async_trait;
+    use nessa_agent_domain::agent_execution::executions::Initiation;
     use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
     use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
     use nessa_auth::application::dto::{
@@ -1183,7 +1184,6 @@ mod tests {
     use nessa_product_values::shapes::ConversationSummary;
     use nessa_projection::{CommittedCursor, Projection};
     use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
-    use nessa_sdk::domain::agent_execution::executions::Initiation;
     use nessa_session_view::domain::ConversationApprovalMode;
     use nessa_session_view::domain::ConversationId;
     use nessa_session_view::view::{

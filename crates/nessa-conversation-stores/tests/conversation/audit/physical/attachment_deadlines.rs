@@ -4,24 +4,26 @@ use super::{
     TestClock, WATCHDOG,
 };
 use crate::conversation_test_support::{Provider, ProviderFactory};
-use nessa_sdk::application::agent_execution::{
-    agents::{
-        AdmissionEvidence, Agent, AgentError, AgentFuture, AttachmentPhase, AttachmentRequest,
-    },
-    executions::{
-        AttachmentAuditCause, AttachmentAuditStage, ExecutionAuditRecord, ExecutionRequest,
-        Submitter,
-    },
-    permissions::ActionContext,
-    providers::SessionCloseRequest,
-    sessions::{MessageCommitClock, MessageCommitSleep, SessionManager},
-};
-use nessa_sdk::domain::agent_execution::{
+use nessa_agent_domain::agent_execution::{
     executions::ExecutionId,
     prompts::{PromptText, UserMessage},
     sessions::AttachmentCause,
 };
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_agent_engine::agent_execution::{
+    agents::{AdmissionEvidence, Agent, AttachmentRequest},
+    executions::Submitter,
+    sessions::SessionManager,
+};
+use nessa_agent_ports::agent_execution::{
+    agents::{AgentError, AgentFuture, AttachmentPhase},
+    executions::{
+        AttachmentAuditCause, AttachmentAuditStage, ExecutionAuditRecord, ExecutionRequest,
+    },
+    permissions::ActionContext,
+    providers::SessionCloseRequest,
+    sessions::{MessageCommitClock, MessageCommitSleep},
+};
+use nessa_session_store::InMemoryStorage;
 use std::{
     fs,
     sync::{atomic::Ordering, Arc, Mutex},

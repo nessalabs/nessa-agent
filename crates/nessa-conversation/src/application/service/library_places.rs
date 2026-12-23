@@ -7,6 +7,8 @@ use crate::application::{
     AccessSubject, LibraryRefusal, RequestShape,
 };
 use crate::domain::ChannelId;
+use nessa_agent_domain::common::value_objects::MediaType;
+use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource};
 use nessa_artifacts::{
     application::{
         Arrange, ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactWrite, Folder, FolderWalk,
@@ -19,10 +21,6 @@ use nessa_auth::{
     domain::{AppNamespace, Owner},
 };
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::{
-    application::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource},
-    domain::common::value_objects::MediaType,
-};
 use std::collections::HashMap;
 
 const NEW_DOCUMENT: &[u8] = b"\n";

@@ -41,6 +41,10 @@ use crate::conversation::application::{
 use crate::conversation::domain::{ShareAccess, ToolChoice, ToolPolicy, ToolPreset, ToolRules};
 use crate::product::method_list::action_for_method;
 use crate::webhooks::application::{AdmitDelivery, ShareWebhookConversation};
+use nessa_agent_domain::agent_execution::{
+    executions::{ExecutionId, GrantInitiator, Initiation},
+    permissions::PermissionId,
+};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{CredentialId, PrincipalId};
 use nessa_contract_people::{
@@ -55,10 +59,6 @@ use nessa_contract_people::{
 use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_product_values::shapes::ConversationMutationResult;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_sdk::domain::agent_execution::{
-    executions::{ExecutionId, GrantInitiator, Initiation},
-    permissions::PermissionId,
-};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::read_scope::ReadRefusal;
 use nessa_types::permissions::WORK;

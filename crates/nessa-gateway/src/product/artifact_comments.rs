@@ -3,6 +3,7 @@ use crate::conversation::application::{
     ArtifactCommentsView, ArtifactReach, ArtifactRepliesView, CommentAnswer, CommentAsk,
     ConversationCaller, ConversationError, ConversationService, ShownThread,
 };
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::domain::{
     ArtifactCommentLimits, CommentAnchor, CommentAuthor, CommentAuthorKind, CommentId,
     CommentReply, CommentText,
@@ -16,7 +17,6 @@ use nessa_contract_work::shapes::{
 };
 use nessa_product_values::shapes::{ArtifactActor, ArtifactActorKind};
 use nessa_protocol::protocol::OutgoingMessage;
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn artifact(id: &str) -> Result<ArtifactId, ConversationError> {

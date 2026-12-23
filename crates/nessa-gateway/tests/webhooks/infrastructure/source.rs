@@ -6,18 +6,17 @@ use crate::conversation::application::{
     RecordReadLease, RecordReadOperation, RecordReadResponse, RecordReadValue,
 };
 use crate::webhooks::application::{ReadWebhookRecords, WebhookReadFailure};
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::{
+    providers::ProviderIdentity,
+    sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage},
+};
 use nessa_auth::application::credential_admin::CredentialAdmin;
+use nessa_contract_sessions::limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS};
 use nessa_contract_sessions::limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS};
 use nessa_conversation_stores::infrastructure::{NessaRecordReadSource, TestReadGate};
 use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
-use nessa_sdk::{
-    application::agent_execution::{
-        providers::ProviderIdentity,
-        sessions::{ProviderContext, SessionChange, SessionSaveUnit, SessionStorage},
-    },
-    domain::agent_execution::sessions::SessionId,
-    infrastructure::session_storage::RecordStorage,
-};
+use nessa_session_store::RecordStorage;
 use nessa_sync::replication::domain::{Id, Limits, PageRequest, Scope};
 use nessa_webhooks::application::{
     MacKey, RegisterWebhook, Registration, RegistrationConfig, RegistrationIntent,

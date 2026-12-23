@@ -10,6 +10,7 @@ use cedar_policy::{
     Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid, PolicyId,
     PolicySet, Request, RestrictedExpression, Schema, ValidationMode, Validator,
 };
+use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_auth::application::{
     app_credential::{is_app_principal, AppReach, AppReaches},
     group_admin::GroupClosureReader,
@@ -17,7 +18,6 @@ use nessa_auth::application::{
     resource_shares::{ShareRow, ShareRows, SharedKind, SharedResource},
 };
 use nessa_auth::domain::{MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId};
-use nessa_sdk::domain::agent_execution::executions::Initiator;
 use nessa_types::app_rights::AppRight;
 use std::{
     collections::{HashMap, HashSet},

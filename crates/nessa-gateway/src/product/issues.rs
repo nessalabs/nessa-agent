@@ -7,6 +7,7 @@ use crate::conversation::application::{
     ConversationCaller, ConversationError, ConversationService, RequestedConversation,
 };
 use crate::conversation::domain::ChannelId;
+use nessa_agent_ports::agent_execution::commands::CreationFailure;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AuthenticatedSession, ScopedAppSession};
@@ -22,7 +23,6 @@ use nessa_issues::domain::{
 };
 
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_sdk::application::agent_execution::commands::CreationFailure;
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::domain::ConversationId;
 use nessa_types::app_rights::AppRightReach;

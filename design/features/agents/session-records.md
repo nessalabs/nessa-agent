@@ -58,9 +58,9 @@ link SQLite, and RECORDS-001 is about the crate alone, as a phone uses it.
   into pieces are written and read by the same build in the other tests.
 - The contract asks that a save is refused, not with which of `Corrupt` and
   `IdentityMismatch`. The stores differ there today, and the port does not say.
-- An edit to the store still rebuilds nessa-conversation and what stands on it,
-  because `record_read`, `change_watch` and `record_scope` there name the store
-  through nessa-sdk. Piece V moves them.
+- An edit to the store still rebuilds nessa-conversation-stores and what stands
+  on it, because `record_read`, `change_watch` and `record_scope` there name the
+  store. Piece V takes that through a port.
 - Three modules, `save_group`, `snapshot` and `stream_fact`, are public for the
   store alone. They are hidden from the documentation and `nessa_sdk` leaves
   them out. A few items beside them are hidden too, such as `frame_payload`.
