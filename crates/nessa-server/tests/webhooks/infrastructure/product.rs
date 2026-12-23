@@ -25,9 +25,8 @@ use nessa_auth::{
             RevokeCredentialOutcome, RevokeCredentialRequest,
         },
         dto::{
-            CredentialGrantDto, CredentialMetadataDto, MembershipInputDto, MembershipRoleDto,
-            MembershipStateDto, OrganizationInputDto, PrincipalInputDto, PrincipalKindDto,
-            ResourceDto,
+            CredentialGrantDto, MembershipInputDto, MembershipRoleDto, MembershipStateDto,
+            OrganizationInputDto, PrincipalInputDto, PrincipalKindDto, ResourceDto,
         },
         ports::{AccessReader, Clock, PortFuture},
     },
