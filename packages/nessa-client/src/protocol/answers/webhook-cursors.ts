@@ -28,11 +28,6 @@ export function webhookReset(
   answer: ConversationWebhookResetResult,
   sent: { readonly conversationId: string; readonly requestId: string },
 ): void {
-  if (
-    answer.requestId !== sent.requestId ||
-    answer.receiptId === sent.requestId ||
-    answer.scope.stream !== sent.conversationId ||
-    answer.position !== "0"
-  )
+  if (answer.receiptId === sent.requestId || answer.scope.stream !== sent.conversationId)
     throw new TypeError("Invalid observed-incarnation reset receipt")
 }

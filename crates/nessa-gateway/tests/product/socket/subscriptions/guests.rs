@@ -580,7 +580,7 @@ async fn unlinking_ends_a_live_guest_session() {
     *fixture.authority.snapshot.lock().unwrap() = super::super::route_fixture::snapshot_with(
         MembershipRole::Admin,
         nessa_auth::domain::MembershipStatus::Active,
-        &["conversation.write", "server.read", "credential.manage"],
+        &nessa_types::permissions::work_and(&["server.read", "credential.manage"]),
     );
     share_with_kai(&fixture, &fixture.id).await;
     let key = identity(43).device_key();

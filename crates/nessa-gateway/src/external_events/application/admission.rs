@@ -29,7 +29,7 @@ pub struct EventBinding {
     pub conversation: ConversationId,
     /// Authenticated binding identity whose current authority each event rechecks.
     pub session: AuthenticatedSession,
-    /// Server-resolved gateway resource for the existing conversation.write grant.
+    /// Server-resolved gateway resource for the existing sessions.change grant.
     pub resource: Resource,
     /// Coherent current credential and membership reader.
     pub access: Arc<dyn AccessReader>,
@@ -75,7 +75,7 @@ impl EventBinding {
         }
         .execute(
             &self.session,
-            &Action::new("conversation.write").expect("static action"),
+            &Action::new("sessions.change").expect("static action"),
             &self.resource,
         )
         .await

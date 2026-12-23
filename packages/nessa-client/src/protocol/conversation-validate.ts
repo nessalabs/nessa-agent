@@ -12,11 +12,8 @@ import type {
   DecisionDayBucket,
   DecisionExplainResult,
   DecisionForgetNoteResult,
-  DecisionHelperAnswered,
   DecisionHelperFlags,
   DecisionHelperNote,
-  DecisionHelperQueueResult,
-  DecisionHelperReturn,
   DecisionHelperSettingsState,
   DecisionLogResult,
   DecisionLogRow,
@@ -38,13 +35,11 @@ import type {
   ProjectRuleSource,
   ProjectRulesResult,
   RuleChanged,
-  RuleChangeResult,
   ConversationView,
   ConversationEarlier,
   ConversationPermission,
   ConversationQuestion,
   ConversationLease,
-  ConversationShareResult,
   ConversationSharesResult,
   ImageAttachment,
   LinkedFile,
@@ -341,20 +336,6 @@ export function conversationPeek(
   return { conversationId: expected, executionId }
 }
 
-/** Confirm a share's answer belongs to its request and names the grant's revision. */
-export function conversationShareResult(
-  value: unknown,
-  requestId: string,
-): ConversationShareResult {
-  const item = record(value)
-  if (identity(item, "requestId") !== requestId)
-    throw new Error("Conversation receipt belongs to another action")
-  flag(item, "applied")
-  // A safe integer, so at most `maxPolicyRevision`; never below the first.
-  if (time(item, "policyRevision") < minPolicyRevision)
-    throw new Error("Invalid conversation policyRevision")
-  return item as unknown as ConversationShareResult
-}
 /**
  * The largest policy revision the schema carries: `expectedPolicyRevision`
  * on a share or revoke and `policyRevision` on a share's answer, a JSON safe
@@ -1303,13 +1284,8 @@ function conversationNote(item: Record<string, unknown>) {
 }
 
 /** Confirm a note's receipt answers the request that left it. */
-export function conversationMessageReceipt(
-  value: unknown,
-  requestId: string,
-): ConversationMessageReceipt {
+export function conversationMessageReceipt(value: unknown): ConversationMessageReceipt {
   const item = record(value)
-  if (identity(item, "requestId") !== requestId)
-    throw new Error("Conversation receipt belongs to another action")
   noteAccepted(item)
   noteState(item)
   return item as unknown as ConversationMessageReceipt
@@ -1319,11 +1295,8 @@ export function conversationMessageReceipt(
  * carries its name, time and state; one not found carries none of them. */
 export function conversationMessageStatus(
   value: unknown,
-  requestId: string,
 ): ConversationMessageStatusResult {
   const item = record(value)
-  if (identity(item, "requestId") !== requestId)
-    throw new Error("Conversation status belongs to another action")
   flag(item, "found")
   if (item.found) {
     noteAccepted(item)
@@ -2170,86 +2143,10 @@ export function projectRules(value: unknown): ProjectRulesResult {
   return { projectId, rules, proposals, truncated: item.truncated as boolean }
 }
 
-export function ruleChange(value: unknown): RuleChangeResult {
-  const item = record(value)
-  const projectId = schemaText(item, "projectId", "RuleChangeResult")
-  const rule = Object.hasOwn(item, "rule") ? projectRuleRecord(item.rule) : undefined
-  const proposal = Object.hasOwn(item, "proposal")
-    ? projectRuleProposal(item.proposal)
-    : undefined
-  const askId = optionalSchemaText(item, "askId", "RuleChangeResult")
-  if (askId !== undefined && !validOwnerAskId(askId)) {
-    throw new Error("Invalid rule change askId")
-  }
-  flag(item, "truncated")
-  return {
-    projectId,
-    ...(rule === undefined ? {} : { rule }),
-    ...(proposal === undefined ? {} : { proposal }),
-    ...(askId === undefined ? {} : { askId }),
-    truncated: item.truncated as boolean,
-  }
-}
-
 export function decisionSetHelper(value: unknown): DecisionSetHelperResult {
   const item = record(value)
   return {
     helper: decisionHelperSettingsState(item.helper),
-  }
-}
-
-export function decisionHelperQueue(value: unknown): DecisionHelperQueueResult {
-  const item = record(value)
-  const screening = count(item, "screening")
-  const returned = items(
-    item,
-    "returned",
-    shapeMaxItems("DecisionHelperQueueResult", "returned"),
-  ).map((entry): DecisionHelperReturn => {
-    const convId = schemaText(entry, "conversationId", "DecisionHelperReturn")
-    if (!conversationIdPattern.test(convId)) {
-      throw new Error("Invalid decision helper return conversationId")
-    }
-    const askId = schemaText(entry, "askId", "DecisionHelperReturn")
-    if (!validOwnerAskId(askId)) {
-      throw new Error("Invalid decision helper return askId")
-    }
-    return {
-      conversationId: convId,
-      askId,
-      question: schemaText(entry, "question", "DecisionHelperReturn"),
-      why: schemaText(entry, "why", "DecisionHelperReturn"),
-      atMs: time(entry, "atMs"),
-    }
-  })
-  const answered = items(
-    item,
-    "answered",
-    shapeMaxItems("DecisionHelperQueueResult", "answered"),
-  ).map((entry): DecisionHelperAnswered => {
-    const convId = schemaText(entry, "conversationId", "DecisionHelperAnswered")
-    if (!conversationIdPattern.test(convId)) {
-      throw new Error("Invalid decision helper answered conversationId")
-    }
-    const askId = schemaText(entry, "askId", "DecisionHelperAnswered")
-    if (!validOwnerAskId(askId)) {
-      throw new Error("Invalid decision helper answered askId")
-    }
-    return {
-      conversationId: convId,
-      askId,
-      question: schemaText(entry, "question", "DecisionHelperAnswered"),
-      choice: schemaText(entry, "choice", "DecisionHelperAnswered"),
-      reason: schemaText(entry, "reason", "DecisionHelperAnswered"),
-      atMs: time(entry, "atMs"),
-    }
-  })
-  flag(item, "truncated")
-  return {
-    screening,
-    returned,
-    answered,
-    truncated: item.truncated as boolean,
   }
 }
 

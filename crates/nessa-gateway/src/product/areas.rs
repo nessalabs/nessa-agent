@@ -1,0 +1,226 @@
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use futures_util::future::BoxFuture;
+use nessa_auth::application::session::AuthenticatedSession;
+use nessa_gateway_frame::{
+    AdmittedAs, Allowed, End, Ends, Gate, How, NotAdmitted, Refusal, Routes, WayIn, Wire,
+};
+use nessa_product_values::{ErrorCode, SharedRefusal};
+use nessa_protocol::product::methods;
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_sdk::domain::agent_execution::executions::{Initiation, Initiator};
+use nessa_telemetry::Run;
+use serde_json::Value;
+use tracing::Instrument;
+
+use super::admission::Admitted;
+use super::refusals::{nothing_done, on_the_wire};
+use super::request_runs;
+use super::session_journal::SocketJournal;
+use super::socket::{
+    admission_code, current_identity, failure, failure_with_details, fits, success,
+    valid_product_request,
+};
+use super::state::{note_limit, ProductRouteState};
+
+macro_rules! answered_by_areas {
+    ($($method:ident)*) => {
+        macro_rules! answered_by_an_area {
+            () => {
+                $(nessa_protocol::product::generated::ProductMethod::$method)|*
+            };
+        }
+
+        pub(super) fn none_set_up() -> Areas {
+            WayIn::new(Routes::new()$(.not_set_up::<methods::$method>())*, SocketWire)
+        }
+    };
+}
+
+answered_by_areas! {
+    GroupList
+    GroupMembers
+    GroupCreate
+    GroupRename
+    GroupMove
+    GroupDelete
+    GroupAddMember
+    GroupRemoveMember
+}
+
+pub(super) use answered_by_an_area;
+
+pub(super) type Areas = WayIn<SocketWire>;
+
+pub(super) fn set_up(areas: &Areas, routes: Routes) -> Areas {
+    WayIn::new(areas.routes().clone().set_up(routes), SocketWire)
+}
+
+pub(super) async fn answer(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    admitted: Admitted,
+    journal: Option<Arc<SocketJournal>>,
+    run: Run,
+) -> OutgoingMessage {
+    let (request, place) = admitted.into_parts();
+    let frame = request.into_frame();
+    let gate = SocketGate {
+        state,
+        well_formed: valid_product_request(&frame),
+    };
+    let ends = Arc::new(RunEnds {
+        run: run.clone(),
+        journal,
+    });
+    let RequestFrame {
+        id, method, params, ..
+    } = frame;
+    let areas = &state.areas;
+    let Some(request) = areas.request(&method, id.clone(), params, session.clone(), ends) else {
+        return nothing_done(&id, "unknown_method");
+    };
+    request_runs::carried(&run, areas.answer(request.holding(place), &gate)).await
+}
+
+pub(super) struct SocketWire;
+
+impl Wire for SocketWire {
+    type Message = OutgoingMessage;
+
+    fn answer(&self, frame: &str, answer: &Value) -> Option<OutgoingMessage> {
+        let message = success(frame, answer);
+        if !fits(&message) {
+            note_limit("product.max_payload_bytes");
+            return None;
+        }
+        Some(message)
+    }
+
+    fn refusal(&self, frame: &str, refusal: Refusal) -> OutgoingMessage {
+        let refused = match refusal.details {
+            Some(details) => failure_with_details(frame, refusal.code, details),
+            None => failure(frame, refusal.code),
+        };
+        match refused {
+            OutgoingMessage::Response(refused) => {
+                OutgoingMessage::Response(refused.applied(on_the_wire(refusal.happened)))
+            }
+            other => other,
+        }
+    }
+}
+
+struct SocketGate<'a> {
+    state: &'a ProductRouteState,
+    well_formed: bool,
+}
+
+#[async_trait]
+impl Gate for SocketGate<'_> {
+    async fn admit(
+        &self,
+        connected: &AuthenticatedSession,
+        method: &'static str,
+        frame: &str,
+        params: &Value,
+    ) -> Result<Allowed, NotAdmitted> {
+        let refused = |code| NotAdmitted { code };
+        let (session, _) = current_identity(self.state, connected)
+            .await
+            .map_err(|error| refused(admission_code(error)))?;
+        if !self.well_formed {
+            return Err(refused("invalid_request"));
+        }
+        let asked = RequestFrame {
+            kind: "req".to_owned(),
+            id: frame.to_owned(),
+            method: method.to_owned(),
+            params: params.clone(),
+        };
+        let initiation = super::read_access::admit_request(self.state, &session, &asked)
+            .await
+            .map_err(refused)?;
+        Ok(Allowed {
+            admitted_as: admitted_as(&initiation).ok_or(refused("forbidden"))?,
+            session,
+        })
+    }
+}
+
+fn admitted_as(initiation: &Initiation) -> Option<AdmittedAs> {
+    match initiation.initiator() {
+        Initiator::Owner => Some(AdmittedAs::Owner),
+        Initiator::Grant(grant) => Some(AdmittedAs::Grant {
+            receiver: grant.grant().to_owned(),
+            policy_revision: grant.policy_revision(),
+        }),
+        Initiator::Shared(shared) => Some(AdmittedAs::Share {
+            person: shared.person().to_owned(),
+        }),
+        Initiator::Agent(_) => None,
+    }
+}
+
+struct RunEnds {
+    run: Run,
+    journal: Option<Arc<SocketJournal>>,
+}
+
+impl Ends for RunEnds {
+    fn ended(&self, end: &End) {
+        self.record(end, "a request ended");
+        match &end.how {
+            How::Answered | How::CallerLeft => {}
+            How::Refused(code) => self.refused(end, code),
+            How::LaneFull { .. } => self.refused(end, SharedRefusal::Busy.code()),
+            How::Broke => request_runs::broke(&self.run, end.method, "broke"),
+            How::DeadlinePassed => {
+                request_runs::broke(&self.run, end.method, "deadline_passed");
+            }
+        }
+    }
+
+    fn ended_late(&self, end: &End) {
+        self.record(end, "a request's work ended after its answer");
+    }
+
+    fn carry(&self, work: BoxFuture<'static, ()>) -> BoxFuture<'static, ()> {
+        Box::pin(self.run.carry(work.in_current_span()))
+    }
+}
+
+impl RunEnds {
+    fn record(&self, end: &End, message: &'static str) {
+        macro_rules! record_at {
+            ($level:ident) => {
+                tracing::$level!(
+                    run = %self.run.id(),
+                    method = end.method,
+                    principal = end.session.context().principal_id().as_str(),
+                    how = ?end.how,
+                    happened = ?end.happened,
+                    took_ms = end.took.as_millis() as u64,
+                    "{message}"
+                )
+            };
+        }
+        match end.how {
+            How::Answered => record_at!(debug),
+            _ => record_at!(info),
+        }
+    }
+
+    fn refused(&self, end: &End, code: &str) {
+        super::conversation::trace_refused(end.method, code);
+        request_runs::told(&self.run, end.method, code);
+        if let Some(journal) = self.journal.as_ref().filter(|_| code == "forbidden") {
+            journal.denied(&end.session, end.method);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/product/areas.rs"]
+pub(super) mod tests;

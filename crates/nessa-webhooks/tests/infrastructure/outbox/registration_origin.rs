@@ -288,7 +288,7 @@ async fn retiring_private_configuration_cannot_restore_product_session_authority
 #[test]
 fn restored_webhook_origin_cannot_carry_product_write_or_malformed_history() {
     let changes: [fn(&mut Value); 10] = [
-        |v| v["credentials"][1]["metadata"]["grants"][0]["action"] = json!("conversation.write"),
+        |v| v["credentials"][1]["metadata"]["grants"][0]["action"] = json!("sessions.change"),
         |v| v["principals"][1]["kind"] = json!("human"),
         |v| v["transitions"][1]["credentialId"] = json!("dangling"),
         |v| v["transitions"][1]["after"]["issuedAt"] = json!(9),

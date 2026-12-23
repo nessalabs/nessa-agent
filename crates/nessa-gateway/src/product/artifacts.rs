@@ -10,6 +10,7 @@ use crate::conversation::application::{
     error_code, ArtifactChatRow, ArtifactChatsPage, ArtifactReach, CommentAsk, ConversationError,
     ConversationService, LibraryChange, LibraryRefusal,
 };
+use crate::conversation::library_wire::place_told;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     ArtifactChat, ArtifactChatsParams, ArtifactChatsResult, ArtifactCommentParams,
@@ -77,14 +78,14 @@ async fn change(
                 .create_artifact(
                     caller(session, params.request_id.clone()),
                     folders::name(params.name)?,
-                    folders::place(params.place)?,
+                    folders::place(&params.place)?,
                 )
                 .await?;
             let placement = ArtifactPlacement {
                 request_id: params.request_id,
                 artifact_id: made.id.to_string(),
                 name: made.name.as_str().to_owned(),
-                place: folders::wire_place(&made.place),
+                place: place_told(&made.place),
                 change: made.change,
             };
             return Ok(success(frame_id, &placement));
@@ -102,7 +103,7 @@ async fn change(
             let params: ArtifactMoveParams = read(params)?;
             let change = LibraryChange::MoveArtifact {
                 id: artifact_comments::artifact(&params.artifact_id)?,
-                place: folders::place(params.place)?,
+                place: folders::place(&params.place)?,
             };
             return arrange(service, session, frame_id, params.request_id, change).await;
         }
@@ -144,7 +145,7 @@ async fn arrange(
             request_id,
             artifact_id: arranged.item,
             name: arranged.name.as_str().to_owned(),
-            place: folders::wire_place(&arranged.place),
+            place: place_told(&arranged.place),
             change: arranged.change,
         },
     ))

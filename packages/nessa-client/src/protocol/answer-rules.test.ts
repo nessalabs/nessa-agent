@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ProductMethods } from "../generated/product-methods.js"
 import { channelRules } from "../generated/product.js"
-import { checkedAnswer } from "./answer-rules.js"
+import { answerRules, checkedAnswer } from "./answer-rules.js"
 import { NessaAnswerShapeError } from "./product-shape.js"
 
 const chat = "c0000000-0000-4000-8000-000000000000"
@@ -9,6 +9,9 @@ const other = "d0000000-0000-4000-8000-000000000000"
 const digest = "a".repeat(64)
 
 type Parts = Readonly<Record<string, unknown>>
+const without = (parts: Parts): Parts =>
+  Object.fromEntries(Object.entries(parts).filter(([, value]) => value !== undefined))
+
 type Broken = Readonly<Record<string, Parts>>
 type Case = readonly [
   method: keyof ProductMethods,
@@ -149,9 +152,354 @@ const scope = {
   schema: "s",
   accessEpoch: "1",
 }
+const session = {
+  version: 1,
+  gatewayId: "gateway",
+  buildVersion: "1",
+  principalId: "p",
+  organizationId: "org",
+  membershipId: "m",
+  credentialId: "c",
+  audienceId: "gateway",
+  expiresAt: null,
+  complete: true,
+  grants: credential.grants,
+  methods: ["server.health"],
+}
+const bytes = (count: number) => Array.from({ length: count }, () => 0)
+const enrollment = {
+  invitationId: bytes(16),
+  consentId: bytes(16),
+  generation: 1,
+  class: "peer-gateway-conversation-read",
+  samePerson: true,
+  grant: credential.grants[0],
+  createdAtMs: 1,
+  expiresAtMs: 2,
+  phase: "available",
+  cleanupPending: false,
+}
+const samePhone = { ...enrollment, class: "phone" }
+const epoch = "e".repeat(32)
+const agent = {
+  name: "claude",
+  kind: "compiled",
+  displayName: "Claude",
+  needsSignIn: true,
+  accountKinds: ["default"],
+  credential: "native",
+  nativeHooks: true,
+  hasMock: true,
+  ownSignIn: true,
+  terminalSignIn: "sign in",
+  usageLimits: true,
+  offeredAtSetup: true,
+  catalogProvider: "anthropic",
+  modelMaker: "anthropic",
+  runsTeamProfiles: true,
+  mark: "claude",
+  signInArt: "claude",
+  terminalApps: [],
+  enabled: true,
+}
+const generation = { agent: "claude", generation: 1 }
+const projectRule = {
+  id: "rule",
+  projectId: "default",
+  text: "t",
+  state: "confirmed",
+  rev: 1,
+  source: { kind: "manual", label: "l" },
+  updatedAtMs: 1,
+}
+const askId = "a".repeat(32)
+const ask = {
+  askId,
+  question: "q",
+  choices: [
+    { label: "a", consequence: "c" },
+    { label: "b", consequence: "c" },
+  ],
+  recommended: 0,
+  reason: "r",
+  askedAtMs: 1,
+}
+const outOfReach = { ...ask, recommended: 3 }
+const logged = {
+  askId,
+  projectId: "default",
+  ask,
+  againstRecommendation: false,
+  changes: [],
+  askedAtMs: 1,
+}
+const helperNote = { id: "note", text: "t", source: "s" }
+const server = {
+  kind: "stdio",
+  name: "s",
+  command: "c",
+  args: [],
+  envNames: [],
+  enabled: true,
+  managed: false,
+}
+const review3 = { offset: 3, totalBytes: 4, data: "AA==" }
 const signInUrl = "https://sign.example"
 
 const cases: readonly Case[] = [
+  [
+    "apps.revokeCredentials",
+    { appId: "app", requestId: "r" },
+    { appId: "app", requestId: "r", revoked: 1 },
+    { "is another app": { appId: "other" } },
+  ],
+  [
+    "artifact.read",
+    { offset: 3, maxBytes: 9, size: 4 },
+    { offset: 3, data: "AA==" },
+    { "is another range": { offset: 0 }, "is short": { data: "" } },
+  ],
+  [
+    "attachment.begin",
+    { requestId: "r" },
+    {
+      requestId: "r",
+      state: "upload_required",
+      ticket: "a".repeat(64),
+      expiresAtMs: 1,
+      digest: null,
+      mimeType: null,
+      size: null,
+    },
+    {
+      "owes an upload without a ticket": { ticket: null },
+      "owes an upload of stored bytes": { size: 1 },
+    },
+  ],
+  [
+    "issue.setSource",
+    { projectId: "default", requestId: "r" },
+    {
+      projectId: "default",
+      source: { kind: "github", repository: "a/b", repositoryId: 1, state: "armed" },
+      sync: { state: "idle", sourceVersion: 1 },
+    },
+    {
+      "is a provider still arming": { source: { kind: "provider", state: "pending" } },
+    },
+  ],
+  [
+    "server.health",
+    {},
+    { ok: true, runtimeStatus: "ready", uptimeMs: 1 },
+    { "is no health": { uptimeMs: "long" } },
+  ],
+  [
+    "auth.session",
+    {},
+    session,
+    {
+      "grants another organization": { grants: strangersGrant.grants },
+      "names a method twice": { methods: ["server.health", "server.health"] },
+    },
+  ],
+  [
+    "pairing.create",
+    {},
+    { code: "ABCD-EFGH", status: enrollment },
+    { "says the same person of a phone": { status: samePhone } },
+  ],
+  [
+    "pairing.pending",
+    {},
+    { complete: true, items: [enrollment] },
+    { "says the same person of a phone": { items: [samePhone] } },
+  ],
+  [
+    "pairing.approve",
+    {},
+    { status: enrollment },
+    { "says the same person of a phone": { status: samePhone } },
+  ],
+  [
+    "pairing.status",
+    {},
+    enrollment,
+    { "says the same person of a phone": { class: "phone" } },
+  ],
+  [
+    "agents.describe",
+    {},
+    { agents: [agent], snapshotId: 1, gatewayEpoch: epoch },
+    {
+      "describes one twice": { agents: [agent, agent] },
+      "launches nothing it can name": { agents: [{ ...agent, kind: "standard-acp" }] },
+    },
+  ],
+  [
+    "agents.recheckRuntimes",
+    {},
+    { generations: [generation], gatewayEpoch: epoch },
+    { "names one twice": { generations: [generation, generation] } },
+  ],
+  [
+    "agents.setEnabled",
+    { agent: "claude" },
+    { agent: "claude", enabled: true, snapshotId: 1, gatewayEpoch: epoch },
+    { "is another agent": { agent: "codex" } },
+  ],
+  [
+    "agents.setNativeHooks",
+    { agent: "claude", requestId: "r" },
+    { agent: "claude", enabled: true, requestId: "r" },
+    { "is another agent": { agent: "codex" } },
+  ],
+  [
+    "project.rules",
+    {},
+    { projectId: "default", rules: [projectRule], proposals: [], truncated: false },
+    { "lists one twice": { rules: [projectRule, projectRule] } },
+  ],
+  [
+    "decision.showAnyway",
+    {},
+    { ask },
+    { "recommends what it does not offer": { ask: outOfReach } },
+  ],
+  [
+    "decision.log",
+    {},
+    { rows: [logged] },
+    {
+      "is about another question": { rows: [{ ...logged, askId: "b".repeat(32) }] },
+      "recommends what it does not offer": { rows: [{ ...logged, ask: outOfReach }] },
+    },
+  ],
+  [
+    "decision.overview",
+    {},
+    {
+      days: [],
+      totals: {
+        decided: 0,
+        byYou: 0,
+        byHelper: 0,
+        against: 0,
+        sentBack: 0,
+        guessed: 0,
+        predicted: 0,
+        rules: 0,
+      },
+      projects: [],
+      recent: [],
+      proposals: [],
+      guesses: [],
+      helper: {
+        defaults: {
+          screen: true,
+          sendBack: true,
+          easyChoices: "you",
+          easyAfterSeconds: 60,
+          askWhy: true,
+          ruleQuestions: true,
+        },
+        rev: 1,
+      },
+      notes: [helperNote],
+      truncated: false,
+      notesTruncated: false,
+    },
+    { "lists a note twice": { notes: [helperNote, helperNote] } },
+  ],
+  [
+    "mcpServers.list",
+    {},
+    { complete: true, revision: "1", servers: [server] },
+    {
+      "runs nothing": { servers: [without({ ...server, command: undefined })] },
+      "runs here and elsewhere": { servers: [{ ...server, id: "i", url: "https://u" }] },
+    },
+  ],
+  [
+    "mcpServers.inspect",
+    {},
+    { complete: true, tools: [] },
+    { "is cut without a reason": { complete: false } },
+  ],
+  [
+    "conversation.create",
+    { conversationId: chat, requestId: "r" },
+    { conversationId: chat },
+    { "is another chat": { conversationId: other } },
+  ],
+  [
+    "conversation.peek",
+    { conversationId: chat },
+    { conversationId: chat, executionId: null },
+    { "is another chat": { conversationId: other } },
+  ],
+  [
+    "conversation.readEarlier",
+    { conversationId: chat },
+    {
+      conversationId: chat,
+      messages: [],
+      tools: [],
+      handoffs: [],
+      more: false,
+      truncated: false,
+    },
+    { "is another chat": { conversationId: other } },
+  ],
+  [
+    "conversation.message",
+    { requestId: "r" },
+    { requestId: "r", messageId: "m", acceptedAtMs: 1, deliveryState: "pending" },
+    { "started without a turn": { deliveryState: "assigned" } },
+  ],
+  [
+    "conversation.messageStatus",
+    { requestId: "r" },
+    { requestId: "r", found: false },
+    { "describes what it did not find": { messageId: "m" } },
+  ],
+  [
+    "conversation.setApprovalMode",
+    { requestId: "r", mode: "ask" },
+    { requestId: "r", mode: "ask" },
+    { "set another mode": { mode: "full" } },
+  ],
+  [
+    "conversation.setUsageLimitAutoContinue",
+    { requestId: "r", enabled: true },
+    { requestId: "r", enabled: true },
+    { "set the opposite": { enabled: false } },
+  ],
+  [
+    "conversation.permissionReview",
+    { offset: 3, maxBytes: 9 },
+    review3,
+    {
+      "is another part": { offset: 0 },
+      "is shorter than the part": { totalBytes: 5 },
+      "starts past the end": { totalBytes: 3 },
+    },
+  ],
+  [
+    "conversation.whoami",
+    { conversationId: chat },
+    {
+      conversationId: chat,
+      rootConversationId: chat,
+      model: "m",
+      approvalMode: "ask",
+      subagents: [],
+      truncated: false,
+      ownershipKnown: true,
+      guidance: "g",
+    },
+    { "is another chat": { conversationId: other } },
+  ],
   [
     "credential.issue",
     { requestId: "r" },
@@ -534,8 +882,56 @@ const cases: readonly Case[] = [
   ],
 ]
 
-const without = (parts: Parts): Parts =>
-  Object.fromEntries(Object.entries(parts).filter(([, value]) => value !== undefined))
+const alike: Partial<Record<keyof ProductMethods, readonly (keyof ProductMethods)[]>> = {
+  "auth.session": ["session.refresh"],
+  "boat.status": ["boat.save", "boat.signIn", "boat.cancelSignIn", "boat.disconnect"],
+  "agent37.status": ["agent37.save", "agent37.disconnect"],
+  "cloud.boxes.create": ["cloud.boxes.ensure"],
+  "cloud.boxes.sleep": ["cloud.boxes.rename"],
+  "nessaCloud.status": [
+    "nessaCloud.signIn",
+    "nessaCloud.cancelSignIn",
+    "nessaCloud.disconnect",
+  ],
+  "nessaCloudHooks.list": ["nessaCloudHooks.revoke"],
+  "pairing.status": ["pairing.deny", "pairing.cancel"],
+  "channel.create": ["channel.setCoordinator", "channel.setDefaults", "channel.setHome"],
+  "replyStyle.read": ["replyStyle.set"],
+  "apps.read": ["apps.starter"],
+  "github.status": [
+    "github.connect",
+    "github.cancel",
+    "github.disconnect",
+    "github.liveEvents",
+  ],
+  "terminal.resumeSettings": ["terminal.setResumeSettings", "terminal.forgetSaved"],
+  "conversation.create": ["conversation.fork"],
+  "conversation.send": ["conversation.steer"],
+  "conversation.permissionReview": ["conversation.questionReview"],
+  "conversation.readTranscript": ["conversation.searchTranscript"],
+}
+const everyCase: readonly Case[] = cases.flatMap((one) => [
+  one,
+  ...(alike[one[0]] ?? []).map((method): Case => [method, one[1], one[2], one[3]]),
+])
+const shownByTheirReaders: readonly (keyof ProductMethods)[] = [
+  "agents.list",
+  "agents.runtimeStatus",
+  "agents.setExecutablePath",
+  "apps.uninstall",
+  "apps.issueCredential",
+  "conversation.decisions",
+  "conversation.list",
+  "conversation.observe",
+  "conversation.read",
+  "conversation.shares",
+  "issue.list",
+  "issue.page",
+  "issue.readSource",
+  "mcp.callTool",
+  "mcp.readResource",
+  "terminal.list",
+]
 
 const thrown = (check: () => unknown): unknown => {
   try {
@@ -551,8 +947,8 @@ beforeEach(() => void reported.mockImplementation(() => undefined))
 afterEach(() => void reported.mockReset())
 
 describe("answers to what was asked", () => {
-  it.each(cases)(
-    "[GROUPS-006|test|answer-as-sent] %s keeps a good answer",
+  it.each(everyCase)(
+    "[GROUPS-007|test|answer-as-sent] %s keeps a good answer",
     (method, sent, answer) => {
       expect(checkedAnswer(method, answer, sent)).toEqual(answer)
       expect(reported).not.toHaveBeenCalled()
@@ -560,14 +956,14 @@ describe("answers to what was asked", () => {
   )
 
   it.each(
-    cases.flatMap(([method, sent, answer, broken]) =>
+    everyCase.flatMap(([method, sent, answer, broken]) =>
       Object.entries(broken).map(
         ([what, parts]) =>
           [method, what, sent, without({ ...answer, ...parts })] as const,
       ),
     ),
   )(
-    "[GROUPS-006|test|fields-that-disagree] %s: refuses one that %s",
+    "[GROUPS-007|test|fields-that-disagree] %s: refuses one that %s",
     (method, _what, sent, answer) => {
       const error = thrown(() => checkedAnswer(method, answer, sent))
       expect(error).toBeInstanceOf(NessaAnswerShapeError)
@@ -581,11 +977,18 @@ describe("answers to what was asked", () => {
     ["share.grant", { requestId: "mine", applied: true }],
     ["mcp.releaseApp", { requestId: "mine", applied: true }],
   ])(
-    "[GROUPS-006|test|another-request] %s refuses the answer to another request",
+    "[GROUPS-007|test|another-request] %s refuses the answer to another request",
     (method, answer) => {
       expect(checkedAnswer(method, answer, { requestId: "mine" })).toEqual(answer)
       const error = thrown(() => checkedAnswer(method, answer, { requestId: "yours" }))
       expect(error).toBeInstanceOf(NessaAnswerShapeError)
     },
   )
+
+  it("[GROUPS-007|test|every-rule-shown] shows every rule refusing something", () => {
+    const shown = everyCase.map(([method]) => method)
+    expect([...shown, ...shownByTheirReaders].sort()).toEqual(
+      [...Object.keys(answerRules)].sort(),
+    )
+  })
 })

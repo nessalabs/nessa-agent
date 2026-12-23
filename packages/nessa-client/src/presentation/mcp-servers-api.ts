@@ -17,7 +17,6 @@ import {
   type McpServersWriteResult,
   type ProductSessionReady,
 } from "../generated/product.js"
-import {} from "../protocol/mcp-servers-validate.js"
 import { checkedRequests } from "./checked-requests.js"
 
 // The methods this API calls, named by the published table rather than listed again.

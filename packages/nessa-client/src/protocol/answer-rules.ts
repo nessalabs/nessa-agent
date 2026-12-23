@@ -5,9 +5,7 @@ import {
   agentsList,
   agentsRecheckRuntimes,
   agentsRuntimeStatus,
-  agentsSetEnabled,
   agentsSetExecutablePath,
-  agentsSetNativeHooks,
 } from "./agents-validate.js"
 import { credential, credentialPage } from "./answers/credentials.js"
 import {
@@ -42,16 +40,13 @@ import {
   conversationMessageStatus,
   conversationObserve,
   conversationPeek,
-  conversationShareResult,
   conversationShares,
   conversationView,
-  decisionHelperQueue,
-  decisionHelperSettingsState,
   decisionLog,
   decisionOverview,
+  decisionShowAnyway,
   permissionReviewRange,
   projectRules,
-  ruleChange,
 } from "./conversation-validate.js"
 import { githubConnection } from "./github-validate.js"
 import { issueList, issuePage, issueSourceChangedFrame } from "./issue-validate.js"
@@ -65,7 +60,7 @@ import {
   pairingTunnelResult,
 } from "./pairing-validate.js"
 import { brokenAnswer, fittingAnswer } from "./product-shape.js"
-import { assertHealthResult } from "./validate.js"
+import { assertHealthResult, assertProductSessionReady } from "./validate.js"
 
 type Sent<M extends keyof ProductMethods> = ProductMethods[M] extends { requestId: true }
   ? ProductMethods[M]["params"] & { readonly requestId: string }
@@ -113,8 +108,10 @@ const transcribed = (
     throw new Error("Mismatched transcript page")
 }
 
-const answerRules: AnswerRules = {
+export const answerRules: AnswerRules = {
   "server.health": assertHealthResult,
+  "auth.session": assertProductSessionReady,
+  "session.refresh": assertProductSessionReady,
 
   "credential.issue": (answer) => credential(answer.credential),
   "credential.list": (answer, sent) => credentialPage(answer, sent.after),
@@ -163,8 +160,8 @@ const answerRules: AnswerRules = {
   "agents.runtimeStatus": agentsRuntimeStatus,
   "agents.recheckRuntimes": agentsRecheckRuntimes,
   "agents.setExecutablePath": agentsSetExecutablePath,
-  "agents.setEnabled": agentsSetEnabled,
-  "agents.setNativeHooks": agentsSetNativeHooks,
+  "agents.setEnabled": same("agent"),
+  "agents.setNativeHooks": same("agent"),
 
   "channel.create": (answer) => channel(answer.channel),
   "channel.setCoordinator": (answer) => channel(answer.channel),
@@ -176,11 +173,10 @@ const answerRules: AnswerRules = {
     if (answer.received > sent.size) throw new Error("Invalid channel seed response")
   },
   "project.rules": projectRules,
-  "rule.change": ruleChange,
   "replyStyle.read": replyStyles,
   "replyStyle.set": replyStyles,
 
-  "apps.starter": (answer) => appPackage(answer),
+  "apps.starter": appPackage,
   "apps.read": appPackage,
   "apps.catalogueRead": appPackage,
   "apps.installed": ({ apps }) => apps.forEach(installedApp),
@@ -241,10 +237,8 @@ const answerRules: AnswerRules = {
   "conversation.steer": received,
   "conversation.peek": (answer, sent) =>
     void conversationPeek(answer, sent.conversationId),
-  "conversation.message": (answer, sent) =>
-    void conversationMessageReceipt(answer, sent.requestId),
-  "conversation.messageStatus": (answer, sent) =>
-    void conversationMessageStatus(answer, sent.requestId),
+  "conversation.message": conversationMessageReceipt,
+  "conversation.messageStatus": conversationMessageStatus,
   "conversation.setModel": same("model"),
   "conversation.setApprovalMode": same("mode"),
   "conversation.setUsageLimitAutoContinue": same("enabled"),
@@ -253,10 +247,7 @@ const answerRules: AnswerRules = {
   "conversation.decisions": conversationDecisions,
   "decision.log": decisionLog,
   "decision.overview": decisionOverview,
-  "decision.helperSettings": decisionHelperSettingsState,
-  "decision.helperQueue": decisionHelperQueue,
-  "conversation.share": (answer, sent) =>
-    void conversationShareResult(answer, sent.requestId),
+  "decision.showAnyway": decisionShowAnyway,
   "conversation.shares": (answer, sent) => {
     conversationShares(answer)
     if (answer.items.length > sent.pageSize)

@@ -78,8 +78,8 @@ Source: [Group access](../../../docs/state/services/auth/auth-group-access.md):
 - **GROUP-002**: The root group and a group with groups under it are never deleted; a group with nothing under it and owning nothing is, and the groups list is back to what it was.
   Required scenarios: root-and-parent-kept, empty-groups-deleted
   Tier: pr
-- **GROUP-003**: An admin puts a person in a group, themselves included, and the group lists them and offers itself to them; the admin takes them out and the offer is gone.
-  Required scenarios: people-in-and-out, admin-puts-self-in
+- **GROUP-003**: An admin puts a person in a group, themselves included, and the group lists them and offers itself to them; the admin takes them out and the offer is gone. A member who is renamed is listed by the new name, and the revision read with the list is good for the next rename.
+  Required scenarios: people-in-and-out, admin-puts-self-in, a-renamed-member
   Tier: pr
 - **GROUP-004**: A group that owns a channel is refused `group_owns_resources` and stays listed; once a person in it takes the channel, the channel is theirs and the group is deleted.
   Required scenarios: owns-work-kept

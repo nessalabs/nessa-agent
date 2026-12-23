@@ -86,7 +86,6 @@ import {
   decisionExplain,
   decisionForgetNote,
   decisionSetHelper,
-  decisionShowAnyway,
   pauseAutoPickApplied,
   validOwnerAskId,
   maxPolicyRevision,
@@ -1501,9 +1500,10 @@ export function createConversationApi(
       const params = { conversationId: convId, askId }
       if (!fitsProductShape(params, "DecisionShowAnywayParams"))
         throw new TypeError("Invalid decision showAnyway params")
-      return decisionShowAnyway(
-        await session.request(ProductMethod.DecisionShowAnyway, params),
-      )
+      return (await session.request(
+        ProductMethod.DecisionShowAnyway,
+        params,
+      )) as DecisionShowAnywayResult
     },
     forgetDecisionNote: async (noteId) => {
       const params = { noteId }

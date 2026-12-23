@@ -373,10 +373,11 @@ function holders({ names, manifest, policy, policyActions, paired, secondChecks 
       add(`${today}: the policy never permits ${grant}`)
       continue
     }
-    const narrowed = rule.held !== permission.heldWith
+    const heldWith = permission.heldWith ?? row.permission
+    const narrowed = rule.held !== heldWith
     if (narrowed !== Object.hasOwn(names.narrowed, today))
       add(
-        `${today}: ${row.permission} comes with ${permission.heldWith}, ` +
+        `${today}: ${row.permission} comes with ${heldWith}, ` +
           `the method with ${rule.held}; narrowed must say so exactly then`,
       )
     if (narrowed) continue
@@ -502,13 +503,14 @@ export function namesProblems(input) {
 
 const groupNouns = { appRecords: ["record"] }
 
-export function callsIn(source, methods, flat = {}) {
+export function callsIn(source, methods, flat = {}, byTopic = {}) {
   const found = new Set()
   for (const [, name] of source.matchAll(/["'`]([a-zA-Z]+(?:\.[a-zA-Z]+)+)["'`]/g))
     if (methods.has(name)) found.add(name)
   if (/nessa\/open|\bnessa\.open\(|\.open\(\{\s*kind:/.test(source))
     found.add("reference.open")
   const methodOf = (group, call) =>
+    own(byTopic, `${group}.${call}`) ??
     [group, group.replace(/s$/, ""), ...(own(groupNouns, group) ?? [])]
       .map((noun) => `${noun}.${call}`)
       .find((name) => methods.has(name))

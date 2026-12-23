@@ -1643,6 +1643,17 @@ async fn answer(
 /// one of are the line `trace_refusal_causes` writes beside it. A read's own
 /// span may also have warned.
 pub(super) fn trace_refused_command(method: &str, response: &OutgoingMessage) {
+    if let OutgoingMessage::Response(ResponseFrame {
+        ok: false,
+        error: Some(error),
+        ..
+    }) = response
+    {
+        trace_refused(method, &error.code);
+    }
+}
+
+pub(super) fn trace_refused(method: &str, code: &str) {
     if !method.starts_with("conversation.")
         && !method.starts_with("decision.")
         && !method.starts_with("project.")
@@ -1650,19 +1661,7 @@ pub(super) fn trace_refused_command(method: &str, response: &OutgoingMessage) {
     {
         return;
     }
-    let OutgoingMessage::Response(ResponseFrame {
-        ok: false,
-        error: Some(error),
-        ..
-    }) = response
-    else {
-        return;
-    };
-    tracing::warn!(
-        method,
-        code = error.code.as_str(),
-        "conversation command refused",
-    );
+    tracing::warn!(method, code, "conversation command refused");
 }
 
 /// Every cause behind a refusal answered as an error, beside its

@@ -509,7 +509,7 @@ describe("NessaClient", () => {
     },
   )
 
-  it("[GROUPS-006|test|class-and-groups-share] refuses one broken answer the same way for the class and its groups", async () => {
+  it("[GROUPS-007|test|class-and-groups-share] refuses one broken answer the same way for the class and its groups", async () => {
     const reported = vi.spyOn(console, "error").mockImplementation(() => undefined)
     const client = await NessaClient.connect({
       stage: "ci",

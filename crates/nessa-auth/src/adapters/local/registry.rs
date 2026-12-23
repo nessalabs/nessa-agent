@@ -2556,9 +2556,6 @@ fn validate_registry(
                 Some(TransitionCauseDto::Issued {
                     cause: IssuanceCauseDto::AppIssue,
                 }) => IssuePath::AppIssue,
-                Some(TransitionCauseDto::Issued {
-                    cause: IssuanceCauseDto::ExternalSignIn,
-                }) => IssuePath::ExternalSignIn,
                 Some(TransitionCauseDto::Issued { .. }) => IssuePath::StoredOnLoad,
                 _ => return Err(LocalStoreError::Corrupt),
             };
@@ -3941,11 +3938,10 @@ mod tests {
         } = issue(
             "nessa-panel",
             "chat-one",
-            vec![
-                "server.read".into(),
-                "conversation.write".into(),
-                "credential.manage".into(),
-            ],
+            nessa_types::permissions::work_and(&["server.read", "credential.manage"])
+                .into_iter()
+                .map(Into::into)
+                .collect(),
         )
         else {
             panic!("new credential")
@@ -4044,6 +4040,36 @@ mod tests {
         assert!(ready(store.verify(&recovered.evidence, &audience)).is_ok());
     }
 
+    #[test]
+    fn spec_authz_007_an_old_owner_credential_loads_and_recovers() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("owner/credentials.v1.json");
+        let store = open_store(&path).unwrap();
+        let mut earlier = bootstrap();
+        earlier.grants = ["server.read", "sessions.change", "credential.manage"]
+            .map(|action| grant("org-1", action))
+            .into();
+        earlier.expires_at = None;
+        let original = store.bootstrap(earlier).unwrap();
+        drop(store);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let old = text.replace("\"sessions.change\"", "\"conversation.write\"");
+        assert_ne!(text, old);
+        std::fs::write(&path, old).unwrap();
+        let store = open_store(&path).unwrap();
+        let audience = AudienceId::new("gateway-1").unwrap();
+        assert!(ready(store.verify(&original.evidence, &audience)).is_ok());
+        let current = nessa_types::permissions::work_and(&["server.read", "credential.manage"]);
+        let recovered = store
+            .recover_owner("owner-current".into(), &current, 150, None)
+            .unwrap();
+        assert_eq!(recovered.metadata.grants.len(), current.len());
+        assert!(ready(store.verify(&original.evidence, &audience)).is_err());
+        drop(store);
+        let store = open_store(&path).unwrap();
+        assert!(ready(store.verify(&recovered.evidence, &audience)).is_ok());
+    }
+
     /// Design row S18: recovery issues exactly the owner grants it is given, for
     /// the same owner, and revokes the earlier owner credential, so an owner
     /// credential from an earlier grant set is brought to the current one.
@@ -4052,19 +4078,18 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let store = open_store(root.path().join("owner/credentials.v1.json")).unwrap();
         let mut earlier = bootstrap();
-        earlier.grants = ["server.read", "conversation.write", "credential.manage"]
+        earlier.grants = nessa_types::permissions::work_and(&["server.read", "credential.manage"])
             .into_iter()
             .map(|action| grant("org-1", action))
             .collect();
         earlier.expires_at = None;
         let original = store.bootstrap(earlier).unwrap();
         let identity = store.identity().unwrap();
-        let current = [
+        let current = nessa_types::permissions::work_and(&[
             "server.read",
             "conversation.read",
-            "conversation.write",
             "credential.manage",
-        ];
+        ]);
         let recovered = store
             .recover_owner("owner-current".into(), &current, 150, None)
             .unwrap();
@@ -4113,7 +4138,7 @@ mod tests {
         let original = store.bootstrap(request).unwrap();
         let before = fs::read(&path).unwrap();
         for actions in [
-            &["server.read", "conversation.read", "conversation.write"][..],
+            &nessa_types::permissions::work_and(&["server.read", "conversation.read"])[..],
             &[],
         ] {
             assert!(matches!(

@@ -47,12 +47,12 @@ export function updatedApp(
 
 export function appPackage(
   answer: AppsPackageResult,
-  sent: { readonly appId?: string; readonly digest?: string } = {},
+  sent: { readonly appId: string; readonly digest?: string },
 ): void {
   if ((answer.package === undefined) === (answer.transfer === undefined))
     throw new Error("Invalid app package response")
   if (
-    (sent.appId !== undefined && answer.review.appId !== sent.appId) ||
+    answer.review.appId !== sent.appId ||
     (sent.digest !== undefined && answer.review.digest !== sent.digest)
   )
     throw new Error("Invalid app package response: another app")

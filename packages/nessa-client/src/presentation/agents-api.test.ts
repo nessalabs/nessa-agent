@@ -271,7 +271,7 @@ it("rejects a hooks result that answers another request or harness", async () =>
   )
   request.mockResolvedValue({ requestId: "turn", agent: "codex", enabled: true })
   await expect(api.setNativeHooks("claude", true, "turn")).rejects.toThrow(
-    "Native hooks result answers a different command",
+    "for another agent",
   )
 })
 

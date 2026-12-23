@@ -163,7 +163,7 @@ fn disclosure_correlates_whole_canonical_intent() {
             public(),
             intent.audience().clone(),
             Grant::new(
-                Action::new("conversation.write").unwrap(),
+                Action::new("artifacts.change").unwrap(),
                 intent.resource().clone()
             )
         ),
@@ -333,7 +333,16 @@ fn owner_phone_disclosure_requires_full_same_resource_ordered_capabilities() {
             .iter()
             .map(|g| g.action().as_str())
             .collect::<Vec<_>>(),
-        ["conversation.read", "conversation.write", "server.read"]
+        [
+            "conversation.read",
+            "artifacts.change",
+            "issues.change",
+            "issues.read",
+            "projects.read",
+            "sessions.change",
+            "sessions.read",
+            "server.read",
+        ]
     );
     assert!(DisclosedConsent::with_grants(public, audience.clone(), grants.clone()).is_ok());
     for omitted in 0..grants.len() {
@@ -353,7 +362,7 @@ fn owner_phone_disclosure_requires_full_same_resource_ordered_capabilities() {
     reordered.swap(1, 2);
     let mut foreign = grants.clone();
     foreign[1] = Grant::new(
-        Action::new("conversation.write").unwrap(),
+        Action::new("artifacts.change").unwrap(),
         resource("org-1", "gateway-2"),
     );
     for input in [extra, reordered, foreign] {
@@ -381,5 +390,30 @@ fn owner_phone_disclosure_requires_full_same_resource_ordered_capabilities() {
             legacy.grants(resource("org-1", "gateway-1")).unwrap().len(),
             1
         );
+    }
+}
+
+#[test]
+fn spec_authz_008_a_pairing_is_read_back_with_what_it_gave() {
+    let on = || resource("org-1", "gateway-1");
+    let before = ["conversation.read", "conversation.write", "server.read"];
+    let phone = ConsentClass::OwnerPhoneReadWrite;
+    let today = nessa_types::permissions::OWNER_PHONE;
+    assert_eq!(phone.recorded(on(), today.into_iter()), Ok(true));
+    assert_eq!(phone.recorded(on(), before.into_iter()), Ok(true));
+    for partial in [&before[..2], &today[..7], &["conversation.write"][..]] {
+        assert_eq!(
+            phone.recorded(on(), partial.iter().copied()),
+            Ok(false),
+            "{partial:?}"
+        );
+    }
+    for class in [
+        ConsentClass::DeviceRead,
+        ConsentClass::PeerRead,
+        ConsentClass::PeerEnvironment,
+    ] {
+        assert_eq!(class.recorded(on(), before.into_iter()), Ok(false));
+        assert_eq!(class.recorded(on(), today.into_iter()), Ok(false));
     }
 }

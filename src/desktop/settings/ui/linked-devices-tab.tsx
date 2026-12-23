@@ -723,6 +723,12 @@ function DevicesGroup({
   )
 }
 
+const deviceLabel: Record<LinkedDevice["access"], string> = {
+  full: sentences.fullAccessDevice,
+  shared: "Linked device",
+  outdated: sentences.outdatedDevice,
+}
+
 function DeviceRow({
   device,
   state,
@@ -738,7 +744,7 @@ function DeviceRow({
   return (
     <SettingsRow
       className="settings-row"
-      label={device.fullAccess ? sentences.fullAccessDevice : "Linked device"}
+      label={deviceLabel[device.access]}
       detail={confirming ? sentences.revokeAsk : `Linked ${issued}`}
       data-credential={device.credentialId}
       control={

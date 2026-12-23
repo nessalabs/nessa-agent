@@ -7,7 +7,6 @@ import {
   conversationView as readConversationView,
   decisionExplain,
   decisionForgetNote,
-  decisionHelperQueue,
   decisionLog,
   decisionOverview,
   decisionSetHelper,
@@ -17,7 +16,6 @@ import {
   minExpectedPolicyRevision,
   minPolicyRevision,
   projectRules,
-  ruleChange,
   ruleChanged,
   conversationPermission as readConversationPermission,
   conversationQuestion as readConversationQuestion,
@@ -2650,7 +2648,7 @@ describe("decision schema string validation", () => {
     ).toThrow("Invalid project rule rev")
 
     expect(
-      ruleChange({
+      fittingAnswer("rule.change", {
         projectId: "payments",
         rule,
         proposal,
@@ -2666,7 +2664,7 @@ describe("decision schema string validation", () => {
     })
 
     expect(
-      ruleChange({
+      fittingAnswer("rule.change", {
         projectId: "payments",
         rule,
         truncated: true,
@@ -2678,26 +2676,26 @@ describe("decision schema string validation", () => {
     })
 
     expect(() =>
-      ruleChange({
+      fittingAnswer("rule.change", {
         projectId: "payments",
         rule,
       }),
     ).toThrow()
 
     expect(() =>
-      ruleChange({
+      fittingAnswer("rule.change", {
         projectId: "payments",
         truncated: "true",
       }),
     ).toThrow()
 
     expect(() =>
-      ruleChange({
+      fittingAnswer("rule.change", {
         projectId: "payments",
         askId: "bad-ask-id",
         truncated: false,
       }),
-    ).toThrow("Invalid conversation askId")
+    ).toThrow("Invalid rule.change answer")
 
     const baseFlags = {
       screen: true,
@@ -2770,7 +2768,7 @@ describe("decision schema string validation", () => {
     expect(extended.notes).toHaveLength(1)
 
     expect(
-      decisionHelperQueue({
+      fittingAnswer("decision.helperQueue", {
         screening: 1,
         returned: [
           {
