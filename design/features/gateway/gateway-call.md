@@ -199,6 +199,11 @@ no area sets up fails the test that composes a real server.
   registration, a guest session, an offer or a withdrawal whose save failed says
   that it may have happened. A refused guest session says that nothing happened,
   which is said of the session: that it was asked is recorded.
+- `org.link` and `org.unlink`: when the save failed, the answer says that it may have
+  happened, and open visits look at the link again. `org.link` with params that can't
+  be read is refused as `invalid_request` also on a gateway without guests' visits.
+- `guest.key`, `guest.dial` and `guest.hangUp`: a refusal says that nothing happened.
+  `guest.refresh` stays with the visitor's own session.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review

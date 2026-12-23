@@ -99,6 +99,13 @@ answered_by_areas! {
     ShareOffer
     ShareOfferRevoke
     ShareOffers
+    OrgLink
+    OrgUnlink
+    OrgLinkStatus
+    OrgGatewayProof
+    GuestKey
+    GuestDial
+    GuestHangUp
 }
 
 pub(super) use answered_by_an_area;

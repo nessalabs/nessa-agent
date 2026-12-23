@@ -3,6 +3,7 @@
 mod attest;
 mod enterprise;
 mod groups;
+mod linking;
 mod org_policy;
 mod owners;
 mod people;
@@ -10,6 +11,10 @@ mod people;
 pub use attest::{AttestArea, OrgAttest, OrgSeal, SignerSeal};
 pub use enterprise::EnterpriseArea;
 pub use groups::{GroupsArea, WhoReaches};
+pub use linking::{
+    GatewayProver, GuestVisits, LinkAndShares, LinkDecision, LinkingArea, NotLinked, OrgLinkKeeper,
+    ThisGateway, VisitRefusal,
+};
 pub use org_policy::{OrgPolicyArea, RuleFollower};
 pub use owners::OwnersArea;
 pub use people::{PeopleArea, Roster};

@@ -1,14 +1,20 @@
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use nessa_auth::application::group_admin::OwnerWorkStores;
 use nessa_auth::application::org_publication::OrganizationRegistry;
+use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth::domain::PrincipalId;
+use nessa_conversation::application::ConversationService;
+use nessa_gateway::guest_bridge::application::{DialRefusal, GuestBridges};
 use nessa_gateway::live_docs::DocHub;
 use nessa_gateway::product::visitor::VisitorRuntime;
-use nessa_gateway::product::ProductRouteState;
+use nessa_gateway::product::{bridge_path, ProductRouteState, ServiceLinks};
 use nessa_gateway_frame::Routes;
 use nessa_gateway_people::{
-    AttestArea, EnterpriseArea, GroupsArea, OrgAttest, OrgPolicyArea, OwnersArea, PeopleArea,
-    Roster, RuleFollower, WhoReaches,
+    AttestArea, EnterpriseArea, GatewayProver, GroupsArea, GuestVisits, LinkingArea, OrgAttest,
+    OrgLinkKeeper, OrgPolicyArea, OwnersArea, PeopleArea, Roster, RuleFollower, ThisGateway,
+    VisitRefusal, WhoReaches,
 };
 
 pub(super) fn people(
@@ -17,6 +23,7 @@ pub(super) fn people(
     roster: Option<Roster>,
     registry: Arc<dyn OrganizationRegistry>,
     attest: Option<OrgAttest>,
+    prover: Option<Arc<dyn GatewayProver>>,
 ) -> Option<Routes> {
     let groups = product.accounts.groups.clone()?;
     let people = product.accounts.people.clone()?;
@@ -50,8 +57,30 @@ pub(super) fn people(
         attest,
         clock: product.clock.clone(),
     });
+    let service = product.conversation.service.clone();
+    let guests = product.accounts.guests.as_ref();
+    let linking = LinkingArea {
+        links: service
+            .clone()
+            .map(|service| service as Arc<dyn OrgLinkKeeper>),
+        this_gateway: guests.zip(prover).map(|(guests, prover)| ThisGateway {
+            key: guests.this_gateway,
+            prover,
+            guests: guests.roster.clone(),
+        }),
+        visits: product
+            .accounts
+            .bridges
+            .clone()
+            .zip(service)
+            .map(|(bridges, service)| {
+                Arc::new(Bridges { bridges, service }) as Arc<dyn GuestVisits>
+            }),
+        clock: product.clock.clone(),
+    };
     let own = groups.routes().join(owners.routes()).join(people.routes());
     let own = own.join(enterprise.routes()).join(org_policy.routes());
+    let own = own.join(linking.routes());
     Some(own.join(attest.map_or_else(Routes::new, AttestArea::routes)))
 }
 
@@ -72,5 +101,50 @@ impl RuleFollower for Visitors {
         if let Some(visitors) = &self.0 {
             visitors.roster.wake_sweep();
         }
+    }
+}
+
+struct Bridges {
+    bridges: Arc<GuestBridges>,
+    service: Arc<ConversationService>,
+}
+
+#[async_trait]
+impl GuestVisits for Bridges {
+    async fn key(&self, caller: &PrincipalId) -> Result<DeviceKey, VisitRefusal> {
+        let links = ServiceLinks(&self.service);
+        self.bridges.key(&links, caller).await.map_err(refused)
+    }
+
+    async fn dial(
+        &self,
+        caller: &PrincipalId,
+        gateway: DeviceKey,
+        statement: String,
+    ) -> Result<String, VisitRefusal> {
+        let links = ServiceLinks(&self.service);
+        let dialed = self.bridges.dial(&links, caller, gateway, statement).await;
+        dialed.map_err(refused)?;
+        Ok(bridge_path(&gateway))
+    }
+
+    async fn hang_up(&self, caller: &PrincipalId, gateway: &DeviceKey) -> Result<(), VisitRefusal> {
+        let links = ServiceLinks(&self.service);
+        let hung_up = self.bridges.hang_up(&links, gateway, caller).await;
+        hung_up.map_err(refused)
+    }
+
+    async fn link_may_have_changed(&self) {
+        self.bridges.follow_link(&ServiceLinks(&self.service)).await;
+    }
+}
+
+fn refused(refusal: DialRefusal) -> VisitRefusal {
+    match refusal {
+        DialRefusal::NotLinked => VisitRefusal::NotLinked,
+        DialRefusal::NotTheLinker => VisitRefusal::NotTheLinker,
+        DialRefusal::Capacity => VisitRefusal::Capacity,
+        DialRefusal::NotDialed | DialRefusal::Unavailable => VisitRefusal::Unavailable,
+        DialRefusal::Statement(refusal) => VisitRefusal::Statement(refusal),
     }
 }

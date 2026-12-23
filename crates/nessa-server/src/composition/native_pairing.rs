@@ -182,7 +182,7 @@ impl PreparedNative {
     /// Record a pairing cancellation in the deletion inventory. The inventory
     /// is opened before `prepare`, and a cancellation commits inside Auth,
     /// which does not call the credential admin.
-    pub(super) fn gateway_prover(&self) -> Arc<dyn crate::product::GatewayProver> {
+    pub(super) fn gateway_prover(&self) -> Arc<dyn nessa_gateway_people::GatewayProver> {
         Arc::new(GatewayProof(self.gateway.clone()))
     }
 
@@ -402,7 +402,7 @@ pub(super) async fn prepare(
 
 struct GatewayProof(Arc<GatewayPairing>);
 
-impl crate::product::GatewayProver for GatewayProof {
+impl nessa_gateway_people::GatewayProver for GatewayProof {
     fn prove(
         &self,
         organization: &nessa_auth::domain::OrganizationId,

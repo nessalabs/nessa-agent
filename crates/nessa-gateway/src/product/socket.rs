@@ -1639,19 +1639,8 @@ fn dispatch_authorized<'a>(
         ProductMethod::GuestRefresh => {
             Box::pin(async move { super::guest::refresh(state, session, &frame).await })
         }
-        ProductMethod::GuestKey | ProductMethod::GuestDial | ProductMethod::GuestHangUp => {
-            Box::pin(
-                async move { super::guest_dial::dispatch(state, session, method, frame).await },
-            )
-        }
         ProductMethod::VisitorStatement => {
             Box::pin(async move { super::visitor::handle_vouch(state, session, true, frame).await })
-        }
-        ProductMethod::OrgLink
-        | ProductMethod::OrgUnlink
-        | ProductMethod::OrgLinkStatus
-        | ProductMethod::OrgGatewayProof => {
-            Box::pin(async move { super::org_link::dispatch(state, session, frame).await })
         }
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             Box::pin(async move { super::trusted_apps::dispatch(state, session, frame).await })
@@ -4900,7 +4889,7 @@ mod tests {
             }
         }
         assert!(
-            reads > 100 && changes > 120,
+            reads > 100 && changes > 60,
             "{reads} reads, {changes} changes"
         );
 

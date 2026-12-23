@@ -8,6 +8,7 @@ description = "The gateway's handlers for who someone is here and what they shar
 
 [dependencies]
 nessa-auth = { path = "../nessa-auth" }
+nessa-conversation = { path = "../nessa-conversation" }
 nessa-enterprise = { path = "../nessa-enterprise" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
 nessa-product-values = { path = "../nessa-product-values" }
