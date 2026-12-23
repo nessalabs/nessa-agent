@@ -389,6 +389,11 @@ fn target(frame: &RequestFrame) -> Option<String> {
     }
     let named = match frame.method.as_str() {
         "conversation.fork" => frame.params.get("sourceConversationId"),
+        "remote.remove" => frame.params.get("id"),
+        "cloud.choose" => frame.params.get("cloud"),
+        "cloud.boxes.wake" | "cloud.boxes.sleep" | "cloud.boxes.rename" | "cloud.boxes.delete" => {
+            frame.params.get("boxId")
+        }
         "workspace.arrange" => frame.params.pointer("/action/conversationId"),
         method if method.starts_with("agents.") => frame.params.get("agent"),
         _ => frame.params.get("conversationId"),
@@ -424,6 +429,22 @@ fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
             AgentRuntimeCommandErrorCode::NotACatalogAgent.as_str(),
             AgentRuntimeCommandErrorCode::RateLimited.as_str(),
         ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Devices,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            "remote_not_found",
+            "cloud_box_not_found",
+            "cloud_box_not_active",
+            "cloud_box_active_work",
+            "cloud_box_in_use",
+            "cloud_box_stopping",
+            "cloud_box_admission_refused",
+            "cloud_not_configured",
+            "remote_not_configured",
+            "vault_locked",
+        ],
         _ => &[],
     };
     codes.iter().any(|code| refused_with(response, code))
@@ -456,6 +477,19 @@ async fn dispatch(
             ProductMethod::AttachmentBegin => super::attachment::dispatch(state, app, frame).await,
             ProductMethod::AttachmentWrite => super::attachment::dispatch_write(state, frame).await,
             _ => in_chats(state, app, frame, client).await,
+        },
+        AppRightGroup::Devices => match method {
+            ProductMethod::RemoteList | ProductMethod::RemoteRemove => {
+                super::remote::dispatch(state, app, frame)
+            }
+            ProductMethod::CloudRead | ProductMethod::CloudChoose => {
+                super::cloud::dispatch(state, app, frame).await
+            }
+            ProductMethod::ServerHealth
+            | ProductMethod::ServerReach
+            | ProductMethod::ServerActivity
+            | ProductMethod::DevicesList => super::socket::server_facts(state, method, frame).await,
+            _ => super::cloud_boxes::dispatch(state, app, frame).await,
         },
         AppRightGroup::Workspace if method == ProductMethod::ReferenceOpen => {
             super::app_references::open(state, session, frame).await

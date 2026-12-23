@@ -18,6 +18,8 @@ export type GatewayAsk =
   | "workspace.change"
   | "workspace.read.everywhere"
   | "workspace.change.everywhere"
+  | "devices.read.everywhere"
+  | "devices.change.everywhere"
   | "usage.read.everywhere"
   | "usage.change.everywhere"
   | "agents.read"
@@ -116,6 +118,14 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     "Use all your artifacts",
     "It can read, edit, comment on and delete any of them",
   ),
+  "devices.read.everywhere": everywhere(
+    "See your computers and cloud boxes",
+    "It can see this computer’s name, system, load and disks, the address it is reached at, your other computers and cloud boxes, and how much is running",
+  ),
+  "devices.change.everywhere": everywhere(
+    "Manage your computers and cloud boxes",
+    "It can see all of them, wake, stop, rename or delete a cloud box for good, choose the cloud new work runs on, and forget a computer you added",
+  ),
   "usage.read.everywhere": everywhere(
     "See all tokens and spend",
     "It can see who used what in which chat, how much each person got done, and your cost limits",
@@ -203,6 +213,8 @@ export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
     "workspace.read.everywhere",
     "workspace.change.everywhere",
   ],
+  "devices.read.everywhere": ["devices.read.everywhere"],
+  "devices.change.everywhere": ["devices.read.everywhere", "devices.change.everywhere"],
   "usage.read.everywhere": ["usage.read.everywhere"],
   "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
   "agents.read": ["agents.read"],

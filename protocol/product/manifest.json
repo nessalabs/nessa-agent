@@ -7,6 +7,7 @@
     "artifacts": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
     "records": { "read": ["own"], "change": ["own"] },
     "workspace": { "read": ["everywhere"], "change": ["own", "everywhere"] },
+    "devices": { "read": ["everywhere"], "change": ["everywhere"] },
     "usage": { "read": ["everywhere"], "change": ["everywhere"] },
     "agents": { "read": ["own"], "change": ["everywhere"] }
   },
@@ -32,12 +33,14 @@
     "server.health": {
       "params": null,
       "grant": "server.read",
+      "right": "devices.read.everywhere",
       "lane": "requests",
       "result": null
     },
     "server.reach": {
       "params": null,
       "grant": "server.read",
+      "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "ServerReachResult"
     },
@@ -56,6 +59,7 @@
     "server.activity": {
       "params": null,
       "grant": "credential.manage",
+      "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "ServerActivityResult"
     },
@@ -1020,6 +1024,7 @@
     "devices.list": {
       "params": null,
       "grant": "server.read",
+      "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "DevicesListResult"
     },
@@ -1104,6 +1109,7 @@
     "remote.list": {
       "params": null,
       "grant": "server.read",
+      "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "RemoteListResult"
     },
@@ -1116,6 +1122,7 @@
     "remote.remove": {
       "params": "RemoteIdParams",
       "grant": "credential.manage",
+      "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "RemoteGateway"
     },
@@ -1480,12 +1487,14 @@
     "cloud.read": {
       "params": null,
       "grant": "credential.manage",
+      "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "CloudChoice"
     },
     "cloud.choose": {
       "params": "CloudChooseParams",
       "grant": "credential.manage",
+      "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "CloudChoice"
     },
@@ -1558,6 +1567,7 @@
     "cloud.boxes.list": {
       "params": null,
       "grant": "credential.manage",
+      "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "CloudBoxesListResult"
     },
@@ -1576,24 +1586,28 @@
     "cloud.boxes.wake": {
       "params": "CloudBoxIdParams",
       "grant": "credential.manage",
+      "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "CloudBoxWakeResult"
     },
     "cloud.boxes.sleep": {
       "params": "CloudBoxIdParams",
       "grant": "credential.manage",
+      "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "CloudBoxResult"
     },
     "cloud.boxes.rename": {
       "params": "CloudBoxRenameParams",
       "grant": "credential.manage",
+      "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "CloudBoxResult"
     },
     "cloud.boxes.delete": {
       "params": "CloudBoxIdParams",
       "grant": "credential.manage",
+      "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "CloudBoxDeleteResult"
     },
