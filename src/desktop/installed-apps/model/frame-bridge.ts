@@ -1,4 +1,4 @@
-import type { Applied } from "@nessa/client"
+import type { Applied } from "../../widgets/app/model/json-rpc"
 import type { AppViewPlace } from "../../workspace/model/app-view"
 import { tabAskOf, tabKindsOf, tabMethod, type TabAsk, type TabKind } from "./app-tabs"
 

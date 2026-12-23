@@ -9,7 +9,6 @@
  * string length), so a hostile frame cannot make the window hold more than
  * that for it.
  */
-import type { Applied } from "@nessa/client"
 
 /** A request's id: a JSON-RPC string or number, never `null`. */
 export type RequestId = string | number
@@ -193,6 +192,8 @@ export type Outgoing =
       readonly method: string
       readonly params: JsonObject
     }
+
+export type Applied = "no" | "unknown"
 
 interface Said {
   readonly message?: string
