@@ -432,14 +432,6 @@ impl Sources {
     }
 }
 
-/// The one admission of a subscription batch: the session is still current,
-/// the method's grant still holds under current policy, and the browser
-/// session is still present. Asked before every read, so access lost between
-/// two batches ends the subscription before the next (row S14). A view also
-/// asks the read grant for its conversation here, and a list asks the current
-/// catalogue policy here (`read_access`, rows G12 and G13), so a device's
-/// subscribe that may not read takes no watch and a revoke ends the
-/// subscription before its next read.
 pub(super) struct BatchAdmission {
     pub(super) session: AuthenticatedSession,
     list: Option<read_access::CatalogueReader>,
