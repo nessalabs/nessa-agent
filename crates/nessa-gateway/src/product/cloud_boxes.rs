@@ -4,11 +4,11 @@
 #[cfg(unix)]
 use super::socket::{bounded_success, success};
 use super::{socket::failure, state::ProductRouteState};
+use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(unix)]
-use crate::workspaces::domain::{
+use nessa_gateway_machines::workspaces::domain::{
     Cloud, CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxState, CloudBoxSummary,
 };
-use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(unix)]
 use nessa_protocol::product::generated::{
     Cloud as WireCloud, CloudBoxCreateParams, CloudBoxCreateResult, CloudBoxDeleteResult,
@@ -239,7 +239,7 @@ fn code(error: &CloudBoxError) -> &'static str {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use crate::workspaces::domain::CloudBoxError;
+    use nessa_gateway_machines::workspaces::domain::CloudBoxError;
     use nessa_protocol::product::generated::CloudBoxErrorCode;
 
     /// Every `CloudBoxError` variant maps to a `CloudBoxErrorCode` defined in

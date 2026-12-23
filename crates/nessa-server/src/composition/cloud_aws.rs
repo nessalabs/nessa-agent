@@ -3,7 +3,7 @@ use nessa_aws_setup::application::{Desk, Release, ReleaseSource, StackError};
 use nessa_aws_setup::infrastructure::{
     lifetime, AwsCli, FileSetupAudit, ProfileAccounts, Reach, Template, Timing,
 };
-use nessa_conversation::workspaces::infrastructure::BoxReleases;
+use nessa_gateway_machines::workspaces::infrastructure::BoxReleases;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
