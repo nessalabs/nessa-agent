@@ -57,7 +57,7 @@ flowchart LR
 - **PROGRAM-002**: No shipped source of the gateway or the conversations names the ACP adapter. What they need from it they ask of a port, or read as a value.
   Required scenarios: adapter-not-named
 - **PROGRAM-003**: An agent program is one module of the adapter and one line in its list. Shared adapter code names no program.
-  Required scenarios: one-line-each
+  Required scenarios: one-line-each, shared-code-names-no-program
 - **PROGRAM-005**: The adapter says where an agent's own login lives for exactly the agents whose descriptor says they run on one.
   Required scenarios: own-logins-match-descriptors
 - **PROGRAM-006**: A program the gateway starts gets exactly the arguments, folder and variables it was given and none of the gateway's own, its cleanup says the same thing twice, and a program that is not there is refused. The stand-in keeps the same contract as the real one.
