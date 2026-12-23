@@ -11,8 +11,10 @@ use nessa_artifacts::domain::{
 };
 use nessa_account_key::infrastructure::stand_in::SLOWED_SECONDS;
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError, PersonRenameRequest};
-use nessa_auth::application::ports::PortFuture;
-use nessa_auth::domain::{AppNamespace, Owner, PersonName};
+use nessa_auth::application::ports::{
+    AccessError, AccessSnapshot, Decision, PolicyEvaluator, PortFuture,
+};
+use nessa_auth::domain::{Action, AppNamespace, AuthContext, Owner, PersonName, Resource};
 use nessa_copies::application::{CopiesStore, CopySource};
 use nessa_copies::application::ReadProblem;
 use nessa_copies::domain::SourceProblem;
@@ -275,6 +277,35 @@ async fn spec_copy_025_another_admin_of_the_gateway_reads_and_changes_nothing() 
         .collect();
     let by = Some("colleague");
     assert_eq!(refused, [(Some("on"), by), (Some("copy"), by)]);
+}
+
+struct ForgetsTheSignIn(Arc<SignedIn>, Arc<dyn PolicyEvaluator>);
+
+impl PolicyEvaluator for ForgetsTheSignIn {
+    fn evaluate(
+        &self,
+        context: &AuthContext,
+        action: &Action,
+        resource: &Resource,
+        snapshot: &AccessSnapshot,
+    ) -> Result<Decision, AccessError> {
+        self.0.connection_changed();
+        self.1.evaluate(context, action, resource, snapshot)
+    }
+}
+
+#[tokio::test]
+async fn spec_copy_025_a_refusal_is_kept_for_the_account_it_was_made_for() {
+    let (_, mut first, _, plan) = a_computer_with_copies().await;
+    first.is_used_by_a_colleague().await;
+    let policy = first.state.policy.clone();
+    first.state.policy = Arc::new(ForgetsTheSignIn(first.signed_in.clone(), policy));
+    let one = json!({"requestId": "one", "artifactId": plan.to_string(), "copy": false});
+    assert_eq!(first.refuses("copies.setArtifact", one).await, "forbidden");
+    assert!(first.signed_in.sign_in_and_span().is_none());
+    let events = first.records.events(USER).await.unwrap();
+    let refused = events.iter().filter(|one| one.cause == "forbidden");
+    assert_eq!(refused.count(), 1);
 }
 
 #[tokio::test]
