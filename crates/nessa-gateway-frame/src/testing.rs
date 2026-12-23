@@ -1,4 +1,5 @@
-use std::sync::{Arc, Mutex, PoisonError};
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use async_trait::async_trait;
 use futures_util::FutureExt;
@@ -18,6 +19,7 @@ use serde_json::Value;
 use tokio::sync::Semaphore;
 
 use crate::caller::{AdmittedAs, Caller};
+use crate::connection::{ConnectionGone, ConnectionId, ConnectionIds, Event, Opened, Tell};
 use crate::end::End;
 use crate::ports::{Allowed, Ends, Gate, NotAdmitted, Refusal, Wire};
 
@@ -238,5 +240,72 @@ impl Ends for KeptEnds {
 
     fn ended_late(&self, end: &End) {
         keep(&self.late, end);
+    }
+}
+
+pub struct StandInConnection {
+    id: ConnectionId,
+    line: Arc<Line>,
+}
+
+struct Line {
+    room: Semaphore,
+    told: Mutex<VecDeque<Event>>,
+}
+
+impl StandInConnection {
+    pub fn with_room_for(events: usize) -> Self {
+        static IDS: OnceLock<ConnectionIds> = OnceLock::new();
+        Self {
+            id: IDS.get_or_init(ConnectionIds::default).next(),
+            line: Arc::new(Line {
+                room: Semaphore::new(events),
+                told: Mutex::default(),
+            }),
+        }
+    }
+
+    pub fn id(&self) -> ConnectionId {
+        self.id
+    }
+
+    pub fn opened(&self, principal: &str, organization: &str) -> Opened {
+        Opened {
+            id: self.id,
+            organization: OrganizationId::new(organization).expect("an organization id"),
+            principal: PrincipalId::new(principal).expect("a principal id"),
+            tell: self.line.clone(),
+        }
+    }
+
+    pub fn write(&self) -> Option<Event> {
+        let written = self.line.told().pop_front()?;
+        self.line.room.add_permits(1);
+        Some(written)
+    }
+
+    pub fn end(&self) {
+        self.line.room.close();
+        self.line.told().clear();
+    }
+}
+
+impl Line {
+    fn told(&self) -> MutexGuard<'_, VecDeque<Event>> {
+        self.told.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[async_trait]
+impl Tell for Line {
+    async fn tell(&self, event: Event) -> Result<(), ConnectionGone> {
+        let room = self.room.acquire().await.map_err(|_| ConnectionGone)?;
+        room.forget();
+        let mut told = self.told();
+        if self.room.is_closed() {
+            return Err(ConnectionGone);
+        }
+        told.push_back(event);
+        Ok(())
     }
 }
