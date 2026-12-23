@@ -3,6 +3,7 @@ use super::owner_routes::{blocking, serve};
 use super::product_client::ProductClient;
 use super::support::{sockets, Fixture, NOW_MS, WAIT};
 use async_trait::async_trait;
+use nessa_account_key::application::SignedIn;
 use nessa_auth::{
     adapters::pairing::OsEntropy,
     application::{
@@ -21,10 +22,10 @@ use nessa_cloud_client::contract::DeviceList;
 use nessa_device_pairing::infrastructure::{IntroductionWiring, NativeEnrollmentConnections};
 use nessa_gateway::nessa_cloud::{
     application::{
-        AccountDevices, CloudAccess, CloudCallbackListener, CloudConnectionStore, DevicesUnread,
-        NessaCloudConnections, PendingCloudCallback, StoreError,
+        AccountDevices, CloudAccess, CloudCallbackListener, CloudConnectionStore, CloudSignIns,
+        DevicesUnread, NessaCloudConnections, PendingCloudCallback, StoreError,
     },
-    domain::{AdmissionToken, CloudAccount, CloudTier, VerifiedCloudConnection},
+    domain::{AccountToken, AdmissionToken, CloudAccount, CloudTier, VerifiedCloudConnection},
     infrastructure::{
         CloudGatewayIdentity, CloudIntroductionAudit, CloudIntroductionVerifier,
         ConfiguredCloudEndpoint, DurableNessaCloudAudit, Ed25519CloudTokenVerifier,
@@ -122,14 +123,16 @@ pub fn bind(fixture: &Fixture, devices: Arc<dyn AccountDevices>) {
             "https://eu1.hooks.nessalabs.ai".into(),
             AdmissionToken::new("admission.token".into()).unwrap(),
         )
-        .unwrap(),
+        .unwrap()
+        .with_account_token(Some(AccountToken::new("account.token".into()).unwrap())),
     );
     let audit = Arc::new(DurableNessaCloudAudit::new(
         fixture.directory.path().join("nessa-cloud-audit"),
         fixture.time.clone(),
     ));
+    let access = Arc::new(Unlocked);
     let connections = Arc::new(NessaCloudConnections::new(
-        Arc::new(Unlocked),
+        access.clone(),
         stored,
         Arc::new(ConfiguredCloudEndpoint::new(
             config.clone(),
@@ -143,7 +146,10 @@ pub fn bind(fixture: &Fixture, devices: Arc<dyn AccountDevices>) {
     fixture.gateway.bind_introductions(IntroductionWiring {
         verifier: Arc::new(CloudIntroductionVerifier::new(
             config.issuer_public_key,
-            connections,
+            Arc::new(SignedIn::new(Arc::new(CloudSignIns {
+                access,
+                connections,
+            }))),
             devices,
         )),
         audit: Arc::new(CloudIntroductionAudit::new(audit)),

@@ -118,7 +118,7 @@ async fn verify_for(
     gateway: [u8; 32],
     device: [u8; 32],
 ) -> Result<VerifiedIntroduction, IntroductionRefusal> {
-    CloudIntroductionVerifier::new(issuer().1, cloud(None).connections.clone(), devices.clone())
+    CloudIntroductionVerifier::new(issuer().1, cloud(None).signed_in.clone(), devices.clone())
         .verify(
             Introducing::Device(said),
             gateway,

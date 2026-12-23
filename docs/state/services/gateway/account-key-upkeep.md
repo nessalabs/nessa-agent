@@ -103,8 +103,8 @@ takes one of these away and breaks a rule.
 ## Left out
 
 - What a run does. That is in the pages below.
-- The moment between a sign-out and its signal. The vault's entry goes first,
-  and the calls of a run still under way can reach the service in between.
+- What a sign-out does to work that has begun. That is
+  [the door of a sign-in](./sign-in-door.md).
 - Work another device left. The loop finds it at its next run.
 
 ## Further reading

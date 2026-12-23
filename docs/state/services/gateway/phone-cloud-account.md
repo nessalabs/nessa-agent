@@ -75,7 +75,8 @@ stateDiagram-v2
 ```
 
 A sign-in that the phone gives up is `Leaving` until the service confirms its
-end. It is asked again when the app opens and before the list is read. Signed
+end. It is asked again when the app opens, and after each
+time the app signs in, signs out, reads the list or removes a device. Signed
 out, that is all the phone sends.
 
 ## Rules the model checks

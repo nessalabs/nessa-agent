@@ -216,6 +216,9 @@ pub trait CloudDeparture: Send + Sync {
     );
 }
 
+#[async_trait]
 pub trait CloudConnectionWatcher: Send + Sync {
+    async fn connection_ends(&self) {}
+
     fn connection_changed(&self);
 }

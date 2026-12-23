@@ -51,7 +51,7 @@ once. When Nessa can't tell whether a change arrived, it says so and never says
 - [ ] `guard` A check that only this client's adapter sends to the service, with a list of today's own adapters that each later step makes shorter until it is empty.
 - [ ] `callers` Publishing, copies, account key, builders, shared documents, directory, usage and webhooks move one at a time. Each move deletes that crate's HTTP client and its own tries: publishing also loses `PAUSES` and `maybe_done`, and account key, copies and publishing keep their request ids as this `RequestId`. Publishing's calls are then logged as `nessa-cloud`, and the story that reads that log moves with it.
 - [ ] `socket` Open a socket with a signed request that ends with its sign-in.
-- [ ] `phone` The phone's core uses this client in place of its own.
+- [x] `phone` The phone's core uses this client in place of its own.
 
 ## Left out
 

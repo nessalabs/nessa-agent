@@ -9,6 +9,7 @@ use std::{io::Write, path::PathBuf, sync::Arc};
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 
 use crate::github::application::{
@@ -44,7 +45,28 @@ impl DurableGithubAudit {
         // One operation, one record of each event: a name taken is a fault.
         file.publish(&self.directory.join(format!("{id}.json")))
             .map_err(|_| AuditUnavailable)?;
-        sync_directory(&self.directory).map_err(|_| AuditUnavailable)
+        sync_directory(&self.directory).map_err(|_| AuditUnavailable)?;
+        Run::here().raise(fact(record));
+        Ok(())
+    }
+}
+
+fn fact(record: &GithubAuditRecord) -> Fact {
+    let name = match &record.event {
+        GithubAuditEvent::ConnectRequested => "github.connect_requested",
+        GithubAuditEvent::Connected { .. } => "github.connect_approved",
+        GithubAuditEvent::ConnectEnded { .. } => "github.connect_ended",
+        GithubAuditEvent::ConnectCancelled { .. } => "github.connect_cancelled",
+        GithubAuditEvent::DisconnectRequested { .. } => "github.disconnect_requested",
+        GithubAuditEvent::Disconnected => "github.disconnected",
+        GithubAuditEvent::DisconnectFailed => "github.disconnect_failed",
+    };
+    let fact = Fact::new(name)
+        .word("cause", cause(&record.event))
+        .id("request", &record.operation_id);
+    match &record.event {
+        GithubAuditEvent::ConnectEnded { end: reason, .. } => fact.word("failure", end(*reason)),
+        _ => fact,
     }
 }
 
@@ -153,6 +175,53 @@ mod tests {
         fn unix_milliseconds(&self) -> u64 {
             7
         }
+    }
+
+    #[tokio::test]
+    async fn spec_devrun_010_a_github_sign_in_is_told_once_its_record_is_kept() {
+        let root = tempfile::tempdir().unwrap();
+        let audit = DurableGithubAudit::new(root.path().join("github"), Arc::new(Fixed));
+        let owner = GithubCaller {
+            organization_id: "org".into(),
+            principal_id: "owner".into(),
+            credential_id: "panel".into(),
+        };
+        let record = |event| GithubAuditRecord {
+            operation_id: "op".into(),
+            caller: owner.clone(),
+            event,
+        };
+        let ended = record(GithubAuditEvent::ConnectEnded {
+            end: ConnectEnd::Denied,
+            cause: EndCause::GithubAnswered,
+        });
+        let told = crate::told_facts::told_in(async {
+            let asked = record(GithubAuditEvent::ConnectRequested);
+            audit.record(&asked).await.unwrap();
+            assert_eq!(audit.record(&asked).await, Err(AuditUnavailable));
+            audit.record_cleanup(&ended).unwrap();
+        })
+        .await;
+        assert_eq!(told, ["github.connect_requested", "github.connect_ended"]);
+        assert_eq!(
+            fact(&ended),
+            Fact::new("github.connect_ended")
+                .word("cause", "github_answered")
+                .id("request", "op")
+                .word("failure", "denied")
+        );
+        let approved = GithubAuditEvent::Connected {
+            account: GithubAccount {
+                id: 7,
+                login: "octo".into(),
+            },
+        };
+        assert_eq!(
+            fact(&record(approved)),
+            Fact::new("github.connect_approved")
+                .word("cause", "github_answered")
+                .id("request", "op")
+        );
     }
 
     #[tokio::test]

@@ -15,8 +15,10 @@ sources:
   - crates/nessa-device-pairing/src/infrastructure/connection.rs
   - crates/nessa-gateway/src/nessa_cloud/infrastructure/phone_introduction.rs
   - crates/nessa-gateway/src/nessa_cloud/directory/application/directory.rs
+  - crates/nessa-server/src/composition/own_devices.rs
   - crates/nessa-gateway/src/product/socket.rs
   - crates/nessa-server/tests/device_pairing/account_introduction.rs
+  - crates/nessa-server/tests/device_pairing/device_introduction.rs
   - docs/state/tla/services/gateway/AccountIntroducedPhone.tla
 model:
   spec: tla/services/gateway/AccountIntroducedPhone.tla
@@ -63,9 +65,22 @@ existing owner commands approve or deny it; approval names that exact key and
 the existing activation makes the phone Active
 ([device pairing](device-pairing.md)).
 
+A phone that is signed in with its own device token
+([a phone's sign-in](phone-cloud-account.md)) sends `IntroduceDevice` instead. It
+names its account, device and sign-in, and holds no token. The computer reads the
+account's device list from Nessa Cloud for each such introduction, and never uses
+a kept copy. The phone must be on that list, as a phone, and the signature must be
+by the key the list names. What happens after that is the same for both.
+
+| The computer finds | Answer |
+|---|---|
+| Nobody is signed in here, another account, or no such sign-in on the list | `notThisAccount` |
+| A computer or browser, another key, other words, or a clock more than 5 minutes off | `invalid` |
+| The list can't be read within 12 seconds | `unavailable` |
+
 ```mermaid
 stateDiagram-v2
-    [*] --> Refused: token, account or signature check fails
+    [*] --> Refused: the account or the signature check fails
     [*] --> Refused: busy, recently declined or more than one person
     [*] --> Claimed: verified introduction for the proved key
     Claimed --> Claimed: same phone and key again, also while racing
@@ -173,7 +188,8 @@ tested there. The exact-key approval stays `DevicePairing.tla`'s.
 The `spec_ndev_015` to `spec_ndev_059` tests listed in
 [the feature file](../../../../design/features/gateway/nessa-cloud-devices.md)
 enforce each transition above, including the real native TLS end-to-end tests
-`spec_ndev_053` and `spec_ndev_054`. For two identical asks at once the
+`spec_ndev_053` and `spec_ndev_054`, and `spec_ndev_064` to `spec_ndev_067` for a
+phone that signs with its own key. For two identical asks at once the
 registry test `spec_ndev_059` makes the race happen on purpose; the end-to-end
 `spec_ndev_059` sends both asks at once over native TLS and checks the end
 state (one record, both answered with it, no refusal) whether or not the two

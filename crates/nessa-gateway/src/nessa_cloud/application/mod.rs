@@ -10,14 +10,18 @@
 //! ```
 //! Arrows point from the application coordinator to the ports it owns.
 mod connections;
+mod held;
 mod ports;
+mod sign_ins;
 
 pub use connections::{
     CloudError, CloudSignInView, CloudStatusView, NessaCloudConnections, SIGN_IN_DEADLINE,
 };
+pub use held::{HeldConnection, HeldConnections};
 pub use ports::{
     AccountDevices, AuditUnavailable, BundleProblem, CloudAccess, CloudAudit, CloudAuditEvent,
     CloudAuditRecord, CloudCallbackListener, CloudCallbackPage, CloudCallbackQuery, CloudCaller,
     CloudConnectionStore, CloudConnectionWatcher, CloudDeparture, CloudEndCause, CloudEndpoint,
     CloudTokenVerifier, DevicesUnread, PendingCloudCallback, StoreError,
 };
+pub use sign_ins::CloudSignIns;

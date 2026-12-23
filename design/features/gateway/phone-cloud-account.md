@@ -48,7 +48,7 @@ itself.
 
 - The phone doesn't hold the account key yet. So it takes a computer's key from the list the first time it sees it, and keeps to that one. A list that lied at that moment would name a wrong computer. The owner's approval on the real computer, with the short number both show, is what stops it.
 - The phone's own name changes on the list only when it signs in again.
-- The account's name and email are shown once Nessa Cloud tells a signed-in device those.
+- A gateway answers a phone's introduction with "not this account" until the `gateway` step of [the one client](cloud-client.md) hands it the computer's own sign-in.
 
 ## Plan
 

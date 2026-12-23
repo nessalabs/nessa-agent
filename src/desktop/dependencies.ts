@@ -1,10 +1,9 @@
 import type { CloudSources } from "./cloud"
+import { lazyCode } from "./lazy/lazy-code"
 import {
-  gatewayLiveDocs,
-  notSavedNote,
   gatewayStandings,
-  windowKeeping,
-  windowOutboxes,
+  loadedLiveDocs,
+  notSavedNote,
   type DocClient,
 } from "./live-docs"
 import {
@@ -751,34 +750,34 @@ export function createDesktopDependencies(
         after,
       })
     : undefined
+  const docGateways = {
+    lasting: lastingGatewayId,
+    current: (name: string) =>
+      name === LOCAL_GATEWAY_ID
+        ? name
+        : [...(reached?.entries() ?? []), ...(gatewayRegistry?.list() ?? [])].find(
+            ({ gatewayId }) => lastingGatewayId(gatewayId) === name,
+          )?.gatewayId,
+    ...gatewayStandings({
+      local: LOCAL_GATEWAY_ID,
+      registry: gatewayRegistry ?? { list: () => [], subscribe: () => () => {} },
+      ...(sshHosts ? { sshHosts } : {}),
+    }),
+  }
   const liveDocs = source
-    ? gatewayLiveDocs({
-        client: async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
-        gateways: {
-          lasting: lastingGatewayId,
-          current: (name) =>
-            name === LOCAL_GATEWAY_ID
-              ? name
-              : [...(reached?.entries() ?? []), ...(gatewayRegistry?.list() ?? [])].find(
-                  ({ gatewayId }) => lastingGatewayId(gatewayId) === name,
-                )?.gatewayId,
-          ...gatewayStandings({
-            local: LOCAL_GATEWAY_ID,
-            registry: gatewayRegistry ?? { list: () => [], subscribe: () => () => {} },
-            ...(sshHosts ? { sshHosts } : {}),
-          }),
-        },
-        after,
-        now,
-        ...(typeof indexedDB === "undefined" ? {} : { keeping: windowKeeping(after) }),
-        retryMs: defaultGatewayTiming.retryMs,
-        merge: async (updates) => (await import("yjs")).mergeUpdates(updates),
-        words: async (updates) =>
-          (await import("./live-docs/adapters/yjs/typed-words")).typedWords(updates),
-        outboxes: windowOutboxes(after),
-        notSaved: (lost) =>
-          new Promise<void>((seen) => toasts.raise({ ...notSavedNote("", lost), seen })),
-      })
+    ? loadedLiveDocs(async () =>
+        (await liveDocsCode.request()).windowLiveDocs({
+          client: async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
+          gateways: docGateways,
+          after,
+          now,
+          retryMs: defaultGatewayTiming.retryMs,
+          notSaved: (lost) =>
+            new Promise<void>((seen) =>
+              toasts.raise({ ...notSavedNote("", lost), seen }),
+            ),
+        }),
+      )
     : samples?.liveDocs
   const installedApps = source
     ? installedAppsGateway(() => source.connected())
@@ -1042,6 +1041,11 @@ export function createDesktopDependencies(
     heldFiles,
   }
 }
+
+const liveDocsCode = lazyCode(
+  "Live documents",
+  () => import("./live-docs/adapters/window-live-docs"),
+)
 
 const noSettingsGateways: Record<keyof WorkspaceSettingsGateways, undefined> = {
   mcpServers: undefined,

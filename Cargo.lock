@@ -5208,6 +5208,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "hex",
+ "nessa-account-key",
  "nessa-cloud-contract",
  "nessa-cloud-sealing",
  "nessa-local-database",

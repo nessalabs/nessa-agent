@@ -7,6 +7,11 @@ export const card = (page: Page, name: string) =>
 export const tile = (page: Page, name: string) =>
   page.locator(`[data-library-own-folder="${name}"]`)
 
+export const glow = (page: Page, name: string) =>
+  tile(page, name)
+    .locator(".glass-folder")
+    .evaluate((folder) => getComputedStyle(folder).getPropertyValue("--folder-hue"))
+
 export const nameField = (page: Page) => page.locator('[data-slot="folder-tile-field"]')
 
 export const menuItem = (page: Page, name: string) =>

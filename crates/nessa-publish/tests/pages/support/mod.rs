@@ -15,7 +15,7 @@ use nessa_publish::{
     },
 };
 
-pub use served::served;
+pub use served::{served, served_while_signed_in};
 
 pub const ACCOUNT: &str = "user_1";
 
@@ -242,6 +242,7 @@ pub fn fixture_with(service: impl FnOnce(Arc<PagesStandIn>) -> Arc<dyn PagesServ
                 badge: true,
             },
             pages: service(cloud.clone()),
+            builders: Arc::new(JustMe::new(ACCOUNT)),
         })),
     });
     let keys = Arc::new(Keys::default());
@@ -250,7 +251,6 @@ pub fn fixture_with(service: impl FnOnce(Arc<PagesStandIn>) -> Arc<dyn PagesServ
         accounts: signed.clone(),
         artifacts: artifacts.clone(),
         keys: keys.clone(),
-        builders: Arc::new(JustMe::new(ACCOUNT)),
         shared: Arc::new(AppsStay),
         ledger: Arc::new(ledger(&folder)),
         audit: audit.clone(),
@@ -274,6 +274,11 @@ pub fn fixture() -> Fixture {
 }
 
 impl Fixture {
+    pub fn builds_with(&self, builders: impl Builders + 'static) {
+        let mut now = self.signed.now.lock().unwrap();
+        now.as_mut().unwrap().builders = Arc::new(builders);
+    }
+
     pub fn restart(&mut self) {
         self.world.ledger = Arc::new(ledger(&self.folder));
         self.pages = Pages::new(self.world.clone());

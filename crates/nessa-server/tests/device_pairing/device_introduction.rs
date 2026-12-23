@@ -3,7 +3,10 @@ use super::support::{pending, sockets, Fixture, WAIT};
 use async_trait::async_trait;
 use nessa_auth::{
     adapters::pairing::OsEntropy,
-    application::{pairing::ClientPendingStore, ports::Clock},
+    application::{
+        pairing::{ClientPendingStore, PairingStore},
+        ports::Clock,
+    },
     domain::pairing::{DeviceKey, IntroductionRefusal, PairingPhase},
 };
 use nessa_client_core::{
