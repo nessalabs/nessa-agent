@@ -17,7 +17,8 @@ sources:
   - "docs/guides/headless-gateway/nessa-gateway-bootstrap"
   - "crates/nessa-conversation/src/application/service/activity.rs"
   - "crates/nessa-gateway-desk/src/terminal/hub.rs"
-  - "crates/nessa-gateway/src/product/socket.rs"
+  - "crates/nessa-gateway-desk/src/gateway_methods/work.rs"
+  - "crates/nessa-server/src/composition/desk_area.rs"
   - "Cargo.lock"
 diagramLinks: {}
 model:

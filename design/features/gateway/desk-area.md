@@ -1,0 +1,51 @@
+# Feature: The gateway's desk area
+
+## User intent
+
+Saurav, 2026-12-23, on the client and server SDKs: "the goal is to maximally
+cover this decrease our build times and blat raidus for any change use DDD to
+properly seperate concers and build hexagoanl design and dependency inversions
+and such so we can maximally test everything as well"
+([issue 2634](https://github.com/nessalabs/nessa-agent/issues/2634)).
+
+The desk area is a person's own desk in the gateway: their terminals, their
+window, and what the gateway says of itself.
+[One way into the gateway](gateway-call.md) owns how a request reaches an area,
+[Work for a connection](connection-work.md) how an area tells a window something,
+and [terminals](../../../docs/design/terminals.md) what a terminal does.
+
+## Requirements
+
+- **DESKAREA-001**: A gateway says it is busy while a chat runs, a background command runs, an app's call is under way, or a terminal is open, whoever started it.
+  Required scenarios: each-kind-of-work
+- **DESKAREA-002**: Closing the gateway closes it to new chats' work and to new terminals, both or neither, and only while nothing runs. It says which of the two happened, and what runs.
+  Required scenarios: idle, a-chat-runs, a-terminal-runs, closed-twice
+- **DESKAREA-003**: Closing and opening again happen one at a time. An opening asked for during a closing comes after it, so the gateway ends open.
+  Required scenarios: opened-while-closing
+- **DESKAREA-004**: The gateway names its tunnel and its relay only while it has them.
+  Required scenarios: none, both
+- **DESKAREA-005**: A window that is slow still hears that its terminal ended, after everything told before. A view that is shown again does not hear its old ending.
+  Required scenarios: a-full-queue, shown-again, the-window-has-gone
+- **DESKAREA-006**: A start that may have happened is not offered again: the person is shown their terminals. A program kept across restarts keeps its record then.
+  Required scenarios: the-window-says-so, the-record-stays
+
+## Plan
+
+`gateway_methods/work.rs` in `nessa-gateway-desk` owns the order: chats close
+first and terminals second, and a terminal opened in between opens the chats again.
+It is step `Drain` of the model on
+[Put a persistent cloud gateway to sleep](../../../docs/state/services/gateway/cloud-box-sleep.md).
+Chats are reached through the port `RunningChats`, and the gateway's own address
+and uptime through `AboutThisGateway`. `nessa-server/src/composition/desk_area.rs`
+answers both.
+
+## Verification
+
+- DESKAREA-001 to 004: `crates/nessa-gateway-desk/tests/gateway_methods.rs`. That
+  only an administrator may close, open or count is asked of the real policy in
+  `crates/nessa-gateway/src/product/socket.rs`.
+- DESKAREA-005: `crates/nessa-gateway-desk/src/terminal/view_queue.rs` and
+  `a_window_with_no_room_still_hears_that_the_helper_ended`.
+- DESKAREA-006: `say why a terminal did not open` in
+  `src/desktop/workspace/adapters/gateway/terminal-gateway.test.ts`, and
+  `a_kept_program_stays_kept_when_the_helper_went_away_as_it_started`.
