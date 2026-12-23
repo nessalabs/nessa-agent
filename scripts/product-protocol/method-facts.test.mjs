@@ -291,6 +291,16 @@ test("[CONTRACT-018|test|every-code-is-given] a listed enum has no code that non
     never({ ...facts, "group.move": { ...facts["group.move"], errors } }),
     ["group_cycle"],
   )
+  const large = [{ name: "too_large", code: "response_too_large" }]
+  assert.deepEqual(
+    neverGivenCodes(
+      { a: { errors: [] } },
+      { E: { enum: ["too_large"] } },
+      { a: "E" },
+      large,
+    ),
+    ["too_large"],
+  )
 })
 
 test("[CONTRACT-018|test|two-codes-one-name] codes that read the same in Rust are refused", () => {
@@ -345,6 +355,10 @@ test("[CONTRACT-017|test|details-are-declared] details of a shared refusal are a
   assert.deepEqual(shape(count, ["revision"]), { busy: ["revision"] })
   assert.throws(() => shape(count, []), /a required count/)
   assert.throws(() => shape({ type: "integer" }, ["revision"]), /a required count/)
+  assert.throws(
+    () => shape({ type: "number", minimum: 0 }, ["revision"]),
+    /required count/,
+  )
 })
 
 function parsed(source) {
