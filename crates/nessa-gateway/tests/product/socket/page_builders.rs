@@ -14,7 +14,7 @@ use nessa_protocol::product::generated::{
 };
 
 use crate::nessa_cloud::builders::BuildersGate;
-use crate::product::{PageBuilderRoutes, PageViews};
+use crate::product::{PageBuilderRoutes, PageBuilding, PageViews};
 use nessa_publish::{application::Builders, domain::PageProblem};
 
 struct Views(Arc<StandInPages>);
@@ -66,19 +66,37 @@ impl PageViews for Views {
     }
 }
 
-struct Gateway {
+struct Building {
+    builders: Arc<PageBuilders>,
+    pages: Arc<StandInPages>,
+}
+
+#[async_trait::async_trait]
+impl PageBuilding for Building {
+    async fn for_one_sign_in(&self) -> PageBuilderRoutes {
+        let wire = StandInWire::new(self.pages.clone());
+        PageBuilderRoutes {
+            builders: self
+                .builders
+                .asking(Arc::new(WirePages::new(Arc::new(wire)))),
+            views: Arc::new(Views(self.pages.clone())),
+        }
+    }
+}
+
+pub(super) struct Gateway {
     state: ProductRouteState,
     session: AuthenticatedSession,
     pages: Arc<StandInPages>,
     shelf: Arc<StandInShelf>,
-    builders: Arc<PageBuilders>,
+    pub(super) builders: Arc<PageBuilders>,
     disk: tempfile::TempDir,
 }
 
 const BUILDS: [&str; 3] = ["credential.manage", "conversation.read", "conversation.write"];
 
 impl Gateway {
-    async fn of(service: &Arc<StandInService>, account: &str, grants: &[&str]) -> Self {
+    pub(super) async fn of(service: &Arc<StandInService>, account: &str, grants: &[&str]) -> Self {
         let disk = tempfile::tempdir().unwrap();
         let private = disk.path().join("private");
         nessa_local_storage::create_directory(&private).unwrap();
@@ -111,9 +129,9 @@ impl Gateway {
             most_file_bytes: 1000,
         }));
         let (state, session) = signed_in(grants).await;
-        let state = state.with_page_builders(Arc::new(PageBuilderRoutes {
+        let state = state.with_page_builders(Arc::new(Building {
             builders: builders.clone(),
-            views: Arc::new(Views(pages.clone())),
+            pages: pages.clone(),
         }));
         Self {
             state,

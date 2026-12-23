@@ -1,8 +1,6 @@
-use std::sync::Arc;
-
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_builders::application::{Caller, DraftAsk, PageBuilders, Place, Taken};
+use nessa_builders::application::{Caller, DraftAsk, Place, Taken};
 use nessa_builders::domain::{BuildersProblem, PagesProblem, Published};
 use nessa_cloud_contract::{Mode, Save};
 use nessa_protocol::product::generated::{
@@ -16,17 +14,13 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::not_available::refuse;
+use super::page_building::PageBuilderRoutes;
 use super::socket::{admit_grant, failure, success};
 use super::state::ProductRouteState;
 
 #[async_trait]
 pub trait PageViews: Send + Sync {
     async fn view(&self, caller: &Caller, page: &str) -> Result<Page, PageErrorCode>;
-}
-
-pub struct PageBuilderRoutes {
-    pub builders: Arc<PageBuilders>,
-    pub views: Arc<dyn PageViews>,
 }
 
 pub(super) fn caller(session: &AuthenticatedSession) -> Caller {
@@ -200,7 +194,7 @@ pub(super) async fn dispatch(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    let Some(routes) = state.accounts.page_builders.clone() else {
+    let Some(building) = state.accounts.page_builders.clone() else {
         return refuse(
             frame,
             PageErrorCode::InvalidRequest.as_str(),
@@ -215,10 +209,9 @@ pub(super) async fn dispatch(
         }
     }
     let caller = caller(session);
-    let builders = routes.builders.for_one_sign_in().await;
+    let PageBuilderRoutes { builders, views } = building.for_one_sign_in().await;
     let after_change = async |page: &str| {
-        routes
-            .views
+        views
             .view(&caller, page)
             .await
             .map_err(|_| PageErrorCode::PublishUnconfirmed)
@@ -227,12 +220,7 @@ pub(super) async fn dispatch(
         "page.standing" => {
             asked::<PageStandingParams>(frame.params, async |params| {
                 ids_fit(&[&params.page_id])?;
-                let seen = routes
-                    .views
-                    .view(&caller, &params.page_id)
-                    .await?
-                    .summary
-                    .seen;
+                let seen = views.view(&caller, &params.page_id).await?.summary.seen;
                 let here = builders
                     .standing(&caller, &params.page_id)
                     .await
