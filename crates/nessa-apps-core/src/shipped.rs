@@ -9,7 +9,7 @@ pub struct ShippedVersion<Id> {
 pub const SHIPPED: &[ShippedVersion<&str>] = &[
     ShippedVersion {
     app: "student-workspace",
-    digest: "972869947487b7a478e0f3e99a7160f5dd5f08c2b229004bd139595d4b90d8fb",
+    digest: "e143577979b4108c6e0f32b14ba806445194679f72b9f156031ac7af0a87f1e9",
     name: "Student workspace",
     description:
         "Courses, deadlines and study cards in one place, with an agent to help on any course.",
@@ -23,7 +23,7 @@ pub const SHIPPED: &[ShippedVersion<&str>] = &[
     },
     ShippedVersion {
         app: "side-chat",
-        digest: "5dc5e2044b8c1018b953a11b1637848ef7c24b76b1ea68d91ab7e0d3dd4b336d",
+        digest: "3263959f1b6581130496a6ffd53e85398c75a5cfddd9c7d5b7a72f8670af100e",
         name: "Side chat",
         description: "Ask on the side. Opens a chat beside yours that knows what was said, and leaves yours as it was.",
     },

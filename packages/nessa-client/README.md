@@ -296,7 +296,7 @@ composition. Package and presentation entry points export the optional factory.
 
 ## In a plugin's page
 
-Nessa gives a plugin's page this client when it opens the page, as `window.nessa`
+Nessa gives a plugin's page its client when it opens the page, as `window.nessa`
 (`NessaPage`). The page packs no copy and connects to nothing: a request goes to
 the window, which sends it on the plugin's own session. The gateway decides
 whether it runs, by the permissions the person gave the plugin.
@@ -309,18 +309,26 @@ nessa.onContext(({ projectId }) => {
   document.title = projectId ?? "Not set up yet"
 })
 document.querySelector("#start")?.addEventListener("click", async () => {
-  const { conversationId } = await nessa.client.createThread({
+  const conversationId = crypto.randomUUID()
+  await nessa.client.sessions.create({
+    conversationId,
     channelId: nessa.context?.projectId,
   })
-  await nessa.client.sendMessage(conversationId, "Check the build")
+  await nessa.client.sessions.send({
+    conversationId,
+    executionId: crypto.randomUUID(),
+    text: "Check the build",
+    attachments: [],
+    files: [],
+  })
   await nessa.open({ kind: "chat", conversationId })
 })
 ```
 
 | Member | What it does |
 | --- | --- |
-| `client` | This client, ready at once. `appRecords` keeps the plugin's own data; writing a key at another revision than `ifRevision` is refused `app_record_conflict`. |
-| `calls` | The calls a plugin may make, [by topic](#calls-by-topic). For now beside `client`, whose place they take when our own plugins move. |
+| `client` | The calls a plugin may make, [by topic](#calls-by-topic), ready at once. `records` keeps the plugin's own data; `records.set` for a key at another revision than `ifRevision` is refused `app_record_conflict`. |
+| `attachments` | Puts a file's bytes into a chat and reads them back, as today's class does. |
 | `refusal` | The code a call was refused with, whichever error it rejected with. Undefined when nothing refused it. |
 | `context`, `onContext` | The page's view, place and project; `projectId` is absent until the window has read the plugin's setup. A subscriber is given the current one, then each change. |
 | `onCommand` | A command of the plugin's that the person picked. One picked before anyone listened goes to the first listener. |
@@ -329,10 +337,8 @@ document.querySelector("#start")?.addEventListener("click", async () => {
 
 Each `on…` returns a function that stops listening.
 
-`nessa.refusal(error)` says why a call was refused. Use it rather than
-`error.code`: a chat command rejects with an error whose `code` names only
-conversation codes, so `forbidden` is on its cause. Only what
-`attachments.upload` finds wrong with the upload itself, such as `ticket_invalid`,
+`nessa.refusal(error)` says why a call was refused, and `error.applied` whether the
+change may have happened all the same. Only what `attachments.upload` finds wrong with the upload itself, such as `ticket_invalid`,
 is on `error.code`. Beside the gateway's codes,
 the window answers these:
 
@@ -356,37 +362,29 @@ const digest = `sha256:${Array.from(new Uint8Array(bytes), (byte) =>
   byte.toString(16).padStart(2, "0"),
 ).join("")}`
 const file = { digest, mimeType: text.type, size: text.size }
-const { attachments, artifacts } = nessa.client
+const { attachments, client } = nessa
 const begun = await attachments.begin(conversationId, file)
 const upload =
   begun.state === "stored"
     ? begun.stored
     : await attachments.upload(begun.ticket, { mimeType: text.type, bytes: text })
-await artifacts.revise({
-  conversationId,
-  requestId,
-  artifactId,
-  baseVersion,
-  upload: { digest: upload.digest, size: upload.size },
-  replace: false,
-})
+await client.artifacts.addVersion(
+  {
+    conversationId,
+    artifactId,
+    baseVersion,
+    upload: { digest: upload.digest, size: upload.size },
+    replace: false,
+  },
+  { requestId },
+)
 ```
 
-`artifacts.opened` is refused `forbidden`: opening an artifact is what the person
-does.
+A call no plugin may make is not there, and does not compile. A page is told of no
+changes, so read again to see what changed.
 
-Events, subscriptions and `productSession` do not work in a page: the gateway
-pushes nothing to a plugin's session. Read
-again to see what changed. `stopThread` needs an `executionId` in a page, because
-finding the running turn uses `conversation.peek`, which no plugin may call yet.
-
-`src/entrances/page-client.test.ts` checks these orderings:
-
-| Ordering | Result |
-| --- | --- |
-| A command arrives while only context is subscribed | The latest is kept for the first command subscriber. |
-| The client is closed while a call is out | The call rejects as closed; its late answer changes nothing. |
-| A call after `close()` | Rejects with `NessaSessionUnavailableError`; nothing is sent. |
+A command that arrives while only context is subscribed is kept, the latest one, for
+the first command subscriber (`src/entrances/page-client.test.ts`).
 
 ## Configure retries and lifecycle
 
