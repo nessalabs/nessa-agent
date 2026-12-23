@@ -1,5 +1,5 @@
 use super::*;
-use crate::application::service::{artifacts::owned_as, load_conversation};
+use crate::application::service::{load_conversation, publishing::artifacts::owned_as};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AgentPlace,
     ChannelFolders, ConversationAccessPolicyEvaluator, ConversationAgent, ConversationAgentFuture,

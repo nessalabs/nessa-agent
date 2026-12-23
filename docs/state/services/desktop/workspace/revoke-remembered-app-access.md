@@ -22,7 +22,7 @@ sources:
   - src/desktop/settings/ui/permission-rule-rows.test.tsx
   - src/desktop/settings/adapters/permission-rules-gateway.ts
   - crates/nessa-gateway/src/product/trusted_apps.rs
-  - crates/nessa-conversation/src/application/service/app_calls.rs
+  - crates/nessa-conversation/src/application/service/tools/app_calls.rs
   - crates/nessa-conversation-stores/src/infrastructure/trusted_apps.rs
   - crates/nessa-conversation-stores/src/infrastructure/settings_audit.rs
   - crates/nessa-gateway/tests/product/trusted_apps.rs

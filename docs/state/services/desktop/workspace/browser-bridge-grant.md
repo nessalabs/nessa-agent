@@ -16,7 +16,7 @@ sources:
   - crates/nessa-conversation-stores/src/infrastructure/browser_policy/cedar/policies.cedar
   - crates/nessa-conversation/src/application/browser_policy.rs
   - crates/nessa-conversation/src/application/browser_reads.rs
-  - crates/nessa-conversation/src/application/service/browser_act.rs
+  - crates/nessa-conversation/src/application/service/tools/browser_act.rs
   - crates/nessa-conversation-stores/src/infrastructure/browser_audit.rs
   - src-tauri/src/preview_pane.rs
   - src/desktop/browser/browser-surface.tsx

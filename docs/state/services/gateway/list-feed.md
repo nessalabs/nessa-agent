@@ -12,7 +12,7 @@ sources:
   - docs/state/tla/services/gateway/ListFeed.tla
   - docs/design/record-subscriptions.md
   - crates/nessa-gateway/src/product/subscription/list_feed.rs
-  - crates/nessa-conversation/src/application/service/list_feed.rs
+  - crates/nessa-conversation/src/application/service/reading/list_feed.rs
   - crates/nessa-conversation-stores/src/infrastructure/store.rs
   - packages/nessa-client/src/protocol/subscription-validate.ts
 diagramLinks: {}

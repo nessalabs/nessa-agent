@@ -11,7 +11,7 @@ summary: "Each turn in a team chat's sandbox runs as a fresh Unix user with its
 sources:
   - docs/state/tla/services/gateway/SandboxTurn.tla
   - docs/adr/todo/1705-logical-gateway-per-organization.md
-  - crates/nessa-conversation/src/application/service/turn_origins.rs
+  - crates/nessa-conversation/src/application/service/sending/turn_origins.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/SandboxTurn.tla

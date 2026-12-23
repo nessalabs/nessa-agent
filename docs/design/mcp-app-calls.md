@@ -20,7 +20,7 @@ the gateway does with it (#348, part b).
   the app and what its server's session listed: whether it is an app at all,
   whether the tool was listed, the arguments' size, and whether a destructive
   tool waits for a review.
-- **The flow** (`conversation::application::service::app_calls`): policy,
+- **The flow** (`conversation::application::service::tools::app_calls`): policy,
   then a review for a destructive tool, then the call, each step audited
   before its effect is reported. Each call runs on a task of its own, holding
   one of the gateway's 32 slots until that task ends.
@@ -410,7 +410,7 @@ was.
 `mcp.sendMessage` puts an app's text into its conversation as the person's
 turn, written by the app; `mcp.updateModelContext` holds what a mount gives
 the model until a message carries it. Both run in the conversation service
-(`service/app_calls.rs`, with the submission path in `service.rs`), and what
+(`service/tools/app_calls.rs`, with the submission path in `service.rs`), and what
 a conversation's apps hold is `app_reviews.rs`'s, under its one lock. The
 wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls).
 

@@ -75,5 +75,18 @@
     ],
     "text": "Disabled hosted (replaced by the ACP-channel MCP grant, P2-6)",
     "note": "Local agents only."
+  },
+  {
+    "id": "A25b",
+    "item": "Machines already told as not destroyed (`TellingAudit`)",
+    "sites": ["crates/nessa-sandbox/src/application/telling.rs"],
+    "parts": [
+      {
+        "outcome": "leader",
+        "phase": "P2-6"
+      }
+    ],
+    "text": "Leader-scoped; only the leader wakes, sleeps and sweeps sandboxes",
+    "note": "Keeps one line per machine in the run log. A new leader tells a machine that is still left once more."
   }
 ]

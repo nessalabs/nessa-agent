@@ -9,7 +9,7 @@ summary: Stop reaches the owned threads that have history, and leaves out a
   lifetime whose conversation was never made or has no history yet instead of
   refusing.
 sources:
-  - crates/nessa-conversation/src/application/service/parent_stop.rs
+  - crates/nessa-conversation/src/application/service/ending/parent_stop.rs
   - crates/nessa-conversation/tests/conversation/parent_stop.rs
 diagramLinks: {}
 model:

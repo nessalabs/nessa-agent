@@ -9,9 +9,9 @@ summary: One gate per installed app decides its limits where its work takes
   across a restart.
 sourceRevision: "6ea46a19561d983d851c25789af5f97483a8c439"
 sources:
-  - crates/nessa-conversation/src/application/service/principals.rs
-  - crates/nessa-conversation/src/application/service/resumption.rs
-  - crates/nessa-conversation/src/application/service/background_tasks.rs
+  - crates/nessa-conversation/src/application/service/sharing/principals.rs
+  - crates/nessa-conversation/src/application/service/sending/resumption.rs
+  - crates/nessa-conversation/src/application/service/sending/background_tasks.rs
   - crates/nessa-conversation/src/application/service.rs
   - crates/nessa-conversation-stores/src/infrastructure/store.rs
   - crates/nessa-conversation/tests/conversation/principals.rs

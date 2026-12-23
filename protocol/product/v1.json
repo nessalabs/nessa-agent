@@ -3483,7 +3483,7 @@
           "type": "array",
           "maxItems": 64,
           "uniqueItems": true,
-          "x-whole": "crates/nessa-conversation/src/application/service/artifact_library.rs#LIBRARY_APPS",
+          "x-whole": "crates/nessa-conversation/src/application/service/publishing/artifact_library.rs#LIBRARY_APPS",
           "items": {
             "type": "string",
             "minLength": 1,
@@ -7797,7 +7797,7 @@
         "days": {
           "type": "array",
           "maxItems": 14,
-          "x-whole": "crates/nessa-conversation/src/application/service/decision_log.rs#OVERVIEW_DAYS",
+          "x-whole": "crates/nessa-conversation/src/application/service/reviewing/decision_log.rs#OVERVIEW_DAYS",
           "items": { "$ref": "#/$defs/DecisionDayBucket" },
           "description": "Daily decision counts across the overview window."
         },

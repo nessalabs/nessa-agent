@@ -1037,7 +1037,7 @@ async fn an_interrupted_submit_does_not_enqueue_again() {
         Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "application::service::mutation::tests::submit_crash_child",
+                "application::service::sending::mutation::tests::submit_crash_child",
                 "--ignored",
                 "--nocapture",
             ])
@@ -1440,7 +1440,7 @@ async fn an_interrupted_stop_does_not_cancel_again() {
         Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "application::service::mutation::tests::stop_crash_child",
+                "application::service::sending::mutation::tests::stop_crash_child",
                 "--ignored",
                 "--nocapture",
             ])
