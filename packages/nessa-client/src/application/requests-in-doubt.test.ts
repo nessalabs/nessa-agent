@@ -137,6 +137,7 @@ describe("whether a failed chat command may have happened", () => {
         { request: () => Promise.reject(left.shift()) },
         { get: () => Promise.reject(new Error("unused")) },
         () => "generated",
+        () => () => undefined,
       )
     }
     const calls = make()
