@@ -134,7 +134,8 @@ Sources:
 - [x] `chat` (piece D) What a chat needs besides single calls, at `client.chat`. The
   class of today uses the same parts.
 - [ ] `screens` (piece D) Our own screens move, and the class goes. Moved:
-  shares, devices, and sending and reading back the files of a chat.
+  shares, devices, installed apps, settings (webhooks go with their folder's rewrite),
+  and sending and reading back the files of a chat.
 
 ## Verification
 

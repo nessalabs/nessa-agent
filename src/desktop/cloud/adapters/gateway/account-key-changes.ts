@@ -1,46 +1,51 @@
-import type { AccountKeyApi } from "@nessa/client/internal"
+import type { ClientGroups } from "@nessa/client/internal"
 import type { AccountKeyChange } from "../../model/account-key"
 
 export function send(
-  api: AccountKeyApi,
+  api: ClientGroups["cloud"],
   requestId: string,
   change: AccountKeyChange,
 ): Promise<unknown> {
+  const once = { requestId }
   switch (change.kind) {
     case "create":
-      return api.create({ requestId })
+      return api.createAccountKey({}, once)
     case "ask_devices":
-      return api.requestApproval({ requestId })
+      return api.requestAccountKeyApproval({}, once)
     case "confirm":
-      return api.confirmRequest({
-        requestId,
-        approvalId: change.requestId,
-        number: change.number,
-      })
+      return api.confirmAccountKeyRequest(
+        { approvalId: change.requestId, number: change.number },
+        once,
+      )
     case "stop_asking":
-      return api.cancelRequest({ requestId })
+      return api.cancelAccountKeyRequest({}, once)
     case "use_recovery_code":
-      return api.recover({ requestId, recoveryCode: change.code })
+      return api.recoverAccountKey({ recoveryCode: change.code }, once)
     case "accept_replaced":
-      return api.acceptReplaced({ requestId, version: change.version })
+      return api.acceptAccountKeyReplaced({ version: change.version }, once)
     case "replace_code":
-      return api.replaceCode({
-        requestId,
-        ...(change.old === "lost" ? {} : { code: change.old.typed }),
-      })
+      return api.replaceAccountKeyCode(
+        change.old === "lost" ? {} : { code: change.old.typed },
+        once,
+      )
     case "approve":
-      return api.approve({
-        requestId,
-        approvalId: change.requestId,
-        number: change.number,
-      })
+      return api.approveAccountKey(
+        { approvalId: change.requestId, number: change.number },
+        once,
+      )
     case "turn_away":
-      return api.deny({ requestId, approvalId: change.requestId })
+      return api.denyAccountKey({ approvalId: change.requestId }, once)
     case "remove_device":
-      return api.removeDevice({ requestId, deviceId: change.deviceId, code: change.code })
+      return api.removeAccountKeyDevice(
+        { deviceId: change.deviceId, code: change.code },
+        once,
+      )
     case "let_servers_unlock":
-      return api.setServerAccess({ requestId, on: true, confirmed: change.understood })
+      return api.setAccountKeyServerAccess(
+        { on: true, confirmed: change.understood },
+        once,
+      )
     case "stop_servers":
-      return api.setServerAccess({ requestId, on: false, confirmed: false })
+      return api.setAccountKeyServerAccess({ on: false, confirmed: false }, once)
   }
 }

@@ -17,9 +17,8 @@ import {
 } from "../generated/product.js"
 import { checkedEvent } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
-import { fromBase64, joinBytes, toBase64 } from "./transfers.js"
+import { docPieceBytes, fromBase64, joinBytes, toBase64 } from "./transfers.js"
 
-export const docPieceBytes = 32 * 1024
 const readsAtOnce = 4
 
 export type JoinedDoc = {
