@@ -35,7 +35,7 @@ use crate::conversation::application::{ChannelWorkStore, ChannelWorkStores};
 #[cfg(unix)]
 use crate::mcp_servers::application::BuiltInServer;
 #[cfg(unix)]
-use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson, OsConfigFiles};
+use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson};
 use crate::webhooks::infrastructure::DeliveryDependencies;
 #[cfg(unix)]
 use crate::{
@@ -89,6 +89,8 @@ use nessa_auth::{
     },
     domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
 };
+#[cfg(unix)]
+use nessa_conversation_local::mcp_servers::OsConfigFiles;
 #[cfg(unix)]
 use nessa_conversation_stores::infrastructure::NessaRecordWatches;
 #[cfg(unix)]

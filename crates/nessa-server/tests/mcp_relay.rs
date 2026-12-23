@@ -5,6 +5,7 @@
 //! a relay reads its session token from its environment, never its arguments.
 #![cfg(unix)]
 
+use nessa_conversation_local::mcp_servers::relay_socket::{bind, listen};
 use nessa_sdk::sessions::SessionId;
 use nessa_sdk::{
     acp::sessions::{StandInGrant, StandInGrants, StdioMcpServer},
@@ -13,7 +14,7 @@ use nessa_sdk::{
 };
 use nessa_server::mcp_servers::{
     domain::{configuration_digest, ConfigurationKey},
-    infrastructure::{bind, ConversationGrants, OsTokens, Relay},
+    infrastructure::{ConversationGrants, OsTokens, Relay},
 };
 use serde_json::{json, Value};
 use std::{
@@ -61,7 +62,10 @@ async fn serve(directory: &Path, server: &StdioMcpServer) -> (PathBuf, StandInGr
     let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new("conversation").unwrap());
     let token = grant.environment()[0].1.clone();
-    tokio::spawn(Arc::new(Relay::new(Arc::new(servers), grants, key())).listen(listener));
+    tokio::spawn(listen(
+        Arc::new(Relay::new(Arc::new(servers), grants, key())),
+        listener,
+    ));
     (socket, grant, token)
 }
 

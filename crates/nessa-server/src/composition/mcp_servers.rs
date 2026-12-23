@@ -27,13 +27,16 @@ use crate::mcp_servers::{
     application::{BuiltInServer, McpServerSettings, TeamSession, Unfinished},
     domain::{relay_arguments, ConfigurationKey},
     infrastructure::{
-        bind, built_in_digest, launch_digest, team_digest, BoundRelay, ConfigCheck, ConfigFiles,
-        ConfigJsonStore, ConversationGrants, DurableMcpServerAudit, LaunchSettings, LiveMcpServers,
-        McpServerInspector, OsConfigFiles, OsTokens, Relay, ResourceTicketStore, TeamSlot,
-        TicketEvent, TokenSource,
+        built_in_digest, launch_digest, team_digest, ConfigCheck, ConfigFiles, ConfigJsonStore,
+        ConversationGrants, LaunchSettings, LiveMcpServers, McpServerInspector, OsTokens, Relay,
+        ResourceTicketStore, TeamSlot, TicketEvent, TokenSource,
     },
 };
 use crate::timer::clock;
+use nessa_conversation_local::mcp_servers::relay_socket::{bind, BoundRelay};
+use nessa_conversation_local::mcp_servers::{
+    DurableMcpServerAudit, OsConfigFiles, ReqwestExchange,
+};
 use nessa_conversation_stores::infrastructure::CedarAppCallPolicyEvaluator;
 use nessa_deployment::SlotId;
 use nessa_gateway_work::mcp_servers::list_fits;
@@ -449,7 +452,7 @@ pub(super) async fn compose(
     servers
         .replace_all(launch_set, remotes)
         .map_err(|error| RunError::Agent(error.to_string()))?;
-    if let Some(http) = crate::mcp_servers::infrastructure::ReqwestExchange::new() {
+    if let Some(http) = ReqwestExchange::new() {
         servers.set_remote_transport(Arc::new(http), Arc::new(NoAuthorization));
     } else {
         tracing::error!("remote MCP is unreachable this run: the HTTP client could not be built");
