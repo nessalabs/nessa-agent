@@ -56,17 +56,6 @@ export type SurfaceBoundaryProps = { readonly children: ReactNode } & (
     }
 )
 
-export interface WindowFailure {
-  readonly message: string
-  readonly details: string
-}
-
-export type RecordWindowFailure = (failure: WindowFailure) => Promise<void>
-
-export const WindowFailureLog = createContext<RecordWindowFailure>(() =>
-  Promise.resolve(),
-)
-
 type Failure = { readonly error: unknown; readonly details: string }
 
 const MOST_CAUSES = 5
@@ -87,16 +76,7 @@ function written(value: unknown): string[] {
   return stack.startsWith(first) ? [stack] : [first, stack]
 }
 
-export function windowFailure(
-  error: unknown,
-  componentStack?: string | null,
-): WindowFailure {
-  let message: string
-  try {
-    message = String(error instanceof Error ? error.message : error)
-  } catch {
-    message = said(error)
-  }
+export function failureDetails(error: unknown, componentStack?: string | null): string {
   const lines = written(error)
   if (componentStack) lines.push(`Drawn in:${componentStack}`)
   const seen = new Set<unknown>([error])
@@ -107,31 +87,24 @@ export function windowFailure(
     lines.push(`Caused by: ${written(cause).join("\n")}`)
     cause = cause instanceof Error ? cause.cause : undefined
   }
-  return { message, details: lines.join("\n") }
+  return lines.join("\n")
 }
 
 export class SurfaceBoundary extends Component<
   SurfaceBoundaryProps,
   { failure: Failure | null }
 > {
-  static contextType = WindowFailureLog
-  declare context: RecordWindowFailure
   state = { failure: null as Failure | null }
 
   static getDerivedStateFromError(error: unknown) {
-    return { failure: { error, details: windowFailure(error).details } }
+    return { failure: { error, details: failureDetails(error) } }
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
-    const failure = windowFailure(error, info.componentStack)
-    console.error(`[nessa] ${failure.message}`, error)
+    const details = failureDetails(error, info.componentStack)
+    console.error("[nessa] a part of the window stopped working", error)
     this.setState((state) =>
-      state.failure?.error === error
-        ? { failure: { error, details: failure.details } }
-        : state,
-    )
-    void this.context(failure).catch((cause: unknown) =>
-      console.error("[nessa] the host did not keep the window failure", cause),
+      state.failure?.error === error ? { failure: { error, details } } : state,
     )
   }
 

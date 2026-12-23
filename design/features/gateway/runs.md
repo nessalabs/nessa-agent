@@ -82,6 +82,7 @@ records. A fact may be lost and never stops anything.
 | DEVRUN-006 | In ten minutes, 20 failures alike are kept when somebody waited, and one when nobody did. Those left out are counted in the next, unless more than 128 different failures repeat in those ten minutes. | `spec_devrun_006_*`, every order of 9 steps |
 | DEVRUN-007 | Nothing leaves this computer. The records never slow or stop the work: a full queue or a full disk loses them. | `a_full_queue_drops_and_counts`, `a_run_log_keeps_no_spans`, composition tests |
 | DEVRUN-008 | An error from our cloud that the person sees has its run as a code, `7K2M-Q4RT-9XWB`, which a button copies. A refusal has none. | `[DEVRUN-008]` |
+| DEVRUN-009 | An error the window did not handle is one line in `host.log`: its name, its places in the program and where it was drawn, never its words. Each kind is told once per window, and at most 50. | `[DEVRUN-009]` |
 
 ## Reading the records
 
@@ -102,7 +103,6 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
 
 ## Left for the next pull requests
 
-- The window's own crashes are told as failures.
 - Named runs for background work. Until then its failures are told as
   `background`.
 - Facts for private links, shared docs, copies, sign-in and the vault, then for
