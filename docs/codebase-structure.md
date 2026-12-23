@@ -1228,7 +1228,7 @@ calls of one connection.
 | `crates/nessa-gateway-frame-core` | With no I/O: whether a failed end may say that nothing happened |
 | `crates/nessa-gateway-frame` | `Caller`, `Handle`, `Routes`, `Lanes` and the order a request goes through them. Its `testing` module, behind `test-support`, has the stand-ins for a handler test |
 | `crates/nessa-gateway-people` | Handlers for groups, people, credentials, organizations and shares |
-| `crates/nessa-gateway-machines` | `devices` (this computer, as `devices.list` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets) and `agent_warm_up` (an agent's first launch). Its handlers are still in `nessa-gateway/src/product`; they come here one file at a time, with agent accounts, model keys, budgets and usage |
+| `crates/nessa-gateway-machines` | `devices` (this computer, as `devices.list` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets), `agents` (which agent programs are here, their accounts, launches and versions), `compute` (the two rented-compute accounts) and `agent_warm_up` (an agent's first launch). Its handlers are still in `nessa-gateway/src/product`; they come here one file at a time, with agent accounts, model keys, budgets and usage |
 | `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice. `area.rs` puts the area together; `door.rs` asks who may touch a chat, which `product/chat_access.rs` in the gateway answers; `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
 | `crates/nessa-gateway-work` | The handlers for the Library's folders, and the store and the audit of plugins. Its handlers for artifacts, issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-installed-apps` | What installing, updating, setting up and removing a plugin does, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
@@ -2118,7 +2118,7 @@ what is true of that agent alone — where it keeps a credentials file, whether 
 has a keychain item or answers for its own store by being run — and
 `infrastructure/credentials.rs` holds what makes a file a sign-in, which is the
 same for both, so a third agent
-gets a third sibling rather than a branch inside either; `entrypoint/http.rs` owns the wire
+gets a third sibling rather than a branch inside either; the gateway's `server/entrypoint/agents.rs` owns the wire
 vocabulary and the cross-origin rule for `GET /onboarding/agents`, and answers a
 reading it could not obtain with 503 rather than an invented readiness.
 Composition injects `LocalAgentProbe` through `ProductDependencies`, and the
