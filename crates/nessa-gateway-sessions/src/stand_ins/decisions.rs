@@ -205,7 +205,9 @@ impl AutoPickPause for KeptDecisions {
         }
         held(&self.paused).push(Paused::Ended(person.as_str().to_owned(), at_ms));
         for (owner, decision) in held(&self.waiting).iter_mut() {
-            if &owner.organization_id == organization && &owner.principal_id == person {
+            let asked_of = decision.ask.asked_of.as_deref();
+            let theirs = asked_of.unwrap_or(owner.principal_id.as_str()) == person.as_str();
+            if &owner.organization_id == organization && theirs {
                 let kept = decision.ask.call_pause_ended_at_ms.unwrap_or(0);
                 decision.ask.call_pause_ended_at_ms = Some(kept.max(at_ms));
             }

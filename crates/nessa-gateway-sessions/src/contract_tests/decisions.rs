@@ -152,6 +152,7 @@ async fn the_end_of_a_pause_never_moves_back(harness: &dyn DecisionsHarness) {
     let other = harness.person("another", "pause");
     let chat = harness.put(&owner, an_ask(&owner, 'e', true)).await;
     let theirs = harness.put(&other, an_ask(&other, 'f', true)).await;
+    let asked_of_another = harness.put(&owner, an_ask(&other, '7', true)).await;
     let pause = harness.pause();
     let ended = |at_ms| pause.ended(&owner.organization_id, &owner.principal_id, at_ms);
 
@@ -164,4 +165,5 @@ async fn the_end_of_a_pause_never_moves_back(harness: &dyn DecisionsHarness) {
         assert_eq!(harness.pause_ended_at(&chat), Some(kept));
     }
     assert_eq!(harness.pause_ended_at(&theirs), None);
+    assert_eq!(harness.pause_ended_at(&asked_of_another), None);
 }

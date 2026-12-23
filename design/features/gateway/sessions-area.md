@@ -80,7 +80,7 @@ use a temporary folder where the real store needs one.
   Required scenarios: answered-and-recorded, each-tool-reads-what-it-names, no-live-grant, nothing-to-read, a-chat-not-theirs-to-read, not-recorded-not-answered, a-read-that-makes-no-sense
 - **SESSAREA-019**: Only the person who began a call renews or ends it. The end of their last call ends the pause. An end that isn't written down is unknown and is left for the sweeper, and so is one that isn't recorded.
   Required scenarios: only-who-began-it, the-last-call-ends-the-pause, a-lost-stamp-is-left-for-the-sweeper, an-end-that-is-not-recorded
-- **SESSAREA-020**: A refused voice key or call says that nothing happened only when that is certain: the vault is locked, there is no key, the key could not be read for a call, or the provider refused it. Saving or forgetting a key that the vault or the record did not answer is unknown, also when only the first read failed, and so is a call that the provider or the record did not answer.
+- **SESSAREA-020**: A refused voice key or call says that nothing happened only when that is certain: it was refused before a key or a call was tried, the vault is locked, there is no key, the key could not be read for a call, or the provider refused it. Saving or forgetting a key that the vault or the record did not answer is unknown, also when only the first read failed, and so is a call that the provider or the record did not answer.
   Required scenarios: the-key-is-kept-and-forgotten, locked, storage-gone, a-change-not-recorded, a-call-that-may-have-been-made
 - **SESSAREA-021**: Waiting decisions do the same through the stand-in and through the conversation service: one waits for the person it was asked of and for nobody else, one not shown yet and a request for more access aren't told, a read needs the decision to wait in that chat, and the end of a pause never moves back.
   Required scenarios: contract-on-the-stand-in, contract-on-the-service
@@ -129,8 +129,9 @@ use a temporary folder where the real store needs one.
 
 - A gateway without conversations refuses a malformed request as such, before it
   says that it has none.
-- A gateway without voice does the same: a malformed voice request is refused as
-  such before it says that there is no voice. `voice.status` and
+- A gateway without voice does the same for a voice request whose params don't
+  have the shape of the schema: they are refused as such, before it says that
+  there is no voice. `voice.status` and
   `voice.forgetKey` take params left out or null as none, like every method that
   has none.
 - What the way in changes for every method is in
