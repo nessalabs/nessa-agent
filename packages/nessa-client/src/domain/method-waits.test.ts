@@ -20,7 +20,6 @@ it("[GROUPS-004|test|same-as-before] gives each slow method the time it had, and
   )
   expect(slow).toEqual({
     "conversation.delete": conversationDeleteTimeoutMs,
-    "agents.subscribe": 45_000,
     "artifact.subscribe": 45_000,
     "issue.subscribe": 45_000,
     "conversation.subscribe": 45_000,

@@ -578,8 +578,8 @@ export const pluginGroups = {
 /** The methods no group has, and what uses them. */
 export const internalMethods = {
   "session.authenticate": "handshake",
-  "agents.subscribe": "following",
-  "agents.unsubscribe": "following",
+  "agents.follow": "following",
+  "follows.stop": "following",
   "grants.subscribe": "following",
   "grants.page": "following",
   "grants.unsubscribe": "following",

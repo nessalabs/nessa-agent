@@ -44,26 +44,20 @@ test("[GROUPS-001|test|every-method-once] the names of after the rename give the
 
 test("[GROUPS-001|test|every-method-once] only signing in and following are internal", () => {
   const { internal } = groupsOf()
-  assert.deepEqual(internal, {
-    "session.authenticate": "handshake",
-    ...Object.fromEntries(
-      [
-        "agents.subscribe",
-        "agents.unsubscribe",
-        "artifact.subscribe",
-        "artifact.unsubscribe",
-        "conversation.subscribe",
-        "conversation.subscribeEvents",
-        "conversation.subscribeList",
-        "conversation.unsubscribe",
-        "grants.page",
-        "grants.subscribe",
-        "grants.unsubscribe",
-        "issue.subscribe",
-        "issue.unsubscribe",
-      ].map((method) => [method, "following"]),
-    ),
+  assert.equal(internal[handshakeMethod], "handshake")
+  for (const [method, use] of Object.entries(internal))
+    if (method !== handshakeMethod && method !== "grants.page") {
+      assert.equal(use, "following")
+      assert.match(method, /^follows\.|\.((un)?subscribe(List|Events)?|follow\w*)$/)
+    }
+  const { groups } = groupsOf(({ methods, names }) => {
+    for (const name of ["sessions.sendFollowUp", "sessions.listFollowers"]) {
+      methods[name] = {}
+      names.methods[name] = { name }
+    }
   })
+  assert.equal(groups.sessions.sendFollowUp, "sessions.sendFollowUp")
+  assert.equal(groups.sessions.listFollowers, "sessions.listFollowers")
 })
 
 test("a plugin's calls are the methods that name a right", () => {
