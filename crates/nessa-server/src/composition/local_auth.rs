@@ -21,6 +21,7 @@ use crate::{
 #[cfg(unix)]
 use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
 use nessa_gateway::providers::Probe;
+use nessa_gateway_frame::OnConnections;
 
 #[cfg(unix)]
 use super::current_agent::{CurrentAgentResolver, CurrentAgentResolverInput};
@@ -1085,8 +1086,9 @@ pub(super) async fn product_state(
                 .ok()
                 .map(|path| path.with_file_name("nessa-terminal-helper"))
         });
-    if let Some((hub, host)) = prepare_terminal_runtime(namespace, helper) {
-        product = product.with_terminals(hub, host);
+    let terminal_host = Arc::new(crate::terminal::SystemTerminalHost);
+    if let Some(hub) = prepare_terminal_runtime(namespace, helper, &terminal_host) {
+        product = product.with_terminals(hub);
     }
     let mirrors = issues.as_ref().map(|issues| {
         (
@@ -1610,6 +1612,10 @@ pub(super) async fn product_state(
     if let Some(people) = super::areas::people(&product, group_resources, roster) {
         product = product.with_areas(people);
     }
+    let terminals = super::areas::terminals(&product, terminal_host);
+    product = product
+        .with_areas(terminals.routes())
+        .with_connection_work(OnConnections::default().and("terminals", terminals));
     // The auth directory's parent is the stage namespace. Timings sit in its
     // logs folder, the same place `nessa doctor` reads, and stay on this machine.
     if let Some(namespace) = directory.parent() {
@@ -3455,10 +3461,8 @@ fn agent_accounts(
 fn prepare_terminal_runtime(
     namespace: &Path,
     helper: Option<PathBuf>,
-) -> Option<(
-    Arc<crate::terminal::TerminalHub>,
-    Arc<crate::terminal::SystemTerminalHost>,
-)> {
+    host: &Arc<crate::terminal::SystemTerminalHost>,
+) -> Option<Arc<crate::terminal::TerminalHub>> {
     match crate::terminal::prepared_engine(namespace, helper) {
         Ok(engine) => {
             let hub = crate::terminal::TerminalHub::with_resume(
@@ -3471,39 +3475,29 @@ fn prepare_terminal_runtime(
                     processes: Arc::new(crate::terminal::SystemProcesses),
                 }),
             );
-            let host = Arc::new(crate::terminal::SystemTerminalHost);
             if hub.restore_when_ready(std::time::Duration::from_secs(2)) {
                 let resumed = hub.resume_saved(host.as_ref());
                 if resumed > 0 {
-                    tracing::info!(
-                        target: "nessa::terminal",
-                        resumed,
-                        "terminal programs resumed after restart"
-                    );
+                    tracing::info!(resumed, "terminal programs resumed after restart");
                 }
             } else {
                 let later = Arc::clone(&hub);
-                let later_host = Arc::clone(&host);
+                let later_host = Arc::clone(host);
                 let _ = std::thread::Builder::new()
                     .name("terminal-restore".into())
                     .spawn(move || {
                         if later.restore_when_ready(std::time::Duration::from_secs(24 * 60 * 60)) {
                             let resumed = later.resume_saved(later_host.as_ref());
                             if resumed > 0 {
-                                tracing::info!(
-                                    target: "nessa::terminal",
-                                    resumed,
-                                    "terminal programs resumed after restart"
-                                );
+                                tracing::info!(resumed, "terminal programs resumed after restart");
                             }
                         }
                     });
             }
-            Some((hub, host))
+            Some(hub)
         }
         Err(unavailable) => {
             tracing::warn!(
-                target: "nessa::terminal",
                 reason = unavailable.reason(),
                 detail = %unavailable,
                 "terminals unavailable at startup"

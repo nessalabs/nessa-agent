@@ -21,14 +21,11 @@ pub(super) fn not_opened(error: TerminalError) -> Refused<TerminalOpenError> {
         TerminalError::Limit => Refused::Because(Code::TerminalLimit),
         TerminalError::Invalid => unreadable(),
         TerminalError::Spawn(reason) => {
-            tracing::warn!(target: "nessa::terminal", %reason, "terminal did not start");
+            tracing::warn!(%reason, "terminal did not start");
             Refused::Because(Code::TerminalStartFailed)
         }
         TerminalError::StartUnanswered => {
-            tracing::warn!(
-                target: "nessa::terminal",
-                "terminal helper did not say in time whether the terminal started"
-            );
+            tracing::warn!("terminal helper did not say in time whether the terminal started");
             Refused::Unknown(Code::TerminalStartFailed)
         }
         TerminalError::Unknown
@@ -79,7 +76,7 @@ of_a_view! {
 }
 
 fn not_kept(reason: &str) {
-    tracing::warn!(target: "nessa::terminal", %reason, "kept program not changed");
+    tracing::warn!(%reason, "kept program not changed");
 }
 
 pub(super) fn not_closed(error: TerminalError) -> Refused<TerminalCloseError> {
@@ -157,7 +154,7 @@ pub(super) fn not_set(error: ResumeSettingsError) -> Refused<TerminalSetResumeSe
             }))
         }
         ResumeSettingsError::Storage(reason) => {
-            tracing::warn!(target: "nessa::terminal", %reason, "terminal resume settings not kept");
+            tracing::warn!(%reason, "terminal resume settings not kept");
             Refused::Unknown(Code::TerminalResumeStorageUnavailable)
         }
     }

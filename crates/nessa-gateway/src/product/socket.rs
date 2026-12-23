@@ -896,7 +896,7 @@ impl ResponseClass {
     }
 }
 
-struct QueuedResponse {
+pub(super) struct QueuedResponse {
     message: WireResponse,
     _slot: Arc<OwnedSemaphorePermit>,
     // Record replies transfer this to QueuedRecordResponse, whose writer
@@ -910,18 +910,36 @@ struct QueuedResponse {
 }
 
 /// What a request on one connection may act through: its window's place
-/// and its place among the person's terminals, and the client it says it is.
+/// and the client it says it is.
 #[derive(Clone, Copy, Default)]
 struct Places<'a> {
     close: Option<(&'a std::sync::Weak<()>, u64)>,
     window: Option<&'a WindowSlot>,
-    terminals: Option<&'a crate::terminal::TerminalLink>,
+    connection: Option<nessa_gateway_frame::ConnectionId>,
     docs: Option<&'a crate::live_docs::DocDesk>,
     /// The client id its handshake named (`nessa-browser`, `nessa-cli`, …):
     /// claimed, never proof, and kept with each send it makes.
     client: Option<&'a str>,
     /// Where this socket's denied calls are journaled.
     journal: Option<&'a Arc<SocketJournal>>,
+}
+
+impl QueuedResponse {
+    pub(super) fn pushed(
+        name: &'static str,
+        payload: serde_json::Value,
+        slot: OwnedSemaphorePermit,
+    ) -> Self {
+        Self {
+            message: WireResponse::Pushed {
+                name,
+                payload: Box::new(payload),
+            },
+            _slot: Arc::new(slot),
+            _record_work: None,
+            _mount: None,
+        }
+    }
 }
 
 enum WireResponse {
@@ -1398,28 +1416,11 @@ async fn serve_authenticated<S>(
                 session.clone(),
             ))
         });
-    // This connection's place among the person's terminals (`terminal.*`),
-    // and what its views are sent. Dropped with the socket, it takes every
-    // view of this connection with it.
-    let (terminals, terminal_task) = match state.terminals.hub.as_ref() {
-        Some(hub) => {
-            let owner = crate::terminal::TerminalOwner {
-                organization: session.context().organization_id().as_str().to_owned(),
-                principal: session.context().principal_id().as_str().to_owned(),
-            };
-            let (link, signals) = hub.connect(owner.clone());
-            let task = tokio::spawn(forward_terminal_signals(
-                signals,
-                Arc::clone(hub),
-                owner,
-                ordinary_send.clone(),
-                Arc::clone(&ordinary_slots),
-            ));
-            (Some(link), Some(task))
-        }
-        None => (None, None),
-    };
-    let terminals = Arc::new(terminals);
+    let (connection_id, area_work) = state.connection_work.open(
+        &session,
+        ordinary_send.downgrade(),
+        Arc::clone(&ordinary_slots),
+    );
     let docs = state.live_docs.as_ref().filter(|_| !is_guest(&session));
     let docs = docs.map(|hub| {
         let (desk, signals) = hub.connect(super::docs::owner(&session));
@@ -1820,7 +1821,6 @@ async fn serve_authenticated<S>(
         let request_session = session.clone();
         let request_connected = Arc::downgrade(&connected);
         let request_window = std::sync::Arc::downgrade(&window);
-        let request_terminals = std::sync::Arc::downgrade(&terminals);
         let request_docs = docs.clone();
         let request_client = client.clone();
         let request_journal = journal.clone();
@@ -1845,7 +1845,6 @@ async fn serve_authenticated<S>(
                 // Weak: a request still running when the socket goes does not
                 // keep its window published.
                 let window = request_window.upgrade();
-                let terminals = request_terminals.upgrade();
                 let frame = admitted.request().frame();
                 let close = if frame.method
                     == nessa_protocol::product::generated::product_method::PROVIDERS_CLOSE_ISSUE
@@ -1879,7 +1878,7 @@ async fn serve_authenticated<S>(
                     Places {
                         close: close.as_ref().map(|s| (&request_connected, s.revision)),
                         window: window.as_deref().and_then(Option::as_ref),
-                        terminals: terminals.as_deref().and_then(Option::as_ref),
+                        connection: Some(connection_id),
                         docs: request_docs.as_deref(),
                         client: Some(&request_client),
                         journal: Some(&request_journal),
@@ -1948,11 +1947,7 @@ async fn serve_authenticated<S>(
         task.abort();
         let _ = task.await;
     }
-    if let Some(task) = terminal_task {
-        task.abort();
-        let _ = task.await;
-    }
-    drop(terminals);
+    drop(area_work);
     if let Some(task) = docs_task {
         task.abort();
         let _ = task.await;
@@ -2231,63 +2226,6 @@ async fn forward_doc_signals(
 ) {
     let slots = Arc::new(Semaphore::new(crate::live_docs::DOC_EVENT_SLOTS));
     while let Some(crate::live_docs::DocSignal { name, payload }) = signals.recv().await {
-        let Ok(permit) = slots.clone().acquire_owned().await else {
-            break;
-        };
-        let queued = QueuedResponse {
-            message: WireResponse::Pushed {
-                name,
-                payload: Box::new(payload),
-            },
-            _slot: Arc::new(permit),
-            _record_work: None,
-            _mount: None,
-        };
-        if send.send(queued).await.is_err() {
-            break;
-        }
-    }
-}
-
-/// Send each terminal event for this connection, in the order its views
-/// were given them. A `Listed` reads the owner's list as it is now.
-async fn forward_terminal_signals(
-    mut signals: crate::terminal::TerminalSignals,
-    hub: Arc<crate::terminal::TerminalHub>,
-    owner: crate::terminal::TerminalOwner,
-    send: mpsc::Sender<QueuedResponse>,
-    slots: Arc<Semaphore>,
-) {
-    use crate::terminal::TerminalSignal;
-    use nessa_protocol::product::generated::{TerminalListed, TerminalOutput};
-    while let Some(signal) = signals.recv().await {
-        let (name, payload) = match signal {
-            TerminalSignal::Output {
-                terminal_id,
-                view_id,
-                message,
-            } => (
-                product_event::TERMINAL_OUTPUT,
-                serde_json::to_value(TerminalOutput {
-                    terminal_id,
-                    view_id,
-                    message,
-                }),
-            ),
-            TerminalSignal::Listed => (
-                product_event::TERMINAL_LISTED,
-                serde_json::to_value(TerminalListed {
-                    terminals: hub
-                        .list(&owner)
-                        .iter()
-                        .map(super::terminal::summary)
-                        .collect(),
-                }),
-            ),
-        };
-        let Ok(payload) = payload else {
-            continue;
-        };
         let Ok(permit) = slots.clone().acquire_owned().await else {
             break;
         };
@@ -2744,7 +2682,10 @@ async fn dispatch_on(
     let journal = places.journal;
     let run = super::request_runs::begin(&state.runs, admitted.request().frame());
     if state.areas.routes().answers(&method) {
-        return super::areas::answer(state, session, admitted, journal.cloned(), run).await;
+        let connected = state
+            .connection_work
+            .connected(session, places.connection, places.client);
+        return super::areas::answer(state, connected, admitted, journal.cloned(), run).await;
     }
     let answering = answer_request(state, session, admitted, places);
     let answered =
@@ -3376,24 +3317,6 @@ fn dispatch_authorized<'a>(
     match method {
         ProductMethod::PreviewOpen => {
             Box::pin(async move { super::preview::open(state, session, frame).await })
-        }
-        ProductMethod::TerminalOpen
-        | ProductMethod::TerminalList
-        | ProductMethod::TerminalAttach
-        | ProductMethod::TerminalFocus
-        | ProductMethod::TerminalFit
-        | ProductMethod::TerminalDetach
-        | ProductMethod::TerminalInput
-        | ProductMethod::TerminalHistory
-        | ProductMethod::TerminalClose
-        | ProductMethod::TerminalRename
-        | ProductMethod::TerminalResumeSettings
-        | ProductMethod::TerminalSetResumeSettings
-        | ProductMethod::TerminalForgetSaved => {
-            let terminals = places.terminals;
-            Box::pin(
-                async move { super::terminal::dispatch(state, session, frame, terminals).await },
-            )
         }
         ProductMethod::WorkspacePublish => {
             Box::pin(std::future::ready(super::workspace::publish(window, frame)))
@@ -4980,6 +4903,9 @@ mod tests {
     }
     mod review_notice_audit {
         include!("../../tests/product/socket/review_notice_audit.rs");
+    }
+    mod connection_work_tests {
+        include!("../../tests/product/socket/connection_work.rs");
     }
     mod vault_tests {
         include!("../../tests/product/socket/vault.rs");

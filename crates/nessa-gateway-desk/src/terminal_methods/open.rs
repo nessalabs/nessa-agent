@@ -1,9 +1,9 @@
 use async_trait::async_trait;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{TerminalOpenParams, TerminalOpenResult};
 use nessa_protocol::product::methods::{TerminalOpen, TerminalOpenError};
+use nessa_session_view::domain::ConversationId;
 
 use super::refusals::not_opened;
 use super::shapes::{size, summary};
@@ -34,7 +34,6 @@ impl Handle<TerminalOpen> for TerminalsArea {
         let opened = blocking(move || {
             let Some(folder) = host.folder(&folder) else {
                 tracing::warn!(
-                    target: "nessa::terminal",
                     principal = %link.owner().principal,
                     channel_id = ?params.channel_id,
                     conversation_id = ?params.conversation_id,
@@ -58,7 +57,6 @@ impl Handle<TerminalOpen> for TerminalsArea {
         })
         .await?;
         tracing::info!(
-            target: "nessa::terminal",
             terminal = %opened.id,
             principal = %caller.principal().as_str(),
             runs_on = %opened.runs_on,

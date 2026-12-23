@@ -117,6 +117,7 @@ pub struct ProductRouteState {
     pub machines: MachineRoutes,
     pub accounts: AccountRoutes,
     pub terminals: TerminalRoutes,
+    pub(crate) connection_work: Arc<super::connection_work::ConnectionWork>,
     pub live_docs: Option<crate::live_docs::DocHub>,
     pub(crate) provider_probe: Option<Arc<Probe>>,
     pub(crate) github_provider: Option<Arc<crate::providers::github_host::BuiltInGithub>>,
@@ -130,13 +131,11 @@ pub struct ProductRouteState {
     pub(crate) previews: super::preview::Previews,
 }
 
-/// The person's terminals (`terminal.*`). Without a hub every method answers
-/// `terminal_unavailable`.
+/// The person's terminals, for what the whole gateway asks of them: whether
+/// any is open, and to take no new one.
 #[derive(Clone, Default)]
 pub struct TerminalRoutes {
     pub hub: Option<Arc<crate::terminal::TerminalHub>>,
-    /// The machine's folders and login shell, read before a terminal starts.
-    pub host: Option<Arc<dyn crate::terminal::TerminalHost>>,
 }
 
 /// The browser sign-in a socket or HTTP request arrived with, and the
@@ -499,6 +498,7 @@ impl ProductRouteState {
             machines: MachineRoutes::default(),
             accounts: AccountRoutes::default(),
             terminals: TerminalRoutes::default(),
+            connection_work: Arc::default(),
             live_docs: None,
             issues: None,
             provider_probe: None,
@@ -560,14 +560,13 @@ impl ProductRouteState {
         self
     }
 
-    /// Serve `terminal.*` from `hub`, starting terminals on `host`.
-    pub fn with_terminals(
-        mut self,
-        hub: Arc<crate::terminal::TerminalHub>,
-        host: Arc<dyn crate::terminal::TerminalHost>,
-    ) -> Self {
+    pub fn with_terminals(mut self, hub: Arc<crate::terminal::TerminalHub>) -> Self {
         self.terminals.hub = Some(hub);
-        self.terminals.host = Some(host);
+        self
+    }
+
+    pub fn with_connection_work(mut self, areas: nessa_gateway_frame::OnConnections) -> Self {
+        self.connection_work = Arc::new(super::connection_work::ConnectionWork::of(areas));
         self
     }
 

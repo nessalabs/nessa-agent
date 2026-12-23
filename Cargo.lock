@@ -4993,6 +4993,7 @@ dependencies = [
  "nessa-processes",
  "nessa-product-values",
  "nessa-protocol",
+ "nessa-session-view",
  "nessa-ssh-forward",
  "nessa-telemetry",
  "nessa-timer",
@@ -5058,6 +5059,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

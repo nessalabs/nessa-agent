@@ -57,35 +57,54 @@ pub trait OnConnection: Send + Sync {
 
 #[derive(Clone, Default)]
 pub struct OnConnections {
-    areas: Vec<Arc<dyn OnConnection>>,
+    areas: Vec<(&'static str, Arc<dyn OnConnection>)>,
 }
 
 impl OnConnections {
-    pub fn new(areas: Vec<Arc<dyn OnConnection>>) -> Self {
-        Self { areas }
+    #[must_use]
+    pub fn and(mut self, name: &'static str, area: Arc<dyn OnConnection>) -> Self {
+        self.areas.push((name, area));
+        self
     }
 }
 
 impl OnConnection for OnConnections {
     fn opened(&self, connection: Opened) -> UntilItEnds {
-        let kept: Vec<UntilItEnds> = self
-            .areas
-            .iter()
-            .filter_map(|area| {
-                let connection = connection.clone();
-                catch_unwind(AssertUnwindSafe(|| area.opened(connection))).ok()
-            })
-            .collect();
-        Box::new(EndsEach(kept))
+        let id = connection.id;
+        let kept = self.areas.iter().filter_map(|(area, on_connection)| {
+            let connection = connection.clone();
+            let kept = catch_unwind(AssertUnwindSafe(|| on_connection.opened(connection)))
+                .map_err(|_| broke(area, id, "opened"))
+                .ok()?;
+            Some((*area, kept))
+        });
+        Box::new(EndsEach {
+            id,
+            kept: kept.collect(),
+        })
     }
 }
 
-struct EndsEach(Vec<UntilItEnds>);
+struct EndsEach {
+    id: ConnectionId,
+    kept: Vec<(&'static str, UntilItEnds)>,
+}
+
+fn broke(area: &str, connection: ConnectionId, at: &str) {
+    tracing::error!(
+        area,
+        connection = connection.number(),
+        at,
+        "an area broke while a connection came or went"
+    );
+}
 
 impl Drop for EndsEach {
     fn drop(&mut self) {
-        for kept in self.0.drain(..) {
-            let _ = catch_unwind(AssertUnwindSafe(|| drop(kept)));
+        for (area, kept) in self.kept.drain(..) {
+            if catch_unwind(AssertUnwindSafe(|| drop(kept))).is_err() {
+                broke(area, self.id, "ended");
+            }
         }
     }
 }

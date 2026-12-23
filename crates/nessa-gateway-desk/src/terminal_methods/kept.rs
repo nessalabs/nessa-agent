@@ -32,7 +32,6 @@ impl Handle<TerminalClose> for TerminalsArea {
         self.on_its_link(caller, move |link| {
             link.close(&terminal_id).map_err(not_closed)?;
             tracing::info!(
-                target: "nessa::terminal",
                 terminal = %terminal_id,
                 principal = %link.owner().principal,
                 "terminal closed"

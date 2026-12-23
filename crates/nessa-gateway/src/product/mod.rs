@@ -43,6 +43,7 @@ mod artifact_library;
 mod artifact_opened;
 mod attachment;
 pub mod catalogue_read;
+pub(crate) mod connection_work;
 mod enterprise;
 mod event_sequence;
 mod operational_limits;
@@ -139,7 +140,6 @@ mod reply_style;
 mod second_right;
 mod share_offers;
 mod shares;
-mod terminal;
 mod voice;
 
 pub use github::GithubRoutes;

@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_frame::{
-    AdmittedAs, Allowed, End, Ends, Gate, How, NotAdmitted, Refusal, Routes, WayIn, Wire,
+    AdmittedAs, Allowed, Connected, End, Ends, Gate, How, NotAdmitted, Refusal, Routes, WayIn, Wire,
 };
 use nessa_product_values::{ErrorCode, SharedRefusal};
 use nessa_protocol::product::methods;
@@ -57,6 +57,19 @@ answered_by_areas! {
     PersonRemove
     PersonRestore
     PersonSetRole
+    TerminalOpen
+    TerminalList
+    TerminalAttach
+    TerminalFocus
+    TerminalFit
+    TerminalDetach
+    TerminalInput
+    TerminalHistory
+    TerminalClose
+    TerminalRename
+    TerminalResumeSettings
+    TerminalSetResumeSettings
+    TerminalForgetSaved
 }
 
 pub(super) use answered_by_an_area;
@@ -69,7 +82,7 @@ pub(super) fn set_up(areas: &Areas, routes: Routes) -> Areas {
 
 pub(super) async fn answer(
     state: &ProductRouteState,
-    session: &AuthenticatedSession,
+    connected: Connected,
     admitted: Admitted,
     journal: Option<Arc<SocketJournal>>,
     run: Run,
@@ -88,7 +101,7 @@ pub(super) async fn answer(
         id, method, params, ..
     } = frame;
     let areas = &state.areas;
-    let Some(request) = areas.request(&method, id.clone(), params, session.clone(), ends) else {
+    let Some(request) = areas.request(&method, id.clone(), params, connected, ends) else {
         return nothing_done(&id, "unknown_method");
     };
     request_runs::carried(&run, areas.answer(request.holding(place), &gate)).await

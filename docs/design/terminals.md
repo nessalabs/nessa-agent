@@ -115,8 +115,8 @@ sequenceDiagram
   the prepared Ghostty library automatically, build the helper and enable
   `nessa-server/terminals`, and print how to run `scripts/terminal/ghostty.sh`
   when Ghostty is not yet prepared. When a gateway starts without terminals
-  enabled or without its helper, it logs the typed reason on
-  `nessa::terminal` at startup and answers `terminal_unavailable`.
+  enabled or without its helper, it logs the typed reason as
+  a warning at startup and answers `terminal_unavailable`.
   `ghostty.sh --pin` prints only that rev. CI keys its `.vendor/pty-runtime`
   cache on it, because the build depends on the rev alone: a key that also
   hashed the gateway's Cargo.toml was thrown away by unrelated dependency
@@ -187,7 +187,7 @@ The state page with the TLA+ model is
   server restart does not end those shells and does not start their commands
   again. A program kept by OSC 7577 (below) is a command the helper starts
   again only after that session has actually ended.
-- Audit is the `nessa::terminal` tracing target (open, exit, close, refusals);
+- Audit is what `nessa_gateway_desk` logs (open, exit, close, refusals);
   input and output are never logged.
 
 ## Session lifecycle

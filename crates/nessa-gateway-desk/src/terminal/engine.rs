@@ -343,7 +343,6 @@ impl LocalPtyTransport {
         }
         if let Err(pty_runtime::RuntimeError::NotFinished) = self.runtime.forget(&self.session_id) {
             tracing::warn!(
-                target: "nessa::terminal",
                 terminal = %self.terminal_id,
                 "session not forgotten; the child had not finished"
             );

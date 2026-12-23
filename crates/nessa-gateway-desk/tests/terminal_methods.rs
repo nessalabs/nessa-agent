@@ -778,10 +778,7 @@ async fn a_window_that_goes_takes_its_views_and_leaves_its_terminals() {
     window.close();
     assert_eq!(setup.engine.asked(), ["detach pane"]);
     let next = setup.window("ada");
-    let listed = setup
-        .call::<TerminalList>(&next, json!({}))
-        .await
-        .unwrap();
+    let listed = setup.call::<TerminalList>(&next, json!({})).await.unwrap();
     assert_eq!(listed["terminals"][0]["terminalId"], json!(id));
 }
 
@@ -905,7 +902,7 @@ async fn a_disk_that_fails_leaves_it_unsure_what_is_kept() {
 }
 
 #[tokio::test]
-async fn a_gateway_that_keeps_no_programs_says_so() {
+async fn a_gateway_without_terminals_says_so() {
     let hub = TerminalHub::new(None, Arc::new(Now));
     let mut setup = setup();
     setup.area = TerminalsArea::new(hub, Arc::new(Host), setup.places.clone());
@@ -915,6 +912,10 @@ async fn a_gateway_that_keeps_no_programs_says_so() {
     let kept = json!({ "terminalId": "t_kept" });
     assert_eq!(
         refused::<TerminalOpen>(&setup, &window, shell("r")).await,
+        none
+    );
+    assert_eq!(
+        refused::<TerminalList>(&setup, &window, json!({})).await,
         none
     );
     assert_eq!(

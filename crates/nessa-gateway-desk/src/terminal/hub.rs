@@ -1740,7 +1740,7 @@ impl TerminalHub {
         let _hold = self.resume.as_ref().map(|resume| resume.hold());
         if let Err(error) = self.apply_record(id, event) {
             let deferred = self.apply_record(id, super::record::RecordEvent::DeferTermination);
-            tracing::warn!(target: "nessa::terminal", terminal = id, ?error,
+            tracing::warn!(terminal = id, ?error,
                 recovery_error = ?deferred.err(), "terminal termination commit failed");
         }
     }
