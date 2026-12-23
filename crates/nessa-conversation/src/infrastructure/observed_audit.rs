@@ -154,7 +154,7 @@ impl ObservedExecutionAudit {
 
 impl ExecutionAudit for ObservedExecutionAudit {
     fn record(&self, record: ExecutionAuditRecord) -> AgentFuture<'_, ()> {
-        let told = if self.telemetry.is_on() {
+        let told = if self.telemetry.keeps_spans() {
             told(&record, self.clock.unix_milliseconds())
         } else {
             None

@@ -1,0 +1,155 @@
+use std::future::Future;
+
+use nessa_protocol::product::generated::ProductMethod;
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
+use nessa_telemetry::{Failure, Run, RunId, Runs, StartedBy};
+use tracing::Instrument;
+
+const UNKNOWN: &str = "unknown_method";
+
+pub(super) fn begin(runs: &Runs, frame: &RequestFrame) -> Run {
+    runs.begin(
+        RunId::read(&frame.id),
+        StartedBy::Request(run_method(frame)),
+    )
+}
+
+fn run_method(frame: &RequestFrame) -> &'static str {
+    ProductMethod::parse(&frame.method).map_or(UNKNOWN, ProductMethod::as_str)
+}
+
+pub(super) async fn answered(
+    run: &Run,
+    method: &str,
+    answering: impl Future<Output = OutgoingMessage>,
+) -> OutgoingMessage {
+    let span = tracing::error_span!("run", id = %run.id());
+    let response = run.carry(answering).instrument(span).await;
+    if let Some(code) = failed(&response).filter(|_| !run.has_failed()) {
+        run.raise_failed(Failure::of_request(method, code), Some(run.age()));
+    }
+    response
+}
+
+pub(super) fn refused(runs: &Runs, frame: &RequestFrame, code: &'static str) {
+    let run = begin(runs, frame);
+    let method = run_method(frame);
+    run.raise_failed(Failure::of_request(method, code), Some(run.age()));
+}
+
+fn failed(response: &OutgoingMessage) -> Option<&str> {
+    let OutgoingMessage::Response(ResponseFrame {
+        ok: false,
+        error: Some(error),
+        ..
+    }) = response
+    else {
+        return None;
+    };
+    is_outage(&error.code).then_some(error.code.as_str())
+}
+
+fn is_outage(code: &str) -> bool {
+    const OUTAGES: [&str; 5] = [
+        "internal_error",
+        "unavailable",
+        "unconfirmed",
+        "timeout",
+        "unreachable",
+    ];
+    OUTAGES.iter().any(|outage| code.ends_with(outage))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(id: &str, method: &str) -> RequestFrame {
+        serde_json::from_value(serde_json::json!({
+            "type": "req", "id": id, "method": method, "params": {}
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn spec_devrun_002_a_request_keeps_the_id_it_came_with_when_it_is_one() {
+        assert_eq!(
+            begin(&Runs::default(), &frame("0123456789AB", "page.list"))
+                .id()
+                .as_str(),
+            "0123456789AB"
+        );
+        assert_ne!(
+            begin(&Runs::default(), &frame("my secret", "page.list"))
+                .id()
+                .as_str(),
+            "my secret"
+        );
+    }
+
+    #[tokio::test]
+    async fn spec_devrun_001_an_outage_as_the_answer_is_told_once() {
+        use nessa_telemetry::{Event, Shape, Sink, Telemetry};
+        use std::sync::{Arc, Mutex};
+
+        #[derive(Clone, Default)]
+        struct Kept(Arc<Mutex<Vec<String>>>);
+        impl Sink for Kept {
+            fn emit(&self, event: &Event) {
+                if let Shape::Failed { failure, .. } = event.shape() {
+                    let told = format!("{} {}", failure.step(), failure.problem());
+                    self.0.lock().unwrap().push(told);
+                }
+            }
+        }
+        let kept = Kept::default();
+        let telemetry = Telemetry::new(vec![Box::new(kept.clone())], 8).unwrap();
+        let runs = Runs::new(telemetry.clone());
+        let answer = |code: &'static str, fails: bool| {
+            let run = runs.begin(None, StartedBy::Request("page.list"));
+            async move {
+                answered(&run, "page.list", async {
+                    if fails {
+                        Run::here().raise_failed(Failure::new("store", "read", "broken"), None);
+                    }
+                    super::super::socket::failure("1", code)
+                })
+                .await
+            }
+        };
+        refused(&runs, &frame("1", "page.list"), "temporarily_unavailable");
+        answer("forbidden", false).await;
+        answer("temporarily_unavailable", false).await;
+        answer("temporarily_unavailable", true).await;
+        assert!(telemetry.flush(std::time::Duration::from_secs(10)));
+        assert_eq!(
+            *kept.0.lock().unwrap(),
+            [
+                "page.list temporarily_unavailable",
+                "page.list temporarily_unavailable",
+                "read broken"
+            ]
+        );
+    }
+
+    #[test]
+    fn an_outage_is_told_apart_from_a_refusal() {
+        for code in [
+            "temporarily_unavailable",
+            "vault_audit_unavailable",
+            "publish_unconfirmed",
+            "internal_error",
+            "read_timeout",
+        ] {
+            assert!(is_outage(code), "{code}");
+        }
+        for code in [
+            "forbidden",
+            "invalid_request",
+            "stale_change",
+            "vault_locked",
+        ] {
+            assert!(!is_outage(code), "{code}");
+        }
+    }
+}

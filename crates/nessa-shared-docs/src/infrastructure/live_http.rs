@@ -10,6 +10,7 @@ use nessa_cloud_contract::{
     LivePage, MemberPage, MemberState, PageRole, Refused, ReplaceContentRequest, ReplacedContent,
     RoomKeyRequest, UploadedContent,
 };
+use nessa_telemetry::{send_to, OutsideCall, ServiceAnswer, RUN_HEADER};
 use nessa_timer::clock;
 use reqwest::{Method, RequestBuilder};
 use serde::{de::DeserializeOwned, Serialize};
@@ -21,6 +22,7 @@ use tokio_tungstenite::tungstenite::{
 };
 use url::Url;
 
+const SERVICE: &str = "nessa-pages";
 const ANSWER_WAIT: Duration = Duration::from_secs(15);
 const MOST_ANSWER_BYTES: usize = 256 * 1024;
 pub(super) const MOST_CONTENT_BYTES: usize = 64 * 1024 * 1024;
@@ -68,7 +70,7 @@ fn refusal(status: u16, bytes: &[u8]) -> ServiceProblem {
     }
 }
 
-async fn bounded(mut response: reqwest::Response, most: usize) -> Answer<Vec<u8>> {
+async fn bounded(mut response: ServiceAnswer, most: usize) -> Answer<Vec<u8>> {
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(unavailable)? {
         if chunk.len() > most - bytes.len() {
@@ -123,7 +125,7 @@ impl HttpLive {
     }
 
     async fn send(&self, request: RequestBuilder, most: usize) -> Answer<Vec<u8>> {
-        let response = request.send().await.map_err(unavailable)?;
+        let response = send_to(SERVICE, request).await.map_err(unavailable)?;
         let status = response.status();
         if status.is_success() {
             return bounded(response, most).await;
@@ -238,20 +240,29 @@ impl LiveService for HttpLive {
         let mut token = HeaderValue::from_str(&token).map_err(malformed)?;
         token.set_sensitive(true);
         request.headers_mut().insert("authorization", token);
+        let call = OutsideCall::begin(SERVICE, "GET", &["live", "rooms", room, "socket"]);
+        let run_id = HeaderValue::from_str(&call.run_id()).map_err(malformed)?;
+        request.headers_mut().insert(RUN_HEADER, run_id);
         let limits = WebSocketConfig::default()
             .max_message_size(Some(MOST_MESSAGE_BYTES))
             .max_frame_size(Some(MOST_MESSAGE_BYTES));
         let opening = tokio_tungstenite::connect_async_with_config(request, Some(limits), false);
         let opened = clock::timeout(ANSWER_WAIT, opening)
             .await
+            .inspect_err(|_| call.failed("too_slow"))
             .map_err(unavailable)?;
         let (socket, _): (Socket, _) = opened.map_err(|problem| match problem {
             Error::Http(answer) => {
+                call.answered(answer.status().as_u16());
                 let body = answer.body().as_deref().unwrap_or_default();
                 refusal(answer.status().as_u16(), body)
             }
-            _ => ServiceProblem::Unavailable,
+            _ => {
+                call.failed("not_reached");
+                ServiceProblem::Unavailable
+            }
         })?;
+        call.waits(false);
         let (send, to_send) = mpsc::channel(WAITING_TO_SEND);
         let (heard, receive) = mpsc::channel(WAITING_TO_BE_HEARD);
         tokio::spawn(run(socket, to_send, heard));

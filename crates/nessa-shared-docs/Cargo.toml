@@ -22,6 +22,7 @@ nessa-sync = { workspace = true }
 nessa-cloud-contract = { path = "../nessa-cloud-contract" }
 nessa-cloud-sealing = { path = "../nessa-cloud-sealing" }
 nessa-account-key = { path = "../nessa-account-key" }
+nessa-telemetry = { path = "../nessa-telemetry", features = ["http"] }
 nessa-timer = { path = "../nessa-timer" }
 nessa-auth = { path = "../nessa-auth" }
 async-trait = "0.1"

@@ -278,6 +278,7 @@ export type GatewayRun = {
 
 export type GatewayServer = {
   readonly directory: string
+  readonly namespace: string
   restart(options?: GatewayRestart): Promise<void>
   run(args: readonly string[], options?: GatewayRun): Promise<RunResult>
   output(): string
