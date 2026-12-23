@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_builders::infrastructure::WirePages;
+use nessa_account_key::application::Pass;
+use nessa_builders::{application::Pages as BuildersPages, infrastructure::WirePages};
 use nessa_publish::{
     application::{Account, AccountProblem, Accounts, Session},
     infrastructure::HttpPages,
@@ -30,9 +31,7 @@ impl SignedInAccounts {
         })
     }
 
-    pub(in crate::nessa_cloud) async fn service(
-        &self,
-    ) -> Result<(HttpPages, Account), AccountProblem> {
+    async fn service(&self) -> Result<(HttpPages, Account, Pass), AccountProblem> {
         let held = self.connections.holds().await;
         let held = held
             .map_err(|problem| match problem {
@@ -47,8 +46,8 @@ impl SignedInAccounts {
             badge: person.tier() == CloudTier::Free,
         };
         let pass = held.holding.pass().clone();
-        let pages = HttpPages::new(self.http.clone(), self.pages_url.clone(), pass);
-        Ok((pages, account))
+        let pages = HttpPages::new(self.http.clone(), self.pages_url.clone(), pass.clone());
+        Ok((pages, account, pass))
     }
 }
 
@@ -57,24 +56,43 @@ pub struct PublishingAccounts {
     builders: Arc<BuildersGate>,
 }
 
+pub struct Opened {
+    pub pages: Arc<dyn BuildersPages>,
+    pub session: Result<Session, AccountProblem>,
+    pub pass: Option<Pass>,
+}
+
 impl PublishingAccounts {
     pub fn new(accounts: Arc<SignedInAccounts>, builders: Arc<BuildersGate>) -> Self {
         Self { accounts, builders }
+    }
+
+    pub async fn open(&self) -> Opened {
+        let signed_in = self.accounts.service().await;
+        let wire = OneSignIn::of(
+            signed_in
+                .as_ref()
+                .map(|(pages, account, _)| (pages.clone(), account.id.clone()))
+                .map_err(|problem| *problem),
+        );
+        let pages: Arc<dyn BuildersPages> = Arc::new(WirePages::new(Arc::new(wire)));
+        let pass = signed_in.as_ref().ok().map(|(_, _, pass)| pass.clone());
+        let session = signed_in.map(|(service, account, _)| Session {
+            builders: self.builders.asking(pages.clone()),
+            pages: Arc::new(service),
+            account,
+        });
+        Opened {
+            pages,
+            session,
+            pass,
+        }
     }
 }
 
 #[async_trait]
 impl Accounts for PublishingAccounts {
     async fn session(&self) -> Result<Session, AccountProblem> {
-        let (pages, account) = self.accounts.service().await?;
-        let wire = OneSignIn::of(pages.clone(), account.id.clone());
-        let builders = self
-            .builders
-            .asking(Arc::new(WirePages::new(Arc::new(wire))));
-        Ok(Session {
-            builders,
-            pages: Arc::new(pages),
-            account,
-        })
+        self.open().await.session
     }
 }

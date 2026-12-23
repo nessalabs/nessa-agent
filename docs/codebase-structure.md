@@ -3260,6 +3260,7 @@ charts are [Build one app together](state/services/gateway/page-builders.md) and
 | `crates/nessa-builders/src/application` | `PageBuilders`: standing, taking in, copies, drafts, people and saves. The ports are in `ports.rs` |
 | `crates/nessa-builders/src/infrastructure` | The contract's requests and answers over `PagesWire`, the SQL record of releases and of requests, the audit files, and `stand_in` with faults a test can order |
 | `crates/nessa-gateway/src/product/page_people.rs`, `page_builds.rs` | The `page.*` requests of builders, mapped to `PageBuilders` |
+| `crates/nessa-gateway/src/product/page_building.rs` | Opens one sign-in for each request and gives it to every part the request uses: the wire, the shelf, the release maker, the keys and the page views |
 | `crates/nessa-gateway/src/nessa_cloud/builders` | The builders' ports in the gateway: `shelf.rs` over the artifact store, `wire.rs` over the signed-in account, `maker.rs` over publishing, `keys.rs`, and `gate.rs`, where publishing asks whether a version may go live |
 | `crates/nessa-server/src/composition/pages.rs` | Puts publishing and `PageBuilders` together, over the leader's `page-builders.sqlite3` |
 
@@ -3271,7 +3272,7 @@ application::PageBuilders ──decides with──▶ nessa-builders-core
        │ asks
        ▼
 application::ports
-  Pages           ◀── infrastructure::WirePages ──▶ PagesWire ◀── SignedInWire, StandInPages
+  Pages           ◀── infrastructure::WirePages ──▶ PagesWire ◀── OneSignIn, StandInPages
   Shelf           ◀── ArtifactShelf, StandInShelf
   ReleaseRecords  ◀── infrastructure::SqlReleaseRecords
   KeptRequests    ◀── infrastructure::SqlReleaseRecords
@@ -3279,6 +3280,14 @@ application::ports
   ReleaseMaker    ◀── PublishedReleases, StandInMaker
   BuildersAudit   ◀── infrastructure::DurableBuildersAudit
 ```
+
+`PageBuilders` as the server makes it belongs to nobody: what needs a sign-in in
+its wire, shelf, maker and keys is refused. A request gets its own from
+`PageBuilding::for_one_sign_in`. Publishing asks through the gate, which puts in
+only the wire of the sign-in publishing already has. The keys of private pages
+look the sign-in up themselves, so `KeysOfOneSignIn` holds the request's pass
+while they work. Signing out waits for it, refuses new work meanwhile, and stops
+a read that takes too long ([KEYRUN-013](../design/features/gateway/account-key-connection.md)).
 
 Which artifact is a page's is publishing's record; the shelf asks it and keeps
 no copy. The methods answer `not_available_yet` on a gateway that has no Nessa
