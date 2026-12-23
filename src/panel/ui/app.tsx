@@ -739,7 +739,7 @@ export function App({
                     // Not the state's own aerial: nothing here is a connection.
                     // These are sign-ins that could not be restored or ended.
                     icon={KeyRound}
-                    title="Session needs attention"
+                    title="Chat needs attention"
                     description={sessionError}
                   />
                 ) : null

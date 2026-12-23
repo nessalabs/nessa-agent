@@ -100,7 +100,7 @@ export function PermissionRuleRows() {
   // The group's title names the list, so a row says only its state.
   const resting =
     phase.kind === "absent"
-      ? "Not available in this window"
+      ? "Connect to Nessa to see these"
       : phase.kind === "reading"
         ? "Loading"
         : phase.kind === "unread"

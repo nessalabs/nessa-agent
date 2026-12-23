@@ -44,7 +44,7 @@ function render(gateway: LaunchSourcesGateway | undefined) {
 
 it("rests when this window has no gateway", async () => {
   await render(undefined)
-  expect(row("mock-agents")?.textContent).toContain("Not available in this window.")
+  expect(row("mock-agents")).toBeNull()
   expect(row("claude-launch-source")).toBeNull()
 })
 

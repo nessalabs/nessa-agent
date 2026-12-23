@@ -6,19 +6,17 @@
 .decisions-view .decisions-talk-through {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  width: 28px;
   height: 28px;
-  margin-left: 4px;
-  padding: 0 10px;
+  padding: 0;
   border-radius: var(--desktop-radius-pill);
   color: var(--decisions-muted);
-  font-size: 12.5px;
-  font-weight: 500;
 }
 
 .decisions-view .decisions-talk-through svg {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
 .decisions-view .decisions-talk-through[aria-pressed="true"] {
@@ -1002,10 +1000,6 @@ p.decisions-overview-faint {
 
 .decisions-overview [data-slot="settings-group-footnote"] {
   padding-inline: 0;
-}
-
-.decisions-view-list-label {
-  padding-left: 32px;
 }
 
 .decisions-view .decisions-view-places-narrow {

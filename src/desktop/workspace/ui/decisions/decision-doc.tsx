@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
   MenuItem,
 } from "../../../ui/menu"
-import { ago } from "../../model/decisions"
+import { ago } from "../../../model/when"
 import {
   optionFacts,
   suggested,
@@ -51,18 +51,9 @@ export function DecisionDoc({
   const order = ask.choices
     .map((choice, at) => ({ choice, at }))
     .sort((a, b) => Number(b.at === ask.recommended) - Number(a.at === ask.recommended))
-  const others = recommended ? order.slice(1) : order
   const facts = optionFacts(ask)
   const compared = facts.includes("effort") || facts.includes("undo")
   const now = useNow(30_000)
-  const sections = [
-    ...(ask.background ? [{ id: "context", label: "Context" }] : []),
-    ...(recommended ? [{ id: "recommended", label: "Recommended" }] : []),
-    ...(others.length
-      ? [{ id: "options", label: recommended ? "Alternatives" : "Options" }]
-      : []),
-    ...(compared ? [{ id: "compare", label: "Side by side" }] : []),
-  ]
   const sectionId = (id: string) => `${ask.askId}-${id}`
 
   return (
@@ -111,35 +102,7 @@ export function DecisionDoc({
           {ask.whyYou ?? null}
         </p>
       ) : null}
-      {recommended ? (
-        <div className="decision-doc-recommendation" data-decisions-reason="">
-          <b>Recommendation</b>
-          <p>
-            <strong>{recommended.label}</strong>
-            {ask.reason ? `. ${ask.reason}` : null}
-          </p>
-          <Assumptions decision={decision} onNotTrue={onNotTrue} />
-        </div>
-      ) : (
-        <Assumptions decision={decision} onNotTrue={onNotTrue} />
-      )}
-      {sections.length > 1 ? (
-        <nav className="decision-doc-nav" aria-label="Sections">
-          {sections.map((each) => (
-            <button
-              key={each.id}
-              type="button"
-              onClick={() =>
-                document
-                  .getElementById(sectionId(each.id))
-                  ?.scrollIntoView({ block: "start", behavior: "smooth" })
-              }
-            >
-              {each.label}
-            </button>
-          ))}
-        </nav>
-      ) : null}
+      <Assumptions decision={decision} onNotTrue={onNotTrue} />
       {ask.background ? (
         <section
           id={sectionId("context")}
@@ -152,32 +115,24 @@ export function DecisionDoc({
           </div>
         </section>
       ) : null}
-      {recommended ? (
+      {order.length ? (
         <section
-          id={sectionId("recommended")}
-          className="decision-doc-section decision-doc-section-recommended"
+          id={sectionId("options")}
+          className="decision-doc-section"
+          aria-label="Options"
         >
-          <h4>Recommended</h4>
-          <Option
-            askId={ask.askId}
-            choice={recommended}
-            at={ask.recommended}
-            recommended
-            picked={picked.includes(ask.recommended)}
-            fromCall={fromCall === ask.recommended}
-          />
-        </section>
-      ) : null}
-      {others.length ? (
-        <section id={sectionId("options")} className="decision-doc-section">
-          <h4>{recommended ? "Alternatives" : "Options"}</h4>
-          {others.map(({ choice, at }) => (
+          {order.map(({ choice, at }) => (
             <Option
               key={`${at}-${choice.label}`}
               askId={ask.askId}
               choice={choice}
               at={at}
-              recommended={false}
+              recommended={recommended !== undefined && at === ask.recommended}
+              reason={
+                recommended !== undefined && at === ask.recommended
+                  ? ask.reason
+                  : undefined
+              }
               picked={picked.includes(at)}
               fromCall={fromCall === at}
             />
@@ -208,6 +163,7 @@ function Option({
   choice,
   at,
   recommended,
+  reason,
   picked,
   fromCall,
 }: {
@@ -215,6 +171,7 @@ function Option({
   choice: OwnerAskChoice
   at: number
   recommended: boolean
+  reason: string | undefined
   picked: boolean
   fromCall: boolean
 }) {
@@ -248,6 +205,11 @@ function Option({
         ) : null}
       </div>
       <p className="decision-doc-then">{choice.consequence}</p>
+      {reason ? (
+        <p className="decision-doc-why" data-decisions-reason="">
+          {reason}
+        </p>
+      ) : null}
       {choice.detail ? (
         <div className="decision-doc-prose">
           <ReplyMarkdown>{choice.detail}</ReplyMarkdown>
@@ -431,10 +393,10 @@ function Assumptions({
                       : assumption.basis === "fact"
                         ? "Found by the agent"
                         : state === "current" && rule
-                          ? `From the #${project} rule “${rule.text}”`
+                          ? `From the ${project} rule “${rule.text}”`
                           : state === "changed" || state === "retired"
                             ? "Rule changed since this was asked"
-                            : `From a #${project} rule`}
+                            : `From a ${project} rule`}
                 </span>
                 {failed.has(rowKey(at)) ? (
                   <span className="decision-doc-basis" role="status">

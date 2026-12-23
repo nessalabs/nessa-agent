@@ -115,14 +115,14 @@ describe("an app's message", () => {
   })
 
   it.each([
-    ["turn_running", "The conversation is busy"],
+    ["turn_running", "The chat is busy"],
     ["mcp_approval_denied", "The person declined this action"],
     ["mcp_approval_expired", "No one answered in time"],
     ["mcp_cancelled", "The request was withdrawn"],
     ["invalid_request", "The gateway refused the request as invalid"],
     ["mcp_request_too_large", "The request is larger than the gateway accepts"],
-    ["mcp_app_unknown", "This app may not speak in this conversation"],
-    ["mcp_server_mismatch", "This app may not speak in this conversation"],
+    ["mcp_app_unknown", "This app may not speak in this chat"],
+    ["mcp_server_mismatch", "This app may not speak in this chat"],
   ])("D4: is refused when the gateway refuses it %s", async (code, reason) => {
     const apps = fakeApps({ sendMessage: vi.fn(() => Promise.reject(refusal(code))) })
     expect(await gatewayAppConversation(apps).sendMessage(address, [text("hi")])).toEqual(
@@ -296,7 +296,7 @@ describe("an app's context", () => {
     ["mcp_cancelled", { kind: "refused", reason: "The request was withdrawn" }],
     [
       "mcp_app_unknown",
-      { kind: "refused", reason: "This app may not speak in this conversation" },
+      { kind: "refused", reason: "This app may not speak in this chat" },
     ],
     ["conversation_not_found", { kind: "server-gone" }],
   ])(

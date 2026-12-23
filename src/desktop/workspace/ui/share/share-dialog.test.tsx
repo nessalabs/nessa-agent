@@ -8,6 +8,7 @@ import { act, StrictMode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ClockProvider } from "../../../../clock"
 import { makeDesktopStore } from "../../../store"
 import { SharingError, type SharingSource } from "../../application/ports"
 import { createQuestionFlights } from "../../application/question-flights"
@@ -68,11 +69,13 @@ async function render(sharing: SharingSource) {
   })
   await act(async () =>
     root.render(
-      <StrictMode>
-        <Provider store={store}>
-          <ShareDialogHost />
-        </Provider>
-      </StrictMode>,
+      <ClockProvider now={() => 1000} elapsed={() => 1000}>
+        <StrictMode>
+          <Provider store={store}>
+            <ShareDialogHost />
+          </Provider>
+        </StrictMode>
+      </ClockProvider>,
     ),
   )
   return store
@@ -466,7 +469,7 @@ describe("the share dialog", () => {
     await open(store)
     const reason = find("[data-share-reason]")
     expect(reason.getAttribute("data-share-reason")).toBe("this-session")
-    expect(reason.textContent).toContain("your change to this conversation")
+    expect(reason.textContent).toContain("your change to this chat")
     expect(find<HTMLFieldSetElement>("[data-share-form]").disabled).toBe(true)
     await act(async () => {
       release()

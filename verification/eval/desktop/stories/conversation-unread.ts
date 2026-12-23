@@ -7,7 +7,7 @@ import { gateway, story, waitFor } from "../../src/index.ts"
 const FAKE_GATEWAY = "ws://127.0.0.1:7499"
 const CONVERSATION_ID = "11111111-1111-4111-8111-111111111111"
 const TITLE = "Unread conversation"
-const UNREAD_COPY = "Nessa couldn’t read this conversation just now."
+const UNREAD_COPY = "Nessa couldn’t read this chat just now."
 const UNCONFIRMED_COPY = "Nessa couldn’t confirm this just now."
 
 const CHAT_AREA = ".workspace-chat"

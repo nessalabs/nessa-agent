@@ -15,7 +15,7 @@
   --issues-high: oklch(0.64 0.16 48);
   --issues-medium: oklch(0.58 0.13 245);
   --issues-low: oklch(0.62 0.04 245);
-  --issues-ask: oklch(0.52 0.09 228);
+  --issues-ask: var(--desktop-waiting);
   --issues-page-fill: #f7f6f3;
   --issues-raised-fill: #ffffff;
   --issues-line: color-mix(in oklab, var(--foreground) 9%, transparent);
@@ -44,7 +44,7 @@
   --issues-high: oklch(0.77 0.14 52);
   --issues-medium: oklch(0.74 0.11 245);
   --issues-low: oklch(0.68 0.04 245);
-  --issues-ask: oklch(0.84 0.08 215);
+  --issues-ask: var(--desktop-waiting);
   --issues-page-fill: #131416;
   --issues-raised-fill: #202124;
   --issues-hover: rgba(235, 232, 227, 0.045);
@@ -277,6 +277,10 @@
   outline: none;
 }
 
+.issues-list[data-flat] {
+  padding-top: 24px;
+}
+
 .issues-list-rows {
   height: 100%;
 }
@@ -302,6 +306,10 @@
   box-sizing: content-box;
   padding: 1px;
   margin-bottom: 2px;
+}
+
+.issues-list-group > span {
+  align-self: last baseline;
 }
 
 .issues-list-group .issues-count {
@@ -1569,8 +1577,6 @@
 .issues-new-overlay {
   align-items: flex-start;
   padding-top: 12vh;
-  background: color-mix(in oklab, black 32%, transparent);
-  backdrop-filter: none;
 }
 
 .issues-new.issues-new {
@@ -1585,12 +1591,7 @@
 }
 
 .issues-new [data-slot="dialog-header"] {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  padding: 0;
+  padding: 18px 18px 0;
 }
 
 .issues-new [data-slot="dialog-body"] {
@@ -1600,9 +1601,9 @@
 .issues-new-form textarea {
   display: block;
   width: 100%;
-  min-height: 150px;
+  min-height: 132px;
   box-sizing: border-box;
-  padding: 18px 18px 14px;
+  padding: 10px 18px 14px;
   border: 0;
   outline: none;
   background: none;

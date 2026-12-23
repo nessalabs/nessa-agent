@@ -12,7 +12,7 @@ const SETTINGS = ".settings"
 const OVERVIEW = ".workspace-overview-layer"
 const OVERVIEW_HEADER = ".agents-overview-header"
 const OVERVIEW_SCROLL = ".agents-overview-scroll"
-const OVERVIEW_COUNT = ".agents-overview-counts button"
+const OVERVIEW_COUNT = ".agents-overview-heading"
 
 export default story(
   {

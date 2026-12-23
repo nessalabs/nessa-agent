@@ -6,7 +6,7 @@ import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 const CONVERSATION_ID = "7d1e2f3a-4b5c-4d6e-8f0a-1b2c3d4e5f61"
 const SENTENCE = "Couldn't read this part of the conversation"
 const MORE = "More parts of this conversation couldn't be read"
-const WHOLE_CHAT = "Nessa couldn’t read this conversation just now."
+const WHOLE_CHAT = "Nessa couldn’t read this chat just now."
 const OMITTED = "Some conversation content is not shown."
 
 const UNREADABLE_LINE = "[data-unreadable]"

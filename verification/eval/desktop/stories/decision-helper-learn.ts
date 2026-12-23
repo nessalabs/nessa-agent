@@ -220,7 +220,7 @@ export default story(
       await note.first().waitFor({ state: "visible", timeout: STEP_MS })
       assert.equal(await note.count(), 1, "one decision leaves one note")
       assert.match(await note.innerText(), new RegExp(NOTE.replace(".", "\\.")))
-      assert.match(await note.innerText(), /#payments · From your decisions/)
+      assert.match(await note.innerText(), /payments · From your decisions/)
       assert.match(
         (await forget.getAttribute("data-decisions-note-delete")) ?? "",
         new RegExp(`${noteId}$`),

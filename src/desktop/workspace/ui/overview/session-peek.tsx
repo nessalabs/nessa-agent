@@ -132,13 +132,13 @@ export const SessionPeek = memo(function SessionPeek({
             <h2>{summary.title}</h2>
             <p className="agents-truncate">
               {agent} · {modelName(summary.model, models)}
-              {channel ? ` · #${channel}` : ""}
+              {channel ? ` · ${channel}` : ""}
             </p>
           </div>
           <button
             type="button"
             className="workspace-button agents-peek-open"
-            {...tooltip("Open Session", { shortcut: labelOf(overviewKeys, "open") })}
+            {...tooltip("Open Chat", { shortcut: labelOf(overviewKeys, "open") })}
             onClick={() => onOpen(sessionId)}
           >
             Open

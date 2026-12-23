@@ -314,6 +314,16 @@ const moveOn = async (
   await nextFrame()
 }
 
+const headingButtons = () => [
+  ...host.querySelectorAll<HTMLButtonElement>(".agents-overview-heading"),
+]
+const wordsOf = (heading: Element | null | undefined) =>
+  [...(heading?.childNodes ?? [])]
+    .map((part) => part.textContent)
+    .filter(Boolean)
+    .join(" ")
+const headingWords = () => headingButtons().map(wordsOf)
+
 describe("the agents overview", () => {
   it("leaves Needs you out while nothing waits, and says all is clear only when nothing is listed at all", async () => {
     const quiet = sampleIndex()
@@ -375,18 +385,6 @@ describe("the agents overview", () => {
       host.querySelector(".agents-overview-surface")?.hasAttribute("data-bare"),
     ).toBe(true)
     expect(host.querySelector(".agents-filter")).toBeNull()
-    expect(host.querySelector(".agents-overview-counts button")).toBeNull()
-    expect(host.querySelector(".agents-request, .agents-row")).toBeNull()
-    await nextFrame()
-    // Counts only. The card, the filter and the rows each take a later frame
-    // (`overview.tsx`).
-    expect(
-      host.querySelector(".agents-overview-surface")?.hasAttribute("data-bare"),
-    ).toBe(true)
-    expect(host.querySelector(".agents-filter")).toBeNull()
-    expect(host.querySelector(".agents-overview-counts")?.textContent).toBe(
-      "2 need you · 1 working",
-    )
     expect(host.querySelector(".agents-request, .agents-row")).toBeNull()
     await nextFrame()
     // The card fills, still with no row and no filter.
@@ -415,9 +413,7 @@ describe("the agents overview", () => {
       "security import build.p12",
     )
     expect(host.querySelector(".agents-row")?.textContent).toContain("Split panes")
-    expect(host.querySelector(".agents-overview-counts")?.textContent).toBe(
-      "2 need you · 1 working",
-    )
+    expect(headingWords()).toEqual(["Needs you 2", "Working 1"])
     // The panes are kept, laid out, under the overview.
     expect(host.querySelector('textarea[aria-label="Message"]')).not.toBeNull()
   })
@@ -760,7 +756,7 @@ describe("the agents overview", () => {
       beforeLoad: (source) => source.refuse("transcript", "unavailable"),
     })
     await open()
-    const unread = "Nessa couldn’t read this conversation just now."
+    const unread = "Nessa couldn’t read this chat just now."
     expect(readFailureCopy("unavailable", "conversation")).toBe(unread)
     expect(failureCopy("unavailable")).not.toBe(unread)
     for (const id of ["first", "second"])
@@ -943,8 +939,7 @@ describe("the agents overview", () => {
     await act(async () => entry()?.click())
     await act(async () => settle(10))
     expect(host.querySelector(".agents-overview")).toBeNull()
-    // Glass, cover, title, counts, card, then the leading row. "first" follows.
-    for (let frame = 0; frame < 6; frame++) await nextFrame()
+    for (let frame = 0; frame < 5; frame++) await nextFrame()
     expect(host.querySelector('[data-overview-item="a"]')).not.toBeNull()
     expect(card("first")).toBeNull()
     expect(host.querySelector("[data-overview-listed]")).toBeNull()
@@ -1211,7 +1206,7 @@ describe("the agents overview", () => {
     await open()
     expect(row("rest")).toBeNull()
     expect(host.querySelector(".agents-overview-footnote")?.textContent).toContain(
-      "1 more session outside this view",
+      "1 more chat outside this view",
     )
   })
 
@@ -1225,9 +1220,7 @@ describe("the agents overview", () => {
     // The sessions the wider filter adds arrive on the next frame, with the open list.
     await nextFrame()
     expect(row("rest")).not.toBeNull()
-    expect(host.querySelector(".agents-overview-counts")?.textContent).toBe(
-      "2 need you · 1 working · 1 earlier",
-    )
+    expect(headingWords()).toEqual(["Needs you 2", "Working 1", "Earlier 1"])
     expect(host.querySelector(".agents-filter")?.textContent).toBe("All")
   })
 
@@ -1264,63 +1257,46 @@ describe("the agents overview", () => {
   })
 })
 
-describe("the counts show one group alone", () => {
-  const counts = () => [
-    ...host.querySelectorAll<HTMLButtonElement>(".agents-overview-counts button"),
-  ]
+describe("a heading shows its group alone", () => {
   const count = (words: string) =>
-    counts().find((each) => each.textContent?.trim() === words)
+    headingButtons().find((each) => wordsOf(each) === words)
   const pressed = () =>
-    counts()
+    headingButtons()
       .filter((each) => each.getAttribute("aria-pressed") === "true")
-      .map((each) => each.textContent)
+      .map(wordsOf)
 
-  it("are toggle buttons in a group the keyboard reaches, none pressed at first", async () => {
+  it("are toggle buttons the keyboard reaches, none pressed at first", async () => {
     await mount()
     await open()
-    const line = host.querySelector(".agents-overview-counts")
-    expect(line?.getAttribute("role")).toBe("group")
-    expect(line?.getAttribute("aria-label")).toBe("Show only")
-    expect(counts().map((each) => [each.textContent, each.type, each.tabIndex])).toEqual([
-      ["2 need you", "button", 0],
-      ["1 working", "button", 0],
+    expect(
+      headingButtons().map((each) => [wordsOf(each), each.type, each.tabIndex]),
+    ).toEqual([
+      ["Needs you 2", "button", 0],
+      ["Working 1", "button", 0],
     ])
-    expect(counts().every((each) => each.getAttribute("aria-pressed") === "false")).toBe(
-      true,
-    )
-  })
-
-  it("shows only a count's group, pressed, and every group once it is chosen again", async () => {
-    const { store } = await mount()
-    await open()
-    await act(async () => count("1 working")?.click())
-    expect(cards()).toEqual([])
-    expect(row("run")).not.toBeNull()
-    expect(host.querySelector("#agents-needs-you")).toBeNull()
-    expect(pressed()).toEqual(["1 working"])
-    // Every count stays, so another group can be chosen from the same line.
-    expect(counts().map((each) => each.textContent)).toEqual(["2 need you", "1 working"])
-    expect(store.getState().workspace.overview.group).toBe("working")
-    await act(async () => count("1 working")?.click())
-    expect(cards()).toHaveLength(2)
     expect(pressed()).toEqual([])
   })
 
-  it("moves from one group to another in a click", async () => {
-    await mount()
+  it("shows only a heading's group, pressed, and every group once it is pressed again", async () => {
+    const { store } = await mount()
     await open()
-    await act(async () => count("1 working")?.click())
-    await act(async () => count("2 need you")?.click())
+    await act(async () => count("Working 1")?.click())
+    expect(cards()).toEqual([])
+    expect(row("run")).not.toBeNull()
+    expect(host.querySelector("#agents-needs-you")).toBeNull()
+    expect(headingWords()).toEqual(["Working 1"])
+    expect(pressed()).toEqual(["Working 1"])
+    expect(store.getState().workspace.overview.group).toBe("working")
+    await act(async () => count("Working 1")?.click())
     expect(cards()).toHaveLength(2)
-    expect(row("run")).toBeNull()
-    expect(pressed()).toEqual(["2 need you"])
+    expect(pressed()).toEqual([])
   })
 
   it("lets Escape show every group first, and leave on the next", async () => {
     const { store } = await mount()
     await open()
-    await act(async () => count("1 working")?.click())
-    const focused = count("1 working") as HTMLElement
+    await act(async () => count("Working 1")?.click())
+    const focused = count("Working 1") as HTMLElement
     focused.focus()
     await press(focused, "Escape")
     expect(selectOverviewOpen(store.getState())).toBe(true)
@@ -1330,30 +1306,30 @@ describe("the counts show one group alone", () => {
     expect(selectOverviewOpen(store.getState())).toBe(false)
   })
 
-  it("keeps a group that lists nothing in the line at nought, says so, and Show All lists what the filter kept out of it", async () => {
+  it("keeps the heading of a group that lists nothing at nought, says so, and Show All lists what the filter kept out of it", async () => {
     const { store, filter } = await mount()
     await open()
     await act(async () => store.dispatch(showOverviewGroup({ group: "earlier" })))
-    expect(pressed()).toEqual(["0 earlier"])
+    expect(pressed()).toEqual(["Earlier 0"])
     const resting = () =>
       [
         ...host.querySelectorAll(".agents-overview-resting, .agents-overview-footnote"),
       ].map((line) => line.textContent?.trim())
     expect(resting()).toEqual([
       "Nothing from earlier",
-      "1 more session outside this view · Show All",
+      "1 more chat outside this view · Show All",
     ])
     await act(async () => button(host, "Show All")?.click())
     expect(filter.writes.at(-1)).toEqual({ scope: "all", range: "any", tags: [] })
     expect(row("rest")).not.toBeNull()
-    expect(pressed()).toEqual(["1 earlier"])
+    expect(pressed()).toEqual(["Earlier 1"])
     expect(resting()).toEqual([])
   })
 
   const headings = () =>
-    [
-      ...host.querySelectorAll(".agents-overview-column h2, .agents-overview-resting"),
-    ].map((each) => each.textContent?.trim())
+    [...host.querySelectorAll(".agents-overview-heading, .agents-overview-resting")].map(
+      (each) => (each.matches("button") ? wordsOf(each) : each.textContent?.trim()),
+    )
   const inList = () =>
     host.querySelector(".agents-overview-column")?.contains(document.activeElement) ??
     false
@@ -1362,12 +1338,12 @@ describe("the counts show one group alone", () => {
     const { source, store } = await mount()
     store.dispatch(followWorkspace())
     await open()
-    await act(async () => count("2 need you")?.click())
+    await act(async () => count("Needs you 2")?.click())
     expect(store.getState().workspace.overview.selected).toBe("first")
     await moveOn(source, "second", "Notarize", "running")
     await moveOn(source, "first", "Sign the build", "running")
-    expect(pressed()).toEqual(["0 need you"])
-    expect(headings()).toEqual(["Nothing needs you", "Working"])
+    expect(pressed()).toEqual(["Needs you 0"])
+    expect(headings()).toEqual(["Needs you 0", "Nothing needs you", "Working 3"])
     expect(cards()).toEqual([])
     expect(row("first")).not.toBeNull()
     expect(row("second")).toBeNull()
@@ -1386,20 +1362,20 @@ describe("the counts show one group alone", () => {
     await moveOn(source, "run", "Split panes", "idle")
     expect(row("run")).not.toBeNull()
     expect(headings()).toContain("Earlier")
-    expect(counts().map((each) => each.textContent)).toEqual(["2 need you"])
+    expect(headingWords()).toEqual(["Needs you 2", "Earlier"])
   })
 
   it("puts the keyboard on the list when the count it is on goes: let go at nought", async () => {
     const { source, store } = await mount()
     store.dispatch(followWorkspace())
     await open()
-    await act(async () => count("1 working")?.click())
+    await act(async () => count("Working 1")?.click())
     await moveOn(source, "run", "Split panes", "idle")
-    const nought = count("0 working") as HTMLButtonElement
+    const nought = count("Working 0") as HTMLButtonElement
     nought.focus()
     await act(async () => nought.click())
     await nextFrame()
-    expect(count("0 working")).toBeUndefined()
+    expect(count("Working 0")).toBeUndefined()
     expect(inList()).toBe(true)
     // And the arrows walk the list from there.
     const from = document.activeElement as HTMLElement
@@ -1412,10 +1388,10 @@ describe("the counts show one group alone", () => {
     const { source, store } = await mount()
     store.dispatch(followWorkspace())
     await open()
-    const working = count("1 working") as HTMLButtonElement
+    const working = count("Working 1") as HTMLButtonElement
     working.focus()
     await moveOn(source, "run", "Split panes", "idle")
-    expect(count("1 working")).toBeUndefined()
+    expect(count("Working 1")).toBeUndefined()
     expect(inList()).toBe(true)
   })
 
@@ -1423,7 +1399,7 @@ describe("the counts show one group alone", () => {
     const { source, store } = await mount()
     store.dispatch(followWorkspace())
     await open()
-    const needs = count("2 need you") as HTMLButtonElement
+    const needs = count("Needs you 2") as HTMLButtonElement
     needs.focus()
     await moveOn(source, "run", "Split panes", "idle")
     expect(document.activeElement).toBe(needs)
@@ -1434,7 +1410,7 @@ describe("the counts show one group alone", () => {
     await open()
     // Ongoing keeps out the idle session, which is not working.
     expect(host.querySelector(".agents-overview-footnote")).not.toBeNull()
-    await act(async () => count("1 working")?.click())
+    await act(async () => count("Working 1")?.click())
     expect(host.querySelector(".agents-overview-footnote")).toBeNull()
   })
 })
@@ -1586,7 +1562,8 @@ describe("a row keeps the keyboard as its session changes group", () => {
     from.blur()
   }
   const heading = (sessionId: string) =>
-    row(sessionId)?.closest(".agents-overview-group")?.querySelector("h2")?.textContent
+    row(sessionId)?.closest(".agents-overview-group")?.querySelector("h2 button")
+      ?.childNodes[0]?.textContent
   it("follows its session to its new row, and the arrows walk the list from there", async () => {
     const { source, store } = await mount()
     store.dispatch(followWorkspace())
@@ -2347,7 +2324,8 @@ it("keeps an early reply's row when it changes group before the list finishes op
       await settle(10)
     })
     expect(
-      row("first")?.closest(".agents-overview-group")?.querySelector("h2")?.textContent,
+      row("first")?.closest(".agents-overview-group")?.querySelector("h2 button")
+        ?.childNodes[0]?.textContent,
     ).toBe("Working")
     const field = host.querySelector('[data-reply-for="first"] textarea')
     expect(field).not.toBeNull()
@@ -2377,7 +2355,7 @@ it("lands the opening caret before the same frame inserts another row", async ()
   await mount()
   await act(async () => entry()?.click())
   await act(async () => settle(10))
-  for (let frame = 0; frame < 8; frame++) await nextFrame()
+  for (let frame = 0; frame < 7; frame++) await nextFrame()
   const events: string[] = []
   const focus = HTMLElement.prototype.focus
   const append = Node.prototype.appendChild

@@ -150,6 +150,7 @@ export {
   type NotSavedReason,
   revealSetupWindow,
   sandboxSchemeRegistered,
+  setDesktopColorScheme,
   setDesktopZoom,
   setFrosted,
   startResizeFromLeftEdge,

@@ -9,6 +9,8 @@ import "@fontsource-variable/geist-mono"
 import "../../styles.css"
 import { ClockProvider } from "../../../clock"
 import { workspaceReducer, type GatewayRegistryPort } from "../../workspace"
+import { initialWorkspace } from "../../workspace/application/workspace-state"
+import type { SessionSummary } from "../../workspace/model/workspace-index"
 import type { RentedMachinesGateway } from "../adapters/rented-machines-gateway"
 import type { Agent37Gateway } from "../adapters/agent37-gateway"
 import type { BoatGateway } from "../adapters/boat-gateway"
@@ -643,7 +645,27 @@ if (showPeoplePreview || view === "terminal-overflow") {
   changeFeatures({ kind: "mode", mode: "advanced" })
 }
 
-const previewStore = configureStore({ reducer: { workspace: workspaceReducer } })
+const webhookChat: SessionSummary = {
+  channelId: "nessa",
+  revision: 1,
+  id: "11111111-1111-4111-8111-111111111111",
+  access: "read",
+  title: "Reconnect storm after sleep",
+  model: { provider: "anthropic", modelId: "claude-sonnet-5" },
+  status: "idle",
+  startedAt: 1_700_000_000_000,
+  updatedAt: 1_700_000_000_000,
+  preview: "",
+  pinned: false,
+  unread: false,
+}
+
+const previewStore = configureStore({
+  reducer: { workspace: workspaceReducer },
+  preloadedState: {
+    workspace: { ...initialWorkspace, sessions: { [webhookChat.id]: webhookChat } },
+  },
+})
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <Provider store={previewStore}>

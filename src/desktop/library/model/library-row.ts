@@ -1,4 +1,4 @@
-import { ago } from "../../workspace/model/decisions"
+import { ago } from "../../model/when"
 import { qualifyEntityId } from "../../workspace/model/gateway-id"
 import type { FilePart } from "../../workspace/model/transcript"
 import type { LibrarySort, LibraryWireRow } from "../../workspace/model/artifact-library"

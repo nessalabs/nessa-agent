@@ -1,5 +1,6 @@
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
+import { useRef } from "react"
 import { DesktopIcon } from "../../ui/icons"
 import { countOf, type OwnedWork } from "../model/owner"
 import type { DeleteBlock } from "../model/team-page"
@@ -28,6 +29,7 @@ export function DeleteTeamDialog({
   onDelete: () => void
   onCancel: () => void
 }) {
+  const cancel = useRef<HTMLButtonElement>(null)
   const team = tree.byId.get(teamId)
   const name = team?.name ?? ""
   const inside = childrenOf(tree, teamId)
@@ -40,27 +42,23 @@ export function DeleteTeamDialog({
         open
         size="sm"
         title={`Delete ${name}?`}
+        description="Its people leave the team. Their chats stay."
+        initialFocus={cancel}
         className="teams-dialog"
         onOpenChange={close}
         footer={
           <>
             <Button
+              ref={cancel}
               variant="tinted"
               size="30"
-              shape="pill"
               disabled={sending}
               onClick={onCancel}
             >
               Cancel
             </Button>
-            <Button
-              variant="inverse"
-              size="30"
-              shape="pill"
-              disabled={sending}
-              onClick={onDelete}
-            >
-              Delete
+            <Button variant="destructive" size="30" disabled={sending} onClick={onDelete}>
+              Delete team
             </Button>
           </>
         }
@@ -70,6 +68,7 @@ export function DeleteTeamDialog({
     <Dialog
       open
       size="sm"
+      initialFocus={cancel}
       title={
         blocked === "children"
           ? `${name} still has teams inside`
@@ -80,22 +79,16 @@ export function DeleteTeamDialog({
       footer={
         <>
           <Button
+            ref={cancel}
             variant="tinted"
             size="30"
-            shape="pill"
             disabled={sending}
             onClick={onCancel}
           >
             Done
           </Button>
-          <Button
-            variant="inverse"
-            size="30"
-            shape="pill"
-            disabled={sending}
-            onClick={onDelete}
-          >
-            Delete
+          <Button variant="destructive" size="30" disabled={sending} onClick={onDelete}>
+            Delete team
           </Button>
         </>
       }

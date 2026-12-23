@@ -35,7 +35,11 @@ export const settingsCategories = [
     kind: "device",
     tabs: [
       { id: "layout", label: "Layout", keywords: "columns sidebar panes split" },
-      { id: "sessions", label: "Sessions", keywords: "history archive conversations" },
+      {
+        id: "sessions",
+        label: "Chats",
+        keywords: "sessions history archive conversations",
+      },
       { id: "keyboard", label: "Keyboard", keywords: "shortcuts keys hotkeys" },
       {
         id: "installed-apps",
@@ -189,6 +193,7 @@ export const settingsCategories = [
       },
       {
         id: "setup",
+        gate: "setup",
         label: "Setup",
         keywords: "onboarding first run welcome intro tour",
       },
@@ -333,7 +338,7 @@ interface SettingsTabShape {
   gate?: SettingsGate
 }
 
-export type SettingsGate = "usage" | "mock-agents"
+export type SettingsGate = "usage" | "mock-agents" | "setup"
 export type GateOpen = (gate: SettingsGate) => boolean
 
 const everyGateOpen: GateOpen = () => true
@@ -359,6 +364,12 @@ interface SettingShape {
 
 export const settingsEntries = [
   {
+    id: "color-scheme",
+    tab: "theme",
+    label: "Light or dark",
+    keywords: "theme mode night day system",
+  },
+  {
     id: "theme-colour",
     tab: "theme",
     label: "Theme",
@@ -374,7 +385,7 @@ export const settingsEntries = [
   {
     id: "picture-in-conversations",
     tab: "header",
-    label: "Show picture in conversations",
+    label: "Show picture in chats",
     keywords: "image scene sliver pane band",
   },
   {
@@ -386,7 +397,7 @@ export const settingsEntries = [
   {
     id: "new-tab-recents",
     tab: "new-tab",
-    label: "Show recent sites",
+    label: "Show recent sites in new tabs",
     keywords: "history browser visited",
   },
   {
@@ -412,7 +423,7 @@ export const settingsEntries = [
     id: "show-session-list",
     tab: "layout",
     layouts: ["columns"],
-    label: "Show session list",
+    label: "Show chat list",
     keywords: "column sidebar sessions",
   },
   {
@@ -426,7 +437,7 @@ export const settingsEntries = [
     id: "running-first",
     tab: "sessions",
     layouts: ["columns"],
-    label: "Keep running sessions at the top",
+    label: "Keep running chats at the top",
     keywords: "sort order",
   },
   {
@@ -515,7 +526,7 @@ export const settingsEntries = [
     id: "cloud-choice",
     tab: "accounts",
     label: "Default cloud",
-    detail: "Used when a channel doesn’t specify a cloud.",
+    detail: "Used when a project doesn’t specify a cloud.",
     keywords: "cloud vm boat agent37 default provider workspace choose",
   },
   {
@@ -568,7 +579,7 @@ export const settingsEntries = [
     id: "webhooks",
     tab: "webhooks",
     label: "Webhooks",
-    detail: "Receive incoming webhook events in conversations.",
+    detail: "Receive incoming webhook events in chats.",
     keywords: "webhook incoming events github linear stripe sentry hmac encrypted",
   },
   {
@@ -718,23 +729,8 @@ export function settingsCategoryKind(id: SettingsCategoryId): SettingsCategoryKi
   return settingsCategory(id).kind
 }
 
-export function settingsKindLabel(
-  kind: SettingsCategoryKind,
-  workspaceName: string,
-): string {
-  if (kind === "device") return "This device"
-  const trimmed = workspaceName.trim()
-  return trimmed ? `Workspace · ${trimmed}` : "Workspace"
-}
-
-export function settingsPageTitle(
-  id: SettingsCategoryId,
-  workspaceName?: string,
-): string {
-  const category = settingsCategory(id)
-  if (category.kind !== "workspace") return category.label
-  const trimmed = workspaceName?.trim()
-  return trimmed ? `${category.label} in ${trimmed}` : category.label
+export function settingsKindLabel(kind: SettingsCategoryKind): string {
+  return kind === "device" ? "This device" : "Workspace"
 }
 
 export function scopeFeature(id: SettingsScopeId): AppFeatureId | undefined {

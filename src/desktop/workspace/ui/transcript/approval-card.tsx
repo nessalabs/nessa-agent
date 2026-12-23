@@ -111,11 +111,9 @@ export const ApprovalCard = memo(function ApprovalCard({
         </div>
         {approval.deadline ? <DeadlineRing deadline={approval.deadline} /> : null}
       </div>
-      {/* The agent's own title for a command says again what the trace above
-          and the command below say; an app's says what it will do for it. */}
-      {approval.origin.kind === "agent" ||
-      approval.browser ||
-      repeatsCommand(approval, gist) ? null : (
+      {approval.browser ||
+      (approval.why === undefined &&
+        (approval.origin.kind === "agent" || repeatsCommand(approval, gist))) ? null : (
         <p className="workspace-approval-reason">
           <Saying said={approvalReason(approval)} />
         </p>

@@ -84,7 +84,7 @@ export const allowPhoneText = {
   allowing: "Allowing…",
   declining: "Declining…",
   expired: "This request expired. Ask the iPhone to try again.",
-  waiting: "Wants to connect",
+  requested: (when: string) => `Requested ${when}`,
   review: "Review",
   dismiss: "Dismiss",
   notice: (deviceName: string) => `“${deviceName}” wants to connect`,

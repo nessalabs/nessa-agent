@@ -1725,7 +1725,7 @@ export const screens = [
   {
     name: "settings-advanced",
     page: "/settings-preview.html?view=advanced",
-    ready: '[data-section="mock-agents"]',
+    ready: '[data-section="mode"]',
     size: { width: 1440, height: 900 },
     sources: ["src/desktop/settings/ui/launch-source-rows.tsx"],
   },
@@ -3169,7 +3169,8 @@ export const screens = [
     open: async (page) => {
       await page.keyboard.press(keys.settings)
       await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-      await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
+      await page.getByRole("button", { name: "Layout", exact: true }).click()
+      await page.getByRole("menuitemradio", { name: "Issues", exact: true }).click()
       await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
       await page.locator(css.settings).waitFor({ state: "detached" })
       await page.locator(".issues-side-nav button", { hasText: "Tasks" }).first().click()
@@ -3185,7 +3186,8 @@ export const screens = [
     open: async (page) => {
       await page.keyboard.press(keys.settings)
       await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-      await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
+      await page.getByRole("button", { name: "Layout", exact: true }).click()
+      await page.getByRole("menuitemradio", { name: "Issues", exact: true }).click()
       await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
       await page.locator(css.settings).waitFor({ state: "detached" })
       await page.locator(".issues-side-nav button", { hasText: "Tasks" }).first().click()
@@ -3592,7 +3594,8 @@ async function openLibrary(page) {
 async function chooseIssuesLayout(page) {
   await page.keyboard.press(keys.settings)
   await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-  await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
+  await page.getByRole("button", { name: "Layout", exact: true }).click()
+  await page.getByRole("menuitemradio", { name: "Issues", exact: true }).click()
   await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
   await page.locator(css.settings).waitFor({ state: "detached" })
 }
