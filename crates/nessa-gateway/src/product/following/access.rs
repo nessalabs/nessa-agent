@@ -48,7 +48,7 @@ pub(super) async fn request_turn(
     requests.map_err(|_| NotRead::Again(Some(SharedRefusal::Busy.into())))
 }
 
-fn not_admitted(code: &'static str) -> NotRead {
+pub(super) fn not_admitted(code: &'static str) -> NotRead {
     let refusal = Refusal {
         code,
         details: None,

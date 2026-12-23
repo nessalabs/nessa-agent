@@ -124,6 +124,16 @@ struct Drain {
     actor: ActionContext,
     stopped: watch::Sender<Option<CloseAttempt>>,
 }
+/// Why an agent takes no new work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Stopped {
+    /// A caller closes it, or has.
+    ByCaller,
+    /// It stopped after a failure, and goes on once it has cleaned up.
+    Recovering,
+    /// It stopped after a failure, and only a close ends it.
+    NeedsClose,
+}
 struct State {
     draining: Option<Drain>,
     /// How many callers are closing the agent ([`Closer`]).
@@ -149,6 +159,7 @@ struct State {
     // Set when the first caller close is the host's own shutdown
     // (`Agent::suspend`): the work it stops stays owed rather than final.
     suspended: bool,
+    closes_for_good: bool,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct StopRetirement {
@@ -463,6 +474,7 @@ impl SessionLifecycle {
                 automatic_recovery_ready: false,
                 stop_retirement: None,
                 suspended: false,
+                closes_for_good: false,
             }),
             close: watch::channel(None).0,
             stop: watch::channel(()).0,
@@ -553,6 +565,45 @@ impl SessionLifecycle {
                         .is_some_and(|report| report.is_confirmed() && report.audit().is_ok())
             }
         }
+    }
+    /// Wait until a close waits for the taken work to end.
+    pub(super) async fn drains(&self) {
+        let mut changed = self.changed.subscribe();
+        while self
+            .state
+            .lock()
+            .expect("session lifecycle")
+            .draining
+            .is_none()
+        {
+            let _ = changed.changed().await;
+        }
+    }
+    /// Why the agent takes no new work, or `None` when it does.
+    pub(super) fn stopped(&self) -> Option<Stopped> {
+        let closing = {
+            let state = self.state.lock().expect("session lifecycle");
+            if state.draining.is_some() || Self::closing_explicitly(&state) {
+                true
+            } else if matches!(state.work_status, WorkStatus::Open) {
+                return None;
+            } else {
+                false
+            }
+        };
+        Some(if closing || self.lifetime_sealed() {
+            Stopped::ByCaller
+        } else if self.awaits_close() {
+            Stopped::NeedsClose
+        } else {
+            Stopped::Recovering
+        })
+    }
+    pub(super) fn close_for_good(&self) {
+        self.state
+            .lock()
+            .expect("session lifecycle")
+            .closes_for_good = true;
     }
     pub(super) fn close_notice(&self) -> watch::Receiver<Option<ActionContext>> {
         self.close.subscribe()
@@ -1785,6 +1836,7 @@ impl SessionLifecycle {
             });
             drain.stopped.subscribe()
         };
+        self.changed.send_replace(());
         IdleStop {
             closer,
             changed,
@@ -2193,7 +2245,7 @@ impl SessionLifecycle {
             && stop.ticket.result.borrow().as_ref().is_some_and(|report| report.is_confirmed() && report.audit().is_ok()))
     }
     fn maybe_reopen(&self, state: &mut State) {
-        if self.lifetime_sealed() {
+        if self.lifetime_sealed() || (state.closes_for_good && Self::closing_explicitly(state)) {
             return;
         }
         let ready = match &state.work_status {

@@ -1,44 +1,54 @@
-use nessa_sdk::session_storage::{RecordStorage, RuntimeMessageCommitClock};
-use nessa_sdk::sessions::SessionId;
-use nessa_sdk::sessions::{SessionManager, SessionStorage, StorageError};
-use std::{error::Error, sync::Arc};
+use nessa_sdk::session_storage::RecordStorage;
+use nessa_sdk::sessions::SessionStorage;
+use nessa_sdk::{Agent, AgentBuilder, Claude, Close, Review, TurnEvent};
+use std::{env, error::Error, io::Write, sync::Arc};
 
-type Failure = Box<dyn Error + Send + Sync>;
-
-async fn open(
-    storage: &Arc<RecordStorage>,
-    id: &SessionId,
-) -> Result<SessionManager, StorageError> {
-    SessionManager::open(
-        Some(id.clone()),
-        storage.clone(),
-        Arc::new(RuntimeMessageCommitClock::new()),
-    )
-    .await
-}
-
-async fn hold_and_reopen(storage: &Arc<RecordStorage>) -> Result<(), Failure> {
-    let id = SessionId::new("outside-example")?;
-    let held = open(storage, &id).await?;
-    match open(storage, &id).await {
-        Err(StorageError::Busy) => println!("a second owner of {} is refused", id.as_str()),
-        Err(error) => return Err(error.into()),
-        Ok(_) => return Err("two owners hold one session".into()),
+async fn ask(agent: &Agent, question: &str) -> Result<(), Box<dyn Error>> {
+    println!("> {question}");
+    let mut turn = agent.send(question).await?;
+    while let Some(event) = turn.next().await {
+        match event {
+            TurnEvent::Text(text) => print!("{text}"),
+            TurnEvent::Review(Review::Permission(wish)) => {
+                println!("[allowed: {}]", wish.title());
+                agent.reviews().allow_once(&wish).await?;
+            }
+            TurnEvent::Review(Review::Question(asked)) => agent.reviews().decline(&asked).await?,
+            TurnEvent::Skipped => print!("[...]"),
+            _ => {}
+        }
+        std::io::stdout().flush()?;
     }
-    drop(held);
-    let again = open(storage, &id).await?;
-    println!("session {} opened again", again.id().as_str());
+    println!("\n[{:?}]", turn.result().await?);
     Ok(())
 }
 
+async fn converse(program: String, records: Arc<RecordStorage>) -> Result<(), Box<dyn Error>> {
+    let agent = AgentBuilder::new(Claude::at(program), env::current_dir()?)
+        .model("claude-opus-5")
+        .sessions(records)
+        .session("outside-example")
+        .start()
+        .await?;
+    let talked = async {
+        ask(&agent, "Say hello").await?;
+        ask(&agent, "Write it down").await
+    }
+    .await;
+    let report = agent.close(Close::WhenIdle).await?;
+    println!("released: {}", report.released());
+    talked
+}
+
 #[tokio::main]
-async fn main() -> Result<(), Failure> {
-    let folder = std::env::args_os()
-        .nth(1)
-        .ok_or("usage: outside-example <folder for the records>")?;
-    let storage = Arc::new(RecordStorage::new(folder)?);
-    storage.initialize().await?;
-    let result = hold_and_reopen(&storage).await;
-    storage.shutdown().await?;
-    result
+async fn main() -> Result<(), Box<dyn Error>> {
+    let mut arguments = env::args().skip(1);
+    let (Some(program), Some(folder)) = (arguments.next(), arguments.next()) else {
+        return Err("usage: outside-example <claude-agent-acp> <folder for the records>".into());
+    };
+    let records = Arc::new(RecordStorage::new(folder)?);
+    records.initialize().await?;
+    let talked = converse(program, records.clone()).await;
+    records.shutdown().await?;
+    talked
 }

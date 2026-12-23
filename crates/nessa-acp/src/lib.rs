@@ -28,6 +28,7 @@ pub(crate) mod process;
 pub(crate) mod profile;
 pub(crate) mod questions;
 pub mod sessions;
+mod standalone;
 pub(crate) mod start_stderr;
 pub(crate) mod tools;
 pub mod vendors;
