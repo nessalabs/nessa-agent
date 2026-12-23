@@ -620,6 +620,7 @@
       ]
     },
     "enterprise.join": {
+      "answeredWithin": 120,
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -630,6 +631,7 @@
       ]
     },
     "enterprise.repin": {
+      "answeredWithin": 120,
       "changes": true,
       "repeat": "once",
       "errors": [

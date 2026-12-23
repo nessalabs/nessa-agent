@@ -99,8 +99,7 @@ export type McpServersApi = {
   remove(params: McpServersRemoveParams): Promise<McpServersWriteResult>
   /**
    * Start the stored server under `name` once, list its tools and their MCP
-   * Apps, and stop it. A server turned off can be inspected. The client waits
-   * longer than the gateway may take to inspect it, stop it and answer.
+   * Apps, and stop it. A server turned off can be inspected.
    * @throws {@link NessaMcpServersError}: one of the `mcp_server_` codes for a
    * server that failed, `mcp_servers_busy` when inspections are running
    * already, `mcp_servers_stopping` when the gateway is stopping,

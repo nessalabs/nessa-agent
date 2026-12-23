@@ -14239,8 +14239,6 @@ pub const PASSIVE_READ_TIMEOUT_MS: u64 = 10000;
 /// Published passive read timing from the product schema, in milliseconds.
 pub const PASSIVE_DELIVERY_TIMEOUT_MS: u64 = 30000;
 /// Published passive read timing from the product schema, in milliseconds.
-pub const PASSIVE_CLIENT_ALLOWANCE_MS: u64 = 5000;
-/// Published passive read timing from the product schema, in milliseconds.
 pub const PASSIVE_MIN_REQUEST_TIMEOUT_MS: u64 = 45000;
 /// Event filter bounds published by the product schema.
 pub const MIN_EVENT_SUBSCRIPTION_KINDS: usize = 1;
@@ -19961,6 +19959,8 @@ impl ProductMethod {
                 TimeLimit::With(&["includeSourceHead"], Duration::from_millis(40000))
             }
             ProductMethod::IssueSubscribe => TimeLimit::Always(Duration::from_millis(40000)),
+            ProductMethod::EnterpriseJoin => TimeLimit::Always(Duration::from_millis(120000)),
+            ProductMethod::EnterpriseRepin => TimeLimit::Always(Duration::from_millis(120000)),
             ProductMethod::PagePublish => TimeLimit::Always(Duration::from_millis(120000)),
             ProductMethod::PageSetAccess => TimeLimit::Always(Duration::from_millis(120000)),
             ProductMethod::PagePublishDraft => TimeLimit::Always(Duration::from_millis(120000)),

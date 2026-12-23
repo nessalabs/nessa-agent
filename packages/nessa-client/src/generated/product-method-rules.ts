@@ -563,6 +563,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "invite_token_invalid",
       "enterprise_refused",
     ],
+    answeredWithin: { ms: 120000 },
   },
   "enterprise.repin": {
     changes: true,
@@ -573,6 +574,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "enterprise_unavailable",
       "invite_token_invalid",
     ],
+    answeredWithin: { ms: 120000 },
   },
   "enterprise.invites": {
     changes: false,

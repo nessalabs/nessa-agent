@@ -67,7 +67,7 @@ Sources:
 - **GROUPS-003**: A wrong group, action or field does not compile, and neither does a request ID where the contract has none.
   Required scenarios: wrong-call
 - **GROUPS-004**: A call waits as long as its method may take, unless the caller names a time limit. The client's own configured time limit can raise that and never lower it.
-  Required scenarios: waits-for-the-method, caller-decides, configured-longer, same-as-before
+  Required scenarios: waits-for-the-method, caller-decides, configured-longer
 - **GROUPS-005**: `connect` and the class of today reach the gateway over one connection each, and closing ends the groups' calls too.
   Required scenarios: groups-over-the-connection, class-and-groups-share, a-program-runs-a-chat
 - **GROUPS-006**: A plugin's page has exactly the calls whose method a plugin may ask for, under the same names as everywhere. Another call does not compile there and is not there at run time.

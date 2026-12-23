@@ -35,21 +35,8 @@ import {
 import type { ConversationActionOptions } from "./conversation-api.js"
 import { checkedRequests } from "./checked-requests.js"
 
-/**
- * How long this client waits on each of {@link McpAppsApi}'s calls, in
- * milliseconds, from the time limit the contract gives each method. What the
- * call deadlines cover, and what they do not, is the description of
- * `mcpAppCallTiming`, its one statement.
- */
 export const mcpAppDeadlines = Object.freeze({
-  /**
-   * `callTool`, `sendMessage` and `updateModelContext`. The client waits at
-   * least this long, longer when it is configured for longer.
-   */
   callToolMs: longestWait(ProductMethod.McpCallTool, {}) ?? ordinaryWaitMs,
-  /**
-   * `readResource`. The client waits at least this long.
-   */
   readResourceMs: longestWait(ProductMethod.McpReadResource, {}) ?? ordinaryWaitMs,
   /**
    * `fetchResource`: the ticket's own lifetime. The client gives up on the

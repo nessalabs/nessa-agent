@@ -361,8 +361,10 @@ test("passive timing publishes changed phase values and their derived client flo
       schema["x-passiveReadTiming"] = {
         readTimeoutMs: 61,
         deliveryTimeoutMs: 73,
-        clientAllowanceMs: 89,
       }
+    })
+    edit(path, "protocol/product/method-facts.json", (table) => {
+      table.timeLimits.travelSeconds = 7
     })
     const result = generate(path, "generate-product-protocol")
     assert.equal(result.status, 0, result.stderr)
@@ -376,13 +378,11 @@ test("passive timing publishes changed phase values and their derived client flo
     )
     assert.match(ts, /readTimeoutMs: 61/)
     assert.match(ts, /deliveryTimeoutMs: 73/)
-    assert.match(ts, /clientAllowanceMs: 89/)
-    assert.match(ts, /minRequestTimeoutMs: 223/)
+    assert.match(ts, /minRequestTimeoutMs: 7134/)
     for (const [name, value] of [
       ["READ_TIMEOUT_MS", 61],
       ["DELIVERY_TIMEOUT_MS", 73],
-      ["CLIENT_ALLOWANCE_MS", 89],
-      ["MIN_REQUEST_TIMEOUT_MS", 223],
+      ["MIN_REQUEST_TIMEOUT_MS", 7134],
     ])
       assert.match(rust, new RegExp(`PASSIVE_${name}: u64 = ${value};`))
   }))
@@ -656,8 +656,8 @@ for (const [name, value] of [
   ["readTimeoutMs", "10000"],
   ["deliveryTimeoutMs", -1],
   ["deliveryTimeoutMs", 1.5],
-  ["clientAllowanceMs", null],
-  ["clientAllowanceMs", 2_147_483_647],
+  ["deliveryTimeoutMs", 2_147_483_647],
+  ["clientAllowanceMs", 5000],
 ])
   test(`invalid passive ${name} ${value} preserves unpublished artifacts`, () =>
     fixture((path) => {
@@ -669,7 +669,10 @@ for (const [name, value] of [
         ["protocol/product/v1.json", ...productOutputs],
         () => generate(path, "generate-product-protocol"),
       )
-      assert.match(result.stderr, /Invalid passive read timing|deadline exceeds/)
+      assert.match(
+        result.stderr,
+        /Invalid passive read timing|deadline exceeds|unknown fields/,
+      )
     }))
 
 test("pairing owner changes derive auth constants and published shape before drift check", () =>

@@ -158,11 +158,13 @@ if (JSON.stringify(schema) !== ownedSchema) {
   })
 }
 
+const commonLimits = commonTimeLimits(factTable.timeLimits)
+
 // Timing is product policy, not a new wire field. The client must retain the
 // correlation through both server phases; a timer above the runtime range wraps.
 const timing = schema["x-passiveReadTiming"]
 const passiveReadTiming = {}
-for (const name of ["readTimeoutMs", "deliveryTimeoutMs", "clientAllowanceMs"]) {
+for (const name of ["readTimeoutMs", "deliveryTimeoutMs"]) {
   if (
     !timing ||
     !Object.hasOwn(timing, name) ||
@@ -172,10 +174,12 @@ for (const name of ["readTimeoutMs", "deliveryTimeoutMs", "clientAllowanceMs"]) 
     throw new Error(`Invalid passive read timing: ${name}`)
   passiveReadTiming[name] = timing[name]
 }
+if (Object.keys(timing).length !== Object.keys(passiveReadTiming).length)
+  throw new Error("Passive read timing has unknown fields")
 passiveReadTiming.minRequestTimeoutMs =
   passiveReadTiming.readTimeoutMs +
   passiveReadTiming.deliveryTimeoutMs +
-  passiveReadTiming.clientAllowanceMs
+  commonLimits.travelMs
 if (passiveReadTiming.minRequestTimeoutMs > 2_147_483_647)
   throw new Error("Passive request deadline exceeds the runtime timer range")
 
@@ -259,7 +263,7 @@ if (mcpServerInspect.requestDeadlineMs > 2_147_483_647)
   throw new Error("MCP server inspection deadline exceeds the runtime timer range")
 
 const timeLimits = {
-  common: commonTimeLimits(factTable.timeLimits),
+  common: commonLimits,
   owned: ownedTimeLimits(
     { passiveReadTiming, mcpAppCallTiming, mcpServerInspect },
     JSON.parse(
@@ -1253,13 +1257,13 @@ for (const name of ["deadlineMs", "maxToolPages", "maxUiReads", "maxConcurrent"]
 }
 contractRs += `/// Published lifetime of an MCP App's resource ticket from the product schema, in milliseconds.\npub const MCP_RESOURCE_TICKET_MS: u64 = ${bounds.mcpResourceTicketMs};\n`
 ts += `${doc(
-  "Passive source and delivery deadlines, plus the client allowance. The minimum request deadline is their sum; clients raise shorter configured timeouts to this floor.",
+  "Passive source and delivery deadlines. The minimum request deadline is their sum and the travel time of every method; clients raise shorter configured timeouts to this floor.",
 )}export const passiveReadTiming = ${JSON.stringify(passiveReadTiming)} as const\n`
 ts += `${doc(
-  "How long an MCP App's calls can take the gateway: a destructive tool's review waits up to reviewDeadlineMs for the person, then the call itself up to callTimeoutMs; a resource read up to readTimeoutMs; clientAllowanceMs covers audit writes, the response and scheduling. callDeadlineMs is reviewDeadlineMs + callTimeoutMs + clientAllowanceMs. A client waits at least callDeadlineMs for mcp.callTool and mcp.sendMessage, each of which can wait on a review, and for mcp.readResource and mcp.updateModelContext too, whose own steps fit within it; giving up sooner would drop an answer the gateway may still send. These bound a request to an open conversation. A closed one is opened first, the agent's launch and startup, and only then does the request's own budget, a review's among them, begin. No published deadline covers that opening, so a client that gives up after callDeadlineMs may still drop an answer the gateway sends later.",
+  "How long an MCP App's calls can take the gateway: a destructive tool's review waits up to reviewDeadlineMs for the person, then the call itself up to callTimeoutMs; a resource read up to readTimeoutMs; clientAllowanceMs covers audit writes, the response and scheduling. callDeadlineMs is reviewDeadlineMs + callTimeoutMs + clientAllowanceMs. callDeadlineMs is the time limit of the methods, and a client waits the travel time longer, for mcp.callTool and mcp.sendMessage, each of which can wait on a review, and for mcp.readResource and mcp.updateModelContext too, whose own steps fit within it; giving up sooner would drop an answer the gateway may still send. These bound a request to an open conversation. A closed one is opened first, the agent's launch and startup, and only then does the request's own budget, a review's among them, begin. No published deadline covers that opening, so a client that gives up then may still drop an answer the gateway sends later.",
 )}export const mcpAppCallTiming = ${JSON.stringify(mcpAppCallTiming)} as const\n`
 ts += `${doc(
-  "How mcpServers.inspect is bounded: one inspection runs at most deadlineMs, reads at most maxToolPages pages of tools and maxUiReads UI resources, and at most maxConcurrent run at once. The client waits requestDeadlineMs, the deadline plus clientAllowanceMs for stopping the server, the audit records and the response.",
+  "How mcpServers.inspect is bounded: one inspection runs at most deadlineMs, reads at most maxToolPages pages of tools and maxUiReads UI resources, and at most maxConcurrent run at once. The method's time limit is requestDeadlineMs, the deadline plus clientAllowanceMs for stopping the server, the audit records and the response; a client waits the travel time longer.",
 )}export const mcpServerInspect = ${JSON.stringify(mcpServerInspect)} as const\n`
 ts += `${doc(
   "The SDK's rules for a stored MCP server, as x-mcpServerRules publishes them: at most maxServers servers, the managed one included; a name of 1 to nameMaxBytes bytes; at most maxArgs arguments of at most argMaxBytes bytes each; a variable name of 1 to environmentNameMaxBytes bytes. The gateway refuses past them (mcp_servers_invalid); a client may refuse early by reading these.",

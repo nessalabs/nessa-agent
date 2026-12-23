@@ -4622,7 +4622,7 @@ impl Method for EnterpriseJoin {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = dto::EnterpriseTokenParams;
     type Answer = dto::EnterpriseJoinResult;
     type Error = EnterpriseJoinError;
@@ -4633,7 +4633,7 @@ impl Method for EnterpriseRepin {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = dto::EnterpriseTokenParams;
     type Answer = dto::EnterpriseRevisionResult;
     type Error = EnterpriseRepinError;
