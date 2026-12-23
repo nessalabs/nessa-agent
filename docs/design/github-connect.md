@@ -144,12 +144,15 @@ locked generation before changing live-event bindings or calling the sign-in own
 A disconnect rechecks after an awaited live-event change, before it reaches the
 sign-in owner. The owner independently captures its generation before its own
 provider and storage work. A stale queued command therefore cannot borrow the
-new unlock. `a_queued_disconnect_cannot_delete_a_sign_in_restored_by_a_new_unlock`
-exercises G22 through the product dispatcher and encrypted token store.
+new unlock. `spec_workarea_016_a_sign_out_waiting_for_a_connect_leaves_the_next_unlock_alone`
+exercises G22 through the way in, with a stand-in vault and store.
 For G23, the SQLite selection owner checks the admitted generation while it
 commits, under the vault's unlock guard. If a lock or unlock intervened, the
-transaction rolls back with `vault_locked`. Store and product tests pause an
-old selection, restore a new binding, then resume both disable and disconnect.
+transaction rolls back with `vault_locked`.
+`an_in_flight_old_unlock_cannot_disable_live_events_of_the_new_one` pauses such a
+commit over the real vault and SQLite;
+`spec_workarea_016_a_vault_that_locks_while_live_events_change_stops_there` shows
+that neither method goes on after it.
 
 Every change takes `changes` first (a tokio mutex), so each sees the state
 the last one left. A read (`status`, `token`) takes only the state and never
@@ -195,7 +198,8 @@ GitHub's Settings › Applications for that.
 (`protocol/product/manifest.json`), each `issues.manage` in Cedar and
 taking `{}`. Each answers a `GithubConnection` (`protocol/product/v1.json`).
 `github_not_configured` when the gateway runs without agents or could not
-read its app. See the [protocol table](../../protocol/README.md).
+read its app. The handlers are in `crates/nessa-gateway-work/src/github`, under
+[WORKAREA-013 to 019](../features/gateway/work-area.md). See the [protocol table](../../protocol/README.md).
 
 ## Checks
 
@@ -206,6 +210,8 @@ read its app. See the [protocol table](../../protocol/README.md).
   `crates/nessa-github-access`).
 - The HTTP answers, fixed repository path, app file, encrypted vault entry and audit:
   tests beside each in `nessa-github`, `nessa-github-https` and `nessa-gateway-work/src/github`.
+- Every `github.*` method and each refusal, through the way in:
+  `crates/nessa-gateway-work/tests/github_methods.rs`.
 - The broker's fixed tool schemas and argument rejection:
   `composition/github_tools.rs`; the shell command environment drops the
   Nessa sign-in (`crates/nessa-mcp/src/main.rs`).

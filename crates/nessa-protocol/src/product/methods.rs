@@ -30,11 +30,6 @@ impl ErrorCode for dto::AppsErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::McpServersErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 impl ErrorCode for dto::AgentRuntimeCommandErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
@@ -51,11 +46,6 @@ impl ErrorCode for outcomes::CatalogueReadErrorCode {
     }
 }
 impl ErrorCode for dto::PairingErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::GithubErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -562,6 +552,80 @@ impl ErrorCode for BrowserLoginCodeError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordListError {
+    AppNotInstalled,
+    AppsStorageUnavailable,
+}
+impl ErrorCode for RecordListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppNotInstalled => "app_not_installed",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordReadError {
+    AppsStorageUnavailable,
+}
+impl ErrorCode for RecordReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecordWriteError {
+    AppNotInstalled,
+    AppRecordConflict(dto::AppRecordConflict),
+    AppRecordsFull,
+    AppsStorageUnavailable,
+}
+impl ErrorCode for RecordWriteError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::AppNotInstalled => "app_not_installed",
+            Self::AppRecordConflict(_) => "app_record_conflict",
+            Self::AppRecordsFull => "app_records_full",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::AppRecordConflict(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecordDeleteError {
+    AppNotInstalled,
+    AppRecordConflict(dto::AppRecordConflict),
+    AppsAuditUnavailable,
+    AppsStorageUnavailable,
+}
+impl ErrorCode for RecordDeleteError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::AppNotInstalled => "app_not_installed",
+            Self::AppRecordConflict(_) => "app_record_conflict",
+            Self::AppsAuditUnavailable => "apps_audit_unavailable",
+            Self::AppsStorageUnavailable => "apps_storage_unavailable",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::AppRecordConflict(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentsFollowError {
     FollowLimitReached,
 }
@@ -578,6 +642,467 @@ pub enum FollowsStopError {}
 impl ErrorCode for FollowsStopError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpServersListError {
+    McpServersNotConfigured,
+    McpServersConfigInvalid,
+    McpServersConfigTooLarge(Option<dto::McpServersConfigTooLargeDetails>),
+    McpServersStorageUnavailable(dto::McpServersStorageUnavailableDetails),
+}
+impl ErrorCode for McpServersListError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::McpServersNotConfigured => "mcp_servers_not_configured",
+            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
+            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
+            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::McpServersConfigTooLarge(details) => {
+                details.as_ref().map(|details| json!(details))
+            }
+            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpServersSaveError {
+    McpServersNotConfigured,
+    McpServersInvalid(dto::McpServersInvalidDetails),
+    McpServersReservedName,
+    McpServersNotFound,
+    McpServersRevisionConflict(dto::McpServersRevisionConflictDetails),
+    McpServersBusy,
+    McpServersConfigInvalid,
+    McpServersConfigTooLarge(Option<dto::McpServersConfigTooLargeDetails>),
+    McpServersStorageUnavailable(dto::McpServersStorageUnavailableDetails),
+    AuditUnavailable(dto::McpServersAuditUnavailableDetails),
+    McpServersStopping,
+    McpServersAuthorizationHeld(dto::McpServersAuthorizationHeldDetails),
+}
+impl ErrorCode for McpServersSaveError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::McpServersNotConfigured => "mcp_servers_not_configured",
+            Self::McpServersInvalid(_) => "mcp_servers_invalid",
+            Self::McpServersReservedName => "mcp_servers_reserved_name",
+            Self::McpServersNotFound => "mcp_servers_not_found",
+            Self::McpServersRevisionConflict(_) => "mcp_servers_revision_conflict",
+            Self::McpServersBusy => "mcp_servers_busy",
+            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
+            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
+            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+            Self::AuditUnavailable(_) => "audit_unavailable",
+            Self::McpServersStopping => "mcp_servers_stopping",
+            Self::McpServersAuthorizationHeld(_) => "mcp_servers_authorization_held",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::McpServersInvalid(details) => Some(json!(details)),
+            Self::McpServersRevisionConflict(details) => Some(json!(details)),
+            Self::McpServersConfigTooLarge(details) => {
+                details.as_ref().map(|details| json!(details))
+            }
+            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            Self::AuditUnavailable(details) => Some(json!(details)),
+            Self::McpServersAuthorizationHeld(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpServersRemoveError {
+    McpServersNotConfigured,
+    McpServersReservedName,
+    McpServersNotFound,
+    McpServersRevisionConflict(dto::McpServersRevisionConflictDetails),
+    McpServersBusy,
+    McpServersConfigInvalid,
+    McpServersConfigTooLarge(Option<dto::McpServersConfigTooLargeDetails>),
+    McpServersStorageUnavailable(dto::McpServersStorageUnavailableDetails),
+    AuditUnavailable(dto::McpServersAuditUnavailableDetails),
+    McpServersStopping,
+    McpServersAuthorizationHeld(dto::McpServersAuthorizationHeldDetails),
+}
+impl ErrorCode for McpServersRemoveError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::McpServersNotConfigured => "mcp_servers_not_configured",
+            Self::McpServersReservedName => "mcp_servers_reserved_name",
+            Self::McpServersNotFound => "mcp_servers_not_found",
+            Self::McpServersRevisionConflict(_) => "mcp_servers_revision_conflict",
+            Self::McpServersBusy => "mcp_servers_busy",
+            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
+            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
+            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+            Self::AuditUnavailable(_) => "audit_unavailable",
+            Self::McpServersStopping => "mcp_servers_stopping",
+            Self::McpServersAuthorizationHeld(_) => "mcp_servers_authorization_held",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::McpServersRevisionConflict(details) => Some(json!(details)),
+            Self::McpServersConfigTooLarge(details) => {
+                details.as_ref().map(|details| json!(details))
+            }
+            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            Self::AuditUnavailable(details) => Some(json!(details)),
+            Self::McpServersAuthorizationHeld(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpServersInspectError {
+    McpServersNotConfigured,
+    McpServersInvalid(dto::McpServersInvalidDetails),
+    McpServersReservedName,
+    McpServersNotFound,
+    McpServersBusy,
+    McpServersConfigInvalid,
+    McpServersConfigTooLarge(Option<dto::McpServersConfigTooLargeDetails>),
+    McpServersStorageUnavailable(dto::McpServersStorageUnavailableDetails),
+    AuditUnavailable(dto::McpServersAuditUnavailableDetails),
+    McpServersStopping,
+    McpServerStartFailed,
+    McpServerTimedOut,
+    McpServerGone,
+    McpServerMalformed,
+    McpServerRemoteError(Option<dto::McpRemoteErrorDetails>),
+    McpServerUnreachable,
+    McpServerUnauthorized,
+    McpServerInsufficientScope,
+    McpServerSessionCollision,
+}
+impl ErrorCode for McpServersInspectError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::McpServersNotConfigured => "mcp_servers_not_configured",
+            Self::McpServersInvalid(_) => "mcp_servers_invalid",
+            Self::McpServersReservedName => "mcp_servers_reserved_name",
+            Self::McpServersNotFound => "mcp_servers_not_found",
+            Self::McpServersBusy => "mcp_servers_busy",
+            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
+            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
+            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+            Self::AuditUnavailable(_) => "audit_unavailable",
+            Self::McpServersStopping => "mcp_servers_stopping",
+            Self::McpServerStartFailed => "mcp_server_start_failed",
+            Self::McpServerTimedOut => "mcp_server_timed_out",
+            Self::McpServerGone => "mcp_server_gone",
+            Self::McpServerMalformed => "mcp_server_malformed",
+            Self::McpServerRemoteError(_) => "mcp_server_remote_error",
+            Self::McpServerUnreachable => "mcp_server_unreachable",
+            Self::McpServerUnauthorized => "mcp_server_unauthorized",
+            Self::McpServerInsufficientScope => "mcp_server_insufficient_scope",
+            Self::McpServerSessionCollision => "mcp_server_session_collision",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::McpServersInvalid(details) => Some(json!(details)),
+            Self::McpServersConfigTooLarge(details) => {
+                details.as_ref().map(|details| json!(details))
+            }
+            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            Self::AuditUnavailable(details) => Some(json!(details)),
+            Self::McpServerRemoteError(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpServersAuthorizeError {
+    McpServersNotConfigured,
+    McpServersNotFound,
+    McpServersRevisionConflict(dto::McpServersRevisionConflictDetails),
+    McpServersBusy,
+    McpServersConfigInvalid,
+    McpServersConfigTooLarge(Option<dto::McpServersConfigTooLargeDetails>),
+    McpServersStorageUnavailable(dto::McpServersStorageUnavailableDetails),
+    AuditUnavailable(dto::McpServersAuditUnavailableDetails),
+    McpServersStoreUnavailable,
+    McpServersRegistrationUnsupported,
+    McpServersDiscoveryFailed,
+    McpServersAuthorizationIncomplete,
+}
+impl ErrorCode for McpServersAuthorizeError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::McpServersNotConfigured => "mcp_servers_not_configured",
+            Self::McpServersNotFound => "mcp_servers_not_found",
+            Self::McpServersRevisionConflict(_) => "mcp_servers_revision_conflict",
+            Self::McpServersBusy => "mcp_servers_busy",
+            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
+            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
+            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+            Self::AuditUnavailable(_) => "audit_unavailable",
+            Self::McpServersStoreUnavailable => "mcp_servers_store_unavailable",
+            Self::McpServersRegistrationUnsupported => "mcp_servers_registration_unsupported",
+            Self::McpServersDiscoveryFailed => "mcp_servers_discovery_failed",
+            Self::McpServersAuthorizationIncomplete => "mcp_servers_authorization_incomplete",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::McpServersRevisionConflict(details) => Some(json!(details)),
+            Self::McpServersConfigTooLarge(details) => {
+                details.as_ref().map(|details| json!(details))
+            }
+            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            Self::AuditUnavailable(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpServersRevokeError {
+    McpServersNotConfigured,
+    McpServersNotFound,
+    McpServersRevisionConflict(dto::McpServersRevisionConflictDetails),
+    McpServersConfigInvalid,
+    McpServersConfigTooLarge(Option<dto::McpServersConfigTooLargeDetails>),
+    McpServersStorageUnavailable(dto::McpServersStorageUnavailableDetails),
+}
+impl ErrorCode for McpServersRevokeError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::McpServersNotConfigured => "mcp_servers_not_configured",
+            Self::McpServersNotFound => "mcp_servers_not_found",
+            Self::McpServersRevisionConflict(_) => "mcp_servers_revision_conflict",
+            Self::McpServersConfigInvalid => "mcp_servers_config_invalid",
+            Self::McpServersConfigTooLarge(_) => "mcp_servers_config_too_large",
+            Self::McpServersStorageUnavailable(_) => "mcp_servers_storage_unavailable",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::McpServersRevisionConflict(details) => Some(json!(details)),
+            Self::McpServersConfigTooLarge(details) => {
+                details.as_ref().map(|details| json!(details))
+            }
+            Self::McpServersStorageUnavailable(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubLiveEventsError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubLiveUnavailable,
+    GithubLiveCapacity,
+}
+impl ErrorCode for GithubLiveEventsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubLiveUnavailable => "github_live_unavailable",
+            Self::GithubLiveCapacity => "github_live_capacity",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubStatusError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubLiveUnavailable,
+}
+impl ErrorCode for GithubStatusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubLiveUnavailable => "github_live_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubConnectError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubUnreachable,
+    GithubRejected,
+    GithubStorageUnavailable,
+    GithubAuditUnavailable,
+    GithubLiveUnavailable,
+}
+impl ErrorCode for GithubConnectError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubUnreachable => "github_unreachable",
+            Self::GithubRejected => "github_rejected",
+            Self::GithubStorageUnavailable => "github_storage_unavailable",
+            Self::GithubAuditUnavailable => "github_audit_unavailable",
+            Self::GithubLiveUnavailable => "github_live_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubCancelError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubStorageUnavailable,
+    GithubAuditUnavailable,
+    GithubLiveUnavailable,
+}
+impl ErrorCode for GithubCancelError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubStorageUnavailable => "github_storage_unavailable",
+            Self::GithubAuditUnavailable => "github_audit_unavailable",
+            Self::GithubLiveUnavailable => "github_live_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubDisconnectError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubStorageUnavailable,
+    GithubAuditUnavailable,
+    GithubLiveUnavailable,
+}
+impl ErrorCode for GithubDisconnectError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubStorageUnavailable => "github_storage_unavailable",
+            Self::GithubAuditUnavailable => "github_audit_unavailable",
+            Self::GithubLiveUnavailable => "github_live_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubRepositoriesError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubNotConnected,
+    GithubUnreachable,
+}
+impl ErrorCode for GithubRepositoriesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubUnreachable => "github_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubFeedError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubNotConnected,
+    GithubUnreachable,
+}
+impl ErrorCode for GithubFeedError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubUnreachable => "github_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubCommentsError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubNotConnected,
+    GithubUnreachable,
+}
+impl ErrorCode for GithubCommentsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubUnreachable => "github_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubAddCommentError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubNotConnected,
+    GithubUnreachable,
+}
+impl ErrorCode for GithubAddCommentError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubUnreachable => "github_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubReactCommentError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubNotConnected,
+    GithubUnreachable,
+}
+impl ErrorCode for GithubReactCommentError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubUnreachable => "github_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubUnreactCommentError {
+    GithubNotConfigured,
+    VaultLocked,
+    GithubNotConnected,
+    GithubUnreachable,
+}
+impl ErrorCode for GithubUnreactCommentError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GithubNotConfigured => "github_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::GithubNotConnected => "github_not_connected",
+            Self::GithubUnreachable => "github_unreachable",
+        }
     }
 }
 
@@ -2237,7 +2762,7 @@ impl Method for RecordList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppRecordListParams;
     type Answer = dto::AppRecordListResult;
-    type Error = UnlistedCode;
+    type Error = RecordListError;
 }
 pub struct RecordRead;
 impl Method for RecordRead {
@@ -2248,7 +2773,7 @@ impl Method for RecordRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppRecordReadParams;
     type Answer = dto::AppRecordReadResult;
-    type Error = UnlistedCode;
+    type Error = RecordReadError;
 }
 pub struct RecordWrite;
 impl Method for RecordWrite {
@@ -2259,7 +2784,7 @@ impl Method for RecordWrite {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppRecordWriteParams;
     type Answer = dto::AppRecordWriteResult;
-    type Error = UnlistedCode;
+    type Error = RecordWriteError;
 }
 pub struct RecordDelete;
 impl Method for RecordDelete {
@@ -2270,7 +2795,7 @@ impl Method for RecordDelete {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AppRecordDeleteParams;
     type Answer = dto::AppRecordDeleteResult;
-    type Error = UnlistedCode;
+    type Error = RecordDeleteError;
 }
 pub struct ReferenceOpen;
 impl Method for ReferenceOpen {
@@ -2677,7 +3202,7 @@ impl Method for McpServersList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::McpServersListResult;
-    type Error = dto::McpServersErrorCode;
+    type Error = McpServersListError;
 }
 pub struct McpServersSave;
 impl Method for McpServersSave {
@@ -2685,10 +3210,10 @@ impl Method for McpServersSave {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
     type Params = dto::McpServersSaveParams;
     type Answer = dto::McpServersWriteResult;
-    type Error = dto::McpServersErrorCode;
+    type Error = McpServersSaveError;
 }
 pub struct McpServersRemove;
 impl Method for McpServersRemove {
@@ -2696,10 +3221,10 @@ impl Method for McpServersRemove {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
     type Params = dto::McpServersRemoveParams;
     type Answer = dto::McpServersWriteResult;
-    type Error = dto::McpServersErrorCode;
+    type Error = McpServersRemoveError;
 }
 pub struct McpServersInspect;
 impl Method for McpServersInspect {
@@ -2710,7 +3235,7 @@ impl Method for McpServersInspect {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = dto::McpServersInspectParams;
     type Answer = dto::McpServersInspectResult;
-    type Error = dto::McpServersErrorCode;
+    type Error = McpServersInspectError;
 }
 pub struct McpServersAuthorize;
 impl Method for McpServersAuthorize {
@@ -2718,10 +3243,10 @@ impl Method for McpServersAuthorize {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = dto::McpServersAuthorizeParams;
     type Answer = dto::McpServersAuthorizeResult;
-    type Error = dto::McpServersErrorCode;
+    type Error = McpServersAuthorizeError;
 }
 pub struct McpServersRevoke;
 impl Method for McpServersRevoke {
@@ -2729,10 +3254,10 @@ impl Method for McpServersRevoke {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("plugins.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
     type Params = dto::McpServersRevokeParams;
     type Answer = dto::McpServersRevokeResult;
-    type Error = dto::McpServersErrorCode;
+    type Error = McpServersRevokeError;
 }
 pub struct AppsTrusted;
 impl Method for AppsTrusted {
@@ -3114,10 +3639,10 @@ impl Method for GithubLiveEvents {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::GithubLiveEventsParams;
     type Answer = dto::GithubConnection;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubLiveEventsError;
 }
 pub struct GithubStatus;
 impl Method for GithubStatus {
@@ -3125,10 +3650,10 @@ impl Method for GithubStatus {
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = dto::GithubConnection;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubStatusError;
 }
 pub struct GithubConnect;
 impl Method for GithubConnect {
@@ -3136,10 +3661,10 @@ impl Method for GithubConnect {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = dto::GithubConnection;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubConnectError;
 }
 pub struct DevicesList;
 impl Method for DevicesList {
@@ -3158,10 +3683,10 @@ impl Method for GithubCancel {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = dto::GithubConnection;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubCancelError;
 }
 pub struct GithubDisconnect;
 impl Method for GithubDisconnect {
@@ -3169,10 +3694,10 @@ impl Method for GithubDisconnect {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = NoParams;
     type Answer = dto::GithubConnection;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubDisconnectError;
 }
 pub struct GithubRepositories;
 impl Method for GithubRepositories {
@@ -3180,10 +3705,10 @@ impl Method for GithubRepositories {
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = NoParams;
     type Answer = dto::GithubRepositoriesResult;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubRepositoriesError;
 }
 pub struct GithubFeed;
 impl Method for GithubFeed {
@@ -3191,10 +3716,10 @@ impl Method for GithubFeed {
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = dto::GithubFeedParams;
     type Answer = dto::GithubFeedResult;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubFeedError;
 }
 pub struct GithubComments;
 impl Method for GithubComments {
@@ -3202,10 +3727,10 @@ impl Method for GithubComments {
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = dto::GithubCommentsParams;
     type Answer = dto::GithubCommentsResult;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubCommentsError;
 }
 pub struct GithubAddComment;
 impl Method for GithubAddComment {
@@ -3213,10 +3738,10 @@ impl Method for GithubAddComment {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = dto::GithubAddCommentParams;
     type Answer = dto::GithubAddCommentResult;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubAddCommentError;
 }
 pub struct GithubReactComment;
 impl Method for GithubReactComment {
@@ -3224,10 +3749,10 @@ impl Method for GithubReactComment {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = dto::GithubReactCommentParams;
     type Answer = dto::GithubReactCommentResult;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubReactCommentError;
 }
 pub struct GithubUnreactComment;
 impl Method for GithubUnreactComment {
@@ -3235,10 +3760,10 @@ impl Method for GithubUnreactComment {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("issues.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = dto::GithubUnreactCommentParams;
     type Answer = dto::GithubUnreactCommentResult;
-    type Error = dto::GithubErrorCode;
+    type Error = GithubUnreactCommentError;
 }
 pub struct PeerEnroll;
 impl Method for PeerEnroll {

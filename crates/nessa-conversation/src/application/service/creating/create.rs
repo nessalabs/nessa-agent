@@ -17,8 +17,6 @@ use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-/// One creation's place among the live conversations, held from its capacity
-/// check until its slot is in the map (`Inner::creating`).
 struct CreationPlace<'a>(&'a AtomicUsize);
 
 impl<'a> CreationPlace<'a> {
@@ -124,6 +122,7 @@ impl ConversationService {
                 service.access().admit(&current, &caller)?;
                 service
                     .inner
+                    .creating
                     .creation_audit
                     .record(crate::application::ConversationCreationAuditRecord {
                         conversation_id: record.id().clone(),
@@ -244,7 +243,7 @@ impl ConversationService {
                 break None;
             }
             match CreationPlace::take(
-                &service.inner.creating,
+                &service.inner.creating.creating,
                 owners.len(),
                 service.inner.limits.max_conversations,
             ) {
@@ -322,6 +321,7 @@ impl ConversationService {
         {
             service
                 .inner
+                .creating
                 .creation_audit
                 .record(crate::application::ConversationCreationAuditRecord {
                     conversation_id: record.id().clone(),
@@ -348,7 +348,7 @@ impl ConversationService {
             // it is checked as any other.
             if place.is_none()
                 && !owners.contains_key(&id)
-                && owners.len() + service.inner.creating.load(Ordering::SeqCst)
+                && owners.len() + service.inner.creating.creating.load(Ordering::SeqCst)
                     >= service.inner.limits.max_conversations
             {
                 drop(owners);
@@ -406,6 +406,7 @@ impl ConversationService {
         record: &Conversation,
     ) -> Result<(), ConversationError> {
         self.inner
+            .creating
             .creation_audit
             .record(crate::application::ConversationCreationAuditRecord {
                 conversation_id: record.id().clone(),
@@ -551,7 +552,7 @@ impl ConversationService {
                 {
                     return Err(ConversationError::RequestConflict.into());
                 }
-                if owners.len() + self.inner.creating.load(Ordering::SeqCst)
+                if owners.len() + self.inner.creating.creating.load(Ordering::SeqCst)
                     >= self.inner.limits.max_conversations
                 {
                     drop(owners);
