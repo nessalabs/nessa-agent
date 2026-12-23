@@ -778,8 +778,6 @@ fn visitor_statement_refuses_device_pairing_with_server_read() {
     }
 }
 
-/// One permission of a person's own work never stands in for another, for a
-/// member or an admin.
 /// The policy's list of what a person may hold is the contract's: every other
 /// action the policy knows is refused.
 #[test]
@@ -807,6 +805,8 @@ fn spec_authz_008_a_person_holds_only_listed_permissions() {
     }
 }
 
+/// One permission of a person's own work never stands in for another, for a
+/// member or an admin.
 #[test]
 fn spec_authz_007_one_permission_one_thing() {
     let (context, _, resource, mut snapshot) = request_values();

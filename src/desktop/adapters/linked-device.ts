@@ -3,8 +3,8 @@
  * by Settings › Linked devices (to list and revoke them) and by the share
  * dialog (to offer them as share targets). A linked device is a non-revoked
  * credential that is not this session's and whose grants are exactly a paired
- * device's: `conversation.read` alone, or exactly what the owner's phone
- * holds, in the order the gateway issues it. The wire's credential list has no device marker,
+ * device's: `conversation.read` alone, or exactly what the owner's phone holds
+ * or held, in the order the gateway issues it. The wire's credential list has no device marker,
  * so a credential issued by hand with the same grants looks the same. Whether a
  * share to it is admitted stays the gateway's to say
  * (`share_target_not_paired`); this only decides what is offered.
@@ -25,16 +25,13 @@ export function linkedDeviceOf(
   )
     return undefined
   const actions = credential.grants.map((grant) => grant.action).join(" ")
-  const fullAccess = actions === OWNER_PHONE_ACTIONS
-  if (!fullAccess && actions !== "conversation.read" && actions !== RETIRED_PHONE_ACTIONS)
-    return undefined
-  return { credentialId: credential.id, issuedAt: credential.issuedAt, fullAccess }
+  const access = ACCESS.get(actions)
+  return access && { credentialId: credential.id, issuedAt: credential.issuedAt, access }
 }
 
-const OWNER_PHONE_ACTIONS = ownerPhonePermissions.join(" ")
-
-/**
- * What a phone held before each kind of work had its own permission. It can do
- * none of that work now, and stays listed so that it can be removed.
- */
-const RETIRED_PHONE_ACTIONS = "conversation.read conversation.write server.read"
+/** What each paired device's grants, in the order they are issued, let it do. */
+const ACCESS = new Map<string, LinkedDevice["access"]>([
+  [ownerPhonePermissions.join(" "), "full"],
+  ["conversation.read", "shared"],
+  ["conversation.read conversation.write server.read", "outdated"],
+])

@@ -4040,9 +4040,6 @@ mod tests {
         assert!(ready(store.verify(&recovered.evidence, &audience)).is_ok());
     }
 
-    /// Design row S18: recovery issues exactly the owner grants it is given, for
-    /// the same owner, and revokes the earlier owner credential, so an owner
-    /// credential from an earlier grant set is brought to the current one.
     /// A registry written before each kind of work had its own permission opens,
     /// and its owner recovers into today's permissions.
     #[test]
@@ -4075,6 +4072,9 @@ mod tests {
         assert!(ready(store.verify(&recovered.evidence, &audience)).is_ok());
     }
 
+    /// Design row S18: recovery issues exactly the owner grants it is given, for
+    /// the same owner, and revokes the earlier owner credential, so an owner
+    /// credential from an earlier grant set is brought to the current one.
     #[test]
     fn recovery_issues_the_given_owner_grants_and_revokes_the_old_owner() {
         let root = tempfile::tempdir().unwrap();

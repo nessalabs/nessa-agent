@@ -89,6 +89,11 @@ function client(
                 "sessions.read",
                 "server.read",
               ]),
+              credential("old-owner-phone", [
+                "conversation.read",
+                "conversation.write",
+                "server.read",
+              ]),
               credential("tablet", ["conversation.read"]),
             ],
           })),

@@ -753,7 +753,7 @@ describe("Linked devices", () => {
           },
         ],
         devices: [
-          { credentialId: "device-1", issuedAt: 1_700_000_000, fullAccess: false },
+          { credentialId: "device-1", issuedAt: 1_700_000_000, access: "shared" },
         ],
       },
     }))
@@ -814,7 +814,7 @@ describe("Linked devices", () => {
         kind: "on",
         enrollments: [],
         devices: [
-          { credentialId: "device-1", issuedAt: 1_700_000_000, fullAccess: false },
+          { credentialId: "device-1", issuedAt: 1_700_000_000, access: "shared" },
         ],
       },
     }))

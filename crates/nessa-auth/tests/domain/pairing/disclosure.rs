@@ -392,3 +392,30 @@ fn owner_phone_disclosure_requires_full_same_resource_ordered_capabilities() {
         );
     }
 }
+
+/// A pairing is read back with what it gave when it was made. Only the owner's
+/// phone was ever given more than one permission, so only it has an older list.
+#[test]
+fn spec_authz_008_a_pairing_is_read_back_with_what_it_gave() {
+    let on = || resource("org-1", "gateway-1");
+    let before = ["conversation.read", "conversation.write", "server.read"];
+    let phone = ConsentClass::OwnerPhoneReadWrite;
+    let today = nessa_types::permissions::OWNER_PHONE;
+    assert_eq!(phone.recorded(on(), today.into_iter()), Ok(true));
+    assert_eq!(phone.recorded(on(), before.into_iter()), Ok(true));
+    for partial in [&before[..2], &today[..7], &["conversation.write"][..]] {
+        assert_eq!(
+            phone.recorded(on(), partial.iter().copied()),
+            Ok(false),
+            "{partial:?}"
+        );
+    }
+    for class in [
+        ConsentClass::DeviceRead,
+        ConsentClass::PeerRead,
+        ConsentClass::PeerEnvironment,
+    ] {
+        assert_eq!(class.recorded(on(), before.into_iter()), Ok(false));
+        assert_eq!(class.recorded(on(), today.into_iter()), Ok(false));
+    }
+}

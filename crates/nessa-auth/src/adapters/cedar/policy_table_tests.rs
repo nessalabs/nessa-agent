@@ -1055,6 +1055,11 @@ fn spec_authz_003_app_author_stored() {
 }
 
 #[test]
+fn spec_authz_003_old_word_stored() {
+    holds("old-word-stored");
+}
+
+#[test]
 fn spec_authz_003_app_identity_only() {
     holds("app-identity-only");
 }

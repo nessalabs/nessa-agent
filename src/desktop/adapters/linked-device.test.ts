@@ -20,7 +20,7 @@ const credential = (principalId: string, actions: string[]) => ({
 it("never takes an outside app's key for a linked device, whatever its grants", () => {
   const phone = [...ownerPhonePermissions]
   expect(linkedDeviceOf(credential("person", phone), "mine")).toMatchObject({
-    fullAccess: true,
+    access: "full",
   })
   expect(
     linkedDeviceOf(credential(outsidePrincipal("1", "Board", 256), phone), "mine"),
@@ -30,6 +30,6 @@ it("never takes an outside app's key for a linked device, whatever its grants", 
 it("still lists a phone paired before the permissions were split, so it can be removed", () => {
   const before = ["conversation.read", "conversation.write", "server.read"]
   expect(linkedDeviceOf(credential("person", before), "mine")).toMatchObject({
-    fullAccess: false,
+    access: "outdated",
   })
 })

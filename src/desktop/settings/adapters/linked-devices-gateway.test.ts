@@ -181,8 +181,8 @@ describe("linkedDevicesGateway", () => {
     })
     const read = await gatewayFor(current).read()
     expect(read.ok && read.value.kind === "on" && read.value.devices).toEqual([
-      { credentialId: "device-1", issuedAt: 1_700_000_000, fullAccess: false },
-      { credentialId: "phone", issuedAt: 1_700_000_000, fullAccess: true },
+      { credentialId: "device-1", issuedAt: 1_700_000_000, access: "shared" },
+      { credentialId: "phone", issuedAt: 1_700_000_000, access: "full" },
     ])
   })
 

@@ -129,7 +129,8 @@ is what lets it pair a device, whose consent is to read conversations. Credentia
 issued before keep the grants they were issued with, and one that held
 `conversation.write` can do none of a person's own work: run `auth recover-owner`
 (below) to bring the owner credential to the current grants, and re-provision the
-panel with `auth provision-surface --local --surface-id nessa-panel`.
+panel with `auth provision-surface --local --surface-id nessa-panel`. Do the same for
+`nessa-mcp` and every other surface, and make outside apps' keys and phone pairings again.
 Use `auth init --local --owner-token-file /absolute/new.token --chat-grants server.read,projects.read,sessions.read,sessions.change`
 to restrict initial chat access. Client metadata never grants permissions.
 
