@@ -230,7 +230,7 @@ export interface GatewayClient {
   /** Where a message's images are put before it names them. */
   readonly attachments: Pick<AttachmentApi, "begin" | "upload">
   readonly team?: TeamApi
-  readonly subscriptions: Pick<SubscriptionApi, "view" | "list" | "artifact">
+  readonly subscriptions: Pick<SubscriptionApi, "view" | "list">
   /** The person's channels, which the index lists and a new session names. */
   readonly channels: Pick<ChannelApi, "list" | "create">
   /** The gateway's agents, whose default its default channel starts new sessions on. */

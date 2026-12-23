@@ -21,7 +21,7 @@ use nessa_agent_engine::agent_execution::sessions::{
     ProviderContext, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionStorage, SessionStorageLease, StorageError, StorageFuture,
 };
-use nessa_conversation::conversation_test_support::{
+use nessa_conversation_stores::conversation_test_support::{
     AcceptingAudit, Provider, ProviderFactory, TestClock,
 };
 use nessa_session_store::InMemoryStorage;

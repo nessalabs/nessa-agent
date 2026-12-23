@@ -25,7 +25,7 @@ use nessa_backup::domain::{
 };
 
 const METADATA_SCHEMA: &str =
-    include_str!("../../../nessa-conversation/src/infrastructure/schema.sql");
+    include_str!("../../../nessa-conversation-stores/src/infrastructure/schema.sql");
 
 /// `namespace` is itself a staged or accepted restore tree.
 pub(crate) fn namespace_is_restore_root(namespace: &Path) -> bool {

@@ -11,7 +11,7 @@ sourceRevision: "375348dc6b5774035103b7a414dbd6b51b70f031"
 sources:
   - design/features/gateway/plugins.md
   - design/features/gateway/plugin-records.md
-  - crates/nessa-conversation/src/infrastructure/access_policy/cedar/ownership.cedar
+  - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar
   - crates/nessa-installed-apps/src/application.rs
   - crates/nessa-conversation/src/application/service/principals.rs
   - crates/nessa-gateway/src/product/issues.rs

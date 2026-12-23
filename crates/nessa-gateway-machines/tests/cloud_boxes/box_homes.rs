@@ -12,7 +12,7 @@ use nessa_conversation::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
     ChannelPath, ChannelResources, ChannelTwin,
 };
-use nessa_conversation::infrastructure::{LocalChannelFolders, LocalChannelStore};
+use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use std::sync::Mutex;
@@ -64,14 +64,14 @@ async fn a_box_that_is_a_home_is_not_deleted_and_only_a_held_box_becomes_one() {
     let private = directory.path().join("conversations");
     nessa_local_storage::create_directory(&private).unwrap();
     let (service, _, _, _) =
-        nessa_conversation::conversation_test_support::fixture(Default::default());
+        nessa_conversation_stores::conversation_test_support::fixture(Default::default());
     let channels = Arc::new(LocalChannelStore::open(&private.join("channels.sqlite3")).unwrap());
     service.bind_channels(
         channels.clone(),
         Arc::new(LocalChannelFolders::new(&private, None).unwrap()),
     );
     service.bind_settings_audit(Arc::new(
-        nessa_conversation::conversation_test_support::RecordingSettingsAudit::default(),
+        nessa_conversation_stores::conversation_test_support::RecordingSettingsAudit::default(),
     ));
     let root = ChannelId::new("ch_aaaaaaaaaa").unwrap();
     channels

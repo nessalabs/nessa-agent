@@ -8,19 +8,18 @@ mod infrastructure;
 pub use nessa_conversation as conversation;
 pub use nessa_gateway::{
     agents, app, attachments, browser_session, cli, core, desktop_runtime, env, external_events,
-    github, github_relay, guest_bridge, health, host_client, host_install, limits, mcp_servers,
-    product, relay, remote_gateways, secrets, server, terminal, timer, vault, voice, web_app,
-    webhooks,
+    github, github_relay, guest_bridge, health, host_install, limits, mcp_servers, product, relay,
+    remote_gateways, secrets, server, timer, vault, voice, web_app, webhooks,
 };
+use nessa_gateway_desk::{host_client, terminal};
 #[cfg(unix)]
 pub use nessa_gateway_machines::workspaces;
-
 pub use nessa_gateway_machines::{agent_warm_up, devices};
 
 pub use bootstrap::run;
 
 #[cfg(test)]
-pub(crate) use nessa_conversation::conversation_test_support;
+pub(crate) use nessa_conversation_stores::conversation_test_support;
 
 #[cfg(all(test, unix))]
-pub(crate) use nessa_conversation::app_call_test_support;
+pub(crate) use nessa_conversation_stores::app_call_test_support;

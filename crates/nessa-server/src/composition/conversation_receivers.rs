@@ -6,10 +6,8 @@
 //! is the principal, and the request text is derived from the stage's durable
 //! correlation, so every retry of one stage names the same receipt.
 use nessa_auth::{application::pairing::ReceiverOutcome, domain::ResourceId};
-use nessa_conversation::{
-    domain::{PairedReceiver, ReceiverBinding},
-    infrastructure::{LocalReceiverAuthority, ReceiverChangeError},
-};
+use nessa_conversation::domain::{PairedReceiver, ReceiverBinding};
+use nessa_conversation_stores::infrastructure::{LocalReceiverAuthority, ReceiverChangeError};
 use nessa_device_pairing::application::{
     PairingReceivers, PublicationGuard, ReceiverDispatch, ReceiverError, ReceiverRequest,
 };

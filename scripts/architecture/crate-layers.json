@@ -113,6 +113,9 @@
     "nessa-host-pattern": {
       "layer": "domain"
     },
+    "nessa-host-release": {
+      "layer": "domain"
+    },
     "nessa-issues-core": {
       "layer": "domain"
     },
@@ -398,6 +401,9 @@
     "nessa-postgres": {
       "layer": "I/O tools"
     },
+    "nessa-processes": {
+      "layer": "I/O tools"
+    },
     "nessa-sql": {
       "layer": "I/O tools",
       "beside": [
@@ -551,7 +557,6 @@
     "nessa-contract-people": "C",
     "nessa-contract-sessions": "C",
     "nessa-contract-work": "C",
-    "nessa-conversation-stores": "V",
     "nessa-gateway-cloud": "cloud",
     "nessa-session-view": "C"
   },
@@ -588,11 +593,6 @@
     },
     {
       "from": "nessa-conversation",
-      "to": "nessa-local-database",
-      "piece": "V"
-    },
-    {
-      "from": "nessa-conversation",
       "to": "nessa-local-storage",
       "piece": "V"
     },
@@ -602,9 +602,10 @@
       "piece": "S"
     },
     {
-      "from": "nessa-conversation",
-      "to": "nessa-sql",
-      "piece": "V"
+      "from": "nessa-conversation-stores",
+      "to": "nessa-sdk",
+      "piece": "S",
+      "movedFrom": "nessa-conversation"
     },
     {
       "from": "nessa-conversation",
@@ -724,6 +725,11 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-enterprise",
+      "piece": "P"
+    },
+    {
+      "from": "nessa-gateway",
+      "to": "nessa-gateway-desk",
       "piece": "P"
     },
     {
@@ -886,11 +892,6 @@
       "from": "nessa-session-store",
       "to": "nessa-agent-engine",
       "piece": "S"
-    },
-    {
-      "from": "nessa-terminal-helper",
-      "to": "nessa-gateway",
-      "piece": "P"
     }
   ]
 }

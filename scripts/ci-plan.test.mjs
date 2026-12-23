@@ -563,7 +563,9 @@ test("the real workspace reads, and every tested crate is a member", () => {
   assert.ok(limits.rustPackages.includes("nessa-server"))
   const pins = "crates/nessa-device-pairing/data/tunnel-releases.json"
   assert.ok(
-    planChange([{ filename: pins }], real).rustPackages.includes("nessa-conversation"),
+    planChange([{ filename: pins }], real).rustPackages.includes(
+      "nessa-gateway-machines",
+    ),
   )
   // `windows-server-tests` is skipped on `platform_tests` alone. That is right
   // only while every tested crate leads to the server.

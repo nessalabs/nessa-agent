@@ -83,7 +83,7 @@ pub(super) struct CurrentAgentResolverInput {
     pub(super) native_hooks: Arc<crate::agents::infrastructure::NativeHooksPreferences>,
     pub(super) started_sources: Arc<super::agent::StartedSources>,
     pub(super) catalog: Arc<dyn nessa_catalog::application::CatalogReader>,
-    pub(super) permission_memory: Arc<crate::conversation::infrastructure::PermissionMemory>,
+    pub(super) permission_memory: Arc<nessa_conversation_stores::infrastructure::PermissionMemory>,
     pub(super) warm_up: CurrentKeyedWarmUp,
     /// Where OpenCode's execution audit is also told as turn spans.
     pub(super) telemetry: nessa_telemetry::Telemetry,
@@ -1290,13 +1290,14 @@ impl ConversationAgentSource for CurrentAgentResolver {
 }
 
 struct HelperPermissionRules {
-    evaluator: Option<nessa_conversation::infrastructure::CedarToolPolicyEvaluator>,
+    evaluator: Option<nessa_conversation_stores::infrastructure::CedarToolPolicyEvaluator>,
 }
 
 impl HelperPermissionRules {
     fn new() -> Self {
         Self {
-            evaluator: nessa_conversation::infrastructure::CedarToolPolicyEvaluator::new().ok(),
+            evaluator: nessa_conversation_stores::infrastructure::CedarToolPolicyEvaluator::new()
+                .ok(),
         }
     }
 }

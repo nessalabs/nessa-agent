@@ -7,7 +7,7 @@ Reviewed main at `33da134e2a334e05c385d54cca6f6284acc0448e`. The sample is the 2
 | `crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes.rs` | 5 | 10 |
 | `docs/guides/headless-gateway/nessa-gateway-bootstrap` | 5 | 10 |
 | `src/desktop/workspace/adapters/gateway/gateway-registry-adapter.ts` | 3 | 6 |
-| `crates/nessa-gateway/src/terminal/engine.rs` | 3 | 6 |
+| `crates/nessa-gateway-desk/src/terminal/engine.rs` | 3 | 6 |
 | `crates/nessa-device-pairing/src/infrastructure/connection.rs` | 1 | 1 |
 | `crates/nessa-gateway/src/product/native.rs` | 1 | 1 |
 | `docs/state/services/sync/failure.md` | 1 | 1 |

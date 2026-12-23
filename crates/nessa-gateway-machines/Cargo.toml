@@ -23,13 +23,13 @@ uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(unix)'.dependencies]
 nessa-conversation = { path = "../nessa-conversation" }
+nessa-host-release = { path = "../nessa-host-release" }
 nessa-vault = { path = "../nessa-vault" }
 async-trait = "0.1"
 base64 = "0.22"
 futures-util = "0.3"
 getrandom = "0.3"
 libc = "0.2"
-minisign-verify = "0.2"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "http2", "json", "rustls-no-provider", "stream"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 sha2 = "0.10"
@@ -42,6 +42,7 @@ zeroize = "=1.9.0"
 [dev-dependencies]
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-session-store = { path = "../nessa-session-store" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }

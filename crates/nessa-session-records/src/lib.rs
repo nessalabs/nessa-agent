@@ -35,6 +35,7 @@ pub mod save_group;
 pub mod snapshot;
 #[doc(hidden)]
 pub mod stream_fact;
+mod stream_incarnation;
 mod transcript;
 
 #[cfg(any(test, feature = "test-support"))]
@@ -45,6 +46,8 @@ pub use physical_record::{
     frame_payload, incarnation_id, physical_record_schema, RecordReadStatus, RecordStreamIdentity,
     MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
 };
+#[doc(hidden)]
+pub use stream_incarnation::stream_incarnation;
 pub use transcript::{
     FoldEvent, TranscriptCheckpoint, TranscriptError, TranscriptFold, TranscriptTransaction,
     MAX_TRANSCRIPT_CHECKPOINT_CHUNK_BYTES,

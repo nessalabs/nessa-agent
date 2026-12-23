@@ -224,7 +224,11 @@
     "agents.applyLaunchSources": { "changes": true, "repeat": "once" },
     "agents.setLaunchSource": { "changes": true, "repeat": "once" },
     "agents.setNativeHooks": { "changes": true, "repeat": "once" },
-    "agents.follow": { "changes": false, "repeat": "safe", "errors": ["follow_limit_reached"] },
+    "agents.follow": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached"]
+    },
     "follows.stop": { "changes": false, "repeat": "safe", "errors": [] },
     "agents.runtimeStatus": { "changes": false, "repeat": "safe" },
     "agents.recheckRuntimes": { "changes": true, "repeat": "once" },
@@ -311,7 +315,7 @@
       "changes": true,
       "repeat": "remembered",
       "proofs": [
-        "crates/nessa-conversation/tests/conversation/store.rs::a_retried_share_replays_its_answer_and_never_undoes_a_later_unshare"
+        "crates/nessa-conversation-stores/tests/conversation/store.rs::a_retried_share_replays_its_answer_and_never_undoes_a_later_unshare"
       ]
     },
     "conversation.unshare": { "changes": true, "repeat": "once" },
@@ -320,7 +324,7 @@
       "changes": true,
       "repeat": "remembered",
       "proofs": [
-        "crates/nessa-conversation/tests/conversation/directory_grants.rs::a_retried_request_answers_its_first_change_and_a_reused_id_conflicts"
+        "crates/nessa-conversation-stores/tests/conversation/directory_grants.rs::a_retried_request_answers_its_first_change_and_a_reused_id_conflicts"
       ]
     },
     "directory.revoke": { "changes": true, "repeat": "once" },
@@ -576,8 +580,11 @@
     "artifact.chats": { "changes": false, "repeat": "safe" },
     "artifact.link": { "changes": true, "repeat": "once" },
     "artifact.unlink": { "changes": true, "repeat": "once" },
-    "artifact.subscribe": { "changes": false, "repeat": "safe" },
-    "artifact.unsubscribe": { "changes": false, "repeat": "safe" },
+    "artifact.follow": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached", "artifact_not_found"]
+    },
     "folder.list": { "changes": false, "repeat": "safe" },
     "folder.create": { "changes": true, "repeat": "once" },
     "folder.rename": { "changes": true, "repeat": "once" },

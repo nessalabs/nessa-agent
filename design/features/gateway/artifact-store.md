@@ -148,12 +148,12 @@ chat links to them.
   Required scenarios: asking-about-a-kept-artifact-links-it-to-that-chat, asking-about-anothers-artifact-links-nothing, a-message-waits-for-a-store-that-cannot-answer
 - **ARTSTORE-027**: Whoever follows the store is told after each change of an artifact, also when its answer was lost or its caller left. Reading tells nothing. Several changes can come as one, and what changed is not said, so a follower compares change numbers.
   Required scenarios: every-change-is-told, a-lost-answer-is-told, a-change-whose-caller-left-is-told-when-it-lands
-- **ARTSTORE-028**: A window follows one artifact by itself with `artifact.subscribe`. It is answered with the artifact's change number, and told of every change after it by `artifact.changed`, which names what changed: a new version, a comment, another name or another place. Changes made close together may come together, one event of each kind with the newest number. A chat's followers are told the same kinds.
-  Model rules: gateway-artifact-follow#ShowsTheNewest, gateway-artifact-follow#NeverAhead
-  Required scenarios: each-kind-of-change-is-named, a-follower-hears-each-change, a-chats-follower-hears-a-rename-and-a-move
-- **ARTSTORE-029**: Following needs what reading needs, asked before every message. When the artifact is deleted or the person may no longer read it, the follow ends `refused` with `artifact_not_found`, the answer a read would get. A paired device, a guest and another person are refused and hear nothing. A connection follows an artifact once, and at most 8.
-  Model rules: gateway-artifact-follow#NothingToldAfterRevoke
-  Required scenarios: a-deleted-artifact-ends-its-follow, a-stranger-follows-nothing, a-paired-device-and-another-person-follow-nothing, a-guest-follows-nothing, followed-once-and-at-most-eight
+- **ARTSTORE-028**: A window follows one artifact by itself with `artifact.follow`. It is told the artifact's newest version and its change number at once, and again after each change: a new version, a comment, another name or another place. Changes made close together may come as one. A chat's followers are told by `artifact.changed`, which also names what changed.
+  Model rules: gateway-follow#NothingLost, gateway-follow#NeverStuck
+  Required scenarios: each-kind-of-change-is-named, an-artifact-keeps-what-every-source-promises, an-artifact-across-cuts-and-restarts, a-follower-hears-each-change, a-chats-follower-hears-a-rename-and-a-move, read-as-it-stands
+- **ARTSTORE-029**: Following needs what reading needs. What the session may do is asked before and after every read, and who may read this artifact in the read itself, at each change and at least once a minute. When the artifact is deleted or the person may no longer read it, the follow ends for good with the answer a read would get, `artifact_not_found` or `forbidden`. A paired device, a guest and another person hear nothing but that. A store that can't answer now asks to follow again; a gateway that keeps no artifacts says so for good. An artifact counts as one of the connection's follows ([FOLLOW-023](following.md)).
+  Model rules: gateway-follow-batch#NothingReadAfterRevoke
+  Required scenarios: a-deleted-artifact-ends-its-follow, a-stranger-follows-nothing, a-paired-device-and-another-person-follow-nothing, a-guest-follows-nothing, an-artifact-no-one-can-name-is-refused-at-once, a-gateway-that-keeps-no-artifacts-says-so-for-good, who-may-read-it-is-asked-again-each-minute
 
 ## Bounds
 

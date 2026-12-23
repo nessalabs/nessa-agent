@@ -4,19 +4,13 @@
 //! signature and version were checked here.
 use crate::workspaces::application::BoxFuture;
 use crate::workspaces::domain::CloudBoxError;
+use nessa_host_release::{checked_host_release, host_manifest_url, release_identity};
 use serde::Deserialize;
-use std::{collections::BTreeMap, time::Duration};
+use std::time::Duration;
 
-/// The app's release file: its version and the updater's public key, the
-/// same ones the installed app trusts.
-const RELEASE_CONFIG: &str = include_str!("../../../../../src-tauri/tauri.conf.json");
 /// The pinned `cloudflared` the box's app tunnel runs.
 const TUNNEL_PINS: &str =
     include_str!("../../../../nessa-device-pairing/data/tunnel-releases.json");
-/// Where every release's assets are downloaded from.
-const RELEASES: &str = "https://github.com/nessalabs/nessa-agent/releases/download";
-/// The latest published release's assets.
-const LATEST: &str = "https://github.com/nessalabs/nessa-agent/releases/latest/download";
 /// The bundle a Cloud Box runs.
 const BOX_TARGET: &str = "linux-x86_64";
 /// The most of a manifest or signature that is read.
@@ -72,20 +66,6 @@ pub trait BoxReleases: Send + Sync {
 }
 
 #[derive(Deserialize)]
-struct ReleaseConfig {
-    version: String,
-    plugins: Plugins,
-}
-#[derive(Deserialize)]
-struct Plugins {
-    updater: Updater,
-}
-#[derive(Deserialize)]
-struct Updater {
-    pubkey: String,
-}
-
-#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TunnelPins {
     builds: Vec<TunnelBuild>,
@@ -100,111 +80,8 @@ struct TunnelBuild {
     program_digest: String,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct HostManifest {
-    schema: u32,
-    version: String,
-    bundles: BTreeMap<String, HostBundle>,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct HostBundle {
-    file: String,
-    sha256: String,
-    #[allow(dead_code)]
-    size: u64,
-    glibc: String,
-    #[allow(dead_code)]
-    libraries: Vec<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HostRelease {
-    pub version: String,
-    pub file: String,
-    pub sha256: String,
-    pub glibc: String,
-    pub url: String,
-}
-
-pub fn release_identity() -> (String, String) {
-    let config: ReleaseConfig =
-        serde_json::from_str(RELEASE_CONFIG).expect("tauri.conf.json parses");
-    (config.version, config.plugins.updater.pubkey)
-}
-
-pub fn host_manifest_url(version: Option<&str>, name: &str) -> String {
-    manifest_url(version, name)
-}
-
 fn refused(why: impl Into<String>) -> CloudBoxError {
     CloudBoxError::BootstrapFailed(why.into())
-}
-
-fn is_sha256(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-}
-
-pub fn checked_host_release(
-    version: Option<&str>,
-    public_key: &str,
-    manifest: &[u8],
-    signature: &str,
-    target: &str,
-) -> Result<HostRelease, String> {
-    verified_bundle(version, public_key, manifest, signature, target).map_err(|error| match error {
-        CloudBoxError::BootstrapFailed(why) => why,
-        other => other.to_string(),
-    })
-}
-
-fn verified_bundle(
-    version: Option<&str>,
-    public_key: &str,
-    manifest: &[u8],
-    signature: &str,
-    target: &str,
-) -> Result<HostRelease, CloudBoxError> {
-    use base64::Engine as _;
-    let text = |encoded: &str, what: &str| {
-        base64::engine::general_purpose::STANDARD
-            .decode(encoded.trim())
-            .ok()
-            .and_then(|bytes| String::from_utf8(bytes).ok())
-            .ok_or_else(|| refused(format!("the {what} is not base64 text")))
-    };
-    let key = minisign_verify::PublicKey::decode(&text(public_key, "updater key")?)
-        .map_err(|_| refused("the updater key is not a minisign key"))?;
-    let signature = minisign_verify::Signature::decode(&text(signature, "manifest signature")?)
-        .map_err(|_| refused("the host manifest signature is not a minisign signature"))?;
-    key.verify(manifest, &signature, false)
-        .map_err(|_| refused("the host manifest is not signed with the updater key"))?;
-    let manifest: HostManifest =
-        serde_json::from_slice(manifest).map_err(|_| refused("the host manifest is not one"))?;
-    if manifest.schema != 1 || version.is_some_and(|version| manifest.version != version) {
-        return Err(refused(format!(
-            "the host manifest describes {}, not this build's {}",
-            manifest.version,
-            version.unwrap_or_default()
-        )));
-    }
-    let version = manifest.version.as_str();
-    let bundle = manifest
-        .bundles
-        .get(target)
-        .filter(|bundle| is_sha256(&bundle.sha256))
-        .ok_or_else(|| refused(format!("the release has no {target} bundle")))?;
-    Ok(HostRelease {
-        version: version.to_owned(),
-        file: bundle.file.clone(),
-        sha256: bundle.sha256.clone(),
-        glibc: bundle.glibc.clone(),
-        url: format!("{RELEASES}/v{version}/{}", bundle.file),
-    })
 }
 
 fn checked_release(
@@ -213,7 +90,8 @@ fn checked_release(
     manifest: &[u8],
     signature: &str,
 ) -> Result<BoxRelease, CloudBoxError> {
-    let bundle = verified_bundle(version, public_key, manifest, signature, BOX_TARGET)?;
+    let bundle = checked_host_release(version, public_key, manifest, signature, BOX_TARGET)
+        .map_err(refused)?;
     let pins: TunnelPins = serde_json::from_str(TUNNEL_PINS).expect("tunnel pins parse");
     let tunnel = pins
         .builds
@@ -241,21 +119,11 @@ pub struct GitHubBoxReleases {
 
 impl Default for GitHubBoxReleases {
     fn default() -> Self {
-        let config: ReleaseConfig =
-            serde_json::from_str(RELEASE_CONFIG).expect("tauri.conf.json parses");
+        let (version, public_key) = release_identity();
         Self {
-            version: config.version,
-            public_key: config.plugins.updater.pubkey,
+            version,
+            public_key,
         }
-    }
-}
-
-/// Where a release's manifest is read from: this build's own, or the latest
-/// published one.
-fn manifest_url(version: Option<&str>, name: &str) -> String {
-    match version {
-        Some(version) => format!("{RELEASES}/v{version}/{name}"),
-        None => format!("{LATEST}/{name}"),
     }
 }
 
@@ -269,7 +137,7 @@ impl GitHubBoxReleases {
         version: Option<&str>,
         name: &str,
     ) -> Result<Option<Vec<u8>>, CloudBoxError> {
-        let url = manifest_url(version, name);
+        let url = host_manifest_url(version, name);
         let unavailable = || refused(format!("{url} could not be read"));
         let mut response = client.get(&url).send().await.map_err(|_| unavailable())?;
         if response.status() == reqwest::StatusCode::NOT_FOUND {
@@ -336,6 +204,7 @@ impl BoxReleases for GitHubBoxReleases {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nessa_host_release::{LATEST, RELEASES};
 
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
@@ -347,7 +216,10 @@ mod tests {
     }
 
     fn fixture() -> Fixture {
-        serde_json::from_str(include_str!("box_release_fixture.json")).unwrap()
+        serde_json::from_str(include_str!(
+            "../../../../nessa-host-release/tests/signed-manifest.json"
+        ))
+        .unwrap()
     }
 
     #[test]
@@ -366,7 +238,7 @@ mod tests {
         );
         assert_eq!(release.bundle_sha256, "a".repeat(64));
         assert!(release.cloudflared_url.ends_with("cloudflared-linux-amd64"));
-        assert!(is_sha256(&release.cloudflared_sha256));
+        assert_eq!(release.cloudflared_sha256.len(), 64);
         let command = release
             .install_command("~/.nessa-box/install-cloud-box")
             .unwrap();
@@ -415,7 +287,7 @@ mod tests {
         )
         .is_err());
         assert_eq!(
-            manifest_url(None, "host-manifest.json"),
+            host_manifest_url(None, "host-manifest.json"),
             format!("{LATEST}/host-manifest.json")
         );
     }
@@ -432,22 +304,5 @@ mod tests {
         .unwrap();
         release.bundle_url.push_str(" ; rm -rf ~");
         assert!(release.install_command("installer").is_err());
-    }
-
-    #[test]
-    fn this_build_reads_its_own_version_and_key() {
-        let config: ReleaseConfig = serde_json::from_str(RELEASE_CONFIG).unwrap();
-        assert!(!config.version.is_empty());
-        assert!(minisign_verify::PublicKey::decode(
-            &String::from_utf8(
-                base64::Engine::decode(
-                    &base64::engine::general_purpose::STANDARD,
-                    config.plugins.updater.pubkey
-                )
-                .unwrap()
-            )
-            .unwrap()
-        )
-        .is_ok());
     }
 }

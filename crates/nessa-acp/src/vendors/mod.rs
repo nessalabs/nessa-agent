@@ -20,7 +20,7 @@ use crate::binding::{AcpBinding, VendorWire};
 use crate::sessions::AcpConfig;
 use crate::wire::ErrorReading;
 use nessa_agent_domain::agent_execution::prompts::SystemPrompt;
-use nessa_agent_domain::common::value_objects::{ImageMediaType, TokenLimits};
+use nessa_agent_domain::common::value_objects::TokenLimits;
 use nessa_agent_domain::model_metadata::{
     entities::ModelMetadata, value_objects::ImageInputLimits, MetadataError,
 };
@@ -208,74 +208,40 @@ pub(crate) struct Vendor {
 /// with tools on or off.
 type PolicyCheck = fn(&ModelMetadata, TokenLimits, bool) -> Result<(), AgentError>;
 
-/// Every agent this SDK can bind, one entry for each descriptor.
+impl Vendor {
+    /// `V` with nothing beyond its descriptor and wire. A vendor names what
+    /// else it has over this.
+    const fn of<V: VendorWire<Facts = ()>>(
+        descriptor: &'static AgentDescriptor,
+        errors: &'static dyn ErrorReading,
+    ) -> Self {
+        Self {
+            descriptor,
+            errors,
+            bind: bind_with::<V>,
+            approval_modes: V::approval_modes,
+            validate_policy: None,
+            discovery: None,
+            image_defaults: None,
+            own_login: None,
+        }
+    }
+}
+
+/// Every agent this SDK can bind, one line for each. What an agent is lives in
+/// its own module.
 pub(crate) const VENDORS: &[Vendor] = &[
-    Vendor {
-        descriptor: &nessa_types::agents::vendors::claude::DESCRIPTOR,
-        discovery: Some(claude::DISCOVERY),
-        errors: &claude::Claude,
-        bind: bind_with::<claude::Claude>,
-        approval_modes: claude::Claude::approval_modes,
-        image_defaults: None,
-        validate_policy: None,
-        own_login: None,
-    },
-    Vendor {
-        descriptor: &nessa_types::agents::vendors::codex::DESCRIPTOR,
-        discovery: Some(codex::DISCOVERY),
-        errors: &codex::Codex,
-        bind: bind_with::<codex::Codex>,
-        approval_modes: codex::Codex::approval_modes,
-        image_defaults: Some(codex_image_limits),
-        validate_policy: None,
-        own_login: None,
-    },
-    Vendor {
-        descriptor: &nessa_types::agents::vendors::opencode::DESCRIPTOR,
-        discovery: None,
-        errors: &opencode::Opencode,
-        bind: bind_with::<opencode::Opencode>,
-        approval_modes: opencode::Opencode::approval_modes,
-        image_defaults: None,
-        validate_policy: Some(policy_with::<opencode::Opencode>),
-        own_login: None,
-    },
-    Vendor {
-        descriptor: &nessa_types::agents::vendors::kiro::DESCRIPTOR,
-        discovery: None,
-        errors: &kiro::Kiro,
-        bind: bind_with::<kiro::Kiro>,
-        approval_modes: kiro::Kiro::approval_modes,
-        image_defaults: None,
-        validate_policy: Some(policy_with::<kiro::Kiro>),
-        own_login: Some(kiro::OWN_LOGIN),
-    },
-    Vendor {
-        descriptor: &nessa_types::agents::vendors::antigravity::DESCRIPTOR,
-        discovery: None,
-        errors: &antigravity::Antigravity,
-        bind: bind_with::<antigravity::Antigravity>,
-        approval_modes: antigravity::Antigravity::approval_modes,
-        image_defaults: None,
-        validate_policy: Some(policy_with::<antigravity::Antigravity>),
-        own_login: None,
-    },
+    claude::VENDOR,
+    codex::VENDOR,
+    opencode::VENDOR,
+    kiro::VENDOR,
+    antigravity::VENDOR,
 ];
 
 fn vendor(agent: AgentId) -> Option<&'static Vendor> {
     VENDORS
         .iter()
         .find(|vendor| vendor.descriptor.name == agent.name())
-}
-
-fn codex_image_limits() -> Result<ImageInputLimits, MetadataError> {
-    ImageInputLimits::new(
-        vec![ImageMediaType::Png, ImageMediaType::Jpeg],
-        5_000_000,
-        2048,
-        2048,
-        2048,
-    )
 }
 
 /// Fill missing limits for a model that already advertises image input.

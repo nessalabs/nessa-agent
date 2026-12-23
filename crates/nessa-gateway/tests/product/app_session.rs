@@ -78,13 +78,12 @@ fn spec_appright_001_the_persons_nessa_cloud_and_folders_are_open_to_no_app() {
                     "artifact.link",
                     "artifact.unlink",
                     "artifact.chats",
-                    "artifact.subscribe",
-                    "artifact.unsubscribe",
+                    "artifact.follow",
                 ]
                 .contains(method)
         })
         .collect();
-    assert!(methods.len() > closed.len() + 8, "{methods:?}");
+    assert!(methods.len() > closed.len() + 7, "{methods:?}");
     for method in methods {
         assert_eq!(right_of(method), None, "{method}");
     }

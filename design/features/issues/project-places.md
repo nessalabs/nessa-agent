@@ -90,7 +90,7 @@ lead chat starts on the gateway that holds the issue (project-place-starts:
   Tier: full
 - **PROJ-018**: A project's icon is a picture the gateway finds inside the project's folder and resources: an app icon, then a site icon, then a logo, ranked by name and size, never through a link that leads outside them and never a picture over 1 MiB; the window shows it fitted to 128 px, and a project with none shows its initial (Saurav, 2026-12-18: icons are found server side).
   Required scenarios: icon-from-the-project-folder
-  Check: `cargo test -p nessa-conversation --lib project_icon` (ranking) and `project_icons` (`reads_only_inside_the_root`), `cargo test -p nessa-gateway --lib icon_tests`.
+  Check: `cargo test -p nessa-conversation --lib project_icon` (ranking), `cargo test -p nessa-conversation-stores --lib project_icons` (`reads_only_inside_the_root`), `cargo test -p nessa-gateway --lib icon_tests`.
   Tier: full
 - **PROJ-019**: Right-clicking a Recents row offers Close tab; a row that holds one chat also offers that chat's own menu, and its Delete, once confirmed, deletes the chat and the row leaves Recents (Saurav, 2026-12-18: "right click … ability to delete … chats").
   Required scenarios: recents-row-menu-deletes-the-chat
