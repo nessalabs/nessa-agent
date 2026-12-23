@@ -369,10 +369,6 @@ impl Runner {
         self.snapshotting.is_some()
     }
 
-    pub fn is_exiting(&self) -> bool {
-        self.exiting.is_some()
-    }
-
     pub fn boot(&self) -> &BootFacts {
         &self.boot
     }

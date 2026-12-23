@@ -172,10 +172,6 @@ impl PagesStandIn {
             .push_back(fault);
     }
 
-    pub fn allow_pages(&self, most: usize) {
-        self.world().most_pages = most;
-    }
-
     pub fn hold_address(&self, address: &str) {
         self.world().addresses.insert(address.to_owned());
     }

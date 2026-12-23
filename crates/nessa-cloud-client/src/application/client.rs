@@ -83,12 +83,6 @@ impl CloudClientBuilder {
         self
     }
 
-    #[must_use]
-    pub fn starts_no_try_after(mut self, within: Duration) -> Self {
-        self.within = within;
-        self
-    }
-
     pub fn build(self) -> Result<CloudClient, SetupError> {
         let patience =
             Patience::new(self.tries, whole_ms(self.within)).ok_or(SetupError::NoTries)?;

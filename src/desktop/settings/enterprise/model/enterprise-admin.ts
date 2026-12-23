@@ -69,16 +69,3 @@ export const PEOPLE_PAGE = 32
 
 export const addAdmin = (admins: readonly string[], person: string): readonly string[] =>
   admins.includes(person) ? admins : [...admins, person]
-
-export const newerPage = (
-  shown: PeoplePage | undefined,
-  next: PeoplePage,
-): PeoplePage => ({
-  people: [
-    ...(shown?.people ?? []),
-    ...next.people.filter(
-      (person) => !shown?.people.some((each) => each.person === person.person),
-    ),
-  ],
-  after: next.after,
-})

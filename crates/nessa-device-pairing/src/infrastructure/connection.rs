@@ -402,21 +402,6 @@ impl NativeEnrollmentConnections {
     pub fn product_wake_report(&self) -> Option<NativeWakeReport> {
         self.product.report()
     }
-    /// The guest sessions' wake sweep from the first shutdown, if it has
-    /// happened; likewise not evidence of a drain.
-    pub fn guest_wake_report(&self) -> Option<NativeWakeReport> {
-        self.guest.report()
-    }
-    /// The relayed connections' wake sweep from the first shutdown, if it
-    /// has happened; likewise not evidence of a drain.
-    pub fn relay_wake_report(&self) -> Option<NativeWakeReport> {
-        self.relay.report()
-    }
-    /// The tunnel connections' wake sweep from the first shutdown, if it has
-    /// happened; likewise not evidence of a drain.
-    pub fn tunnel_wake_report(&self) -> Option<NativeWakeReport> {
-        self.tunnel.report()
-    }
     /// Exclude new sockets and await actual blocked/unwinding closure drain,
     /// of connections, relayed connections and product sessions alike. A relay permit a gateway took for a reader it is
     /// still accepting counts until that accept ends.
