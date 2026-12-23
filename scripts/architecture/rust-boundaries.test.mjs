@@ -201,13 +201,14 @@ test("domain may use the sync engine's domain values and nothing else of it", ()
   assert.deepEqual(
     rustBoundaryViolations(
       "src/domain/value.rs",
-      "use nessa_sync::replication::domain::{Id, Scope};\nuse nessa_sync::publishing::domain::{Phase, Standing};",
+      "use nessa_sync::replication::domain::{Id, Scope};\nuse nessa_sync::publishing::domain::{Phase, Standing};\nuse nessa_sync::shared_log::domain::WriterId;",
     ),
     [],
   )
   for (const source of [
     "use nessa_sync::replication::catalogue::CatalogueSourceError;",
     "use nessa_sync::publishing::application::Publisher;",
+    "use nessa_sync::shared_log::application::LogSession;",
     "use nessa_sync::publishing::domain_events::Event;",
     "use nessa_sync::{replication::domain::Id, transport::Client};",
   ]) {

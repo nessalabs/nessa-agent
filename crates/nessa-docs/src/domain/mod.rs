@@ -5,5 +5,6 @@ mod refusal;
 
 pub use author::{Author, AuthorKind};
 pub use caller::Caller;
-pub use names::{DocId, PersonId, Request, RequestId, SessionNumber, ThreadId, WriterId};
-pub use refusal::{ConnectionEnd, DocRefusal, NoRoom};
+pub use names::{DocId, PersonId, Request, RequestId, ThreadId};
+pub use nessa_sync::shared_log::domain::{Ended as ConnectionEnd, SessionNumber, WriterId};
+pub use refusal::{DocRefusal, NoRoom};

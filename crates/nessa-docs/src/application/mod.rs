@@ -1,14 +1,17 @@
-mod connection;
+mod host;
+mod merge;
 mod ports;
 mod service;
 mod session;
 mod tending;
 
-pub use connection::{LiveEnd, LiveEvent, LiveEvents, Piece};
+pub use host::{Fact, HostedLog, MarkdownHost};
+pub use nessa_sync::shared_log::application::{MergeProblem, WhenEnded};
+pub use nessa_sync::shared_log::domain::Piece;
 pub use ports::{
     AccessAsk, ClaimedLog, DocAccess, DocClock, DocLog, DocLogError, DocMerge, DocPorts,
-    DocVersions, Inspected, LogEntry, LoggedDoc, MergeRefusal, MergedDoc, NewVersion,
-    NewestVersion, OwedRecord, Receipt, SavedChange, VersionRefusal, VersionsLeft,
+    DocVersions, LiveEvent, LiveEvents, LogEntry, LoggedDoc, MergedDoc, NewVersion, NewestVersion,
+    OwedRecord, Receipt, SavedChange, VersionRefusal, VersionsLeft,
 };
 pub use service::{JoinedDoc, LiveDocs, LiveId, NewText, Outside, OutsidePresence, Save};
 pub use tending::{keep_tended, TEND_EVERY};

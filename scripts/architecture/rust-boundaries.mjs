@@ -175,7 +175,7 @@ export function rustBoundaryViolations(path, source) {
     if (
       domain &&
       names.has("nessa_sync") &&
-      !/^nessa_sync::(replication|publishing)::domain(::|$)/.test(item)
+      !/^nessa_sync::(replication|publishing|shared_log)::domain(::|$)/.test(item)
     )
       failures.add("domain must not reference the sync engine beyond its domain values")
     if (

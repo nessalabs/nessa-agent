@@ -4,8 +4,7 @@ use crate::application::{
 };
 use crate::domain::{DocId, PersonId, RequestId, SessionNumber, WriterId};
 use async_trait::async_trait;
-use nessa_docs_core::admission::is_outside;
-use nessa_docs_core::saved_log::VersionBy;
+use nessa_docs_core::version_ledger::VersionBy;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -56,8 +55,8 @@ impl Log {
         self.writers.push(person);
         u32::try_from(self.writers.len())
             .ok()
-            .filter(|writer| !is_outside(*writer))
             .map(WriterId::new)
+            .filter(|writer| !writer.is_outside())
             .ok_or_else(|| DocLogError::Corrupt("writer numbers ran out".into()))
     }
 }
@@ -109,8 +108,8 @@ impl DocLog for MemoryDocLog {
                 return Err(DocLogError::Corrupt("the log's head moved".into()));
             }
             log.head = entry.head;
-            if let (Some(author), Some(request)) = (&entry.author, entry.request) {
-                let key = (author.person.clone(), request.id);
+            if let Some((person, request)) = entry.request {
+                let key = (person, request.id);
                 let receipt = Receipt {
                     ask: request.ask,
                     seq: entry.head,
