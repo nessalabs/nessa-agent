@@ -187,7 +187,9 @@ test("the gateway's log filter quiets only the crates it names, and their cores"
   const filter = read("crates/nessa-gateway/src/core/logging.rs").match(
     /DEFAULT_FILTER: &str = concat!\(([\s\S]*?)\n\);/,
   )[1]
-  const levels = [...filter.matchAll(/"([\w:]+)=(\w+),?"/g)].map((each) => each.slice(1))
+  const levels = [...filter.matchAll(/\b(nessa_[\w:]*)=(\w+)/g)].map((each) =>
+    each.slice(1),
+  )
   assert.deepEqual(levels[0], ["nessa_", "info"])
   assert.ok(levels.length > 10)
   const quiet = levels.filter(([, level]) => level !== "info").map(([target]) => target)

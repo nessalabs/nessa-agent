@@ -26,13 +26,19 @@ export const NOT_SHARED = Object.freeze({
     "The desktop app needs system libraries and features of its own.",
   ),
   "nessa-app-package": elsewhere("local-auth.yml", "Checked with all its features on."),
-  "nessa-aws": elsewhere("local-auth.yml", "Once on Linux, in a step of its own."),
+  "nessa-aws": elsewhere(
+    "local-auth.yml",
+    "On Linux only: here, and with Postgres in store-contract.yml.",
+  ),
   "nessa-aws-setup": elsewhere("local-auth.yml", "Once on Linux, in a step of its own."),
   "nessa-cognito-aws": elsewhere(
     "local-auth.yml",
     "Once on Linux, in a step of its own.",
   ),
-  "nessa-deployment": elsewhere("local-auth.yml", "Once on Linux, in a step of its own."),
+  "nessa-deployment": elsewhere(
+    "local-auth.yml",
+    "On Linux only: here, and with Postgres in store-contract.yml.",
+  ),
   "nessa-enterprise": elsewhere(
     "local-auth.yml",
     "Its store tests need the Postgres service of their job.",
@@ -46,7 +52,10 @@ export const NOT_SHARED = Object.freeze({
     "Answers differ on each system, so its own step runs before the shared ones.",
   ),
   "nessa-images": elsewhere("local-auth.yml", "Once on Linux, in a step of its own."),
-  "nessa-kms-aws": elsewhere("local-auth.yml", "Once on Linux, in a step of its own."),
+  "nessa-kms-aws": elsewhere(
+    "local-auth.yml",
+    "On Linux only: here, and with Postgres in store-contract.yml.",
+  ),
   "nessa-local-database": elsewhere(
     "local-auth.yml",
     "Answers differ on each system, so its own step runs before the shared ones.",
@@ -62,7 +71,10 @@ export const NOT_SHARED = Object.freeze({
     "sandbox-image.yml",
     "Only its two root tests run, as root on Linux. No workflow runs the rest.",
   ),
-  "nessa-secrets": elsewhere("local-auth.yml", "Once on Linux, in a step of its own."),
+  "nessa-secrets": elsewhere(
+    "local-auth.yml",
+    "On Linux only: here, and with Postgres in store-contract.yml.",
+  ),
   "nessa-sql": elsewhere(
     "local-auth.yml",
     "Its tests need eval features that would unify into every shared crate.",
