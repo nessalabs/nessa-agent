@@ -214,7 +214,11 @@ export function renameFacts(facts, manifest, plan) {
         if (key === "errorDetails")
           return [
             key,
-            mapObject(value, (code, type) => [codeOf(method, code), rename.type(type)]),
+            Object.fromEntries(
+              Object.entries(value)
+                .map(([code, type]) => [codeOf(method, code), rename.type(type)])
+                .filter(([code]) => !Object.hasOwn(plan.sharedErrors, code)),
+            ),
           ]
         return [key, value]
       }),

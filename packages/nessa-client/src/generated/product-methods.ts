@@ -1467,7 +1467,6 @@ export interface ProductMethods {
     errors:
       | "terminal_unavailable"
       | "terminal_not_found"
-      | "terminal_closing"
       | "terminal_resume_storage_unavailable"
   }
   "terminal.rename": {
@@ -1499,7 +1498,6 @@ export interface ProductMethods {
     errors:
       | "terminal_unavailable"
       | "terminal_not_found"
-      | "terminal_closing"
       | "terminal_resume_storage_unavailable"
   }
   "issue.create": { params: IssueCreateParams; result: IssueCreateResult }

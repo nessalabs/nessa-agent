@@ -327,7 +327,7 @@ test("[RENAME-002|test|method-facts] what is known of a method moves with it", (
         changes: true,
         guard: "revision",
         errors: ["chat_ended", "chat_deleted", "other"],
-        errorDetails: { chat_ended: "Gone" },
+        errorDetails: { chat_ended: "Gone", other: "Gone" },
       },
       "chat.list": { changes: false },
     },

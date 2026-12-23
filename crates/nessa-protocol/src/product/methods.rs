@@ -515,7 +515,6 @@ impl ErrorCode for TerminalHistoryError {
 pub enum TerminalCloseError {
     TerminalUnavailable,
     TerminalNotFound,
-    TerminalClosing,
     TerminalResumeStorageUnavailable,
 }
 impl ErrorCode for TerminalCloseError {
@@ -523,7 +522,6 @@ impl ErrorCode for TerminalCloseError {
         match *self {
             Self::TerminalUnavailable => "terminal_unavailable",
             Self::TerminalNotFound => "terminal_not_found",
-            Self::TerminalClosing => "terminal_closing",
             Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
         }
     }
@@ -587,7 +585,6 @@ impl ErrorCode for TerminalSetResumeSettingsError {
 pub enum TerminalForgetSavedError {
     TerminalUnavailable,
     TerminalNotFound,
-    TerminalClosing,
     TerminalResumeStorageUnavailable,
 }
 impl ErrorCode for TerminalForgetSavedError {
@@ -595,7 +592,6 @@ impl ErrorCode for TerminalForgetSavedError {
         match *self {
             Self::TerminalUnavailable => "terminal_unavailable",
             Self::TerminalNotFound => "terminal_not_found",
-            Self::TerminalClosing => "terminal_closing",
             Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
         }
     }

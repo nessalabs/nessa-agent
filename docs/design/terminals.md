@@ -175,7 +175,7 @@ The state page with the TLA+ model is
   (`adapters/gateway/terminal-gateway.ts`).
 - Each gateway runs terminals locally in `pty-runtime` for channels and
   conversations placed on its own machine (`Here`); non-local places are
-  refused with `terminal_place_unsupported` because remote machines run their
+  refused with `terminal_unavailable` because remote machines run their
   own `nessa-server` (ADR 1417).
 - A Run starts `$SHELL -l -i -c <command>` in the conversation's folder. The
   block finds its runs again by their open request id (`run <message> <part>

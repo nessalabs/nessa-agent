@@ -345,7 +345,6 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     errors: [
       "terminal_unavailable",
       "terminal_not_found",
-      "terminal_closing",
       "terminal_resume_storage_unavailable",
     ],
   },
@@ -385,7 +384,6 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     errors: [
       "terminal_unavailable",
       "terminal_not_found",
-      "terminal_closing",
       "terminal_resume_storage_unavailable",
     ],
   },

@@ -465,7 +465,6 @@
       "errors": [
         "terminal_unavailable",
         "terminal_not_found",
-        "terminal_closing",
         "terminal_resume_storage_unavailable"
       ]
     },
@@ -501,7 +500,6 @@
       "errors": [
         "terminal_unavailable",
         "terminal_not_found",
-        "terminal_closing",
         "terminal_resume_storage_unavailable"
       ]
     },

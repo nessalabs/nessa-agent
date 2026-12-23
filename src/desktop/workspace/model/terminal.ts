@@ -190,7 +190,7 @@ export function firstShellChannel(
 }
 
 export type TerminalOpenFailure =
-  "unavailable" | "limit" | "elsewhere" | "folder-missing" | "not-found" | "start-failed"
+  "unavailable" | "limit" | "folder-missing" | "not-found" | "start-failed"
 
 export class TerminalOpenError extends Error {
   readonly reason: TerminalOpenFailure
@@ -207,7 +207,6 @@ export const TERMINAL_OPEN_FAILED_TITLE = "Couldn’t open a terminal"
 export const terminalOpenFailureWords: Readonly<Record<TerminalOpenFailure, string>> = {
   unavailable: "Terminals aren't available on this computer.",
   limit: "Too many terminals are open. Close one and try again.",
-  elsewhere: "This chat runs elsewhere, so it can't run here yet.",
   "folder-missing": "The chat's folder is gone.",
   "not-found": "This chat is gone.",
   "start-failed": "The shell didn't start.",
@@ -224,7 +223,6 @@ export const terminalOpenFailureNextStep: Readonly<
 > = {
   unavailable: null,
   limit: "terminal-list",
-  elsewhere: "channel-settings",
   "folder-missing": "channel-settings",
   "not-found": null,
   "start-failed": "retry",

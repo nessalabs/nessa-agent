@@ -348,7 +348,13 @@ fn refused(id: &str, error: &TerminalError) -> OutgoingMessage {
             tracing::warn!(target: "nessa::terminal", %reason, "terminal did not start");
             failure(id, "terminal_start_failed")
         }
-        TerminalError::StartUnanswered => failure(id, "terminal_start_failed"),
+        TerminalError::StartUnanswered => {
+            tracing::warn!(
+                target: "nessa::terminal",
+                "terminal helper did not say in time whether the terminal started"
+            );
+            failure(id, "terminal_start_failed")
+        }
         TerminalError::Storage(reason) => {
             tracing::warn!(target: "nessa::terminal", %reason, "kept program not changed");
             failure(id, "terminal_resume_storage_unavailable")
