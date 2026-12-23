@@ -364,8 +364,7 @@ the place. `moving` in `names.json` lists them.
 
 - **Following.** Each thing keeps its own call, such as `sessions.follow`. The
   rest becomes one `follows.stop` and two events, `follows.changed` and
-  `follows.ended`. All `unfollow` calls, `grants.getFollowPage` and
-  ten events go. `issues.listChildren` stays as a plain read.
+  `follows.ended`. All `unfollow` calls and ten events go. `issues.listChildren` stays as a plain read.
 - **Devices.** `devices` will mean the computers and phones signed in to a
   person's Nessa Cloud account. It takes in `copies.listComputers`,
   `accountKey.listDevices` and `accountKey.removeDevice`. Approving a new device

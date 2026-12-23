@@ -1,28 +1,20 @@
 //! The follower's grant replica. A complete frame is applied in one write
-//! with the cursor it names. An incomplete frame is not stored here.
+//! with the place it names. An incomplete frame is not stored here.
 
 use super::records::ReadOnlyCache;
 use crate::read_only_sync::application::CacheError;
 use nessa_local_database::rusqlite::params;
 
 impl ReadOnlyCache {
-    pub(crate) fn grant_cursor(&self, receiver: &str) -> Result<Option<(String, u64)>, CacheError> {
-        let found = self
-            .connection
+    pub(crate) fn grant_place(&self, receiver: &str) -> Result<Option<String>, CacheError> {
+        self.connection
             .query_row(
-                "SELECT incarnation, position FROM grant_cursors WHERE receiver = ?1",
+                "SELECT place FROM grant_places WHERE receiver = ?1",
                 params![receiver],
-                |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
+                |row| row.get(0),
             )
             .optional()
-            .map_err(super::rows::database_error)?;
-        found
-            .map(|(incarnation, position)| {
-                u64::try_from(position)
-                    .map(|position| (incarnation, position))
-                    .map_err(|_| CacheError::Corrupt)
-            })
-            .transpose()
+            .map_err(super::rows::database_error)
     }
 
     /// The origin a copied transcript was stored under. `stream` is the
@@ -91,7 +83,7 @@ impl ReadOnlyCache {
 
     /// Remove the grants whose last record in `entries` is a tombstone, and,
     /// when `replaces`, every stored grant the frame no longer names. The
-    /// cursor stays where it was, so a later copy of what remains can still
+    /// place stays where it was, so a later copy of what remains can still
     /// fail and be asked again. Returns the ids that left the replica.
     pub(crate) fn withdraw_grant_entries(
         &mut self,
@@ -109,13 +101,12 @@ impl ReadOnlyCache {
         Ok(withdrawn)
     }
 
-    /// Store the grants that remain and the cursor that names this complete
+    /// Store the grants that remain and the place that names this complete
     /// frame. Call it only after those conversations' records have been copied.
     pub(crate) fn commit_grant_entries(
         &mut self,
         receiver: &str,
-        incarnation: &str,
-        position: u64,
+        place: &str,
         entries: &[(String, bool, Option<String>, i64)],
     ) -> Result<(), CacheError> {
         let transaction = self
@@ -131,13 +122,13 @@ impl ReadOnlyCache {
                 revision,
             )?;
         }
-        store_cursor(&transaction, receiver, incarnation, position)?;
+        store_place(&transaction, receiver, place)?;
         transaction.commit().map_err(super::rows::database_error)?;
         self.invalidate_loaded();
         Ok(())
     }
 
-    /// Apply `entries` in commit order and store the cursor. A later record for
+    /// Apply `entries` in commit order and store the place. A later record for
     /// the same conversation wins. Removing a grant also removes that
     /// conversation's retained transcript. Returns the ids that left the replica.
     #[cfg(test)]
@@ -145,8 +136,7 @@ impl ReadOnlyCache {
         &mut self,
         receiver: &str,
         replaces: bool,
-        incarnation: &str,
-        position: u64,
+        place: &str,
         entries: &[(String, bool, Option<String>, i64)],
     ) -> Result<Vec<String>, CacheError> {
         let transaction = self
@@ -163,20 +153,10 @@ impl ReadOnlyCache {
                 revision,
             )?;
         }
-        store_cursor(&transaction, receiver, incarnation, position)?;
+        store_place(&transaction, receiver, place)?;
         transaction.commit().map_err(super::rows::database_error)?;
         self.invalidate_loaded();
         Ok(withdrawn)
-    }
-
-    pub(crate) fn clear_grant_cursor(&mut self, receiver: &str) -> Result<(), CacheError> {
-        self.connection
-            .execute(
-                "DELETE FROM grant_cursors WHERE receiver = ?1",
-                params![receiver],
-            )
-            .map_err(super::rows::database_error)?;
-        Ok(())
     }
 }
 
@@ -264,18 +244,16 @@ fn withdraw_entries(
     Ok(withdrawn)
 }
 
-fn store_cursor(
+fn store_place(
     transaction: &Transaction<'_>,
     receiver: &str,
-    incarnation: &str,
-    position: u64,
+    place: &str,
 ) -> Result<(), CacheError> {
-    let position = i64::try_from(position).map_err(|_| CacheError::Corrupt)?;
     transaction
         .execute(
-            "INSERT INTO grant_cursors (receiver, incarnation, position) VALUES (?1, ?2, ?3)
-             ON CONFLICT(receiver) DO UPDATE SET incarnation = excluded.incarnation, position = excluded.position",
-            params![receiver, incarnation, position],
+            "INSERT INTO grant_places (receiver, place) VALUES (?1, ?2)
+             ON CONFLICT(receiver) DO UPDATE SET place = excluded.place",
+            params![receiver, place],
         )
         .map_err(super::rows::database_error)?;
     Ok(())

@@ -259,9 +259,7 @@ pub(super) async fn admit_paired_read(
             | "conversation.observe"
             | "conversation.subscribeList"
             | "conversation.unsubscribe"
-            | "grants.subscribe"
-            | "grants.page"
-            | "grants.unsubscribe"
+            | "grants.follow"
     ) {
         return Ok(false);
     }
@@ -490,7 +488,7 @@ fn paired_action(method: &str) -> AccessAction {
     }
 }
 
-const ADMITTED_BY_ITS_OWN_CHECK: [&str; 12] = [
+const ADMITTED_BY_ITS_OWN_CHECK: [&str; 9] = [
     "conversation.read",
     "conversation.readEarlier",
     "conversation.list",
@@ -500,9 +498,6 @@ const ADMITTED_BY_ITS_OWN_CHECK: [&str; 12] = [
     "conversation.peek",
     "conversation.subscribeList",
     "conversation.unsubscribe",
-    "grants.subscribe",
-    "grants.page",
-    "grants.unsubscribe",
 ];
 
 /// Admitted, a request is answered with who it is from: a turn it starts, or
