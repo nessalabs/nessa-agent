@@ -1,4 +1,6 @@
-use nessa_cloud_contract::{Mode, Page, PageKind, PageRole, PageStanding, StartReleaseRequest};
+use nessa_cloud_contract::{
+    KeyRef, Mode, PageKind, PageReach, PageRole, PageStanding, StartReleaseRequest,
+};
 use nessa_publish_core::{
     begin,
     content::{files, kind_of, File, Kind},
@@ -14,7 +16,7 @@ use super::{
     PublishFirst, ReleaseAsk, Session,
 };
 use crate::domain::{
-    digest, has_access, is_made_as, mode_of, name_of, request_id, same_address, Asked, Making,
+    content_of, digest, is_made_as, request_id, same_address, Access, Asked, Making, Page,
     PageProblem, PageRecord, PageSlot, Refused, RequestRecord, SwitchCall,
 };
 
@@ -70,7 +72,8 @@ impl Publish {
     pub(super) fn input(&self) -> String {
         let want = match &self.want {
             Want::First(first) => serde_json::json!({
-                "access": first.access,
+                "access": first.access.reach(),
+                "name": first.access.name(),
                 "options": first.options,
                 "together": first.together,
                 "anyone": first.anyone,
@@ -123,7 +126,7 @@ impl Pages {
             artifact: publish.artifact.clone(),
             version: publish.version,
             access: match &publish.want {
-                Want::First(first) => Some(mode_of(&first.access)),
+                Want::First(first) => Some(first.access.reach()),
                 Want::Again { .. } => None,
             },
             opened: match &publish.want {
@@ -318,8 +321,7 @@ impl Pages {
         if !first_is_allowed(ready.kind, first) {
             return Err(PageProblem::InvalidRequest);
         }
-        self.can_lock(caller, session, mode_of(&first.access))
-            .await?;
+        self.can_lock(caller, session, &first.access).await?;
         Ok(ready)
     }
 
@@ -330,7 +332,7 @@ impl Pages {
     ) -> Result<(), PageProblem> {
         let shown = publish.shown.as_ref().and_then(|shown| shown.url.as_ref());
         let username = session.account.username.as_deref();
-        match (shown, name_of(&first.access)) {
+        match (shown, first.access.name()) {
             (Some(url), Some(name)) if !is_made_as(url, &name, username) => {
                 Err(PageProblem::Stale(Box::default()))
             }
@@ -342,9 +344,9 @@ impl Pages {
         &self,
         caller: &Caller,
         session: &Session,
-        mode: Mode,
+        access: &Access,
     ) -> Result<(), PageProblem> {
-        match mode {
+        match content_of(access.reach()) {
             Mode::Public => Ok(()),
             Mode::Private => Ok(self.world.keys.ready(caller, &session.account.id).await?),
         }
@@ -384,11 +386,17 @@ impl Pages {
         let mut decided = decide(&publish.ask(), now(&mine.page));
         if let (Decided::At(_), Want::First(first)) = (decided, &publish.want) {
             let username = session.account.username.as_deref();
-            if !has_access(&mine.page, &first.access, username) {
+            if !first.access.is_of(&mine.page, username) {
                 Self::shown_can_be_made(session, publish, first)?;
             }
             mine = self
-                .fit(session, &publish.request, mine, first, record.again)
+                .fit(
+                    (caller, session),
+                    &publish.request,
+                    mine,
+                    first,
+                    record.again,
+                )
                 .await?;
             decided = decide(&publish.ask(), now(&mine.page));
         }
@@ -445,24 +453,20 @@ impl Pages {
             .await
     }
 
-    pub(super) async fn locked(
+    async fn locked(
         &self,
         caller: &Caller,
         session: &Session,
-        page: &str,
-        record: &PageRecord,
-        room: &str,
+        Mine { page, record }: &Mine,
         files: &[File],
     ) -> Result<Version, PageProblem> {
-        match record.mode {
+        match record.content() {
             Mode::Public => Ok(public_version(files.to_vec())),
             Mode::Private => {
-                let held = self
-                    .key_of(caller, session, page, record.role, room)
-                    .await?;
+                let held = self.key_of(caller, session, page, record).await?;
                 private_version(
                     self.world.entropy.as_ref(),
-                    page,
+                    &page.page,
                     &held.key,
                     &held.secret,
                     files,
@@ -476,22 +480,50 @@ impl Pages {
         &self,
         caller: &Caller,
         session: &Session,
-        page: &str,
-        role: PageRole,
-        room: &str,
+        page: &Page,
+        record: &PageRecord,
     ) -> Result<KeySecret, PageProblem> {
         let (keys, account) = (&self.world.keys, &session.account.id);
-        if role == PageRole::Owner {
-            return Ok(keys.key_for_room(caller, account, room).await?);
+        if record.reach == PageReach::Link {
+            let link = self.read(session.pages.page_link(&page.page)).await?;
+            let key = link.key.ok_or(PageProblem::AccessChanged)?;
+            return self
+                .key_in_link(caller, session, &page.page, record.role, &key)
+                .await;
         }
-        let everyone = session.builders.everyone(page).await;
-        let owner = everyone
-            .iter()
-            .find(|person| person.role == PageRole::Owner)
-            .ok_or(PageProblem::Unavailable)?;
+        if record.role == PageRole::Owner {
+            return Ok(keys.key_for_room(caller, account, &page.room).await?);
+        }
+        let owner = Self::owner_of(session, &page.page).await?;
         Ok(keys
-            .shared_key_for_room(caller, account, &owner.account, room)
+            .shared_key_for_room(caller, account, &owner, &page.room)
             .await?)
+    }
+
+    async fn owner_of(session: &Session, page: &str) -> Result<String, PageProblem> {
+        let everyone = session.builders.everyone(page).await;
+        everyone
+            .into_iter()
+            .find(|person| person.role == PageRole::Owner)
+            .map(|owner| owner.account)
+            .ok_or(PageProblem::Unavailable)
+    }
+
+    pub(super) async fn key_in_link(
+        &self,
+        caller: &Caller,
+        session: &Session,
+        page: &str,
+        role: PageRole,
+        key: &KeyRef,
+    ) -> Result<KeySecret, PageProblem> {
+        let account = &session.account.id;
+        let owner = match role {
+            PageRole::Owner => account.clone(),
+            _ => Self::owner_of(session, page).await?,
+        };
+        let keys = &self.world.keys;
+        Ok(keys.key_in_link(caller, account, &owner, page, key).await?)
     }
 
     pub(super) async fn send_files(
@@ -503,9 +535,7 @@ impl Pages {
         files: &[File],
     ) -> Result<String, PageProblem> {
         let page = &mine.page.page;
-        let version = self
-            .locked(caller, session, page, &mine.record, &mine.page.room, files)
-            .await?;
+        let version = self.locked(caller, session, mine, files).await?;
         let body =
             serde_json::to_vec(&version.content).map_err(|_| PageProblem::StorageUnavailable)?;
         let call = StartReleaseRequest {

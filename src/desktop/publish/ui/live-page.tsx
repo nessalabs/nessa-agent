@@ -4,12 +4,13 @@ import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import type { PublishSource } from "../application/ports"
 import { updateStep } from "../model/building"
 import type { PageClash } from "../model/clash"
-import type { PageAccess, PublishedPage } from "../model/page"
+import type { PublishedPage } from "../model/page"
 import type { PagePerson } from "../model/people"
 import { accessFixed, openChange, pageAsPressed } from "../model/share"
 import { AccessRow, SwitchRow } from "./access-rows"
 import { SharingNote, isBusy } from "./change-note"
-import { LinkRow } from "./link-row"
+import type { Asked } from "./mode-ask"
+import { PageLinkRow } from "./page-link"
 import { AppPeople, PeopleList } from "./page-people"
 import { ShareFrame } from "./share-frame"
 import { dropRefusal, type Sharing } from "./use-sharing"
@@ -21,7 +22,7 @@ export interface LiveProps {
   readonly page: PublishedPage
   readonly people: readonly PagePerson[] | null
   readonly clash: PageClash | null
-  readonly onAccess: (access: PageAccess) => void
+  readonly onAsk: (asked: Asked) => void
   readonly onMerge: () => void
 }
 
@@ -58,7 +59,7 @@ export function LiveApp({
           <AppPeople {...live} email={email} />
         ) : (
           <>
-            <LinkRow url={page.url} />
+            <PageLinkRow {...live} />
             <ReadyVersion {...live} />
             <div className="publish-rows">
               <AppRules {...live} />
@@ -95,9 +96,9 @@ export function LiveDoc({
         access={page.access}
         fixed={accessFixed(page)}
         disabled={isBusy(sharing)}
-        onAccess={live.onAccess}
+        onAccess={live.onAsk}
       />
-      <LinkRow url={page.url} />
+      <PageLinkRow {...live} />
       <ReadyVersion {...live} />
       <div className="publish-gap" />
       <PeopleList sharing={sharing} page={page} people={people} email={email} />
@@ -111,6 +112,7 @@ export function LiveDoc({
 
 export function unlockNote(page: PublishedPage): string {
   if (page.access === "public") return "People sign in to edit."
+  if (page.access === "link") return "Only the link and people you add unlock it."
   return page.serversCanRead
     ? "Nessa’s servers can unlock this."
     : "End-to-end encrypted."
@@ -127,8 +129,8 @@ function AllSettings({ onSettings }: { onSettings: (() => void) | undefined }) {
 export function AppRules({
   sharing,
   page,
-  onAccess,
-}: Pick<LiveProps, "sharing" | "page" | "onAccess">) {
+  onAsk,
+}: Pick<LiveProps, "sharing" | "page" | "onAsk">) {
   const busy = isBusy(sharing)
   const { options, together } = pageAsPressed(page, openChange(sharing.change))
   const { pageId, change: over } = page
@@ -139,7 +141,7 @@ export function AppRules({
         access={page.access}
         fixed={accessFixed(page)}
         disabled={busy}
-        onAccess={onAccess}
+        onAccess={onAsk}
       />
       <SwitchRow
         name="Use it together, live"
@@ -154,19 +156,21 @@ export function AppRules({
           })
         }
       />
-      <SwitchRow
-        name="Let others make their own copy"
-        on={options.copies}
-        disabled={busy}
-        onChange={(copies) =>
-          sharing.send({
-            kind: "set_options",
-            pageId,
-            options: { ...page.options, copies },
-            over,
-          })
-        }
-      />
+      {page.access === "link" ? null : (
+        <SwitchRow
+          name="Let others make their own copy"
+          on={options.copies}
+          disabled={busy}
+          onChange={(copies) =>
+            sharing.send({
+              kind: "set_options",
+              pageId,
+              options: { ...page.options, copies },
+              over,
+            })
+          }
+        />
+      )}
     </>
   )
 }

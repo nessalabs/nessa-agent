@@ -2,6 +2,7 @@ use super::*;
 use crate::nessa_cloud::publish::AccountPageKeys;
 use crate::product::account_key::the_page_after;
 use nessa_account_key::application::DeviceView;
+use nessa_cloud_contract::KeyRef;
 use nessa_publish::application::{Caller as Publisher, KeyProblem, PageKeys};
 use nessa_shared_docs::domain::key_for_room;
 
@@ -371,6 +372,7 @@ fn spec_keyrun_010_a_list_longer_than_a_page_is_read_once_each() {
 }
 
 const ROOM: &str = "room_00000000000000000000000000000001";
+const PAGE: &str = "page_00000000000000000000000000000001";
 const OTHER_ROOM: &str = "room_00000000000000000000000000000002";
 
 fn publisher() -> Publisher {
@@ -433,6 +435,29 @@ async fn spec_pagepub_016_without_an_account_key_here_nothing_is_made() {
     for computer in [&first, &second] {
         let records = computer.records();
         assert!(!records.iter().any(|one| one["action"] == "make-artifact-key"));
+    }
+}
+
+#[tokio::test]
+async fn spec_pagepub_023_a_link_has_a_key_of_its_own_on_every_computer() {
+    let (first, second, _) = two_computers().await;
+    has_a_key(&first).await;
+    lets_in(&first, &second).await;
+    let keys = page_keys(&first);
+    let made = keys.key_for_link(&publisher(), USER, PAGE, 3).await.unwrap();
+    let next = keys.key_for_link(&publisher(), USER, PAGE, 4).await.unwrap();
+    assert_ne!(next.key.key, made.key.key);
+    assert_ne!(next.secret.expose(), made.secret.expose());
+    let there = page_keys(&second);
+    let read = async |page: &str, key: &KeyRef| {
+        let found = there.key_in_link(&publisher(), USER, USER, page, key).await;
+        found.map(|found| found.secret.expose().to_vec())
+    };
+    let secret = made.secret.expose().to_vec();
+    assert_eq!(read(PAGE, &made.key).await, Ok(secret));
+    let of_room = there.key_for_room(&publisher(), USER, ROOM).await.unwrap();
+    for (page, key) in [("page_other", &made.key), (PAGE, &of_room.key)] {
+        assert_eq!(read(page, key).await, Err(KeyProblem::Unavailable));
     }
 }
 

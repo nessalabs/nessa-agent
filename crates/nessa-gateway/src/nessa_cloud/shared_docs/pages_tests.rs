@@ -11,7 +11,7 @@ use nessa_artifacts::infrastructure::{
 };
 use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, OwnerRef, PrincipalId};
 use nessa_cloud_client::DeviceToken;
-use nessa_cloud_contract::{Mode, PageKind, PageRole};
+use nessa_cloud_contract::{Mode, PageKind, PageReach, PageRole};
 use nessa_docs::application::{AccessAsk, DocPorts, LiveDocs};
 use nessa_docs::domain::{Author, DocId, PersonId};
 use nessa_docs::infrastructure::{ArtifactVersions, YrsMerge};
@@ -26,6 +26,7 @@ use nessa_shared_docs::application::{
     AppChange, AppMoving, Bytes, Carried, Follower, KeyKeeper, LiveService, LocalNames,
     MovingProblem, NotKnown, Shared, SharedDocPorts, SharedDocs, SharedNow, SharedPages,
 };
+use nessa_shared_docs::domain::PageLock;
 use nessa_shared_docs::stand_ins::{StandInEntropy, StandInKeys, StandInLive, StandInPeople};
 
 use super::pages_content::{ready, settle};
@@ -175,15 +176,15 @@ fn ana() -> OwnerRef {
     OwnerRef::Person(PrincipalId::new("ana").unwrap())
 }
 
-fn record(page: &str, artifact: &str, kind: PageKind, mode: Mode) -> PageRecord {
+fn record(page: &str, artifact: &str, kind: PageKind, reach: PageReach) -> PageRecord {
     PageRecord {
         page: page.into(),
         artifact: artifact.into(),
         owner: "ana".into(),
         kind,
-        mode,
+        reach,
         name: None,
-        was_public: mode == Mode::Public,
+        was_public: reach == PageReach::Public,
         moving: None,
         chosen_by: "request".into(),
         role: PageRole::Owner,
@@ -202,14 +203,14 @@ async fn spec_shareddoc_017_the_kept_pages_say_what_is_carried() {
     let mut changes = gateway.pages.changes();
     changes.borrow_and_update();
     for page in [
-        record("page_app", "planner", PageKind::App, Mode::Public),
-        record("page_doc", &plan, PageKind::Doc, Mode::Private),
-        record("page_gone", &gone, PageKind::Doc, Mode::Private),
-        record("page_open", &open, PageKind::Doc, Mode::Public),
-        record("page_team", &team, PageKind::Doc, Mode::Private),
+        record("page_app", "planner", PageKind::App, PageReach::Public),
+        record("page_doc", &plan, PageKind::Doc, PageReach::Private),
+        record("page_gone", &gone, PageKind::Doc, PageReach::Private),
+        record("page_open", &open, PageKind::Doc, PageReach::Public),
+        record("page_team", &team, PageKind::Doc, PageReach::Private),
         PageRecord {
             role: PageRole::Edit,
-            ..record("page_other", &other, PageKind::Doc, Mode::Private)
+            ..record("page_other", &other, PageKind::Doc, PageReach::Private)
         },
     ] {
         gateway.recorded(&page).await;
@@ -230,14 +231,14 @@ async fn spec_shareddoc_017_the_kept_pages_say_what_is_carried() {
     assert_eq!(doc.doc, DocId::new(plan));
     assert_eq!(doc.owner.author.person, PersonId::new("ana"));
     assert_eq!(doc.owner.organization.as_str(), "org");
-    assert_eq!((doc.mode, doc.was_public), (Mode::Private, false));
+    assert_eq!((doc.lock, doc.was_public), (PageLock::RoomKey, false));
 }
 
 #[tokio::test]
 async fn spec_shareddoc_017_not_known_is_never_nothing() {
     let gateway = gateway();
     let plan = gateway.written(DOC, ana()).await;
-    let page = record(PAGE, &plan, PageKind::Doc, Mode::Private);
+    let page = record(PAGE, &plan, PageKind::Doc, PageReach::Private);
     gateway.recorded(&page).await;
     gateway.faults.next(RecordsFault::Offline);
     assert_eq!(gateway.pages.shared().await, Err(NotKnown));
@@ -272,7 +273,7 @@ async fn in_step(docs: &SharedDocs) {
 async fn spec_shareddoc_017_signing_out_ends_the_sharing() {
     let gateway = gateway();
     let plan = gateway.written(DOC, ana()).await;
-    let page = record(PAGE, &plan, PageKind::Doc, Mode::Public);
+    let page = record(PAGE, &plan, PageKind::Doc, PageReach::Public);
     gateway.recorded(&page).await;
     let live = StandInLive::new("user_ana");
     live.publish(PAGE, Mode::Public);
@@ -308,11 +309,11 @@ async fn spec_shareddoc_017_a_switch_moves_the_document_of_the_kept_page() {
     let live = StandInLive::new("user_ana");
     live.publish(PAGE, Mode::Public);
     let docs = gateway.documents(&plan, &live, &StandInKeys::default());
-    let public = record(PAGE, &plan, PageKind::Doc, Mode::Public);
+    let public = record(PAGE, &plan, PageKind::Doc, PageReach::Public);
     settle(&docs, &gateway.pages, &public).await.unwrap();
     let room = live.change_mode(PAGE, Mode::Private);
     let private = PageRecord {
-        mode: Mode::Private,
+        reach: PageReach::Private,
         ..public.clone()
     };
     settle(&docs, &gateway.pages, &private).await.unwrap();
@@ -322,7 +323,7 @@ async fn spec_shareddoc_017_a_switch_moves_the_document_of_the_kept_page() {
     in_step(&docs).await;
 
     let gone = ArtifactId::from_bytes(*b"a-deleted-docume").to_string();
-    let gone = record(PAGE, &gone, PageKind::Doc, Mode::Private);
+    let gone = record(PAGE, &gone, PageKind::Doc, PageReach::Private);
     assert_eq!(
         ready(&gateway.pages, &gone).await,
         Err(PageProblem::ArtifactNotFound)

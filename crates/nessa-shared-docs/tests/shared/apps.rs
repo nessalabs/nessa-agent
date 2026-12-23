@@ -224,7 +224,7 @@ impl<'a> Tab<'a> {
 fn app(world: &World) -> SharedApp {
     SharedApp {
         page: PAGE.into(),
-        mode: world.shared.mode,
+        lock: world.shared.lock,
         was_public: world.shared.was_public,
     }
 }
@@ -256,7 +256,7 @@ async fn has(world: &World, wanted: &Bytes) {
 }
 
 fn nothing_in_the_clear(world: &World) {
-    if world.shared.mode == Mode::Private {
+    if world.shared.lock.mode() == Mode::Private {
         for bytes in world.live.stored_in(&world.room) {
             assert!(!String::from_utf8_lossy(&bytes).contains("between two halves"));
         }
@@ -586,7 +586,7 @@ async fn spec_shareddoc_014_random_switches() {
             if dice.roll(3) > 0 {
                 random_edits(&world, &mut dice).await;
             }
-            let from = world.shared.mode;
+            let from = world.shared.lock.mode();
             let moved = content(&world).await.moved(from == Mode::Public).await;
             world.switch(other(from));
             random_stops(&mut world, &mut dice).await;

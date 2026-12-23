@@ -6,8 +6,9 @@ use nessa_cloud_client::{
 };
 use nessa_cloud_contract::{
     self as contract, CloseDraftRequest, InviteRequest, LivePage, Member, MemberPage,
-    MemberRoleRequest, Page, PageToCopy, Refusal, Release, ReleaseSummaryPage, RemoveMemberRequest,
-    RemovedMember, ReplacedContent, RestoreSaveRequest, Route, SavePage, SetDraftRequest,
+    MemberRoleRequest, PageRecord as Page, PageToCopy, Refusal, Release, ReleaseSummaryPage,
+    RemoveMemberRequest, RemovedMember, ReplacedContent, RestoreSaveRequest, Route, SavePage,
+    SetDraftRequest,
 };
 use serde::{de::DeserializeOwned, Serialize};
 

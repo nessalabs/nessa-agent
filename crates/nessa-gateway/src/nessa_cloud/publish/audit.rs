@@ -53,7 +53,7 @@ impl DurablePagesAudit {
 fn before(found: &Found) -> Value {
     json!({
         "change": found.change,
-        "access": found.mode,
+        "access": found.reach,
         "url": found.url,
         "options": found.options,
         "standing": found.standing,
@@ -93,6 +93,7 @@ fn act(act: &PageAct) -> Value {
         PageAct::SetLive { together, anyone } => json!({
             "name": "setLive", "together": together, "anyone": anyone
         }),
+        PageAct::ReplaceLink => json!({"name": "replaceLink"}),
         PageAct::TakeDown => json!({"name": "takeDown"}),
         PageAct::TakeIn { artifact, access } => json!({
             "name": "takeIn", "artifact": artifact, "access": access
@@ -155,6 +156,7 @@ fn fact(record: &AuditRecord) -> Fact {
         PageAct::SetAccess { .. } => "setAccess",
         PageAct::SetOptions { .. } => "setOptions",
         PageAct::SetLive { .. } => "setLive",
+        PageAct::ReplaceLink => "replaceLink",
         PageAct::TakeDown => "takeDown",
         PageAct::TakeIn { .. } => "takeIn",
         PageAct::Delete => "delete",

@@ -1,9 +1,9 @@
 use crate::support::*;
-use nessa_cloud_contract::{LimitName, Mode, PageAccess, Refusal, ReleaseContent};
+use nessa_cloud_contract::{LimitName, PageReach, Refusal, ReleaseContent};
 use nessa_cloud_sealing::{open_content, Field};
 use nessa_publish::{
     application::{Outcome, Publish, PublishFirst, Shown, Want},
-    domain::PageProblem,
+    domain::{Access, PageProblem},
     infrastructure::stand_in::{Fault, Operation, Stage},
 };
 
@@ -346,7 +346,7 @@ async fn spec_pagepub_004_a_refusal_after_a_lost_switch_stays_unconfirmed() {
 #[tokio::test]
 async fn spec_pagepub_005_a_private_page_leaves_here_locked_and_without_its_name() {
     let fixture = fixture();
-    let view = fixture.published("plan", PageAccess::Private).await;
+    let view = fixture.published("plan", Access::Private).await;
     let release = fixture
         .cloud
         .release(&view.page.page, &live(&view))
@@ -387,10 +387,10 @@ async fn spec_pagepub_005_a_private_page_leaves_here_locked_and_without_its_name
 #[tokio::test]
 async fn spec_pagepub_005_the_service_cannot_talk_a_private_page_into_the_open() {
     let fixture = fixture();
-    let view = fixture.published("plan", PageAccess::Private).await;
+    let view = fixture.published("plan", Access::Private).await;
     fixture
         .cloud
-        .set_mode_elsewhere(&view.page.page, public("leak"));
+        .set_access_elsewhere(&view.page.page, public("leak"));
     let mut update = again("request_u", "plan", 2, &view);
     if let Want::Again { change, .. } = &mut update.want {
         *change += 1;
@@ -411,7 +411,7 @@ async fn spec_pagepub_005_without_a_key_nothing_private_is_sent() {
     assert_eq!(
         fixture
             .pages
-            .publish(&caller(), &first("request_a", "plan", PageAccess::Private))
+            .publish(&caller(), &first("request_a", "plan", Access::Private))
             .await,
         Err(PageProblem::AccountKeyMissing)
     );
@@ -436,7 +436,7 @@ async fn spec_pagepub_006_what_cannot_be_a_page_is_refused_before_anything_is_se
             Err(problem)
         );
     }
-    let mut searchable = first("request_c", "plan", PageAccess::Private);
+    let mut searchable = first("request_c", "plan", Access::Private);
     if let Want::First(first) = &mut searchable.want {
         first.options.searchable = true;
     }
@@ -465,7 +465,7 @@ async fn spec_pagepub_006_one_request_id_means_one_thing() {
 #[tokio::test]
 async fn spec_pagepub_007_every_publish_is_recorded_before_and_after() {
     let fixture = fixture();
-    fixture.published("plan", PageAccess::Private).await;
+    fixture.published("plan", Access::Private).await;
     let kept = fixture.audit.kept.lock().unwrap().clone();
     assert_eq!(kept.len(), 2);
     assert_eq!(kept[0].outcome, Outcome::Requested);
@@ -514,7 +514,7 @@ async fn a_page_deleted_elsewhere_can_be_published_as_new() {
         .await
         .unwrap();
     assert_ne!(new.page.page, view.page.page);
-    assert_eq!(new.page.mode, Mode::Public);
+    assert_eq!(new.page.reach, PageReach::Public);
 }
 
 #[tokio::test]
@@ -573,7 +573,7 @@ async fn spec_pagepub_004_a_version_that_is_gone_is_not_told_as_refused() {
     );
     fixture
         .cloud
-        .set_mode_elsewhere(&view.page.page, PageAccess::Private);
+        .set_access_elsewhere(&view.page.page, Access::Private);
     fixture.cloud.forget_answers();
     assert_eq!(
         fixture.pages.publish(&caller(), &update).await,
@@ -599,10 +599,10 @@ async fn spec_pagepub_005_a_name_that_was_never_sent_is_forgotten() {
     );
     fixture
         .pages
-        .publish(&caller(), &first("request_b", "plan", PageAccess::Private))
+        .publish(&caller(), &first("request_b", "plan", Access::Private))
         .await
         .unwrap();
-    assert!(!fixture.cloud.calls().contains(&Operation::Mode));
+    assert!(!fixture.cloud.calls().contains(&Operation::Reach));
     assert!(!fixture.cloud.holds_address("merger-plan-saurav"));
 }
 
@@ -637,7 +637,7 @@ async fn spec_pagepub_002_first_publishes_that_take_turns_do_not_block_each_othe
         first.options.searchable = true;
         first.together = true;
     }
-    let close = first("request_b", "planner", PageAccess::Private);
+    let close = first("request_b", "planner", Access::Private);
     for publish in [&open, &close] {
         for _ in 0..3 {
             fixture.cloud.next(Operation::Start, Fault::NeverSent);
@@ -665,7 +665,7 @@ async fn spec_pagepub_002_first_publishes_that_take_turns_do_not_block_each_othe
 #[tokio::test]
 async fn spec_pagepub_005_any_title_makes_a_link_of_the_agreed_shape() {
     let fixture = fixture();
-    let view = fixture.published("plan", PageAccess::Private).await;
+    let view = fixture.published("plan", Access::Private).await;
     for held in fixture.artifacts.0.lock().unwrap().values_mut() {
         held.title = "notes\\plan <b>".to_owned();
     }

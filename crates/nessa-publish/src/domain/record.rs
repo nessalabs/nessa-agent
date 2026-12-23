@@ -1,7 +1,7 @@
-use nessa_cloud_contract::{Mode, Page, PageAccess, PageKind, PageRole};
+use nessa_cloud_contract::{Mode, PageKind, PageReach, PageRole};
 use nessa_publish_core::{Request, Switch};
 
-use super::is_named;
+use super::{content_of, Access, Page};
 
 pub type SwitchCall = Switch<String, String>;
 pub type Asked = Request<String, String>;
@@ -10,18 +10,18 @@ pub type Asked = Request<String, String>;
 pub struct Making {
     pub request: String,
     pub kind: PageKind,
-    pub access: PageAccess,
+    pub access: Access,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Moving {
-    pub access: PageAccess,
+    pub access: Access,
     pub revision: u64,
 }
 
 impl Moving {
     pub fn made(&self, page: &Page, username: Option<&str>) -> bool {
-        page.revision == self.revision + 1 && has_access(page, &self.access, username)
+        page.revision == self.revision + 1 && self.access.is_of(page, username)
     }
 }
 
@@ -31,7 +31,7 @@ pub struct PageRecord {
     pub artifact: String,
     pub owner: String,
     pub kind: PageKind,
-    pub mode: Mode,
+    pub reach: PageReach,
     pub name: Option<String>,
     pub was_public: bool,
     pub moving: Option<Moving>,
@@ -40,10 +40,15 @@ pub struct PageRecord {
 }
 
 impl PageRecord {
+    #[must_use]
+    pub const fn content(&self) -> Mode {
+        content_of(self.reach)
+    }
+
     pub fn as_found(self, page: &Page, username: Option<&str>) -> Option<Self> {
         match self.moving.clone() {
             Some(moving) if moving.made(page, username) => Some(self.moved_to(&moving.access)),
-            _ if self.mode == page.mode => Some(self),
+            _ if self.reach == page.reach => Some(self),
             _ => None,
         }
     }
@@ -55,34 +60,15 @@ impl PageRecord {
         }
     }
 
-    pub fn moved_to(self, access: &PageAccess) -> Self {
-        let mode = mode_of(access);
+    pub fn moved_to(self, access: &Access) -> Self {
+        let reach = access.reach();
         Self {
-            mode,
-            name: name_of(access),
-            was_public: self.was_public || mode == Mode::Public,
+            reach,
+            name: access.name(),
+            was_public: self.was_public || reach == PageReach::Public,
             moving: None,
             ..self
         }
-    }
-}
-
-pub fn has_access(page: &Page, access: &PageAccess, username: Option<&str>) -> bool {
-    page.mode == mode_of(access)
-        && name_of(access).is_none_or(|name| is_named(&page.url, &name, username))
-}
-
-pub fn mode_of(access: &PageAccess) -> Mode {
-    match access {
-        PageAccess::Public { .. } => Mode::Public,
-        PageAccess::Private => Mode::Private,
-    }
-}
-
-pub fn name_of(access: &PageAccess) -> Option<String> {
-    match access {
-        PageAccess::Public { name } => Some(name.clone()),
-        PageAccess::Private => None,
     }
 }
 

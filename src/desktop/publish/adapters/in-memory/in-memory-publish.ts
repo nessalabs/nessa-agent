@@ -8,6 +8,7 @@ import { LOCAL_GATEWAY_ID } from "../../../workspace/model/gateway-id"
 import type { PublishSource } from "../../application/ports"
 import {
   nameFault,
+  pageLink,
   tidyAddressName,
   type PageSummary,
   type PublishedPage,
@@ -54,6 +55,7 @@ const publishes: readonly PageChange["kind"][] = [
   "make_live",
   "publish_draft",
   "make_public",
+  "make_link_only",
   "make_private",
 ]
 const dayLasts = 24 * 60 * 60_000
@@ -114,6 +116,12 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
   }
   const privateUrl = (name: string) =>
     `https://nessa.page/p/${newId("private")}#${trimmedName(name)}`
+  const linkAt = (url: string) =>
+    `${url}/_nessa/link/${newId("link")}#key=${"k".repeat(43)}`
+  const newAddress = () => {
+    const url = `https://${newId("page")}.nessa.page`
+    return { url, link: linkAt(url) }
+  }
   const trimmedName = (name: string) => tidyAddressName(name).replace(/^-|-$/g, "")
   const freeName = (suggested: string) => {
     let name = suggested
@@ -135,11 +143,13 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
     if (stop) refuse(stop)
     if (pageFor(change.artifact)) refuse({ kind: "not_allowed" })
     const pageId = newId("page")
-    const url =
+    const at =
       change.to.access === "public"
-        ? publicUrl(change.to.name, pageId)
-        : privateUrl(offer.name)
-    const first = firstPage(pageId, url, offer, change, seed.you, ports.now())
+        ? { url: publicUrl(change.to.name, pageId) }
+        : change.to.access === "link"
+          ? newAddress()
+          : { url: privateUrl(offer.name) }
+    const first = firstPage(pageId, at, offer, change, seed.you, ports.now())
     pages.set(first.page.pageId, first)
   }
   const checkMayPublish = ({ page }: HeldPage, change: PageChange) => {
@@ -171,13 +181,15 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
       newId,
       publicUrl: (name: string) => publicUrl(name, change.pageId),
       privateUrl,
+      newAddress,
+      linkAt,
     }
     pages.set(change.pageId, changedPage(now, change, tools))
     if (change.kind === "merge") finishMerge(change.pageId)
   })
   const copied = ({ url, place }: Extract<BringFrom, { kind: "copy" }>): Brought => {
     const found = [...pages.values()].find(({ page }) => page.url === url)
-    if (!found || found.page.access === "private" || found.page.state !== "live")
+    if (!found || found.page.access !== "public" || found.page.state !== "live")
       return refuse({ kind: "gone" })
     if (!found.page.options.copies) refuse({ kind: "copies_off" })
     const made = newArtifact()
@@ -235,7 +247,7 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
             artifacts.flatMap((artifact) => {
               const page = pageFor(artifact)?.page
               return page?.state === "live"
-                ? [[artifactRefKey(artifact), { pageId: page.pageId, url: page.url }]]
+                ? [[artifactRefKey(artifact), pageLink(page)]]
                 : []
             }),
           ),
@@ -308,13 +320,14 @@ function summaryOf(page: PublishedPage): PageSummary {
 
 function firstPage(
   pageId: string,
-  url: string,
+  at: Pick<PublishedPage, "url" | "link">,
   { artifact, name, kind }: PublishOffer,
   { version, to: { access }, rules }: FirstPublish,
   you: string,
   now: number,
 ): HeldPage {
   const isPublic = access === "public"
+  const isOpen = access !== "private"
   const releaseId = `${pageId}-first`
   return {
     page: {
@@ -322,14 +335,18 @@ function firstPage(
       artifact,
       name,
       kind,
-      url,
+      ...at,
       state: "live",
       access,
-      options: { ...rules.options, searchable: isPublic && rules.options.searchable },
+      options: {
+        ...rules.options,
+        copies: access !== "link" && rules.options.copies,
+        searchable: isPublic && rules.options.searchable,
+      },
       together: {
         on: rules.together,
         change: 1,
-        ...(isPublic ? { anyone: rules.anyone } : {}),
+        ...(isOpen ? { anyone: rules.anyone } : {}),
       },
       change: 1,
       yourRole: "owner",

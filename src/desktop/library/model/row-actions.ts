@@ -52,7 +52,9 @@ function cloudActions({
 }: RowFacts): readonly RowAction[] {
   if (page)
     return [
-      ...(canCopy ? [{ kind: "copyLink", url: page.url } as const] : []),
+      ...(canCopy && page.url !== undefined
+        ? [{ kind: "copyLink", url: page.url } as const]
+        : []),
       ...(pageSettings ? [{ kind: "pageSettings", page } as const] : []),
     ]
   const sync = copy === undefined ? undefined : syncActions[copy]

@@ -29,7 +29,8 @@ export type FirstPublish = {
   readonly artifact: ArtifactRef
   readonly version: number
   readonly to:
-    { readonly access: "public"; readonly name: string } | { readonly access: "private" }
+    | { readonly access: "public"; readonly name: string }
+    | { readonly access: "link" | "private" }
   readonly rules: PublishRules
 }
 
@@ -41,7 +42,9 @@ export type OverPageChange =
       readonly fromDraft?: true
     } & OverPage)
   | ({ readonly kind: "make_public"; readonly name: string } & OverPage)
+  | ({ readonly kind: "make_link_only" } & OverPage)
   | ({ readonly kind: "make_private" } & OverPage)
+  | ({ readonly kind: "renew_link" } & OverPage)
   | ({ readonly kind: "set_options"; readonly options: PageOptions } & OverPage)
   | ({ readonly kind: "take_down" } & OverPage)
   | ({ readonly kind: "delete" } & OverPage)

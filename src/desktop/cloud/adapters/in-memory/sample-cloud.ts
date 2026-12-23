@@ -39,6 +39,7 @@ interface Scene {
   readonly trip?: "unpublished" | "live" | "ready" | "down" | "clash" | "merged"
   readonly draft?: boolean
   readonly tripPrivate?: boolean
+  readonly tripByLink?: boolean
   readonly waitingPerson?: boolean
   readonly building?: "here" | "not_here"
   readonly draftIsOld?: boolean
@@ -106,6 +107,7 @@ const scenes = {
   "app-unused": { unused: true },
   "app-unused-private": { unused: true, tripPrivate: true },
   "page-private": { tripPrivate: true },
+  "page-by-link": { unused: true, tripByLink: true },
   "people-waiting": { tripPrivate: true, waitingPerson: true },
   "build-merged": { trip: "merged" },
   "build-member": { trip: "ready", building: "here" },
@@ -455,6 +457,7 @@ function tripPage(scene: Scene, now: number): HeldPage {
       ...(scene.tripPrivate
         ? privateAt("https://nessa.page/p/k3v9x2m7#trip-planner")
         : {}),
+      ...(scene.tripByLink ? byLink : {}),
       ...(scene.draft ? { draft } : {}),
     },
     releases: [
@@ -507,7 +510,9 @@ function tripPage(scene: Scene, now: number): HeldPage {
 
 const refusedToBuilder: HeldPage["refuses"] = [
   "make_public",
+  "make_link_only",
   "make_private",
+  "renew_link",
   "set_options",
   "set_together",
   "go_back_to_content",
@@ -538,6 +543,16 @@ function tripPeople(scene: Scene): readonly PagePerson[] {
           email: "priya@example.com",
         }),
   ]
+}
+
+const linkOnlyAddress = "https://7fk2q9xw4c3m8r6t.nessa.page"
+
+const byLink: Partial<HeldPage["page"]> = {
+  access: "link",
+  url: linkOnlyAddress,
+  link: `${linkOnlyAddress}/_nessa/link/Zk3v9x2m7QpT4wLbN8sYcA#key=mO4T0dJ8lYxq2cV7nB1rKsWfZaEu5hGt3iPjL6vX9wQ`,
+  options: { copies: false, searchable: false },
+  serversCanRead: false,
 }
 
 const privateAt = (url: string): Partial<HeldPage["page"]> => ({

@@ -3,7 +3,7 @@ use super::locked::{Bytes, Cover};
 use super::page_side::{is_not_found, Kept, PageSide};
 use super::ports::{AppChange, MovingProblem, SharedDocPorts};
 use super::rooms::Rooms;
-use crate::domain::{after_end, after_join_refusal, Rest, Then};
+use crate::domain::{after_end, after_join_refusal, PageLock, Rest, Then};
 use nessa_cloud_contract::{LiveMessage, LiveMessageRequest, LivePage, Mode};
 use nessa_shared_docs_core::switch::Step;
 use nessa_sync::shared_log::domain::Welcome;
@@ -18,7 +18,7 @@ const LOOK_AGAIN: Duration = Duration::from_secs(3_600);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SharedApp {
     pub page: String,
-    pub mode: Mode,
+    pub lock: PageLock,
     pub was_public: bool,
 }
 
@@ -55,7 +55,7 @@ pub(super) struct AppMover {
 
 impl AppMover {
     pub(super) fn new(ports: SharedDocPorts, shared: SharedApp, rooms: Arc<Rooms>) -> Self {
-        let side = PageSide::new(ports.clone(), &shared.page, shared.mode, shared.was_public);
+        let side = PageSide::new(ports.clone(), &shared.page, shared.lock, shared.was_public);
         Self {
             ports,
             shared,
@@ -106,7 +106,7 @@ impl AppMover {
     }
 
     async fn moved(&self, old: OldContent) -> Kept<Bytes> {
-        let goes_public = old.mode == Mode::Private && self.shared.mode == Mode::Public;
+        let goes_public = old.mode == Mode::Private && self.shared.lock.mode() == Mode::Public;
         let moved = self
             .ports
             .moving

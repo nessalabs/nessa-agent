@@ -10,19 +10,16 @@ import {
   mayHaveHappened,
   type CloudRefusalKind,
 } from "../../../cloud/model/refusal"
-import {
-  LOCAL_GATEWAY_ID,
-  parseQualifiedId,
-  qualifyEntityId,
-} from "../../../workspace/model/gateway-id"
+import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../../workspace/model/gateway-id"
 import { everyRow } from "../../application/every-row"
 import type { PublishSource } from "../../application/ports"
 import type { BringFrom } from "../../model/bring"
-import type {
-  PageLink,
-  PublishedPage,
-  PublishStanding,
-  PublishStop,
+import {
+  pageLink,
+  type PageLink,
+  type PublishedPage,
+  type PublishStanding,
+  type PublishStop,
 } from "../../model/page"
 import type { PageChange } from "../../model/page-change"
 import { heldPresses } from "./held-presses"
@@ -372,11 +369,12 @@ async function liveLinks(
     const listed = await pages.list(from(after))
     return { rows: listed.pages, next: listed.next }
   })
-  return every.flatMap(({ artifactId, state, pageId, url }) => {
+  return every.flatMap((summary) => {
+    const { artifactId, state } = summary
     if (artifactId === undefined || state !== "live") return []
     const key = artifactRefKey({ gatewayId, artifactId })
     return wanted.has(key)
-      ? [[key, { pageId: qualifyEntityId(gatewayId, pageId), url }] as const]
+      ? [[key, pageLink(summaryOf(gatewayId, summary))] as const]
       : []
   })
 }

@@ -143,6 +143,7 @@ export function pageGateway(
     kind: page.kind,
     title: page.name,
     url: page.url,
+    ...(page.link === undefined ? {} : { link: page.link }),
     state: page.state,
     access: page.access,
     role: page.yourRole,
@@ -229,7 +230,7 @@ export function pageGateway(
       to:
         first.access === "public"
           ? { access: "public", name: String(first.name) }
-          : { access: "private" },
+          : { access: first.access === "link" ? "link" : "private" },
       rules: { options, together, anyone },
     })
     const standing = await source.standing(artifact)
@@ -372,8 +373,13 @@ export function pageGateway(
         params,
         params.access === "public"
           ? { kind: "make_public", name: String(params.name), ...onPage(params) }
-          : { kind: "make_private", ...onPage(params) },
+          : {
+              kind: params.access === "link" ? "make_link_only" : "make_private",
+              ...onPage(params),
+            },
       ),
+    "page.replaceLink": (params) =>
+      change(params, { kind: "renew_link", ...onPage(params) }),
     "page.setOptions": (params) =>
       change(params, {
         kind: "set_options",

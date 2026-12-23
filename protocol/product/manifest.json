@@ -2579,6 +2579,12 @@
       "lane": "requests",
       "result": "PageChangeResult"
     },
+    "page.replaceLink": {
+      "params": "PageReplaceLinkParams",
+      "grant": "page.share",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
     "page.setOptions": {
       "params": "PageSetOptionsParams",
       "grant": "page.share",

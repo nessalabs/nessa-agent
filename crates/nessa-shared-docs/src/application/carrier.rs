@@ -3,7 +3,9 @@ use super::page_side::{Kept, PageSide};
 use super::ports::{RoomLine, SharedDocPorts};
 use super::rooms::Rooms;
 use super::signal::Cursor;
-use crate::domain::{after_change_refusal, after_end, after_join_refusal, ChangeThen, Rest, Then};
+use crate::domain::{
+    after_change_refusal, after_end, after_join_refusal, ChangeThen, PageLock, Rest, Then,
+};
 use nessa_account_key::application::KeySecret;
 use nessa_cloud_contract::{
     ChangePart, Held, LiveContent, LiveHost, LiveLimits, LiveMessage, LiveMessageRequest, LivePage,
@@ -32,7 +34,7 @@ pub struct SharedDoc {
     pub page: String,
     pub doc: DocId,
     pub owner: Caller,
-    pub mode: Mode,
+    pub lock: PageLock,
     pub was_public: bool,
 }
 
@@ -163,7 +165,7 @@ pub(super) fn wait_ms(entropy: &dyn Entropy, failures: u32) -> u64 {
 
 impl Carrier {
     pub(super) fn new(ports: SharedDocPorts, shared: SharedDoc, rooms: Arc<Rooms>) -> Self {
-        let side = PageSide::new(ports.clone(), &shared.page, shared.mode, shared.was_public);
+        let side = PageSide::new(ports.clone(), &shared.page, shared.lock, shared.was_public);
         Self {
             ports,
             shared,
@@ -258,7 +260,7 @@ impl Carrier {
         status: &watch::Sender<Carried>,
     ) -> Kept<()> {
         let key = self.side.room_key(&page.room, page.key.as_ref()).await?;
-        let mode = Some(self.shared.mode);
+        let mode = Some(self.shared.lock.mode());
         let mut stay = self.join(&page.room, mode, key, desk).await?;
         let first = clock::timeout(ANSWER_WAIT, stay.line.receive.recv()).await;
         self.hear(&mut stay, first.ok().flatten()).await?;

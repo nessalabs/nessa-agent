@@ -1,6 +1,6 @@
 use nessa_builders::domain::{digest_of, BuildersProblem};
 use nessa_builders::infrastructure::stand_in::Fault;
-use nessa_cloud_contract::Mode;
+use nessa_cloud_contract::PageReach;
 
 use super::support::{caller, two_builders, Nessa, TwoBuilders, BOTH};
 
@@ -15,7 +15,7 @@ async fn maya_takes_it_in(both: &TwoBuilders) -> String {
     let taken = both
         .maya
         .builders
-        .take_in(&caller(), "take", &both.page, Mode::Public, None)
+        .take_in(&caller(), "take", &both.page, PageReach::Public, None)
         .await
         .unwrap();
     taken.filed.artifact
@@ -78,7 +78,7 @@ async fn spec_pagebuild_007_publishes_after_taking_it_in() {
 
         both.dana
             .builders
-            .take_in(&caller(), "take", &both.page, Mode::Public, Some(2))
+            .take_in(&caller(), "take", &both.page, PageReach::Public, Some(2))
             .await
             .unwrap();
         let standing = both

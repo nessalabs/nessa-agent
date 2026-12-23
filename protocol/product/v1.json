@@ -1598,7 +1598,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 458,
+          "maxItems": 459,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -28760,8 +28760,8 @@
     },
     "PageAccess": {
       "type": "string",
-      "enum": ["public", "private"],
-      "description": "public: anyone with the address can open it, and there is no key. private: only the people on its list, encrypted end to end unless its owner lets Nessa's servers unlock it."
+      "enum": ["public", "link", "private"],
+      "description": "public: anyone with the address can open it, and there is no key. link: anyone with its link can open it, and nobody finds it any other way; it is encrypted, and its key is only in the link. private: only the people on its list, encrypted end to end unless its owner lets Nessa's servers unlock it."
     },
     "PageKind": {
       "type": "string",
@@ -28802,7 +28802,15 @@
           "maxLength": 1024,
           "x-utf8MaxBytes": 1024,
           "pattern": "^https?://[^\\s\"\\\\<>\\u0000-\\u001f\\u007f]+$",
-          "description": "The whole link to copy. A private page's has a random address and its title after #, which this gateway adds and Nessa pages is never told; the link opens the page whatever follows #."
+          "description": "Its address. For a public or private page it is the whole link to copy: a private page's has a random address and its title after #, which this gateway adds and Nessa pages is never told; the link opens the page whatever follows #. For a page that opens by its link it lets in only the people on its list; link is the one to copy."
+        },
+        "link": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 1024,
+          "pattern": "^https?://[^\\s\"\\\\<>\\u0000-\\u001f\\u007f]+$",
+          "description": "The whole link to copy, with the key that opens the page after #. Whoever has it can open the page. Present while access is link and this gateway could read it."
         },
         "state": { "$ref": "#/$defs/PageState", "description": "Whether it opens." },
         "access": { "$ref": "#/$defs/PageAccess", "description": "Who can open it." },
@@ -28857,7 +28865,7 @@
         },
         "searchable": {
           "type": "boolean",
-          "description": "Whether search engines may list it. True is refused invalid_request while private, and going private turns it off."
+          "description": "Whether search engines may list it. True is refused invalid_request unless the page is public, and any other access turns it off."
         }
       },
       "required": ["copies", "searchable"]
@@ -28865,7 +28873,7 @@
     "PageAnyoneRole": {
       "type": "string",
       "enum": ["edit", "comment", "view"],
-      "description": "What people who are not on the list may do on a public page. A public doc only has view."
+      "description": "What people who are not on the list may do on a public page, or on one they opened by its link. On such a doc they can only view."
     },
     "PageAccessFixed": {
       "type": "string",
@@ -29111,7 +29119,7 @@
           "minLength": 1,
           "maxLength": 30,
           "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
-          "description": "The person's own part of its address; Nessa pages adds a dash and their username. Required when public. Refused invalid_request when private: a private page gets a random one, so its address gives no name away."
+          "description": "The person's own part of its address; Nessa pages adds a dash and their username. Required when public. Refused invalid_request otherwise: any other page gets a random one, so its address gives no name away."
         },
         "access": { "$ref": "#/$defs/PageAccess", "description": "Who can open it." },
         "options": {
@@ -29270,7 +29278,7 @@
     "PageSetAccessParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Make a page public or private and publish its live release again for the new access. Its list of people stays and earlier releases go. Its address changes: a private page gets a new random one, and a public one the name given. Private closes it at once for everyone who is not on the list. Remove anyone who should not keep it before calling this. Until it is up again only the owner can open it.",
+      "description": "Choose who can open a page and publish its live release again for the new access. Its list of people stays and earlier releases go. Its address changes: a public page gets the name given, and any other a new random one. Private closes it at once for everyone who is not on the list. Remove anyone who should not keep it before calling this. Until it is up again only the owner can open it.",
       "properties": {
         "requestId": {
           "type": "string",
@@ -29292,10 +29300,35 @@
           "minLength": 1,
           "maxLength": 30,
           "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
-          "description": "As PageFirst.name: required when public, and may be refused address_taken; refused invalid_request when private."
+          "description": "As PageFirst.name: required when public, and may be refused address_taken; refused invalid_request otherwise."
         }
       },
       "required": ["requestId", "pageId", "expectedChange", "access"]
+    },
+    "PageReplaceLinkParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Give a page that opens by its link a new link. The earlier one stops at once, also for people who have the page open and are not on its list. The page stays up and its key stays the same. Refused invalid_request when the page doesn't open by a link. The owner only.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
+        },
+        "pageId": {
+          "$ref": "#/$defs/CloudPageId",
+          "description": "The page."
+        },
+        "expectedChange": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing."
+        }
+      },
+      "required": ["requestId", "pageId", "expectedChange"]
     },
     "PageSetOptionsParams": {
       "type": "object",

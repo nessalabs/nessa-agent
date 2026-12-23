@@ -18,13 +18,16 @@ export interface PublishAskWords {
   readonly who: string
 }
 
+const whoCan: Readonly<Record<PageAccess, string>> = {
+  public: "Anyone",
+  link: "Anyone with the link",
+  private: "Only people you add",
+}
+
 export function publishAskWords(ask: PublishAsk): PublishAskWords {
   const { kind, access, together, pageId, version, takenDown } = ask
   const verb = kind === "app" ? "open" : "read"
-  const reach =
-    access === "public"
-      ? `Anyone with the link can ${verb} it`
-      : `Only people you add can ${verb} it`
+  const reach = `${whoCan[access]} can ${verb} it`
   const shared = kind === "app" && together ? " and use it together" : ""
   if (pageId === undefined) return { act: "Publish", who: `${reach}${shared}.` }
   const what = takenDown

@@ -116,6 +116,8 @@ Sources:
   Required scenarios: the-log-went-back, the-log-went-back-and-its-versions-did-not, an-agent-edits-while-a-copy-is-saved-outside, a-packed-copy-brings-back-what-was-lost-here, the-owner-types-on-the-web-too
 - **SHAREDDOC-020**: Every call about shared documents holds the pass of the sign-in it is made for ([KEYRUN-013](account-key-connection.md)). When somebody signs out, the connection to each room closes at once and nothing more is asked for them.
   Required scenarios: signing-out-closes-the-line-and-asks-nothing-more
+- **SHAREDDOC-021**: What people type on a page that anyone with the link opens is locked with the key in the link, from the first change in its room. The gateway takes the service's word for that key only when its name is one this page's links get, and content is locked with it only while the person here chose the link. Builders get the key too. It is never taken back or replaced, because whoever had the link has it anyway.
+  Required scenarios: a-document-goes-on-behind-a-link-and-back, nothing-goes-behind-a-link-the-person-did-not-choose, a-link-is-never-locked-with-another-key, the-key-in-a-link-is-given-and-never-taken-back, a-links-key-is-known-by-its-name
 
 ## Cost
 

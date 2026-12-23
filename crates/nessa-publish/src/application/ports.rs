@@ -2,22 +2,29 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_cloud_contract::{
-    AnyoneMay, ChangePageModeRequest, ChangePageOptionsRequest, CreatePageRequest,
-    DeletePageRequest, KeyRef, LivePage, LiveSettingsRequest, Mode, Page, PageKind, PageOptions,
-    PagePage, PageRole, PageStanding, PageVisits, Release, ReleaseSummaryPage, StartReleaseRequest,
-    SwitchPageRequest, TakeDownPageRequest,
+    AnyoneMay, ChangePageOptionsRequest, ChangePageReachRequest, CreatePageRequest,
+    DeletePageRequest, KeyRef, LivePage, LiveSettingsRequest, PageKind, PageLink, PageOptions,
+    PageReach, PageRole, PageStanding, PageVisits, Release, ReleaseSummaryPage, ReplaceLinkRequest,
+    StartReleaseRequest, SwitchPageRequest, TakeDownPageRequest,
 };
 use nessa_cloud_sealing::ArtifactSecret;
+use serde::{Deserialize, Serialize};
 
 use crate::domain::{
-    Making, PageProblem, PageRecord, PageSlot, ReleaseNote, RequestRecord, ServiceProblem,
+    Making, Page, PageProblem, PageRecord, PageSlot, ReleaseNote, RequestRecord, ServiceProblem,
 };
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listed {
+    pub items: Vec<Page>,
+    pub next: Option<String>,
+}
 
 #[async_trait]
 pub trait PagesService: Send + Sync {
     async fn create_page(&self, request: &CreatePageRequest) -> Result<Page, ServiceProblem>;
 
-    async fn list_pages(&self, after: Option<&str>) -> Result<PagePage, ServiceProblem>;
+    async fn list_pages(&self, after: Option<&str>) -> Result<Listed, ServiceProblem>;
 
     async fn read_page(&self, page: &str) -> Result<Page, ServiceProblem>;
 
@@ -33,11 +40,19 @@ pub trait PagesService: Send + Sync {
         request: &TakeDownPageRequest,
     ) -> Result<Page, ServiceProblem>;
 
-    async fn change_page_mode(
+    async fn change_page_reach(
         &self,
         page: &str,
-        request: &ChangePageModeRequest,
+        request: &ChangePageReachRequest,
     ) -> Result<Page, ServiceProblem>;
+
+    async fn page_link(&self, page: &str) -> Result<PageLink, ServiceProblem>;
+
+    async fn replace_link(
+        &self,
+        page: &str,
+        request: &ReplaceLinkRequest,
+    ) -> Result<PageLink, ServiceProblem>;
 
     async fn change_page_options(
         &self,
@@ -204,6 +219,23 @@ pub trait PageKeys: Send + Sync {
         owner: &str,
         room: &str,
     ) -> Result<KeySecret, KeyProblem>;
+
+    async fn key_for_link(
+        &self,
+        caller: &Caller,
+        account: &str,
+        page: &str,
+        revision: u64,
+    ) -> Result<KeySecret, KeyProblem>;
+
+    async fn key_in_link(
+        &self,
+        caller: &Caller,
+        account: &str,
+        owner: &str,
+        page: &str,
+        key: &KeyRef,
+    ) -> Result<KeySecret, KeyProblem>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -363,14 +395,14 @@ pub enum PageAct {
     Publish {
         artifact: String,
         version: u32,
-        access: Option<Mode>,
+        access: Option<PageReach>,
         opened: Option<Opened>,
     },
     Restore {
         release: String,
     },
     SetAccess {
-        access: Mode,
+        access: PageReach,
         name: Option<String>,
     },
     SetOptions {
@@ -381,11 +413,12 @@ pub enum PageAct {
         together: bool,
         anyone: Option<AnyoneMay>,
     },
+    ReplaceLink,
     TakeDown,
     Delete,
     TakeIn {
         artifact: String,
-        access: Mode,
+        access: PageReach,
     },
 }
 
@@ -415,7 +448,7 @@ pub enum Outcome {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {
     pub change: u64,
-    pub mode: Mode,
+    pub reach: PageReach,
     pub url: String,
     pub options: PageOptions,
     pub standing: PageStanding,
