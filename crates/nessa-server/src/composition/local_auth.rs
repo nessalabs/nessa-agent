@@ -981,7 +981,7 @@ pub(super) async fn product_state(
             .seed_first_admin(SystemClock.unix_seconds())
             .await
             .map_err(setup_error)?;
-        product = product.with_hosted_sign_in(hosted.descriptor.clone(), hosted.people());
+        product = product.with_hosted_sign_in(hosted.descriptor.clone());
     }
     product = product.with_session_journal(session_journal.clone());
     if let Some(ledger) = ledger {
@@ -1606,7 +1606,8 @@ pub(super) async fn product_state(
             product = product.with_mcp_authorization(authorization);
         }
     }
-    if let Some(people) = super::areas::people(&product, group_resources) {
+    let roster = hosted.as_ref().map(super::identity::HostedSignIn::people);
+    if let Some(people) = super::areas::people(&product, group_resources, roster) {
         product = product.with_areas(people);
     }
     // The auth directory's parent is the stage namespace. Timings sit in its

@@ -422,7 +422,7 @@ fn spec_appright_014_windows_past_one_message_are_left_out_and_said_so() {
         (2 * one - 1, 1, false),
         (one - 1, 0, false),
     ] {
-        let (windows, whole) = within_frame(vec![open(1), open(2)], usize::MAX, room);
+        let (windows, whole) = fit(vec![open(1), open(2)], usize::MAX, room);
         assert_eq!((windows.len(), whole), (kept, complete));
     }
 }

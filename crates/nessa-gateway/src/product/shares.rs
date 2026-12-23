@@ -768,8 +768,8 @@ async fn candidates(
             .cmp(&(b.id != root.id.as_str()))
             .then_with(|| a.name.cmp(&b.name))
     });
-    let room = super::owners::FRAME_ROOM;
-    let (teams, all_teams) = super::owners::within_frame(teams, MAX_CANDIDATE_TEAMS, room / 2);
+    let room = nessa_protocol::protocol::LISTED_ROOM_BYTES;
+    let (teams, all_teams) = nessa_gateway_frame::fit(teams, MAX_CANDIDATE_TEAMS, room / 2);
     let teams_bytes = serde_json::to_vec(&teams).map_or(room, |bytes| bytes.len());
     let people = people
         .into_iter()
@@ -779,7 +779,7 @@ async fn candidates(
             you: person.you,
         })
         .collect();
-    let (people, all_people) = super::owners::within_frame(
+    let (people, all_people) = nessa_gateway_frame::fit(
         people,
         MAX_CANDIDATE_PEOPLE,
         room.saturating_sub(teams_bytes),
@@ -1023,6 +1023,33 @@ mod tests {
             panic!("expected response frame");
         };
         assert!(response.ok, "expected ok response, got {response:?}");
+    }
+
+    #[test]
+    fn the_largest_page_of_candidates_fits_one_frame() {
+        use nessa_gateway_frame::fit;
+        let room = nessa_protocol::protocol::LISTED_ROOM_BYTES;
+        let escaped = "\\".repeat(256);
+        let person = || OwnerPerson {
+            principal_id: escaped.clone(),
+            display_name: Some("\u{1F600}".repeat(64)),
+            you: false,
+        };
+        let team = || ShareCandidateTeam {
+            id: escaped.clone(),
+            name: "\u{1F600}".repeat(64),
+            people: u64::MAX,
+        };
+        let (teams, _) = fit((0..300).map(|_| team()).collect(), 256, room / 2);
+        let left = room - serde_json::to_vec(&teams).unwrap().len();
+        let (people, _) = fit((0..300).map(|_| person()).collect(), 128, left);
+        let page = ShareCandidatesResult {
+            people,
+            teams,
+            complete: false,
+        };
+        let largest = nessa_protocol::protocol::MAX_PAYLOAD_BYTES as usize - 900;
+        assert!(serde_json::to_vec(&page).unwrap().len() <= largest);
     }
 
     #[test]

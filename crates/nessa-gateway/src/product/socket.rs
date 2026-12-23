@@ -3452,9 +3452,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::OwnerTransfer => {
             Box::pin(async move { super::channel::dispatch(state, session, frame).await })
         }
-        ProductMethod::OwnerChoices | ProductMethod::OwnerPeople => {
-            Box::pin(async move { super::owners::dispatch(state, session, method, frame).await })
-        }
         ProductMethod::ProfileList
         | ProductMethod::ProfileSave
         | ProductMethod::ProfileRemove
@@ -3473,16 +3470,6 @@ fn dispatch_authorized<'a>(
         }
         super::areas::answered_by_an_area!() => {
             Box::pin(async move { failure(&frame.id, "unknown_method") })
-        }
-        ProductMethod::PersonRename
-        | ProductMethod::PersonMembership
-        | ProductMethod::PersonInvite
-        | ProductMethod::PersonInvites
-        | ProductMethod::PersonWithdrawInvite
-        | ProductMethod::PersonRemove
-        | ProductMethod::PersonRestore
-        | ProductMethod::PersonSetRole => {
-            Box::pin(async move { super::people::dispatch(state, session, method, frame).await })
         }
         ProductMethod::BudgetList
         | ProductMethod::BudgetSet
