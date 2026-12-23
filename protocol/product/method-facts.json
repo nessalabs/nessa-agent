@@ -1,4 +1,5 @@
 {
+  "timeLimits": { "ordinarySeconds": 25, "travelSeconds": 5 },
   "sharedErrorDetails": { "revision_moved": "GroupRevisionConflictDetails" },
   "errorDetails": {
     "enterprise_refused": { "shape": "EnterpriseRefusedDetails", "always": true }
@@ -177,10 +178,25 @@
       ]
     },
     "browser.loginCode": { "changes": true, "repeat": "once" },
-    "conversation.create": { "changes": true, "repeat": "once" },
+    "conversation.create": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": {
+        "limit": "workspaceStart",
+        "with": ["channelId", "environment"]
+      }
+    },
     "conversation.read": { "changes": false, "repeat": "safe" },
-    "conversation.recordsHead": { "changes": false, "repeat": "safe" },
-    "conversation.recordsPage": { "changes": false, "repeat": "safe" },
+    "conversation.recordsHead": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": "passiveRead"
+    },
+    "conversation.recordsPage": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": "passiveRead"
+    },
     "conversation.list": { "changes": false, "repeat": "safe" },
     "conversation.observe": { "changes": false, "repeat": "safe" },
     "conversation.send": {
@@ -189,9 +205,14 @@
       "proofs": [
         "crates/nessa-conversation/tests/conversation/mutation_commands.rs::a_settled_submit_reopens_without_enqueueing_again",
         "crates/nessa-conversation/tests/conversation/mutation_commands.rs::a_submit_identity_conflicts_with_changed_bytes_or_a_creation_request"
-      ]
+      ],
+      "answeredWithin": "workspaceStart"
     },
-    "conversation.steer": { "changes": true, "repeat": "once" },
+    "conversation.steer": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": "workspaceStart"
+    },
     "conversation.remove": { "changes": true, "repeat": "once" },
     "conversation.stop": { "changes": true, "repeat": "once" },
     "conversation.receipt": { "changes": false, "repeat": "safe" },
@@ -227,7 +248,8 @@
     "conversation.delete": {
       "changes": true,
       "repeat": "safe",
-      "ends": "conversationId"
+      "ends": "conversationId",
+      "answeredWithin": "chatDeletion"
     },
     "conversation.reorder": { "changes": true, "repeat": "once" },
     "artifact.read": { "changes": false, "repeat": "safe" },
@@ -300,18 +322,42 @@
     "agents.setEnabled": { "changes": true, "repeat": "once" },
     "conversation.setApprovalMode": { "changes": true, "repeat": "once" },
     "conversation.setUsageLimitAutoContinue": { "changes": true, "repeat": "once" },
-    "conversation.catalogueHead": { "changes": false, "repeat": "safe" },
-    "conversation.catalogueManifest": { "changes": false, "repeat": "safe" },
-    "conversation.catalogueResolve": { "changes": false, "repeat": "safe" },
-    "mcp.callTool": { "changes": true, "repeat": "once" },
-    "mcp.readResource": { "changes": true, "repeat": "once" },
+    "conversation.catalogueHead": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": "passiveRead"
+    },
+    "conversation.catalogueManifest": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": "passiveRead"
+    },
+    "conversation.catalogueResolve": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": "passiveRead"
+    },
+    "mcp.callTool": { "changes": true, "repeat": "once", "answeredWithin": "appCall" },
+    "mcp.readResource": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": "appCall"
+    },
     "mcp.releaseApp": { "changes": true, "repeat": "once" },
-    "mcp.sendMessage": { "changes": true, "repeat": "once" },
-    "mcp.updateModelContext": { "changes": true, "repeat": "once" },
+    "mcp.sendMessage": { "changes": true, "repeat": "once", "answeredWithin": "appCall" },
+    "mcp.updateModelContext": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": "appCall"
+    },
     "mcpServers.list": { "changes": false, "repeat": "safe" },
     "mcpServers.save": { "changes": true, "repeat": "once" },
     "mcpServers.remove": { "changes": true, "repeat": "once" },
-    "mcpServers.inspect": { "changes": true, "repeat": "once" },
+    "mcpServers.inspect": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": "serverInspection"
+    },
     "mcpServers.authorize": { "changes": true, "repeat": "once" },
     "mcpServers.revoke": { "changes": true, "repeat": "once" },
     "apps.trusted": { "changes": false, "repeat": "safe" },
@@ -372,8 +418,16 @@
     "grants.subscribe": { "changes": false, "repeat": "safe" },
     "grants.page": { "changes": false, "repeat": "safe" },
     "grants.unsubscribe": { "changes": false, "repeat": "safe" },
-    "conversation.subscribe": { "changes": false, "repeat": "safe" },
-    "conversation.subscribeList": { "changes": false, "repeat": "safe" },
+    "conversation.subscribe": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": "passiveRead"
+    },
+    "conversation.subscribeList": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": "passiveRead"
+    },
     "conversation.unsubscribe": { "changes": false, "repeat": "safe" },
     "conversation.share": {
       "changes": true,
@@ -413,13 +467,21 @@
     "channel.folderSeed": { "changes": true, "repeat": "once" },
     "replyStyle.read": { "changes": false, "repeat": "safe" },
     "replyStyle.set": { "changes": true, "repeat": "once" },
-    "conversation.subscribeEvents": { "changes": false, "repeat": "safe" },
+    "conversation.subscribeEvents": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": "passiveRead"
+    },
     "conversation.readEarlier": { "changes": false, "repeat": "safe" },
     "conversation.whoami": { "changes": false, "repeat": "safe" },
     "conversation.readTranscript": { "changes": false, "repeat": "safe" },
     "conversation.searchTranscript": { "changes": false, "repeat": "safe" },
     "conversation.readAttachment": { "changes": false, "repeat": "safe" },
-    "conversation.peek": { "changes": false, "repeat": "safe" },
+    "conversation.peek": {
+      "changes": false,
+      "repeat": "safe",
+      "answeredWithin": "passiveRead"
+    },
     "conversation.setModel": { "changes": true, "repeat": "once" },
     "conversation.switchAgent": { "changes": true, "repeat": "once" },
     "conversation.startFresh": { "changes": true, "repeat": "once" },
@@ -454,13 +516,17 @@
     "cloud.aws.close": { "changes": true, "repeat": "once" },
     "cloud.aws.gateway": { "changes": false, "repeat": "safe" },
     "cloud.boxes.list": { "changes": false, "repeat": "safe" },
-    "cloud.boxes.create": { "changes": true, "repeat": "once" },
-    "cloud.boxes.ensure": { "changes": true, "repeat": "once" },
-    "cloud.boxes.wake": { "changes": true, "repeat": "once" },
-    "cloud.boxes.sleep": { "changes": true, "repeat": "once" },
+    "cloud.boxes.create": { "changes": true, "repeat": "once", "answeredWithin": 240 },
+    "cloud.boxes.ensure": { "changes": true, "repeat": "once", "answeredWithin": 240 },
+    "cloud.boxes.wake": { "changes": true, "repeat": "once", "answeredWithin": 150 },
+    "cloud.boxes.sleep": { "changes": true, "repeat": "once", "answeredWithin": 60 },
     "cloud.boxes.rename": { "changes": true, "repeat": "once" },
-    "cloud.boxes.delete": { "changes": true, "repeat": "once" },
-    "conversation.webhook.cursor": { "changes": true, "repeat": "once" },
+    "cloud.boxes.delete": { "changes": true, "repeat": "once", "answeredWithin": 60 },
+    "conversation.webhook.cursor": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": { "limit": "passiveRead", "with": ["includeSourceHead"] }
+    },
     "conversation.webhook.reset": {
       "changes": true,
       "repeat": "once",
@@ -644,6 +710,7 @@
       ]
     },
     "enterprise.join": {
+      "answeredWithin": 120,
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -654,6 +721,7 @@
       ]
     },
     "enterprise.repin": {
+      "answeredWithin": 120,
       "changes": true,
       "repeat": "once",
       "errors": [
@@ -956,11 +1024,12 @@
       "repeat": "remembered",
       "proofs": [
         "crates/nessa-publish/tests/pages/publishing.rs::spec_pagepub_006_one_request_id_means_one_thing"
-      ]
+      ],
+      "answeredWithin": 120
     },
     "page.restore": { "changes": true, "repeat": "once" },
     "page.restoreSave": { "changes": true, "repeat": "once" },
-    "page.setAccess": { "changes": true, "repeat": "once" },
+    "page.setAccess": { "changes": true, "repeat": "once", "answeredWithin": 120 },
     "page.setOptions": { "changes": true, "repeat": "once" },
     "page.setLive": { "changes": true, "repeat": "once" },
     "page.setServerUnlock": { "changes": true, "repeat": "once" },
@@ -969,11 +1038,11 @@
     "page.invite": { "changes": true, "repeat": "once" },
     "page.setRole": { "changes": true, "repeat": "once" },
     "page.removePerson": { "changes": true, "repeat": "once" },
-    "page.publishDraft": { "changes": true, "repeat": "once" },
+    "page.publishDraft": { "changes": true, "repeat": "once", "answeredWithin": 120 },
     "page.closeDraft": { "changes": true, "repeat": "once" },
     "page.people": { "changes": false, "repeat": "safe" },
-    "page.copy": { "changes": true, "repeat": "once" },
-    "page.checkOut": { "changes": true, "repeat": "once" },
+    "page.copy": { "changes": true, "repeat": "once", "answeredWithin": 120 },
+    "page.checkOut": { "changes": true, "repeat": "once", "answeredWithin": 120 },
     "page.standing": { "changes": false, "repeat": "safe" },
     "copies.status": { "changes": false, "repeat": "safe" },
     "copies.set": {
@@ -1005,18 +1074,22 @@
     "accountKey.unlocks": { "changes": false, "repeat": "safe" },
     "nessaCloud.usage": { "changes": false, "repeat": "safe" },
     "workspace.read": { "changes": false, "repeat": "safe" },
-    "compute.accounts": { "changes": false, "repeat": "safe" },
-    "compute.offers": { "changes": false, "repeat": "safe" },
-    "compute.groups": { "changes": false, "repeat": "safe" },
-    "compute.group": { "changes": false, "repeat": "safe" },
-    "compute.addresses": { "changes": false, "repeat": "safe" },
-    "compute.readJob": { "changes": false, "repeat": "safe" },
-    "compute.connect": { "changes": true, "repeat": "once" },
-    "compute.disconnect": { "changes": true, "repeat": "once" },
-    "compute.start": { "changes": true, "repeat": "once" },
-    "compute.stop": { "changes": true, "repeat": "once" },
-    "compute.run": { "changes": true, "repeat": "once" },
-    "compute.startJob": { "changes": true, "repeat": "once" },
-    "compute.stopJob": { "changes": true, "repeat": "once" }
+    "compute.accounts": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
+    "compute.offers": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
+    "compute.groups": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
+    "compute.group": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
+    "compute.addresses": { "changes": false, "repeat": "safe", "answeredWithin": 2700 },
+    "compute.readJob": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
+    "compute.connect": { "changes": true, "repeat": "once", "answeredWithin": 150 },
+    "compute.disconnect": { "changes": true, "repeat": "once", "answeredWithin": 150 },
+    "compute.start": { "changes": true, "repeat": "once", "answeredWithin": 2700 },
+    "compute.stop": { "changes": true, "repeat": "once", "answeredWithin": 150 },
+    "compute.run": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": { "limit": 150, "plus": "seconds" }
+    },
+    "compute.startJob": { "changes": true, "repeat": "once", "answeredWithin": 150 },
+    "compute.stopJob": { "changes": true, "repeat": "once", "answeredWithin": 150 }
   }
 }

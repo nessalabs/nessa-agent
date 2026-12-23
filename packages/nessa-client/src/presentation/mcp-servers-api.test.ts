@@ -9,6 +9,7 @@ import {
   mcpServerInspect,
   productMethodGrants,
 } from "../generated/product.js"
+import { productTimeLimits } from "../generated/product-method-rules.js"
 import { carriesMcpServersGrant, createMcpServersApi } from "./mcp-servers-api.js"
 
 const entry = {
@@ -151,7 +152,9 @@ describe("client.mcpServers answers", () => {
       {
         method: "mcpServers.inspect",
         params: { name: "charts" },
-        deadline: { atLeastMs: mcpServerInspect.requestDeadlineMs },
+        deadline: {
+          atLeastMs: mcpServerInspect.requestDeadlineMs + productTimeLimits.travelMs,
+        },
       },
     ])
     expect(inspected.cut).toBe("ui")
