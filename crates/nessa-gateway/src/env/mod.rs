@@ -56,6 +56,6 @@ pub use paths::{
 };
 mod namespace_lock;
 pub use namespace_lock::{
-    epoch_file, incarnation_file, read_local_term, write_fresh_incarnation, LocalLease,
-    MissingNamespace, NamespaceLock, NamespaceLockError,
+    epoch_file, forget_incarnation, incarnation_file, read_local_term, write_fresh_incarnation,
+    LocalLease, MissingNamespace, NamespaceLock, NamespaceLockError,
 };
