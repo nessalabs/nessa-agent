@@ -171,6 +171,7 @@ impl SweepChecks {
                         error.left_undone()?,
                     ))
                 })
+                .chain(swept.uploads_unread.iter().map(|_| (None, "saves_unread")))
                 .collect(),
             Err(error) => {
                 let Some(why) = error.left_undone() else {

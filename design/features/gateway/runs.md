@@ -162,7 +162,7 @@ name is not a valid record, and `fact` in the other audits.
 | `sandbox.wake_requested`, `awake`, `reconnected`, `wake_failed`, `asleep`, `sleep_failed`, `taken_over`, `reset`, `destroying` | the machine that a team's conversation works on starts, sleeps or ends. `asleep`: the machine is at rest. `taken_over`: Nessa's store changed, and what the machine did since the last save stays behind. `last_save`: whether there is something to go on with | `conversation`, `machine` (the count of its machines), `last_save`, `cause`, `failure` |
 | `sandbox.work_saved`, `sandbox.work_lost` | a sandbox's files are saved before its machine stops; or the machine is gone or can't be reached any more, and what it did since the last save is lost | `conversation`, `machine`, `last_save`, `cause` |
 | `sandbox.machine_destroyed`, `machine_not_found`, `machine_not_destroyed`, `save_delete_asked`, `save_not_deleted` | a machine or an old save is given back to the cloud. `machine_not_destroyed`: the cloud didn't confirm it, so it may still run and cost money. It is told once for a machine, and Nessa asks again every minute while the cloud lists it. `machine_not_found`: the cloud lists no such machine, mostly because it is gone already; one that the cloud lists later is destroyed then | `conversation`, `machine`, `cause` |
-| `sandbox.check_failed`, `sandbox.check_works_again` | Nessa can't look after the sandboxes, or after one (`conversation`), as it does every minute. A machine that the cloud refuses to stop, so that it keeps costing money, is told so too. Told once until it works | `conversation`, `cause` |
+| `sandbox.check_failed`, `sandbox.check_works_again` | Nessa can't look after the sandboxes, or after one (`conversation`), as it does every minute. A machine that the cloud refuses to stop, so that it keeps costing money, is told so too, and `saves_unread` says that saves left over can't be listed. Told once until it works | `conversation`, `cause` |
 
 A shared page has a run for each connection, called `shared_page`. What a person's
 change of it does until the page is ready is in the run of that request; when two
@@ -244,3 +244,5 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
   audit records have them. Nor is where a sandbox connects to, for the same reason.
 - The commands that check, stage and accept a backup are programs of their own that
   print their answer. They have no run. Making a backup isn't in the product yet.
+- Nothing in the product destroys a sandbox for good yet, so nobody sees
+  `sandbox.destroying` today.

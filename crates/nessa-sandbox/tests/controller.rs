@@ -1742,6 +1742,15 @@ fn spec_devrun_010_a_check_that_fails_is_told_once_until_it_works() {
         [format!("sandbox.check_works_again conversation={CHAT}")]
     );
     assert!(round(fine()).is_empty());
+    let unread = || {
+        Ok(Swept {
+            uploads_unread: Some("https://saves.example/ana".to_owned()),
+            ..Swept::default()
+        })
+    };
+    assert_eq!(round(unread()), ["sandbox.check_failed cause=saves_unread"]);
+    assert!(round(unread()).is_empty());
+    assert_eq!(round(fine()), ["sandbox.check_works_again"]);
 }
 
 #[tokio::test]

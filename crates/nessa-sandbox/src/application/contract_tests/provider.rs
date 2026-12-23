@@ -343,6 +343,11 @@ pub async fn provider_contract(
         InstanceState::Gone | InstanceState::Absent
     ));
     assert_eq!(
+        provider.destroy(&a1).await.unwrap(),
+        Destroyed::NotFound,
+        "case 10: a machine that is gone is not destroyed again"
+    );
+    assert_eq!(
         provider.create(&a1, &spec(&a1)).await,
         Err(SandboxError::Refused(SandboxRefusal::KeyRetired)),
         "case 2: a destroyed key is retired"

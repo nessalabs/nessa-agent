@@ -508,7 +508,7 @@ impl SandboxProvider for Ec2SandboxProvider {
 
     async fn destroy(&self, key: &InstanceKey) -> Result<Destroyed, SandboxError> {
         let instances = self.lookup(key).await?;
-        if instances.is_empty() {
+        if instances.iter().all(gone) {
             return Ok(Destroyed::NotFound);
         }
         let mut answer = Destroyed::Confirmed;

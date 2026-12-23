@@ -747,7 +747,7 @@ pub enum Idempotency { Native, Tagged }
 pub struct Created { pub instance: ProviderInstanceId, pub state: InstanceState }
 pub enum Asked { Asked }
 pub enum InstanceState { Absent, Starting, Running, Stopping, Stopped, Gone }
-pub enum Destroyed { Confirmed, NotFound, Uncertain } // NotFound: the cloud lists none, which may be too early to say Gone
+pub enum Destroyed { Confirmed, NotFound, Uncertain } // NotFound: the cloud lists no live one, which may be too early to say Gone
 pub struct Listed { pub key: InstanceKey, pub instance: ProviderInstanceId, pub state: InstanceState }
 pub struct SnapshotRequest { pub upload: Option<PresignedUpload> }   // RunnerArchive providers: where the runner uploads
 pub enum SandboxError {
@@ -777,7 +777,7 @@ The contract suite is `pub async fn provider_contract(p: &dyn SandboxProvider, i
    - The runner uid reaches only `Allow` hosts.
    - An mTLS client certificate from inside the instance reaches an echo server through the provider's outbound path unchanged (M14).
 9. `EnvValue::Secret` is delivered to the runner (pid 1 env, root-only). It never appears in the `Debug` output of the spec or the answers, in `list`, in `state`, or in adapter logs.
-10. `destroy` gives Confirmed, or Uncertain followed by `state` Gone. For an instance the cloud does not list it gives NotFound. `delete_snapshot` followed by `restore` from it gives `NotFound`.
+10. `destroy` gives Confirmed, or Uncertain followed by `state` Gone. For an instance the cloud does not list, or lists as gone, it gives NotFound. `delete_snapshot` followed by `restore` from it gives `NotFound`.
 11. `list(sandbox A)` never shows B's instances. `list_deployment(D)` shows every instance labelled `D` and no other deployment's.
 12. A fault hook (fake and local) makes the side effect happen and loses the answer. The call gives `Uncertain`, and `state` tells the truth.
 13. Boot: a `create` with the runner image reaches a `hello` at a test leader within the wake budget.
