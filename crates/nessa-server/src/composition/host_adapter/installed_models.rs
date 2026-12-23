@@ -1,8 +1,8 @@
 use super::{discovery::ModelDiscovery, Capture, HostAdapter, HostLaunch};
 use crate::agents::{application::AgentCredentialSource, infrastructure::current_credentials};
 use crate::composition::agent::{discovery_config, AgentsConfig};
-use nessa_sdk::application::model_catalog::ModelChoices;
-use nessa_sdk::infrastructure::acp::vendors::discovery::LocalDiscovery;
+use nessa_sdk::acp::vendors::discovery::LocalDiscovery;
+use nessa_sdk::models::ModelChoices;
 use nessa_types::agents::{launch::OpeningGate, AgentId};
 use std::{path::Path, sync::Arc};
 

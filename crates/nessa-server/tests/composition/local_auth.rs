@@ -117,7 +117,7 @@ fn listed(
 #[test]
 fn spec_catalog_004_a_model_the_override_adds_is_never_offered_auto_at_launch() {
     use nessa_catalog::application::{CatalogInputs, CatalogReader};
-    use nessa_sdk::application::agent_execution::providers::ApprovalMode;
+    use nessa_sdk::providers::ApprovalMode;
     let inputs = nessa_catalog::infrastructure::CompiledBaseline::load().unwrap();
     let document = serde_json::json!({
         "models": [{
@@ -150,12 +150,11 @@ fn spec_catalog_004_a_model_the_override_adds_is_never_offered_auto_at_launch() 
             .map(|choice| choice.id)
             .collect::<Vec<_>>()
     };
-    assert!(nessa_sdk::infrastructure::acp::vendors::approval_modes(
-        AgentId::ANTIGRAVITY,
-        "gemini-test-1"
-    )
-    .iter()
-    .any(|choice| choice.id == ApprovalMode::Auto));
+    assert!(
+        nessa_sdk::acp::vendors::approval_modes(AgentId::ANTIGRAVITY, "gemini-test-1")
+            .iter()
+            .any(|choice| choice.id == ApprovalMode::Auto)
+    );
     assert_eq!(ids("gemini-test-1"), vec![ApprovalMode::Ask]);
     let baseline = catalog
         .models()
@@ -1682,7 +1681,7 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
     use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
     use nessa_catalog::domain::OverrideState;
     use nessa_catalog::infrastructure::CompiledBaseline;
-    use nessa_sdk::infrastructure::acp::vendors::discovery::read_model_choices;
+    use nessa_sdk::acp::vendors::discovery::read_model_choices;
     use serde_json::json;
 
     let inputs = CompiledBaseline::load().unwrap();
@@ -1737,7 +1736,7 @@ fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
     use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
     use nessa_catalog::domain::OverrideState;
     use nessa_catalog::infrastructure::CompiledBaseline;
-    use nessa_sdk::infrastructure::acp::vendors::discovery::read_model_choices;
+    use nessa_sdk::acp::vendors::discovery::read_model_choices;
     use serde_json::json;
 
     let inputs = CompiledBaseline::load().unwrap();

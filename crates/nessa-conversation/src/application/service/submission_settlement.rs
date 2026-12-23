@@ -32,12 +32,17 @@ fn settled_by_answer<T>(
             MutationFailure::Conflict
             | MutationFailure::Target(ConversationError::IdempotencyConflict),
         ) => ByAnswer::Conflict,
-        Err(MutationFailure::Target(
-            ConversationError::NotFound
-            | ConversationError::Deleted
-            | ConversationError::Revoked
-            | ConversationError::RevokedAfterSave,
-        )) => ByAnswer::Settled(SubmissionSettled::Gone),
+        Err(MutationFailure::Target(error))
+            if matches!(
+                error.cause(),
+                ConversationError::NotFound
+                    | ConversationError::Deleted
+                    | ConversationError::Revoked
+                    | ConversationError::RevokedAfterSave
+            ) =>
+        {
+            ByAnswer::Settled(SubmissionSettled::Gone)
+        }
         Err(_) => ByAnswer::Settled(SubmissionSettled::Later),
     }
 }

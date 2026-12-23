@@ -63,7 +63,7 @@ impl Agent {
         result
     }
     pub(super) fn accept_preparation(&self) -> Result<AcceptedControl, AgentError> {
-        self.inner.lifecycle.accept_work().map(Arc::new)
+        self.inner.lifecycle.accept_preparation().map(Arc::new)
     }
     pub(super) async fn run_preparation<T>(
         &self,

@@ -23,7 +23,7 @@ describe("Nessa pages API", () => {
     expect(request.mock.calls).toEqual([
       ["page.find", { artifactId }],
       ["page.delete", { requestId, pageId, expectedChange: 3 }],
-      ["page.publish", { requestId, artifactId, version: 2 }, { atLeastMs: 120_000 }],
+      ["page.publish", { requestId, artifactId, version: 2 }, { atLeastMs: 125_000 }],
     ])
   })
 

@@ -343,6 +343,140 @@ async fn tombstone(metadata: &LocalConversationStore, target: &ConversationId) {
         .unwrap();
 }
 
+struct DeletedAsItIsTaken {
+    metadata: Arc<LocalConversationStore>,
+    target: ConversationId,
+}
+
+impl nessa_agent_ports::agent_execution::executions::AdmissionNotice for DeletedAsItIsTaken {
+    fn admitted(&self) {
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap()
+                    .block_on(tombstone(&self.metadata, &self.target))
+            });
+        });
+    }
+}
+
+#[tokio::test]
+async fn spec_sessarea_016_a_send_whose_chat_is_deleted_as_it_is_taken_may_have_happened() {
+    let directory = tempfile::tempdir().unwrap();
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&directory.path().join("data"), provider.clone());
+    let target = id();
+    opened(&service, &provider, &target).await;
+    let sent = service
+        .submit_command_for(
+            storage.clone(),
+            target.clone(),
+            caller("send"),
+            caller("send"),
+            Initiation::owner(),
+            false,
+            "turn".into(),
+            message("hello"),
+            SubmissionMode::Queue,
+            Some(Arc::new(DeletedAsItIsTaken { metadata, target })),
+        )
+        .await;
+    assert!(matches!(
+        sent.err().expect("the chat is gone"),
+        MutationFailure::Target(ConversationError::AfterItBegan(cause))
+            if matches!(*cause, ConversationError::Deleted)
+    ));
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_sessarea_016_a_repeat_refused_by_a_deleted_chat_speaks_of_itself_only() {
+    let directory = tempfile::tempdir().unwrap();
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&directory.path().join("data"), provider.clone());
+    let target = id();
+    opened(&service, &provider, &target).await;
+    let finish = hold_turn(&service, &provider, &target, "running").await;
+    let send = |request: &'static str| {
+        service.submit_command_for(
+            storage.clone(),
+            target.clone(),
+            caller(request),
+            caller(request),
+            Initiation::owner(),
+            false,
+            request.into(),
+            message("hello"),
+            SubmissionMode::Queue,
+            None,
+        )
+    };
+    let stop = |request: &'static str| {
+        service.stop_command(
+            storage.clone(),
+            target.clone(),
+            caller(request),
+            "sent".into(),
+        )
+    };
+    send("sent").await.unwrap();
+    stop("stopped").await.unwrap();
+    tombstone(&metadata, &target).await;
+    for command in ["sent", "never-sent"] {
+        assert!(matches!(
+            send(command).await,
+            Err(MutationFailure::Target(ConversationError::Deleted))
+        ));
+    }
+    for command in ["stopped", "never-stopped"] {
+        assert!(matches!(
+            stop(command).await,
+            Err(MutationFailure::Target(ConversationError::Deleted))
+        ));
+    }
+    let _ = finish.send(());
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_sessarea_016_a_steer_that_fails_after_it_was_saved_may_have_happened() {
+    let directory = tempfile::tempdir().unwrap();
+    let provider = Arc::new(ProviderFactory::default());
+    provider.native_steering.store(true, Ordering::SeqCst);
+    provider.steers_find_no_agent.store(true, Ordering::SeqCst);
+    let (service, storage, _metadata) = fixture(&directory.path().join("data"), provider.clone());
+    let target = id();
+    opened(&service, &provider, &target).await;
+    let finish = hold_turn(&service, &provider, &target, "running").await;
+    let steered = service
+        .submit_command_for(
+            storage.clone(),
+            target.clone(),
+            caller("steer"),
+            caller("steer"),
+            Initiation::owner(),
+            false,
+            "steer".into(),
+            message("hello"),
+            SubmissionMode::Steer,
+            None,
+        )
+        .await;
+    match steered.err().expect("the agent is gone") {
+        MutationFailure::Target(ConversationError::AfterItBegan(cause)) => {
+            assert!(matches!(
+                *cause,
+                ConversationError::Agent(AgentError::AgentUnavailable)
+            ));
+        }
+        other => panic!("{other:?}"),
+    }
+    let _ = finish.send(());
+    service.shutdown().await.unwrap();
+}
+
 /// Two granted peers that reuse one request id each keep their own send and
 /// their own stop. Opening the conversation uses the owner. The command
 /// history is the peer's.

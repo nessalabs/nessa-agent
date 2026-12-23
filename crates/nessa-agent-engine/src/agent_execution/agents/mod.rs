@@ -55,7 +55,7 @@ pub use agent::{Agent, AgentEvents};
 pub use attachment::{
     AttachmentAuthorization, AttachmentCancellation, AttachmentRequest, AttachmentWait,
 };
-pub use closing::AgentCloseReport;
+pub use closing::{AgentCloseReport, Close};
 pub use initialization::AgentInitializationError;
 #[doc(hidden)]
 pub use nessa_agent_ports::agent_execution::agents::DiagnosticTreeLimits;
