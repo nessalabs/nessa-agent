@@ -8,7 +8,7 @@ export const CURRENT_METADATA = Number(
   /PRAGMA user_version = (\d+);\s*$/.exec(
     readFileSync(
       new URL(
-        "../../../crates/nessa-conversation/src/infrastructure/schema.sql",
+        "../../../crates/nessa-conversation-stores/src/infrastructure/schema.sql",
         import.meta.url,
       ),
       "utf8",

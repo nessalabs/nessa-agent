@@ -128,4 +128,4 @@ person. The record of changes only grows, a few hundred bytes each.
   the place in the Library's rows and asks.
 - [x] `window` The folder source on a real gateway, New artifact and Rename
   ([library actions](../desktop/library-actions.md)).
-- [x] `follow` `artifact.subscribe`, and renames and moves in `artifact.changed`.
+- [x] `follow` `artifact.follow`, and renames and moves in `artifact.changed`.

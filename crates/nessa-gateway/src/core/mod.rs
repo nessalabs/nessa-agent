@@ -33,9 +33,9 @@
 pub mod ending;
 pub mod error;
 pub mod exit_code;
-pub(crate) mod infrastructure;
 pub mod launch;
 pub use nessa_conversation::limit_log;
+pub mod local_programs;
 pub mod local_timings;
 #[cfg(unix)]
 pub mod log_file;

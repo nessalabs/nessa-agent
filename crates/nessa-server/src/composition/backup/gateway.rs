@@ -25,10 +25,6 @@ use serde_json::Value;
 #[path = "../../../tests/backup/publication_lock.rs"]
 mod publication_lock_tests;
 
-use crate::conversation::infrastructure::{
-    BoatRuntimeConfig, ExportFences, ExportSkip, MetadataSnapshot, NamedRecord, ReceiverSnapshot,
-    ReceiverSnapshotError,
-};
 use nessa_backup::application::{
     accepted_tree_matches, capture_export, Authenticator, CopiedStore, DeletionLogStore,
     ExportClock, ExportFailure, ExportRequest, ExportSource, FenceSource, ManifestPublisher,
@@ -45,6 +41,10 @@ use nessa_backup::infrastructure::snapshot::{
     SESSION_EXPORT_LIMIT,
 };
 use nessa_backup::infrastructure::{read_credentials, CredentialRead, CredentialReadError};
+use nessa_conversation_stores::infrastructure::{
+    BoatRuntimeConfig, ExportFences, ExportSkip, MetadataSnapshot, NamedRecord, ReceiverSnapshot,
+    ReceiverSnapshotError,
+};
 
 /// Hold admission, read `namespace`, and publish the cut.
 ///
@@ -60,7 +60,7 @@ pub async fn capture_namespace(
 ) -> Result<nessa_backup::domain::AuthenticatedManifest, ExportFailure> {
     let facts = Arc::new(FactsCache::new(
         namespace.join("conversations").join("metadata.sqlite3"),
-        crate::conversation::infrastructure::access_grants_path(namespace),
+        nessa_conversation_stores::infrastructure::access_grants_path(namespace),
     ));
     let carried = outstanding_deferred(namespace)?;
     let canonical = Arc::new(SessionFiles::new(
@@ -299,7 +299,7 @@ enum FactsState {
     Cold,
     Absent,
     Open(MetadataSnapshot),
-    Ready(crate::conversation::infrastructure::ExportFacts),
+    Ready(nessa_conversation_stores::infrastructure::ExportFacts),
     Failed,
 }
 
@@ -391,7 +391,9 @@ impl FactsCache {
     }
 
     /// Every metadata and grant row from the snapshot [`Self::pin`] opened.
-    async fn load(&self) -> Result<Option<crate::conversation::infrastructure::ExportFacts>, ()> {
+    async fn load(
+        &self,
+    ) -> Result<Option<nessa_conversation_stores::infrastructure::ExportFacts>, ()> {
         let snapshot = {
             let mut guard = self.state.lock().map_err(|_| ())?;
             match std::mem::replace(&mut *guard, FactsState::Cold) {
@@ -1563,7 +1565,7 @@ struct NamespaceFences {
 pub async fn read_committed_fences(namespace: &Path) -> Result<Vec<DeletionFence>, ()> {
     let facts = FactsCache::new(
         namespace.join("conversations").join("metadata.sqlite3"),
-        crate::conversation::infrastructure::access_grants_path(namespace),
+        nessa_conversation_stores::infrastructure::access_grants_path(namespace),
     );
     facts.pin().await?;
     let credentials = CredentialCache::new(

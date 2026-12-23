@@ -150,17 +150,6 @@ impl fmt::Debug for McpServerList {
     }
 }
 
-/// The session settings keys of [`ProviderSettings::session`] a binding
-/// passes on: the provider's model mapping and credential helpers. Any other
-/// key is dropped, whatever the host put there.
-pub const PROVIDER_SESSION_KEYS: [&str; 5] = [
-    "modelOverrides",
-    "awsAuthRefresh",
-    "awsCredentialExport",
-    "gcpAuthRefresh",
-    "apiKeyHelper",
-];
-
 /// What the agent's own user settings ask for, read by the host for one
 /// account and forwarded without the settings file itself being loaded, so
 /// nothing else in it (permission rules, plugins, hooks, extra directories)

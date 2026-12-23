@@ -1,13 +1,10 @@
 //! Nessa gateway with mandatory credential authentication and per-operation authorization.
-//!
-//! This crate is composition only: it reads configuration, wires the gateway
-//! (`nessa-gateway`) to its stores and features, and starts it. The gateway's
-//! modules are re-exported under their old paths.
 // Outside tests, time is read only through nessa_timer::clock and a process is
 // started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 mod bootstrap;
 pub mod composition;
+mod infrastructure;
 pub use nessa_conversation as conversation;
 #[cfg(unix)]
 pub use nessa_gateway::workspaces;
@@ -21,7 +18,7 @@ pub use nessa_gateway::{
 pub use bootstrap::run;
 
 #[cfg(test)]
-pub(crate) use nessa_conversation::conversation_test_support;
+pub(crate) use nessa_conversation_stores::conversation_test_support;
 
 #[cfg(all(test, unix))]
-pub(crate) use nessa_conversation::app_call_test_support;
+pub(crate) use nessa_conversation_stores::app_call_test_support;

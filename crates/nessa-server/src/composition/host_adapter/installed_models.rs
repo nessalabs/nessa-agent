@@ -1,5 +1,5 @@
 use super::{discovery::ModelDiscovery, Capture, HostAdapter, HostLaunch};
-use crate::agents::{application::AgentCredentialSource, infrastructure::LaunchedProvider};
+use crate::agents::{application::AgentCredentialSource, infrastructure::current_credentials};
 use crate::composition::agent::{discovery_config, AgentsConfig};
 use nessa_sdk::application::model_catalog::ModelChoices;
 use nessa_sdk::infrastructure::acp::vendors::discovery::LocalDiscovery;
@@ -27,16 +27,20 @@ impl ModelDiscovery for InstalledModels {
         let cli = self
             .host
             .use_of(agent, cli.to_owned(), cli.to_owned(), capture, None);
-        let config = discovery_config(agent, capture, &self.config, adapter);
-        LaunchedProvider::discover(
-            LocalDiscovery {
-                agent,
-                config,
-                cli: &cli,
-                gate: self.gate.as_ref(),
-            },
+        let mut config = discovery_config(agent, capture, &self.config, adapter);
+        config.credential_environment = current_credentials(
+            agent,
+            config.credential_environment,
             self.credentials.clone(),
         )
+        .await?;
+        LocalDiscovery {
+            agent,
+            config,
+            cli: &cli,
+            gate: self.gate.as_ref(),
+        }
+        .probe()
         .await
     }
 }

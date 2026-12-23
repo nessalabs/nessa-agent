@@ -11,7 +11,7 @@ sources:
   - docs/state/tla/services/gateway/attachments/PublishFile.tla
   - crates/nessa-projection/src/projection.rs
   - crates/nessa-conversation/src/application/service/publish_file.rs
-  - crates/nessa-conversation/src/infrastructure/folder_files.rs
+  - crates/nessa-conversation-stores/src/infrastructure/folder_files.rs
   - crates/nessa-artifacts/src/application/store.rs
   - crates/nessa-conversation/src/application/publish_file.rs
   - crates/nessa-conversation/src/mcp_servers/conversation_tools.rs

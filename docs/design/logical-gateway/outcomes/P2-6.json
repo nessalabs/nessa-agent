@@ -3,7 +3,7 @@
     "id": "S8",
     "item": "`conversations/background-tasks.sqlite3` + shepherd",
     "sites": [
-      "crates/nessa-conversation/src/infrastructure/background_tasks/mod.rs",
+      "crates/nessa-conversation-stores/src/infrastructure/background_tasks/mod.rs",
       "crates/nessa-server/src/composition/local_auth.rs"
     ],
     "parts": [
@@ -31,9 +31,7 @@
   {
     "id": "A21",
     "item": "Running agent processes; `OwnershipCoordinator`",
-    "sites": [
-      "crates/nessa-agent-engine/src/agent_execution/subagents/coordinator.rs"
-    ],
+    "sites": ["crates/nessa-agent-engine/src/agent_execution/subagents/coordinator.rs"],
     "parts": [
       {
         "outcome": "port",

@@ -57,8 +57,8 @@ test("each way of opening a conversation is caught on its own", () => {
 
 test("a second follower of one artifact is refused", () => {
   for (const line of [
-    "client.subscriptions.artifact(id, handlers)",
-    'request({ method: "artifact.subscribe" })',
+    "client.artifacts.follow(id, { signal })",
+    'request({ method: "artifact.follow" })',
   ]) {
     const refused = (path) =>
       streamOwnerViolations(path, line).some((v) =>

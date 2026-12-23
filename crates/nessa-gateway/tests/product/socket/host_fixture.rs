@@ -1,5 +1,5 @@
 use crate::conversation::domain::Creation;
-use crate::conversation::infrastructure::NessaRecordWatches;
+use nessa_conversation_stores::infrastructure::NessaRecordWatches;
 use tempfile::TempDir;
 
 /// A product route state for host cleanup tests: one conversation granted to
