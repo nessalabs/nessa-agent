@@ -37,10 +37,18 @@ describe("[DEVRUN-009|test|no-words] a window's failure", () => {
     ["    at SECRET (http://localhost/src/a.tsx?t=SECRET:1:2)", "/src/a.tsx:1:2"],
     ["    at data:text/javascript,SECRET:1:2", ""],
     ["    at f (blob:https://nessa.page/SECRET.js:1:2)", ""],
+    ["    at async https://nessa.page/a.js:1:2", "/a.js:1:2"],
+    ["    at new Page (http://localhost/@fs/a.tsx:1:2)", "/@fs/a.tsx:1:2"],
     ["f@https://nessa.page/p#SECRET.js:1:2", ""],
     ["f@https://nessa.page/SECRET:1:2", ""],
   ])("tells only the place in %s", (line, details) => {
     expect(wordlessFailure(chromium(new Error("x"), line)).details).toBe(details)
+  })
+
+  it("is told without the words it had before they were changed", () => {
+    const error = chromium(new Error("bad\nhttps://drive.example/Hide.js:1:2"), frame)
+    error.message = "Later words"
+    expect(wordlessFailure(error)).toEqual({ message: "Error", details: place })
   })
 
   it("names what it was caused by and where it was drawn", () => {

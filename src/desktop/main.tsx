@@ -67,7 +67,7 @@ import {
   recordWindowFailure,
 } from "../host"
 import { ClipboardProvider, HeldFilesProvider, monotonicWallClock } from "../conversation"
-import { recordedRoot } from "../diagnostics/recorded-root"
+import { recordedWindow } from "../diagnostics/recorded-window"
 import { ClockProvider } from "../clock"
 import { environmentFromVite } from "../env/vite"
 import {
@@ -159,6 +159,8 @@ import "@fontsource-variable/geist-mono"
 import "./styles.css"
 
 document.documentElement.dataset.nessaModule = "started"
+
+const recorded = recordedWindow(recordWindowFailure)
 
 // Composition: the window's outside things and its widget plugins, then the
 // store over them, then the tree. The store follows the workspace source for
@@ -836,7 +838,7 @@ function startWindow(
     )
   }
 
-  recordedRoot(container, recordWindowFailure).render(
+  recorded.rootIn(container).render(
     <RootBoundary>
       <DesktopRoot />
     </RootBoundary>,

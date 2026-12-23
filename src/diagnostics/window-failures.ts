@@ -8,7 +8,7 @@ export type RecordWindowFailure = (failure: WindowFailure) => Promise<void>
 const MOST_KINDS = 50
 const MOST_CAUSES = 5
 const PLACE =
-  /(?<!blob:)\b(?:tauri|https?):\/\/[^\s/?#]+(\/[\w@./-]+\.(?:js|mjs|ts|tsx))(?:\?[^\s:]*)?(:\d+:\d+)\)?$/
+  /^(?:\s+at (?:async )?(?:.*\()?|[^@]*@)(?:tauri|https?):\/\/[^\s/?#]+(\/[\w@./-]+\.(?:js|mjs|ts|tsx))(?:\?[^\s:]*)?(:\d+:\d+)\)?$/
 const NAME = /^[A-Za-z]{1,60}$/
 
 export function wordlessFailure(value: unknown): WindowFailure {
