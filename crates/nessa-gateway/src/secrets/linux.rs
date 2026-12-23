@@ -1,7 +1,8 @@
 //! Secret Service with encrypted D-Bus sessions and no interactive unlock path.
 //! Zero prompt timeout also covers a collection locking after admission.
-use super::{KeychainSecret, SecretStore, SecretUnavailable};
+use super::KeychainSecret;
 use dbus_secret_service::{EncryptionType, SecretService};
+use nessa_vault::application::{SecretStore, SecretUnavailable};
 use std::collections::HashMap;
 use zeroize::Zeroizing;
 

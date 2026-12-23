@@ -44,30 +44,33 @@ pub(super) fn model_choices(catalog: &nessa_catalog::application::CatalogService
 }
 
 struct KeyStoreEntry(std::path::PathBuf);
-impl crate::secrets::SecretStore for KeyStoreEntry {
+impl nessa_vault::application::SecretStore for KeyStoreEntry {
     fn read(
         &self,
-    ) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, crate::secrets::SecretUnavailable> {
+    ) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, nessa_vault::application::SecretUnavailable>
+    {
         match std::fs::read(&self.0) {
             Ok(bytes) => Ok(Some(zeroize::Zeroizing::new(bytes))),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(_) => Err(crate::secrets::SecretUnavailable::Unavailable),
+            Err(_) => Err(nessa_vault::application::SecretUnavailable::Unavailable),
         }
     }
-    fn write(&self, bytes: &[u8]) -> Result<(), crate::secrets::SecretUnavailable> {
-        std::fs::write(&self.0, bytes).map_err(|_| crate::secrets::SecretUnavailable::Unavailable)
+    fn write(&self, bytes: &[u8]) -> Result<(), nessa_vault::application::SecretUnavailable> {
+        std::fs::write(&self.0, bytes)
+            .map_err(|_| nessa_vault::application::SecretUnavailable::Unavailable)
     }
-    fn delete(&self) -> Result<(), crate::secrets::SecretUnavailable> {
+    fn delete(&self) -> Result<(), nessa_vault::application::SecretUnavailable> {
         match std::fs::remove_file(&self.0) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                Err(crate::secrets::SecretUnavailable::Unavailable)
+                Err(nessa_vault::application::SecretUnavailable::Unavailable)
             }
             _ => Ok(()),
         }
     }
 }
 
-pub(super) fn key_store_entry() -> Option<std::sync::Arc<dyn crate::secrets::SecretStore>> {
+pub(super) fn key_store_entry() -> Option<std::sync::Arc<dyn nessa_vault::application::SecretStore>>
+{
     nessa_eval_control::key_store()
         .map(|store| std::sync::Arc::new(KeyStoreEntry(store.join(process()))) as _)
 }

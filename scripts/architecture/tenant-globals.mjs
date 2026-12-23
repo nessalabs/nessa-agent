@@ -334,9 +334,19 @@ export const TENANT_GLOBALS = {
       "Run",
       "per task, the run of the work under way; set by whoever carries it and gone with it",
     ),
+    BACKGROUND: fixed(
+      "&'static str",
+      "per task, the name of the background work under way; a word of the program",
+    ),
     PROCESS: fixed(
       "OnceLock<Runs>",
       "who hears error lines, panics and work without a run; the same dispatcher as STARTED, set once and never read for what a deployment did",
+    ),
+  },
+  "crates/nessa-telemetry/src/testing.rs": {
+    PROCESS: fixed(
+      "OnceLock<Told>",
+      "built only with the test-support feature: what a test's own work told",
     ),
   },
   "crates/nessa-telemetry/src/infrastructure/otel.rs": {

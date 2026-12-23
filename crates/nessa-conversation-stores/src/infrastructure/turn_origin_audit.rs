@@ -177,7 +177,7 @@ mod tests {
         let person = Some(TurnOrigin::Person {
             device: Device::Phone,
         });
-        let told = crate::told_facts::told_in(async {
+        let told = nessa_telemetry::testing::told_lines_in(async {
             audit.record(record(person.clone(), "one")).await.unwrap();
             audit.record(record(person, "one")).await.unwrap();
             audit.record(record(None, "two")).await.unwrap();

@@ -42,7 +42,7 @@ pub(super) async fn compose(
         tracing::error!("GitHub sign-in is off this run: no HTTPS client could be built");
         return None;
     };
-    let secret = crate::secrets::VaultSecret::new(
+    let secret = nessa_vault::application::VaultSecret::new(
         vault.clone(),
         nessa_vault::domain::EntryName::new("github-sign-in").expect("static vault entry"),
     );

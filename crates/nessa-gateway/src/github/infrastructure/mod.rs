@@ -14,4 +14,5 @@ pub use installation_tokens::{AppInstallationTokens, AppJwtSigner, RsaAppJwt};
 pub use token_vault::{remove_plaintext_sign_in, GithubTokenVault};
 
 mod vault_access;
+mod vault_secret;
 pub use vault_access::GithubVaultAccess;

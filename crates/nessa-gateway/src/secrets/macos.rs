@@ -1,6 +1,5 @@
 //! Per-operation noninteractive Keychain queries. App-owned entries use the
 //! existing user-default keychain explicitly; no keychain is created or unlocked.
-use super::SecretUnavailable;
 use core_foundation::{
     array::CFArray,
     base::{TCFType, ToVoid},
@@ -13,6 +12,7 @@ use core_foundation_sys::{
     base::{CFGetTypeID, CFRelease, CFTypeRef},
     string::CFStringRef,
 };
+use nessa_vault::application::SecretUnavailable;
 use security_framework::os::macos::keychain::{SecKeychain, SecPreferencesDomain};
 use security_framework_sys::{
     base::{errSecItemNotFound, SecKeychainRef},

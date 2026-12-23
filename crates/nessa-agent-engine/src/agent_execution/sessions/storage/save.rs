@@ -4,15 +4,14 @@
 use super::{SessionChange, SessionSnapshot, StorageError};
 use crate::agent_execution::sessions::records::continuation::Continuation;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
-use nessa_sync::replication::domain::Id;
 
 /// The capability supplied by a storage adapter, without invented record cursors.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SessionSaveBackend {
     /// A canonical record stream and its actual reset incarnation.
     Record {
-        /// Adapter-owned stream identity.
-        stream: Id,
+        /// Conversation whose record stream this binding names.
+        stream: SessionId,
         /// Actual event-store incarnation, invalidated by Reset.
         incarnation: [u8; 16],
     },
@@ -72,12 +71,12 @@ impl SessionSaveGeneration {
     /// This performs no I/O and does not confirm persistence or authorize work.
     /// ```
     /// use nessa_agent_engine::agent_execution::sessions::SessionSaveGeneration;
-    /// use nessa_sync::replication::domain::Id;
-    /// let binding = SessionSaveGeneration::record(Id::new("chat").unwrap(), [1;16], 8, 3);
+    /// use nessa_agent_domain::agent_execution::sessions::SessionId;
+    /// let binding = SessionSaveGeneration::record(SessionId::new("chat").unwrap(), [1;16], 8, 3);
     /// assert_eq!((binding.base(), binding.generation()), (8, 3));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn record(stream: Id, incarnation: [u8; 16], base: u64, generation: u64) -> Self {
+    pub fn record(stream: SessionId, incarnation: [u8; 16], base: u64, generation: u64) -> Self {
         Self {
             backend: SessionSaveBackend::Record {
                 stream,
@@ -263,7 +262,7 @@ impl SessionLoad {
         id: &SessionId,
     ) -> Result<(Option<SessionSnapshot>, SessionSaveGeneration), StorageError> {
         let matches_session = match self.binding.backend() {
-            SessionSaveBackend::Record { stream, .. } => stream.as_str() == id.as_str(),
+            SessionSaveBackend::Record { stream, .. } => stream == id,
             SessionSaveBackend::Snapshot { session, .. } => session == id,
         };
         if !matches_session {
