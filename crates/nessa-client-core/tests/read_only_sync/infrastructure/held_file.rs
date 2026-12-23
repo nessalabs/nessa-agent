@@ -9,8 +9,8 @@ use crate::read_only_sync::application::held_file::{
 };
 use crate::read_only_sync::application::GatewayError;
 use crate::read_only_sync::domain::{HeldFile, HeldRange};
+use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::Path;

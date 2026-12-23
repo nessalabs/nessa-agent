@@ -1,5 +1,3 @@
-//! [`AppStore`] over `nessa-app-package`'s private SQLite store. The store
-//! verifies every package it loads; this only maps its refusals.
 use std::path::Path;
 
 use nessa_app_package::{
@@ -17,19 +15,15 @@ use nessa_auth::application::ports::PortFuture;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::AppRight;
 
-use crate::installed_apps::application::{AppStore, Installed, SetupChoice, StoreRefusal};
-use crate::installed_apps::records::{AppRecords, RecordsRefusal};
-use crate::installed_apps::store_work::{StoreRunner, StoreWork, StoreWorkLost};
+use nessa_installed_apps::application::{AppStore, Installed, SetupChoice, StoreRefusal};
+use nessa_installed_apps::records::{AppRecords, RecordsRefusal};
+use nessa_installed_apps::store_work::{StoreRunner, StoreWork, StoreWorkLost};
 
 pub struct SqliteAppStore {
     store: InstalledAppStore,
 }
 
 impl SqliteAppStore {
-    /// Open, or create, the store at `path`.
-    ///
-    /// # Errors
-    /// The store's own open failure, for composition to log.
     pub fn open(path: &Path) -> Result<Self, StoreError> {
         Ok(Self {
             store: InstalledAppStore::open(path)?,
@@ -305,7 +299,7 @@ fn listed(app: &InstalledApp) -> Installed {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::told_facts::told_in;
+    use nessa_telemetry::testing::told_in;
 
     #[tokio::test]
     async fn store_work_keeps_its_run_and_a_broken_one_is_lost() {

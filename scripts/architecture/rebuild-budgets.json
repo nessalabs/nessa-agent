@@ -22,7 +22,7 @@
   {
     "edit": "session storage",
     "crate": "nessa-session-store",
-    "most": 472000,
+    "most": 394000,
     "goal": {
       "crate": "nessa-session-store",
       "most": 70000,
@@ -81,11 +81,21 @@
   },
   {
     "edit": "a work handler",
-    "crate": "nessa-gateway",
-    "most": 213000,
+    "crate": "nessa-gateway-work",
+    "most": 44000,
     "goal": {
       "crate": "nessa-gateway-work",
       "most": 70000,
+      "piece": "P"
+    }
+  },
+  {
+    "edit": "a rule of installed plugins",
+    "crate": "nessa-installed-apps",
+    "most": 233000,
+    "goal": {
+      "crate": "nessa-installed-apps",
+      "most": 75000,
       "piece": "P"
     }
   },

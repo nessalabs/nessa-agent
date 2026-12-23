@@ -339,5 +339,5 @@ fn parse_digest(text: &str) -> Option<[u8; 32]> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/installed_apps/transfer.rs"]
+#[path = "../tests/transfer.rs"]
 mod tests;

@@ -1,7 +1,7 @@
 //! One test for each row the schedule claims, without a socket or a cache.
 use super::*;
+use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use std::num::NonZeroU64;
 
 fn conversation(byte: u8) -> ConversationId {

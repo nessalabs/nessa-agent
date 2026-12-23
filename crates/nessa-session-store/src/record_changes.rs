@@ -365,13 +365,16 @@ mod tests {
         let retained = producer.clone();
         let registry = Arc::downgrade(&producer.inner);
         let mut watched = producer.watch(target("owner")).unwrap();
+        let mut any = producer.watch_any().unwrap();
         drop(producer);
         pending(&mut watched);
+        pending(&mut any);
         drop(retained);
         assert!(
             registry.upgrade().is_none(),
             "handle does not keep publisher alive"
         );
+        assert_eq!(ready(&mut any), ChangeWatchState::Closed);
         assert_eq!(ready(&mut watched), ChangeWatchState::Closed);
         assert_eq!(ready(&mut watched), ChangeWatchState::Closed);
     }

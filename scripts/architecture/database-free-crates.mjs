@@ -1,5 +1,9 @@
 export const DATABASE_FREE_CRATES = Object.freeze(["nessa-session-records"])
 
+export const STORE_FREE_CRATES = Object.freeze({
+  "nessa-client-core": Object.freeze(["nessa-session-store", "nessa-sdk"]),
+})
+
 const DATABASES = new Set([
   "rusqlite",
   "libsqlite3-sys",
@@ -28,13 +32,34 @@ export const databaseTreeArguments = (name, extra = []) => [
   ...extra,
 ]
 
-export function databaseViolations(name, tree, crates) {
-  const packages = tree
+const packagesIn = (tree) =>
+  tree
     .split("\n")
     .map((line) => line.trim().split(" ")[0])
     .filter(Boolean)
-  if (packages[0] !== name)
-    return [`"${name}": cargo tree began with "${packages[0] ?? ""}", not the crate`]
+
+const wrongTree = (name, packages) =>
+  packages[0] === name
+    ? []
+    : [`"${name}": cargo tree began with "${packages[0] ?? ""}", not the crate`]
+
+export function storeViolations(name, tree, refused) {
+  const packages = packagesIn(tree)
+  return [
+    ...wrongTree(name, packages),
+    ...refused
+      .filter((dependency) => packages.includes(dependency))
+      .map(
+        (dependency) =>
+          `"${name}" links ${dependency}. It reads records it is sent: take what you need from nessa-session-records (cargo tree -p ${name} -e normal -i ${dependency})`,
+      ),
+  ]
+}
+
+export function databaseViolations(name, tree, crates) {
+  const packages = packagesIn(tree)
+  const wrong = wrongTree(name, packages)
+  if (wrong.length > 0) return wrong
   return [...new Set(packages)]
     .filter((dependency) => DATABASES.has(dependency) || isOurOutside(dependency, crates))
     .map(

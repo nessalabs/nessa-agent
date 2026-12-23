@@ -28,7 +28,7 @@ use super::session_journal::SocketJournal;
 use super::socket::{bounded, bounded_success, close_reason, close_session, refused_with, send};
 use super::state::ProductRouteState;
 use super::wire::ready_frame;
-use crate::installed_apps::application::{AppCredentialAuthority, AppsError, InstalledApps};
+use nessa_installed_apps::application::{AppCredentialAuthority, AppsError, InstalledApps};
 use nessa_protocol::product_contract::generated::SessionCloseReason;
 
 pub(super) fn right_of(method: &str) -> Option<AppMethodRight> {
