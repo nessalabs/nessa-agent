@@ -1050,7 +1050,9 @@ pub(super) async fn product_state(
     if let Some(voice) = voice {
         product = product.with_voice(voice);
     }
-    let pages_url = nessa_cloud.as_ref().map(|cloud| cloud.pages_url.clone());
+    let publishing = nessa_cloud
+        .as_ref()
+        .map(|cloud| (cloud.held.clone(), cloud.pages_url.clone()));
     let nessa_cloud_hooks_admitter = nessa_cloud
         .as_ref()
         .map(|nc| (nc.admitter.clone(), nc.webhooks.clone()));
@@ -1461,9 +1463,7 @@ pub(super) async fn product_state(
         }
         #[cfg(not(unix))]
         drop(shared_account);
-        if let (Some(connections), Some(pages_url)) =
-            (product.accounts.nessa_cloud.clone(), pages_url)
-        {
+        if let Some((connections, pages_url)) = publishing {
             if let Some(composed) = super::pages::compose(
                 super::pages::Inputs {
                     directory,
@@ -2763,7 +2763,7 @@ async fn conversations(
             "git",
         )),
         channel_file.clone(),
-        Arc::new(nessa_changes::infrastructure::SchemaGuideShape::new()),
+        Arc::new(nessa_conversation::changes_wire::SchemaGuideShape::new()),
     )));
     service.bind_reply_styles(channel_file.clone());
     // Channels and which conversation is in which; a channel with no chosen

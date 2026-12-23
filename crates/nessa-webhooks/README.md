@@ -5,7 +5,7 @@ the private durable outbox, the exact signed message bytes, and the bounded
 HTTPS sender.
 
 ```text
-nessa-server ──▶ nessa-webhooks ──▶ nessa-auth, nessa-protocol, nessa-sync
+nessa-server ──▶ nessa-webhooks ──▶ nessa-auth, nessa-conversation-core, nessa-sync
                                └──▶ nessa-local-database, nessa-local-storage,
                                     nessa-timer, nessa-https-archives (TLS backend)
 ```

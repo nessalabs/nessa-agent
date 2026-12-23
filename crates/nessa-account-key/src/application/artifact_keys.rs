@@ -94,7 +94,12 @@ impl AccountKeys {
         signing: &[u8; 32],
     ) -> Result<LockedKey, AccountKeyProblem> {
         let _turn = self.turn.lock().await;
-        if !self.open().await?.kept.wants(here.now.version(), true) {
+        if !self
+            .open(&here.line.holding)
+            .await?
+            .kept
+            .wants(here.now.version(), true)
+        {
             return Err(AccountKeyProblem::KeyChanging);
         }
         let request = LockForServersRequest {
@@ -117,14 +122,14 @@ impl AccountKeys {
         key: &str,
         made_for: KeyUse,
     ) -> Result<KeySecret, AccountKeyProblem> {
-        let (here, by) = self.here_for(&order).await?;
+        let action = Action::MakeArtifactKey {
+            key: key.to_owned(),
+        };
+        let (here, by) = (self.here(&order.holding).await?, order.by());
         if let Some(found) = self.newest_own_key(&here, key, made_for).await? {
             return Ok(found);
         }
         let first = Before::Nothing { key, made_for };
-        let action = Action::MakeArtifactKey {
-            key: key.to_owned(),
-        };
         let made = self
             .audited(&here.line, by, action, async |on| {
                 match self.make_version(&on, &here, first, &[]).await {
@@ -137,7 +142,7 @@ impl AccountKeys {
             .await;
         here.line.still()?;
         made?;
-        let after = self.here().await?;
+        let after = self.here(&here.line.holding).await?;
         here.line.still()?;
         self.newest_own_key(&after, key, made_for)
             .await?
@@ -169,8 +174,8 @@ impl AccountKeys {
         made_for: KeyUse,
         version: Option<u32>,
     ) -> Result<KeySecret, AccountKeyProblem> {
-        let here = self.here().await?;
-        let list = if owner == here.line.session.account {
+        let here = self.here(&self.holds().await?).await?;
+        let list = if owner == here.line.session().account {
             self.own_to_open(&here, key, made_for, version).await?
         } else {
             self.shared_list(&here, owner, key, version).await?
@@ -215,7 +220,7 @@ impl AccountKeys {
     }
 
     pub async fn people_with_key(&self, key: &str) -> Result<Vec<String>, AccountKeyProblem> {
-        let here = self.here().await?;
+        let here = self.here(&self.holds().await?).await?;
         let list = self
             .own_newest_in_use(&here, key)
             .await?
@@ -237,8 +242,8 @@ impl AccountKeys {
     }
 
     pub async fn check_code(&self, person: &str) -> Result<String, AccountKeyProblem> {
-        let here = self.here().await?;
-        let halves = if person == here.line.session.account {
+        let here = self.here(&self.holds().await?).await?;
+        let halves = if person == here.line.session().account {
             KeyPairs::of(&here.now.own.secret)?.halves()
         } else {
             self.person_key(&here, person).await?.halves
@@ -250,9 +255,9 @@ impl AccountKeys {
         &self,
         copy: UnsignedCopy<'_>,
     ) -> Result<CopySignature, AccountKeyProblem> {
-        let here = self.here().await?;
+        let here = self.here(&self.holds().await?).await?;
         let account_key_version = here.now.version();
-        let statement = copy.statement(&here.line.session.account, account_key_version)?;
+        let statement = copy.statement(&here.line.session().account, account_key_version)?;
         Ok(CopySignature {
             account_key_version,
             signature: to_text(&KeyPairs::of(&here.now.own.secret)?.sign(&statement)),
@@ -265,9 +270,9 @@ impl AccountKeys {
         copy: UnsignedCopy<'_>,
         signed: &CopySignature,
     ) -> Result<bool, AccountKeyProblem> {
-        let here = self.here().await?;
+        let here = self.here(&self.holds().await?).await?;
         let version = signed.account_key_version;
-        let signing = if owner == here.line.session.account {
+        let signing = if owner == here.line.session().account {
             if version > here.now.version() {
                 return Ok(false);
             }
@@ -307,10 +312,10 @@ impl AccountKeys {
         person: &str,
         word: Word<'_>,
     ) -> Result<Person, AccountKeyProblem> {
-        let account = &here.line.session.account;
+        let account = &here.line.session().account;
         let people = &self.world.people;
         for _ in 0..MOST_TRIES {
-            let known = people.person(here.line.generation, account, person);
+            let known = people.person(here.line.generation(), account, person);
             let known = here.line.store(known).await?;
             let newest = here
                 .line
@@ -370,7 +375,7 @@ impl AccountKeys {
                 None => KnownPerson::met(offered),
             };
             if known.as_ref() == Some(&now) {
-                let still = people.person(here.line.generation, account, person);
+                let still = people.person(here.line.generation(), account, person);
                 if here.line.store(still).await? == known {
                     return Ok(key);
                 }
@@ -382,7 +387,7 @@ impl AccountKeys {
             };
             let trust = self
                 .audited(&here.line, Initiator::Upkeep, action, async |_| {
-                    let generation = here.line.generation;
+                    let generation = here.line.generation();
                     let trust = people.trust(generation, account, person, known.as_ref(), &now);
                     match here.line.store(trust).await? {
                         Trust::Full => Err(AccountKeyProblem::TooManyPeople),
@@ -450,20 +455,16 @@ impl AccountKeys {
         person: &str,
         code: &str,
     ) -> Result<(), AccountKeyProblem> {
-        let (here, by) = self.here_for(&order).await?;
-        self.audited(
-            &here.line,
-            by,
-            Action::TrustPersonAgain {
-                person: person.to_owned(),
-            },
-            async |_| {
-                let _turn = self.lists.lock().await;
-                self.read_person(&here, person, Word::Compared(code))
-                    .await?;
-                Ok(())
-            },
-        )
+        let action = Action::TrustPersonAgain {
+            person: person.to_owned(),
+        };
+        let (here, by) = self.here_for(&order, &action).await?;
+        self.audited(&here.line, by, action, async |_| {
+            let _turn = self.lists.lock().await;
+            self.read_person(&here, person, Word::Compared(code))
+                .await?;
+            Ok(())
+        })
         .await
     }
 
@@ -473,21 +474,17 @@ impl AccountKeys {
         key: &str,
         person: &str,
     ) -> Result<(), AccountKeyProblem> {
-        let (here, by) = self.here_for(&order).await?;
-        self.audited(
-            &here.line,
-            by,
-            Action::ShareArtifactKey {
-                key: key.to_owned(),
-                person: person.to_owned(),
-            },
-            async |on| {
-                if person == here.line.session.account {
-                    return Err(AccountKeyProblem::NotAllowed);
-                }
-                self.change_holders(&on, &here, key, person, true).await
-            },
-        )
+        let action = Action::ShareArtifactKey {
+            key: key.to_owned(),
+            person: person.to_owned(),
+        };
+        let (here, by) = self.here_for(&order, &action).await?;
+        self.audited(&here.line, by, action, async |on| {
+            if person == here.line.session().account {
+                return Err(AccountKeyProblem::NotAllowed);
+            }
+            self.change_holders(&on, &here, key, person, true).await
+        })
         .await
     }
 
@@ -497,21 +494,17 @@ impl AccountKeys {
         key: &str,
         person: &str,
     ) -> Result<(), AccountKeyProblem> {
-        let (here, by) = self.here_for(&order).await?;
-        self.audited(
-            &here.line,
-            by,
-            Action::StopSharingArtifactKey {
-                key: key.to_owned(),
-                person: person.to_owned(),
-            },
-            async |on| {
-                if person == here.line.session.account {
-                    return Err(AccountKeyProblem::NotAllowed);
-                }
-                self.change_holders(&on, &here, key, person, false).await
-            },
-        )
+        let action = Action::StopSharingArtifactKey {
+            key: key.to_owned(),
+            person: person.to_owned(),
+        };
+        let (here, by) = self.here_for(&order, &action).await?;
+        self.audited(&here.line, by, action, async |on| {
+            if person == here.line.session().account {
+                return Err(AccountKeyProblem::NotAllowed);
+            }
+            self.change_holders(&on, &here, key, person, false).await
+        })
         .await
     }
 

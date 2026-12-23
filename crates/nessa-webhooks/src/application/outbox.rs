@@ -2,7 +2,7 @@
 use super::{MacKey, Target};
 use crate::domain::{Delivery, Destination, Observation, Phase};
 use async_trait::async_trait;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sync::replication::domain::Scope;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

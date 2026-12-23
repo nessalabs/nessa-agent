@@ -52,7 +52,7 @@ layer may import `nessa_protocol::product_contract::…` but not
 | `src/clock.rs` | The monotonic clock port the socket's deadlines read. |
 | `src/relay.rs` | The relay preamble: the bounded frames a gateway and a reader speak to a relay before it joins them, read exactly so the bytes after `Joined` stay on the socket (tests in `tests/relay/`). |
 | `src/agents/` | `AgentId`, the agent names a conversation uses. |
-| `src/conversation/domain/` | Conversation identity, model and approval choice, the summary a list shows, and catalogue identity. |
+| `src/conversation/domain/` | Model and approval choice, the summary a list shows, and catalogue identity. |
 | `src/conversation/view.rs` | The `conversation.read` shape and its size bound. Folding committed SDK records into it is [`nessa-projection`](../nessa-projection/README.md), so this crate does not depend on the SDK; `PACKAGE_DENYLISTS` refuses `nessa-sdk` in its graph. |
 | `src/conversation/catalogue_metadata.rs`, `src/conversation/catalogue_payload.rs` | A catalogue entry's metadata and its one stored representation. |
 | `src/conversation/read_scope.rs` | The read scope a passive read is admitted for, the checks of a source scope against it (catalogue scope identity included). Which access errors become which refusal, and which wire code a refusal answers with, are the gateway's (`access_refusal`, `refusal_code`). |

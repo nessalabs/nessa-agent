@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use axum::routing::any;
 use axum::Router;
-use nessa_account_key::application::{Initiator, KeyDirectory, Session, Status, Upkept};
+use nessa_account_key::application::{Initiator, KeyDirectory, Status, Upkept};
 use nessa_account_key::domain::{Kept, KeyServiceProblem, OwnKey};
 use nessa_account_key::infrastructure::stand_in::{Fault, StandInDirectory, SLOWED_SECONDS};
 use nessa_cloud_contract::{
@@ -14,7 +14,7 @@ use nessa_cloud_contract::{
     ShowApprovalRequest,
 };
 use nessa_cloud_sealing::{approval_promise, to_text, AccountSecret, ApprovalNonce, Asking};
-use support::served::{over_http, serve, served, signed_in_as, TOKEN};
+use support::served::{over_http, serve, served, TOKEN};
 use support::{account, device, order, order_by, Cloud, OsEntropy};
 
 fn request(number: u8) -> String {
@@ -279,13 +279,9 @@ async fn an_answer_that_is_not_the_services_is_refused_and_bounded() {
             KeyServiceProblem::Unavailable,
         ),
     ] {
-        let to = over_http(Some((base, TOKEN)));
+        let to = over_http(&base, TOKEN);
         assert_eq!(to.account_key().await, Err(problem));
     }
-    assert_eq!(
-        over_http(None).account_key().await,
-        Err(KeyServiceProblem::SignInRequired)
-    );
 }
 
 #[tokio::test]
@@ -294,12 +290,10 @@ async fn a_wrong_token_or_a_path_in_an_id_goes_nowhere() {
     let laptop = cloud.first_device(1, 1, 1).await;
     let base = serve(support::served::router(laptop.directory.clone())).await;
     assert_eq!(
-        over_http(Some((base.clone(), "another")))
-            .account_key()
-            .await,
+        over_http(&base, "another").account_key().await,
         Err(KeyServiceProblem::SignInRequired)
     );
-    let to = over_http(Some((base, TOKEN)));
+    let to = over_http(&base, TOKEN);
     assert_eq!(
         to.account_public_key("..", None).await,
         Err(KeyServiceProblem::Refused)
@@ -367,22 +361,4 @@ fn no_secret_is_printed() {
         earlier: Vec::new(),
     });
     assert!(!format!("{next:?}").contains("171"));
-}
-
-#[tokio::test]
-async fn a_connection_never_speaks_for_another_person() {
-    let services = support::served::services(Some(("http://127.0.0.1:1".to_owned(), TOKEN)));
-    let mine = services.of(&signed_in_as());
-    let theirs = services.of(&Session {
-        account: account(2),
-        ..signed_in_as()
-    });
-    assert_eq!(
-        mine.account_key().await,
-        Err(KeyServiceProblem::Unavailable)
-    );
-    assert_eq!(
-        theirs.account_key().await,
-        Err(KeyServiceProblem::SignInRequired)
-    );
 }

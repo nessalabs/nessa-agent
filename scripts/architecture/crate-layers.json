@@ -119,6 +119,10 @@
     "nessa-mcp-auth-core": {
       "layer": "domain"
     },
+    "nessa-mcp-protocol": {
+      "layer": "domain",
+      "only": ["nessa-agent-domain"]
+    },
     "nessa-product-values": {
       "layer": "domain",
       "only": []
@@ -333,6 +337,7 @@
     },
     "nessa-publish": {
       "layer": "use cases",
+      "beside": ["nessa-account-key"],
       "whole": true
     },
     "nessa-sandbox": {
@@ -475,7 +480,12 @@
     },
     "nessa-mcp-client": {
       "layer": "adapters",
-      "only": ["nessa-agent-domain", "nessa-agent-ports", "nessa-timer"]
+      "only": [
+        "nessa-agent-domain",
+        "nessa-agent-ports",
+        "nessa-mcp-protocol",
+        "nessa-timer"
+      ]
     },
     "nessa-session-store": {
       "layer": "adapters",
@@ -542,29 +552,14 @@
       "piece": "S"
     },
     {
-      "from": "nessa-artifacts",
-      "to": "nessa-protocol",
-      "piece": "C"
-    },
-    {
       "from": "nessa-attachments",
       "to": "nessa-agent-engine",
       "piece": "S"
-    },
-    {
-      "from": "nessa-attachments",
-      "to": "nessa-protocol",
-      "piece": "C"
     },
     {
       "from": "nessa-catalog",
       "to": "nessa-agent-engine",
       "piece": "S"
-    },
-    {
-      "from": "nessa-changes",
-      "to": "nessa-protocol",
-      "piece": "C"
     },
     {
       "from": "nessa-client-core",
@@ -852,11 +847,6 @@
       "piece": "S"
     },
     {
-      "from": "nessa-mcp-client",
-      "to": "nessa-types",
-      "piece": "M"
-    },
-    {
       "from": "nessa-projection",
       "to": "nessa-agent-engine",
       "piece": "S"
@@ -890,11 +880,6 @@
       "from": "nessa-terminal-helper",
       "to": "nessa-gateway",
       "piece": "P"
-    },
-    {
-      "from": "nessa-webhooks",
-      "to": "nessa-protocol",
-      "piece": "C"
     }
   ]
 }

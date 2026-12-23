@@ -3,10 +3,7 @@ use std::{path::Path, sync::Arc};
 use nessa_account_key::{
     application::{AccountKeeper, AccountKeys, LockedCopies, SignedIn, World},
     infrastructure::{
-        http::{HttpKeyServices, SignedInAccess},
-        os::OsEntropy,
-        sqlite::EncryptedStore,
-        vault_codes::VaultCodes,
+        http::HttpKeyServices, os::OsEntropy, sqlite::EncryptedStore, vault_codes::VaultCodes,
     },
 };
 use nessa_auth::application::ports::Clock;
@@ -14,23 +11,22 @@ use nessa_device_pairing::infrastructure::HostMachineName;
 use nessa_gateway::nessa_cloud::{
     account_key::{
         application::{KnownDevices, ThisDevice},
-        infrastructure::{
-            CloudSignIns, DurableAccountKeyAudit, KeyClock, ReadersOnceKnown, SignedDeviceNames,
-        },
+        infrastructure::{DurableAccountKeyAudit, KeyClock, ReadersOnceKnown, SignedDeviceNames},
     },
-    application::{CloudConnectionWatcher, NessaCloudConnections},
+    application::HeldConnections,
     directory::{application::NessaCloudDirectory, infrastructure::SignedDevicesHttpClient},
-    infrastructure::{NessaCloudConfig, NessaCloudVaultAccess},
+    infrastructure::NessaCloudConfig,
 };
 use nessa_gateway::product::AccountKeyRoutes;
 use nessa_vault::application::Vault;
+use url::Url;
 
 use super::local_auth::conversation_root;
 
 pub(super) struct Inputs<'a> {
     pub(super) namespace: &'a Path,
     pub(super) vault: Arc<Vault>,
-    pub(super) connections: Arc<NessaCloudConnections>,
+    pub(super) connections: HeldConnections,
     pub(super) devices: Arc<SignedDevicesHttpClient>,
     pub(super) config: &'a NessaCloudConfig,
     pub(super) clock: Arc<dyn Clock>,
@@ -42,7 +38,7 @@ pub(super) struct AccountKey {
     pub(super) keys: Arc<AccountKeys>,
     pub(super) readers: Arc<ReadersOnceKnown>,
     pub(super) signed_in: Arc<SignedIn>,
-    pub(super) access: Arc<SignedInAccess>,
+    pub(super) base: Url,
     pub(super) entropy: Arc<OsEntropy>,
 }
 
@@ -56,17 +52,8 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<AccountKey> {
         clock,
         copies,
     } = inputs;
-    let signed_in = Arc::new(SignedIn::new(Arc::new(CloudSignIns {
-        access: Arc::new(NessaCloudVaultAccess(vault.clone())),
-        connections: connections.clone(),
-    })));
-    let watcher: Arc<dyn CloudConnectionWatcher> = signed_in.clone();
-    connections.add_watcher(Arc::downgrade(&watcher));
-    let access = Arc::new(SignedInAccess {
-        base: config.pages_url.clone(),
-        signed_in: signed_in.clone(),
-    });
-    let services = match HttpKeyServices::new(access.clone()) {
+    let signed_in = connections.signed_in.clone();
+    let services = match HttpKeyServices::new(config.pages_url.clone()) {
         Ok(services) => Arc::new(services),
         Err(problem) => {
             tracing::error!(
@@ -88,7 +75,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<AccountKey> {
         .join("account-key");
     let readers = Arc::new(ReadersOnceKnown::default());
     let keys = Arc::new(AccountKeys::new(World {
-        sessions: signed_in.clone(),
+        signed_in: signed_in.clone(),
         kept: store.clone(),
         people: store.clone(),
         keys_seen: store,
@@ -119,7 +106,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<AccountKey> {
         keys,
         readers,
         signed_in,
-        access,
+        base: config.pages_url.clone(),
         entropy,
     })
 }

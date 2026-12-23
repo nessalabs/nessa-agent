@@ -1,10 +1,10 @@
 //! Every pinned agent accepts the revision a Nessa MCP server answers its
 //! `initialize` with, as recorded from the pinned binaries by
 //! `scripts/agents/record-mcp-clients.mjs`.
-use crate::{answered_protocol_version, NEWEST_INITIALIZE_VERSION, PROTOCOL_VERSIONS};
+use nessa_mcp_protocol::{answered_protocol_version, NEWEST_INITIALIZE_VERSION, PROTOCOL_VERSIONS};
 use serde_json::Value;
 
-const RECORDING: &str = include_str!("../../../../scripts/agents/mcp-clients.json");
+const RECORDING: &str = include_str!("../../../scripts/agents/mcp-clients.json");
 
 fn accepts(recorded: &Value, version: &str) -> bool {
     match &recorded["accepts"] {

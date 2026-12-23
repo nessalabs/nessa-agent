@@ -14,7 +14,7 @@ use nessa_agent_engine::agent_execution::{
     sessions::{ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, PublishedFile},
 };
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, OwnerRef};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sql::{params, Row, Tx};
 use nessa_types::app_identity::ExtensionAppId;
 use std::collections::HashMap;

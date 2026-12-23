@@ -116,7 +116,7 @@ impl VaultCodes {
         work: impl FnOnce(&Self) -> Result<Value, StoreProblem> + Send + 'static,
     ) -> Result<Value, StoreProblem> {
         let codes = self.clone();
-        tokio::task::spawn_blocking(move || work(&codes))
+        nessa_telemetry::blocking(move || work(&codes))
             .await
             .map_err(|_| StoreProblem::Unavailable)?
     }

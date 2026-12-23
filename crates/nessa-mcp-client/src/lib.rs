@@ -46,7 +46,8 @@
 //! and its result's `structuredContent` in the grant's store for the ACP
 //! worker to attach;
 //! `process` launching and stopping; `wire` the
-//! shapes, and the domain (`domain::mcp_apps`) the values and their bounds.
+//! shapes; `skills` reads a server's skills and checks each file against its
+//! manifest (what Nessa's own servers answer is `nessa-mcp-protocol`'s), and the domain (`domain::mcp_apps`) the values and their bounds.
 //! The states and orderings are tabled in `docs/design/mcp-connections.md`.
 //!
 //! What is verified where: the protocol and the lifecycle against in-process
@@ -61,39 +62,36 @@
 #[cfg(test)]
 extern crate self as nessa_mcp_client;
 
-mod authorization;
 mod connection;
-mod error;
 mod events;
 pub(crate) mod framing;
 mod http;
-mod http_exchange;
 mod process;
-mod remote;
 mod servers;
 mod skills;
 mod sse;
 mod stand_in;
-mod versions;
 mod wire;
 
-pub use authorization::{Bearer, NoAuthorization, RemoteAuthorization};
-pub use error::McpError;
 pub use events::{
     ExperimentalEvent, ExperimentalEventsBatch, ExperimentalEventsError, ExperimentalEventsPoll,
 };
 pub use http::SessionClaims;
-pub use http_exchange::{
-    HttpBody, HttpChunks, HttpExchange, HttpFailure, HttpMethod, HttpRequest, HttpResponse,
+pub use nessa_agent_engine::agent_execution::mcp_servers::{
+    configuration_problem, reaches_server, Bearer, CallGate, HttpBody, HttpChunks, HttpExchange,
+    HttpFailure, HttpMethod, HttpRequest, HttpResponse, ListedPages, McpError, McpServerLaunch,
+    NoAuthorization, RemoteAuthorization, RemoteMcpServer, RemoteMcpUrl, RemoteUrlProblem,
+    MAX_MCP_ENVIRONMENT_NAME_BYTES, MCP_SESSION_VARIABLE, REFUSED_BY_GATE,
 };
-pub use remote::{RemoteMcpServer, RemoteMcpUrl, RemoteUrlProblem};
+pub use nessa_mcp_protocol::{
+    answered_protocol_version, handle_skill_method, insert_server_skills_capabilities,
+    NEWEST_INITIALIZE_VERSION, PROTOCOL_VERSIONS,
+};
 pub use servers::{
-    configuration_problem, reaches_server, CallGate, ListedPages, McpOwner, McpServerLaunch,
-    McpServers, McpSession, INITIALIZE_TIMEOUT, MAX_MCP_ENVIRONMENT_NAME_BYTES, MAX_TOOLS,
-    MAX_TOOL_PAGES, MCP_SESSION_VARIABLE, REFUSED_BY_GATE, REQUEST_TIMEOUT,
+    McpOwner, McpServers, McpSession, INITIALIZE_TIMEOUT, MAX_TOOLS, MAX_TOOL_PAGES,
+    REQUEST_TIMEOUT,
 };
-pub use skills::{handle_skill_method, insert_server_skills_capabilities, VerifiedSkillFile};
-pub use versions::{answered_protocol_version, NEWEST_INITIALIZE_VERSION, PROTOCOL_VERSIONS};
+pub use skills::VerifiedSkillFile;
 
 #[cfg(all(test, unix))]
 #[path = "../tests/mcp/mod.rs"]

@@ -4,7 +4,7 @@ use crate::application::{
     ReadyChange, StoreFuture, StoredGuide,
 };
 use crate::domain::NewSide;
-use crate::infrastructure::SchemaGuideShape;
+use crate::plain_guides::PlainGuides;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use tempfile::TempDir;
@@ -34,7 +34,7 @@ fn service() -> ChangesService {
     ChangesService::new(
         Arc::new(GitRepositoryReader::new("git")),
         Arc::new(Guides::default()),
-        Arc::new(SchemaGuideShape::new()),
+        Arc::new(PlainGuides),
     )
 }
 
@@ -536,7 +536,7 @@ async fn a_missing_git_is_unavailable() {
     let service = ChangesService::new(
         Arc::new(GitRepositoryReader::new("/nonexistent/git")),
         Arc::new(Guides::default()),
-        Arc::new(SchemaGuideShape::new()),
+        Arc::new(PlainGuides),
     );
     assert_eq!(
         service.read(dir.path()).await,
@@ -749,45 +749,6 @@ async fn a_file_edited_into_binary_after_the_listing_reads_as_changed() {
         .await
         .unwrap();
     assert_eq!(answer, FileAnswer::Changed);
-}
-
-#[tokio::test]
-async fn a_page_fits_the_frame_and_the_next_page_follows_on() {
-    let dir = repository();
-    for at in 0..600 {
-        write(
-            dir.path(),
-            &format!("{}/{at:04}.txt", "p".repeat(200)),
-            b"x\n",
-        );
-    }
-    let service = service();
-    let ready = ready(&service, dir.path()).await;
-    let read = ChangesRead::Ready(ready.clone());
-    let mut offset = 0;
-    let mut seen = 0;
-    loop {
-        let page = crate::infrastructure::wire::read_result(Some(&read), offset).unwrap();
-        let rows = page.files.as_ref().unwrap().len();
-        assert!((1..=crate::infrastructure::wire::MAX_PAGE_ROWS).contains(&rows));
-        assert!(
-            serde_json::to_vec(&page).unwrap().len() <= crate::infrastructure::wire::MAX_PAGE_BYTES
-        );
-        seen += rows;
-        match page.next {
-            Some(next) => offset = next,
-            None => break,
-        }
-    }
-    assert_eq!(seen, ready.listing.files().len());
-    assert!(crate::infrastructure::wire::read_result(Some(&read), seen as u64).is_none());
-    assert!(matches!(
-        service
-            .read_page(dir.path(), ready.listing.version().as_str())
-            .await
-            .unwrap(),
-        ChangesRead::Ready(_)
-    ));
 }
 
 #[cfg(unix)]
