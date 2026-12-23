@@ -275,6 +275,9 @@ test("[NAMES-005|test|plugin-rights] the table and the manifest agree on plugins
     names.methods["conversation.send"].right = "issues.change"
   }, /issues\.change and sessions\.change name two groups/)
   finds(({ names }) => {
+    names.methods["conversation.send"].right = "sessions.read"
+  }, /sessions\.read beside sessions\.change; rightsApart/)
+  finds(({ names }) => {
     names.methods["conversation.send"].right = "sessions.send"
   }, /sessions\.send is not a right/)
 })
@@ -283,6 +286,9 @@ test("[NAMES-001|test|coming] a method that has come moves to its place", () => 
   finds(({ manifest }) => {
     manifest.methods["compute.run"] = { params: null, grant: null }
   }, /method compute\.run has come/)
+  finds(({ names }) => {
+    names.comingMethods["compute.run"].permission = "machines.use"
+  }, /compute\.run: machines\.use is not a listed permission/)
   finds(({ names }) => {
     names.comingMethods["compute.run"].name = "computeGroups.launch"
   }, /computeGroups\.launch is not a listed noun/)

@@ -345,6 +345,11 @@ function rights({ names, manifest }, add) {
         `${today}: ${row.permission} for ${row.name}; unexpectedRights says why, or goes`,
       )
   }
+  for (const [today, { permission }] of Object.entries(names.comingMethods)) {
+    used.add(permission)
+    if (!Object.hasOwn(names.permissions, permission))
+      add(`${today}: ${permission} is not a listed permission`)
+  }
   for (const permission of Object.keys(names.permissions))
     if (!used.has(permission)) add(`permission ${permission} has no method`)
 }
@@ -418,6 +423,12 @@ function plugins({ names, manifest, calls, programs }, add) {
       add(`${today}: ${row.right} is not a right to read or to change`)
     if (row.permission?.split(".")[0] !== subject)
       add(`${today}: the right ${row.right} and ${row.permission} name two groups`)
+    const access = row.permission?.split(".")[1]
+    const apart = ["read", "change"].includes(access) && access !== rest[0]
+    if (apart !== Object.hasOwn(names.rightsApart, today))
+      add(
+        `${today}: ${row.right} beside ${row.permission}; rightsApart says why, or goes`,
+      )
   }
   if (manifest.rightGroups)
     for (const [today, row] of Object.entries(names.methods)) {
