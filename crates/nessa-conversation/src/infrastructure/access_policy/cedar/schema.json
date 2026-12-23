@@ -567,7 +567,8 @@
               "required": true
             },
             "owner": {
-              "type": "String",
+              "type": "Entity",
+              "name": "Owner",
               "required": true
             }
           },
@@ -872,6 +873,15 @@
       "artifact.revise": {
         "appliesTo": {
           "principalTypes": ["Person", "Reader", "WebhookReader"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "attachment.keep": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
           "resourceTypes": ["Conversation"],
           "context": {
             "type": "Ask"

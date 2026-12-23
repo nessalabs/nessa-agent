@@ -89,7 +89,14 @@ fn app_call(
         call: Some(AppCall {
             method: "any.method".to_owned(),
             rights: rights.to_vec(),
-            need: Some((AppMethodRight { group, access }, reach)),
+            need: Some((
+                AppMethodRight {
+                    group,
+                    access,
+                    reach,
+                },
+                reach,
+            )),
             asks: asks.iter().map(|each| (*each).to_owned()).collect(),
             usage: None,
         }),
@@ -681,6 +688,26 @@ fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
             &["fullAccess"],
         )),
     ));
+    let saves = |rights: &[AppRight]| {
+        let saves = (Group::Artifacts, Access::Change);
+        call(app_call(saves, Reach::Everywhere, rights, &["startChat"]))
+    };
+    rows.push(allow(
+        "app-saves-where-it-starts-chats",
+        saves(&[
+            AppRight::ArtifactsChangeEverywhere,
+            AppRight::ChatsChangeEverywhere,
+        ]),
+    ));
+    for missing in [
+        AppRight::ArtifactsChangeEverywhere,
+        AppRight::ChatsChangeEverywhere,
+    ] {
+        rows.push(deny(
+            "app-saves-where-it-starts-chats",
+            saves(&without(missing)),
+        ));
+    }
     for chats in [AppRight::ChatsChange, AppRight::ChatsChangeEverywhere] {
         rows.push(allow(
             "app-lead-in-own-project",
@@ -973,6 +1000,11 @@ fn spec_authz_006_app_within_limits() {
 #[test]
 fn spec_plugin_003_an_app_starts_a_lead_only_in_its_own_project_with_issues_and_chats() {
     holds("app-lead-in-own-project");
+}
+
+#[test]
+fn spec_appright_010_an_app_saves_in_another_project_only_where_it_starts_chats() {
+    holds("app-saves-where-it-starts-chats");
 }
 
 #[test]

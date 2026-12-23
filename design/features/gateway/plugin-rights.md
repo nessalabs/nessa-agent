@@ -21,7 +21,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 
 | Part | Values | Means |
 | --- | --- | --- |
-| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `usage` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it. `usage` is tokens, spend and cost limits. |
+| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `usage`, `agents` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `usage` is tokens, spend and cost limits. |
 | Access | `read`, `change` | To change includes to read. |
 | Reach | none, or `everywhere` | None is the plugin's own: its project, its chats, its records. `everywhere` is everything of the person's, and includes its own. |
 
@@ -58,23 +58,70 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   (`AppRight::included`, `appRightsIncluded`). The policy table holds the Cedar
   permit to it, and `setup-sheet.test.ts` the window's table, since a model does
   not import the client.
+- Artifacts have rights of their own (Saurav, 2026-12-23: "Artifacts also why
+  not"). A right to chats gives nothing of their artifacts, and the other way
+  round, so the setup sheet can say each in one line. The library, opened by a
+  plugin, is only the artifacts it could read one by one.
+- What a plugin writes is recorded as the person's with the plugin beside it, as
+  a saved artifact already was: a version by its source, a comment by its
+  author's surface (`app:<id>`), so no store changed shape. The same action id
+  from two plugins, or from the person, is two actions. A plugin's comments count
+  against a limit of its own, never the person's.
+- `artifacts.change` includes deleting. A plugin that held it only to save can
+  now edit, comment on and delete what is in its own project, and nothing else.
+- Saving into another project starts a chat there, so it needs both rights that
+  change everywhere, artifacts and chats. Nothing is saved without a chat.
+- `artifact.read` gives the bytes of a file the chat holds to whoever names it by
+  digest. A plugin that also reads chats learns the digest of a file the person
+  attached, so the two rights together read it, as the person would expect of
+  one that reads the chat and its files. With one of them alone it cannot.
+- Upload tickets are counted per chat (16) and organization (32), not per plugin.
+  One that begins uploads in two chats and sends nothing holds up attaching in
+  every chat until they lapse, up to 5 minutes, and again if it goes on. Turning
+  its right off stops new ones; those already given still take that long.
+- `artifact.opened` stays the person's: it says what they looked at.
+- Whose chat an upload is kept in is one question, `attachment.keep`, asked of
+  the conversation policy for a person and a plugin alike. A plugin's page has no
+  network, so its upload goes over its own session in pieces (`attachment.write`),
+  the way a phone's does.
 - Every right that reaches everywhere is a critical card of its own and is off
   until the person turns it on. A right to the plugin's own work is an ordinary
   line.
 - A group with nothing that is the plugin's own reaches only everywhere, so it is
-  a critical card and starts off. The generator says so for each method
-  (`AppMethodRight::least_reach`), and the gateway asks policy for that reach.
+  a critical card and starts off. A method says so in its right,
+  `usage.read.everywhere`, and the gateway asks policy for no less. A group may
+  hold both kinds: opening the plugin's own chat is `workspace.change`, folding
+  the person's sidebar is `workspace.change.everywhere`.
   Rejected: an own reach that is refused on every call, which would be a switch
   that does nothing.
 - `usage` is such a group. The ledger counts by organization, team and person,
   not by plugin or project. Rejected for now: the spend of the plugin's own chats
   as an own reach, until a plugin needs it, since the ledger does not say whose
   plugin a chat is.
+- What is on screen is one person's, so seeing and arranging it is everywhere only.
+  `workspace.read` answers which chat a pane shows by id and nothing about it:
+  its title and messages are the chats group's. Opening, focusing or closing a
+  chat's pane needs that chat to be one the plugin may read, and the window to
+  list it: one in a project the person sees, with a message in it. The change
+  takes the path an agent's does, and its record names the plugin and the person it acts for.
 - Setting a cost limit is `usage.change`, not organization policy: it is part of
   the same page in Settings, and the person who may allow it is an admin. The
   limit is kept as set by the plugin's own principal.
   Keeping what a limit was before, for a person's change or a plugin's, is
   [#2606](https://github.com/nessalabs/nessa-agent/issues/2606).
+- An agent belongs to Nessa, not to a project. Seeing the agents there are is an
+  ordinary right, `agents.read`. Changing one changes it for every chat, so
+  `agents.change.everywhere` is the only right to change: a critical card, off at
+  first. It turns agents on and off, picks the program each one starts from, lets
+  one run its own hooks, looks for the programs again, and restarts the gateway so
+  a pick takes effect. The card says that the program may be any on this computer,
+  and that an agent's own hooks can approve actions without asking.
+  An agent's accounts and keys (`agentAccount.*`, `modelAccount.*`) have no right,
+  and neither has `agents.subscribe`, since nothing is pushed to a plugin.
+- `agents.read` answers what the person's window sees: the paths of the agents'
+  programs, and the names of credential variables set in the shell, never a
+  value. Reading the status can start the sign-in checks it starts for the
+  window.
 - The permission to use the person's GitHub sign-in is gone. No method ever
   read it.
 - Installed plugins keep what they have. The store rewrites each manifest and
@@ -127,8 +174,9 @@ authorizes by, so it is never handed to that one.
   Required scenarios: right-declared-once, unknown-right-refused, no-right-refused
 - **APPRIGHT-002**: A plugin calls a method exactly when it holds the method's
   group at the same or greater access and reach. `change` includes `read`, and
-  `everywhere` includes its own. No other right helps.
-  Required scenarios: read-changes-nothing, change-reads, everywhere-includes-own, own-is-not-everywhere, other-group-refused
+  `everywhere` includes its own. No other right helps. A plugin is a member of no
+  team, the whole organization's included: what a team owns is not the plugin's.
+  Required scenarios: plugin-in-no-team, read-changes-nothing, change-reads, everywhere-includes-own, own-is-not-everywhere, other-group-refused
 - **APPRIGHT-003**: A plugin forks, stops, sends and steers in its own chats with
   `chats.change`, and in no other chat of the person's.
   Required scenarios: own-chat-forked, persons-chat-refused
@@ -159,6 +207,41 @@ authorizes by, so it is never handed to that one.
   organization, as the owner's own window does: while the owner is suspended,
   removed or not listed, every call is refused, whatever its rights.
   Required scenarios: no-own-part, usage-read-changes-nothing, limit-set-by-plugin, owner-not-active
+- **APPRIGHT-008**: With `artifacts.read` a plugin lists, reads and follows the
+  versions and comments of the artifacts in chats made for it; with
+  `artifacts.read.everywhere`, of those in every live chat its person owns. It
+  finds no other artifact, in the library or by name: not another person's, not a
+  group's, not the decision helper's. The right is read from the credential as it
+  stands at the call.
+  Required scenarios: own-artifacts-read, persons-artifacts-read, library-lists-what-it-reads, chat-rights-read-no-artifact, page-works-with-artifacts
+- **APPRIGHT-009**: With `artifacts.change`, at the same two reaches, a plugin
+  uploads and records a new version, deletes an artifact, and comments, replies
+  and resolves. A version, a deletion and a comment are recorded as the person's
+  with the plugin named, and a version and a comment are shown so. Resolving keeps
+  no author, a person's or a plugin's. A right turned off while a change waits its
+  turn stops that change. A retry is answered once, two plugins never meet in one retry, and a
+  plugin's comments never use up its person's.
+  Required scenarios: own-artifacts-changed, persons-artifacts-changed, named-with-its-person, retry-is-per-plugin, separate-comment-limit, turned-off-while-waiting, page-works-with-artifacts
+- **APPRIGHT-010**: A plugin saves a new artifact in its own project with
+  `artifacts.change`, and in another of the person's projects only with
+  `artifacts.change.everywhere` and `chats.change.everywhere` together.
+  Required scenarios: save-elsewhere-needs-both
+- **APPRIGHT-011**: A plugin with `agents.read` sees the agents, their models and
+  whether each can run, and changes none of them. With
+  `agents.change.everywhere` it changes them for all of Nessa, and the record of
+  each stored change names the plugin, not the person. A change policy or the
+  agent's own rules refuse is journaled with the agent it named, a program that
+  was tried and found invalid among them. Looking for the programs again stores
+  nothing and has no record. No right opens an agent's accounts or keys.
+  Required scenarios: read-changes-nothing, change-named-in-audit, change-is-critical, accounts-stay-closed
+- **APPRIGHT-014**: A plugin with `workspace.read.everywhere` reads what each of its
+  person's open windows shows, and changes nothing there. One with
+  `workspace.change.everywhere` also arranges a window and closes a pane, recorded
+  in the window-control audit as the plugin acting for the person. Any other
+  right gives neither, and no plugin reaches another person's window. When the
+  windows do not fit one message, the newest that fit are listed and the answer
+  says it is not complete.
+  Required scenarios: window-read-back, only-its-persons-window, plugin-arranges-window, list-cut-short
 
 ## Verification
 
@@ -169,7 +252,9 @@ authorizes by, so it is never handed to that one.
   `crates/nessa-auth/src/adapters/cedar/policy_table_tests.rs`, every open
   method against every right at both reaches, with `app_call.right` in the
   mutant check; eval story `verification/eval/desktop/stories/app-right-exact.ts`
-  over a running gateway.
+  over a running gateway; and `spec_appright_007_*` in
+  `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs`
+  (plugin-in-no-team).
 - APPRIGHT-003: `spec_appright_003_*` in
   `crates/nessa-conversation/tests/conversation/app_chats.rs`.
 - APPRIGHT-004: `setup-sheet.test.ts`, `plugins-tab.test.tsx`,
@@ -190,3 +275,26 @@ authorizes by, so it is never handed to that one.
   (usage-read-changes-nothing, limit-set-by-plugin). `spec_appright_007_*` in
   `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs`
   (owner-not-active).
+- APPRIGHT-008, 009: `spec_appright_008_*` and `spec_appright_009_*` in
+  `crates/nessa-conversation/tests/conversation/app_artifacts.rs`, and `an_apps_window_is_its_own` in
+  `artifact_comments_store.rs`; `artifacts-gateway.test.ts` (named-with-its-person
+  in the window); and eval story `verification/eval/desktop/stories/app-artifacts.ts`,
+  a plugin's page that reads, rewrites and comments on the person's artifact, and
+  is refused once the person turns its right off.
+- APPRIGHT-010: `spec_appright_010_*` in the policy table, and
+  `spec_plugin_003_a_save_asks_for_the_project_it_names` in
+  `crates/nessa-gateway/tests/product/app_session.rs`.
+- APPRIGHT-011: `spec_appright_011_*` in
+  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  (read-changes-nothing, change-named-in-audit) and in
+  `crates/nessa-gateway/tests/product/app_session.rs`; accounts-stay-closed in
+  `spec_appright_001_*` there; `setup-sheet.test.ts` (change-is-critical); and
+  eval story `verification/eval/desktop/stories/app-agents.ts` over a running
+  gateway.
+- APPRIGHT-014: `spec_appright_014_*` in
+  `crates/nessa-conversation/tests/conversation/app_chats.rs` (every right, and
+  another person's window: only-its-persons-window) and
+  `crates/nessa-gateway/tests/product/workspace.rs` (window-read-back,
+  list-cut-short), and eval
+  story `verification/eval/desktop/stories/app-right-window.ts`
+  (plugin-arranges-window).

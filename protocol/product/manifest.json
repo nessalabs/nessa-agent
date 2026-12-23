@@ -4,10 +4,11 @@
   "rightGroups": {
     "chats": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
     "issues": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
-    "artifacts": { "change": ["own"] },
+    "artifacts": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
     "records": { "read": ["own"], "change": ["own"] },
-    "workspace": { "change": ["own"] },
-    "usage": { "read": ["everywhere"], "change": ["everywhere"] }
+    "workspace": { "read": ["everywhere"], "change": ["own", "everywhere"] },
+    "usage": { "read": ["everywhere"], "change": ["everywhere"] },
+    "agents": { "read": ["own"], "change": ["everywhere"] }
   },
   "methods": {
     "session.authenticate": {
@@ -438,12 +439,14 @@
       "guest": true,
       "params": "ArtifactReadParams",
       "grant": "conversation.read",
+      "right": "artifacts.read",
       "lane": "artifactReads",
       "result": "ArtifactReadResult"
     },
     "artifact.unpublish": {
       "params": "ArtifactUnpublishParams",
       "grant": "conversation.write",
+      "right": "artifacts.change",
       "lane": "controls",
       "result": "ConversationMutationResult"
     },
@@ -451,6 +454,7 @@
       "guest": true,
       "params": "ArtifactGetParams",
       "grant": "conversation.read",
+      "right": "artifacts.read",
       "lane": "artifactReads",
       "result": "ArtifactGetResult"
     },
@@ -458,12 +462,14 @@
       "guest": true,
       "params": "ArtifactVersionsParams",
       "grant": "conversation.read",
+      "right": "artifacts.read",
       "lane": "artifactReads",
       "result": "ArtifactVersionsResult"
     },
     "artifact.library": {
       "params": "ArtifactLibraryParams",
       "grant": "conversation.read",
+      "right": "artifacts.read",
       "lane": "artifactReads",
       "result": "ArtifactLibraryResult"
     },
@@ -476,6 +482,7 @@
     "artifact.revise": {
       "params": "ArtifactReviseParams",
       "grant": "conversation.write",
+      "right": "artifacts.change",
       "lane": "controls",
       "result": "ArtifactWriteResult"
     },
@@ -525,6 +532,7 @@
       "guest": true,
       "params": "ArtifactCommentsParams",
       "grant": "conversation.read",
+      "right": "artifacts.read",
       "lane": "artifactReads",
       "result": "ArtifactCommentsResult"
     },
@@ -532,6 +540,7 @@
       "guest": true,
       "params": "ArtifactRepliesParams",
       "grant": "conversation.read",
+      "right": "artifacts.read",
       "lane": "artifactReads",
       "result": "ArtifactRepliesResult"
     },
@@ -539,6 +548,7 @@
       "guest": true,
       "params": "ArtifactCommentParams",
       "grant": "conversation.write",
+      "right": "artifacts.change",
       "lane": "requests",
       "result": "ArtifactCommentResult"
     },
@@ -546,6 +556,7 @@
       "guest": true,
       "params": "ArtifactReplyParams",
       "grant": "conversation.write",
+      "right": "artifacts.change",
       "lane": "requests",
       "result": "ArtifactCommentResult"
     },
@@ -553,18 +564,21 @@
       "guest": true,
       "params": "ArtifactResolveParams",
       "grant": "conversation.write",
+      "right": "artifacts.change",
       "lane": "requests",
       "result": "ArtifactCommentResult"
     },
     "attachment.begin": {
       "params": "AttachmentBeginParams",
       "grant": "conversation.write",
+      "right": "artifacts.change",
       "lane": "uploadBegins",
       "result": "AttachmentBeginResult"
     },
     "attachment.write": {
       "params": "AttachmentWriteParams",
       "grant": "conversation.write",
+      "right": "artifacts.change",
       "lane": "requests",
       "result": "AttachmentWriteResult"
     },
@@ -613,30 +627,35 @@
     "agents.list": {
       "params": null,
       "grant": "server.read",
+      "right": "agents.read",
       "lane": "requests",
       "result": "AgentsListResult"
     },
     "agents.describe": {
       "params": null,
       "grant": "server.read",
+      "right": "agents.read",
       "lane": "requests",
       "result": "AgentsDescribeResult"
     },
     "agents.applyLaunchSources": {
       "params": "AgentsApplyLaunchSourcesParams",
       "grant": "credential.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsApplyLaunchSourcesResult"
     },
     "agents.setLaunchSource": {
       "params": "AgentsSetLaunchSourceParams",
       "grant": "credential.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsSetLaunchSourceResult"
     },
     "agents.setNativeHooks": {
       "params": "AgentsSetNativeHooksParams",
       "grant": "credential.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsSetNativeHooksResult"
     },
@@ -655,24 +674,28 @@
     "agents.runtimeStatus": {
       "params": null,
       "grant": "server.read",
+      "right": "agents.read",
       "lane": "requests",
       "result": "AgentsRuntimeStatusResult"
     },
     "agents.recheckRuntimes": {
       "params": "AgentsRecheckRuntimesParams",
       "grant": "runtime.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsRecheckRuntimesResult"
     },
     "agents.setExecutablePath": {
       "params": "AgentsSetExecutablePathParams",
       "grant": "runtime.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsSetExecutablePathResult"
     },
     "agents.setEnabled": {
       "params": "AgentsSetEnabledParams",
       "grant": "runtime.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsSetEnabledResult"
     },
@@ -1200,15 +1223,24 @@
       "lane": "requests",
       "result": "WorkspaceAnswerResult"
     },
+    "workspace.read": {
+      "params": null,
+      "grant": "conversation.write",
+      "right": "workspace.read.everywhere",
+      "lane": "requests",
+      "result": "WorkspaceReadResult"
+    },
     "workspace.arrange": {
       "params": "WorkspaceArrangeParams",
       "grant": "conversation.write",
+      "right": "workspace.change.everywhere",
       "lane": "requests",
       "result": "WorkspaceControlResult"
     },
     "workspace.closePane": {
       "params": "WorkspaceClosePaneParams",
       "grant": "conversation.write",
+      "right": "workspace.change.everywhere",
       "lane": "requests",
       "result": "WorkspaceControlResult"
     },
@@ -2121,35 +2153,35 @@
     "budget.list": {
       "params": null,
       "grant": "budget.manage",
-      "right": "usage.read",
+      "right": "usage.read.everywhere",
       "lane": "requests",
       "result": "BudgetListResult"
     },
     "budget.set": {
       "params": "BudgetSetParams",
       "grant": "budget.manage",
-      "right": "usage.change",
+      "right": "usage.change.everywhere",
       "lane": "requests",
       "result": "BudgetChangeResult"
     },
     "budget.remove": {
       "params": "BudgetRemoveParams",
       "grant": "budget.manage",
-      "right": "usage.change",
+      "right": "usage.change.everywhere",
       "lane": "requests",
       "result": "BudgetChangeResult"
     },
     "modelUsage.list": {
       "params": "ModelUsageListParams",
       "grant": "usage.read",
-      "right": "usage.read",
+      "right": "usage.read.everywhere",
       "lane": "requests",
       "result": "ModelUsageListResult"
     },
     "usage.summary": {
       "params": "UsageSummaryParams",
       "grant": "usage.read",
-      "right": "usage.read",
+      "right": "usage.read.everywhere",
       "lane": "requests",
       "result": "UsageSummaryResult"
     },

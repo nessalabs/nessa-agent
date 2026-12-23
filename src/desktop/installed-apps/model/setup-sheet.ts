@@ -9,12 +9,19 @@ export type GatewayAsk =
   | "issues.change"
   | "issues.read.everywhere"
   | "issues.change.everywhere"
+  | "artifacts.read"
   | "artifacts.change"
+  | "artifacts.read.everywhere"
+  | "artifacts.change.everywhere"
   | "records.read"
   | "records.change"
   | "workspace.change"
+  | "workspace.read.everywhere"
+  | "workspace.change.everywhere"
   | "usage.read.everywhere"
   | "usage.change.everywhere"
+  | "agents.read"
+  | "agents.change.everywhere"
 
 export type ComputerAsk = "localCode" | "notifications" | "tray"
 
@@ -53,8 +60,13 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     group: "Its project",
     critical: false,
   },
+  "artifacts.read": {
+    label: "Read its project’s artifacts",
+    group: "Its project",
+    critical: false,
+  },
   "artifacts.change": {
-    label: "Save artifacts under its name",
+    label: "Read, change and delete its artifacts",
     group: "Its project",
     critical: false,
   },
@@ -73,6 +85,15 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     group: "Nessa’s window",
     critical: false,
   },
+  "agents.read": {
+    label: "See your agents, their models and setup",
+    group: "Your agents",
+    critical: false,
+  },
+  "agents.change.everywhere": everywhere(
+    "Change your agents",
+    "It can turn agents on and off, have them run any program on this computer, let their own hooks approve actions without asking you, and restart the gateway, stopping all turns",
+  ),
   "chats.read.everywhere": everywhere("Read all your chats"),
   "chats.change.everywhere": everywhere(
     "Use all your chats",
@@ -81,6 +102,19 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   "issues.read.everywhere": everywhere("Read issues in all your projects"),
   "issues.change.everywhere": everywhere(
     "Read issues in all your projects and open new ones",
+  ),
+  "workspace.read.everywhere": everywhere(
+    "See what is open in Nessa’s window",
+    "It can see which chats, terminals, plugins and side panels are open, and where",
+  ),
+  "workspace.change.everywhere": everywhere(
+    "Arrange Nessa’s window",
+    "It can see what is open, open and close side panels and the chats it may read, and switch views while you work",
+  ),
+  "artifacts.read.everywhere": everywhere("Read all your artifacts"),
+  "artifacts.change.everywhere": everywhere(
+    "Use all your artifacts",
+    "It can read, edit, comment on and delete any of them",
   ),
   "usage.read.everywhere": everywhere(
     "See all tokens and spend",
@@ -151,12 +185,28 @@ export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
     "issues.read.everywhere",
     "issues.change.everywhere",
   ],
-  "artifacts.change": ["artifacts.change"],
+  "artifacts.read": ["artifacts.read"],
+  "artifacts.change": ["artifacts.read", "artifacts.change"],
+  "artifacts.read.everywhere": ["artifacts.read", "artifacts.read.everywhere"],
+  "artifacts.change.everywhere": [
+    "artifacts.read",
+    "artifacts.change",
+    "artifacts.read.everywhere",
+    "artifacts.change.everywhere",
+  ],
   "records.read": ["records.read"],
   "records.change": ["records.read", "records.change"],
   "workspace.change": ["workspace.change"],
+  "workspace.read.everywhere": ["workspace.read.everywhere"],
+  "workspace.change.everywhere": [
+    "workspace.change",
+    "workspace.read.everywhere",
+    "workspace.change.everywhere",
+  ],
   "usage.read.everywhere": ["usage.read.everywhere"],
   "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
+  "agents.read": ["agents.read"],
+  "agents.change.everywhere": ["agents.read", "agents.change.everywhere"],
 }
 
 function given(name: AskName): readonly AskName[] {

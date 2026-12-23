@@ -78,6 +78,7 @@ import {
   SettingsGateOpen,
   Toggle,
 } from "./settings-controls"
+import { RentedMachinesRows } from "./rented-machines-rows"
 import { GithubRow } from "./github-row"
 import { VoiceKeyRow } from "./voice-key-row"
 import { IntegrationsTab } from "./integrations-tab"
@@ -420,6 +421,7 @@ function AccountsPage() {
         <Agent37Row onChange={changed} />
         <DefaultCloudRow seen={clouds} />
       </Group>
+      <RentedMachinesRows />
     </>
   )
 }

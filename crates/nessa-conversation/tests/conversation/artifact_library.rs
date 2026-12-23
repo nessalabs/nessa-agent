@@ -1032,7 +1032,12 @@ fn spec_library_005_every_policy_that_permits_artifact_read_names_its_reach() {
     permitting.sort_unstable();
     assert_eq!(
         permitting,
-        [OWNER_ARTIFACT_READ, SHARE_READ],
+        [
+            APP_ARTIFACT_READS[0],
+            APP_ARTIFACT_READS[1],
+            OWNER_ARTIFACT_READ,
+            SHARE_READ
+        ],
         "a new person permit of artifact.read needs its Library reach in library_reach"
     );
 }

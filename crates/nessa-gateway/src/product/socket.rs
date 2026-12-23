@@ -3253,6 +3253,43 @@ fn browser_login_code(
     }
 }
 
+pub(super) async fn agents(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    method: ProductMethod,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    match method {
+        ProductMethod::AgentsList | ProductMethod::AgentsDescribe if frame.params != json!({}) => {
+            failure(&frame.id, "invalid_request")
+        }
+        ProductMethod::AgentsList => match state.agents_catalog_now() {
+            Some(catalog) => success(&frame.id, &catalog),
+            None => failure(&frame.id, "conversations_not_configured"),
+        },
+        ProductMethod::AgentsDescribe => success(
+            &frame.id,
+            &super::agents_describe::describe(&state.agents.gateway_catalog),
+        ),
+        ProductMethod::AgentsRuntimeStatus => super::agent_runtime::runtime_status(state, frame),
+        ProductMethod::AgentsRecheckRuntimes => {
+            super::agent_runtime::recheck_runtimes(state, session, frame).await
+        }
+        ProductMethod::AgentsSetExecutablePath => {
+            super::agent_runtime::set_executable_path(state, session, frame).await
+        }
+        ProductMethod::AgentsSetEnabled => {
+            super::agent_runtime::set_enabled(state, session, frame).await
+        }
+        ProductMethod::AgentsSetNativeHooks => set_native_hooks(state, session, frame).await,
+        ProductMethod::AgentsApplyLaunchSources => {
+            apply_launch_sources(state, session, frame).await
+        }
+        ProductMethod::AgentsSetLaunchSource => set_launch_source(state, session, frame).await,
+        _ => failure(&frame.id, "unknown_method"),
+    }
+}
+
 fn dispatch_authorized<'a>(
     state: &'a ProductRouteState,
     session: &'a AuthenticatedSession,
@@ -3291,34 +3328,21 @@ fn dispatch_authorized<'a>(
             Box::pin(std::future::ready(super::workspace::answer(window, frame)))
         }
         ProductMethod::WorkspaceArrange | ProductMethod::WorkspaceClosePane => {
-            Box::pin(async move { super::workspace::control(state, session, frame).await })
+            Box::pin(async move { super::workspace::control(state, session, None, frame).await })
         }
-        ProductMethod::AgentsList => Box::pin(std::future::ready(if frame.params != json!({}) {
-            failure(&frame.id, "invalid_request")
-        } else {
-            match state.agents_catalog_now() {
-                Some(catalog) => success(&frame.id, &catalog),
-                None => failure(&frame.id, "conversations_not_configured"),
-            }
-        })),
-        ProductMethod::AgentsDescribe => {
-            Box::pin(std::future::ready(if frame.params != json!({}) {
-                failure(&frame.id, "invalid_request")
-            } else {
-                success(
-                    &frame.id,
-                    &super::agents_describe::describe(&state.agents.gateway_catalog),
-                )
-            }))
+        ProductMethod::WorkspaceRead => {
+            Box::pin(async move { super::workspace::read(state, session, None, frame).await })
         }
-        ProductMethod::AgentsSetNativeHooks => {
-            Box::pin(async move { set_native_hooks(state, session, frame).await })
-        }
-        ProductMethod::AgentsApplyLaunchSources => {
-            Box::pin(async move { apply_launch_sources(state, session, frame).await })
-        }
-        ProductMethod::AgentsSetLaunchSource => {
-            Box::pin(async move { set_launch_source(state, session, frame).await })
+        ProductMethod::AgentsList
+        | ProductMethod::AgentsDescribe
+        | ProductMethod::AgentsRuntimeStatus
+        | ProductMethod::AgentsRecheckRuntimes
+        | ProductMethod::AgentsSetExecutablePath
+        | ProductMethod::AgentsSetEnabled
+        | ProductMethod::AgentsSetNativeHooks
+        | ProductMethod::AgentsApplyLaunchSources
+        | ProductMethod::AgentsSetLaunchSource => {
+            Box::pin(async move { agents(state, session, method, frame).await })
         }
         ProductMethod::AgentAccountList
         | ProductMethod::AgentAccountAdd
@@ -3328,20 +3352,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::AgentAccountSignInCommand
         | ProductMethod::AgentAccountRemove => {
             Box::pin(async move { super::agent_accounts::dispatch(state, session, frame).await })
-        }
-        ProductMethod::AgentsRuntimeStatus => Box::pin(std::future::ready(
-            super::agent_runtime::runtime_status(state, frame),
-        )),
-        ProductMethod::AgentsRecheckRuntimes => {
-            Box::pin(
-                async move { super::agent_runtime::recheck_runtimes(state, session, frame).await },
-            )
-        }
-        ProductMethod::AgentsSetExecutablePath => Box::pin(async move {
-            super::agent_runtime::set_executable_path(state, session, frame).await
-        }),
-        ProductMethod::AgentsSetEnabled => {
-            Box::pin(async move { super::agent_runtime::set_enabled(state, session, frame).await })
         }
         ProductMethod::ConversationWebhookCursor | ProductMethod::ConversationWebhookReset => {
             Box::pin(async move { super::webhook_reset::dispatch(state, session, frame).await })

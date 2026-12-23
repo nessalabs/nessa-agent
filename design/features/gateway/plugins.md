@@ -214,8 +214,9 @@ trust tag, and the app then shows under Installed.
   KiB leaves the whole request inside one 64 KiB frame however its JSON is
   escaped (six bytes for a control character), so a save at the limit is
   answered rather than closing the session. It
-  is admitted by `app_call.right` on `artifacts.change`, which reaches only
-  the app's own project.
+  is admitted by `app_call.right` on `artifacts.change` in the app's own
+  project; another project takes more
+  ([APPRIGHT-010](plugin-rights.md)).
   Each save starts a chat in that project the way a lead is started (as
   the app, `auto`, the person's, `made_for` the app) and records the file
   there as version 1 of a new artifact (`ConversationService::save_for_app`,
@@ -225,8 +226,9 @@ trust tag, and the app then shows under Installed.
   needs a lease. A person's session is refused `artifact.save`
   (`forbidden`); people revise and agents publish. Rejected: saving into a
   chat the app names (the page would first have to start and remember a
-  chat, which a static app cannot keep), and an upload ticket handed to the
-  page (a second write path into the person's chat that Cedar never sees).
+  chat, which a static app cannot keep). A later version is uploaded, since the
+  chat is then known, and Cedar decides `attachment.keep` for it
+  ([APPRIGHT-009](plugin-rights.md)).
 - Who wrote an artifact is one fact too: the record's actor is the person
   (whom the app acts for, PLUGIN-021, who must own the chat), with the app
   beside them as the record's source (`ArtifactSource::App { app }`). On
@@ -420,10 +422,10 @@ trust tag, and the app then shows under Installed.
   Required scenarios: setup-runs-approved-bytes, swapped-asset-refused
 - **PLUGIN-002**: An app call runs only if it was admitted while the app was installed, under the current generation, with a credential issued at that generation; a grant change waits for admitted calls to land, then reissues the credential.
   Required scenarios: granted-call-runs, revoke-between-send-and-run, stale-credential-refused
-- **PLUGIN-003**: Setup is the only ask. After it, opening tabs, starting chats in the app's project, opening an issue with an agent lead, saving artifacts and notifying never ask again. This feature adds no destructive capability. A static app's page reaches these through the frame bridge: the desktop hears a call (`nessa/call`) only from the frame it mounted for that app, while the same document is loaded there, and sends it on the app's own session; the page never holds the credential, and the gateway's Cedar `appCredential.call` alone decides whether the call runs. An issue that asks for an agent lead (`startLead`) runs only in the app's own project and only when the person left both `issues.change` and `chats.change` on.
-  An app saves an artifact (`artifact.save`) only in its own project and only when the person left `artifacts.change` on; each save starts a chat there that the person owns and that is made for the app, and records the file as version 1.
-  Required scenarios: get-help-without-asking, save-study-sheet-without-asking, lead-only-in-own-project, save-only-in-own-project, frame-heard-only-from-its-document, get-help-from-the-page
-- **PLUGIN-004**: The setup sheet lists normal permissions one line each, folds them into groups past five, and shows every critical permission (run programs on this computer, read all your chats, use all your chats, read issues in all your projects, read and open issues in all your projects) as its own card with the app's reason, never folded. APPGRANT-003/004 ask on this sheet.
+- **PLUGIN-003**: Setup is the only ask. After it, opening tabs, starting chats in the app's project, opening an issue with an agent lead, saving artifacts and notifying never ask again. Of what a plugin changes in its own project, only an artifact can be deleted, with `artifacts.change` ([APPRIGHT-009](plugin-rights.md)). A static app's page reaches these through the frame bridge: the desktop hears a call (`nessa/call`) only from the frame it mounted for that app, while the same document is loaded there, and sends it on the app's own session; the page never holds the credential, and the gateway's Cedar `appCredential.call` alone decides whether the call runs. An issue that asks for an agent lead (`startLead`) runs only in the app's own project and only when the person left both `issues.change` and `chats.change` on.
+  An app saves an artifact (`artifact.save`) in its own project when the person left `artifacts.change` on, and elsewhere as APPRIGHT-010 says; each save starts a chat there that the person owns, made for the app in its own project, and records the file as version 1.
+  Required scenarios: get-help-without-asking, save-study-sheet-without-asking, lead-only-in-own-project, save-in-own-project, frame-heard-only-from-its-document, get-help-from-the-page
+- **PLUGIN-004**: The setup sheet lists normal permissions one line each, folds them into groups past five, and shows every critical permission (run programs on this computer, read all your chats, use all your chats, read issues in all your projects, read and open issues in all your projects, read all your artifacts, use all your artifacts, see what is open in the window, arrange the window, see all tokens and spend, change cost limits) as its own card with the app's reason, never folded. APPGRANT-003/004 ask on this sheet.
   Required scenarios: small-app-flat-list, big-app-grouped, critical-cards-always-open, sheet-every-step, cancel-keeps-nothing, sheet-writes-each-owner
 - **PLUGIN-005**: Every sheet carries one trust tag: made by Nessa, approved by your team, local app, or blocked by your team. A blocked app can't be set up. A version installs on its signature check alone only if Nessa made it or the team approved that version and it asks for no new permission; every other version, and every local app's, asks again.
   A new permission is anything, in Nessa or on this computer, the installed version did not ask for. An update that asks again installs nothing until the person answers the setup sheet shown again; an update that installs keeps the app's install, project and setup, revokes its credentials and stops its running chats first, and moves its generation.

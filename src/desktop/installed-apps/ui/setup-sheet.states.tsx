@@ -54,9 +54,14 @@ export const BigApp = sheet(
       "chats.read.everywhere",
       "chats.change.everywhere",
       "issues.change.everywhere",
+      "artifacts.change.everywhere",
     ],
     ["notifications", "localCode"],
   ),
+)
+
+export const ChangesAgents = sheet(
+  opened(["chats.change", "agents.read", "agents.change.everywhere"], []),
 )
 
 export const Blocked = sheet(opened(["chats.read", "chats.change"], [], "blocked"))

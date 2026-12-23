@@ -427,25 +427,27 @@ fn spec_tprof_006_every_creation_path() {
                     assert!(allowed(&decision), "{action:?} {owner:?} hosted {hosted}");
                 }
             }
-            let act = |owner| {
-                policy.evaluate(&as_person(
-                    &org,
-                    &who,
-                    AccessAction::Act,
-                    chat_resource(owner, false),
-                    RequestShape::default(),
-                ))
-            };
-            let decision = act(&person);
-            if hosted {
-                assert_eq!(
-                    decision_policies(&decision),
-                    ["hosted.no_person_conversation"]
-                );
-            } else {
-                assert!(allowed(&decision));
+            for action in [AccessAction::Act, AccessAction::AttachmentKeep] {
+                let act = |owner| {
+                    policy.evaluate(&as_person(
+                        &org,
+                        &who,
+                        action,
+                        chat_resource(owner, false),
+                        RequestShape::default(),
+                    ))
+                };
+                let decision = act(&person);
+                if hosted {
+                    assert_eq!(
+                        decision_policies(&decision),
+                        ["hosted.no_person_conversation"]
+                    );
+                } else {
+                    assert!(allowed(&decision));
+                }
+                assert!(allowed(&act(&team)));
             }
-            assert!(allowed(&act(&team)));
         }
     }
 }

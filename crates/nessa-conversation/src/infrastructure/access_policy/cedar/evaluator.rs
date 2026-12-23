@@ -676,7 +676,7 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
             "workspace",
             [
                 ("organization", string(organization.as_str())),
-                ("owner", string(owner.as_str())),
+                ("owner", reference(person_uid(owner)?)),
             ],
         ),
         AccessResource::Channel {

@@ -18,7 +18,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 25);
+    assert_eq!(open.len(), 50);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -40,6 +40,11 @@ fn spec_appright_001_what_is_the_persons_alone_has_no_right() {
         "terminal.open",
         "workspace.publish",
         "channel.setDefaults",
+        "agents.subscribe",
+        "agentAccount.list",
+        "agentAccount.setKey",
+        "modelAccount.setKey",
+        "agent37.save",
     ] {
         assert!(action_for_method(method).is_some(), "{method}");
         assert_eq!(right_of(method), None, "{method}");
@@ -60,6 +65,9 @@ fn spec_appright_007_what_has_no_own_part_is_asked_for_everywhere() {
         "budget.list",
         "budget.set",
         "budget.remove",
+        "workspace.read",
+        "workspace.arrange",
+        "workspace.closePane",
     ] {
         assert_eq!(
             asked(&mut frame(method, json!({})), Some("ch_aaaaaaaaaa")),
@@ -88,6 +96,29 @@ fn everywhere(asks: &[AppCallAsk]) -> Result<Asked, &'static str> {
         reach: AppRightReach::Everywhere,
         asks: asks.to_vec(),
     })
+}
+
+#[test]
+fn spec_appright_011_changing_an_agent_reaches_everywhere_and_seeing_one_does_not() {
+    for method in ["agents.list", "agents.describe", "agents.runtimeStatus"] {
+        assert_eq!(asked(&mut frame(method, json!({})), None), own(&[]));
+    }
+    for method in [
+        "agents.setEnabled",
+        "agents.setExecutablePath",
+        "agents.setLaunchSource",
+        "agents.applyLaunchSources",
+        "agents.setNativeHooks",
+        "agents.recheckRuntimes",
+    ] {
+        let mut request = frame(method, json!({ "agent": "codex" }));
+        assert_eq!(
+            asked(&mut request, Some("ch_aaaaaaaaaa")),
+            everywhere(&[]),
+            "{method}"
+        );
+        assert_eq!(target(&request).as_deref(), Some("codex"));
+    }
 }
 
 /// A request's asks are named for policy (`app_call.shape`, which refuses
@@ -203,9 +234,12 @@ fn spec_plugin_003_a_save_asks_for_the_project_it_names() {
     let mut inside = frame("artifact.save", save("ch_aaaaaaaaaa"));
     assert_eq!(asked(&mut inside, Some("ch_aaaaaaaaaa")), own(&[]));
     let mut other = frame("artifact.save", save("ch_bbbbbbbbbb"));
-    assert_eq!(asked(&mut other, Some("ch_aaaaaaaaaa")), everywhere(&[]));
+    assert_eq!(
+        asked(&mut other, Some("ch_aaaaaaaaaa")),
+        everywhere(&[AppCallAsk::StartChat])
+    );
     let mut none = frame("artifact.save", save("ch_aaaaaaaaaa"));
-    assert_eq!(asked(&mut none, None), everywhere(&[]));
+    assert_eq!(asked(&mut none, None), everywhere(&[AppCallAsk::StartChat]));
 }
 
 #[test]
@@ -249,13 +283,45 @@ fn spec_appchats_005_a_change_refused_as_not_there_is_a_refusal_and_a_read_is_no
             "conversation.stop",
             "conversation.send",
             "conversation.steer",
+            "artifact.revise",
+            "artifact.unpublish",
+            "artifact.comment",
+            "artifact.reply",
+            "artifact.resolve",
+            "attachment.begin",
         ] {
             assert!(refused_a_change(method, &response), "{method} {code}");
         }
-        for method in ["conversation.read", "conversation.list"] {
+        for method in ["conversation.read", "conversation.list", "artifact.read"] {
             assert!(!refused_a_change(method, &response), "{method} {code}");
         }
     }
     let away = failure("1", "unavailable");
     assert!(!refused_a_change("conversation.send", &away));
+}
+
+#[test]
+fn spec_appright_011_a_refused_agent_change_is_a_refusal_and_a_failure_is_not() {
+    for code in [
+        "agent_executable_invalid",
+        "agent_runtime_managed",
+        "launch_changed",
+        "not_a_catalog_agent",
+        "rate_limited",
+    ] {
+        let response = failure("1", code);
+        for method in [
+            "agents.setExecutablePath",
+            "agents.setEnabled",
+            "agents.setLaunchSource",
+            "agents.recheckRuntimes",
+        ] {
+            assert!(refused_a_change(method, &response), "{method} {code}");
+        }
+        assert!(!refused_a_change("agents.runtimeStatus", &response));
+        assert!(!refused_a_change("conversation.send", &response));
+    }
+    for code in ["temporarily_unavailable", "invalid_request"] {
+        assert!(!refused_a_change("agents.setEnabled", &failure("1", code)));
+    }
 }
