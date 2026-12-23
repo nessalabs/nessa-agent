@@ -43,7 +43,7 @@ use nessa_catalog::{
     application::{CatalogAdmission, CatalogReader},
     infrastructure::baseline,
 };
-use nessa_gateway::agents::application::{
+use nessa_gateway_machines::agents::application::{
     AdmittedRuntime, CandidateRefusal, CapturedEnvironment, FileIdentity, HostRuntimes,
     RuntimeCommandRefusal,
 };
@@ -2571,9 +2571,9 @@ fn spec_hostrt_022_unconfirmed_probe_cleanup_never_holds_a_publish() {
     publisher.join().unwrap();
 }
 
-fn verified(version: &str) -> nessa_gateway::agents::application::VerifiedVersion {
+fn verified(version: &str) -> nessa_gateway_machines::agents::application::VerifiedVersion {
     let version = nessa_catalog::domain::CliVersion::parse(version).unwrap();
-    nessa_gateway::agents::application::VerifiedVersion {
+    nessa_gateway_machines::agents::application::VerifiedVersion {
         agent: AgentId::OPENCODE,
         version: version.clone(),
         band: nessa_catalog::domain::Band {
@@ -2646,7 +2646,7 @@ async fn spec_agent_031_only_a_listed_compiled_agent_is_not_configured_every_oth
 #[test]
 fn spec_agent_038_only_an_opened_session_is_signed_in_and_only_authentication_required_signed_out()
 {
-    use nessa_gateway::agents::application::StandardSignIn;
+    use nessa_gateway_machines::agents::application::StandardSignIn;
     use nessa_sdk::application::agent_execution::agents::AgentError;
     assert_eq!(standard_sign_in(None), StandardSignIn::SignedIn);
     assert_eq!(

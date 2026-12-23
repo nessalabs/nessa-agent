@@ -259,7 +259,7 @@
       "changes": true,
       "repeat": "remembered",
       "proofs": [
-        "crates/nessa-gateway/src/agents/application/accounts/tests.rs::a_retry_answers_the_first_account_and_another_add_under_its_id_is_refused"
+        "crates/nessa-gateway-machines/src/agents/application/accounts/tests.rs::a_retry_answers_the_first_account_and_another_add_under_its_id_is_refused"
       ]
     },
     "agentAccount.rename": {
@@ -272,7 +272,7 @@
       "changes": true,
       "repeat": "remembered",
       "proofs": [
-        "crates/nessa-gateway/src/agents/application/accounts/tests.rs::a_key_retry_answers_its_first_result_and_another_key_under_its_id_is_refused"
+        "crates/nessa-gateway-machines/src/agents/application/accounts/tests.rs::a_key_retry_answers_its_first_result_and_another_key_under_its_id_is_refused"
       ]
     },
     "agentAccount.remove": {

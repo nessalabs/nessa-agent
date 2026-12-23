@@ -1330,9 +1330,9 @@ fn team_owned_chats_on_egress_gateway_are_billed_as_api_key_while_personal_chats
     );
 }
 
-fn uncaptured() -> nessa_gateway::agents::application::Capture {
-    use nessa_gateway::agents::application::HostEnvironment;
-    nessa_gateway::agents::application::UncapturedEnvironment::default().current()
+fn uncaptured() -> nessa_gateway_machines::agents::application::Capture {
+    use nessa_gateway_machines::agents::application::HostEnvironment;
+    nessa_gateway_machines::agents::application::UncapturedEnvironment::default().current()
 }
 
 #[test]

@@ -12,7 +12,7 @@ use std::{
 
 use super::model_offer_audit::Requester;
 use nessa_auth::application::ports::Clock;
-use nessa_gateway::agents::domain::SignInVersion;
+use nessa_gateway_machines::agents::domain::SignInVersion;
 use nessa_sdk::application::agent_execution::providers::{
     ApprovalMode, ExecutableUseGuard, ExecutableUseSnapshot, UserImageSource,
 };

@@ -6,9 +6,9 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
 
-use crate::agents::application::{AgentReadinessCache, ReadingFailure};
-use crate::agents::domain::Readiness;
 use crate::core::served_origin::{BearerOrigin, ServedOrigin};
+use nessa_gateway_machines::agents::application::{AgentReadinessCache, ReadingFailure};
+use nessa_gateway_machines::agents::domain::Readiness;
 use nessa_types::agents::{AgentId, AgentRegistry};
 
 /// One agent, and what stands between it and running.
@@ -51,7 +51,7 @@ fn readiness_name(readiness: Readiness) -> &'static str {
 
 pub async fn handle_http_agents(
     State(readiness): State<Arc<AgentReadinessCache>>,
-    State(catalog): State<crate::agents::application::GatewayCatalog>,
+    State(catalog): State<nessa_gateway_machines::agents::application::GatewayCatalog>,
     State(served): State<ServedOrigin>,
     headers: HeaderMap,
 ) -> Response {
@@ -82,7 +82,7 @@ pub async fn handle_http_agents(
 /// before any session exists: build facts only, never an account or a path.
 pub async fn handle_http_described(
     State(served): State<ServedOrigin>,
-    State(catalog): State<crate::agents::application::GatewayCatalog>,
+    State(catalog): State<nessa_gateway_machines::agents::application::GatewayCatalog>,
     headers: HeaderMap,
 ) -> Response {
     let allowed = match served.bearer(&headers) {
@@ -125,5 +125,5 @@ fn view(agents: Vec<(AgentId, Readiness)>, listed: &AgentRegistry) -> Vec<AgentR
 }
 
 #[cfg(test)]
-#[path = "../../../tests/agents/http.rs"]
+#[path = "../../../tests/server/agents.rs"]
 mod tests;

@@ -1,12 +1,12 @@
 use super::channel::FixedClock;
 use super::{fixture, ActualHolding};
-use crate::agents_test_support::StubAgentProbe;
 use crate::conversation::application::ConversationLimits;
 use crate::conversation_test_support::{self, EveryConversationGranted};
 use crate::product::{ProductDependencies, ProductRouteState};
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{AudienceId, OrganizationId, Owner, ResourceId};
+use nessa_gateway_machines::agents_test_support::StubAgentProbe;
 use nessa_issues::application::{IssueRef, IssuesService};
 use nessa_issues::domain::{IssueId, Status};
 use nessa_issues::infrastructure::{

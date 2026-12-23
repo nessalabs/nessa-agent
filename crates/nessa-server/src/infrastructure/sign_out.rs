@@ -11,7 +11,7 @@
 //! owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 
-use nessa_gateway::agents::application::{AccountSignOut, SignOutCommand, SignOutFailed};
+use nessa_gateway_machines::agents::application::{AccountSignOut, SignOutCommand, SignOutFailed};
 use nessa_types::agents::launch::OpeningLease;
 #[cfg(unix)]
 use std::process::{Command, Stdio};

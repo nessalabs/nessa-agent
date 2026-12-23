@@ -1403,8 +1403,11 @@ mod tests {
     }
 
     struct NoAgents;
-    impl crate::agents::application::AgentProbe for NoAgents {
-        fn evidence(&self, _: AgentId) -> Option<crate::agents::application::AgentProbeEvidence> {
+    impl nessa_gateway_machines::agents::application::AgentProbe for NoAgents {
+        fn evidence(
+            &self,
+            _: AgentId,
+        ) -> Option<nessa_gateway_machines::agents::application::AgentProbeEvidence> {
             None
         }
     }

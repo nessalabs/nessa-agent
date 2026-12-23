@@ -2,7 +2,7 @@ use super::*;
 use nessa_catalog::application::{Catalog, CatalogReader};
 use nessa_catalog::domain::CatalogSource;
 use nessa_catalog::infrastructure::baseline;
-use nessa_gateway::agents::application::{
+use nessa_gateway_machines::agents::application::{
     AdmittedRuntime, CandidateRefusal, CapturedEnvironment, FileIdentity, RuntimeCommandRefusal,
 };
 use nessa_sdk::application::agent_execution::providers::VersionFit;
@@ -409,9 +409,9 @@ fn spec_hostrt_017_a_launch_built_on_an_older_capture_is_refused_at_spawn() {
     assert!(command.check_session().is_ok());
 }
 
-fn verified(version: &str) -> nessa_gateway::agents::application::VerifiedVersion {
+fn verified(version: &str) -> nessa_gateway_machines::agents::application::VerifiedVersion {
     let version = nessa_catalog::domain::CliVersion::parse(version).unwrap();
-    nessa_gateway::agents::application::VerifiedVersion {
+    nessa_gateway_machines::agents::application::VerifiedVersion {
         agent: AgentId::OPENCODE,
         version: version.clone(),
         band: nessa_catalog::domain::Band {
@@ -631,8 +631,8 @@ fn a_direct_admission_released_before_spawn_lets_a_publish_land() {
 fn codex_account(
     kind: nessa_types::agents::AccountKind,
     home: Option<PathBuf>,
-) -> nessa_gateway::agents::application::AccountLaunch {
-    nessa_gateway::agents::application::AccountLaunch {
+) -> nessa_gateway_machines::agents::application::AccountLaunch {
+    nessa_gateway_machines::agents::application::AccountLaunch {
         agent: AgentId::CODEX,
         id: nessa_types::agents::accounts::AgentAccountId::default_account(),
         kind,
@@ -643,7 +643,7 @@ fn codex_account(
 
 #[test]
 fn spec_hostrt_010_an_account_is_asked_about_in_its_own_launch_environment() {
-    use nessa_gateway::agents::application::{AgentPrograms, SignInProvider};
+    use nessa_gateway_machines::agents::application::{AgentPrograms, SignInProvider};
     let launch = HostLaunch::new(
         FakeRuntimes::ready(AgentId::CODEX, "/cli"),
         Arc::new(baseline().unwrap()),

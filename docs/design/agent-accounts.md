@@ -123,7 +123,7 @@ and asks one question of it. Nothing keeps its own copy.
   key by writing it in plain text into `CODEX_HOME/auth.json`, so a Codex key
   stays on the `default` account as today.
 
-The **account registry** (`nessa-gateway::agents::accounts`) owns rows,
+The **account registry** (`nessa-gateway-machines::agents::accounts`) owns rows,
 folders, keys and admission. Its rows live in the gateway's local store, with
 no secret in a row. It is the only writer and deleter of an account's keychain
 item; phase 1 moves the desktop's Claude key save (`save_api_key.rs`) onto
@@ -374,7 +374,7 @@ Phase 0 as built:
   is status); `AccountRef::Registered` holds an `AgentAccountId`.
 - The three models share one `Admissible` block word for word
   (`scripts/state-docs/account-view.test.mjs`).
-- `nessa_gateway::agents::domain::accounts::AgentAccount`: the row, with the
+- `nessa_gateway_machines::agents::domain::accounts::AgentAccount`: the row, with the
   descriptor's account kinds and an owner only for added accounts. The owner
   is a fact; who may use an account is Cedar's answer through the
   `AgentAccountPolicyEvaluator` port, whose adapter arrives with

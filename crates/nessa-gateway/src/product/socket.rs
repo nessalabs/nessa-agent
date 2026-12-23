@@ -1030,8 +1030,8 @@ async fn set_launch_source(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    use crate::agents::application::{LaunchSourceChange, LaunchSourceChoice};
-    use crate::agents::infrastructure::LaunchSourceError;
+    use nessa_gateway_machines::agents::application::{LaunchSourceChange, LaunchSourceChoice};
+    use nessa_gateway_machines::agents::infrastructure::LaunchSourceError;
     use nessa_protocol::product::generated::{
         AgentsSetLaunchSourceParams, AgentsSetLaunchSourceResult,
     };
@@ -1125,10 +1125,10 @@ async fn apply_launch_sources(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    use crate::agents::application::{
+    use crate::core::self_restart::{RestartEnd, Scheduled};
+    use nessa_gateway_machines::agents::application::{
         LaunchSourceRestart, LaunchSourceRestartPhase, StartedSource,
     };
-    use crate::core::self_restart::{RestartEnd, Scheduled};
     use nessa_protocol::product::generated::{
         AgentStartedSource, AgentsApplyLaunchSourcesParams, AgentsApplyLaunchSourcesResult,
     };
@@ -1249,7 +1249,7 @@ async fn set_native_hooks(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    use crate::agents::application::{
+    use nessa_gateway_machines::agents::application::{
         NativeHooksAgent as Choice, NativeHooksChange, NativeHooksError,
     };
     use nessa_protocol::product::generated::{
@@ -5101,7 +5101,7 @@ mod tests {
     }
 
     struct AgentCaller;
-    impl crate::agents::application::CallerKindSource for AgentCaller {
+    impl nessa_gateway_machines::agents::application::CallerKindSource for AgentCaller {
         fn caller_kind(&self, _: &str) -> &'static str {
             "agent"
         }
@@ -5111,11 +5111,12 @@ mod tests {
     async fn review_setting_native_hooks_needs_the_owner_grant() {
         let root = tempfile::tempdir().unwrap();
         let directory = root.path().join("data");
-        let preferences = crate::agents::infrastructure::NativeHooksPreferences::open(
-            directory.clone(),
-            Arc::new(HooksClock),
-        )
-        .unwrap();
+        let preferences =
+            nessa_gateway_machines::agents::infrastructure::NativeHooksPreferences::open(
+                directory.clone(),
+                Arc::new(HooksClock),
+            )
+            .unwrap();
         let (state, authority) = fixture(MembershipRole::Member);
         *authority
             .snapshot
@@ -5159,11 +5160,12 @@ mod tests {
     async fn an_agent_caller_is_recorded_as_an_agent() {
         let root = tempfile::tempdir().unwrap();
         let directory = root.path().join("data");
-        let preferences = crate::agents::infrastructure::NativeHooksPreferences::open(
-            directory.clone(),
-            Arc::new(HooksClock),
-        )
-        .unwrap();
+        let preferences =
+            nessa_gateway_machines::agents::infrastructure::NativeHooksPreferences::open(
+                directory.clone(),
+                Arc::new(HooksClock),
+            )
+            .unwrap();
         let (state, _) = fixture(MembershipRole::Admin);
         let state = state
             .with_native_hooks(preferences)
@@ -8861,12 +8863,12 @@ mod tests {
 
     mod apply_launch_sources {
         use super::*;
-        use crate::agents::application::{
+        use crate::core::self_restart::{Scheduled, SelfRestart};
+        use nessa_gateway_machines::agents::application::{
             LaunchSourceAudit, LaunchSourceAuditFailed, LaunchSourceChange, LaunchSourceChoice,
             LaunchSourceEvidence, LaunchSourceRestart, LaunchSourceRestartPhase,
         };
-        use crate::agents::infrastructure::LaunchSourcePreferences;
-        use crate::core::self_restart::{Scheduled, SelfRestart};
+        use nessa_gateway_machines::agents::infrastructure::LaunchSourcePreferences;
         use nessa_telemetry::RunId;
         use nessa_types::agents::AgentId;
 
@@ -9088,8 +9090,8 @@ mod tests {
 
     mod agent_account_routes {
         use super::*;
-        use crate::agents::application::AgentAccounts;
-        use crate::agents::infrastructure::accounts::{
+        use nessa_gateway_machines::agents::application::AgentAccounts;
+        use nessa_gateway_machines::agents::infrastructure::accounts::{
             agent_accounts_path, CedarAgentAccountPolicy, DiskAccountFolders, RandomAccountIds,
             SqliteAgentAccounts,
         };
@@ -9103,20 +9105,22 @@ mod tests {
                 directory,
                 role,
                 &nessa_types::permissions::work_and(&["server.read"]),
-                Arc::new(crate::agents::application::NoAccountKeys),
+                Arc::new(nessa_gateway_machines::agents::application::NoAccountKeys),
             )
         }
 
         #[derive(Default)]
         struct Keys(std::sync::Mutex<std::collections::BTreeMap<String, Vec<u8>>>);
 
-        impl crate::agents::application::AccountKeys for Keys {
+        impl nessa_gateway_machines::agents::application::AccountKeys for Keys {
             fn read(
                 &self,
                 _: AgentId,
                 id: &nessa_types::agents::accounts::AgentAccountId,
-            ) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, crate::agents::application::KeyFailed>
-            {
+            ) -> Result<
+                Option<zeroize::Zeroizing<Vec<u8>>>,
+                nessa_gateway_machines::agents::application::KeyFailed,
+            > {
                 Ok(self
                     .0
                     .lock()
@@ -9130,7 +9134,7 @@ mod tests {
                 _: AgentId,
                 id: &nessa_types::agents::accounts::AgentAccountId,
                 key: &[u8],
-            ) -> Result<(), crate::agents::application::KeyFailed> {
+            ) -> Result<(), nessa_gateway_machines::agents::application::KeyFailed> {
                 self.0
                     .lock()
                     .unwrap()
@@ -9141,7 +9145,7 @@ mod tests {
                 &self,
                 _: AgentId,
                 id: &nessa_types::agents::accounts::AgentAccountId,
-            ) -> Result<(), crate::agents::application::KeyFailed> {
+            ) -> Result<(), nessa_gateway_machines::agents::application::KeyFailed> {
                 self.0.lock().unwrap().remove(id.as_str());
                 Ok(())
             }
@@ -9149,21 +9153,23 @@ mod tests {
 
         struct CodexOnly;
 
-        impl crate::agents::application::AgentPrograms for CodexOnly {
+        impl nessa_gateway_machines::agents::application::AgentPrograms for CodexOnly {
             fn program(
                 &self,
                 agent: AgentId,
-            ) -> Result<Option<std::path::PathBuf>, crate::agents::application::ProgramUnknown>
-            {
+            ) -> Result<
+                Option<std::path::PathBuf>,
+                nessa_gateway_machines::agents::application::ProgramUnknown,
+            > {
                 Ok((agent == AgentId::CODEX).then(|| "/agents/codex/bin/codex".into()))
             }
 
             fn account_sign_in(
                 &self,
-                account: &crate::agents::application::AccountLaunch,
-            ) -> crate::agents::application::AccountSignIn {
-                crate::agents::application::AccountSignIn {
-                    provider: crate::agents::application::SignInProvider::Own,
+                account: &nessa_gateway_machines::agents::application::AccountLaunch,
+            ) -> nessa_gateway_machines::agents::application::AccountSignIn {
+                nessa_gateway_machines::agents::application::AccountSignIn {
+                    provider: nessa_gateway_machines::agents::application::SignInProvider::Own,
                     home: account.home.clone(),
                 }
             }
@@ -9173,7 +9179,7 @@ mod tests {
             directory: &std::path::Path,
             role: MembershipRole,
             grants: &[&str],
-            keys: Arc<dyn crate::agents::application::AccountKeys>,
+            keys: Arc<dyn nessa_gateway_machines::agents::application::AccountKeys>,
         ) -> ProductRouteState {
             let store = SqliteAgentAccounts::open(&agent_accounts_path(directory)).unwrap();
             let accounts = AgentAccounts::new(
@@ -9191,9 +9197,9 @@ mod tests {
                     )
                     .expect("catalog"),
                 ),
-                crate::agents::application::AdmissionParts {
+                nessa_gateway_machines::agents::application::AdmissionParts {
                     records: Box::new(store),
-                    groups: Box::new(crate::agents::infrastructure::accounts::SystemProcessGroups),
+                    groups: Box::new(nessa_gateway_machines::agents::infrastructure::accounts::SystemProcessGroups),
                     gateway_run: "run".to_owned(),
                     now_ms: || 0,
                 },
@@ -9447,7 +9453,7 @@ mod tests {
             )
             .await
             .unwrap();
-            let folder = crate::agents::application::AccountFolders::path(
+            let folder = nessa_gateway_machines::agents::application::AccountFolders::path(
                 &DiskAccountFolders::new(directory.path()),
                 AgentId::CODEX,
                 &nessa_types::agents::accounts::AgentAccountId::parse(codex).unwrap(),

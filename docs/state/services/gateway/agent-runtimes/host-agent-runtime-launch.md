@@ -13,7 +13,7 @@ parent: gateway-host-agent-runtimes
 sources:
   - crates/nessa-server/src/composition/host_adapter.rs
   - crates/nessa-server/src/composition/current_agent.rs
-  - crates/nessa-gateway/src/agents/application/local_host_runtimes.rs
+  - crates/nessa-gateway-machines/src/agents/application/local_host_runtimes.rs
   - crates/nessa-acp/src/executions/worker.rs
   - crates/nessa-acp/src/sessions/binding.rs
   - crates/nessa-agent-engine/src/agent_execution/providers/executable_use.rs

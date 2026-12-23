@@ -645,7 +645,7 @@ impl crate::conversation::application::OwnerPhonePolicyEvaluator for UnsureOfSou
 async fn phone_feed(
     policy: Arc<dyn crate::conversation::application::OwnerPhonePolicyEvaluator>,
 ) -> PhoneFeed {
-    use crate::agents_test_support::StubAgentProbe;
+    use nessa_gateway_machines::agents_test_support::StubAgentProbe;
     use crate::conversation::application::ConversationLimits;
     use crate::conversation_test_support::{self, EveryConversationGranted};
     use nessa_conversation_stores::owner_phone_test_support::{fixture as paired_phone, ActualHolding};

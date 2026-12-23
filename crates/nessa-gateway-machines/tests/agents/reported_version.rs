@@ -1,6 +1,6 @@
 use super::{BandVersion, VerifiedVersion};
+use nessa_agent_engine::agent_execution::providers::{ReportedVersion, VersionFit};
 use nessa_catalog::domain::{Band, BandAdapter, CliVersion, Detection, PlatformPaths};
-use nessa_sdk::application::agent_execution::providers::{ReportedVersion, VersionFit};
 use nessa_types::agents::runtimes::RuntimeRefusal;
 use nessa_types::agents::AgentId;
 

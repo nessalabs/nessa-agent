@@ -9,8 +9,8 @@ summary: "Kept as the design for a later phase that would run only the vendor's
   maintenance fence is built."
 parent: gateway-agent-runtime-status
 sources:
-  - crates/nessa-gateway/src/agents/application/launch_sources.rs
-  - crates/nessa-gateway/src/agents/application/accounts/admission.rs
+  - crates/nessa-gateway-machines/src/agents/application/launch_sources.rs
+  - crates/nessa-gateway-machines/src/agents/application/accounts/admission.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/AgentRuntimeUpdate.tla

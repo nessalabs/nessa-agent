@@ -20,22 +20,20 @@ use std::{
     time::Duration,
 };
 
-use nessa_sdk::{
-    application::agent_execution::{
-        agents::AgentError,
-        providers::{
-            AgentProgram, AgentProvider, ApprovalMode, BoundProgram, CredentialEnvironment,
-            ExecutionEventStream, HarnessHost, HarnessHostIdentity, ProcessAdmission,
-            ProviderIdentity, ProviderObservationFuture, ProviderOpenError, ProviderOpenFuture,
-            ProviderOpenRequest, ProviderSessionDeleter, ProviderSessionDeletionFuture,
-        },
-        traces::LocalTraceStore,
+use nessa_agent_domain::{
+    agent_execution::sessions::ExecutionSessionId,
+    effective_capabilities::value_objects::EffectiveCapabilities,
+    model_metadata::value_objects::EffortLevel,
+};
+use nessa_agent_engine::agent_execution::{
+    agents::AgentError,
+    providers::{
+        AgentProgram, AgentProvider, ApprovalMode, BoundProgram, CredentialEnvironment,
+        ExecutionEventStream, HarnessHost, HarnessHostIdentity, ProcessAdmission, ProviderIdentity,
+        ProviderObservationFuture, ProviderOpenError, ProviderOpenFuture, ProviderOpenRequest,
+        ProviderSessionDeleter, ProviderSessionDeletionFuture,
     },
-    domain::{
-        agent_execution::sessions::ExecutionSessionId,
-        effective_capabilities::value_objects::EffectiveCapabilities,
-        model_metadata::value_objects::EffortLevel,
-    },
+    traces::LocalTraceStore,
 };
 use nessa_types::agents::launch::{
     LaunchIdentity, OpeningGate, OpeningLease, OpeningPurpose, OpeningRefusal,
@@ -44,7 +42,7 @@ use nessa_types::agents::launch::{
 use crate::agents::application::{
     AgentCredentialFailure, AgentCredentialKind, AgentCredentialSource, LaunchLease,
 };
-use crate::conversation::application::LaunchedDeletions;
+use nessa_conversation::application::LaunchedDeletions;
 use nessa_types::agents::AgentId;
 
 const CREDENTIAL_READ_DEADLINE: Duration = Duration::from_secs(3);
@@ -68,7 +66,7 @@ pub struct Launch {
     /// Runs the agent.
     pub provider: Arc<LaunchedProvider>,
     /// The sandbox profiles the binding declares.
-    pub sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles,
+    pub sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles,
 }
 
 impl LaunchedProvider {

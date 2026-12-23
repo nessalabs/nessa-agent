@@ -195,7 +195,7 @@ live run, which costs money and needs Saurav's keys, has to check:
 - [x] `modal` The bundled client (`packages/modal-client`) and its adapter.
 - [x] `lambda` The API client (`crates/nessa-lambda-client`) and the SSH adapter.
 - [x] `gateway` The keys in the vault, the `compute.*` methods, the record of an
-  account being connected, and the sweep (`crates/nessa-gateway/src/compute`).
+  account being connected, and the sweep (`crates/nessa-gateway-machines/src/compute`).
 - [x] `settings` Rows in Settings › Accounts to connect the two accounts, and to
   see and stop what runs (`src/desktop/settings/ui/rented-machines-rows.tsx`).
   Nothing there starts a machine; a screen that does has to show the same
