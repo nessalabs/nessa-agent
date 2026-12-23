@@ -1791,15 +1791,12 @@ async fn spec_follow_027_every_restore_gives_the_gateway_a_new_name_and_a_restar
     let copy = dir.path().join("copy");
     std::fs::create_dir_all(&copy).unwrap();
     std::fs::write(copy.join("journal.txt"), "nessa-restore-journal/1\n").unwrap();
+    let leader = super::super::leader::lead_now(&config).await.unwrap();
     let started = || async {
-        let leader = super::super::leader::lead_now(&config).await.unwrap();
         let product = product_state(&config, Arc::new(StartupClock), None, &leader)
             .await
             .unwrap();
-        let name = product.routes.follow_name.as_ref().clone();
-        drop(product);
-        leader.release().await.unwrap();
-        name
+        product.routes.follow_name.as_ref().clone()
     };
     let restore = || {
         super::super::serving_restore::install_serving_stores(namespace, &copy).unwrap();
