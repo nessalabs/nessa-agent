@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { cloudAddressViolations } from "./cloud-address.mjs"
 
-const found = (path, source, isTest) => cloudAddressViolations(path, source, isTest).length
+const found = (path, source, isTest) =>
+  cloudAddressViolations(path, source, isTest).length
 const publish = "crates/nessa-publish/src/infrastructure/wire.rs"
 const composition = "crates/nessa-server/src/composition/nessa_cloud.rs"
 const asked = 'let page = "/_api/v1/pages";'

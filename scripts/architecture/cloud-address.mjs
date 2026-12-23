@@ -44,7 +44,9 @@ export function cloudAddressViolations(path, source, test = false) {
     found.push(
       `reads where Nessa Cloud is: only the composition hands its address to nessa-cloud-client ${RULE}`,
     )
-  const isBehindTheClient = CALL_THROUGH_THE_CLIENT.some((folder) => file.startsWith(folder))
+  const isBehindTheClient = CALL_THROUGH_THE_CLIENT.some((folder) =>
+    file.startsWith(folder),
+  )
   if (isBehindTheClient && SENDS.test(code))
     found.push(`sends by itself: ask through nessa-cloud-client's SignedCalls ${RULE}`)
   return found
