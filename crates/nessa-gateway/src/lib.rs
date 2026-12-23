@@ -36,7 +36,6 @@ pub mod sandbox_runner;
 pub mod server;
 pub use nessa_conversation::timer;
 use nessa_gateway_desk::terminal;
-pub mod voice;
 pub mod web_app;
 pub mod webhooks;
 

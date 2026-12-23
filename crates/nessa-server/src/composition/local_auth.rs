@@ -179,6 +179,7 @@ pub(super) struct LocalProduct {
     pub(super) sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     pub(super) deployment_secrets: Option<super::stores::secrets::DeploymentSecrets>,
     pub(super) github_app: Option<super::github_app::TeamGithubApp>,
+    pub(super) voice: Option<Arc<nessa_gateway_sessions::voice::application::VoiceCalls>>,
 }
 
 #[cfg(unix)]
@@ -1042,9 +1043,6 @@ pub(super) async fn product_state(
         product = product.with_github(github.routes);
     }
     product = product.with_compute(compute);
-    if let Some(voice) = voice {
-        product = product.with_voice(voice);
-    }
     let publishing = nessa_cloud
         .as_ref()
         .map(|cloud| (cloud.held.clone(), cloud.pages_url.clone()));
@@ -1611,7 +1609,7 @@ pub(super) async fn product_state(
     {
         product = product.with_areas(people);
     }
-    let sessions = super::sessions_area::sessions(&product);
+    let sessions = super::sessions_area::sessions(&product, voice.clone());
     product = product.with_areas(sessions);
     let work = super::work_area::work(&product);
     product = product.with_areas(work);
@@ -1639,6 +1637,7 @@ pub(super) async fn product_state(
         sandboxes,
         deployment_secrets,
         github_app,
+        voice,
     })
 }
 

@@ -4,13 +4,21 @@ use async_trait::async_trait;
 use nessa_conversation::application::{AccessAction, PermissionRuleCatalog};
 use nessa_gateway::product::{ChatAccess, ProductRouteState};
 use nessa_gateway_frame::{Caller, Routes};
-use nessa_gateway_sessions::{ChatDoor, Opened, SessionsArea, Shut};
+use nessa_gateway_sessions::{
+    voice::application::VoiceCalls, CallDoor, ChatDoor, Opened, SessionsArea, Shut,
+};
 use nessa_session_view::domain::ConversationId;
 
-pub(super) fn sessions(product: &ProductRouteState) -> Routes {
+pub(super) fn sessions(product: &ProductRouteState, calls: Option<Arc<VoiceCalls>>) -> Routes {
     let conversation = &product.conversation;
+    if let (Some(service), Some(calls)) = (&conversation.service, &calls) {
+        service.bind_voice_lease_authority(calls.clone());
+    }
+    let door = Arc::new(Door(ChatAccess::over(product.clone())));
     SessionsArea {
-        door: Arc::new(Door(ChatAccess::over(product.clone()))),
+        door: door.clone(),
+        call_door: door,
+        calls,
         service: conversation.service.as_deref().cloned(),
         rules: conversation
             .permission_rules
@@ -42,5 +50,19 @@ impl ChatDoor for Door {
             Ok(acting) => Ok(Opened { chat, acting }),
             Err(code) => Err(Shut::told(code)),
         }
+    }
+}
+
+#[async_trait]
+impl CallDoor for Door {
+    async fn may_read(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut> {
+        self.0.may_read(caller, chat).await.map_err(Shut::told)
+    }
+
+    async fn may_call_about(&self, caller: &Caller, chat: &ConversationId) -> Result<(), Shut> {
+        self.0
+            .may_call_about(caller, chat)
+            .await
+            .map_err(Shut::told)
     }
 }

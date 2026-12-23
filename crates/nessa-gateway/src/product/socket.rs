@@ -1887,15 +1887,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::GithubUnreactComment => {
             Box::pin(async move { super::github::dispatch(state, session, frame).await })
         }
-        ProductMethod::VoiceStatus
-        | ProductMethod::VoiceSaveKey
-        | ProductMethod::VoiceForgetKey
-        | ProductMethod::VoiceStartCall
-        | ProductMethod::VoiceRead
-        | ProductMethod::VoiceRenewCall
-        | ProductMethod::VoiceEndCall => {
-            Box::pin(async move { super::voice::dispatch(state, session, frame).await })
-        }
         ProductMethod::NessaCloudStatus
         | ProductMethod::NessaCloudSignIn
         | ProductMethod::NessaCloudCancelSignIn

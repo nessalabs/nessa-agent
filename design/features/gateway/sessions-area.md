@@ -63,7 +63,7 @@ use a temporary folder where the real store needs one.
 - **SESSAREA-011**: A revoked rule is gone once, and the revocation is recorded under the person connected, their credential and this request. One whose answer is lost is unknown, and a request id that can't be recorded changes nothing.
   Required scenarios: revoked-once, lost-answer, bad-request-id
 - **SESSAREA-012**: A gateway that runs no conversations answers each of these methods with the code it has for that, and nothing is tried.
-  Required scenarios: no-chats, no-reply-styles, no-permission-rules
+  Required scenarios: no-chats, no-reply-styles, no-permission-rules, no-voice, voice-without-chats
 - **SESSAREA-013**: Every cause behind a refusal by the conversation service is in the log beside its method and code, because the answer has room for one.
   Required scenarios: causes-are-logged
 - **SESSAREA-014**: Through a running gateway, a person's app names, archives and deletes a chat, remembers an answer, lists and revokes it, and chooses a reply style, each answered as before.
@@ -71,6 +71,21 @@ use a temporary folder where the real store needs one.
 
 - **SESSAREA-015**: A deletion is answered with its own result for as long as one may take, which is longer than other methods get, because the chat's agent is stopped and asked to delete its session first. One that never ends is refused as unknown before the client stops waiting.
   Required scenarios: the-longest-deletion, a-deletion-without-end, before-the-client-gives-up
+
+- **SESSAREA-016**: A voice call about a chat starts only after the door lets the caller in. Until then nothing is asked of the provider and nothing recorded, and the refusal says that nothing happened. A request names either one chat or the waiting decisions.
+  Required scenarios: let-in, shut, one-thing-to-talk-about
+- **SESSAREA-017**: A call about the waiting decisions is told only the decisions of chats the caller may read. The automatic pick is paused once the call has started, and not before.
+  Required scenarios: only-readable-chats, paused-once-started, not-started-not-paused
+- **SESSAREA-018**: A read during a call needs the caller's own live grant, a decision that waits, and a chat they may read. Every read with a well-formed grant and decision is recorded with what it named and how it ended. One that can't be recorded isn't answered.
+  Required scenarios: answered-and-recorded, each-tool-reads-what-it-names, no-live-grant, nothing-to-read, a-chat-not-theirs-to-read, not-recorded-not-answered, a-read-that-makes-no-sense
+- **SESSAREA-019**: Only the person who began a call renews or ends it. The end of their last call ends the pause. An end that isn't written down is unknown and is left for the sweeper, and so is one that isn't recorded.
+  Required scenarios: only-who-began-it, the-last-call-ends-the-pause, a-lost-stamp-is-left-for-the-sweeper, an-end-that-is-not-recorded
+- **SESSAREA-020**: A refused voice key or call says that nothing happened only when that is certain: the vault is locked, there is no key, or the provider refused it. A provider, a vault or a record that did not answer is unknown once a change was tried.
+  Required scenarios: the-key-is-kept-and-forgotten, locked, storage-gone, a-change-not-recorded, a-call-that-may-have-been-made
+- **SESSAREA-021**: Waiting decisions do the same through the stand-in and through the conversation service: one waits for the person it was asked of, one not shown yet isn't told, a read needs the decision to wait in that chat, and the end of a pause never moves back.
+  Required scenarios: contract-on-the-stand-in, contract-on-the-service
+- **SESSAREA-022**: Through a running gateway, a person's app saves a voice key, talks about a chat and about a waiting decision, reads for it, and ends the call.
+  Required scenarios: a-voice-call-from-key-to-end
 
 ## Plan
 
@@ -90,6 +105,11 @@ use a temporary folder where the real store needs one.
 - `permission_rules`: `KeptRules` (list, revoke) and its two handlers. The
   membership read for the request says whether the policy is asked about an owner
   or a member (`RulePrincipal::current`, which answering a review uses too).
+- `voice`: the voice key and the calls (`VoiceCalls`, its provider, vault entry
+  and record), moved here whole from nessa-gateway, with the seven handlers in
+  `key.rs`, `calls.rs` and `reads.rs`. `CallDoor` says which chats a call may
+  read and be about, `WaitingDecisions` what waits and what a read finds, and
+  `AutoPickPause` keeps the pause, for the handlers and for the lease sweeper.
 - `contract_tests` and `stand_ins`, behind `contract-tests`, as in
   [shared port tests](../../../docs/design/port-tests.md).
 - One call is one question to the door and one to the port, O(1) here.
@@ -100,6 +120,8 @@ use a temporary folder where the real store needs one.
   asked for as `Act` whatever the handler named, a deleted one as what it named.
   `composition/sessions_area.rs` in nessa-server puts the area together. A gateway
   without conversations gets the same area over `NoConversations`.
+- `product/call_access.rs` beside it answers `CallDoor`: reading a chat, and
+  starting one by voice, are still the gateway's questions to Cedar.
 - The other chat methods are still arms of `product/conversation.rs`. They move
   here group by group.
 
@@ -123,10 +145,13 @@ use a temporary folder where the real store needs one.
 | SESSAREA-006 | `tests/reply_styles_contract.rs` |
 | SESSAREA-007 to 009 | `tests/reply_styles.rs` |
 | SESSAREA-010, 011 | `tests/permission_rules.rs` |
-| SESSAREA-012 | `tests/upkeep.rs`, `tests/reply_styles.rs`, `tests/permission_rules.rs` |
+| SESSAREA-012 | `tests/upkeep.rs`, `tests/reply_styles.rs`, `tests/permission_rules.rs`, `tests/voice.rs` |
 | SESSAREA-013 | `tests/upkeep_contract.rs` |
 | SESSAREA-015 | `tests/deletion_deadline.rs`, against `protocol/defaults/agent-startup-budgets.json` |
 | SESSAREA-014 | `verification/eval/turns/stories/sessarea-a-chat-from-name-to-deletion.ts` |
+| SESSAREA-016 to 020 | `tests/voice.rs`; the door behind them in `crates/nessa-gateway/tests/product/socket/voice.rs` |
+| SESSAREA-021 | `tests/decisions_contract.rs` |
+| SESSAREA-022 | `verification/eval/turns/stories/sessarea-a-voice-call-from-key-to-end.ts` |
 
 ## Adversarial review
 

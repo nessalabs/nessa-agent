@@ -393,7 +393,7 @@
     "sites": [
       "crates/nessa-vault/src/application/named_secret.rs",
       "crates/nessa-server/src/composition/vault.rs",
-      "crates/nessa-gateway/src/voice/application.rs"
+      "crates/nessa-gateway-sessions/src/voice/application.rs"
     ],
     "parts": [
       {

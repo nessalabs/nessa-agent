@@ -465,13 +465,71 @@
       "requestIdOf": "the frozen capture that conversation.webhook.cursor answered with"
     },
     "conversation.resetSandbox": { "changes": true, "repeat": "once" },
-    "voice.status": { "changes": false, "repeat": "safe" },
-    "voice.saveKey": { "changes": true, "repeat": "once" },
-    "voice.forgetKey": { "changes": true, "repeat": "once" },
-    "voice.startCall": { "changes": true, "repeat": "once" },
-    "voice.read": { "changes": false, "repeat": "safe" },
-    "voice.renewCall": { "changes": true, "repeat": "once" },
-    "voice.endCall": { "changes": true, "repeat": "safe", "ends": "grantId" },
+    "voice.status": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["voice_not_configured", "vault_locked", "voice_storage_unavailable"]
+    },
+    "voice.saveKey": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "voice_not_configured",
+        "vault_locked",
+        "voice_storage_unavailable",
+        "voice_audit_unavailable"
+      ]
+    },
+    "voice.forgetKey": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "voice_not_configured",
+        "vault_locked",
+        "voice_storage_unavailable",
+        "voice_audit_unavailable"
+      ]
+    },
+    "voice.startCall": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "voice_not_configured",
+        "conversations_not_configured",
+        "conversation_not_found",
+        "conversation_deleted",
+        "decision_not_waiting",
+        "vault_locked",
+        "voice_key_missing",
+        "voice_key_rejected",
+        "voice_unreachable",
+        "voice_storage_unavailable",
+        "voice_audit_unavailable"
+      ]
+    },
+    "voice.read": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "voice_not_configured",
+        "voice_grant_unknown",
+        "conversation_not_found",
+        "conversation_deleted",
+        "decision_not_waiting",
+        "voice_audit_unavailable"
+      ]
+    },
+    "voice.renewCall": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["voice_not_configured", "voice_grant_unknown"]
+    },
+    "voice.endCall": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "grantId",
+      "errors": ["voice_not_configured", "voice_grant_unknown", "voice_audit_unavailable"]
+    },
     "terminal.open": { "changes": true, "repeat": "once" },
     "terminal.list": { "changes": false, "repeat": "safe" },
     "terminal.attach": { "changes": true, "repeat": "once" },

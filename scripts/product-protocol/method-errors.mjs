@@ -15,6 +15,8 @@ const enterpriseAdminMethods = [
   "enterprise.people",
 ]
 
+const voiceMethodsOfChats = ["voice.startCall", "voice.read"]
+
 export const methodErrorEnums = {
   AccountKeyErrorCode: ["accountKey."],
   Agent37ErrorCode: ["agent37."],
@@ -59,6 +61,7 @@ export const methodErrorEnums = {
   CloudErrorCode: ["cloud.read", "cloud.choose"],
   CloudUsageErrorCode: ["nessaCloud.usage"],
   ConnectorErrorCode: ["connector.", "githubApp."],
+  ConversationErrorCode: ["conversation.send", ...voiceMethodsOfChats],
   CopiesErrorCode: ["copies."],
   DirectoryErrorCode: ["directory.search", "directory.teams"],
   DocErrorCode: ["doc."],
@@ -128,6 +131,7 @@ export const methodErrorEnums = {
   ShareErrorCode: ["share."],
   TabErrorCode: ["tab.open"],
   VaultErrorCode: ["vault."],
+  VoiceErrorCode: ["voice.", ...voiceMethodsOfChats],
 }
 
 export function errorEnumsByMethod(methods, defs, table = methodErrorEnums) {

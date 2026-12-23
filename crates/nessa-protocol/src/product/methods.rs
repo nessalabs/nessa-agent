@@ -33,6 +33,11 @@ impl ErrorCode for dto::McpServersErrorCode {
         self.as_str()
     }
 }
+impl ErrorCode for outcomes::ConversationErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 impl ErrorCode for dto::AgentRuntimeCommandErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
@@ -527,6 +532,142 @@ pub enum OwnerPeopleError {}
 impl ErrorCode for OwnerPeopleError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceStatusError {
+    VoiceNotConfigured,
+    VaultLocked,
+    VoiceStorageUnavailable,
+}
+impl ErrorCode for VoiceStatusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VoiceNotConfigured => "voice_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::VoiceStorageUnavailable => "voice_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceSaveKeyError {
+    VoiceNotConfigured,
+    VaultLocked,
+    VoiceStorageUnavailable,
+    VoiceAuditUnavailable,
+}
+impl ErrorCode for VoiceSaveKeyError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VoiceNotConfigured => "voice_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::VoiceStorageUnavailable => "voice_storage_unavailable",
+            Self::VoiceAuditUnavailable => "voice_audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceForgetKeyError {
+    VoiceNotConfigured,
+    VaultLocked,
+    VoiceStorageUnavailable,
+    VoiceAuditUnavailable,
+}
+impl ErrorCode for VoiceForgetKeyError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VoiceNotConfigured => "voice_not_configured",
+            Self::VaultLocked => "vault_locked",
+            Self::VoiceStorageUnavailable => "voice_storage_unavailable",
+            Self::VoiceAuditUnavailable => "voice_audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceStartCallError {
+    VoiceNotConfigured,
+    ConversationsNotConfigured,
+    ConversationNotFound,
+    ConversationDeleted,
+    DecisionNotWaiting,
+    VaultLocked,
+    VoiceKeyMissing,
+    VoiceKeyRejected,
+    VoiceUnreachable,
+    VoiceStorageUnavailable,
+    VoiceAuditUnavailable,
+}
+impl ErrorCode for VoiceStartCallError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VoiceNotConfigured => "voice_not_configured",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::DecisionNotWaiting => "decision_not_waiting",
+            Self::VaultLocked => "vault_locked",
+            Self::VoiceKeyMissing => "voice_key_missing",
+            Self::VoiceKeyRejected => "voice_key_rejected",
+            Self::VoiceUnreachable => "voice_unreachable",
+            Self::VoiceStorageUnavailable => "voice_storage_unavailable",
+            Self::VoiceAuditUnavailable => "voice_audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceReadError {
+    VoiceNotConfigured,
+    VoiceGrantUnknown,
+    ConversationNotFound,
+    ConversationDeleted,
+    DecisionNotWaiting,
+    VoiceAuditUnavailable,
+}
+impl ErrorCode for VoiceReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VoiceNotConfigured => "voice_not_configured",
+            Self::VoiceGrantUnknown => "voice_grant_unknown",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::DecisionNotWaiting => "decision_not_waiting",
+            Self::VoiceAuditUnavailable => "voice_audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceRenewCallError {
+    VoiceNotConfigured,
+    VoiceGrantUnknown,
+}
+impl ErrorCode for VoiceRenewCallError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VoiceNotConfigured => "voice_not_configured",
+            Self::VoiceGrantUnknown => "voice_grant_unknown",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceEndCallError {
+    VoiceNotConfigured,
+    VoiceGrantUnknown,
+    VoiceAuditUnavailable,
+}
+impl ErrorCode for VoiceEndCallError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VoiceNotConfigured => "voice_not_configured",
+            Self::VoiceGrantUnknown => "voice_grant_unknown",
+            Self::VoiceAuditUnavailable => "voice_audit_unavailable",
+        }
     }
 }
 
@@ -1459,7 +1600,7 @@ impl Method for ConversationSend {
     const GRANT: Option<&'static str> = Some("sessions.change");
     type Params = dto::ConversationSendParams;
     type Answer = dto::ConversationReceipt;
-    type Error = UnlistedCode;
+    type Error = outcomes::ConversationErrorCode;
 }
 pub struct ConversationSteer;
 impl Method for ConversationSteer {
@@ -3679,7 +3820,7 @@ impl Method for VoiceStatus {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::VoiceStatus;
-    type Error = UnlistedCode;
+    type Error = VoiceStatusError;
 }
 pub struct VoiceSaveKey;
 impl Method for VoiceSaveKey {
@@ -3689,7 +3830,7 @@ impl Method for VoiceSaveKey {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::VoiceSaveKeyParams;
     type Answer = dto::VoiceStatus;
-    type Error = UnlistedCode;
+    type Error = VoiceSaveKeyError;
 }
 pub struct VoiceForgetKey;
 impl Method for VoiceForgetKey {
@@ -3699,7 +3840,7 @@ impl Method for VoiceForgetKey {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::VoiceStatus;
-    type Error = UnlistedCode;
+    type Error = VoiceForgetKeyError;
 }
 pub struct VoiceStartCall;
 impl Method for VoiceStartCall {
@@ -3709,7 +3850,7 @@ impl Method for VoiceStartCall {
     const GRANT: Option<&'static str> = Some("voice.change");
     type Params = dto::VoiceStartCallParams;
     type Answer = dto::VoiceCall;
-    type Error = UnlistedCode;
+    type Error = VoiceStartCallError;
 }
 pub struct VoiceRead;
 impl Method for VoiceRead {
@@ -3719,7 +3860,7 @@ impl Method for VoiceRead {
     const GRANT: Option<&'static str> = Some("conversation.read");
     type Params = dto::VoiceReadParams;
     type Answer = dto::VoiceReadResult;
-    type Error = UnlistedCode;
+    type Error = VoiceReadError;
 }
 pub struct VoiceRenewCall;
 impl Method for VoiceRenewCall {
@@ -3729,7 +3870,7 @@ impl Method for VoiceRenewCall {
     const GRANT: Option<&'static str> = Some("voice.change");
     type Params = dto::VoiceCallLeaseParams;
     type Answer = dto::VoiceCallLeaseResult;
-    type Error = UnlistedCode;
+    type Error = VoiceRenewCallError;
 }
 pub struct VoiceEndCall;
 impl Method for VoiceEndCall {
@@ -3739,7 +3880,7 @@ impl Method for VoiceEndCall {
     const GRANT: Option<&'static str> = Some("voice.change");
     type Params = dto::VoiceCallLeaseParams;
     type Answer = dto::EmptyResult;
-    type Error = UnlistedCode;
+    type Error = VoiceEndCallError;
 }
 pub struct TerminalOpen;
 impl Method for TerminalOpen {

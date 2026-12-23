@@ -33,6 +33,25 @@ impl Shut {
             .find(|shut| shut.code() == code)
             .unwrap_or(Self::Because(code))
     }
+
+    pub(crate) fn refused<E>(self, named: impl FnOnce(&'static str) -> Option<E>) -> Refused<E> {
+        let shared = match self {
+            Self::NotAllowed => SharedRefusal::NotAllowed,
+            Self::NotSignedIn => SharedRefusal::NotSignedIn,
+            Self::Unavailable => SharedRefusal::Unavailable,
+            Self::Because(code) => {
+                return named(code).map_or(
+                    Refused::Shared(SharedRefusal::Unavailable),
+                    Refused::Because,
+                )
+            }
+        };
+        Refused::Shared(shared)
+    }
+
+    pub(crate) fn among<E: ErrorCode, const N: usize>(self, known: [E; N]) -> Refused<E> {
+        self.refused(|code| known.into_iter().find(|each| each.code() == code))
+    }
 }
 
 #[async_trait]
@@ -49,12 +68,7 @@ pub trait ChatDoor: Send + Sync {
 
 impl From<Shut> for Refused<UnlistedCode> {
     fn from(shut: Shut) -> Self {
-        match shut {
-            Shut::NotAllowed => Self::Shared(SharedRefusal::NotAllowed),
-            Shut::NotSignedIn => Self::Shared(SharedRefusal::NotSignedIn),
-            Shut::Unavailable => Self::Shared(SharedRefusal::Unavailable),
-            Shut::Because(code) => Self::Because(UnlistedCode(code)),
-        }
+        shut.refused(|code| Some(UnlistedCode(code)))
     }
 }
 

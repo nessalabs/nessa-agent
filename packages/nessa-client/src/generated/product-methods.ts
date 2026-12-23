@@ -1465,13 +1465,66 @@ export interface ProductMethods {
     result: ConversationResetSandboxResult
     requestId: true
   }
-  "voice.status": { params: Record<string, never>; result: VoiceStatus }
-  "voice.saveKey": { params: VoiceSaveKeyParams; result: VoiceStatus }
-  "voice.forgetKey": { params: Record<string, never>; result: VoiceStatus }
-  "voice.startCall": { params: VoiceStartCallParams; result: VoiceCall }
-  "voice.read": { params: VoiceReadParams; result: VoiceReadResult }
-  "voice.renewCall": { params: VoiceCallLeaseParams; result: VoiceCallLeaseResult }
-  "voice.endCall": { params: VoiceCallLeaseParams; result: EmptyResult }
+  "voice.status": {
+    params: Record<string, never>
+    result: VoiceStatus
+    errors: "voice_not_configured" | "vault_locked" | "voice_storage_unavailable"
+  }
+  "voice.saveKey": {
+    params: VoiceSaveKeyParams
+    result: VoiceStatus
+    errors:
+      | "voice_not_configured"
+      | "vault_locked"
+      | "voice_storage_unavailable"
+      | "voice_audit_unavailable"
+  }
+  "voice.forgetKey": {
+    params: Record<string, never>
+    result: VoiceStatus
+    errors:
+      | "voice_not_configured"
+      | "vault_locked"
+      | "voice_storage_unavailable"
+      | "voice_audit_unavailable"
+  }
+  "voice.startCall": {
+    params: VoiceStartCallParams
+    result: VoiceCall
+    errors:
+      | "voice_not_configured"
+      | "conversations_not_configured"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "decision_not_waiting"
+      | "vault_locked"
+      | "voice_key_missing"
+      | "voice_key_rejected"
+      | "voice_unreachable"
+      | "voice_storage_unavailable"
+      | "voice_audit_unavailable"
+  }
+  "voice.read": {
+    params: VoiceReadParams
+    result: VoiceReadResult
+    errors:
+      | "voice_not_configured"
+      | "voice_grant_unknown"
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "decision_not_waiting"
+      | "voice_audit_unavailable"
+  }
+  "voice.renewCall": {
+    params: VoiceCallLeaseParams
+    result: VoiceCallLeaseResult
+    errors: "voice_not_configured" | "voice_grant_unknown"
+  }
+  "voice.endCall": {
+    params: VoiceCallLeaseParams
+    result: EmptyResult
+    errors: "voice_not_configured" | "voice_grant_unknown" | "voice_audit_unavailable"
+  }
   "terminal.open": {
     params: Omit<TerminalOpenParams, "requestId">
     result: TerminalOpenResult

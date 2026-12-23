@@ -13,6 +13,14 @@ use crate::voice::decision::CallSetup;
 use crate::voice::domain::{CallGrant, CallTransport, VoiceKey};
 use nessa_vault::application::{SecretStore, SecretUnavailable};
 
+struct Stopped;
+
+impl nessa_auth::application::ports::Clock for Stopped {
+    fn unix_milliseconds(&self) -> u64 {
+        1_766_466_000_000
+    }
+}
+
 #[derive(Default)]
 struct MemorySecret {
     value: Mutex<Option<Vec<u8>>>,
@@ -347,10 +355,10 @@ async fn spec_devrun_010_a_call_and_its_answer_are_told_in_one_run() {
     secret.write(b"sk-1").unwrap();
     let audit = crate::voice::infrastructure::DurableVoiceAudit::new(
         folder.path().join("voice"),
-        Arc::new(crate::told_facts::Stopped),
+        Arc::new(Stopped),
     );
     let calls = VoiceCalls::new(secret, Scripted::answering(Ok(grant())), Arc::new(audit));
-    let told = crate::told_facts::told_in(async {
+    let told = nessa_telemetry::testing::told_in(async {
         calls
             .start_call(caller(), CONVERSATION.into())
             .await

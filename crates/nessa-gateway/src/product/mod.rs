@@ -83,6 +83,7 @@ pub use state::{
 mod agent37;
 mod boat;
 mod budgets;
+mod call_access;
 mod changes;
 mod channel;
 mod chat_access;
@@ -141,7 +142,6 @@ mod second_right;
 mod share_offers;
 mod shares;
 mod terminal;
-mod voice;
 
 pub use github::GithubRoutes;
 pub use native::{DeviceCredentials, NativeSessions};

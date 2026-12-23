@@ -55,6 +55,13 @@ answered_by_areas! {
     ConversationRevokePermissionRule
     ReplyStyleRead
     ReplyStyleSet
+    VoiceStatus
+    VoiceSaveKey
+    VoiceForgetKey
+    VoiceStartCall
+    VoiceRead
+    VoiceRenewCall
+    VoiceEndCall
     FolderList
     FolderCreate
     FolderRename
