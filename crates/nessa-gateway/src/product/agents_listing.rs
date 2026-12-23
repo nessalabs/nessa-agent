@@ -1,5 +1,5 @@
 use nessa_catalog::application::CatalogSnapshot;
-use nessa_protocol::product::generated::AgentsListResult;
+use nessa_contract_machines::shapes::AgentsListResult;
 
 pub trait AgentsListing: Send + Sync {
     fn list(&self, snapshot: &CatalogSnapshot) -> Result<AgentsListResult, String>;

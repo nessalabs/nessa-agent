@@ -2,7 +2,6 @@ use nessa_issues::application::{IssueCursor, IssueRef};
 use nessa_issues::domain::{
     ExternalIssue, Intent, IssueId, IssueNumber, Label, Labels, Priority, Status,
 };
-use nessa_protocol::product::generated as wire;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Malformed;
@@ -26,43 +25,45 @@ pub fn labels(values: Vec<String>) -> Result<Labels, Malformed> {
     Labels::new(labels).map_err(|_| Malformed)
 }
 
-pub fn external(value: &wire::IssueExternal) -> Result<ExternalIssue, Malformed> {
+pub fn external(
+    value: &nessa_contract_work::shapes::IssueExternal,
+) -> Result<ExternalIssue, Malformed> {
     ExternalIssue::parse(&value.source, &value.reference).map_err(|_| Malformed)
 }
 
-pub fn status(value: wire::IssueStatus) -> Status {
+pub fn status(value: nessa_contract_work::shapes::IssueStatus) -> Status {
     match value {
-        wire::IssueStatus::Backlog => Status::Backlog,
-        wire::IssueStatus::Todo => Status::Todo,
-        wire::IssueStatus::Working => Status::Working,
-        wire::IssueStatus::Review => Status::Review,
-        wire::IssueStatus::Done => Status::Done,
-        wire::IssueStatus::Canceled => Status::Canceled,
+        nessa_contract_work::shapes::IssueStatus::Backlog => Status::Backlog,
+        nessa_contract_work::shapes::IssueStatus::Todo => Status::Todo,
+        nessa_contract_work::shapes::IssueStatus::Working => Status::Working,
+        nessa_contract_work::shapes::IssueStatus::Review => Status::Review,
+        nessa_contract_work::shapes::IssueStatus::Done => Status::Done,
+        nessa_contract_work::shapes::IssueStatus::Canceled => Status::Canceled,
     }
 }
 
-pub fn priority(value: wire::IssuePriority) -> Priority {
+pub fn priority(value: nessa_contract_work::shapes::IssuePriority) -> Priority {
     match value {
-        wire::IssuePriority::None => Priority::None,
-        wire::IssuePriority::Urgent => Priority::Urgent,
-        wire::IssuePriority::High => Priority::High,
-        wire::IssuePriority::Medium => Priority::Medium,
-        wire::IssuePriority::Low => Priority::Low,
+        nessa_contract_work::shapes::IssuePriority::None => Priority::None,
+        nessa_contract_work::shapes::IssuePriority::Urgent => Priority::Urgent,
+        nessa_contract_work::shapes::IssuePriority::High => Priority::High,
+        nessa_contract_work::shapes::IssuePriority::Medium => Priority::Medium,
+        nessa_contract_work::shapes::IssuePriority::Low => Priority::Low,
     }
 }
 
-pub fn intent(value: wire::IssueIntent) -> Intent {
+pub fn intent(value: nessa_contract_work::shapes::IssueIntent) -> Intent {
     match value {
-        wire::IssueIntent::Note => Intent::Note,
-        wire::IssueIntent::Plan => Intent::Plan,
-        wire::IssueIntent::Update => Intent::Update,
-        wire::IssueIntent::Question => Intent::Question,
-        wire::IssueIntent::Review => Intent::Review,
-        wire::IssueIntent::Done => Intent::Done,
+        nessa_contract_work::shapes::IssueIntent::Note => Intent::Note,
+        nessa_contract_work::shapes::IssueIntent::Plan => Intent::Plan,
+        nessa_contract_work::shapes::IssueIntent::Update => Intent::Update,
+        nessa_contract_work::shapes::IssueIntent::Question => Intent::Question,
+        nessa_contract_work::shapes::IssueIntent::Review => Intent::Review,
+        nessa_contract_work::shapes::IssueIntent::Done => Intent::Done,
     }
 }
 
-pub fn cursor_from(cursor: &wire::IssueCursor) -> IssueCursor {
+pub fn cursor_from(cursor: &nessa_contract_work::shapes::IssueCursor) -> IssueCursor {
     IssueCursor {
         incarnation: cursor.incarnation.clone(),
         change_seq: cursor.change_seq,

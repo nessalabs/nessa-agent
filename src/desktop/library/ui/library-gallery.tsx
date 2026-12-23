@@ -117,6 +117,7 @@ export function LibraryResults({
       {naming?.kind === "artifact" ? (
         <RenameArtifact
           name={naming.from}
+          {...(naming.title === undefined ? {} : { title: naming.title })}
           onClose={() => shelf.go({ type: "named" })}
           onReturnFocus={() => focusBeside(focus.ref.current?.closest(".library-page"))}
           onRename={(name) =>
@@ -197,7 +198,7 @@ function ArtifactCard({
   actions: RowActions
   shelf: LibraryShelf
 }) {
-  const title = artifactTitleOf(row.name)
+  const title = artifactTitleOf(row)
   return (
     <RowShell
       row={row}
@@ -241,7 +242,7 @@ function ArtifactListRow({
   actions: RowActions
   shelf: LibraryShelf
 }) {
-  const title = artifactTitleOf(row.name)
+  const title = artifactTitleOf(row)
   return (
     <RowShell
       row={row}

@@ -53,7 +53,8 @@ the gateway does with it (#348, part b).
   [below](#an-app-in-its-conversation-the-gateway-390).
 - **The client** (`packages/nessa-client`, `client.mcpApps`).
 - **The desktop** (`src/desktop/widgets/app/`): the `ui/*` bridge, the
-  server and conversation ports over `client.mcpApps`, and the review and
+  server and conversation ports over `client.calls.plugins`, a page's bytes
+  over `client.files`, and the review and
   the label in the transcript (#390,
   [below](#an-app-in-its-conversation-the-desktop-390)).
 
@@ -427,7 +428,7 @@ wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls
   again, since a denial could not take it back.
 - **One rule at the wire.** Every schema bound of both methods — a
   message's text, empty or past its bytes, and each part of a context — is
-  `invalid_request` at the wire (`product/mcp_apps.rs`, reading the
+  `invalid_request` at the wire (`nessa-gateway-work/src/mcp_apps`, reading the
   generated `MIN_MCP_MESSAGE_CHARACTERS`, `MAX_MCP_MESSAGE_BYTES` and
   `MAX_MCP_CONTEXT_BYTES`), with nothing recorded. `mcp_request_too_large` is
   the service's answer, on record: past `max_input_bytes`, past
@@ -851,7 +852,7 @@ gives up first gets the uncertain outcome a lost answer always is, as
 | K5 | `{}`, or a part given as `undefined` | sent with neither part: a clear (C7); an empty text is sent as given | 2b |
 | K6 | a server name outside 1 to `maxMcpNameBytes` UTF-8 bytes | `TypeError` before any request | 2b |
 | K7 | a message answer without `executionId`, an empty one, one past `maxExecutionIdBytes`, one with a lone surrogate, or with an unknown field | `NessaMcpAppError{code: undefined, uncertain: true}` | 2b |
-| K8 | a context answer acknowledging another `requestId`, or `applied: false`, which the gateway does not answer a context it took (`product/mcp_apps.rs` builds its one success `applied: true`) | `NessaMcpAppError{code: undefined, uncertain: true}`; other methods' `applied` is unchanged | 2b |
+| K8 | a context answer acknowledging another `requestId`, or `applied: false`, which the gateway does not answer a context it took (`nessa-gateway-work/src/mcp_apps` builds its one success `applied: true`) | `NessaMcpAppError{code: undefined, uncertain: true}`; other methods' `applied` is unchanged | 2b |
 | K9 | `turn_running` | `NessaMcpAppError{code: turn_running, uncertain: false}`; each other code as the gateway's `applied` says | 2b |
 | K10 | a view's `messages[].app` / `pending[].app` malformed, or a pending entry's author differs from its message's | view refused | 2a |
 
@@ -876,7 +877,7 @@ All in `packages/nessa-client/src/presentation/mcp-apps-api.test.ts`, under
 The window carries an app's `ui/message` and `ui/update-model-context` to
 the gateway through the app's conversation port (`McpAppConversation`,
 `src/desktop/widgets/app/application/ports.ts`), implemented over
-`client.mcpApps` by `app/adapters/gateway/app-messages.ts`. The bridge
+`client.calls.plugins` by `app/adapters/gateway/app-messages.ts`. The bridge
 answers the app; the transcript says which app wrote a message; the review
 says what it asks. Whether the app may — consent, a turn running, the
 bounds — stays the gateway's and the client's to say.
@@ -893,7 +894,7 @@ bounds — stays the gateway's and the client's to say.
   `ServerAnswer` when the client is certain of it; `invalid` with the
   client's words when `mcpAppRequestProblem.message` / `.context` refuse it
   before anything is sent; or `uncertain`. Whether the gateway may have taken
-  the request is the gateway's to say (`NessaMcpAppError.uncertain`), and the
+  the request is the gateway's to say (`applied` on the client's `Refusal` and `CallFailed`), and the
   adapter asks it first: an uncertain error that the table would read as
   refused, busy or server-gone is `{kind: "uncertain", serverGone}`, never a
   refusal, so an app does not send again a message that may already be the

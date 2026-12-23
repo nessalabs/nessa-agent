@@ -34,7 +34,7 @@ use crate::conversation::application::{ChannelWorkStore, ChannelWorkStores};
 #[cfg(unix)]
 use crate::mcp_servers::application::BuiltInServer;
 #[cfg(unix)]
-use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson, OsConfigFiles};
+use crate::mcp_servers::infrastructure::{ConfigCheck, ConfigJson};
 use crate::webhooks::infrastructure::DeliveryDependencies;
 #[cfg(unix)]
 use crate::{
@@ -89,6 +89,10 @@ use nessa_auth::{
     domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
 };
 #[cfg(unix)]
+use nessa_contract_machines::shapes::{AgentModelOption, AgentOption, AgentsListResult};
+#[cfg(unix)]
+use nessa_conversation_local::mcp_servers::OsConfigFiles;
+#[cfg(unix)]
 use nessa_conversation_stores::infrastructure::NessaRecordWatches;
 #[cfg(unix)]
 use nessa_conversation_stores::infrastructure::{
@@ -106,13 +110,12 @@ use nessa_conversation_stores::infrastructure::{
 use nessa_gateway::nessa_cloud::{builders::PageKeysNotReady, publish::Approvers};
 use nessa_local_database::OpenError;
 #[cfg(unix)]
+use nessa_product_values::shapes::{
+    ApprovalMode as WireApprovalMode, ApprovalModeChoice as WireApprovalModeChoice,
+};
+#[cfg(unix)]
 use nessa_projection::{McpToolUis, NoMcpToolUis};
 use nessa_protocol::clock::Clock as ServerClock;
-#[cfg(unix)]
-use nessa_protocol::product::generated::{
-    AgentModelOption, AgentOption, AgentsListResult, ApprovalMode as WireApprovalMode,
-    ApprovalModeChoice as WireApprovalModeChoice,
-};
 #[cfg(unix)]
 use nessa_sdk::clock::RuntimeClock;
 #[cfg(unix)]
@@ -1060,7 +1063,7 @@ pub(super) async fn product_state(
     }
     let publishing = nessa_cloud
         .as_ref()
-        .map(|cloud| (cloud.held.clone(), cloud.pages_url.clone()));
+        .map(|cloud| (cloud.accounts.clone(), cloud.pages_url.clone()));
     let nessa_cloud_hooks_admitter = nessa_cloud
         .as_ref()
         .map(|nc| (nc.admitter.clone(), nc.webhooks.clone()));
@@ -1071,19 +1074,13 @@ pub(super) async fn product_state(
     if let Some(nessa_cloud) = nessa_cloud {
         product = product
             .with_nessa_cloud(nessa_cloud.connections)
-            .with_nessa_cloud_hooks(nessa_cloud.webhooks);
-        if let Some(account_key) = nessa_cloud.account_key {
-            product = product.with_account_key(account_key.routes.clone());
-            shared_account = Some(account_key);
-        }
+            .with_nessa_cloud_hooks(nessa_cloud.webhooks)
+            .with_nessa_cloud_directory(nessa_cloud.directory)
+            .with_nessa_cloud_usage(nessa_cloud.usage)
+            .with_account_key(nessa_cloud.account_key.routes.clone());
+        shared_account = Some(nessa_cloud.account_key);
         if let Some(copies) = nessa_cloud.copies {
             product = product.with_copies(copies);
-        }
-        if let Some(directory) = nessa_cloud.directory {
-            product = product.with_nessa_cloud_directory(directory);
-        }
-        if let Some(usage) = nessa_cloud.usage {
-            product = product.with_nessa_cloud_usage(usage);
         }
     }
     product = product.with_remote_gateways(remote_gateways);
@@ -1471,11 +1468,11 @@ pub(super) async fn product_state(
         }
         #[cfg(not(unix))]
         drop(shared_account);
-        if let Some((connections, pages_url)) = publishing {
+        if let Some((accounts, pages_url)) = publishing {
             if let Some(composed) = super::pages::compose(
                 super::pages::Inputs {
                     directory,
-                    connections,
+                    accounts,
                     account_key: product.accounts.account_key.as_deref(),
                     pages_url,
                     conversations: shared_service.clone(),
@@ -3199,9 +3196,9 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
 #[cfg(unix)]
 fn wire_started_source(
     started: crate::agents::application::StartedSource,
-) -> nessa_protocol::product::generated::AgentStartedSource {
+) -> nessa_contract_machines::shapes::AgentStartedSource {
     use crate::agents::application::StartedSource;
-    use nessa_protocol::product::generated::AgentStartedSource;
+    use nessa_contract_machines::shapes::AgentStartedSource;
     match started {
         StartedSource::Default => AgentStartedSource::Default,
         StartedSource::Mock => AgentStartedSource::Mock,

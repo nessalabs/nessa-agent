@@ -821,7 +821,7 @@ Checks that have landed:
   there (an app at its conversation limit is refused as at its limit, and a
   blank or control-character request id is refused before any chat exists);
   `spec_plugin_010_the_largest_save_fits_one_frame_however_it_is_escaped`
-  in `tests/product/app_artifacts.rs`;
+  in `crates/nessa-gateway-work/tests/saved_files.rs`;
   `spec_plugin_010_an_app_writes_a_first_version_for_the_person_without_a_lease`
   in the SDK's artifact tests and the session storage round trip (an app's
   record and a malformed one);

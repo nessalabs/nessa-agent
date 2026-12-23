@@ -13,8 +13,13 @@ use nessa_client_core::{
         RetainedEnrollmentClient, RetainedProgress, RetainedTranscript,
     },
 };
+use nessa_contract_sessions::{
+    limits::{MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS},
+    shapes::ConversationRecordsHeadParams,
+};
 use nessa_device_client::{JoinedRetainedRoute, NativeSession};
 use nessa_local_database::rusqlite::{params, Connection, OpenFlags};
+use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
 use nessa_protocol::{
     clock::Clock,
     pairing::{
@@ -23,10 +28,6 @@ use nessa_protocol::{
             NativePairingStatus, RecordCarrierMode, RecordCarrierOpen,
         },
         EnrollmentChannel,
-    },
-    product::generated::{
-        product_method, ConversationRecordsHeadParams, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-        MAX_RECORD_PAGE_PAYLOAD_BYTES, MAX_RECORD_PAGE_RECORDS,
     },
     relay::RelayAddress,
 };
@@ -1353,7 +1354,10 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
             receiver_id: device.receiver.clone(),
             access_epoch: device.access_epoch.to_string(),
         };
-        let product_head = product.call(product_method::CONVERSATION_RECORDS_HEAD, &params);
+        let product_head = product.call(
+            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
+            &params,
+        );
         assert_eq!(product_head["ok"], true, "{product_head}");
 
         let stop = ReadStop::new();
@@ -1368,7 +1372,10 @@ fn enrolled_pages_resume_from_the_existing_retained_database_on_both_routes() {
         );
         drop(retained);
 
-        let surviving = product.call(product_method::CONVERSATION_RECORDS_HEAD, &params);
+        let surviving = product.call(
+            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
+            &params,
+        );
         assert_eq!(surviving["ok"], true, "{surviving}");
         assert_eq!(surviving["payload"], product_head["payload"]);
 

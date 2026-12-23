@@ -3,12 +3,12 @@ use super::Unavailable;
 use jsonschema::{Registry, Resource, Validator};
 use nessa_agent_domain::mcp_apps::UiResourceUri;
 use nessa_agent_ports::agent_execution::mcp_servers::{McpError, McpOverStreams, OpenMcpSession};
+use nessa_contract_work::shapes::ProviderIssueDiscussion;
 use nessa_issues::application::{
     MirrorBinding, MirrorExtras, MirrorLinkRow, MirrorPage, MirrorRefusal, MirrorStore,
     MirrorWrite, PageEffect, ScopeRow, Shared,
 };
 use nessa_issues::domain::ProviderFields;
-use nessa_protocol::product::generated::ProviderIssueDiscussion;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, time::Duration};

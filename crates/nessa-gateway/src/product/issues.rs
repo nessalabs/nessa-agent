@@ -15,7 +15,7 @@ use nessa_issues_wire::{
     cursor_from, external, fit, issue_ref, labels, priority, read_page, status, wire_card,
     wire_cursor, wire_issue,
 };
-use nessa_protocol::product::generated as wire;
+
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde::de::DeserializeOwned;
 
@@ -29,17 +29,30 @@ pub(super) async fn dispatch(
     frame: RequestFrame,
 ) -> OutgoingMessage {
     let Some(service) = state.issues.clone() else {
-        return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
+        return failure(
+            &frame.id,
+            nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable.as_str(),
+        );
     };
     let named = match frame.params.get("owner") {
         None => None,
-        Some(value) => match serde_json::from_value::<wire::WorkOwner>(value.clone()) {
-            Ok(owner) => Some((owner.kind, owner.id)),
-            Err(_) => return failure(&frame.id, wire::IssueErrorCode::InvalidRequest.as_str()),
-        },
+        Some(value) => {
+            match serde_json::from_value::<nessa_product_values::shapes::WorkOwner>(value.clone()) {
+                Ok(owner) => Some((owner.kind, owner.id)),
+                Err(_) => {
+                    return failure(
+                        &frame.id,
+                        nessa_contract_work::shapes::IssueErrorCode::InvalidRequest.as_str(),
+                    )
+                }
+            }
+        }
     };
     let Some(owner) = requested_owner(session, named.as_ref()) else {
-        return failure(&frame.id, wire::IssueErrorCode::InvalidRequest.as_str());
+        return failure(
+            &frame.id,
+            nessa_contract_work::shapes::IssueErrorCode::InvalidRequest.as_str(),
+        );
     };
     let _held = match hold(state, session, &owner, frame.method.as_str()).await {
         Ok(held) => held,
@@ -52,9 +65,17 @@ pub(super) async fn dispatch(
         Ok(Some(access)) => access,
         Ok(None) => {
             slots::end_named_page(state, &frame);
-            return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str());
+            return failure(
+                &frame.id,
+                nessa_contract_work::shapes::IssueErrorCode::IssueNotPermitted.as_str(),
+            );
         }
-        Err(_) => return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str()),
+        Err(_) => {
+            return failure(
+                &frame.id,
+                nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable.as_str(),
+            )
+        }
     };
     let call = Call {
         asking: Asking {
@@ -101,18 +122,30 @@ pub(super) async fn dispatch_for_app(
 ) -> OutgoingMessage {
     let app = app_session.app_identity();
     let Some(service) = state.issues.clone() else {
-        return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
+        return failure(
+            &frame.id,
+            nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable.as_str(),
+        );
     };
     let Some(conversations) = state.conversation.service.as_ref() else {
-        return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str());
+        return failure(
+            &frame.id,
+            nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable.as_str(),
+        );
     };
     let (Ok(channel), Ok(scope)) = (ChannelId::new(project), ProjectId::new(project)) else {
-        return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str());
+        return failure(
+            &frame.id,
+            nessa_contract_work::shapes::IssueErrorCode::IssueNotPermitted.as_str(),
+        );
     };
     let owner = match conversations.channel_owner(&channel).await {
         Ok(Some(owner)) => owner,
         Ok(None) | Err(_) => {
-            return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str())
+            return failure(
+                &frame.id,
+                nessa_contract_work::shapes::IssueErrorCode::IssueNotPermitted.as_str(),
+            )
         }
     };
     let call = Call {
@@ -230,7 +263,13 @@ impl Call<'_> {
 
     async fn prepared_create(
         &self,
-    ) -> Result<(CreateIssue, Option<wire::IssueStartLead>), Refused> {
+    ) -> Result<
+        (
+            CreateIssue,
+            Option<nessa_contract_work::shapes::IssueStartLead>,
+        ),
+        Refused,
+    > {
         if [
             "description",
             "priority",
@@ -245,7 +284,7 @@ impl Call<'_> {
         {
             return Err(Refused::Invalid);
         }
-        let params: wire::IssueCreateParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueCreateParams = self.params()?;
         let project = ProjectId::new(&params.project_id).map_err(|_| Refused::Invalid)?;
         let title = Title::new(&params.title).map_err(|_| Refused::Invalid)?;
         self.asking.project_allowed(&project).await?;
@@ -304,7 +343,7 @@ impl Call<'_> {
                 return Err(error.into());
             }
         };
-        json(&wire::IssueCreateResult {
+        json(&nessa_contract_work::shapes::IssueCreateResult {
             issue: wire_issue(&issue),
         })
     }
@@ -316,7 +355,7 @@ impl Call<'_> {
         {
             return Err(Refused::Invalid);
         }
-        let params: wire::IssueListParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueListParams = self.params()?;
         let project = params
             .project_id
             .as_deref()
@@ -365,7 +404,7 @@ impl Call<'_> {
             self.asking.app.is_some(),
             cards.iter().map(|(seq, _)| *seq),
         );
-        let mut result = wire::IssueListResult {
+        let mut result = nessa_contract_work::shapes::IssueListResult {
             provider_board: None,
             issues: Vec::new(),
             before: None,
@@ -377,10 +416,12 @@ impl Call<'_> {
         if kept < cards.len() {
             result.more = true;
         }
-        result.before = kept.checked_sub(1).map(|last| wire::IssueCursor {
-            incarnation: page.head.incarnation.clone(),
-            change_seq: cards[last].0,
-        });
+        result.before = kept
+            .checked_sub(1)
+            .map(|last| nessa_contract_work::shapes::IssueCursor {
+                incarnation: page.head.incarnation.clone(),
+                change_seq: cards[last].0,
+            });
         result.issues = cards
             .into_iter()
             .take(kept)
@@ -390,7 +431,7 @@ impl Call<'_> {
     }
 
     async fn read(&self) -> Answer {
-        let params: wire::IssueReadParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueReadParams = self.params()?;
         let before = match params.before.as_deref() {
             None => None,
             Some(entry) => Some(EntryId::new(entry).map_err(|_| Refused::Invalid)?),

@@ -1,11 +1,13 @@
 import { Calls } from "../application/calls.js"
 import { longestWait } from "../domain/method-waits.js"
+import { clientChat, type ClientChat } from "../application/client-chat.js"
 import type { Applied } from "../domain/model/call.js"
 import { productMethodRules } from "../generated/product-method-rules.js"
 import { sharedRefusals, type ProductMethods } from "../generated/product-methods.js"
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import type { Link, RequestSender } from "../ports/connection.js"
 import type { ParamsOf, ResultOf } from "../ports/requester.js"
+import { RetryableConnectError } from "../ports/retryable-connect-error.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { clientGroups, type ClientGroups } from "../presentation/client-groups.js"
 import { checkedAnswer } from "../protocol/answer-rules.js"
@@ -25,6 +27,7 @@ export type Asked = { readonly method: string; readonly params: unknown }
 
 export type AnsweringClient = {
   readonly calls: ClientGroups
+  readonly chat: ClientChat
   readonly asked: readonly Asked[]
 }
 
@@ -42,6 +45,11 @@ export const refusing = (
 
 export const losing = (): NessaConnectionClosedError =>
   new NessaConnectionClosedError(1006, "")
+
+export const offline = (): RetryableConnectError =>
+  new RetryableConnectError("The connection is down")
+
+const ordinaryMs = 30_000
 
 const unhandled = (mistake: unknown): void => {
   void Promise.reject(mistake)
@@ -72,6 +80,8 @@ export function answeringClient(
             if (error instanceof NessaRpcError) return hear({ type: "refused", error })
             if (error instanceof NessaConnectionClosedError)
               return hear({ type: "lost", error })
+            if (error instanceof RetryableConnectError)
+              return hear({ type: "not_sent", reason: "not_connected", error })
             report(error)
             const failed = new NessaRpcError("test_answer_failed", String(error))
             hear({ type: "refused", error: failed })
@@ -91,9 +101,13 @@ export function answeringClient(
     ids: { requestId: () => `request-${++requests}` },
     rules: productMethodRules,
     sharedRefusals,
-    timeoutMs: 30_000,
+    timeoutMs: ordinaryMs,
     longestWait,
     readAnswer: checkedAnswer,
   })
-  return { calls: clientGroups(requester), asked }
+  return {
+    calls: clientGroups(requester),
+    chat: clientChat(requester, ordinaryMs),
+    asked,
+  }
 }

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
+
+import { publishedMethodTypes } from "./published-contract.mjs"
 import { productOutputs } from "./outputs.mjs"
 import {
   answeredWithin,
@@ -49,6 +51,7 @@ test("[CONTRACT-022|test|a-limit-with-an-owner-is-named] a limit somebody else o
     "conversation.create",
     "conversation.send",
     "conversation.steer",
+    "artifact.save",
     "issue.handOff",
   ])
   for (const name of Object.keys(owned)) assert.notEqual(named(name).length, 0, name)
@@ -97,7 +100,7 @@ test("[CONTRACT-022|test|both-sides-have-the-limits] the gateway's type and the 
     rustTimeLimit(limit({ limit: 60, plus: "seconds" })),
     'TimeLimit::Plus("seconds", Duration::from_millis(60000))',
   )
-  const rust = read("crates/nessa-protocol/src/product/methods.rs")
+  const rust = publishedMethodTypes()
   const inRust = [
     ...rust.matchAll(
       /NAME: &'static str = "([^"]+)";[^}]*?ANSWERED_WITHIN: TimeLimit =\s*([^;]+);/g,

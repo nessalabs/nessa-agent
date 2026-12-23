@@ -1,5 +1,6 @@
 //! The client session against a real native TLS peer: the gateway key pinned,
 //! the device key presented, `openProduct`, then product frames.
+use super::super::grant_follow::GrantDelivery;
 use super::super::session::{select_native, DeviceEvidence, LocalConnector, RpcKind, Session};
 use super::super::sources::{CatalogueReader, GatewayConnection};
 use crate::outbox::{
@@ -15,6 +16,16 @@ use nessa_auth::adapters::pairing::{
 };
 use nessa_auth::application::ports::Clock as WallClock;
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
+use nessa_contract_sessions::shapes::{CatalogueReadErrorCode, RecordReadErrorCode};
+use nessa_product_codecs::catalogue_read::wire_descriptor;
+use nessa_product_values::shapes::SessionCloseReason;
+use nessa_product_values::{
+    limits::{
+        MAX_AUTH_CREDENTIAL_CHARACTERS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
+        MAX_RECORD_RESPONSE_BYTES, PRODUCT_VERSION,
+    },
+    shapes::{ProductSessionReady, SessionChallenge, SessionTermination},
+};
 use nessa_protocol::clock::Clock;
 use nessa_protocol::pairing::{
     encode_frame,
@@ -24,16 +35,7 @@ use nessa_protocol::pairing::{
     },
     EnrollmentChannel, FrameReader, MAX_PROTECTED_REQUEST_BYTES,
 };
-use nessa_protocol::product::catalogue_read::wire_descriptor;
-use nessa_protocol::product::generated::{
-    product_event, product_method, ProductSessionReady, SessionChallenge, SessionTermination,
-    MAX_AUTH_CREDENTIAL_CHARACTERS, MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_RECORD_RESPONSE_BYTES,
-    PRODUCT_VERSION,
-};
 use nessa_protocol::product::passive_read::wire_scope;
-use nessa_protocol::product_contract::generated::{
-    CatalogueReadErrorCode, RecordReadErrorCode, SessionCloseReason,
-};
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage, RequestFrame, ResponseFrame};
 use nessa_session_view::domain::{
     conversation_catalogue_schema, conversation_catalogue_stream, ConversationId,
@@ -44,7 +46,7 @@ use nessa_sync::replication::catalogue::{
     CataloguePass, CatalogueSource, CatalogueSourceError, EntryKey, ManifestEntry, ManifestRequest,
 };
 use nessa_sync::replication::domain::{Id, Scope};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::io::{ErrorKind, Read, Result as IoResult, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -258,7 +260,7 @@ fn challenge(socket: &mut PeerSocket) {
         socket,
         OutgoingMessage::Event(
             EventFrame::push(
-                product_event::SESSION_CHALLENGE,
+                nessa_product_values::events::SESSION_CHALLENGE,
                 &SessionChallenge {
                     min_version: PRODUCT_VERSION,
                     max_version: PRODUCT_VERSION,
@@ -343,7 +345,10 @@ fn open_peer_socket(
 fn authenticate_peer(socket: &mut PeerSocket) {
     challenge(socket);
     let authentication = request(socket);
-    assert_eq!(authentication.method, product_method::SESSION_AUTHENTICATE);
+    assert_eq!(
+        authentication.method,
+        nessa_contract_desk::methods::names::SESSION_AUTHENTICATE
+    );
     assert_eq!(authentication.params["nonce"], "nonce");
     assert_eq!(authentication.params["credential"], "credential");
     assert_eq!(authentication.params["client"]["id"], "example");
@@ -383,7 +388,10 @@ pub(crate) fn connect(endpoint: &Endpoint) -> Session {
 fn handshake_correlated_passive_rpc_and_consumed_operation_outcome() {
     let (endpoint, peer) = peer(|socket| {
         let read = request(socket);
-        assert_eq!(read.method, product_method::CONVERSATION_RECORDS_HEAD);
+        assert_eq!(
+            read.method,
+            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+        );
         send(
             socket,
             OutgoingMessage::Response(
@@ -397,7 +405,7 @@ fn handshake_correlated_passive_rpc_and_consumed_operation_outcome() {
     assert_eq!(
         session
             .rpc(
-                product_method::CONVERSATION_RECORDS_HEAD,
+                nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
                 &json!({}),
                 RpcKind::Record
             )
@@ -425,7 +433,7 @@ fn wrong_correlation_closes_connection_and_keeps_one_first_cause() {
     for _ in 0..2 {
         assert_eq!(
             session.rpc(
-                product_method::CONVERSATION_RECORDS_HEAD,
+                nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
                 &json!({}),
                 RpcKind::Record
             ),
@@ -461,7 +469,10 @@ fn preparing_fails_the_operation_and_keeps_the_session_for_the_next() {
             )),
         );
         let read = request(socket);
-        assert_eq!(read.method, product_method::CONVERSATION_RECORDS_HEAD);
+        assert_eq!(
+            read.method,
+            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+        );
         send(
             socket,
             OutgoingMessage::Response(
@@ -474,7 +485,7 @@ fn preparing_fails_the_operation_and_keeps_the_session_for_the_next() {
     for _ in 0..2 {
         assert_eq!(
             session.rpc(
-                product_method::CONVERSATION_RECORDS_HEAD,
+                nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
                 &json!({}),
                 RpcKind::Record
             ),
@@ -490,7 +501,7 @@ fn preparing_fails_the_operation_and_keeps_the_session_for_the_next() {
     assert_eq!(
         session
             .rpc(
-                product_method::CONVERSATION_RECORDS_HEAD,
+                nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
                 &json!({}),
                 RpcKind::Record
             )
@@ -592,9 +603,9 @@ fn passive_authorizer_preserves_temporary_and_permanent_access_meaning() {
                 assert_eq!(
                     read.method,
                     if catalogue {
-                        product_method::CONVERSATION_CATALOGUE_HEAD
+                        nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD
                     } else {
-                        product_method::CONVERSATION_RECORDS_HEAD
+                        nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
                     }
                 );
                 send(
@@ -681,7 +692,7 @@ fn bounded_event_and_frame_refusals_preserve_actual_typed_cause() {
         session.begin().unwrap();
         assert_eq!(
             session.rpc(
-                product_method::CONVERSATION_RECORDS_HEAD,
+                nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
                 &json!({}),
                 RpcKind::Record
             ),
@@ -704,7 +715,7 @@ fn terminated_session_is_the_close_reason_and_a_malformed_one_is_protocol() {
             socket,
             OutgoingMessage::Event(
                 EventFrame::push(
-                    product_event::SESSION_TERMINATED,
+                    nessa_product_values::events::SESSION_TERMINATED,
                     &SessionTermination {
                         code: SessionCloseReason::CredentialRevoked,
                         retryable: false,
@@ -721,7 +732,7 @@ fn terminated_session_is_the_close_reason_and_a_malformed_one_is_protocol() {
     session.begin().unwrap();
     assert_eq!(
         session.rpc(
-            product_method::CONVERSATION_RECORDS_HEAD,
+            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
             &json!({}),
             RpcKind::Record
         ),
@@ -738,7 +749,7 @@ fn terminated_session_is_the_close_reason_and_a_malformed_one_is_protocol() {
             socket,
             OutgoingMessage::Event(
                 EventFrame::push(
-                    product_event::SESSION_TERMINATED,
+                    nessa_product_values::events::SESSION_TERMINATED,
                     &json!({"code": "credential_revoked", "retryable": true}),
                     0,
                     0,
@@ -751,7 +762,7 @@ fn terminated_session_is_the_close_reason_and_a_malformed_one_is_protocol() {
     session.begin().unwrap();
     assert_eq!(
         session.rpc(
-            product_method::CONVERSATION_RECORDS_HEAD,
+            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
             &json!({}),
             RpcKind::Record
         ),
@@ -774,7 +785,7 @@ fn truncated_frame_is_an_untyped_close() {
     session.begin().unwrap();
     assert_eq!(
         session.rpc(
-            product_method::CONVERSATION_RECORDS_HEAD,
+            nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
             &json!({}),
             RpcKind::Record
         ),
@@ -872,7 +883,7 @@ fn challenge_scalar_refusal_happens_before_any_authentication_request() {
                 socket,
                 OutgoingMessage::Event(
                     EventFrame::push(
-                        product_event::SESSION_CHALLENGE,
+                        nessa_product_values::events::SESSION_CHALLENGE,
                         &json!({"minVersion":1,"maxVersion":1,"nonce":nonce,"expiresAt":100}),
                         0,
                         0,
@@ -1063,7 +1074,10 @@ fn retained_refresh_and_follow_preserve_authentication_outcomes() {
             let (endpoint, peer) = native_peer(move |socket| {
                 challenge(socket);
                 let auth = request(socket);
-                assert_eq!(auth.method, product_method::SESSION_AUTHENTICATE);
+                assert_eq!(
+                    auth.method,
+                    nessa_contract_desk::methods::names::SESSION_AUTHENTICATE
+                );
                 send(
                     socket,
                     OutgoingMessage::Response(ResponseFrame::failure(&auth.id, code, "sanitized")),
@@ -1258,7 +1272,10 @@ fn catalogue_resolve_preserves_oversized_entry_and_transport_cause() {
         let actual = scope.clone();
         let (endpoint, peer) = peer(move |socket| {
             let head = request(socket);
-            assert_eq!(head.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+            assert_eq!(
+                head.method,
+                nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD
+            );
             send(
                 socket,
                 OutgoingMessage::Response(
@@ -1272,7 +1289,7 @@ fn catalogue_resolve_preserves_oversized_entry_and_transport_cause() {
             let manifest = request(socket);
             assert_eq!(
                 manifest.method,
-                product_method::CONVERSATION_CATALOGUE_MANIFEST
+                nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_MANIFEST
             );
             let page = json!({
                 "request": manifest.params["request"],
@@ -1286,7 +1303,7 @@ fn catalogue_resolve_preserves_oversized_entry_and_transport_cause() {
             let resolve = request(socket);
             assert_eq!(
                 resolve.method,
-                product_method::CONVERSATION_CATALOGUE_RESOLVE
+                nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_RESOLVE
             );
             assert_eq!(resolve.params["maxPayloadBytes"], 1);
             send(
@@ -1396,7 +1413,10 @@ fn a_catalogue_scope_is_checked_as_its_reader_can() {
         let actual = answered.clone();
         let (endpoint, peer) = peer(move |socket| {
             let head = request(socket);
-            assert_eq!(head.method, product_method::CONVERSATION_CATALOGUE_HEAD);
+            assert_eq!(
+                head.method,
+                nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD
+            );
             send(
                 socket,
                 OutgoingMessage::Response(
@@ -1469,10 +1489,10 @@ fn public_retained_read_enforces_owner_scope_and_preserves_granted_peer_mode() {
                     while let Some(text) = socket.read_text() {
                         let request = RequestFrame::decode(&text).unwrap();
                         let payload = match request.method.as_str() {
-                            product_method::CONVERSATION_CATALOGUE_HEAD => {
+                            nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD => {
                                 json!({"scope":wire_scope(&actual), "head":"0"})
                             }
-                            product_method::CONVERSATION_CATALOGUE_MANIFEST => {
+                            nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_MANIFEST => {
                                 json!({"request": request.params["request"], "entries":[], "hasMore":false})
                             }
                             method => panic!("unexpected retained operation {method}"),
@@ -1552,7 +1572,10 @@ fn a_typed_send_refusal_keeps_the_session_for_the_receipt() {
     .unwrap();
     let (endpoint, peer) = peer(|socket| {
         let sent = request(socket);
-        assert_eq!(sent.method, product_method::CONVERSATION_SEND);
+        assert_eq!(
+            sent.method,
+            nessa_contract_sessions::methods::names::CONVERSATION_SEND
+        );
         assert_eq!(sent.params["requestId"], "command-1");
         assert_eq!(sent.params["executionId"], "turn-1");
         assert_eq!(sent.params["text"], "hello from the phone");
@@ -1562,7 +1585,10 @@ fn a_typed_send_refusal_keeps_the_session_for_the_receipt() {
             OutgoingMessage::Response(ResponseFrame::failure(&sent.id, "forbidden", "no")),
         );
         let lookup = request(socket);
-        assert_eq!(lookup.method, product_method::CONVERSATION_RECEIPT);
+        assert_eq!(
+            lookup.method,
+            nessa_contract_sessions::methods::names::CONVERSATION_RECEIPT
+        );
         assert_eq!(lookup.params["operation"], "submit");
         assert_eq!(lookup.params["requestId"], "command-1");
         assert_eq!(lookup.params["executionId"], "turn-1");
@@ -1605,7 +1631,10 @@ fn an_impossible_receipt_closes_the_session() {
     .unwrap();
     let (endpoint, peer) = peer(|socket| {
         let lookup = request(socket);
-        assert_eq!(lookup.method, product_method::CONVERSATION_RECEIPT);
+        assert_eq!(
+            lookup.method,
+            nessa_contract_sessions::methods::names::CONVERSATION_RECEIPT
+        );
         send(
             socket,
             OutgoingMessage::Response(
@@ -1643,7 +1672,10 @@ fn an_unknown_send_refusal_closes_the_session() {
     .unwrap();
     let (endpoint, peer) = peer(|socket| {
         let sent = request(socket);
-        assert_eq!(sent.method, product_method::CONVERSATION_SEND);
+        assert_eq!(
+            sent.method,
+            nessa_contract_sessions::methods::names::CONVERSATION_SEND
+        );
         send(
             socket,
             OutgoingMessage::Response(ResponseFrame::failure(&sent.id, "not_a_real_code", "no")),
@@ -1741,7 +1773,13 @@ fn a_frame_an_rpc_finishes_drops_the_poll_deadline() {
     let (release, rest) = std::sync::mpsc::channel();
     let (endpoint, gateway) = peer(move |socket| {
         let event = OutgoingMessage::Event(
-            EventFrame::push(product_event::GRANTS_CHANGED, &json!({"kept": true}), 1, 0).unwrap(),
+            EventFrame::push(
+                nessa_contract_desk::events::FOLLOWS_CHANGED,
+                &json!({"kept": true}),
+                1,
+                0,
+            )
+            .unwrap(),
         );
         let bytes = encode_frame(
             MAX_RECORD_RESPONSE_BYTES,
@@ -1771,7 +1809,7 @@ fn a_frame_an_rpc_finishes_drops_the_poll_deadline() {
     assert_eq!(channel.poll().unwrap(), None);
     release.send(()).unwrap();
     let finished = channel.receive().unwrap();
-    assert!(finished.contains("grants.changed"));
+    assert!(finished.contains("follows.changed"));
     clock.0.store(10_000, Ordering::SeqCst);
     channel.transport.stream_mut().begin_operation(u64::MAX);
     channel.transport.stream_mut().remaining().unwrap();
@@ -1779,108 +1817,114 @@ fn a_frame_an_rpc_finishes_drops_the_poll_deadline() {
     gateway.join().unwrap();
 }
 
-#[test]
-fn grant_live_page_negotiation_falls_back_once_and_is_fresh_on_each_session() {
-    let gateway = NativeIdentity::generate(&mut OsEntropy).unwrap();
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let endpoint = Endpoint {
-        address: listener.local_addr().unwrap(),
-        pin: gateway.public_spki(),
-        device: NativeIdentity::generate(&mut OsEntropy).unwrap(),
-    };
-    let thread = Peer::spawn(move || {
-        let expect = |request| assert!(matches!(request, NativePairingRequest::OpenProduct));
-        let mut older = open_peer_socket(&listener, &gateway, expect, None);
-        authenticate_peer(&mut older);
-        let lookup = request(&mut older);
-        assert_eq!(lookup.method, product_method::GRANTS_SUBSCRIBE);
-        assert_eq!(lookup.params, json!({"requestLivePage": true}));
-        send(
-            &mut older,
-            OutgoingMessage::Response(ResponseFrame::failure(
-                &lookup.id,
-                "invalid_request",
-                "unknown option",
-            )),
-        );
+pub(crate) fn answer_grant_follow(socket: &mut PeerSocket) -> Option<RequestFrame> {
+    let opened = RequestFrame::decode(&socket.read_text()?).unwrap();
+    assert_eq!(
+        opened.method,
+        nessa_contract_people::methods::names::GRANTS_FOLLOW
+    );
+    assert_eq!(opened.params["followId"], "grants");
+    send(
+        socket,
+        OutgoingMessage::Response(ResponseFrame::success(&opened.id, &json!({})).unwrap()),
+    );
+    Some(opened)
+}
 
-        let ordinary = request(&mut older);
-        assert_eq!(ordinary.method, product_method::GRANTS_SUBSCRIBE);
-        assert_eq!(ordinary.params, json!({}));
-        send(
-            &mut older,
-            OutgoingMessage::Response(
-                ResponseFrame::success(&ordinary.id, &json!({"subscriptionId": "1"})).unwrap(),
-            ),
-        );
-        assert!(older.ended());
+pub(crate) fn tell_grants(
+    socket: &mut PeerSocket,
+    place: &str,
+    start: bool,
+    grants: &[(&str, Option<&str>)],
+) {
+    let told: Vec<_> = grants
+        .iter()
+        .map(|(conversation, revision)| match revision {
+            Some(revision) => json!({
+                "conversationId": conversation,
+                "grant": {"capabilities": "read", "policyRevision": revision},
+            }),
+            None => json!({"conversationId": conversation}),
+        })
+        .collect();
+    let last = told.len().saturating_sub(1);
+    for index in 0..=last {
+        let mut frame = json!({"followId": "grants"});
+        if start && index == 0 {
+            frame["whole"] = json!(true);
+        }
+        if let Some(change) = told.get(index) {
+            frame["change"] = change.clone();
+        }
+        if index == last {
+            frame["place"] = json!(place);
+        } else {
+            frame["more"] = json!(true);
+        }
+        send_follow(socket, nessa_contract_desk::events::FOLLOWS_CHANGED, &frame);
+    }
+}
 
-        let mut current = open_peer_socket(&listener, &gateway, expect, None);
-        authenticate_peer(&mut current);
-        let lookup = request(&mut current);
-        assert_eq!(lookup.method, product_method::GRANTS_SUBSCRIBE);
-        assert_eq!(lookup.params, json!({"requestLivePage": true}));
-        send(
-            &mut current,
-            OutgoingMessage::Response(
-                ResponseFrame::success(
-                    &lookup.id,
-                    &json!({"subscriptionId": "1", "livePage": true}),
-                )
-                .unwrap(),
-            ),
-        );
-        assert!(current.ended());
-    });
-
-    let connection = GatewayConnection::new(connect(&endpoint));
-    assert!(!connection.subscribe_grants(None, true).unwrap());
-    drop(connection);
-
-    let connection = GatewayConnection::new(connect(&endpoint));
-    assert!(connection.subscribe_grants(None, true).unwrap());
-    drop(connection);
-    thread.join().unwrap();
+pub(crate) fn send_follow(socket: &mut PeerSocket, event: &str, frame: &Value) {
+    send(
+        socket,
+        OutgoingMessage::Event(EventFrame::push(event, frame, 1, 0).unwrap()),
+    );
 }
 
 #[test]
-fn grant_live_page_negotiation_respects_local_disable_and_remote_refusal() {
+fn spec_follow_029_a_refused_follow_of_grants_is_the_callers_to_see() {
     let (remote, refused) = peer(|socket| {
-        let lookup = request(socket);
-        assert_eq!(lookup.params, json!({"requestLivePage": true}));
+        let opened = request(socket);
+        assert_eq!(
+            opened.params,
+            json!({"followId": "grants", "after": "a:log:7"})
+        );
         send(
             socket,
-            OutgoingMessage::Response(ResponseFrame::failure(&lookup.id, "forbidden", "refused")),
+            OutgoingMessage::Response(ResponseFrame::failure(&opened.id, "forbidden", "refused")),
         );
         assert!(socket.ended());
     });
     let connection = GatewayConnection::new(connect(&remote));
-    assert!(matches!(
-        connection.subscribe_grants(None, true),
-        Err(GatewayError::Subscription(
-            crate::read_only_sync::application::SubscriptionRefusal::Forbidden
-        ))
-    ));
+    let forbidden = |error| {
+        matches!(
+            error,
+            GatewayError::Subscription(
+                crate::read_only_sync::application::SubscriptionRefusal::Forbidden
+            )
+        )
+    };
+    let opened = connection.follow_grants(Some("a:log:7".to_owned()));
+    assert!(opened.is_err_and(forbidden));
     drop(connection);
     refused.join().unwrap();
 
-    let (remote, disabled) = peer(|socket| {
-        let ordinary = request(socket);
-        assert_eq!(ordinary.params, json!({}));
-        send(
+    let (remote, ended) = peer(|socket| {
+        answer_grant_follow(socket).unwrap();
+        tell_grants(socket, "a:log:1", true, &[("one", Some("1"))]);
+        send_follow(
             socket,
-            OutgoingMessage::Response(
-                ResponseFrame::success(
-                    &ordinary.id,
-                    &json!({"subscriptionId": "1", "livePage": true}),
-                )
-                .unwrap(),
-            ),
+            nessa_contract_desk::events::FOLLOWS_ENDED,
+            &json!({"followId": "grants", "again": false, "refusal": {"code": "forbidden"}}),
         );
-        assert!(socket.ended());
+        while socket.read_text().is_some() {}
     });
     let connection = GatewayConnection::new(connect(&remote));
-    assert!(!connection.subscribe_grants(None, false).unwrap());
+    connection.follow_grants(None).unwrap();
+    let next = || loop {
+        if let Some(delivery) = connection.poll_grant(50).unwrap() {
+            return delivery;
+        }
+    };
+    let GrantDelivery::Changed(first) = next() else {
+        panic!("what came before the ending is taken first");
+    };
+    assert_eq!(first.grants[0].conversation_id, "one");
+    let GrantDelivery::Refused(error) = next() else {
+        panic!("a refusal is told");
+    };
+    assert!(forbidden(error));
     drop(connection);
-    disabled.join().unwrap();
+    ended.join().unwrap();
 }

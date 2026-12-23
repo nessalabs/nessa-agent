@@ -1,9 +1,9 @@
 use async_trait::async_trait;
+use nessa_contract_work::methods::{ArtifactRevise, ArtifactReviseError};
+use nessa_contract_work::shapes::{ArtifactReviseParams, ArtifactWriteResult};
 use nessa_conversation::application::ArtifactRevise as Revision;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::Method;
-use nessa_protocol::product::generated::{ArtifactReviseParams, ArtifactWriteResult};
-use nessa_protocol::product::methods::{ArtifactRevise, ArtifactReviseError};
 
 use super::super::{artifact, chat, malformed};
 use super::refusals::{unchanged, Told};

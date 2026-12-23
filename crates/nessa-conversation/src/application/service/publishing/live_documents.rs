@@ -114,11 +114,11 @@ fn doc_id(artifact: ArtifactId) -> DocId {
 
 impl ConversationService {
     pub fn bind_live_docs(&self, docs: Arc<LiveDocs>) {
-        let _ = self.inner.live_docs.set(docs);
+        let _ = self.inner.publishing.live_docs.set(docs);
     }
 
     pub fn live_docs(&self) -> Option<&Arc<LiveDocs>> {
-        self.inner.live_docs.get()
+        self.inner.publishing.live_docs.get()
     }
 
     pub(in crate::application::service) async fn saved_live(

@@ -29,7 +29,6 @@ mod acting;
 mod admission;
 pub(crate) mod agents_describe;
 pub mod agents_listing;
-mod app_artifacts;
 mod app_conversations;
 mod app_references;
 mod app_session;
@@ -89,6 +88,7 @@ mod cloud_aws;
 mod cloud_boxes;
 mod compute;
 mod conversation;
+mod credential_shapes;
 mod directory;
 #[cfg(test)]
 #[path = "../../tests/product/groups.rs"]
@@ -117,6 +117,10 @@ pub use team_profiles::RegistryPresence;
 mod guest;
 mod guest_bridge_route;
 mod mcp_apps;
+pub(crate) mod method_list;
+#[cfg(test)]
+#[path = "../../tests/product/method_list.rs"]
+mod method_list_tests;
 mod native;
 mod nessa_cloud;
 mod nessa_cloud_hooks;
@@ -147,6 +151,7 @@ pub use usage::UsageRoutes;
 mod account_key;
 pub use account_key::AccountKeyRoutes;
 mod artifacts;
+mod cloud_params;
 mod cloud_usage;
 pub mod copied_chats;
 mod copies;
@@ -156,7 +161,9 @@ pub use library_door::WhoseLibrary;
 mod following;
 mod not_available;
 mod page_builds;
-pub use page_builds::{PageBuilderRoutes, PageViews};
+pub use page_builds::PageViews;
+mod page_building;
+pub use page_building::{PageBuilderRoutes, PageBuilding, SignedInBuilding};
 mod page_people;
 mod publish;
 pub use publish::PublishedViews;

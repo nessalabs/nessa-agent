@@ -1,7 +1,7 @@
 use std::time::Duration;
 
+use crate::product::method_list::ProductMethod;
 use nessa_product_values::TimeLimit;
-use nessa_protocol::product::generated::ProductMethod;
 use serde_json::Value;
 
 pub fn surface_call_wait(method: &str, params: &Value) -> Duration {

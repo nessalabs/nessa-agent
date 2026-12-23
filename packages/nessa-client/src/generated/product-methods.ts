@@ -395,10 +395,8 @@ import type {
   GithubRepositoriesResult,
   GithubUnreactCommentParams,
   GithubUnreactCommentResult,
-  GrantsPageParams,
-  GrantsSubscribeParams,
-  GrantsSubscribeResult,
-  GrantsUnsubscribeParams,
+  GrantFollowed,
+  GrantsFollowParams,
   GroupChangeResult,
   GroupCreateParams,
   GroupDeleteParams,
@@ -484,7 +482,6 @@ import type {
   NessaCloudHookRevokeParams,
   NessaCloudHooksListResult,
   NessaCloudHooksQuotaResult,
-  NessaCloudSignInParams,
   NessaCloudStatus,
   OrgAttestGatewayParams,
   OrgAttestSessionParams,
@@ -1045,6 +1042,44 @@ export interface ProductMethods {
     params: Omit<ArtifactSaveParams, "requestId">
     result: ArtifactSaveResult
     requestId: true
+    errors:
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "conversation_storage_unavailable"
+      | "conversation_state_unreadable"
+      | "conversation_configuration_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "audit_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "agent_unsupported"
+      | "agent_not_configured"
+      | "agent_unavailable"
+      | "agent_operation_failed"
+      | "agent_startup_deadline"
+      | "agent_sign_in_required"
+      | "agent_exited"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "sandbox_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "channel_not_found"
+      | "owner_required"
+      | "method_unavailable"
+      | "app_limit_reached"
+      | "revoked"
+      | "submission_conflict"
+      | "submission_unresolved"
+      | "idempotency_conflict"
+      | "replace_required"
+      | "version_cap"
+      | "quota"
+      | "outputs_full"
   }
   "tab.open": { params: TabOpenParams; result: TabOpenResult }
   "record.list": {
@@ -1217,26 +1252,169 @@ export interface ProductMethods {
     params: Omit<McpCallToolParams, "requestId">
     result: McpCallToolResult
     requestId: true
+    errors:
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "conversation_storage_unavailable"
+      | "conversation_state_unreadable"
+      | "conversation_configuration_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "audit_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "agent_unsupported"
+      | "agent_not_configured"
+      | "agent_unavailable"
+      | "agent_operation_failed"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "sandbox_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "mcp_app_unknown"
+      | "mcp_server_mismatch"
+      | "mcp_cancelled"
+      | "mcp_tool_not_for_app"
+      | "mcp_request_too_large"
+      | "mcp_approval_denied"
+      | "mcp_approval_expired"
+      | "mcp_session_unavailable"
+      | "mcp_timed_out"
+      | "mcp_result_too_large"
+      | "mcp_unreachable"
+      | "mcp_unauthorized"
+      | "mcp_insufficient_scope"
+      | "mcp_remote_error"
   }
   "mcp.readResource": {
     params: Omit<McpReadResourceParams, "requestId">
     result: McpReadResourceResult
     requestId: true
+    errors:
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "conversation_storage_unavailable"
+      | "conversation_state_unreadable"
+      | "conversation_configuration_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "audit_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "agent_unsupported"
+      | "agent_not_configured"
+      | "agent_unavailable"
+      | "agent_operation_failed"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "sandbox_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "mcp_app_unknown"
+      | "mcp_server_mismatch"
+      | "mcp_cancelled"
+      | "mcp_session_unavailable"
+      | "mcp_timed_out"
+      | "mcp_result_too_large"
+      | "mcp_unreachable"
+      | "mcp_unauthorized"
+      | "mcp_insufficient_scope"
+      | "mcp_remote_error"
   }
   "mcp.releaseApp": {
     params: Omit<McpReleaseAppParams, "requestId">
     result: ConversationMutationResult
     requestId: true
+    errors:
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "conversation_storage_unavailable"
+      | "conversation_configuration_changed"
   }
   "mcp.sendMessage": {
     params: Omit<McpSendMessageParams, "requestId">
     result: McpSendMessageResult
     requestId: true
+    errors:
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "conversation_storage_unavailable"
+      | "conversation_state_unreadable"
+      | "conversation_configuration_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "audit_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "agent_unsupported"
+      | "agent_not_configured"
+      | "agent_unavailable"
+      | "agent_operation_failed"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "sandbox_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "mcp_app_unknown"
+      | "mcp_server_mismatch"
+      | "mcp_cancelled"
+      | "mcp_request_too_large"
+      | "mcp_approval_denied"
+      | "mcp_approval_expired"
+      | "turn_running"
+      | "submission_conflict"
+      | "submission_unresolved"
+      | "approval_mode_not_applied"
+      | "model_change_uncertain"
+      | "agent_exited"
+      | "context_not_restored"
+      | "profile_required"
+      | "profile_not_usable"
+      | "model_account_missing"
+      | "app_limit_reached"
+      | "revoked"
   }
   "mcp.updateModelContext": {
     params: Omit<McpUpdateModelContextParams, "requestId">
     result: ConversationMutationResult
     requestId: true
+    errors:
+      | "conversation_not_found"
+      | "conversation_deleted"
+      | "conversation_storage_unavailable"
+      | "conversation_state_unreadable"
+      | "conversation_configuration_changed"
+      | "conversation_capacity"
+      | "conversation_closed"
+      | "audit_unavailable"
+      | "approval_mode_uncertain"
+      | "approval_request_conflict"
+      | "agent_unsupported"
+      | "agent_not_configured"
+      | "agent_unavailable"
+      | "agent_operation_failed"
+      | "model_unavailable"
+      | "model_not_offered_by_provider"
+      | "approval_mode_unavailable"
+      | "sandbox_unavailable"
+      | "deferred_source_unavailable"
+      | "deferred_source_changed"
+      | "environment_not_configured"
+      | "environment_unavailable"
+      | "mcp_app_unknown"
+      | "mcp_server_mismatch"
+      | "mcp_cancelled"
+      | "mcp_request_too_large"
   }
   "mcpServers.list": {
     params: Record<string, never>
@@ -1684,11 +1862,11 @@ export interface ProductMethods {
   "remote.add": { params: RemoteAddParams; result: RemoteGateway }
   "remote.remove": { params: RemoteIdParams; result: RemoteGateway }
   "remote.credential": { params: RemoteIdParams; result: RemoteCredentialResult }
-  "grants.subscribe": { params: GrantsSubscribeParams; result: GrantsSubscribeResult }
-  "grants.page": { params: GrantsPageParams; result: unknown }
-  "grants.unsubscribe": {
-    params: GrantsUnsubscribeParams
-    result: ConversationSubscribeResult
+  "grants.follow": {
+    params: GrantsFollowParams
+    result: EmptyResult
+    change: GrantFollowed
+    errors: "follow_limit_reached"
   }
   "conversation.subscribe": {
     params: ConversationSubscribeParams
@@ -2389,7 +2567,7 @@ export interface ProductMethods {
     requestId: true
   }
   "nessaCloud.status": { params: Record<string, never>; result: NessaCloudStatus }
-  "nessaCloud.signIn": { params: NessaCloudSignInParams; result: NessaCloudStatus }
+  "nessaCloud.signIn": { params: Record<string, never>; result: NessaCloudStatus }
   "nessaCloud.cancelSignIn": { params: Record<string, never>; result: NessaCloudStatus }
   "nessaCloud.disconnect": { params: Record<string, never>; result: NessaCloudStatus }
   "nessaCloudHooks.list": {

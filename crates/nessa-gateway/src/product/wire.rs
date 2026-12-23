@@ -1,13 +1,16 @@
-use nessa_auth::application::{dto::CredentialGrantDto, session::AuthenticatedSession};
+use nessa_auth::application::session::AuthenticatedSession;
 
-use nessa_protocol::product::generated::{ProductSessionReady, PRODUCT_VERSION};
+use nessa_product_values::{
+    limits::PRODUCT_VERSION,
+    shapes::{ProductGrant, ProductSessionReady},
+};
 
 /// The ready frame for an authenticated session: what the gateway tells a
 /// client about who it is, what it may do, and until when.
 pub fn ready_frame(
     gateway_id: &str,
     session: &AuthenticatedSession,
-    grants: Vec<CredentialGrantDto>,
+    grants: Vec<ProductGrant>,
     methods: Vec<String>,
 ) -> ProductSessionReady {
     let context = session.context();

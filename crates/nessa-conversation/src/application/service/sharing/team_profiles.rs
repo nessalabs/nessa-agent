@@ -72,11 +72,11 @@ fn binding_result(result: BindingApplied) -> Result<bool, ConversationError> {
 
 impl ConversationService {
     pub fn bind_team_profiles(&self, team: TeamProfiles) {
-        let _ = self.inner.team_profiles.set(team);
+        let _ = self.inner.sharing.team_profiles.set(team);
     }
 
     pub(in crate::application::service) fn team_profiles(&self) -> Option<&TeamProfiles> {
-        self.inner.team_profiles.get()
+        self.inner.sharing.team_profiles.get()
     }
 
     fn profile_ask<'a>(

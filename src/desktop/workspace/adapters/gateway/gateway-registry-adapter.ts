@@ -94,7 +94,9 @@ export {
 
 export type RemoteClient = GatewayClient &
   TerminalClient & {
-    readonly previews?: NessaClientType["previews"]
+    readonly calls: {
+      readonly window: Pick<NessaClientType["calls"]["window"], "openPreview">
+    }
     readonly files: ClientFiles
     readonly productSession?: { readonly gatewayId: string }
     readonly connectionState?: ConnectionState
@@ -832,7 +834,8 @@ export function createGatewayRegistry(
         newId,
       }),
       channels: channelGateway({
-        connected: () => source.connected() as unknown as Promise<NessaClientType>,
+        connected: async () =>
+          ((await source.connected()) as unknown as NessaClientType).calls,
         agents: () => source.agents(),
       }),
       client: null,
@@ -1217,9 +1220,12 @@ export function createGatewayRegistry(
       const mount = entry.mount
       const endpoint = entry.record.url
       const client = await mount.source.connected()
-      if (entry.mount !== mount || entry.disposed || !client.previews)
+      if (entry.mount !== mount || entry.disposed)
         throw new GatewayRegistryError("offline")
-      const ticket = await client.previews.open(conversationId, port)
+      const { ticket } = (await client.calls.window.openPreview({
+        conversationId,
+        port,
+      })) as { ticket: string }
       if (entry.mount !== mount || entry.disposed || entry.record.url !== endpoint)
         throw new GatewayRegistryError("offline")
       return { endpoint, ticket }

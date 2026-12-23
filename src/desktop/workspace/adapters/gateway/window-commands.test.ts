@@ -18,10 +18,12 @@ function inbox(outcome: (change: WindowChange) => Promise<WindowChangeOutcome>) 
   const answers: WorkspaceAnswerParams[] = []
   const carried: WindowChange[] = []
   const client: WindowCommandClient = {
-    workspace: {
-      answer: async (answer) => {
-        answers.push(answer)
-        return { settled: true }
+    calls: {
+      window: {
+        answer: async (answer) => {
+          answers.push(answer)
+          return { settled: true }
+        },
       },
     },
     on: (_event, handler) => {
@@ -111,10 +113,12 @@ describe("the clients the window publishes on", () => {
     const answers: WorkspaceAnswerParams[] = []
     const value: WindowCommandClient & { name: string } = {
       name,
-      workspace: {
-        answer: async (answer) => {
-          answers.push(answer)
-          return { settled: true }
+      calls: {
+        window: {
+          answer: async (answer) => {
+            answers.push(answer)
+            return { settled: true }
+          },
         },
       },
       on: (_event, handler) => {

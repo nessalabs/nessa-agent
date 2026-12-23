@@ -20,9 +20,7 @@ use nessa_issues::domain::{
     Title,
 };
 use nessa_issues::infrastructure::cedar::CedarIssuePolicyEvaluator;
-use nessa_protocol::product::generated::{
-    IssueFollowParams, IssueFollowed, IssueCounts, IssueProjectCount, MAX_ISSUE_COUNTS_PROJECTS,
-};
+use nessa_contract_work::{limits::MAX_ISSUE_COUNTS_PROJECTS, shapes::{IssueCounts, IssueFollowParams, IssueFollowed, IssueProjectCount}};
 use std::sync::atomic::AtomicUsize;
 
 const HIDDEN: &str = "ch_aaaaaaaaaa";
@@ -490,9 +488,9 @@ async fn spec_follow_025_the_owner_is_told_the_projects_source_and_its_github_wo
     client.close().await;
 }
 
-struct PhoneFeed {
-    state: ProductRouteState,
-    phone: nessa_conversation_stores::owner_phone_test_support::Fixture,
+pub(super) struct PhoneFeed {
+    pub(super) state: ProductRouteState,
+    pub(super) phone: nessa_conversation_stores::owner_phone_test_support::Fixture,
     issues: Arc<IssuesService>,
     linked: Arc<LinkedWorkReads>,
     _directory: TempDir,
@@ -519,7 +517,7 @@ impl OwnerPhonePolicyEvaluator for UnsureOfSources {
     }
 }
 
-async fn phone_feed(
+pub(super) async fn phone_feed(
     policy: Arc<dyn OwnerPhonePolicyEvaluator>,
 ) -> PhoneFeed {
     use nessa_gateway_machines::agents_test_support::StubAgentProbe;

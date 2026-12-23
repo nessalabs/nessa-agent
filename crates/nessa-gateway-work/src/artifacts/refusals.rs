@@ -1,10 +1,10 @@
-use nessa_gateway_frame::Refused;
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
+use nessa_contract_work::methods::{
     ArtifactChatsError, ArtifactCreateError, ArtifactDeleteError, ArtifactLibraryError,
     ArtifactLinkError, ArtifactMoveError, ArtifactOpenedError, ArtifactRenameError,
     ArtifactUnlinkError,
 };
+use nessa_gateway_frame::Refused;
+use nessa_product_values::SharedRefusal;
 
 use super::{malformed, ArtifactRule, Failed};
 

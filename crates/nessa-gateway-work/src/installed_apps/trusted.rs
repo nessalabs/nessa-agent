@@ -1,13 +1,11 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_contract_work::methods::{AppsTrusted, AppsTrustedError, AppsUntrust, AppsUntrustError};
+use nessa_contract_work::shapes::{AppsTrustedResult, AppsUntrustParams, AppsUntrustResult};
 use nessa_conversation::application::{ConversationCaller, ConversationService};
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::{NoParams, SharedRefusal};
-use nessa_protocol::product::generated::{AppsTrustedResult, AppsUntrustParams, AppsUntrustResult};
-use nessa_protocol::product::methods::{
-    AppsTrusted, AppsTrustedError, AppsUntrust, AppsUntrustError,
-};
 
 use super::{asked, malformed, LONGEST_REQUEST};
 

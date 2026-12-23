@@ -1,0 +1,1105 @@
+#![allow(clippy::enum_variant_names)]
+use std::time::Duration;
+
+use nessa_product_values::{Method, NoParams, ProductLane, TimeLimit, UnlistedCode};
+
+use crate::shapes;
+
+pub mod names {
+    pub const CONVERSATION_CREATE: &str = "conversation.create";
+    pub const CONVERSATION_READ: &str = "conversation.read";
+    pub const CONVERSATION_RECORDS_HEAD: &str = "conversation.recordsHead";
+    pub const CONVERSATION_RECORDS_PAGE: &str = "conversation.recordsPage";
+    pub const CONVERSATION_LIST: &str = "conversation.list";
+    pub const CONVERSATION_OBSERVE: &str = "conversation.observe";
+    pub const CONVERSATION_SEND: &str = "conversation.send";
+    pub const CONVERSATION_STEER: &str = "conversation.steer";
+    pub const CONVERSATION_REMOVE: &str = "conversation.remove";
+    pub const CONVERSATION_STOP: &str = "conversation.stop";
+    pub const CONVERSATION_RECEIPT: &str = "conversation.receipt";
+    pub const CONVERSATION_MESSAGE: &str = "conversation.message";
+    pub const CONVERSATION_MESSAGE_STATUS: &str = "conversation.messageStatus";
+    pub const CONVERSATION_ANSWER: &str = "conversation.answer";
+    pub const CONVERSATION_PERMISSION_REVIEW: &str = "conversation.permissionReview";
+    pub const CONVERSATION_QUESTION_REVIEW: &str = "conversation.questionReview";
+    pub const CONVERSATION_ANSWER_QUESTION: &str = "conversation.answerQuestion";
+    pub const CONVERSATION_CANCEL: &str = "conversation.cancel";
+    pub const CONVERSATION_CLOSE: &str = "conversation.close";
+    pub const CONVERSATION_ARCHIVE: &str = "conversation.archive";
+    pub const CONVERSATION_UNARCHIVE: &str = "conversation.unarchive";
+    pub const CONVERSATION_RENAME: &str = "conversation.rename";
+    pub const CONVERSATION_DECISIONS: &str = "conversation.decisions";
+    pub const CONVERSATION_PAUSE_AUTO_PICK: &str = "conversation.pauseAutoPick";
+    pub const DECISION_EXPLAIN: &str = "decision.explain";
+    pub const DECISION_LOG: &str = "decision.log";
+    pub const DECISION_OVERVIEW: &str = "decision.overview";
+    pub const DECISION_HELPER_SETTINGS: &str = "decision.helperSettings";
+    pub const DECISION_SET_HELPER: &str = "decision.setHelper";
+    pub const DECISION_HELPER_QUEUE: &str = "decision.helperQueue";
+    pub const DECISION_SHOW_ANYWAY: &str = "decision.showAnyway";
+    pub const DECISION_FORGET_NOTE: &str = "decision.forgetNote";
+    pub const PROJECT_RULES: &str = "project.rules";
+    pub const RULE_CHANGE: &str = "rule.change";
+    pub const CONVERSATION_DELETE: &str = "conversation.delete";
+    pub const CONVERSATION_REORDER: &str = "conversation.reorder";
+    pub const ATTACHMENT_BEGIN: &str = "attachment.begin";
+    pub const ATTACHMENT_WRITE: &str = "attachment.write";
+    pub const CONVERSATION_SET_APPROVAL_MODE: &str = "conversation.setApprovalMode";
+    pub const CONVERSATION_CATALOGUE_HEAD: &str = "conversation.catalogueHead";
+    pub const CONVERSATION_CATALOGUE_MANIFEST: &str = "conversation.catalogueManifest";
+    pub const CONVERSATION_CATALOGUE_RESOLVE: &str = "conversation.catalogueResolve";
+    pub const CONVERSATION_SUBSCRIBE: &str = "conversation.subscribe";
+    pub const CONVERSATION_SUBSCRIBE_LIST: &str = "conversation.subscribeList";
+    pub const CONVERSATION_UNSUBSCRIBE: &str = "conversation.unsubscribe";
+    pub const CONVERSATION_PERMISSION_RULES: &str = "conversation.permissionRules";
+    pub const CONVERSATION_REVOKE_PERMISSION_RULE: &str = "conversation.revokePermissionRule";
+    pub const CHANNEL_CREATE: &str = "channel.create";
+    pub const CHANNEL_LIST: &str = "channel.list";
+    pub const CHANNEL_SET_COORDINATOR: &str = "channel.setCoordinator";
+    pub const CHANNEL_SET_DEFAULTS: &str = "channel.setDefaults";
+    pub const CHANNEL_SET_HOME: &str = "channel.setHome";
+    pub const CHANNEL_FOLDER_PACK: &str = "channel.folderPack";
+    pub const CHANNEL_FOLDER_READ: &str = "channel.folderRead";
+    pub const CHANNEL_ICON: &str = "channel.icon";
+    pub const CHANNEL_FOLDER_SEED: &str = "channel.folderSeed";
+    pub const REPLY_STYLE_READ: &str = "replyStyle.read";
+    pub const REPLY_STYLE_SET: &str = "replyStyle.set";
+    pub const CONVERSATION_SUBSCRIBE_EVENTS: &str = "conversation.subscribeEvents";
+    pub const CONVERSATION_READ_EARLIER: &str = "conversation.readEarlier";
+    pub const CONVERSATION_WHOAMI: &str = "conversation.whoami";
+    pub const CONVERSATION_READ_TRANSCRIPT: &str = "conversation.readTranscript";
+    pub const CONVERSATION_SEARCH_TRANSCRIPT: &str = "conversation.searchTranscript";
+    pub const CONVERSATION_READ_ATTACHMENT: &str = "conversation.readAttachment";
+    pub const CONVERSATION_PEEK: &str = "conversation.peek";
+    pub const CONVERSATION_SET_MODEL: &str = "conversation.setModel";
+    pub const CONVERSATION_SWITCH_AGENT: &str = "conversation.switchAgent";
+    pub const CONVERSATION_START_FRESH: &str = "conversation.startFresh";
+    pub const CONVERSATION_FORK: &str = "conversation.fork";
+    pub const CONVERSATION_WEBHOOK_CURSOR: &str = "conversation.webhook.cursor";
+    pub const CONVERSATION_WEBHOOK_RESET: &str = "conversation.webhook.reset";
+    pub const CONVERSATION_RESET_SANDBOX: &str = "conversation.resetSandbox";
+    pub const VOICE_STATUS: &str = "voice.status";
+    pub const VOICE_SAVE_KEY: &str = "voice.saveKey";
+    pub const VOICE_FORGET_KEY: &str = "voice.forgetKey";
+    pub const VOICE_START_CALL: &str = "voice.startCall";
+    pub const VOICE_READ: &str = "voice.read";
+    pub const VOICE_RENEW_CALL: &str = "voice.renewCall";
+    pub const VOICE_END_CALL: &str = "voice.endCall";
+    pub const CHANGES_READ: &str = "changes.read";
+    pub const CHANGES_FILE: &str = "changes.file";
+    pub const CHANGES_GUIDE_READ: &str = "changes.guide.read";
+    pub const CHANGES_GUIDE_SET: &str = "changes.guide.set";
+    pub const CONVERSATION_SET_PROFILE: &str = "conversation.setProfile";
+    pub const ALL: &[&str] = &[
+        CONVERSATION_CREATE,
+        CONVERSATION_READ,
+        CONVERSATION_RECORDS_HEAD,
+        CONVERSATION_RECORDS_PAGE,
+        CONVERSATION_LIST,
+        CONVERSATION_OBSERVE,
+        CONVERSATION_SEND,
+        CONVERSATION_STEER,
+        CONVERSATION_REMOVE,
+        CONVERSATION_STOP,
+        CONVERSATION_RECEIPT,
+        CONVERSATION_MESSAGE,
+        CONVERSATION_MESSAGE_STATUS,
+        CONVERSATION_ANSWER,
+        CONVERSATION_PERMISSION_REVIEW,
+        CONVERSATION_QUESTION_REVIEW,
+        CONVERSATION_ANSWER_QUESTION,
+        CONVERSATION_CANCEL,
+        CONVERSATION_CLOSE,
+        CONVERSATION_ARCHIVE,
+        CONVERSATION_UNARCHIVE,
+        CONVERSATION_RENAME,
+        CONVERSATION_DECISIONS,
+        CONVERSATION_PAUSE_AUTO_PICK,
+        DECISION_EXPLAIN,
+        DECISION_LOG,
+        DECISION_OVERVIEW,
+        DECISION_HELPER_SETTINGS,
+        DECISION_SET_HELPER,
+        DECISION_HELPER_QUEUE,
+        DECISION_SHOW_ANYWAY,
+        DECISION_FORGET_NOTE,
+        PROJECT_RULES,
+        RULE_CHANGE,
+        CONVERSATION_DELETE,
+        CONVERSATION_REORDER,
+        ATTACHMENT_BEGIN,
+        ATTACHMENT_WRITE,
+        CONVERSATION_SET_APPROVAL_MODE,
+        CONVERSATION_CATALOGUE_HEAD,
+        CONVERSATION_CATALOGUE_MANIFEST,
+        CONVERSATION_CATALOGUE_RESOLVE,
+        CONVERSATION_SUBSCRIBE,
+        CONVERSATION_SUBSCRIBE_LIST,
+        CONVERSATION_UNSUBSCRIBE,
+        CONVERSATION_PERMISSION_RULES,
+        CONVERSATION_REVOKE_PERMISSION_RULE,
+        CHANNEL_CREATE,
+        CHANNEL_LIST,
+        CHANNEL_SET_COORDINATOR,
+        CHANNEL_SET_DEFAULTS,
+        CHANNEL_SET_HOME,
+        CHANNEL_FOLDER_PACK,
+        CHANNEL_FOLDER_READ,
+        CHANNEL_ICON,
+        CHANNEL_FOLDER_SEED,
+        REPLY_STYLE_READ,
+        REPLY_STYLE_SET,
+        CONVERSATION_SUBSCRIBE_EVENTS,
+        CONVERSATION_READ_EARLIER,
+        CONVERSATION_WHOAMI,
+        CONVERSATION_READ_TRANSCRIPT,
+        CONVERSATION_SEARCH_TRANSCRIPT,
+        CONVERSATION_READ_ATTACHMENT,
+        CONVERSATION_PEEK,
+        CONVERSATION_SET_MODEL,
+        CONVERSATION_SWITCH_AGENT,
+        CONVERSATION_START_FRESH,
+        CONVERSATION_FORK,
+        CONVERSATION_WEBHOOK_CURSOR,
+        CONVERSATION_WEBHOOK_RESET,
+        CONVERSATION_RESET_SANDBOX,
+        VOICE_STATUS,
+        VOICE_SAVE_KEY,
+        VOICE_FORGET_KEY,
+        VOICE_START_CALL,
+        VOICE_READ,
+        VOICE_RENEW_CALL,
+        VOICE_END_CALL,
+        CHANGES_READ,
+        CHANGES_FILE,
+        CHANGES_GUIDE_READ,
+        CHANGES_GUIDE_SET,
+        CONVERSATION_SET_PROFILE,
+    ];
+}
+pub struct ConversationCreate;
+impl Method for ConversationCreate {
+    const NAME: &'static str = names::CONVERSATION_CREATE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit =
+        TimeLimit::With(&["channelId", "environment"], Duration::from_millis(363000));
+    type Params = shapes::ConversationCreateParams;
+    type Answer = shapes::ConversationCreateResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationRead;
+impl Method for ConversationRead {
+    const NAME: &'static str = names::CONVERSATION_READ;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationReadParams;
+    type Answer = shapes::ConversationView;
+    type Error = UnlistedCode;
+}
+pub struct ConversationRecordsHead;
+impl Method for ConversationRecordsHead {
+    const NAME: &'static str = names::CONVERSATION_RECORDS_HEAD;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::RecordReads;
+    const GRANT: Option<&'static str> = Some("sessions.history");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
+    type Params = shapes::ConversationRecordsHeadParams;
+    type Answer = shapes::ConversationRecordsHeadResult;
+    type Error = shapes::RecordReadErrorCode;
+}
+pub struct ConversationRecordsPage;
+impl Method for ConversationRecordsPage {
+    const NAME: &'static str = names::CONVERSATION_RECORDS_PAGE;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::RecordReads;
+    const GRANT: Option<&'static str> = Some("sessions.history");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
+    type Params = shapes::ConversationRecordsPageParams;
+    type Answer = shapes::ConversationRecordsPageResult;
+    type Error = shapes::RecordReadErrorCode;
+}
+pub struct ConversationList;
+impl Method for ConversationList {
+    const NAME: &'static str = names::CONVERSATION_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationListParams;
+    type Answer = shapes::ConversationListResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationObserve;
+impl Method for ConversationObserve {
+    const NAME: &'static str = names::CONVERSATION_OBSERVE;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationObserveParams;
+    type Answer = shapes::ConversationObserveResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationSend;
+impl Method for ConversationSend {
+    const NAME: &'static str = names::CONVERSATION_SEND;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(363000));
+    type Params = shapes::ConversationSendParams;
+    type Answer = shapes::ConversationReceipt;
+    type Error = nessa_product_values::shapes::ConversationErrorCode;
+}
+pub struct ConversationSteer;
+impl Method for ConversationSteer {
+    const NAME: &'static str = names::CONVERSATION_STEER;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(363000));
+    type Params = shapes::ConversationSendParams;
+    type Answer = shapes::ConversationReceipt;
+    type Error = UnlistedCode;
+}
+pub struct ConversationRemove;
+impl Method for ConversationRemove {
+    const NAME: &'static str = names::CONVERSATION_REMOVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationRemoveParams;
+    type Answer = nessa_product_values::shapes::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationStop;
+impl Method for ConversationStop {
+    const NAME: &'static str = names::CONVERSATION_STOP;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationStopParams;
+    type Answer = shapes::ConversationCommandReceipt;
+    type Error = UnlistedCode;
+}
+pub struct ConversationReceipt;
+impl Method for ConversationReceipt {
+    const NAME: &'static str = names::CONVERSATION_RECEIPT;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationReceiptParams;
+    type Answer = shapes::ConversationReceiptResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationMessage;
+impl Method for ConversationMessage {
+    const NAME: &'static str = names::CONVERSATION_MESSAGE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationMessageParams;
+    type Answer = shapes::ConversationMessageReceipt;
+    type Error = UnlistedCode;
+}
+pub struct ConversationMessageStatus;
+impl Method for ConversationMessageStatus {
+    const NAME: &'static str = names::CONVERSATION_MESSAGE_STATUS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationMessageStatusParams;
+    type Answer = shapes::ConversationMessageStatusResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationAnswer;
+impl Method for ConversationAnswer {
+    const NAME: &'static str = names::CONVERSATION_ANSWER;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationAnswerParams;
+    type Answer = nessa_product_values::shapes::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationPermissionReview;
+impl Method for ConversationPermissionReview {
+    const NAME: &'static str = names::CONVERSATION_PERMISSION_REVIEW;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationPermissionReviewParams;
+    type Answer = shapes::ConversationPermissionReviewResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationQuestionReview;
+impl Method for ConversationQuestionReview {
+    const NAME: &'static str = names::CONVERSATION_QUESTION_REVIEW;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationQuestionReviewParams;
+    type Answer = shapes::ConversationQuestionReviewResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationAnswerQuestion;
+impl Method for ConversationAnswerQuestion {
+    const NAME: &'static str = names::CONVERSATION_ANSWER_QUESTION;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationAnswerQuestionParams;
+    type Answer = nessa_product_values::shapes::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationCancel;
+impl Method for ConversationCancel {
+    const NAME: &'static str = names::CONVERSATION_CANCEL;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationCancelParams;
+    type Answer = nessa_product_values::shapes::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationClose;
+impl Method for ConversationClose {
+    const NAME: &'static str = names::CONVERSATION_CLOSE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationCloseParams;
+    type Answer = nessa_product_values::shapes::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationArchive;
+impl Method for ConversationArchive {
+    const NAME: &'static str = names::CONVERSATION_ARCHIVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationArchiveParams;
+    type Answer = nessa_product_values::shapes::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationUnarchive;
+impl Method for ConversationUnarchive {
+    const NAME: &'static str = names::CONVERSATION_UNARCHIVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationArchiveParams;
+    type Answer = nessa_product_values::shapes::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationRename;
+impl Method for ConversationRename {
+    const NAME: &'static str = names::CONVERSATION_RENAME;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationRenameParams;
+    type Answer = nessa_product_values::shapes::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationDecisions;
+impl Method for ConversationDecisions {
+    const NAME: &'static str = names::CONVERSATION_DECISIONS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationDecisionsParams;
+    type Answer = shapes::ConversationDecisionsResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationPauseAutoPick;
+impl Method for ConversationPauseAutoPick {
+    const NAME: &'static str = names::CONVERSATION_PAUSE_AUTO_PICK;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationPauseAutoPickParams;
+    type Answer = shapes::ConversationPauseAutoPickResult;
+    type Error = UnlistedCode;
+}
+pub struct DecisionExplain;
+impl Method for DecisionExplain {
+    const NAME: &'static str = names::DECISION_EXPLAIN;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DecisionExplainParams;
+    type Answer = shapes::DecisionExplainResult;
+    type Error = UnlistedCode;
+}
+pub struct DecisionLog;
+impl Method for DecisionLog {
+    const NAME: &'static str = names::DECISION_LOG;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DecisionLogParams;
+    type Answer = shapes::DecisionLogResult;
+    type Error = UnlistedCode;
+}
+pub struct DecisionOverview;
+impl Method for DecisionOverview {
+    const NAME: &'static str = names::DECISION_OVERVIEW;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DecisionOverviewParams;
+    type Answer = shapes::DecisionOverviewResult;
+    type Error = UnlistedCode;
+}
+pub struct DecisionHelperSettings;
+impl Method for DecisionHelperSettings {
+    const NAME: &'static str = names::DECISION_HELPER_SETTINGS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DecisionHelperSettingsParams;
+    type Answer = shapes::DecisionHelperSettingsState;
+    type Error = UnlistedCode;
+}
+pub struct DecisionSetHelper;
+impl Method for DecisionSetHelper {
+    const NAME: &'static str = names::DECISION_SET_HELPER;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DecisionSetHelperParams;
+    type Answer = shapes::DecisionSetHelperResult;
+    type Error = UnlistedCode;
+}
+pub struct DecisionHelperQueue;
+impl Method for DecisionHelperQueue {
+    const NAME: &'static str = names::DECISION_HELPER_QUEUE;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DecisionHelperQueueParams;
+    type Answer = shapes::DecisionHelperQueueResult;
+    type Error = UnlistedCode;
+}
+pub struct DecisionShowAnyway;
+impl Method for DecisionShowAnyway {
+    const NAME: &'static str = names::DECISION_SHOW_ANYWAY;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DecisionShowAnywayParams;
+    type Answer = shapes::DecisionShowAnywayResult;
+    type Error = UnlistedCode;
+}
+pub struct DecisionForgetNote;
+impl Method for DecisionForgetNote {
+    const NAME: &'static str = names::DECISION_FORGET_NOTE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::DecisionForgetNoteParams;
+    type Answer = shapes::DecisionForgetNoteResult;
+    type Error = UnlistedCode;
+}
+pub struct ProjectRules;
+impl Method for ProjectRules {
+    const NAME: &'static str = names::PROJECT_RULES;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ProjectRulesParams;
+    type Answer = shapes::ProjectRulesResult;
+    type Error = UnlistedCode;
+}
+pub struct RuleChange;
+impl Method for RuleChange {
+    const NAME: &'static str = names::RULE_CHANGE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::RuleChangeParams;
+    type Answer = shapes::RuleChangeResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationDelete;
+impl Method for ConversationDelete {
+    const NAME: &'static str = names::CONVERSATION_DELETE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Deletions;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(243000));
+    type Params = shapes::ConversationDeleteParams;
+    type Answer = nessa_product_values::shapes::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationReorder;
+impl Method for ConversationReorder {
+    const NAME: &'static str = names::CONVERSATION_REORDER;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationReorderParams;
+    type Answer = shapes::ConversationReorderResult;
+    type Error = UnlistedCode;
+}
+pub struct AttachmentBegin;
+impl Method for AttachmentBegin {
+    const NAME: &'static str = names::ATTACHMENT_BEGIN;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::UploadBegins;
+    const GRANT: Option<&'static str> = Some("artifacts.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AttachmentBeginParams;
+    type Answer = shapes::AttachmentBeginResult;
+    type Error = UnlistedCode;
+}
+pub struct AttachmentWrite;
+impl Method for AttachmentWrite {
+    const NAME: &'static str = names::ATTACHMENT_WRITE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("artifacts.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::AttachmentWriteParams;
+    type Answer = shapes::AttachmentWriteResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationSetApprovalMode;
+impl Method for ConversationSetApprovalMode {
+    const NAME: &'static str = names::CONVERSATION_SET_APPROVAL_MODE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationSetApprovalModeParams;
+    type Answer = shapes::ConversationSetApprovalModeResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationCatalogueHead;
+impl Method for ConversationCatalogueHead {
+    const NAME: &'static str = names::CONVERSATION_CATALOGUE_HEAD;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::RecordReads;
+    const GRANT: Option<&'static str> = Some("sessions.history");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
+    type Params = shapes::ConversationCatalogueHeadParams;
+    type Answer = shapes::ConversationCatalogueHeadResult;
+    type Error = shapes::CatalogueReadErrorCode;
+}
+pub struct ConversationCatalogueManifest;
+impl Method for ConversationCatalogueManifest {
+    const NAME: &'static str = names::CONVERSATION_CATALOGUE_MANIFEST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::RecordReads;
+    const GRANT: Option<&'static str> = Some("sessions.history");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
+    type Params = shapes::ConversationCatalogueManifestParams;
+    type Answer = shapes::ConversationCatalogueManifestResult;
+    type Error = shapes::CatalogueReadErrorCode;
+}
+pub struct ConversationCatalogueResolve;
+impl Method for ConversationCatalogueResolve {
+    const NAME: &'static str = names::CONVERSATION_CATALOGUE_RESOLVE;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::RecordReads;
+    const GRANT: Option<&'static str> = Some("sessions.history");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
+    type Params = shapes::ConversationCatalogueResolveParams;
+    type Answer = shapes::ConversationCatalogueResolveResult;
+    type Error = shapes::CatalogueReadErrorCode;
+}
+pub struct ConversationSubscribe;
+impl Method for ConversationSubscribe {
+    const NAME: &'static str = names::CONVERSATION_SUBSCRIBE;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
+    type Params = shapes::ConversationSubscribeParams;
+    type Answer = shapes::ConversationSubscribeResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationSubscribeList;
+impl Method for ConversationSubscribeList {
+    const NAME: &'static str = names::CONVERSATION_SUBSCRIBE_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
+    type Params = shapes::ConversationSubscribeListParams;
+    type Answer = shapes::ConversationSubscribeResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationUnsubscribe;
+impl Method for ConversationUnsubscribe {
+    const NAME: &'static str = names::CONVERSATION_UNSUBSCRIBE;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationUnsubscribeParams;
+    type Answer = shapes::ConversationSubscribeResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationPermissionRules;
+impl Method for ConversationPermissionRules {
+    const NAME: &'static str = names::CONVERSATION_PERMISSION_RULES;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationPermissionRulesParams;
+    type Answer = shapes::ConversationPermissionRulesResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationRevokePermissionRule;
+impl Method for ConversationRevokePermissionRule {
+    const NAME: &'static str = names::CONVERSATION_REVOKE_PERMISSION_RULE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationRevokePermissionRuleParams;
+    type Answer = shapes::ConversationRevokePermissionRuleResult;
+    type Error = UnlistedCode;
+}
+pub struct ChannelCreate;
+impl Method for ChannelCreate {
+    const NAME: &'static str = names::CHANNEL_CREATE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ChannelCreateParams;
+    type Answer = shapes::ChannelCreateResult;
+    type Error = nessa_product_values::shapes::ChannelErrorCode;
+}
+pub struct ChannelList;
+impl Method for ChannelList {
+    const NAME: &'static str = names::CHANNEL_LIST;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ChannelListParams;
+    type Answer = shapes::ChannelListResult;
+    type Error = nessa_product_values::shapes::ChannelErrorCode;
+}
+pub struct ChannelSetCoordinator;
+impl Method for ChannelSetCoordinator {
+    const NAME: &'static str = names::CHANNEL_SET_COORDINATOR;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ChannelSetCoordinatorParams;
+    type Answer = shapes::ChannelSetCoordinatorResult;
+    type Error = nessa_product_values::shapes::ChannelErrorCode;
+}
+pub struct ChannelSetDefaults;
+impl Method for ChannelSetDefaults {
+    const NAME: &'static str = names::CHANNEL_SET_DEFAULTS;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ChannelSetDefaultsParams;
+    type Answer = shapes::ChannelSetDefaultsResult;
+    type Error = nessa_product_values::shapes::ChannelErrorCode;
+}
+pub struct ChannelSetHome;
+impl Method for ChannelSetHome {
+    const NAME: &'static str = names::CHANNEL_SET_HOME;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ChannelSetHomeParams;
+    type Answer = shapes::ChannelSetHomeResult;
+    type Error = nessa_product_values::shapes::ChannelErrorCode;
+}
+pub struct ChannelFolderPack;
+impl Method for ChannelFolderPack {
+    const NAME: &'static str = names::CHANNEL_FOLDER_PACK;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ChannelFolderPackParams;
+    type Answer = shapes::ChannelFolderPackResult;
+    type Error = nessa_product_values::shapes::ChannelErrorCode;
+}
+pub struct ChannelFolderRead;
+impl Method for ChannelFolderRead {
+    const NAME: &'static str = names::CHANNEL_FOLDER_READ;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ChannelFolderReadParams;
+    type Answer = shapes::ChannelFolderReadResult;
+    type Error = nessa_product_values::shapes::ChannelErrorCode;
+}
+pub struct ChannelIcon;
+impl Method for ChannelIcon {
+    const NAME: &'static str = names::CHANNEL_ICON;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ChannelIconParams;
+    type Answer = shapes::ChannelIconResult;
+    type Error = nessa_product_values::shapes::ChannelErrorCode;
+}
+pub struct ChannelFolderSeed;
+impl Method for ChannelFolderSeed {
+    const NAME: &'static str = names::CHANNEL_FOLDER_SEED;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ChannelFolderSeedParams;
+    type Answer = shapes::ChannelFolderSeedResult;
+    type Error = nessa_product_values::shapes::ChannelErrorCode;
+}
+pub struct ReplyStyleRead;
+impl Method for ReplyStyleRead {
+    const NAME: &'static str = names::REPLY_STYLE_READ;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ReplyStyleReadParams;
+    type Answer = shapes::ReplyStyles;
+    type Error = UnlistedCode;
+}
+pub struct ReplyStyleSet;
+impl Method for ReplyStyleSet {
+    const NAME: &'static str = names::REPLY_STYLE_SET;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("projects.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ReplyStyleSetParams;
+    type Answer = shapes::ReplyStyles;
+    type Error = UnlistedCode;
+}
+pub struct ConversationSubscribeEvents;
+impl Method for ConversationSubscribeEvents {
+    const NAME: &'static str = names::CONVERSATION_SUBSCRIBE_EVENTS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
+    type Params = shapes::ConversationSubscribeEventsParams;
+    type Answer = shapes::ConversationSubscribeResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationReadEarlier;
+impl Method for ConversationReadEarlier {
+    const NAME: &'static str = names::CONVERSATION_READ_EARLIER;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationReadEarlierParams;
+    type Answer = shapes::ConversationEarlier;
+    type Error = UnlistedCode;
+}
+pub struct ConversationWhoami;
+impl Method for ConversationWhoami {
+    const NAME: &'static str = names::CONVERSATION_WHOAMI;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.history");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationWhoamiParams;
+    type Answer = shapes::SessionIdentity;
+    type Error = UnlistedCode;
+}
+pub struct ConversationReadTranscript;
+impl Method for ConversationReadTranscript {
+    const NAME: &'static str = names::CONVERSATION_READ_TRANSCRIPT;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.history");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationReadTranscriptParams;
+    type Answer = shapes::TranscriptPage;
+    type Error = UnlistedCode;
+}
+pub struct ConversationSearchTranscript;
+impl Method for ConversationSearchTranscript {
+    const NAME: &'static str = names::CONVERSATION_SEARCH_TRANSCRIPT;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.history");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationSearchTranscriptParams;
+    type Answer = shapes::TranscriptPage;
+    type Error = UnlistedCode;
+}
+pub struct ConversationReadAttachment;
+impl Method for ConversationReadAttachment {
+    const NAME: &'static str = names::CONVERSATION_READ_ATTACHMENT;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ArtifactReads;
+    const GRANT: Option<&'static str> = Some("sessions.history");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationReadAttachmentParams;
+    type Answer = shapes::TranscriptAttachmentRange;
+    type Error = UnlistedCode;
+}
+pub struct ConversationPeek;
+impl Method for ConversationPeek {
+    const NAME: &'static str = names::CONVERSATION_PEEK;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
+    type Params = shapes::ConversationReadParams;
+    type Answer = shapes::ConversationPeekResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationSetModel;
+impl Method for ConversationSetModel {
+    const NAME: &'static str = names::CONVERSATION_SET_MODEL;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationSetModelParams;
+    type Answer = shapes::ConversationSetModelResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationSwitchAgent;
+impl Method for ConversationSwitchAgent {
+    const NAME: &'static str = names::CONVERSATION_SWITCH_AGENT;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationSwitchAgentParams;
+    type Answer = shapes::ConversationSwitchAgentResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationStartFresh;
+impl Method for ConversationStartFresh {
+    const NAME: &'static str = names::CONVERSATION_START_FRESH;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationStartFreshParams;
+    type Answer = nessa_product_values::shapes::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationFork;
+impl Method for ConversationFork {
+    const NAME: &'static str = names::CONVERSATION_FORK;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationForkParams;
+    type Answer = shapes::ConversationCreateResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationWebhookCursor;
+impl Method for ConversationWebhookCursor {
+    const NAME: &'static str = names::CONVERSATION_WEBHOOK_CURSOR;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit =
+        TimeLimit::With(&["includeSourceHead"], Duration::from_millis(40000));
+    type Params = shapes::ConversationWebhookCursorParams;
+    type Answer = shapes::ConversationWebhookCursorResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationWebhookReset;
+impl Method for ConversationWebhookReset {
+    const NAME: &'static str = names::CONVERSATION_WEBHOOK_RESET;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationWebhookResetParams;
+    type Answer = shapes::ConversationWebhookResetResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationResetSandbox;
+impl Method for ConversationResetSandbox {
+    const NAME: &'static str = names::CONVERSATION_RESET_SANDBOX;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationResetSandboxParams;
+    type Answer = shapes::ConversationResetSandboxResult;
+    type Error = UnlistedCode;
+}
+pub struct VoiceStatus;
+impl Method for VoiceStatus {
+    const NAME: &'static str = names::VOICE_STATUS;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::VoiceStatus;
+    type Error = UnlistedCode;
+}
+pub struct VoiceSaveKey;
+impl Method for VoiceSaveKey {
+    const NAME: &'static str = names::VOICE_SAVE_KEY;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::VoiceSaveKeyParams;
+    type Answer = shapes::VoiceStatus;
+    type Error = UnlistedCode;
+}
+pub struct VoiceForgetKey;
+impl Method for VoiceForgetKey {
+    const NAME: &'static str = names::VOICE_FORGET_KEY;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = NoParams;
+    type Answer = shapes::VoiceStatus;
+    type Error = UnlistedCode;
+}
+pub struct VoiceStartCall;
+impl Method for VoiceStartCall {
+    const NAME: &'static str = names::VOICE_START_CALL;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("voice.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::VoiceStartCallParams;
+    type Answer = shapes::VoiceCall;
+    type Error = UnlistedCode;
+}
+pub struct VoiceRead;
+impl Method for VoiceRead {
+    const NAME: &'static str = names::VOICE_READ;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("voice.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::VoiceReadParams;
+    type Answer = shapes::VoiceReadResult;
+    type Error = UnlistedCode;
+}
+pub struct VoiceRenewCall;
+impl Method for VoiceRenewCall {
+    const NAME: &'static str = names::VOICE_RENEW_CALL;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("voice.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::VoiceCallLeaseParams;
+    type Answer = shapes::VoiceCallLeaseResult;
+    type Error = UnlistedCode;
+}
+pub struct VoiceEndCall;
+impl Method for VoiceEndCall {
+    const NAME: &'static str = names::VOICE_END_CALL;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("voice.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::VoiceCallLeaseParams;
+    type Answer = nessa_product_values::shapes::EmptyResult;
+    type Error = UnlistedCode;
+}
+pub struct ChangesRead;
+impl Method for ChangesRead {
+    const NAME: &'static str = names::CHANGES_READ;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ChangeReads;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ChangesReadParams;
+    type Answer = shapes::ChangesReadResult;
+    type Error = shapes::ChangesErrorCode;
+}
+pub struct ChangesFile;
+impl Method for ChangesFile {
+    const NAME: &'static str = names::CHANGES_FILE;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ChangeReads;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ChangesFileParams;
+    type Answer = shapes::ChangesFileResult;
+    type Error = shapes::ChangesErrorCode;
+}
+pub struct ChangesGuideRead;
+impl Method for ChangesGuideRead {
+    const NAME: &'static str = names::CHANGES_GUIDE_READ;
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ChangeReads;
+    const GRANT: Option<&'static str> = Some("projects.read");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ChangesGuideReadParams;
+    type Answer = shapes::ChangesGuideReadResult;
+    type Error = shapes::ChangesErrorCode;
+}
+pub struct ChangesGuideSet;
+impl Method for ChangesGuideSet {
+    const NAME: &'static str = names::CHANGES_GUIDE_SET;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::ChangeReads;
+    const GRANT: Option<&'static str> = Some("projects.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ChangesGuideSetParams;
+    type Answer = shapes::ChangesGuideSetResult;
+    type Error = shapes::ChangesErrorCode;
+}
+pub struct ConversationSetProfile;
+impl Method for ConversationSetProfile {
+    const NAME: &'static str = names::CONVERSATION_SET_PROFILE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("sessions.change");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::ConversationSetProfileParams;
+    type Answer = nessa_product_values::shapes::ConversationMutationResult;
+    type Error = UnlistedCode;
+}

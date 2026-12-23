@@ -99,6 +99,9 @@ export {
 } from "./ui/unreadable-part"
 export {
   referencedContent,
+  nudgeList,
+  nudgeNames,
+  wordsAlone,
   historyExtent,
   historyNotices,
   placeNotes,

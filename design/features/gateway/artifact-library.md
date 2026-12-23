@@ -113,6 +113,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: no-chat-to-open
 - **LIBRARY-028**: Listing artifacts and folders, and reading an artifact's versions, comments, replies and chats, never waits on or is refused for the few places the gateway has for reading files' bytes, so several windows that look at once are all answered.
   Required scenarios: lists-answer-while-every-file-read-is-taken
+- **LIBRARY-029**: A row carries `title` when its title is a heading (ARTSTORE-030), and none when its title is its name. `query` finds a row by its name or by the title it shows. The Library, an opened artifact, its tab, the chip and the lists in a chat, and a pinned file all show the same title, and without one they show the name in words, as before. A gateway sends it as plain text, and the window draws it as text. Renaming starts from the title shown: leaving it as it is renames nothing, and typing the file's own name gives it that name over its heading.
+  Required scenarios: a-row-says-its-heading, a-query-finds-the-shown-title, one-title-everywhere, renaming-starts-from-the-title, its-own-name-over-a-heading, a-pin-follows-its-title, library-titles-from-headings
 
 ## Plan
 
@@ -143,6 +145,10 @@ Sources, each quoted where a rule below rests on it:
 - [x] `property` `library-feed.property.test.ts` adds a Recents question whose `recordedAt` order differs from its `recentAt` order.
 - [x] `unit` `library-row.test.ts` (opened or published), `use-mark-opened.test.tsx` (the hook the focus view uses marks each artifact once; the focus view's wiring is covered by the eval story), the handler's `tests/artifacts/library.rs` (`recentAt` only on recent rows).
 - [x] `eval` `verification/eval/desktop/stories/library-recents-tab.ts`.
+- [x] `titles` Titles from headings: `crates/nessa-artifacts/tests/artifacts/titles.rs`
+  on the three stores, the row and the query in the two `artifact_library.rs`,
+  the dialog in `rename-artifact.test.tsx`, and
+  `verification/eval/desktop/stories/library-titles-from-headings.ts`.
 
 ## Verification
 
@@ -170,3 +176,7 @@ Sources, each quoted where a rule below rests on it:
 - `src/desktop/library/model/library-row.test.ts`
 - `src/desktop/workspace/ui/artifacts/use-mark-opened.test.tsx`
 - `verification/eval/desktop/stories/library-recents-tab.ts`
+- `crates/nessa-artifacts/tests/artifacts/titles.rs`
+- `src/desktop/library/ui/rename-artifact.test.tsx`
+- `src/desktop/workspace/model/artifacts.test.ts`
+- `verification/eval/desktop/stories/library-titles-from-headings.ts`

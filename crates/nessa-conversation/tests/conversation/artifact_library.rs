@@ -333,9 +333,15 @@ impl Library {
             .unwrap()
             .unwrap();
         for (artifact, name, media_type) in heads {
-            self.write(chat, owned_as(&record), app, artifact, name, media_type)
-                .await;
+            let head = (*artifact, *name, *media_type);
+            self.write(chat, owned_as(&record), app, head, "one").await;
         }
+    }
+
+    async fn publish_text(&self, chat: &ConversationId, head: (&str, &str, &str), text: &str) {
+        let metadata = self.service.inner.metadata.as_ref();
+        let record = load_conversation(metadata, chat).await.unwrap().unwrap();
+        self.write(chat, owned_as(&record), None, head, text).await;
     }
 
     async fn write(
@@ -343,9 +349,8 @@ impl Library {
         chat: &ConversationId,
         owner: ArtifactOwner,
         app: Option<&str>,
-        artifact: &str,
-        name: &str,
-        media_type: &str,
+        (artifact, name, media_type): (&str, &str, &str),
+        text: &str,
     ) {
         let source = match app {
             Some(app) => ArtifactSource::App {
@@ -358,7 +363,7 @@ impl Library {
         };
         self.store
             .write(
-                b"one".to_vec(),
+                text.into(),
                 ArtifactWrite {
                     target: WriteTarget::Named {
                         conversation: chat.clone(),
@@ -397,9 +402,8 @@ impl Library {
                 &chat,
                 owner.clone(),
                 None,
-                &artifact,
-                "theirs.md",
-                "text/markdown",
+                (&artifact, "theirs.md", "text/markdown"),
+                "one",
             )
             .await;
         }
@@ -1092,6 +1096,34 @@ async fn spec_library_005_a_name_query_matches_the_folded_name_whatever_its_char
         ["ΟΔΟΣ.md"],
         "a final sigma folds as any sigma"
     );
+}
+
+#[tokio::test]
+async fn spec_library_029_a_query_finds_the_shown_title() {
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    library.listed(&[&own]).await;
+    let plan = ("a", "doc_7.md", "text/markdown");
+    library
+        .publish_text(&own, plan, "# Q3 *launch* plan\n")
+        .await;
+    library
+        .publish(&own, &[("b", "notes.md", "text/markdown")])
+        .await;
+    for query in ["LAUNCH PLAN", "doc_7"] {
+        let found = LibraryAsk {
+            query: Some(query.into()),
+            ..ask(10)
+        };
+        let page = library.page(OWNER, found).await.unwrap();
+        let titles: Vec<_> = page
+            .rows
+            .iter()
+            .map(|row| row.artifact.title.as_ref().map(|title| title.as_str()))
+            .collect();
+        assert_eq!(titles, [Some("Q3 launch plan")], "{query}");
+        assert_eq!(page.kinds.unwrap().len(), 1, "{query}");
+    }
 }
 
 #[tokio::test]

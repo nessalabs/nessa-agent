@@ -15,7 +15,7 @@ use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::Owner;
 use nessa_issues::application::{MirrorBinding, SourceKind, SourceState, WriteAct};
 use nessa_issues::domain::{IssueId, ProjectId};
-use nessa_protocol::product::generated::product_method;
+
 use std::sync::{Mutex, PoisonError};
 use uuid::Uuid;
 
@@ -109,22 +109,26 @@ impl<'c> McpSlots<'c> {
                 .slot_read(
                     self.session,
                     self.state.clock.as_ref(),
-                    self.admitted(binding, product_method::ISSUE_SLOT),
+                    self.admitted(binding, nessa_contract_work::methods::names::ISSUE_SLOT),
                     async {
-                        admit_now(self.state, self.session, product_method::PROVIDERS_PROBE)
-                            .await
-                            .ok()
+                        admit_now(
+                            self.state,
+                            self.session,
+                            nessa_contract_work::methods::names::PROVIDERS_PROBE,
+                        )
+                        .await
+                        .ok()
                     },
                     job,
                 )
                 .await
                 .ok_or(SlotError::Unavailable),
             Runner::Github(github) => {
-                self.admission(binding, product_method::ISSUE_SLOT)
+                self.admission(binding, nessa_contract_work::methods::names::ISSUE_SLOT)
                     .await
                     .map_err(refusal)?;
                 let again = async {
-                    self.admission(binding, product_method::ISSUE_SLOT)
+                    self.admission(binding, nessa_contract_work::methods::names::ISSUE_SLOT)
                         .await
                         .is_ok()
                 };
@@ -198,7 +202,10 @@ impl<'c> McpSlots<'c> {
                     Some(PAGE_CLOSED)
                 } else {
                     match self
-                        .admission(&binding, product_method::ISSUE_SLOT_CALL)
+                        .admission(
+                            &binding,
+                            nessa_contract_work::methods::names::ISSUE_SLOT_CALL,
+                        )
                         .await
                     {
                         Err(code) => Some(code),
@@ -211,7 +218,7 @@ impl<'c> McpSlots<'c> {
                 let purpose = Purpose::Board(
                     binding.version,
                     registration,
-                    product_method::ISSUE_SLOT_CALL,
+                    nessa_contract_work::methods::names::ISSUE_SLOT_CALL,
                 );
                 match refusal {
                     None => WriteDecision {
@@ -234,11 +241,18 @@ impl<'c> McpSlots<'c> {
                     .write(
                         self.session,
                         self.state.clock.as_ref(),
-                        self.admitted(&binding, product_method::ISSUE_SLOT_CALL),
+                        self.admitted(
+                            &binding,
+                            nessa_contract_work::methods::names::ISSUE_SLOT_CALL,
+                        ),
                         async {
-                            admit_now(self.state, self.session, product_method::PROVIDERS_PROBE)
-                                .await
-                                .ok()
+                            admit_now(
+                                self.state,
+                                self.session,
+                                nessa_contract_work::methods::names::PROVIDERS_PROBE,
+                            )
+                            .await
+                            .ok()
                         },
                         request,
                         &decide,
@@ -318,7 +332,7 @@ impl ProviderSlots for McpSlots<'_> {
             let Some(row) = row.filter(|row| row.shared) else {
                 return Ok(None);
             };
-            self.admission(&binding, product_method::ISSUE_SLOT)
+            self.admission(&binding, nessa_contract_work::methods::names::ISSUE_SLOT)
                 .await
                 .map_err(refusal)?;
             let job = SlotJob::Offers {

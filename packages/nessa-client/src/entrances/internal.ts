@@ -112,10 +112,7 @@ export type {
   ConversationListOptions,
   ConversationPrepareOptions,
   ConversationSubmitOptions,
-  PreparedSubmission,
-  SubmissionInput,
   ConversationShareOptions,
-  ConversationSubmission,
 } from "../presentation/conversation-api.js"
 export type {
   AttachmentApi,
@@ -183,11 +180,20 @@ export {
 } from "../domain/conversation-lease.js"
 export type { CatalogueReadApi } from "../presentation/catalogue-read-api.js"
 export type { DecodedCatalogueResolve } from "../protocol/catalogue-read-validate.js"
+export { conversationTitle } from "../presentation/conversation-api.js"
 export {
-  conversationTitle,
   prepareSubmission,
   preparedSubmissionFields,
-} from "../presentation/conversation-api.js"
+  type ConversationSubmission,
+  type PreparedSubmission,
+  type SubmissionInput,
+} from "../application/prepared-submission.js"
+export type {
+  ChatReadOptions,
+  ChatSendOptions,
+  ClientChat,
+} from "../application/client-chat.js"
+export { reviewSelection } from "../application/review-selection.js"
 export type {
   SendMessageOptions,
   ThreadMessageMode,
@@ -243,7 +249,10 @@ export {
 } from "../application/guest-reach.js"
 export type { ChangesApi } from "../presentation/changes-api.js"
 export { artifactBounds } from "../presentation/artifacts-api.js"
-export type { ArtifactsApi } from "../presentation/artifacts-api.js"
+export type {
+  ArtifactsApi,
+  ArtifactVersionsWhole,
+} from "../presentation/artifacts-api.js"
 export type { LibraryApi } from "../presentation/library-api.js"
 export type { Agent37Api } from "../presentation/agent37-api.js"
 export type { CloudApi, CloudBoxesApi } from "../presentation/cloud-api.js"
@@ -287,3 +296,12 @@ export type {
 export { docPieceBytes, fromBase64, toBase64 } from "../presentation/transfers.js"
 export type { DocKeepResult } from "../generated/product.js"
 export { storedAttachment } from "../protocol/attachment-validate.js"
+export {
+  conversationCommandFailed,
+  conversationControlUnanswered,
+  conversationRefusalText,
+} from "../application/conversation-refusals.js"
+export { endedCall } from "../application/call-errors.js"
+export { openIssueSlot } from "../presentation/issue-slots.js"
+export { mcpRemoteErrorDetails } from "../protocol/mcp-app-validate.js"
+export type { ProfileListResult } from "../generated/product.js"

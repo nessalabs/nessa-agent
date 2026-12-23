@@ -8,8 +8,8 @@ use crate::conversation::application::{error_code, ConversationError};
 use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
 use nessa_agent_ports::agent_execution::sessions::{ArtifactId, PublishedFile};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::ArtifactReadParams;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_contract_work::shapes::ArtifactReadParams;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 pub(super) fn names_no_chat(frame: &RequestFrame) -> bool {

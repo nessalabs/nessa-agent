@@ -16,6 +16,7 @@
 //!          └─ not open (restart, past MOST_OPEN) ──▶ one whole span, reopened
 //! erased   ──▶ span end, no outcome
 //! ```
+use super::super::ConversationService;
 use nessa_conversation_core::ConversationId;
 use nessa_session_view::domain::SettledAsk;
 use nessa_session_view::view::{
@@ -267,6 +268,12 @@ impl DecisionTraces {
     #[cfg(test)]
     pub(crate) fn open_count(&self) -> usize {
         self.open.lock().map_or(0, |open| open.len())
+    }
+}
+
+impl ConversationService {
+    pub(in crate::application::service) fn decision_traces(&self) -> &DecisionTraces {
+        &self.inner.reviewing.decision_traces
     }
 }
 

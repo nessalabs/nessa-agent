@@ -14,7 +14,7 @@ use nessa_agent_ports::agent_execution::{
     sessions::UnknownApp,
 };
 use nessa_agent_ports::agent_execution::{providers::ImageInputRefusal, sessions::StorageError};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 
 #[test]
 fn configuration_mismatch_is_not_a_transient_outage() {
@@ -134,9 +134,8 @@ fn attachment_readiness_and_stale_internal_authority_have_stable_codes() {
 
 #[test]
 fn every_refusal_this_gateway_states_is_understood_by_the_client() {
-    let client = include_str!(
-        "../../../../packages/nessa-client/src/application/conversation-mutation-error.ts"
-    );
+    let client =
+        include_str!("../../../../packages/nessa-client/src/application/conversation-refusals.ts");
     for error in [
         ConversationError::AgentNotConfigured,
         ConversationError::AgentUnsupported,

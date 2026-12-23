@@ -1,5 +1,4 @@
 use nessa_issues::domain::{Entry, EntryKind, IssueEvent, OpenedValues};
-use nessa_protocol::product::generated as wire;
 
 use super::shown::{
     bytes, millis, names, wire_actor, wire_external, wire_intent, wire_priority, wire_status,
@@ -26,9 +25,9 @@ fn shown(text: &str, cut: bool) -> (String, Option<u64>, Option<bool>) {
     }
 }
 
-fn wire_opened(values: &OpenedValues, cut: bool) -> wire::IssueOpenedValues {
+fn wire_opened(values: &OpenedValues, cut: bool) -> nessa_contract_work::shapes::IssueOpenedValues {
     let (description, _, description_cut) = shown(values.description.as_str(), cut);
-    wire::IssueOpenedValues {
+    nessa_contract_work::shapes::IssueOpenedValues {
         title: values.title.as_str().to_owned(),
         description,
         description_bytes: bytes(values.description.as_str()),
@@ -42,8 +41,8 @@ fn wire_opened(values: &OpenedValues, cut: bool) -> wire::IssueOpenedValues {
     }
 }
 
-fn wire_event(event: &IssueEvent, cut: bool) -> wire::IssueEvent {
-    let mut out = wire::IssueEvent {
+fn wire_event(event: &IssueEvent, cut: bool) -> nessa_contract_work::shapes::IssueEvent {
+    let mut out = nessa_contract_work::shapes::IssueEvent {
         change: String::new(),
         from: None,
         to: None,
@@ -138,16 +137,16 @@ fn wire_event(event: &IssueEvent, cut: bool) -> wire::IssueEvent {
     out
 }
 
-pub fn wire_entry(entry: &Entry) -> wire::IssueEntry {
+pub fn wire_entry(entry: &Entry) -> nessa_contract_work::shapes::IssueEntry {
     shaped_entry(entry, false)
 }
 
-pub fn entry_preview(entry: &Entry) -> wire::IssueEntry {
+pub fn entry_preview(entry: &Entry) -> nessa_contract_work::shapes::IssueEntry {
     shaped_entry(entry, true)
 }
 
-pub(super) fn shaped_entry(entry: &Entry, cut: bool) -> wire::IssueEntry {
-    let mut out = wire::IssueEntry {
+pub(super) fn shaped_entry(entry: &Entry, cut: bool) -> nessa_contract_work::shapes::IssueEntry {
+    let mut out = nessa_contract_work::shapes::IssueEntry {
         entry_id: entry.id.as_str().to_owned(),
         at: millis(entry.at),
         author: wire_actor(&entry.author),
@@ -171,10 +170,13 @@ pub(super) fn shaped_entry(entry: &Entry, cut: bool) -> wire::IssueEntry {
             out.body_bytes = body_bytes;
             out.body_cut = body_cut;
             out.intent = Some(wire_intent(*intent));
-            out.decision = decision.as_ref().map(|decision| wire::IssueDecision {
-                thread_id: decision.thread.as_str().to_owned(),
-                decision_id: decision.decision.clone(),
-            });
+            out.decision =
+                decision
+                    .as_ref()
+                    .map(|decision| nessa_contract_work::shapes::IssueDecision {
+                        thread_id: decision.thread.as_str().to_owned(),
+                        decision_id: decision.decision.clone(),
+                    });
         }
         EntryKind::Event(event) => {
             out.kind = "event".to_owned();

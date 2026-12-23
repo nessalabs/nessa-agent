@@ -21,7 +21,7 @@ use nessa_agent_ports::agent_execution::commands::{
 };
 use nessa_agent_ports::agent_execution::executions::AdmissionNotice;
 use nessa_agent_ports::agent_execution::providers::ProviderSessionState;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_session_view::view::is_interaction_key;
 use nessa_telemetry::Run;
 use nessa_types::app_identity::ExtensionAppId;
@@ -66,12 +66,12 @@ impl ConversationService {
     /// The socket uses this store for creation, submit, and stop; it does not
     /// admit those commands when the store is absent.
     pub fn bind_commands(&self, storage: Arc<dyn CreationStorage>) {
-        let _ = self.inner.commands.set(storage);
+        let _ = self.inner.sending.commands.set(storage);
     }
 
     /// The bound command store, when composition or a test has supplied one.
     pub fn commands(&self) -> Option<Arc<dyn CreationStorage>> {
-        self.inner.commands.get().cloned()
+        self.inner.sending.commands.get().cloned()
     }
 
     /// Queue one turn after its receipt is durable. An exact settled retry does

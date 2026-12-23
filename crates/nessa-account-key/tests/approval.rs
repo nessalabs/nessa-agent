@@ -2,7 +2,7 @@ mod support;
 
 use nessa_account_key::application::{Action, Outcome, Status, Upkept};
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem};
-use nessa_account_key::infrastructure::stand_in::{Fault, Lie};
+use nessa_account_key::infrastructure::stand_in::{keys_of, Fault, Lie};
 use nessa_cloud_contract::{AccountKeyHalves, Approval, ApprovalAnswer, ApprovalShown};
 use nessa_cloud_sealing::{
     public_half, signing_half, to_text, AccountKeys as KeyPairs, AccountSecret,
@@ -313,8 +313,8 @@ async fn spec_acctkey_012_a_swapped_signing_key_changes_the_number_or_shows_none
         let here = desktop.keys().status().await.unwrap().joining.unwrap();
         let joining = desktop.vault.kept(&desktop.account);
         let mut shown = ApprovalShown {
-            sealing: to_text(&public_half(&joining.sealing).unwrap()),
-            signing: to_text(&signing_half(&joining.signing)),
+            sealing: to_text(&public_half(&keys_of(&desktop.name).sealing).unwrap()),
+            signing: to_text(&signing_half(&keys_of(&desktop.name).signing)),
             nonce: to_text(joining.joining.unwrap().nonce.expose()),
         };
         if swaps_shown {

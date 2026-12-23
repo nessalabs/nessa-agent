@@ -5,6 +5,11 @@ use std::time::Duration;
 use async_trait::async_trait;
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{Owner, PrincipalId};
+use nessa_contract_work::methods::{
+    IssueChildren, IssueComment, IssueHandOff, IssueLinkExternal, IssueReadGithub, IssueReadText,
+    IssueSetHelper, IssueSetStatus, IssueUpdate,
+};
+use nessa_contract_work::shapes::{IssueErrorCode, IssueStartLead};
 use nessa_gateway_frame::testing::{admitted, person};
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused};
 use nessa_gateway_work::issues::{Board, Held, IssueDoor, IssuesArea, LeadRefused};
@@ -17,12 +22,8 @@ use nessa_issues::domain::{
 };
 use nessa_issues::infrastructure::{cedar::CedarIssuePolicyEvaluator, LocalIssueStore};
 use nessa_issues_wire::issue_ref;
+use nessa_product_values::shapes::WorkOwner;
 use nessa_product_values::{ErrorCode, Method};
-use nessa_protocol::product::generated::{IssueErrorCode, IssueStartLead, WorkOwner};
-use nessa_protocol::product::methods::{
-    IssueChildren, IssueComment, IssueHandOff, IssueLinkExternal, IssueReadGithub, IssueReadText,
-    IssueSetHelper, IssueSetStatus, IssueUpdate,
-};
 use nessa_types::app_identity::ExtensionAppId;
 use serde::de::DeserializeOwned;
 use serde::Serialize;

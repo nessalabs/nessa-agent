@@ -702,20 +702,6 @@ impl ConversationService {
         self.finish_switch(id, pending, true).await.map(Some)
     }
 
-    /// Whether the conversation has turns a restart or a failure left owed,
-    /// which the next opening resumes. Asked of the durable marks, not of
-    /// the copy resumption keeps, which is filled only after start.
-    async fn owes_turns(&self, id: &ConversationId) -> Result<bool, ConversationError> {
-        let Some(marks) = self.inner.unfinished_turns.get() else {
-            return Ok(false);
-        };
-        Ok(marks
-            .marked()
-            .await?
-            .iter()
-            .any(|mark| mark.conversation_id == *id))
-    }
-
     /// Whether the committed history holds `pending`'s handoff.
     async fn holds_switch(
         &self,

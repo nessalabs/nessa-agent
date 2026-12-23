@@ -6,8 +6,6 @@ use crate::mcp_servers::domain::{
     admit, configuration_digest, remote_configuration_digest, team_configuration_digest,
     ConfigurationKey, StandInRefusal,
 };
-#[cfg(unix)]
-use crate::timer::clock;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_ports::agent_execution::mcp_servers::{
     reaches_server, CallGate, McpConfigured, McpError, McpOpener, McpOwner, McpServerLaunch,
@@ -500,23 +498,6 @@ impl Relay {
             .await
             .map_err(opening_refused)
     }
-
-    /// Accept stand-ins on `relay` until the task is dropped.
-    #[cfg(unix)]
-    pub async fn listen(self: std::sync::Arc<Self>, relay: BoundRelay) {
-        loop {
-            match relay.listener.accept().await {
-                Ok((connection, _)) => {
-                    let relay = self.clone();
-                    tokio::spawn(async move { relay.serve(connection).await });
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "MCP relay socket could not accept a stand-in");
-                    clock::sleep(Duration::from_millis(100)).await;
-                }
-            }
-        }
-    }
 }
 
 /// `message` as a refusal says it: control characters as spaces, at most
@@ -528,65 +509,6 @@ pub fn said(message: &str) -> String {
         .map(|c| if c.is_control() { ' ' } else { c })
         .take(512)
         .collect()
-}
-
-/// The relay socket, bound, and the lock that says this gateway holds it.
-/// Both are held for as long as this lives; the lock is released when it is
-/// dropped or the process ends, however it ends.
-#[cfg(unix)]
-#[derive(Debug)]
-pub struct BoundRelay {
-    listener: tokio::net::UnixListener,
-    _lock: std::fs::File,
-}
-
-/// Bind the relay socket at `socket`, in a private directory of its own.
-///
-/// An exclusive lock on `<socket>.lock` beside it, held as long as the
-/// [`BoundRelay`], decides which gateway holds the socket: while another
-/// holds it, the bind fails with `AddrInUse` and nothing is touched; once
-/// none does, a socket an earlier run left behind is replaced. Anything at
-/// the path that is not a socket fails the bind.
-/// `<socket>.lock`: the lock beside the relay socket, named after all of it.
-#[cfg(unix)]
-pub fn lock_path(socket: &std::path::Path) -> std::path::PathBuf {
-    let mut name = socket.as_os_str().to_owned();
-    name.push(".lock");
-    name.into()
-}
-
-#[cfg(unix)]
-pub async fn bind(socket: &std::path::Path) -> io::Result<BoundRelay> {
-    use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
-    use std::os::unix::io::AsRawFd;
-    let directory = socket
-        .parent()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "socket has no directory"))?;
-    nessa_local_storage::create_directory(directory)?;
-    let lock = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(lock_path(socket))?;
-    // SAFETY: flock has no memory preconditions; the descriptor is open.
-    if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        return Err(io::Error::new(
-            io::ErrorKind::AddrInUse,
-            "another gateway holds this relay socket",
-        ));
-    }
-    match std::fs::symlink_metadata(socket) {
-        Ok(found) if found.file_type().is_socket() => std::fs::remove_file(socket)?,
-        Ok(_) => return Err(io::Error::new(io::ErrorKind::AlreadyExists, "not a socket")),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
-    }
-    Ok(BoundRelay {
-        listener: tokio::net::UnixListener::bind(socket)?,
-        _lock: lock,
-    })
 }
 
 #[cfg(all(test, unix))]

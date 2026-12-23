@@ -3099,9 +3099,7 @@ fn a_repeated_permission_id_is_still_one_review() {
 #[test]
 fn a_deadline_notice_stays_beside_a_declined_review_with_the_same_id() {
     use nessa_agent_domain::agent_execution::permissions::DeadlineReason;
-    use nessa_protocol::product::generated::{
-        ConversationNoticeKind, ConversationPart as WirePart,
-    };
+    use nessa_contract_sessions::shapes::{ConversationNoticeKind, ConversationPart as WirePart};
     let decline = DeclinedReview::selected(
         ReviewDeclineId::new("7").unwrap(),
         ReviewDecline::new(
@@ -3147,9 +3145,7 @@ fn a_deadline_notice_stays_beside_a_declined_review_with_the_same_id() {
 
 #[test]
 fn a_notice_kind_survives_the_product_wire() {
-    use nessa_protocol::product::generated::{
-        ConversationNoticeKind, ConversationPart as WirePart,
-    };
+    use nessa_contract_sessions::shapes::{ConversationNoticeKind, ConversationPart as WirePart};
     let view = shown(vec![
         event(ExecutionUpdate::Message(MessageChunk::text("hello"))),
         declined(refusal("Bash")),
@@ -3689,6 +3685,7 @@ mod artifacts {
             recorded_at: 1_700_000_000_000 + index as u64,
             execution_id: Some("execution".into()),
             name: format!("file-{index}.txt"),
+            title: None,
             digest: format!("sha256:{}", "01".repeat(32)),
             mime_type: "text/plain".into(),
             size: 1,

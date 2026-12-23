@@ -28,6 +28,7 @@ export interface LibraryWireRow {
   readonly conversationId?: string
   readonly artifactId: string
   readonly name: string
+  readonly title?: string
   readonly mimeType: string
   readonly kind: LibraryKind
   readonly size: number
@@ -78,8 +79,8 @@ export type LibraryRefusal = "unavailable" | "forbidden" | "stale-cursor" | "fai
 export class LibraryRefused extends Error {
   readonly refusal: LibraryRefusal
 
-  constructor(refusal: LibraryRefusal) {
-    super(refusal)
+  constructor(refusal: LibraryRefusal, options?: ErrorOptions) {
+    super(refusal, options)
     this.refusal = refusal
     this.name = "LibraryRefused"
   }

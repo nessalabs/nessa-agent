@@ -12,8 +12,8 @@ use nessa_auth::{
         AudienceId, CredentialId, MembershipId, OrganizationId, PrincipalId, Resource, ResourceId,
     },
 };
+use nessa_contract_machines::shapes::{PhoneDiscovery, PhoneOriginal};
 use nessa_local_storage::create_directory_beneath;
-use nessa_protocol::product::generated::{PhoneDiscovery, PhoneOriginal};
 use serde_json::{json, Value};
 use std::{fs, path::Path};
 use zeroize::Zeroizing;

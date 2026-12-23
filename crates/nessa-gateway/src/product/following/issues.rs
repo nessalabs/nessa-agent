@@ -8,18 +8,21 @@ use crate::product::{
 };
 use async_trait::async_trait;
 use nessa_auth::{application::session::AuthenticatedSession, domain::Owner};
+use nessa_contract_work::{
+    limits::MAX_ISSUE_COUNTS_PROJECTS,
+    shapes::{
+        IssueCard, IssueCounts, IssueFollowParams, IssueFollowed, IssueGithubMark,
+        IssueGithubReads, IssueProjectCount, IssueSourceState,
+    },
+};
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Refusal, Row, Then, Woken};
 use nessa_issues::{
     application::{IssueError, IssuesService, OldClosed, ProjectCount, SourceView},
     domain::{Issue, ProjectId},
 };
 use nessa_issues_wire::wire_card;
+use nessa_product_values::{limits::FOLLOW_ASK_AGAIN_MS, shapes::FollowErrorCode};
 use nessa_product_values::{ErrorCode, SharedRefusal};
-use nessa_protocol::product::generated::{
-    product_method, FollowErrorCode, IssueCard, IssueCounts, IssueFollowParams, IssueFollowed,
-    IssueGithubMark, IssueGithubReads, IssueProjectCount, IssueSourceState, FOLLOW_ASK_AGAIN_MS,
-    MAX_ISSUE_COUNTS_PROJECTS,
-};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeSet, HashMap},
@@ -79,9 +82,14 @@ impl Board {
         let Some(service) = &self.state.issues else {
             return Ok(None);
         };
-        let access = board_access(service, session, &self.owner, product_method::ISSUE_FOLLOW)
-            .map_err(|_| unavailable())?
-            .ok_or_else(not_permitted)?;
+        let access = board_access(
+            service,
+            session,
+            &self.owner,
+            nessa_contract_work::methods::names::ISSUE_FOLLOW,
+        )
+        .map_err(|_| unavailable())?
+        .ok_or_else(not_permitted)?;
         let permitted = match &self.project {
             Some(project) => self.may_read(session, access, project).await?,
             None => access == BoardAccess::Owner,
@@ -322,7 +330,10 @@ impl Reader<'_> {
         let Some(sources) = self.service.sources() else {
             return Ok(());
         };
-        if !self.also_may(product_method::ISSUE_READ_SOURCE).await? {
+        if !self
+            .also_may(nessa_contract_work::methods::names::ISSUE_READ_SOURCE)
+            .await?
+        {
             return Ok(());
         }
         let owner = self.board.owner.clone();
@@ -371,7 +382,10 @@ impl Reader<'_> {
         let Some(linked) = self.service.linked() else {
             return Ok(());
         };
-        if !self.also_may(product_method::ISSUE_READ_GITHUB).await? {
+        if !self
+            .also_may(nessa_contract_work::methods::names::ISSUE_READ_GITHUB)
+            .await?
+        {
             return Ok(());
         }
         let reads = linked

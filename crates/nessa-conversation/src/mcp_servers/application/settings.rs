@@ -81,7 +81,7 @@ use crate::mcp_servers::domain::{
     MANAGED_SERVER_NAME,
 };
 use nessa_mcp_authorization::application::{AuthorizationHandoff, BindingChange};
-use nessa_protocol::product_contract::generated::{
+use nessa_product_values::limits::{
     MCP_SERVER_INSPECT_DEADLINE_MS, MCP_SERVER_INSPECT_MAX_CONCURRENT,
     MCP_SERVER_INSPECT_MAX_TOOL_PAGES, MCP_SERVER_INSPECT_MAX_UI_READS,
 };
@@ -1089,7 +1089,7 @@ struct Published {
 /// The reason an outcome record names for a task that panicked before its
 /// change was published, or before its inspected server's launch began.
 const PANICKED: &str = "panicked";
-pub(in crate::mcp_servers) const AUTHORIZATION_HELD: &str = "authorization_held";
+pub const AUTHORIZATION_HELD: &str = "authorization_held";
 
 /// A new change's identity.
 fn operation_id() -> String {

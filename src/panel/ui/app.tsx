@@ -401,6 +401,13 @@ export function App({
     [],
   )
 
+  const answerRef = React.useRef(chat.answer)
+  answerRef.current = chat.answer
+  const handleSendAgain = React.useCallback(
+    (words: string) => void answerRef.current(textContent(words)),
+    [],
+  )
+
   const generating = chat.active.phase !== "idle"
 
   const conversationTabs: ChatTabItem[] = chat.conversations.map((item) => ({
@@ -603,6 +610,7 @@ export function App({
                   onProviderSignIn={onProviderSignIn}
                   canSignInToProvider={canSignInToProvider}
                   onUsageLimitAutoContinue={handleUsageLimitAutoContinue}
+                  onSendAgain={handleSendAgain}
                 />
 
                 {attachments.viewed && (

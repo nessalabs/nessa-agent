@@ -9,7 +9,7 @@ use crate::application::SelectionRecord;
 pub use grant_database::access_grants_path;
 pub use grant_database::ConversationStoreOpenError;
 use nessa_auth::application::owner_moves::OwnerMoving;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 mod model_changes;
 pub(super) use model_changes::cause_name;
 mod person_links;
@@ -219,8 +219,7 @@ pub struct LocalConversationStore {
     /// steer drops it after the save and before the provider injection
     /// wait, then compares the revision again.
     grant_gates: Arc<share_grants::GrantGates>,
-    /// Wakes grant subscriptions after a grant-log append commits.
-    grant_log: std::sync::Arc<tokio::sync::Notify>,
+    grant_log: tokio::sync::watch::Sender<u64>,
     /// When set, the next grant write blocks inside its blocking task,
     /// still holding the permit, until [`GrantWritePause::release`].
     #[cfg(any(test, feature = "test-support"))]
@@ -287,7 +286,7 @@ impl LocalConversationStore {
             grant_path,
             person_links: std::sync::RwLock::new(None),
             grant_gates: share_grants::GrantGates::new(),
-            grant_log: std::sync::Arc::new(tokio::sync::Notify::new()),
+            grant_log: tokio::sync::watch::Sender::new(0),
             #[cfg(any(test, feature = "test-support"))]
             grant_write_pause: Mutex::new(None),
             #[cfg(any(test, feature = "test-support"))]

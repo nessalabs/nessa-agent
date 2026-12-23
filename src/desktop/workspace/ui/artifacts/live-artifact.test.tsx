@@ -375,7 +375,7 @@ it("[LIVEUI-005|test|told-after-closing] says that typing was not saved, also on
   void gateway.host?.notSaved(lost).then(seen)
   const [toast] = toasts.state().toasts
   expect(toast).toMatchObject({
-    title: "Your last typing in Notes wasn’t saved",
+    title: "Your last typing in One wasn’t saved",
     details: "See you there",
   })
   expect(toast?.body).toContain("See you there")
@@ -545,6 +545,7 @@ it("[DOCAWAY-005|test|listed-while-away] keeps a document's name once it is open
       artifactId: "notes",
       about: {
         name: "notes.md",
+        title: "One",
         mimeType: "text/markdown",
         size: words.length,
         version: 1,

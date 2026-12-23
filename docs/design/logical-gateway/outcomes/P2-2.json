@@ -95,7 +95,9 @@
   {
     "id": "S18o",
     "item": "Agent account leases (in memory)",
-    "sites": ["crates/nessa-gateway-machines/src/agents/application/accounts/admission.rs"],
+    "sites": [
+      "crates/nessa-gateway-machines/src/agents/application/accounts/admission.rs"
+    ],
     "parts": [
       {
         "outcome": "replica"
@@ -107,7 +109,9 @@
   {
     "id": "S18q",
     "item": "Installed agent CLI status per agent (in memory, `LocalHostRuntimes`)",
-    "sites": ["crates/nessa-gateway-machines/src/agents/application/local_host_runtimes.rs"],
+    "sites": [
+      "crates/nessa-gateway-machines/src/agents/application/local_host_runtimes.rs"
+    ],
     "parts": [
       {
         "outcome": "replica"
@@ -278,7 +282,7 @@
   {
     "id": "N11",
     "item": "Desktop retirement request/result files",
-    "sites": ["crates/nessa-conversation/src/desktop_runtime/infrastructure/files.rs"],
+    "sites": ["crates/nessa-conversation-local/src/desktop_runtime/files.rs"],
     "parts": [
       {
         "outcome": "disabled"
@@ -427,7 +431,7 @@
     "id": "A11",
     "item": "`creating` + live cap 65,536 + SDK `LiveCapacity`",
     "sites": [
-      "crates/nessa-conversation/src/application/service.rs",
+      "crates/nessa-conversation/src/application/service/creating.rs",
       "crates/nessa-gateway/src/product/operational_limits.rs",
       "crates/nessa-agent-engine/src/agent_execution/subagents/memory.rs"
     ],
@@ -481,7 +485,12 @@
   {
     "id": "A15",
     "item": "`channel_switches`, `ownership_preparations`, `agent_tool_admissions`, `app_calls`, `agents_asked`",
-    "sites": ["crates/nessa-conversation/src/application/service.rs"],
+    "sites": [
+      "crates/nessa-conversation/src/application/service/creating.rs",
+      "crates/nessa-conversation/src/application/service/ending.rs",
+      "crates/nessa-conversation/src/application/service/moving.rs",
+      "crates/nessa-conversation/src/application/service/tools.rs"
+    ],
     "parts": [
       {
         "outcome": "leader"
@@ -508,7 +517,11 @@
   {
     "id": "A17",
     "item": "Retry/debt maps: `auto_pick_failures`, `picks_in_flight`, `persons_writing`, `auto_pick_takebacks`, `reconcile_retry_owed`, `submit_retry_owed`, `DeletionRetries`",
-    "sites": ["crates/nessa-conversation/src/application/service.rs"],
+    "sites": [
+      "crates/nessa-conversation/src/application/service/ending.rs",
+      "crates/nessa-conversation/src/application/service/reviewing.rs",
+      "crates/nessa-conversation/src/application/service/sending.rs"
+    ],
     "parts": [
       {
         "outcome": "leader"
@@ -967,7 +980,9 @@
   {
     "id": "A41",
     "item": "Resolved agent runtimes and their probe generations",
-    "sites": ["crates/nessa-gateway-machines/src/agents/application/local_host_runtimes.rs"],
+    "sites": [
+      "crates/nessa-gateway-machines/src/agents/application/local_host_runtimes.rs"
+    ],
     "parts": [
       {
         "outcome": "replica"
@@ -979,7 +994,9 @@
   {
     "id": "A42",
     "item": "Catalog agent sign-in checks and their answers",
-    "sites": ["crates/nessa-gateway-machines/src/agents/application/standard_sign_ins.rs"],
+    "sites": [
+      "crates/nessa-gateway-machines/src/agents/application/standard_sign_ins.rs"
+    ],
     "parts": [
       {
         "outcome": "replica"
@@ -1015,7 +1032,7 @@
   },
   {
     "id": "B23",
-    "item": "Nessa Cloud device directory listing (60 s, and on sign-in changes)",
+    "item": "Nessa Cloud device directory listing (once a day, and on sign-in changes)",
     "sites": ["crates/nessa-server/src/composition/nessa_cloud.rs"],
     "parts": [
       {
@@ -1024,6 +1041,18 @@
     ],
     "text": "Disabled hosted",
     "note": "Lists a personal Mac in its Nessa Cloud account's device directory so the owner's phone can find it; it runs only beside native linking, which is disabled hosted (B21)."
+  },
+  {
+    "id": "A49",
+    "item": "`Hands.sign_ins` (new Nessa Cloud sign-ins whose attempt still decides)",
+    "sites": ["crates/nessa-gateway/src/nessa_cloud/application/hands.rs"],
+    "parts": [
+      {
+        "outcome": "disabled"
+      }
+    ],
+    "text": "Disabled hosted",
+    "note": "The sign-ins themselves are in the vault, on the list of those to end. The memory only spares one while its attempt decides, and a restart forgets it, so the sign-in is ended."
   },
   {
     "id": "A46",

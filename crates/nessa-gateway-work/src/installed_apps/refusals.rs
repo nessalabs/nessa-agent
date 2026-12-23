@@ -1,14 +1,14 @@
-use nessa_gateway_frame::Refused;
-use nessa_installed_apps::application::{reason, AppsError};
-use nessa_installed_apps::transfer::TransferError;
-use nessa_product_values::ErrorCode;
-use nessa_protocol::product::methods::{
+use nessa_contract_work::methods::{
     AppsApproveVersionError, AppsBlockSourceError, AppsCatalogueError, AppsCatalogueReadError,
     AppsInstallError, AppsInstalledError, AppsIssueCredentialError, AppsPermissionsError,
     AppsReadError, AppsReviewError, AppsRevokeCredentialsError, AppsSetMountedError,
     AppsSetPermissionError, AppsStarterError, AppsStopError, AppsTransferBeginError,
     AppsTransferReadError, AppsTransferWriteError, AppsUninstallError, AppsUpdateError,
 };
+use nessa_gateway_frame::Refused;
+use nessa_installed_apps::application::{reason, AppsError};
+use nessa_installed_apps::transfer::TransferError;
+use nessa_product_values::ErrorCode;
 
 use super::malformed;
 

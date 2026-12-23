@@ -2,21 +2,19 @@
 use super::session::{CommandExchange, RpcKind, Session};
 use crate::read_only_sync::application::{
     follow::{Subscribed, Wait},
-    GatewayAttempt, GatewayError, GatewayOutcome, SubscriptionRefusal,
+    GatewayAttempt, GatewayError, GatewayOutcome,
 };
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
-use nessa_protocol::product::generated::{
-    product_method, CatalogueManifestRequest, ConversationCatalogueHeadParams,
-    ConversationCatalogueHeadResult, ConversationCatalogueManifestParams,
-    ConversationCatalogueManifestResult, ConversationCatalogueResolveParams,
-    ConversationCatalogueResolveResult, ConversationRecordsHeadParams,
-    ConversationRecordsHeadResult, ConversationRecordsPageParams, ConversationRecordsPageResult,
-    ConversationSubscribeParams,
+use nessa_contract_sessions::shapes::{
+    CatalogueManifestRequest, ConversationCatalogueHeadParams, ConversationCatalogueHeadResult,
+    ConversationCatalogueManifestParams, ConversationCatalogueManifestResult,
+    ConversationCatalogueResolveParams, ConversationCatalogueResolveResult,
+    ConversationRecordsHeadParams, ConversationRecordsHeadResult, ConversationRecordsPageParams,
+    ConversationRecordsPageResult, ConversationSubscribeParams,
 };
-use nessa_protocol::product::{catalogue_read, passive_read::ReadWireError, record_read};
-use nessa_protocol::product_contract::generated::{
-    CatalogueReadErrorCode, ConversationErrorCode, RecordReadErrorCode,
-};
+use nessa_contract_sessions::shapes::{CatalogueReadErrorCode, RecordReadErrorCode};
+use nessa_product_codecs::{catalogue_read, record_read};
+use nessa_protocol::product::passive_read::ReadWireError;
 use nessa_session_records::physical_record_schema;
 use nessa_session_view::{
     domain::ConversationId,
@@ -159,70 +157,18 @@ impl GatewayConnection {
             first,
         })
     }
-    /// Open the grant subscription and keep frames that arrived with the reply.
-    pub(crate) fn subscribe_grants(
-        &self,
-        after: Option<&nessa_protocol::product::generated::GrantStreamCursor>,
-        request_live_page: bool,
-    ) -> Result<bool, GatewayError> {
-        let open = |request_live_page: bool| {
-            let params = nessa_protocol::product::generated::GrantsSubscribeParams {
-                after: after.map(
-                    |cursor| nessa_protocol::product::generated::GrantStreamCursor {
-                        incarnation: cursor.incarnation.clone(),
-                        position: cursor.position.clone(),
-                    },
-                ),
-                request_live_page: request_live_page.then_some(true),
-            };
-            settled(self.run(|| {
-                self.0
-                    .try_borrow_mut()
-                    .map_err(|_| GatewayError::Busy)?
-                    .subscribe_grants(&params)
-            })?)
-        };
-        match open(request_live_page) {
-            Err(GatewayError::Subscription(SubscriptionRefusal::Conversation(
-                ConversationErrorCode::InvalidRequest,
-            ))) if request_live_page => open(false),
-            result => result,
-        }
-    }
-    /// The next grant frame or the subscription's end, as its own operation.
-    pub(crate) fn grant_page(
-        &self,
-        snapshot_id: &str,
-        after: Option<&nessa_protocol::product::generated::GrantStreamCursor>,
-    ) -> Result<(), GatewayError> {
-        let id = self
-            .0
-            .try_borrow()
-            .map_err(|_| GatewayError::Busy)?
-            .grant_subscription()
-            .ok_or(GatewayError::Busy)?;
-        let params = nessa_protocol::product::generated::GrantsPageParams {
-            subscription_id: id,
-            snapshot_id: snapshot_id.to_owned(),
-            after: after.map(
-                |cursor| nessa_protocol::product::generated::GrantStreamCursor {
-                    incarnation: cursor.incarnation.clone(),
-                    position: cursor.position.clone(),
-                },
-            ),
-        };
+    pub(crate) fn follow_grants(&self, after: Option<String>) -> Result<(), GatewayError> {
         settled(self.run(|| {
             self.0
                 .try_borrow_mut()
                 .map_err(|_| GatewayError::Busy)?
-                .grant_page(&params)
+                .follow_grants(after)
         })?)
     }
-    /// One grant frame, or `None` when the feed is idle. The socket stays up.
     pub(crate) fn poll_grant(
         &self,
         wait_ms: u64,
-    ) -> Result<Option<super::session::GrantDelivery>, GatewayError> {
+    ) -> Result<Option<super::GrantDelivery>, GatewayError> {
         settled(self.run(|| {
             self.0
                 .try_borrow_mut()
@@ -324,7 +270,7 @@ impl GatewaySource {
         let (scope, head) = match &self.target {
             Target::Record(conversation) => {
                 let wire: ConversationRecordsHeadResult = self.rpc(
-                    product_method::CONVERSATION_RECORDS_HEAD,
+                    nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD,
                     &ConversationRecordsHeadParams {
                         conversation_id: conversation.to_string(),
                         receiver_id: self.receiver.as_str().to_owned(),
@@ -336,7 +282,7 @@ impl GatewaySource {
             }
             Target::Catalogue(_) => {
                 let wire: ConversationCatalogueHeadResult = self.rpc(
-                    product_method::CONVERSATION_CATALOGUE_HEAD,
+                    nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD,
                     &ConversationCatalogueHeadParams {
                         receiver_id: self.receiver.as_str().to_owned(),
                         access_epoch: self.epoch.to_string(),
@@ -423,7 +369,7 @@ impl RecordSource for GatewaySource {
             let wire = record_read::wire_request(request);
             record_read::decode_page_request(&wire).map_err(|_| GatewayError::InvalidRequest)?;
             let wire: ConversationRecordsPageResult = self.rpc(
-                product_method::CONVERSATION_RECORDS_PAGE,
+                nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE,
                 &ConversationRecordsPageParams {
                     request: wire,
                     conversation_id: match &self.target {
@@ -457,7 +403,7 @@ impl CatalogueSource for GatewaySource {
                 .map_err(|_| GatewayError::InvalidRequest)?;
             self.check_scope(&request.pass.scope)?;
             let wire: ConversationCatalogueManifestResult = self.rpc(
-                product_method::CONVERSATION_CATALOGUE_MANIFEST,
+                nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_MANIFEST,
                 &ConversationCatalogueManifestParams {
                     access_epoch: self.epoch.to_string(),
                     request: CatalogueManifestRequest {
@@ -494,7 +440,7 @@ impl CatalogueSource for GatewaySource {
                 .find(|entry| &entry.key.id == id)
                 .ok_or(GatewayError::Correlation)?;
             let wire: ConversationCatalogueResolveResult = self.rpc(
-                product_method::CONVERSATION_CATALOGUE_RESOLVE,
+                nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_RESOLVE,
                 &ConversationCatalogueResolveParams {
                     access_epoch: self.epoch.to_string(),
                     pass: catalogue_read::wire_pass(pass),

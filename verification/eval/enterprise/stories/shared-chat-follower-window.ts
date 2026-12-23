@@ -12,20 +12,14 @@ import {
 import { gatewayExecutable } from "../../src/gateway-env.ts"
 import { repoRoot } from "../../src/capabilities.ts"
 import { startPersonalGateway, writeNativeConfig } from "../guest-topology.ts"
+import {
+  PAIR_TIMEOUT_MS,
+  pairGateway,
+  samePeerKey,
+  type PairedGateway,
+} from "../pair-gateways.ts"
 
-const SYNC_TIMEOUT_MS = 45_000
 const UI_TIMEOUT_MS = 30_000
-
-function samePeerKey(
-  left: readonly number[] | undefined,
-  right: readonly number[],
-): boolean {
-  return (
-    left !== undefined &&
-    left.length === right.length &&
-    left.every((byte, index) => byte === right[index])
-  )
-}
 
 async function grantSharedChat(
   follower: PersonClient,
@@ -33,41 +27,11 @@ async function grantSharedChat(
   grantorAddress: string,
   conversationId: string,
   abort: AbortSignal,
-): Promise<{ readonly peerKey: number[]; readonly credentialId: string }> {
-  const created = await grantor.pairing.create({ enrollee: "gateway" })
-  const joined = await follower.peer.enroll({
-    address: grantorAddress,
-    code: created.code,
-  })
-  const peerKey = [...joined.peerKey]
-  const claimed = await waitFor(
-    async () =>
-      (await grantor.pairing.status(created.status.invitationId)).claimedDeviceKey ??
-      null,
-    (key) => key !== null,
-    AbortSignal.any([abort, AbortSignal.timeout(30_000)]),
-    "follower to claim grantor invitation",
-  )
-  assert.ok(claimed)
-  const approved = await grantor.pairing.approve(created.status.invitationId, claimed)
-  assert.equal(approved.activationStopped, undefined)
-
-  const peer = await waitFor(
-    async () => {
-      const found = (await follower.peer.list()).items.find((item) =>
-        samePeerKey(item.peerKey, peerKey),
-      )
-      return found?.phase === "active" && found.credentialId ? found : null
-    },
-    (found) => found !== null,
-    AbortSignal.any([abort, AbortSignal.timeout(SYNC_TIMEOUT_MS)]),
-    "follower peer enrollment to become active",
-  )
-  assert.ok(peer?.credentialId)
-
-  await grantor.conversation.share(conversationId, peer.credentialId, ["read"])
+): Promise<PairedGateway> {
+  const paired = await pairGateway(follower, grantor, grantorAddress, abort)
+  await grantor.conversation.share(conversationId, paired.credentialId, ["read"])
   await follower.peer.follow({
-    peerKey: peer.peerKey,
+    peerKey: [...paired.peerKey],
     conversations: [conversationId],
     keepBytes: 268_435_456,
   })
@@ -77,10 +41,10 @@ async function grantSharedChat(
       return conversations.some((row) => row.conversationId === conversationId)
     },
     (listed) => listed,
-    AbortSignal.any([abort, AbortSignal.timeout(SYNC_TIMEOUT_MS)]),
+    AbortSignal.any([abort, AbortSignal.timeout(PAIR_TIMEOUT_MS)]),
     "granted chat to join follower conversation list",
   )
-  return { peerKey, credentialId: peer.credentialId }
+  return paired
 }
 
 export default story(
@@ -110,7 +74,7 @@ export default story(
       },
       abort,
     )
-    let peerKey: number[] | undefined
+    let peerKey: readonly number[] | undefined
     try {
       const chatId = randomUUID()
       const title = `Shared chat ${seed}`
@@ -266,7 +230,7 @@ export default story(
         await window.close()
       }
     } finally {
-      if (peerKey) await follower.peer.forget({ peerKey }).catch(() => {})
+      if (peerKey) await follower.peer.forget({ peerKey: [...peerKey] }).catch(() => {})
       await grantor.close()
     }
   },

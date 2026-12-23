@@ -136,10 +136,15 @@ impl fmt::Debug for McpAppResource {
 }
 
 impl ConversationService {
+    pub(in crate::application::service) fn app_calls_running(&self) -> usize {
+        MAX_APP_CALLS.saturating_sub(self.inner.tools.app_calls.available_permits())
+    }
+
     /// The apps the person always allows ("Always allow this app"), by
     /// server; `None` when this gateway runs no MCP apps.
     pub fn trusted_apps(&self) -> Option<Vec<String>> {
         self.inner
+            .tools
             .mcp_apps
             .as_ref()
             .map(|ports| ports.trusted.trusted())
@@ -155,7 +160,7 @@ impl ConversationService {
         caller: &ConversationCaller,
         server: &str,
     ) -> Result<bool, ConversationError> {
-        let Some(ports) = self.inner.mcp_apps.as_ref() else {
+        let Some(ports) = self.inner.tools.mcp_apps.as_ref() else {
             return Ok(false);
         };
         let operation = uuid::Uuid::new_v4().to_string();
@@ -298,7 +303,12 @@ impl ConversationService {
         let by = person(&super::super::answerer(&caller));
         // The conversation's apps, open or not: a release before the
         // conversation is open, or while it opens, is kept all the same.
-        let tickets = self.inner.mcp_apps.as_ref().map(|ports| &ports.tickets);
+        let tickets = self
+            .inner
+            .tools
+            .mcp_apps
+            .as_ref()
+            .map(|ports| &ports.tickets);
         self.apps_of(&id).release_app(&app, &by, || {
             if let Some(tickets) = tickets {
                 tickets.release_app(&id, &app, &by);
@@ -336,7 +346,7 @@ impl ConversationService {
         self.inner.records.with(id, |kept| {
             kept.apps
                 .get_or_insert_with(|| {
-                    let dropped = self.inner.mcp_apps.as_ref().map_or_else(
+                    let dropped = self.inner.tools.mcp_apps.as_ref().map_or_else(
                         || Arc::new(NoAppsToDrop) as _,
                         |ports| ports.dropped.clone(),
                     );
@@ -361,7 +371,7 @@ impl ConversationService {
         by: &McpAppInitiator,
     ) {
         self.apps_of(id).delete(by, || {
-            if let Some(ports) = &self.inner.mcp_apps {
+            if let Some(ports) = &self.inner.tools.mcp_apps {
                 ports.tickets.release_conversation(id, by);
             }
         });
@@ -379,7 +389,7 @@ impl ConversationService {
         by: &McpAppInitiator,
     ) {
         live.app_reviews.end(live.app_epoch, by, || {
-            if let Some(ports) = &self.inner.mcp_apps {
+            if let Some(ports) = &self.inner.tools.mcp_apps {
                 ports.tickets.release_conversation(id, by);
             }
         });
@@ -388,6 +398,7 @@ impl ConversationService {
     /// One of the [`MAX_APP_CALLS`], for a call's task to hold until it ends.
     fn app_call_permit(&self) -> Result<OwnedSemaphorePermit, ConversationError> {
         self.inner
+            .tools
             .app_calls
             .clone()
             .try_acquire_owned()
@@ -401,7 +412,7 @@ impl ConversationService {
         budget: std::time::Duration,
     ) -> bool {
         let all = u32::try_from(MAX_APP_CALLS).expect("a small bound");
-        nessa_timer::clock::timeout(budget, self.inner.app_calls.acquire_many(all))
+        nessa_timer::clock::timeout(budget, self.inner.tools.app_calls.acquire_many(all))
             .await
             .is_ok_and(|permits| permits.is_ok())
     }
@@ -1077,6 +1088,7 @@ impl ConversationService {
         // No MCP servers: no tool call has a UI, so there is no app.
         let ports = self
             .inner
+            .tools
             .mcp_apps
             .clone()
             .ok_or(ConversationError::McpApp(McpAppError::AppUnknown))?;

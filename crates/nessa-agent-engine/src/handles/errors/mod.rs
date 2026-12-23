@@ -1,0 +1,24 @@
+//! One error type per operation, and the causes they share.
+//!
+//! Each says what to do next by its variant, and [`Applied`] by what is safe:
+//! after `Applied::No` nothing happened and nothing will, so the call can be
+//! made again.
+
+mod causes;
+mod fault;
+mod operations;
+
+pub use causes::{
+    Aftermath, EvidenceFault, InputRefusal, Leftover, ProviderFault, StartFault, UsageLimit,
+};
+pub use nessa_agent_core::fate::Applied;
+pub use operations::{CloseError, ReviewError, SendError, StartError, TurnError, TurnFault};
+
+pub(super) use operations::{
+    aftermath, close_failure, question_failure, review_failure, send_failure, start_failure,
+    Refused,
+};
+
+#[cfg(test)]
+#[path = "../../../tests/handles/errors.rs"]
+mod tests;

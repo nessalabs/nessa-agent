@@ -8,14 +8,15 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::Owner;
-use nessa_gateway_frame::{AdmittedAs, Caller, Refused, Routes};
-use nessa_issues::application::IssuesService;
-use nessa_issues::domain::{Issue, ProjectId, ThreadId};
-use nessa_protocol::product::generated::{IssueErrorCode, IssueStartLead, WorkOwner};
-use nessa_protocol::product::methods::{
+use nessa_contract_work::methods::{
     IssueChildren, IssueComment, IssueHandOff, IssueLinkExternal, IssueReadGithub, IssueReadText,
     IssueSetHelper, IssueSetStatus, IssueUpdate,
 };
+use nessa_contract_work::shapes::{IssueErrorCode, IssueStartLead};
+use nessa_gateway_frame::{AdmittedAs, Caller, Refused, Routes};
+use nessa_issues::application::IssuesService;
+use nessa_issues::domain::{Issue, ProjectId, ThreadId};
+use nessa_product_values::shapes::WorkOwner;
 
 use self::refusals::{refused, Told};
 

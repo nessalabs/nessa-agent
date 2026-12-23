@@ -15,27 +15,31 @@ use crate::product::{
     state::{note_limit, ProductRouteState},
 };
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{
-    product_method, ConversationSubscribeEventsParams, ConversationSubscribeListParams,
-    ConversationSubscribeParams, ConversationSubscribeResult, ConversationSubscriptionErrorCode,
-    ConversationUnsubscribeParams, GrantStreamCursor, GrantsPageParams, GrantsSubscribeParams,
-    GrantsUnsubscribeParams, MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS,
-    MAX_CONNECTION_GRANT_SUBSCRIPTIONS, MAX_CONNECTION_LIST_SUBSCRIPTIONS,
-    MAX_EVENT_SUBSCRIPTION_KINDS, MIN_EVENT_SUBSCRIPTION_KINDS,
-    NON_NULL_EVENT_SUBSCRIPTION_OPTIONS, UNIQUE_EVENT_SUBSCRIPTION_KINDS,
+use nessa_contract_sessions::shapes::ConversationSubscribeResult;
+use nessa_contract_sessions::{
+    limits::{
+        MAX_EVENT_SUBSCRIPTION_KINDS, MIN_EVENT_SUBSCRIPTION_KINDS,
+        NON_NULL_EVENT_SUBSCRIPTION_OPTIONS, UNIQUE_EVENT_SUBSCRIPTION_KINDS,
+    },
+    shapes::{
+        ConversationSubscribeEventsParams, ConversationSubscribeListParams,
+        ConversationSubscribeParams, ConversationUnsubscribeParams,
+    },
 };
-use nessa_protocol::product::passive_read::decimal_u64;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::{
+    limits::{MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_LIST_SUBSCRIPTIONS},
+    shapes::ConversationSubscriptionErrorCode,
+};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock::Instant;
 use std::sync::Arc;
-use tokio::{sync::mpsc, sync::OwnedSemaphorePermit, task::AbortHandle};
+use tokio::{sync::OwnedSemaphorePermit, task::AbortHandle};
 
 struct Entry {
     id: String,
     target: Target,
     task: AbortHandle,
-    pages: Option<mpsc::Sender<super::grants::GrantPage>>,
 }
 
 pub(in crate::product) struct ConnectionSubscriptions {
@@ -62,13 +66,10 @@ impl ConnectionSubscriptions {
     pub fn method(method: &str) -> bool {
         matches!(
             method,
-            product_method::CONVERSATION_SUBSCRIBE
-                | product_method::CONVERSATION_SUBSCRIBE_EVENTS
-                | product_method::CONVERSATION_SUBSCRIBE_LIST
-                | product_method::CONVERSATION_UNSUBSCRIBE
-                | product_method::GRANTS_SUBSCRIBE
-                | product_method::GRANTS_PAGE
-                | product_method::GRANTS_UNSUBSCRIBE
+            nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE
+                | nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE_EVENTS
+                | nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE_LIST
+                | nessa_contract_sessions::methods::names::CONVERSATION_UNSUBSCRIBE
         )
     }
 
@@ -81,10 +82,7 @@ impl ConnectionSubscriptions {
     }
 
     pub fn stops(method: &str) -> bool {
-        matches!(
-            method,
-            product_method::CONVERSATION_UNSUBSCRIBE | product_method::GRANTS_UNSUBSCRIBE
-        )
+        method == nessa_contract_sessions::methods::names::CONVERSATION_UNSUBSCRIBE
     }
 
     pub fn begin(
@@ -100,69 +98,17 @@ impl ConnectionSubscriptions {
             return Some(invalid());
         }
         self.collect();
-        if frame.method == product_method::GRANTS_PAGE {
-            let Ok(params) = serde_json::from_value::<GrantsPageParams>(frame.params.clone())
+        if Self::stops(&frame.method) {
+            let Ok(params) =
+                serde_json::from_value::<ConversationUnsubscribeParams>(frame.params.clone())
             else {
                 return Some(invalid());
             };
-            let Some(entry) = self
+            let Some(position) = self
                 .entries
                 .iter()
-                .find(|entry| entry.id == params.subscription_id.as_str())
+                .position(|entry| entry.id == params.subscription_id)
             else {
-                return Some(nothing_done(
-                    &frame.id,
-                    ConversationSubscriptionErrorCode::UnknownSubscription.as_str(),
-                ));
-            };
-            let Some(pages) = &entry.pages else {
-                return Some(nothing_done(
-                    &frame.id,
-                    ConversationSubscriptionErrorCode::UnknownSubscription.as_str(),
-                ));
-            };
-            let after = match params.after.as_ref().map(grant_cursor) {
-                Some(None) => return Some(invalid()),
-                after => after.flatten(),
-            };
-            if pages
-                .try_send(super::grants::GrantPage {
-                    snapshot_id: params.snapshot_id,
-                    after,
-                })
-                .is_err()
-            {
-                return Some(nothing_done(
-                    &frame.id,
-                    ConversationSubscriptionErrorCode::UnknownSubscription.as_str(),
-                ));
-            }
-            return Some(success(
-                &frame.id,
-                &ConversationSubscribeResult {
-                    subscription_id: params.subscription_id,
-                },
-            ));
-        }
-        if Self::stops(&frame.method) {
-            let subscription_id = if frame.method == product_method::GRANTS_UNSUBSCRIBE {
-                let Ok(params) =
-                    serde_json::from_value::<GrantsUnsubscribeParams>(frame.params.clone())
-                else {
-                    return Some(invalid());
-                };
-                params.subscription_id
-            } else {
-                let Ok(params) =
-                    serde_json::from_value::<ConversationUnsubscribeParams>(frame.params.clone())
-                else {
-                    return Some(invalid());
-                };
-                params.subscription_id
-            };
-            let Some(position) = self.entries.iter().position(|entry| {
-                entry.id == subscription_id && entry.target.stopped_by() == frame.method
-            }) else {
                 return Some(nothing_done(
                     &frame.id,
                     ConversationSubscriptionErrorCode::UnknownSubscription.as_str(),
@@ -180,20 +126,9 @@ impl ConnectionSubscriptions {
                 },
             ));
         }
-        let target = if frame.method == product_method::GRANTS_SUBSCRIBE {
-            let Ok(params) = serde_json::from_value::<GrantsSubscribeParams>(frame.params.clone())
-            else {
-                return Some(invalid());
-            };
-            let after = match params.after.as_ref().map(grant_cursor) {
-                Some(None) => return Some(invalid()),
-                after => after.flatten(),
-            };
-            Target::Grants {
-                after,
-                request_live_page: params.request_live_page == Some(true),
-            }
-        } else if frame.method == product_method::CONVERSATION_SUBSCRIBE_EVENTS {
+        let target = if frame.method
+            == nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE_EVENTS
+        {
             if NON_NULL_EVENT_SUBSCRIPTION_OPTIONS.iter().any(|field| {
                 frame
                     .params
@@ -236,7 +171,7 @@ impl ConnectionSubscriptions {
                     .map(|kind| kind.as_str().to_owned())
                     .collect(),
             }
-        } else if frame.method == product_method::CONVERSATION_SUBSCRIBE {
+        } else if frame.method == nessa_contract_sessions::methods::names::CONVERSATION_SUBSCRIBE {
             let Ok(params) =
                 serde_json::from_value::<ConversationSubscribeParams>(frame.params.clone())
             else {
@@ -271,30 +206,8 @@ impl ConnectionSubscriptions {
             ))
         };
         let service = state.conversation.service.clone();
-        match target {
-            Target::View { .. } | Target::List { .. } | Target::Events { .. }
-                if service.is_none() =>
-            {
-                return not_configured()
-            }
-            _ => {}
-        }
-        let capacity = || {
-            nothing_done(
-                &frame.id,
-                ConversationSubscriptionErrorCode::SubscriptionCapacity.as_str(),
-            )
-        };
-        if matches!(target, Target::Grants { .. })
-            && self
-                .entries
-                .iter()
-                .filter(|entry| matches!(entry.target, Target::Grants { .. }))
-                .count()
-                >= MAX_CONNECTION_GRANT_SUBSCRIPTIONS
-        {
-            note_limit("socket.grant_subscriptions");
-            return Some(capacity());
+        if service.is_none() {
+            return not_configured();
         }
         if self.entries.iter().any(|entry| entry.target.same(&target)) {
             return Some(nothing_done(
@@ -308,8 +221,8 @@ impl ConnectionSubscriptions {
                 ConversationSubscriptionErrorCode::SubscriptionCapacity.as_str(),
             )
         };
-        let bound = match target {
-            Target::View { .. } | Target::Events { .. } => Some((
+        let (limit, of_kind, named) = match target {
+            Target::View { .. } | Target::Events { .. } => (
                 MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS,
                 self.entries
                     .iter()
@@ -318,22 +231,19 @@ impl ConnectionSubscriptions {
                     })
                     .count(),
                 "socket.conversation_subscriptions",
-            )),
-            Target::List { .. } => Some((
+            ),
+            Target::List { .. } => (
                 MAX_CONNECTION_LIST_SUBSCRIPTIONS,
                 self.entries
                     .iter()
                     .filter(|entry| matches!(entry.target, Target::List { .. }))
                     .count(),
                 "socket.list_subscriptions",
-            )),
-            Target::Grants { .. } => None,
+            ),
         };
-        if let Some((limit, of_kind, named)) = bound {
-            if of_kind >= limit {
-                note_limit(named);
-                return Some(capacity());
-            }
+        if of_kind >= limit {
+            note_limit(named);
+            return Some(capacity());
         }
         let Some(minted) = self.minted.checked_add(1) else {
             return Some(capacity());
@@ -343,12 +253,6 @@ impl ConnectionSubscriptions {
             return Some(capacity());
         }
         self.minted = minted;
-        let (page_sender, pages) = if matches!(target, Target::Grants { .. }) {
-            let (sender, receiver) = mpsc::channel(4);
-            (Some(sender), Some(receiver))
-        } else {
-            (None, None)
-        };
         let task = tokio::spawn(run(Run::new(
             state.clone(),
             service,
@@ -359,24 +263,15 @@ impl ConnectionSubscriptions {
             self.deliveries.clone(),
             slot,
             received_at,
-            pages,
             self.focus.clone(),
         )));
         self.entries.push(Entry {
             id,
             target,
-            pages: page_sender,
             task: task.abort_handle(),
         });
         None
     }
-}
-
-fn grant_cursor(wire: &GrantStreamCursor) -> Option<Cursor> {
-    Some(Cursor {
-        incarnation: wire.incarnation.clone(),
-        position: decimal_u64(&wire.position).ok()?,
-    })
 }
 
 impl Drop for ConnectionSubscriptions {

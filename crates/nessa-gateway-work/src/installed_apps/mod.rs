@@ -11,15 +11,15 @@ mod wire;
 
 use std::sync::Arc;
 
-use nessa_gateway_frame::{Refused, Routes};
-use nessa_installed_apps::application::{AppConversations, InstalledApps};
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
+use nessa_contract_work::methods::{
     AppsApproveVersion, AppsBlockSource, AppsCatalogue, AppsCatalogueRead, AppsInstall,
     AppsInstalled, AppsIssueCredential, AppsPermissions, AppsRead, AppsReview,
     AppsRevokeCredentials, AppsSetMounted, AppsSetPermission, AppsStarter, AppsStop,
     AppsTransferBegin, AppsTransferRead, AppsTransferWrite, AppsUninstall, AppsUpdate,
 };
+use nessa_gateway_frame::{Refused, Routes};
+use nessa_installed_apps::application::{AppConversations, InstalledApps};
+use nessa_product_values::SharedRefusal;
 use nessa_types::app_identity::ExtensionAppId;
 
 pub use audit::DurableAppsAudit;

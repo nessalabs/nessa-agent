@@ -1,17 +1,17 @@
 use async_trait::async_trait;
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_installed_apps::application::caller_of;
-use nessa_protocol::product::generated::{
+use nessa_contract_work::methods::{
+    AppsIssueCredential, AppsIssueCredentialError, AppsPermissions, AppsPermissionsError,
+    AppsRevokeCredentials, AppsRevokeCredentialsError, AppsSetMounted, AppsSetMountedError,
+    AppsSetPermission, AppsSetPermissionError, AppsStop, AppsStopError,
+};
+use nessa_contract_work::shapes::{
     AppsIssueCredentialParams, AppsIssueCredentialResult, AppsPermissionsParams,
     AppsPermissionsResult, AppsRevokeCredentialsParams, AppsRevokeCredentialsResult,
     AppsSetMountedParams, AppsSetMountedResult, AppsSetPermissionParams, AppsSetPermissionResult,
     AppsStopParams, AppsStopResult,
 };
-use nessa_protocol::product::methods::{
-    AppsIssueCredential, AppsIssueCredentialError, AppsPermissions, AppsPermissionsError,
-    AppsRevokeCredentials, AppsRevokeCredentialsError, AppsSetMounted, AppsSetMountedError,
-    AppsSetPermission, AppsSetPermissionError, AppsStop, AppsStopError,
-};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_installed_apps::application::caller_of;
 
 use super::installs::{setup_of, wire_rights};
 use super::refusals::{unchanged, unread};

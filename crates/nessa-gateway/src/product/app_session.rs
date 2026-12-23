@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::product::method_list::ProductMethod;
 use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::{Sink, Stream, StreamExt};
@@ -11,10 +12,10 @@ use nessa_auth::application::session::{
     AdmitAppCall, AppCallAsk, AppCallFacts, AuthenticateAppSession, AuthenticatedSession,
     ReadCurrentAppSession, ScopedAppSession,
 };
-use nessa_protocol::product::generated::{
-    AgentRuntimeCommandErrorCode, ApprovalMode, AppsErrorCode, ChannelErrorCode,
-    ConversationCreateParams, ProductMethod,
-};
+use nessa_contract_machines::shapes::AgentRuntimeCommandErrorCode;
+use nessa_contract_sessions::shapes::ConversationCreateParams;
+use nessa_contract_work::shapes::AppsErrorCode;
+use nessa_product_values::shapes::{ApprovalMode, ChannelErrorCode};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock::{interval, timeout};
 use nessa_types::app_identity::ExtensionAppId;
@@ -30,7 +31,7 @@ use super::socket::{bounded, bounded_success, close_reason, close_session, send}
 use super::state::ProductRouteState;
 use super::wire::ready_frame;
 use nessa_installed_apps::application::{AppCredentialAuthority, AppsError, InstalledApps};
-use nessa_protocol::product_contract::generated::SessionCloseReason;
+use nessa_product_values::shapes::SessionCloseReason;
 
 mod way_in;
 
@@ -510,7 +511,6 @@ async fn dispatch(
     match right.group {
         AppRightGroup::Agents => super::socket::agents(state, app, method, frame).await,
         AppRightGroup::Artifacts => match method {
-            ProductMethod::ArtifactSave => super::app_artifacts::save(state, session, frame).await,
             ProductMethod::ArtifactRead => {
                 super::attachment::dispatch_read(state, app, frame).await
             }

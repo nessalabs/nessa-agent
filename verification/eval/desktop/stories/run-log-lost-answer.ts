@@ -103,10 +103,10 @@ export default story(
         ],
       )
       const failed = lines.find(({ event }) => event === "failed")
-      assert.equal(failed?.part, "nessa-pages")
+      assert.equal(failed?.part, "nessa-cloud")
       assert.equal(failed?.step, "POST /pages/*/switch")
       const before = failed?.before?.map(([, step]) => step) ?? []
-      assert.ok(before.includes("nessa-pages POST /pages"), before.join())
+      assert.ok(before.includes("nessa-cloud POST /pages"), before.join())
 
       await client.conversation.delete(chat)
       const told = await waitFor(

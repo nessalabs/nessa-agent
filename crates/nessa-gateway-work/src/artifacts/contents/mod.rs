@@ -13,16 +13,16 @@ use nessa_artifacts::application::Written;
 use nessa_artifacts::domain::CommentId;
 use nessa_auth::application::people_admin::PersonAdmin;
 use nessa_auth::domain::{PersonName, PrincipalId};
+use nessa_contract_work::methods::{
+    ArtifactComment, ArtifactComments, ArtifactGet, ArtifactReplies, ArtifactReply,
+    ArtifactResolve, ArtifactRevise, ArtifactVersions,
+};
 use nessa_conversation::application::{
     ArtifactCommentsView, ArtifactListing, ArtifactReach, ArtifactRepliesView,
     ArtifactRevise as Revision, CommentAnswer, CommentAsk, CommentReader, ConversationCaller,
 };
 use nessa_gateway_frame::{AdmittedAs, Caller, Refused, Routes};
 use nessa_product_values::{ErrorCode, Method, SharedRefusal};
-use nessa_protocol::product::methods::{
-    ArtifactComment, ArtifactComments, ArtifactGet, ArtifactReplies, ArtifactReply,
-    ArtifactResolve, ArtifactRevise, ArtifactVersions,
-};
 use nessa_session_view::domain::ConversationId;
 
 use self::refusals::Told;

@@ -2,23 +2,26 @@ use async_trait::async_trait;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use nessa_app_package::{fits_inline, InlinePackage, ServerRuntime};
-use nessa_gateway_frame::{Caller, ConnectionId, Handle, Refused};
-use nessa_installed_apps::application::Checked;
-use nessa_installed_apps::transfer::{MAX_TRANSFER_BYTES, MAX_TRANSFER_PART_BYTES};
-use nessa_product_values::NoParams;
-use nessa_protocol::product::generated::{
-    AppPackage, AppReview, AppServerRuntime, AppTransfer, AppsCatalogueReadParams,
-    AppsCatalogueResult, AppsPackageResult, AppsReadParams, AppsReviewParams, AppsStarterParams,
-    AppsTransferBeginParams, AppsTransferBeginResult, AppsTransferReadParams,
-    AppsTransferReadResult, AppsTransferWriteParams, AppsTransferWriteResult,
-    MAX_APP_TRANSFER_BYTES, MAX_APP_TRANSFER_PART_BYTES,
-};
-use nessa_protocol::product::methods::{
+use nessa_contract_work::methods::{
     AppsApproveVersionError, AppsCatalogue, AppsCatalogueError, AppsCatalogueRead,
     AppsCatalogueReadError, AppsInstallError, AppsRead, AppsReadError, AppsReview, AppsReviewError,
     AppsStarter, AppsStarterError, AppsTransferBegin, AppsTransferBeginError, AppsTransferRead,
     AppsTransferReadError, AppsTransferWrite, AppsTransferWriteError, AppsUpdateError,
 };
+use nessa_contract_work::{
+    limits::{MAX_APP_TRANSFER_BYTES, MAX_APP_TRANSFER_PART_BYTES},
+    shapes::{
+        AppPackage, AppReview, AppServerRuntime, AppTransfer, AppsCatalogueReadParams,
+        AppsCatalogueResult, AppsPackageResult, AppsReadParams, AppsReviewParams,
+        AppsStarterParams, AppsTransferBeginParams, AppsTransferBeginResult,
+        AppsTransferReadParams, AppsTransferReadResult, AppsTransferWriteParams,
+        AppsTransferWriteResult,
+    },
+};
+use nessa_gateway_frame::{Caller, ConnectionId, Handle, Refused};
+use nessa_installed_apps::application::Checked;
+use nessa_installed_apps::transfer::{MAX_TRANSFER_BYTES, MAX_TRANSFER_PART_BYTES};
+use nessa_product_values::NoParams;
 use nessa_timer::clock;
 
 use super::refusals::{not_held, unread, FromTransfer};

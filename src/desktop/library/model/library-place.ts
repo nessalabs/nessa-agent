@@ -21,6 +21,7 @@ export type LibraryNaming =
       readonly kind: "artifact"
       readonly artifact: ArtifactRef
       readonly from: string
+      readonly title?: string
     }
 
 export interface LibraryPlace {
@@ -45,7 +46,7 @@ export type LibraryPlaceEvent =
     }
   | {
       readonly type: "renameArtifact"
-      readonly artifact: ArtifactRef & { readonly name: string }
+      readonly artifact: ArtifactRef & { readonly name: string; readonly title?: string }
     }
   | { readonly type: "named" }
   | { readonly type: "folders"; readonly folders: readonly FolderRef[] }
@@ -120,10 +121,15 @@ export function stepLibraryPlace(
           }
         : place
     case "renameArtifact": {
-      const { gatewayId, artifactId, name } = event.artifact
+      const { gatewayId, artifactId, name, title } = event.artifact
       return {
         ...place,
-        naming: { kind: "artifact", artifact: { gatewayId, artifactId }, from: name },
+        naming: {
+          kind: "artifact",
+          artifact: { gatewayId, artifactId },
+          from: name,
+          ...(title === undefined ? {} : { title }),
+        },
       }
     }
     case "named":

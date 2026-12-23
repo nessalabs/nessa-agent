@@ -3,7 +3,7 @@ use std::sync::Arc;
 use nessa_account_key_core::{is_skipped, read_record, Following, Offered, Reading, Seen};
 use nessa_cloud_contract::{AccountKey, AccountKeyHolder, DeviceIntroduction, ServerAccess};
 use nessa_cloud_sealing::{
-    open_account_secret, AccountKeys as KeyPairs, AccountSecret, AccountSecretFor,
+    open_account_secret, random_id, AccountKeys as KeyPairs, AccountSecret, AccountSecretFor,
     AccountSecretLock, Entropy, SealingProblem,
 };
 use tokio::sync::{watch, Mutex};
@@ -17,10 +17,10 @@ use super::{
     RecoveryCodes, Session, SignedIn, StoreProblem, TypedCode, VaultCode,
 };
 use crate::domain::{
-    code_of, devices_of, earlier_secret, first_record, names_each_device_once, new_id,
-    next_version, own_secret, same_key, staying, still_approved, with_device, Accepted,
-    AccountKeyProblem, Behind, CodeHalves, DeviceCard, Draft, Held, Kept, KeyServiceProblem,
-    KnownKey, OwnKey, Replacing, Settled,
+    code_of, devices_of, earlier_secret, first_record, names_each_device_once, next_version,
+    own_secret, same_key, staying, still_approved, with_device, Accepted, AccountKeyProblem,
+    Behind, CodeHalves, DeviceCard, Draft, Held, Kept, KeyServiceProblem, KnownKey, OwnKey,
+    Replacing, Settled,
 };
 
 pub(super) const MOST_TRIES: usize = 4;
@@ -389,7 +389,7 @@ impl AccountKeys {
         let kept = match line.store(line.kept.load(generation, account)).await? {
             Some(kept) => kept,
             None => {
-                let kept = Kept::new(&*self.world.entropy)?;
+                let kept = Kept::default();
                 line.store(line.kept.save(generation, account, &kept))
                     .await?;
                 kept
@@ -490,7 +490,7 @@ impl AccountKeys {
         cause: &'static str,
     ) -> Result<(), AccountKeyProblem> {
         let record = AuditRecord {
-            operation_id: new_id(&*self.world.entropy, "operation_")?,
+            operation_id: random_id(&*self.world.entropy, "operation_")?,
             account: session.account,
             device: session.device,
             initiator,
@@ -511,7 +511,7 @@ impl AccountKeys {
         let By { initiator, reached } = by.into();
         self.writes_every_end().await?;
         let mut record = AuditRecord {
-            operation_id: new_id(&*self.world.entropy, "operation_")?,
+            operation_id: random_id(&*self.world.entropy, "operation_")?,
             account: line.session().account.clone(),
             device: line.session().device.clone(),
             initiator,
@@ -625,7 +625,7 @@ impl AccountKeys {
         let held = held.filter(|_| reach == Reach::SameVersion);
         let secret = match held {
             Some(held) => Some(held.secret.clone()),
-            None => match own_secret(&record, device, &open.kept.sealing) {
+            None => match own_secret(&record, device, &open.line.keys().sealing) {
                 Err(SealingProblem::CannotOpen) => None,
                 secret => secret?,
             },
@@ -849,13 +849,12 @@ impl AccountKeys {
         mut draft: Draft,
         own: &OwnKey,
     ) -> Result<Sent, AccountKeyProblem> {
-        let session = open.line.session();
-        open.kept
-            .introducer(&session.account, &session.device)
+        open.line
+            .introducer(&open.kept)
             .introduces_all(&mut draft.locks)?;
         let keys = KeyPairs::of(&own.secret)?;
         let revision = draft.revision();
-        let request = draft.sign(new_id(&*self.world.entropy, "request_")?, &keys)?;
+        let request = draft.sign(random_id(&*self.world.entropy, "request_")?, &keys)?;
         match open.line.save_account_key(on, &request).await {
             Ok(record) => {
                 if record.revision != revision || record.signature != request.signature {
@@ -884,7 +883,7 @@ impl AccountKeys {
             let Some(mut draft) = decide(&now)? else {
                 return Ok(now);
             };
-            let mine = open.kept.card(&open.line.session().device)?;
+            let mine = open.line.card()?;
             draft.goes_by(&*self.world.entropy, &now.own, &mine)?;
             match self.send(on, open, draft, &now.own).await? {
                 Sent::Stored(stored) => return Ok(*stored),
@@ -1009,7 +1008,7 @@ impl AccountKeys {
                 .await?
                 .ok_or(AccountKeyProblem::RecoveryCodeMissing)?;
             let first = self.first_key(&mut open, recovery.halves).await?;
-            let mine = open.kept.card(&line.session().device)?;
+            let mine = line.card()?;
             let draft = first_record(
                 &*self.world.entropy,
                 &line.session().account,
@@ -1071,7 +1070,7 @@ impl AccountKeys {
                 };
                 let sent = match opened {
                     Ok(follows) => {
-                        let mine = open.kept.card(&line.session().device)?;
+                        let mine = line.card()?;
                         let others = |record: &AccountKey| {
                             let named = devices_of(record).filter(|one| *one != mine.device);
                             named.map(str::to_owned).collect::<Vec<_>>()
@@ -1102,7 +1101,7 @@ impl AccountKeys {
                     }
                     Err(AccountKeyProblem::RecoveryCodeWrong) if !is_replaced && !is_full => {
                         let secret = opened_with_code(&newest, &line.session().account, &*typed)?;
-                        let mine = open.kept.card(&line.session().device)?;
+                        let mine = line.card()?;
                         let draft =
                             with_device(&*self.world.entropy, &newest, &secret, &mine, Vec::new())?;
                         let own = self.opens(&open, &newest, secret, &[]).await?;
@@ -1242,7 +1241,7 @@ impl AccountKeys {
                     follows: &now.own,
                     newest: now.accepted().seen,
                     server_access: now.record.server_access,
-                    devices: staying(&now.record, &[], &open.kept.card(&line.session().device)?)?,
+                    devices: staying(&now.record, &[], &line.card()?)?,
                     code: new.halves,
                     typed: typed.as_deref(),
                 };
@@ -1303,9 +1302,7 @@ impl AccountKeys {
                 if !may_come {
                     return Err(AccountKeyProblem::DeviceNotFound);
                 }
-                let introducer = open
-                    .kept
-                    .introducer(&line.session().account, &line.session().device);
+                let introducer = line.introducer(&open.kept);
                 let mut strangers = introducer.strangers(&now.record.locks, device)?;
                 let gone = |one: &&String| {
                     *one != device && devices_of(&now.record).all(|named| named != *one)
@@ -1313,11 +1310,7 @@ impl AccountKeys {
                 strangers.extend(seen.iter().filter(gone).cloned());
                 let mut left_out = strangers.clone();
                 left_out.push(device.to_owned());
-                let devices = staying(
-                    &now.record,
-                    &left_out,
-                    &open.kept.card(&line.session().device)?,
-                )?;
+                let devices = staying(&now.record, &left_out, &line.card()?)?;
                 if devices.is_empty() {
                     return Err(AccountKeyProblem::LastDevice);
                 }

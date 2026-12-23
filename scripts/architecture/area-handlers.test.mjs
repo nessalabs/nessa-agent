@@ -36,7 +36,7 @@ test("[BORDER-012] a handler that is written or registered off the list is refus
   for (const area of [
     handler("FolderList"),
     handler("methods::FolderList"),
-    handler("::nessa_protocol::product::methods::FolderList"),
+    handler("::nessa_contract_work::methods::FolderList"),
     handler("\n    methods::FolderList,\n"),
     "Routes::new().on::<FolderList, _>(&area)",
     "Routes::new().on_within::<\n    methods::FolderList,\n    _,\n>(&area, LONG)",

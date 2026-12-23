@@ -2,17 +2,18 @@ use nessa_app_package::{
     AppCommand, AppSetup, AppView, CommandSubject, DesktopRequest, InlineAsset, InlinePackage,
     ServerRuntime, ViewOpens, ViewPlace,
 };
+use nessa_contract_work::shapes::{
+    AppCatalogueEntry, AppCatalogueTrust, AppCommand as WireAppCommand, AppDesktopRequest,
+    AppPackage, AppPackageAsset, AppReview, AppServer, AppServerRuntime, AppSetupView, AppTrust,
+    AppView as WireAppView, AppViewOpens, AppViewPlace, AppsCatalogueResult, AppsInstalledResult,
+    AppsIssueCredentialParams, AppsIssueCredentialResult, InstalledApp,
+};
 use nessa_installed_apps::application::{
     admits_use, step_name, AppActivity, CatalogueEntry, Installed, IssuedAppCredential, Review,
 };
 use nessa_installed_apps::setup::SetupStep;
 use nessa_installed_apps::update::VersionTrust;
-use nessa_protocol::product::generated::{
-    AppCatalogueEntry, AppCatalogueTrust, AppCommand as WireAppCommand, AppDesktopRequest,
-    AppPackage, AppPackageAsset, AppReview, AppServer, AppServerRuntime, AppSetupView, AppTrust,
-    AppView as WireAppView, AppViewOpens, AppViewPlace, AppsCatalogueResult, AppsInstalledResult,
-    AppsIssueCredentialParams, AppsIssueCredentialResult, InstalledApp, ReferenceKind,
-};
+use nessa_product_values::shapes::ReferenceKind;
 use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame, MAX_PAYLOAD_BYTES};
 use nessa_types::app_rights::AppRight;
 use serde::Serialize;

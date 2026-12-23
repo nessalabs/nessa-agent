@@ -3,6 +3,8 @@
 mod account_introduction;
 #[path = "device_pairing/infrastructure/activation.rs"]
 mod activation;
+#[path = "device_pairing/device_introduction.rs"]
+mod device_introduction;
 #[path = "device_pairing/infrastructure/enrollment.rs"]
 mod enrollment;
 #[path = "device_pairing/infrastructure/framing.rs"]

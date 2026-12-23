@@ -1,4 +1,16 @@
 use async_trait::async_trait;
+use nessa_contract_work::methods::{
+    IssueComment, IssueCommentError, IssueHandOff, IssueHandOffError, IssueLinkExternal,
+    IssueLinkExternalError, IssueSetHelper, IssueSetHelperError, IssueSetStatus,
+    IssueSetStatusError, IssueUpdate, IssueUpdateError,
+};
+use nessa_contract_work::shapes::Issue as ToldIssue;
+use nessa_contract_work::shapes::{
+    IssueCommentParams, IssueCommentResult, IssueErrorCode, IssueHandOffParams, IssueHandOffResult,
+    IssueLinkExternalParams, IssueLinkExternalResult, IssueSetHelperParams, IssueSetHelperResult,
+    IssueSetStatusParams, IssueSetStatusResult, IssueStartLead, IssueUpdateParams,
+    IssueUpdateResult,
+};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_issues::application::{CommentFrom, IssueRef, PersonChange};
 use nessa_issues::domain::{
@@ -8,18 +20,6 @@ use nessa_issues_wire::{
     external, intent, issue_ref, labels, millis, priority, wire_issue, Malformed,
 };
 use nessa_product_values::Method;
-use nessa_protocol::product::generated::Issue as ToldIssue;
-use nessa_protocol::product::generated::{
-    IssueCommentParams, IssueCommentResult, IssueErrorCode, IssueHandOffParams, IssueHandOffResult,
-    IssueLinkExternalParams, IssueLinkExternalResult, IssueSetHelperParams, IssueSetHelperResult,
-    IssueSetStatusParams, IssueSetStatusResult, IssueStartLead, IssueUpdateParams,
-    IssueUpdateResult,
-};
-use nessa_protocol::product::methods::{
-    IssueComment, IssueCommentError, IssueHandOff, IssueHandOffError, IssueLinkExternal,
-    IssueLinkExternalError, IssueSetHelper, IssueSetHelperError, IssueSetStatus,
-    IssueSetStatusError, IssueUpdate, IssueUpdateError,
-};
 
 use super::refusals::{malformed, refused, unchanged, unread, Told};
 use super::{IssuesArea, Opened};

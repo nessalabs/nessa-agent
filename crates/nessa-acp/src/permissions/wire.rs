@@ -7,7 +7,7 @@ use nessa_agent_domain::agent_execution::permissions::{
 };
 use nessa_agent_ports::agent_execution::agents::AgentError;
 use nessa_agent_ports::agent_execution::permissions::{
-    remember_effect, REMEMBER_ALLOW, REMEMBER_DENY,
+    once_option, remember_effect, REMEMBER_ALLOW, REMEMBER_DENY,
 };
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -22,14 +22,6 @@ pub(crate) enum PersistentKinds {
     Keep,
 }
 
-/// Options admitted from one permission request.
-pub(crate) struct AdmittedPermissions {
-    /// Choices the host may offer, after the offer policy.
-    pub options: PermissionOptions,
-    /// Harness persistent option ids among `options`. Selecting one is the
-    /// harness's own memory, not a Nessa rule.
-    pub persistent: Vec<PermissionOptionId>,
-}
 pub(crate) fn permission_cancel(id: &RpcId) -> Value {
     success(id, json!({"outcome":{"outcome":"cancelled"}}))
 }
@@ -58,7 +50,7 @@ pub(crate) fn permission_options(
     params: &Value,
     config: &PermissionOfferPolicy,
 ) -> Result<PermissionOptions, AgentError> {
-    Ok(admit(params, config, PersistentKinds::Drop, false)?.options)
+    admit(params, config, PersistentKinds::Drop, false)
 }
 
 /// Parse `params` the way [`permission_options`] does.
@@ -74,14 +66,13 @@ pub(crate) fn admit(
     config: &PermissionOfferPolicy,
     persistent: PersistentKinds,
     remember: bool,
-) -> Result<AdmittedPermissions, AgentError> {
+) -> Result<PermissionOptions, AgentError> {
     let options = params
         .get("options")
         .and_then(Value::as_array)
         .ok_or_else(|| protocol("missing permission options"))?;
     let mut seen = HashSet::new();
     let mut admitted = Vec::new();
-    let mut persistent_ids = Vec::new();
     for option in options {
         let id = PermissionOptionId::new(identifier(option, "optionId")?)
             .map_err(|error| protocol(&error.to_string()))?;
@@ -117,9 +108,6 @@ pub(crate) fn admit(
             "allow_always" | "reject_always" => continue,
             _ => return Err(protocol("unknown permission option kind")),
         };
-        if harness_persistent {
-            persistent_ids.push(id.clone());
-        }
         let option = PermissionOption::new(
             id,
             label,
@@ -133,35 +121,14 @@ pub(crate) fn admit(
         });
     }
     if remember {
-        let allow_once = has_once(&admitted, &persistent_ids, PermissionEffect::Allow);
-        let deny_once = has_once(&admitted, &persistent_ids, PermissionEffect::Deny);
+        let allow_once = once_option(&admitted, PermissionEffect::Allow).is_some();
+        let deny_once = once_option(&admitted, PermissionEffect::Deny).is_some();
         append_remember_options(&mut admitted, allow_once, deny_once)?;
     }
-    let persistent = persistent_ids
-        .into_iter()
-        .filter(|id| admitted.iter().any(|option| option.id() == id))
-        .collect();
     if admitted.len() > MAX_REVIEW_OPTIONS {
         return Err(protocol("too many permission options"));
     }
-    let options =
-        PermissionOptions::new(admitted, config).map_err(|error| protocol(&error.to_string()))?;
-    Ok(AdmittedPermissions {
-        options,
-        persistent,
-    })
-}
-
-fn has_once(
-    admitted: &[PermissionOption],
-    persistent: &[PermissionOptionId],
-    effect: PermissionEffect,
-) -> bool {
-    admitted.iter().any(|option| {
-        option.decision().effect() == effect
-            && !persistent.iter().any(|id| id == option.id())
-            && remember_effect(option.id().as_str()).is_none()
-    })
+    PermissionOptions::new(admitted, config).map_err(|error| protocol(&error.to_string()))
 }
 
 fn append_remember_options(
@@ -202,24 +169,6 @@ fn append_remember_options(
     Ok(())
 }
 
-/// The once option of `effect`: not a harness persistent id, and not a
-/// Nessa remember id. The first one, when several match.
-pub(crate) fn once_option(
-    options: &PermissionOptions,
-    effect: PermissionEffect,
-    persistent: &[PermissionOptionId],
-) -> Option<PermissionOptionId> {
-    options
-        .choices()
-        .iter()
-        .find(|option| {
-            option.decision().effect() == effect
-                && remember_effect(option.id().as_str()).is_none()
-                && !persistent.iter().any(|id| id == option.id())
-        })
-        .map(|option| option.id().clone())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,26 +206,24 @@ mod tests {
         let once = PermissionOfferPolicy::once_only();
         let kept = admit(&options, &once, PersistentKinds::Keep, false).unwrap();
         let ids: Vec<_> = kept
-            .options
             .choices()
             .iter()
             .map(|option| option.id().as_str())
             .collect();
         assert_eq!(ids, ["allow", "session", "deny", "never"]);
-        assert_eq!(
-            kept.persistent
-                .iter()
-                .map(|id| id.as_str())
-                .collect::<Vec<_>>(),
-            ["session", "never"]
-        );
-        assert!(kept.options.choices().iter().all(|option| {
+        let lasting: Vec<_> = kept
+            .choices()
+            .iter()
+            .filter(|option| option.kept_by_harness())
+            .map(|option| option.id().as_str())
+            .collect();
+        assert_eq!(lasting, ["session", "never"]);
+        assert!(kept.choices().iter().all(|option| {
             *option.decision().scope()
                 == nessa_agent_domain::agent_execution::permissions::PermissionScope::request()
         }));
         let remembered = admit(&options, &once, PersistentKinds::Keep, true).unwrap();
         let ids: Vec<_> = remembered
-            .options
             .choices()
             .iter()
             .map(|option| option.id().as_str())
@@ -293,13 +240,10 @@ mod tests {
             ]
         );
         assert_eq!(
-            once_option(
-                &remembered.options,
-                PermissionEffect::Allow,
-                &remembered.persistent
-            )
-            .unwrap()
-            .as_str(),
+            once_option(remembered.choices(), PermissionEffect::Allow)
+                .unwrap()
+                .id()
+                .as_str(),
             "allow"
         );
         // A review that offers only the harness's persistent choice is that
@@ -309,11 +253,9 @@ mod tests {
             {"optionId":"always", "kind":"allow_always", "name":"Always"}
         ]});
         let passed = admit(&only_persistent, &once, PersistentKinds::Keep, true).unwrap();
-        assert_eq!(passed.options.choices().len(), 1);
-        assert_eq!(passed.options.choices()[0].id().as_str(), "always");
-        assert!(
-            once_option(&passed.options, PermissionEffect::Allow, &passed.persistent).is_none()
-        );
+        assert_eq!(passed.choices().len(), 1);
+        assert_eq!(passed.choices()[0].id().as_str(), "always");
+        assert!(once_option(passed.choices(), PermissionEffect::Allow).is_none());
     }
 
     #[test]

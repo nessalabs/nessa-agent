@@ -13,6 +13,7 @@ pub struct Offer {
     pub kind: PageKind,
     pub account: String,
     pub username: Option<String>,
+    pub needs_username: bool,
     pub first: bool,
     pub page: Option<PageView>,
 }
@@ -40,6 +41,7 @@ impl Pages {
             title: held.title,
             kind,
             username: session.account.username,
+            needs_username: session.account.needs_username,
             page,
         })
     }

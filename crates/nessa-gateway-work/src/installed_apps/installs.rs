@@ -1,20 +1,20 @@
 use async_trait::async_trait;
+use nessa_contract_work::methods::{
+    AppsApproveVersion, AppsApproveVersionError, AppsBlockSource, AppsBlockSourceError,
+    AppsInstall, AppsInstallError, AppsInstalled, AppsInstalledError, AppsUninstall,
+    AppsUninstallError, AppsUpdate, AppsUpdateError,
+};
+use nessa_contract_work::shapes::{
+    AppRight, AppsApproveVersionParams, AppsApproveVersionResult, AppsBlockSourceParams,
+    AppsBlockSourceResult, AppsInstallParams, AppsInstallResult, AppsInstalledResult,
+    AppsUninstallParams, AppsUninstallResult, AppsUpdateParams, AppsUpdateResult, InstalledApp,
+};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_installed_apps::application::{
     caller_of, ApprovalChange, AppsError, InstalledApps, SetupChoice, UpdateApproval, UpdateOutcome,
 };
 use nessa_installed_apps::source::AppSource;
 use nessa_product_values::NoParams;
-use nessa_protocol::product::generated::{
-    AppRight, AppsApproveVersionParams, AppsApproveVersionResult, AppsBlockSourceParams,
-    AppsBlockSourceResult, AppsInstallParams, AppsInstallResult, AppsInstalledResult,
-    AppsUninstallParams, AppsUninstallResult, AppsUpdateParams, AppsUpdateResult, InstalledApp,
-};
-use nessa_protocol::product::methods::{
-    AppsApproveVersion, AppsApproveVersionError, AppsBlockSource, AppsBlockSourceError,
-    AppsInstall, AppsInstallError, AppsInstalled, AppsInstalledError, AppsUninstall,
-    AppsUninstallError, AppsUpdate, AppsUpdateError,
-};
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::AppRight as Right;
 

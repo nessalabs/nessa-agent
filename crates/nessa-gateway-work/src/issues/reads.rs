@@ -1,18 +1,18 @@
 use async_trait::async_trait;
+use nessa_contract_work::methods::{
+    IssueChildren, IssueChildrenError, IssueReadGithub, IssueReadGithubError, IssueReadText,
+    IssueReadTextError,
+};
+use nessa_contract_work::shapes::{
+    IssueChildrenCursor, IssueChildrenParams, IssueChildrenResult, IssueErrorCode,
+    IssueGithubRefresh, IssueReadGithubParams, IssueReadGithubResult, IssueReadTextParams,
+    IssueReadTextResult,
+};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_issues::application::{GithubReader, IssueRef, Refresh, TextField};
 use nessa_issues::domain::EntryId;
 use nessa_issues_wire::{bytes, fit, wire_card, Malformed};
 use nessa_product_values::Method;
-use nessa_protocol::product::generated::{
-    IssueChildrenCursor, IssueChildrenParams, IssueChildrenResult, IssueErrorCode,
-    IssueGithubRefresh, IssueReadGithubParams, IssueReadGithubResult, IssueReadTextParams,
-    IssueReadTextResult,
-};
-use nessa_protocol::product::methods::{
-    IssueChildren, IssueChildrenError, IssueReadGithub, IssueReadGithubError, IssueReadText,
-    IssueReadTextError,
-};
 
 use super::linked;
 use super::refusals::{malformed, refused, unread};

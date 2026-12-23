@@ -1,7 +1,7 @@
 //! Deleting a conversation: the tombstone refuses every command on it, the
 //! agent is stopped before anything is erased, the deletion is recorded before
 //! its history goes, and a repeat finishes whatever did not.
-use super::*;
+use super::super::*;
 use crate::application::provider_sessions::ProviderSessionHandler;
 use crate::application::AttachmentRelease;
 use crate::application::ConversationDeletionAuditRecord;
@@ -50,7 +50,7 @@ use nessa_agent_ports::agent_execution::sessions::{
     SessionLoad, SessionLoadState, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit,
 };
 use nessa_auth::application::owner_moves::OwnerMoving;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_session_store::{InMemoryStorage, RecordStorage};
 use nessa_session_view::domain::ConversationSummary;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
@@ -707,7 +707,7 @@ async fn an_unconfirmed_stop_erases_nothing_and_a_repeat_finishes() {
         Some(StopFailure::Failed(AgentError::CleanupUncertain))
     ));
     // A stop that failed, rather than ran out of time, is not carried on.
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
     assert!(failures.history.is_none() && failures.audit.is_none());
     assert!(failures.attachments.is_none() && failures.summary.is_none());
     // Deleted — fenced and refused — and nothing recorded or erased.
@@ -753,7 +753,7 @@ async fn an_eraser_answering_capacity_is_a_failure_not_a_slot_wait() {
     ));
     assert!(!failures.no_agent_slot);
     // Left, not carried on waiting for a slot that no one will free for it.
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
 }
 
 /// A repository whose tombstone writes all fail.
@@ -1530,7 +1530,7 @@ async fn a_repository_error_in_a_background_try_is_never_a_reason_to_wait() {
         }
         // Reported unfinished is already not carried on — the start does one
         // or the other — so this only says the same thing directly.
-        assert_eq!(service.inner.retries.waiting_for(&id), None);
+        assert_eq!(service.inner.ending.retries.waiting_for(&id), None);
         assert!(!tombstone(&fixture, &id).erased());
         service.shutdown().await.unwrap();
     }
@@ -1560,7 +1560,7 @@ async fn a_repository_error_in_a_background_try_is_never_a_reason_to_wait() {
         .await
         .expect("the worker tries it");
         tokio::time::sleep(every_retry).await;
-        assert_eq!(service.inner.retries.waiting_for(&id), None);
+        assert_eq!(service.inner.ending.retries.waiting_for(&id), None);
         assert!(!tombstone(&fixture, &id).erased());
         service.shutdown().await.unwrap();
     }
@@ -1607,7 +1607,7 @@ async fn a_repository_error_past_the_fence_is_never_a_reason_to_wait() {
                 "write {faulted} past the fence: {failures:?}"
             );
             assert!(!failures.no_agent_slot && !failures.history_leased_elsewhere);
-            assert_eq!(service.inner.retries.waiting_for(&id), None);
+            assert_eq!(service.inner.ending.retries.waiting_for(&id), None);
             // A slot wait is due at once, and a worker started by the delete's
             // own task runs its try before this test resumes: a deletion
             // wrongly carried on is then either still waiting, above, or
@@ -1707,7 +1707,7 @@ async fn a_history_that_cannot_be_opened_at_all_is_left_not_carried_on() {
         .unwrap()
         .iter()
         .any(|release| release.cause == AttachmentReleaseCause::ConversationDeleted));
-    assert_eq!(service.inner.retries.waiting_for(&id), None);
+    assert_eq!(service.inner.ending.retries.waiting_for(&id), None);
     service.shutdown().await.unwrap();
 }
 
@@ -1862,7 +1862,7 @@ async fn busy_under_the_deletion_s_own_lease_is_left_not_carried_on() {
             failures.history,
             Some(ConversationError::Storage(StorageError::Busy))
         ));
-        assert_eq!(service.inner.retries.waiting_for(&id), None);
+        assert_eq!(service.inner.ending.retries.waiting_for(&id), None);
         // As row 9a by state when the read fails, as 9b once it is settled.
         assert_eq!(
             fixture.audit.records.lock().unwrap().len(),
@@ -2012,7 +2012,7 @@ async fn a_close_that_fails_with_a_deadline_of_its_own_is_not_the_stop_budget() 
         Some(StopFailure::Failed(AgentError::Deadline))
     ));
     // So it is left, not carried on as a stop still under way.
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
 }
 
 #[tokio::test]
@@ -2151,7 +2151,7 @@ async fn a_lease_held_once_the_answer_is_settled_keeps_only_the_history() {
     assert_eq!(summary(&fixture, &id), None);
     assert!(held.load().await.unwrap().snapshot().is_some());
     assert_eq!(
-        fixture.service.inner.retries.waiting_for(&id),
+        fixture.service.inner.ending.retries.waiting_for(&id),
         Some((Waiting::ForRelease, 0))
     );
     drop(held);
@@ -3528,7 +3528,7 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
     use nessa_agent_ports::agent_execution::sessions::{
         ChangeWatchState, CommittedChangeWatch, StorageError,
     };
-    use nessa_protocol::product_contract::generated::ConversationErrorCode;
+    use nessa_product_values::shapes::ConversationErrorCode;
     use nessa_session_records::UNMARKED_SESSION_BATCH;
     use std::task::{Context, Poll, Waker};
 
@@ -3739,7 +3739,7 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
 async fn a_turn_saved_with_its_grants_role_closes_only_its_own_chat() {
     use crate::application::error_code::error_code;
     use nessa_agent_ports::agent_execution::sessions::StorageError;
-    use nessa_protocol::product_contract::generated::ConversationErrorCode;
+    use nessa_product_values::shapes::ConversationErrorCode;
     use nessa_session_records::ROLE_COPYING_SESSION_BATCH;
     use std::path::Path;
 
@@ -5177,7 +5177,7 @@ async fn left_for_a_held_lease(
     let failures = incomplete(service.delete(id.clone(), caller("delete-1")).await);
     assert!(failures.history_leased_elsewhere && failures.history.is_none());
     assert_eq!(
-        service.inner.retries.waiting_for(&id),
+        service.inner.ending.retries.waiting_for(&id),
         Some((Waiting::ForRelease, 0))
     );
     (service, id, held)
@@ -5189,7 +5189,7 @@ async fn a_deletion_left_for_a_held_lease_is_finished_once_it_is_let_go() {
     let (service, id, held) = left_for_a_held_lease(&fixture).await;
     // Its first timed try finds the lease still held, and spends one try.
     until(Duration::from_secs(3), "the first timed try", || {
-        service.inner.retries.waiting_for(&id) == Some((Waiting::ForRelease, 1))
+        service.inner.ending.retries.waiting_for(&id) == Some((Waiting::ForRelease, 1))
     })
     .await;
     drop(held);
@@ -5200,7 +5200,7 @@ async fn a_deletion_left_for_a_held_lease_is_finished_once_it_is_let_go() {
     )
     .await;
     assert!(history(&fixture.storage, &id).await.is_none());
-    assert_eq!(service.inner.retries.waiting_for(&id), None);
+    assert_eq!(service.inner.ending.retries.waiting_for(&id), None);
     service.shutdown().await.unwrap();
 }
 
@@ -5230,7 +5230,7 @@ async fn a_delete_whose_agent_stops_after_the_stop_budget_is_finished_once_it_ha
     assert!(!tombstone(&fixture, &id).erased());
     // The same rule as a held lease: carried on in-process on its own timer...
     assert_eq!(
-        service.inner.retries.waiting_for(&id),
+        service.inner.ending.retries.waiting_for(&id),
         Some((Waiting::ForRelease, 0))
     );
     // ...and finished once the agent's stop is confirmed, with no restart.
@@ -5242,7 +5242,7 @@ async fn a_delete_whose_agent_stops_after_the_stop_budget_is_finished_once_it_ha
         || tombstone(&fixture, &id).erased(),
     )
     .await;
-    assert_eq!(service.inner.retries.waiting_for(&id), None);
+    assert_eq!(service.inner.ending.retries.waiting_for(&id), None);
     service.shutdown().await.unwrap();
 }
 
@@ -5253,13 +5253,13 @@ async fn a_lease_held_past_every_timed_try_is_left_for_the_next_start() {
     // Its own timer, DELETION_ATTEMPTS times, each finding the lease held:
     // the last timed try is the one after two have been spent.
     until(DELETION_RETRY_DELAY * 4, "two timed tries spent", || {
-        service.inner.retries.waiting_for(&id) == Some((Waiting::ForRelease, 2))
+        service.inner.ending.retries.waiting_for(&id) == Some((Waiting::ForRelease, 2))
     })
     .await;
     until(
         DELETION_RETRY_DELAY * (DELETION_ATTEMPTS * (DELETION_ATTEMPTS + 1) / 2 + 2),
         "the worker gives it up",
-        || service.inner.retries.waiting_for(&id).is_none(),
+        || service.inner.ending.retries.waiting_for(&id).is_none(),
     )
     .await;
     assert!(!tombstone(&fixture, &id).erased());
@@ -5289,7 +5289,7 @@ async fn a_release_wait_found_held_elsewhere_spends_no_try_and_finishes_once_let
     tokio::time::sleep(DELETION_RETRY_DELAY * 3 / 2).await;
     assert!(!tombstone(&fixture, &id).erased());
     assert_eq!(
-        service.inner.retries.waiting_for(&id),
+        service.inner.ending.retries.waiting_for(&id),
         Some((Waiting::ForRelease, 0)),
         "a try found held is not spent"
     );
@@ -5300,7 +5300,7 @@ async fn a_release_wait_found_held_elsewhere_spends_no_try_and_finishes_once_let
         || tombstone(&fixture, &id).erased(),
     )
     .await;
-    assert_eq!(service.inner.retries.waiting_for(&id), None);
+    assert_eq!(service.inner.ending.retries.waiting_for(&id), None);
     service.shutdown().await.unwrap();
 }
 
@@ -5310,11 +5310,11 @@ async fn a_lease_wait_is_not_spent_by_slots_freeing() {
     let (service, id, held) = left_for_a_held_lease(&fixture).await;
     // Other deletions free slots again and again before its own timer fires.
     for _ in 0..5 {
-        service.inner.retries.slot_freed();
+        service.inner.ending.retries.slot_freed();
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert_eq!(
-        service.inner.retries.waiting_for(&id),
+        service.inner.ending.retries.waiting_for(&id),
         Some((Waiting::ForRelease, 0))
     );
     drop(held);
@@ -5330,18 +5330,24 @@ async fn the_worker_carrying_deletions_on_ends_with_retirement() {
     let fixture = deleting();
     let id = new_id();
     assert!(fixture.service.carry_on_if_it_can_finish(&id, &capacity()));
-    assert!(fixture.service.inner.retries.running());
+    assert!(fixture.service.inner.ending.retries.running());
     // Idle: it has tried what was due — a conversation that is not there, so
     // left — and is waiting for the next wake when retirement comes.
     until(Duration::from_secs(2), "the worker has gone idle", || {
-        fixture.service.inner.retries.waiting_for(&id).is_none()
+        fixture
+            .service
+            .inner
+            .ending
+            .retries
+            .waiting_for(&id)
+            .is_none()
     })
     .await;
     fixture.service.shutdown().await.unwrap();
     until(
         Duration::from_secs(2),
         "the worker ends with retirement",
-        || !fixture.service.inner.retries.running(),
+        || !fixture.service.inner.ending.retries.running(),
     )
     .await;
 }
@@ -5412,8 +5418,8 @@ async fn nothing_is_carried_on_once_retirement_has_begun() {
     fixture.service.shutdown().await.unwrap();
     let id = new_id();
     assert!(!fixture.service.carry_on_if_it_can_finish(&id, &capacity()));
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
-    assert!(!fixture.service.inner.retries.running());
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
+    assert!(!fixture.service.inner.ending.retries.running());
 }
 
 #[test]
@@ -5547,7 +5553,7 @@ async fn a_finished_tombstone_that_cannot_be_written_is_reported_and_a_repeat_wr
     assert_eq!(summary(&fixture, &id), None);
     assert!(!tombstone(&fixture, &id).erased());
     // Not something this run can see change: nothing carries it on.
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
     fixture
         .repository
         .refuse_finishing
@@ -5585,7 +5591,7 @@ async fn a_port_that_panics_after_the_fence_leaves_the_deletion_unfinished() {
     assert!(history(&fixture.storage, &id).await.is_some());
     assert!(summary(&fixture, &id).is_some());
     // Nothing this run can see will change: left for a repeat or the start.
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
     fixture.audit.panics.store(false, Ordering::SeqCst);
     assert!(fixture
         .service
@@ -5626,7 +5632,7 @@ async fn a_history_read_that_cannot_be_kept_is_the_tombstone_s_failure() {
         .unwrap()
         .iter()
         .any(|release| release.cause == AttachmentReleaseCause::ConversationDeleted));
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
     fixture
         .repository
         .refuse_keeping_the_read
@@ -5657,7 +5663,7 @@ async fn an_answer_that_cannot_be_written_down_is_asked_for_again() {
     assert!(fixture.audit.records.lock().unwrap().is_empty());
     assert!(history(&fixture.storage, &id).await.is_some());
     assert!(summary(&fixture, &id).is_some());
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
     fixture
         .repository
         .refuse_settling
@@ -5751,13 +5757,18 @@ async fn a_person_s_delete_that_finishes_leaves_nothing_waiting() {
     let fixture = deleting();
     let id = talked_in(&fixture).await;
     // Waiting to be carried on — say, turned away for a slot earlier.
-    fixture.service.inner.retries.wait(&id, Waiting::ForSlot);
+    fixture
+        .service
+        .inner
+        .ending
+        .retries
+        .wait(&id, Waiting::ForSlot);
     assert!(fixture
         .service
         .delete(id.clone(), caller("delete-1"))
         .await
         .unwrap());
-    assert_eq!(fixture.service.inner.retries.waiting_for(&id), None);
+    assert_eq!(fixture.service.inner.ending.retries.waiting_for(&id), None);
 }
 
 #[tokio::test]
@@ -5814,7 +5825,10 @@ async fn a_claim_found_held_is_tried_again_once_its_holder_lets_go() {
         started.elapsed()
     );
     assert_eq!(fixture.store.asked().len(), 1);
-    assert_eq!(fixture.service.inner.retries.waiting_for(&target), None);
+    assert_eq!(
+        fixture.service.inner.ending.retries.waiting_for(&target),
+        None
+    );
 }
 
 #[test]

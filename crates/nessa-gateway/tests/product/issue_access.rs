@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_contract_work::shapes::{IssueErrorCode, IssueStartLead};
 use nessa_gateway_work::issues::{Board, Held, IssueDoor, IssuesArea, LeadRefused as NoLead};
-use nessa_protocol::product::generated::{IssueErrorCode, IssueStartLead, WorkOwner};
+use nessa_product_values::shapes::WorkOwner;
 
 use super::*;
 
@@ -99,8 +100,8 @@ fn a_refusal_of_a_thread_or_the_params_has_its_own_code() {
 
 #[test]
 fn a_share_reaches_only_the_issue_methods_that_read_or_comment() {
+    use crate::product::method_list::ProductMethod;
     use nessa_issues::application::SharedAction;
-    use nessa_protocol::product::generated::ProductMethod;
     let shared: Vec<(&str, SharedAction)> = ProductMethod::ALL
         .iter()
         .map(|method| method.as_str())
@@ -122,7 +123,7 @@ fn a_share_reaches_only_the_issue_methods_that_read_or_comment() {
 
 #[test]
 fn a_guest_calls_exactly_the_issue_methods_a_share_reaches() {
-    use nessa_protocol::product::generated::ProductMethod;
+    use crate::product::method_list::ProductMethod;
     for method in ProductMethod::ALL
         .iter()
         .filter(|method| method.as_str().starts_with("issue."))
@@ -134,7 +135,7 @@ fn a_guest_calls_exactly_the_issue_methods_a_share_reaches() {
 
 #[test]
 fn a_guest_calls_only_the_methods_listed_here() {
-    use nessa_protocol::product::generated::ProductMethod;
+    use crate::product::method_list::ProductMethod;
     let listed = [
         "artifact.comment",
         "artifact.comments",
