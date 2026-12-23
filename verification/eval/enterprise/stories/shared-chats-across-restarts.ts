@@ -1,0 +1,118 @@
+import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import {
+  gateway,
+  mock,
+  person,
+  seededRandom,
+  story,
+  waitFor,
+  type PersonClient,
+} from "../../src/index.ts"
+import { gatewayExecutable } from "../../src/gateway-env.ts"
+import { repoRoot } from "../../src/capabilities.ts"
+import { startPersonalGateway, writeNativeConfig } from "../guest-topology.ts"
+import { pairGateway } from "../pair-gateways.ts"
+
+const CHATS = 6
+const ROUNDS = 6
+
+export default story(
+  {
+    rule: "FOLLOW-029",
+    scenario: "shared-chats-are-right-after-restarts-on-either-side",
+    needs: ["world.local", "agent.mock"],
+    world: {
+      gateway: gateway.local(),
+      people: { owner: person({ role: "owner" }) },
+      agents: { codex: mock.codex() },
+    },
+  },
+  async ({ world, people, agents, seed, abort }) => {
+    assert.ok(world.gateway, "world has a gateway")
+    const random = seededRandom(seed)
+    writeNativeConfig(world.gateway.namespace, "127.0.0.1:0")
+    await world.server.restart()
+    const follower = await people.owner.app()
+    const grantor = await startPersonalGateway(
+      {
+        executable: gatewayExecutable(undefined, process.env, repoRoot),
+        instance: `eval-shared-chats-grantor-${seed}`,
+      },
+      abort,
+    )
+    let paired: Awaited<ReturnType<typeof pairGateway>> | undefined
+    try {
+      const chats = Array.from({ length: CHATS }, () => randomUUID())
+      for (const conversationId of chats)
+        await grantor.client.conversation.create({
+          conversationId,
+          agent: agents.codex.kind,
+        })
+      paired = await pairGateway(follower, grantor.client, grantor.listenAddress, abort)
+      const { credentialId } = paired
+      await follower.peer.follow({
+        peerKey: [...paired.peerKey],
+        conversations: chats,
+        keepBytes: 268_435_456,
+      })
+
+      const shared = new Set<string>()
+      const change = async (client: PersonClient) => {
+        const chat = random.pick(chats)
+        if (shared.has(chat)) {
+          await client.conversation.unshare(chat, credentialId)
+          shared.delete(chat)
+        } else {
+          await client.conversation.share(chat, credentialId, ["read"])
+          shared.add(chat)
+        }
+      }
+      const settled = async (what: string) => {
+        const expected = [...shared].sort()
+        let shown: string[] = []
+        await waitFor(
+          async () => {
+            const { conversations } = await follower.conversation
+              .list({})
+              .catch(() => ({ conversations: [] }))
+            shown = conversations
+              .map((row) => row.conversationId)
+              .filter((id) => chats.includes(id))
+              .sort()
+            return JSON.stringify(shown) === JSON.stringify(expected)
+          },
+          (same) => same,
+          AbortSignal.any([abort, AbortSignal.timeout(60_000)]),
+          `${what}: the follower to show ${expected.length} shared chats`,
+        )
+        assert.deepEqual(shown, expected)
+      }
+
+      for (let index = 0; index < 4; index += 1) await change(grantor.client)
+      await settled("before any restart")
+      for (let round = 0; round < ROUNDS; round += 1) {
+        await change(grantor.client)
+        if (round % 2 === 0) await grantor.restart(async () => {}, abort)
+        else {
+          const restarting = world.server.restart()
+          await change(grantor.client)
+          await restarting
+        }
+        await change(grantor.client)
+        if (random.int(2) === 0) await settled(`round ${round}`)
+      }
+      if (shared.size === 0) await change(grantor.client)
+      await settled("after the restarts")
+      for (const chat of [...shared]) {
+        await grantor.client.conversation.unshare(chat, credentialId)
+        shared.delete(chat)
+      }
+      await settled("after taking everything back")
+    } finally {
+      if (paired)
+        await follower.peer.forget({ peerKey: [...paired.peerKey] }).catch(() => {})
+      await grantor.close()
+    }
+  },
+)

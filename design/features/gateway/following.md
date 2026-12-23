@@ -83,7 +83,7 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
   not complete is dropped before the caller saw any of it, so it keeps what it had. A
   caller that must tell an abort from an ending reads its own `signal`.
 - **A start is sent by the source, not fetched by the caller.** The board's paging and
-  `grants.page` go. `issue.page` also reads the tasks inside a task, which is no
+  `grants.page` are gone. `issue.page` also reads the tasks inside a task, which is no
   follow: that becomes a plain `issues.children` read.
 - **A follow tells its state.** The step is pure, and one loop around it keeps the
   timers and the connection. `live` is told when the caller asks for the next change, so
@@ -195,7 +195,7 @@ peer's chat stays with the window's focus owner, which already counts who shows 
 | The agents | picture | done: `product/following/agents.rs` |
 | One artifact | picture | done: `product/following/artifact.rs` |
 | Issues of a project, or of all | log, plus source, counts and GitHub work | done: `product/following/issues.rs` |
-| Grants of a paired gateway | log | `grants.rs` |
+| Grants of a paired gateway | log | done: `product/following/grants.rs` |
 | The chat list | log of rows, plus running chats and shared chats | `list_feed.rs` |
 | A chat's view | picture | `target.rs` |
 | A chat's events | log | `events.rs` |
@@ -217,8 +217,9 @@ What each keeps, moves or drops:
   the newest event. `from:
   "first"` replaces `replay: true`, and `kinds` stays. `from` counts only while the caller has no place. When the place stops counting,
   the start is empty, so a caller that must not miss an event learns that it did.
-- **Grants.** `livePage` in today's answer chooses a way to read records. It is no
-  part of following and becomes a feature the gateway names when it connects.
+- **Grants.** `livePage` in the old answer chose a way to read records. It is no
+  part of following and is gone: a gateway that does not offer that way refuses it when
+  it is asked for, and the reader goes on with the ordinary one.
 
 ## States and order
 
@@ -342,6 +343,12 @@ retires the page and its model, or cuts them down to what is left.
   Tier: pr
 - **FOLLOW-027**: Places carry the name of the gateway's stores. It stays through a restart, and every restore makes a new one before it replaces the first database, also a second restore of the same copy and the rollback of a failed update.
   Required scenarios: places-carry-the-stores-name, every-restore-renames-the-stores-before-it-replaces-one, a-rollback-renames-the-stores
+  Tier: pr
+- **FOLLOW-028**: A paired gateway, and no one else, follows what is shared with it. It is told each session shared with it now, and then each grant that is given, changed or taken away, for as long as it is let in. A place goes on after a cut. One from another log, ahead of the log, or older than the last 1,024 changes, gets a fresh start. The gateway that follows takes a start whole, with the newest word on each session, and keeps no more than 512 KiB waiting.
+  Required scenarios: the-store-tells-what-is-held-and-then-each-change, a-place-the-log-no-longer-reaches-starts-over, what-is-shared-with-a-gateway-keeps-what-every-source-promises, a-paired-gateway-is-told-each-grant-and-goes-on-after-a-cut, only-a-paired-gateway-follows-and-only-while-it-is-let-in, a-start-in-parts-is-taken-whole-and-with-what-came-after-it, a-later-start-drops-what-waited, an-ending-comes-after-what-was-whole-and-drops-the-rest, what-cannot-be-kept-or-come-back-is-a-broken-connection, the-newest-of-one-grant-is-what-waits, a-start-past-what-may-wait-keeps-no-place
+  Tier: pr
+- **FOLLOW-029**: Whatever order grants, fresh starts and copies of their sessions come in, the gateway that follows drops a session as soon as its grant is gone, keeps the place only once every session told before it is copied, and ends with exactly what is shared now. A refusal is told to its caller, so the pairing is asked about at once.
+  Required scenarios: any-order-of-grants-and-copies-ends-with-what-is-held-now, a-refused-follow-of-grants-is-the-callers-to-see, shared-chats-are-right-after-restarts-on-either-side
   Tier: pr
 
 The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.

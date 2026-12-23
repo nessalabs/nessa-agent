@@ -43,10 +43,9 @@ use nessa_peer_gateways::infrastructure::{
 };
 use nessa_protocol::product::generated::{
     LIBRARY_PAGE_BYTES, MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_FOLLOWS,
-    MAX_CONNECTION_GRANT_SUBSCRIPTIONS, MAX_CONNECTION_LIST_SUBSCRIPTIONS, MAX_LIBRARY_PAGE,
-    MAX_LIBRARY_QUERY_CHARS, MAX_PRODUCT_CLIENT_ID_CHARACTERS,
-    MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES, MAX_SHARE_PAGE,
-    SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
+    MAX_CONNECTION_LIST_SUBSCRIPTIONS, MAX_LIBRARY_PAGE, MAX_LIBRARY_QUERY_CHARS,
+    MAX_PRODUCT_CLIENT_ID_CHARACTERS, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS,
+    MAX_RECORD_RESPONSE_BYTES, MAX_SHARE_PAGE, SUBSCRIPTION_DELIVERY_TIMEOUT_MS,
 };
 use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 use std::collections::BTreeMap;
@@ -238,12 +237,6 @@ fn catalogue() -> &'static [Limit] {
             tier: "fixed",
             owner: "protocol/product/v1.json x-subscriptionLimits.listTargets",
             meaning: "a list subscription past this on one socket is refused",
-        },
-        Limit {
-            id: "socket.grant_subscriptions",
-            tier: "fixed",
-            owner: "protocol/product/v1.json x-subscriptionLimits.grantTargets",
-            meaning: "a grant subscription past this on one socket is refused, and it does not take a conversation subscription slot",
         },
         Limit {
             id: "socket.follows",
@@ -514,7 +507,7 @@ fn catalogue() -> &'static [Limit] {
             id: "peer.poll_interval",
             tier: "fixed",
             owner: "POLL_INTERVAL in crates/nessa-peer-gateways/src/infrastructure/poller.rs",
-            meaning: "how often each peer is read again, jittered 80 to 120 percent; an Active peer holds grants.subscribe and the conversation.subscribe sessions its follow rule names until that peer stops or the subscription ends, and that read does not call catalogueHead; a dropped subscription resumes after this interval",
+            meaning: "how often each peer is read again, jittered 80 to 120 percent; an Active peer holds grants.follow and the conversation.subscribe sessions its follow rule names until that peer stops or the follow ends, and that read does not call catalogueHead; a dropped follow resumes after this interval",
         },
         Limit {
             id: "peer.poll_backoff_cap",
@@ -526,7 +519,7 @@ fn catalogue() -> &'static [Limit] {
             id: "peer.read_budget",
             tier: "fixed",
             owner: "READ_BUDGET in crates/nessa-peer-gateways/src/infrastructure/poller.rs",
-            meaning: "the longest the first pass of one peer read runs, on the injected clock, before an Active grant subscription is up; a read that reaches it having saved something ends incomplete and continues on the next cycle, and one that saved nothing is unreachable and backs off. Once that subscription is up the read stays until the peer stops or the subscription ends. Each peer has this timeout of its own, so a slow or failing peer is reported and the others are read without waiting it out",
+            meaning: "the longest the first pass of one peer read runs, on the injected clock, before an Active grant follow is up; a read that reaches it having saved something ends incomplete and continues on the next cycle, and one that saved nothing is unreachable and backs off. Once that subscription is up the read stays until the peer stops or the subscription ends. Each peer has this timeout of its own, so a slow or failing peer is reported and the others are read without waiting it out",
         },
         Limit {
             id: "peer.preempt",
@@ -774,10 +767,6 @@ pub fn effective_json(
         "socket.list_subscriptions",
         count(MAX_CONNECTION_LIST_SUBSCRIPTIONS),
     );
-    put(
-        "socket.grant_subscriptions",
-        count(MAX_CONNECTION_GRANT_SUBSCRIPTIONS),
-    );
     put("socket.follows", count(MAX_CONNECTION_FOLLOWS));
     put("socket.follow_answers", count(MOST_ANSWERS_WAITING));
     put(
@@ -987,15 +976,9 @@ fn render(limits: &OperationalLimits, session: &SessionSettings) -> String {
          | client.foreground_sends | client | the client's own | \
          `FOREGROUND_SENDS` in `crates/nessa-client-core/src/outbox/domain/decide.rs` | \
          how many times one foreground phone send is asked |\n\
-         | client.grant_frames | client | the client's own | \
-         `QUEUED_GRANT_FRAMES` in `crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/session.rs` | \
-         grant frames kept while a record read shares the subscription connection; one more closes the connection so the follow retries from its cursor instead of dropping a page |\n\
-         | client.grant_frame_bytes | client | the client's own | \
-         `QUEUED_GRANT_BYTES` in `crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/session.rs` | \
-         bytes of those queued frames; past this the connection closes the same way |\n\
-         | client.grant_snapshot_bytes | client | the client's own | \
-         `STAGED_GRANT_BYTES` in `crates/nessa-client-core/src/retained.rs` | \
-         grant entries held while an incomplete snapshot is assembled; past this the follow fails and its committed cursor stays where it was |\n",
+         | client.grant_bytes | client | the client's own | \
+         `WAITING_GRANT_BYTES` in `crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/grant_follow.rs` | \
+         bytes of the grants that wait until a start is whole or a record read is done; past this the connection closes and the follow comes back from the place it kept |\n",
     );
     document
 }

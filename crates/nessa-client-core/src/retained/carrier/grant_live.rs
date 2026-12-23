@@ -383,7 +383,7 @@ impl RetainedCache {
     #[doc(hidden)]
     pub fn bump_live_grant_revision_for_test(&mut self, scope: &Scope) {
         let receiver = scope.receiver().as_str();
-        let (incarnation, position) = self.cache.grant_cursor(receiver).unwrap().unwrap();
+        let place = self.cache.grant_place(receiver).unwrap().unwrap();
         let (chat, rights, revision) = self
             .cache
             .grant_present(receiver)
@@ -394,8 +394,7 @@ impl RetainedCache {
         self.cache
             .commit_grant_entries(
                 receiver,
-                &incarnation,
-                position + 1,
+                &place,
                 &[(chat, false, Some(rights), revision + 1)],
             )
             .unwrap();

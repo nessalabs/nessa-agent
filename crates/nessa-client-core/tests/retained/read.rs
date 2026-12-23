@@ -1130,8 +1130,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
         .cache
         .commit_grant_entries(
             receiver.as_str(),
-            "grant-log",
-            1,
+            "grant-log:1",
             &[(
                 scope.stream().as_str().to_owned(),
                 false,
@@ -1198,7 +1197,7 @@ async fn warm_focused_read(case: FocusedReadCase) {
                     )),
                 );
                 if error == RecordReadErrorCode::Forbidden {
-                    assert!(request_quiet(socket).is_none());
+                    assert!(socket.read_text().is_none());
                     return;
                 }
             }
@@ -1279,8 +1278,8 @@ async fn warm_focused_read(case: FocusedReadCase) {
         }
     }
     assert_eq!(
-        cache.cache.grant_cursor(receiver.as_str()).unwrap(),
-        Some(("grant-log".to_owned(), 1))
+        cache.cache.grant_place(receiver.as_str()).unwrap(),
+        Some("grant-log:1".to_owned())
     );
     let advanced = cache.transcript_progress(&scope).unwrap().downloaded;
     match case {
@@ -1315,16 +1314,12 @@ async fn warm_focused_read(case: FocusedReadCase) {
     gateway.join().unwrap();
 }
 
-/// A budget that cancels the grant wait, or the transcript copy that follows
-/// a frame, is unreachable. A caller stop stays stopped. Neither moves the
-/// committed cursor.
 #[test]
 fn a_grant_follow_its_budget_cut_short_is_unreachable_and_a_stop_stays_stopped() {
-    use crate::read_only_sync::infrastructure::gateway::tests::session::{peer, send};
+    use crate::read_only_sync::infrastructure::gateway::tests::session::{
+        answer_grant_follow, peer, tell_grants,
+    };
     use nessa_auth::adapters::pairing::{NativeIdentity, OsEntropy};
-    use nessa_protocol::product::generated::{product_event, product_method};
-    use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
-    use serde_json::json;
     use std::sync::mpsc;
 
     let stop = ReadStop::new();
@@ -1356,22 +1351,7 @@ fn a_grant_follow_its_budget_cut_short_is_unreachable_and_a_stop_stays_stopped()
     let clock = Arc::new(Moved(std::sync::atomic::AtomicU64::new(0)));
     let (ready, heard) = mpsc::channel();
     let (endpoint, gateway) = peer(move |socket| {
-        let opened = request_quiet(socket);
-        assert_eq!(
-            opened.as_ref().map(|frame| frame.method.as_str()),
-            Some(product_method::GRANTS_SUBSCRIBE)
-        );
-        let opened = opened.expect("subscribe");
-        send(
-            socket,
-            OutgoingMessage::Response(
-                nessa_protocol::protocol::ResponseFrame::success(
-                    &opened.id,
-                    &json!({"subscriptionId": "1"}),
-                )
-                .unwrap(),
-            ),
-        );
+        answer_grant_follow(socket).unwrap();
         let _ = ready.send(());
         while socket.read_text().is_some() {}
     });
@@ -1392,7 +1372,7 @@ fn a_grant_follow_its_budget_cut_short_is_unreachable_and_a_stop_stays_stopped()
         |_| {},
     );
     assert_eq!(unread.0, Err(ReadFailure::Unreachable));
-    assert_eq!(cache.cache.grant_cursor("receiver").unwrap(), None);
+    assert_eq!(cache.cache.grant_place("receiver").unwrap(), None);
     drop(cache);
     advancing.join().unwrap();
     gateway.join().unwrap();
@@ -1401,41 +1381,8 @@ fn a_grant_follow_its_budget_cut_short_is_unreachable_and_a_stop_stays_stopped()
     let clock = Arc::new(Moved(std::sync::atomic::AtomicU64::new(0)));
     let (ready, heard) = mpsc::channel();
     let (endpoint, gateway) = peer(move |socket| {
-        let opened = request_quiet(socket).expect("subscribe");
-        send(
-            socket,
-            OutgoingMessage::Response(
-                nessa_protocol::protocol::ResponseFrame::success(
-                    &opened.id,
-                    &json!({"subscriptionId": "1"}),
-                )
-                .unwrap(),
-            ),
-        );
-        send(
-            socket,
-            OutgoingMessage::Event(
-                EventFrame::push(
-                    product_event::GRANTS_CHANGED,
-                    &json!({
-                        "subscriptionId": "1",
-                        "cursor": {"incarnation": "inc", "position": "1"},
-                        "complete": true,
-                        "replaces": true,
-                        "snapshotId": "4",
-                        "grants": [{
-                            "conversationId": conversation,
-                            "absent": false,
-                            "capabilities": "read",
-                            "policyRevision": "1"
-                        }]
-                    }),
-                    1,
-                    0,
-                )
-                .unwrap(),
-            ),
-        );
+        answer_grant_follow(socket).unwrap();
+        tell_grants(socket, "a:log:1", true, &[(conversation, Some("1"))]);
         let _ = ready.send(());
         while socket.read_text().is_some() {}
     });
@@ -1457,65 +1404,35 @@ fn a_grant_follow_its_budget_cut_short_is_unreachable_and_a_stop_stays_stopped()
         |_| {},
     );
     assert_eq!(copied.0, Err(ReadFailure::Unreachable));
-    assert_eq!(cache.cache.grant_cursor("receiver").unwrap(), None);
+    assert_eq!(cache.cache.grant_place("receiver").unwrap(), None);
     drop(cache);
     advancing.join().unwrap();
     gateway.join().unwrap();
 }
 
-/// Incomplete pages of one snapshot stop at the staging budget, and the
-/// committed cursor stays where it was.
 #[test]
-fn an_incomplete_grant_snapshot_past_its_budget_leaves_the_cursor() {
-    use crate::read_only_sync::infrastructure::gateway::tests::session::{peer, send};
-    use nessa_protocol::product::generated::{product_event, product_method};
-    use nessa_protocol::protocol::{EventFrame, OutgoingMessage, ResponseFrame};
+fn spec_follow_028_a_start_past_what_may_wait_keeps_no_place() {
+    use crate::read_only_sync::infrastructure::gateway::tests::session::{
+        answer_grant_follow, peer, send_follow,
+    };
+    use nessa_protocol::product::generated::product_event;
     use serde_json::json;
 
     let (endpoint, gateway) = peer(move |socket| {
-        let opened = request_quiet(socket).expect("subscribe");
-        assert_eq!(opened.method, product_method::GRANTS_SUBSCRIBE);
-        send(
-            socket,
-            OutgoingMessage::Response(
-                ResponseFrame::success(&opened.id, &json!({"subscriptionId": "1"})).unwrap(),
-            ),
-        );
-        for page in 0..6_u64 {
-            send(
-                socket,
-                OutgoingMessage::Event(
-                    EventFrame::push(
-                        product_event::GRANTS_CHANGED,
-                        &json!({
-                            "subscriptionId": "1",
-                            "cursor": {"incarnation": "inc", "position": "0"},
-                            "complete": false,
-                            "replaces": page == 0,
-                            "snapshotId": "7",
-                            "grants": [{
-                                "conversationId": format!("page-{page}"),
-                                "absent": false,
-                                "capabilities": "x".repeat(100_000),
-                                "policyRevision": "1"
-                            }]
-                        }),
-                        1,
-                        0,
-                    )
-                    .unwrap(),
-                ),
-            );
-            let Some(asking) = request_quiet(socket) else {
-                break;
-            };
-            assert_eq!(asking.method, product_method::GRANTS_PAGE);
-            send(
-                socket,
-                OutgoingMessage::Response(
-                    ResponseFrame::success(&asking.id, &json!({"subscriptionId": "1"})).unwrap(),
-                ),
-            );
+        answer_grant_follow(socket).unwrap();
+        for index in 0..6 {
+            let mut frame = json!({
+                "followId": "grants",
+                "more": true,
+                "change": {
+                    "conversationId": format!("conversation-{index}"),
+                    "grant": {"capabilities": "x".repeat(100_000), "policyRevision": "1"},
+                },
+            });
+            if index == 0 {
+                frame["whole"] = json!(true);
+            }
+            send_follow(socket, product_event::FOLLOWS_CHANGED, &frame);
         }
         while socket.read_text().is_some() {}
     });
@@ -1531,16 +1448,9 @@ fn an_incomplete_grant_snapshot_past_its_budget_leaves_the_cursor() {
         |_| {},
     );
     assert_eq!(failed.0, Err(ReadFailure::Protocol));
-    assert_eq!(cache.cache.grant_cursor("receiver").unwrap(), None);
+    assert_eq!(cache.cache.grant_place("receiver").unwrap(), None);
     drop(cache);
     gateway.join().unwrap();
-}
-
-fn request_quiet(
-    socket: &mut crate::read_only_sync::infrastructure::gateway::tests::session::PeerSocket,
-) -> Option<nessa_protocol::protocol::RequestFrame> {
-    let text = socket.read_text()?;
-    nessa_protocol::protocol::RequestFrame::decode(&text).ok()
 }
 
 #[test]
@@ -1630,4 +1540,120 @@ fn spec_ndev_155_the_connector_without_a_direct_address_goes_through_the_relay_o
 
     let refused = connector(None).connect(None, Duration::from_secs(5));
     assert!(matches!(refused, Err(error) if error.kind() == std::io::ErrorKind::AddrNotAvailable));
+}
+
+#[test]
+fn spec_follow_029_any_order_of_grants_and_copies_ends_with_what_is_held_now() {
+    type Told = (String, bool, Option<String>, i64);
+    const RECEIVER: &str = "receiver";
+    const CHATS: [&str; 2] = ["a", "b"];
+
+    #[derive(Clone, Copy)]
+    enum Step {
+        Toggle(usize),
+        Change(usize),
+        StartOver,
+        CopyOne,
+    }
+    const STEPS: [Step; 6] = [
+        Step::Toggle(0),
+        Step::Toggle(1),
+        Step::Change(0),
+        Step::Change(1),
+        Step::StartOver,
+        Step::CopyOne,
+    ];
+    const LENGTH: u32 = 5;
+
+    fn told(index: usize, held: Option<i64>) -> Told {
+        let capabilities = held.map(|_| "read".to_owned());
+        let revision = held.unwrap_or(0);
+        (
+            CHATS[index].to_owned(),
+            held.is_none(),
+            capabilities,
+            revision,
+        )
+    }
+
+    for order in 0..STEPS.len().pow(LENGTH) {
+        let (_root, mut cache) = open_cache(Arc::new(Still));
+        let store = &mut cache.cache;
+        let mut held: [Option<i64>; 2] = [None, None];
+        let mut place = 0_i64;
+        let mut pending: Option<PendingGrant> = None;
+        store.commit_grant_entries(RECEIVER, "log:0", &[]).unwrap();
+        let mut left = order;
+        for _ in 0..LENGTH {
+            let step = STEPS[left % STEPS.len()];
+            left /= STEPS.len();
+            let entries = match step {
+                Step::Toggle(index) => {
+                    place += 1;
+                    held[index] = held[index].is_none().then_some(place);
+                    vec![told(index, held[index])]
+                }
+                Step::Change(index) if held[index].is_some() => {
+                    place += 1;
+                    held[index] = Some(place);
+                    vec![told(index, held[index])]
+                }
+                Step::StartOver => (0..CHATS.len())
+                    .filter(|index| held[*index].is_some())
+                    .map(|index| told(index, held[index]))
+                    .collect(),
+                Step::Change(_) | Step::CopyOne => {
+                    if let Some(frame) = &mut pending {
+                        if let Some((index, _)) = frame.next_copy() {
+                            frame.copied(index, CopyStop::Held);
+                        }
+                        finish(store, &mut pending);
+                    }
+                    continue;
+                }
+            };
+            let start = matches!(step, Step::StartOver);
+            store
+                .withdraw_grant_entries(RECEIVER, start, &entries)
+                .unwrap();
+            let current = store.grant_present(RECEIVER).unwrap();
+            for (chat, ..) in &current {
+                let index = CHATS.iter().position(|id| id == chat).unwrap();
+                assert!(held[index].is_some(), "order {order} keeps a revoked chat");
+            }
+            let at = format!("log:{place}");
+            pending = Some(PendingGrant::stage(
+                at,
+                start,
+                entries,
+                &current,
+                pending.take(),
+            ));
+            finish(store, &mut pending);
+        }
+        while let Some(frame) = &mut pending {
+            let (index, copy) = frame.next_copy().unwrap();
+            let chat = CHATS.iter().position(|id| *id == copy.grant.0).unwrap();
+            assert_eq!(held[chat], Some(copy.grant.2), "order {order}");
+            frame.copied(index, CopyStop::Held);
+            finish(store, &mut pending);
+        }
+        let now: Vec<_> = (0..CHATS.len())
+            .filter_map(|index| Some((CHATS[index].to_owned(), "read".to_owned(), held[index]?)))
+            .collect();
+        assert_eq!(store.grant_present(RECEIVER).unwrap(), now, "order {order}");
+        let kept = store.grant_place(RECEIVER).unwrap();
+        assert_eq!(kept, Some(format!("log:{place}")), "order {order}");
+    }
+
+    fn finish(
+        store: &mut crate::read_only_sync::infrastructure::cache::ReadOnlyCache,
+        pending: &mut Option<PendingGrant>,
+    ) {
+        if let Some(frame) = pending.take_if(|frame| frame.next_copy().is_none()) {
+            store
+                .commit_grant_entries(RECEIVER, &frame.place, &frame.entries)
+                .unwrap();
+        }
+    }
 }

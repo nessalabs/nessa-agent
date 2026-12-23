@@ -124,8 +124,7 @@ async fn retained_source_head_behind_reaches_the_grant_loop() {
         .cache
         .commit_grant_entries(
             scope.receiver().as_str(),
-            "grant-log",
-            1,
+            "grant-log:1",
             &[(
                 scope.stream().as_str().to_owned(),
                 false,

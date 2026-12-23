@@ -21,47 +21,20 @@ fn scope(conversation: &str, incarnation: Id) -> Scope {
 }
 
 fn frame(socket: &mut PeerSocket, position: u64, conversations: &[(&str, bool)]) {
-    let entries: Vec<_> = conversations
+    let grants: Vec<_> = conversations
         .iter()
-        .map(|(conversation, absent)| {
-            let mut entry = json!({"conversationId": conversation, "absent": absent});
-            if !absent {
-                entry["capabilities"] = json!("read");
-                entry["policyRevision"] = json!("1");
-            }
-            entry
-        })
+        .map(|(conversation, absent)| (*conversation, (!absent).then_some("1")))
         .collect();
-    send(
+    tell_grants(
         socket,
-        OutgoingMessage::Event(
-            EventFrame::push(
-                product_event::GRANTS_CHANGED,
-                &json!({
-                    "subscriptionId": "1",
-                    "cursor": {"incarnation": "grant-incarnation", "position": position.to_string()},
-                    "complete": true,
-                    "replaces": true,
-                    "grants": entries,
-                }),
-                1,
-                0,
-            )
-            .unwrap(),
-        ),
+        &format!("grant-log:{position}"),
+        position == 1,
+        &grants,
     );
 }
 
 fn admit_grants(socket: &mut PeerSocket) -> RequestFrame {
-    let opened = request(socket);
-    assert_eq!(opened.method, product_method::GRANTS_SUBSCRIBE);
-    send(
-        socket,
-        OutgoingMessage::Response(
-            ResponseFrame::success(&opened.id, &json!({"subscriptionId": "1"})).unwrap(),
-        ),
-    );
-    opened
+    answer_grant_follow(socket).unwrap()
 }
 
 fn send_head(socket: &mut PeerSocket, read: &RequestFrame, scope: &Scope, head: u64) {
@@ -203,11 +176,14 @@ async fn warm_grant_fixture(revoke: bool) {
                                 |row| row.get(0),
                             ).unwrap();
                             assert_eq!(saved, 1);
-                            let cursor: i64 = database.query_row(
-                                "SELECT position FROM grant_cursors WHERE receiver = 'receiver'",
-                                [], |row| row.get(0),
-                            ).unwrap();
-                            assert_eq!(cursor, 1);
+                            let place: String = database
+                                .query_row(
+                                    "SELECT place FROM grant_places WHERE receiver = 'receiver'",
+                                    [],
+                                    |row| row.get(0),
+                                )
+                                .unwrap();
+                            assert_eq!(place, "grant-log:1");
                             revoke_when_page_waits.send(()).unwrap();
                             wait_for_withdrawal
                                 .lock()
@@ -276,7 +252,11 @@ async fn warm_grant_fixture(revoke: bool) {
                     }
                     if revoke && hot_heads == 9 {
                         second_page_waiting.recv_timeout(TEST_IO_BUDGET).unwrap();
-                        frame(&mut grants, 3, &[(HOT, false), (NEXT, false)]);
+                        frame(
+                            &mut grants,
+                            3,
+                            &[(cold.stream().as_str(), true), (NEXT, false)],
+                        );
                     }
                     continue;
                 }
@@ -316,14 +296,14 @@ async fn warm_grant_fixture(revoke: bool) {
     assert_eq!(observe_order.try_recv().unwrap(), "hot");
     assert_eq!(observe_order.try_recv().unwrap(), "cold");
     let durable = Connection::open_with_flags(&database, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
-    let position: i64 = durable
+    let place: String = durable
         .query_row(
-            "SELECT position FROM grant_cursors WHERE receiver = 'receiver'",
+            "SELECT place FROM grant_places WHERE receiver = 'receiver'",
             [],
             |row| row.get(0),
         )
         .unwrap();
-    assert_eq!(position, if revoke { 3 } else { 5 });
+    assert_eq!(place, if revoke { "grant-log:3" } else { "grant-log:5" });
     let still_shared = if revoke { NEXT } else { &cold_id };
     assert!(cache
         .has_conversation("receiver", &ConversationId::new(still_shared).unwrap())

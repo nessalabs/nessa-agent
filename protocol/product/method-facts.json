@@ -369,9 +369,11 @@
     "remote.add": { "changes": true, "repeat": "once" },
     "remote.remove": { "changes": true, "repeat": "once" },
     "remote.credential": { "changes": true, "repeat": "once" },
-    "grants.subscribe": { "changes": false, "repeat": "safe" },
-    "grants.page": { "changes": false, "repeat": "safe" },
-    "grants.unsubscribe": { "changes": false, "repeat": "safe" },
+    "grants.follow": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached"]
+    },
     "conversation.subscribe": { "changes": false, "repeat": "safe" },
     "conversation.subscribeList": { "changes": false, "repeat": "safe" },
     "conversation.unsubscribe": { "changes": false, "repeat": "safe" },
