@@ -1,4 +1,4 @@
-import { NessaRpcError, NessaVoiceError, type VoiceApi } from "@nessa/client"
+import { NessaRpcError, NessaVoiceError, type VoiceApi } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import { voiceGateway, voiceKeyGateway } from "./voice-gateway"
 

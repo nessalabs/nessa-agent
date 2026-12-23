@@ -1,7 +1,7 @@
 //! Attribution and durable admission evidence for source-bound agent tools.
 use super::{ConversationCaller, ConversationFuture};
 use nessa_auth::domain::PrincipalId;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::domain::agent_execution::executions::{AgentSource, ExecutionId};
 use nessa_sdk::domain::agent_execution::leases::LeaseId;
 use sha2::{Digest, Sha256};

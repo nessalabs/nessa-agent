@@ -42,7 +42,7 @@ import {
   type ViewSubscriptionHandlers,
   type WorkspaceAnswerParams,
   type WorkspaceWindow,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { GatewayClient } from "./gateway-source"
 import { FakeFollowGateway } from "../../../../../packages/nessa-client/src/ports/follow-link-fake"
 import type { SharingClient } from "./sharing-gateway"
@@ -59,19 +59,19 @@ import { wholeAppView } from "../../../installed-apps/model/app-views"
  * requires them.
  */
 export type FakeGatewayClient = {
-  readonly boat: import("@nessa/client").BoatApi
-  readonly agent37: import("@nessa/client").Agent37Api
-  readonly cloud: import("@nessa/client").CloudApi
-  readonly remote: import("@nessa/client").RemoteApi
-  readonly replyStyle: import("@nessa/client").ReplyStyleApi
-  readonly apps: import("@nessa/client").AppsApi
+  readonly boat: import("@nessa/client/internal").BoatApi
+  readonly agent37: import("@nessa/client/internal").Agent37Api
+  readonly cloud: import("@nessa/client/internal").CloudApi
+  readonly remote: import("@nessa/client/internal").RemoteApi
+  readonly replyStyle: import("@nessa/client/internal").ReplyStyleApi
+  readonly apps: import("@nessa/client/internal").AppsApi
 } & GatewayClient &
   WindowPublishClient &
   WindowCommandClient &
   TerminalClient & {
     on(
       event: "pairing.waiting",
-      handler: (payload: import("@nessa/client").PairingWaiting) => void,
+      handler: (payload: import("@nessa/client/internal").PairingWaiting) => void,
     ): () => void
     readonly conversation: GatewayClient["conversation"] &
       SharingClient["conversation"] &
@@ -1409,8 +1409,8 @@ export function fakeGateway(
  * Installed apps, kept in memory: a starter is one page, its "digest" a
  * label of its id and version. The real gateway verifies and hashes.
  */
-function fakeApps(): import("@nessa/client").AppsApi {
-  type Checked = import("@nessa/client").CheckedAppPackage
+function fakeApps(): import("@nessa/client/internal").AppsApi {
+  type Checked = import("@nessa/client/internal").CheckedAppPackage
   const installed = new Map<string, Checked>()
   const mounted = new Set<string>()
   const approved = new Map<string, Checked>()
@@ -1561,9 +1561,9 @@ function fakeApps(): import("@nessa/client").AppsApi {
   }
 }
 
-function fakeReplyStyle(): import("@nessa/client").ReplyStyleApi {
-  type Roles = import("@nessa/client").ReplyStyleRoles
-  type Choice = import("@nessa/client").ReplyStyleChoice
+function fakeReplyStyle(): import("@nessa/client/internal").ReplyStyleApi {
+  type Roles = import("@nessa/client/internal").ReplyStyleRoles
+  type Choice = import("@nessa/client/internal").ReplyStyleChoice
   const levels = new Map<string, Roles>()
   const own = (level: string): Roles => levels.get(level) ?? {}
   const plain: Choice = { mode: "plain" }

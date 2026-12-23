@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
-import type { AgentAccountsApi } from "@nessa/client"
+import type { AgentAccountsApi } from "@nessa/client/internal"
 import { gateway, mock, story } from "../../src/index.ts"
 
 type Accounts = Pick<AgentAccountsApi, "signInCommand">

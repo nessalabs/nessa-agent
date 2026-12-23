@@ -10,7 +10,7 @@ import {
   type AwsSetupApi,
   type AwsSetupForm,
   type AwsSetupView,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 
 export type AwsAnswer<T> =
   | { readonly ok: true; readonly value: T }

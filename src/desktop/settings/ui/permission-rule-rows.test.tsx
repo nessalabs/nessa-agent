@@ -6,7 +6,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { PermissionRule } from "@nessa/client"
+import type { PermissionRule } from "@nessa/client/internal"
 import type { PermissionRulesGateway } from "../adapters/permission-rules-gateway"
 import { PermissionRuleRows, TrustedAppRows } from "./permission-rule-rows"
 import { PermissionRulesProvider } from "./settings-wiring"

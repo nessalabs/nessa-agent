@@ -4,9 +4,10 @@ use super::state::ProductRouteState;
 use crate::conversation::application::{AppArtifactSave, ConversationError, RequestedConversation};
 use crate::conversation::domain::ChannelId;
 use nessa_auth::application::session::ScopedAppSession;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
 use nessa_protocol::product::generated::{ArtifactSaveParams, ArtifactSaveResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_session_view::domain::ConversationId;
 use sha2::{Digest, Sha256};
 
 pub(super) async fn save(

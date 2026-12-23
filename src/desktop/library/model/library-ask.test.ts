@@ -1,4 +1,4 @@
-import { artifactBounds } from "@nessa/client"
+import { artifactBounds } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { qualifyEntityId } from "../../workspace/model/gateway-id"
 import type { Channel } from "../../workspace/model/workspace-index"

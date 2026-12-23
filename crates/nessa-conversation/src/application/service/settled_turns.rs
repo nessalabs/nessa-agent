@@ -1,5 +1,5 @@
 use super::{ConversationCaller, ConversationError, ConversationService, Inner, LiveConversation};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::{
     agents::{owed_turn_ids, resumed_turn_id, AgentError},
     executions::ExecutionUpdate,

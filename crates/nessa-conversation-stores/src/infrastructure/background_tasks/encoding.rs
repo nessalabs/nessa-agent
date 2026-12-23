@@ -11,7 +11,7 @@ use crate::{
     },
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]

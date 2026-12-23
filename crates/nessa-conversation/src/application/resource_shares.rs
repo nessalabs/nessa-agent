@@ -165,9 +165,9 @@ impl AgentBilling {
 pub trait AgentBillings: Send + Sync {
     fn billing(
         &self,
-        conversation: Option<&nessa_protocol::conversation::domain::ConversationId>,
+        conversation: Option<&nessa_conversation_core::ConversationId>,
         owner: &Owner,
-        agent: nessa_protocol::agents::AgentId,
+        agent: nessa_types::agents::AgentId,
     ) -> Result<AgentBilling, nessa_auth::application::ports::AccessError>;
 }
 

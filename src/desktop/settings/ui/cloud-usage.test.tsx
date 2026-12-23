@@ -3,7 +3,7 @@ import { act } from "react"
 import { Provider } from "react-redux"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { NessaCloudStatus } from "@nessa/client"
+import type { NessaCloudStatus } from "@nessa/client/internal"
 import {
   CloudProvider,
   CloudRefused,

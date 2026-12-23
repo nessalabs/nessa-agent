@@ -22,9 +22,7 @@ use crate::infrastructure::CedarConversationAccessPolicy;
 use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::selection::Cause;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::ConversationApprovalMode;
-use nessa_protocol::conversation::domain::{ConversationId, ConversationSummary};
+use nessa_conversation_core::ConversationId;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::agents::AgentError;
 use nessa_sdk::application::agent_execution::executions::{
@@ -66,6 +64,9 @@ use nessa_sdk::domain::effective_capabilities::value_objects::{
 };
 use nessa_sdk::domain::model_metadata::value_objects::{EffortLevel, Modalities, ModelFeatures};
 pub use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_session_view::domain::ConversationSummary;
+use nessa_types::agents::AgentId;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -1416,7 +1417,7 @@ impl ConversationListing for Unlisted {
     }
     fn listed(
         &self,
-        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: &[nessa_conversation_core::ConversationId],
         _: bool,
         _: &Reader,
     ) -> ConversationFuture<'_, Vec<ListedConversation>> {
@@ -1453,8 +1454,7 @@ pub struct MemorySummaries {
     answer_attempts: Mutex<HashMap<ConversationId, (String, AnswerAttempt)>>,
     pub summaries: Mutex<HashMap<ConversationId, ConversationSummary>>,
     /// Each conversation's decisions, oldest first.
-    pub decisions:
-        Mutex<HashMap<ConversationId, Vec<nessa_protocol::conversation::view::OwnerDecision>>>,
+    pub decisions: Mutex<HashMap<ConversationId, Vec<nessa_session_view::view::OwnerDecision>>>,
     pub writes: AtomicUsize,
     pub load_fails: AtomicBool,
     pub record_fails: AtomicBool,
@@ -1531,7 +1531,7 @@ impl ConversationSummaries for MemorySummaries {
                 return Err(ConversationError::Metadata);
             }
             {
-                use nessa_protocol::conversation::view::OwnerDecision;
+                use nessa_session_view::view::OwnerDecision;
                 let mut decisions = self.decisions.lock().unwrap();
                 let kept = decisions.entry(id.clone()).or_default();
                 if let Some(ask) = summary.ask() {
@@ -3419,7 +3419,7 @@ fn capabilities_for_model(image_input: bool, model_id: &str) -> EffectiveCapabil
             documentation_url: "https://example.com".into(),
             provider_ids: Vec::new(),
         },
-        &nessa_protocol::agents::AgentRegistry::compiled(),
+        &nessa_types::agents::AgentRegistry::compiled(),
     )
     .unwrap();
     let input = Modalities::new(true, image_input, false).unwrap();

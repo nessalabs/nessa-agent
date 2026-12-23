@@ -176,14 +176,29 @@ impl Fixture {
     pub(in crate::application) async fn ended(
         &self,
         execution: &str,
-    ) -> nessa_protocol::conversation::view::ConversationView {
+    ) -> nessa_session_view::view::ConversationView {
         tokio::time::timeout(std::time::Duration::from_secs(5), async {
             loop {
-                let view = self.service.read(self.id.clone(), caller("read")).await.unwrap();
-                if view.messages.iter().any(|message| message.execution_id == execution && !matches!(message.status, nessa_protocol::conversation::view::ConversationMessageStatus::Running | nessa_protocol::conversation::view::ConversationMessageStatus::Queued)) { return view; }
+                let view = self
+                    .service
+                    .read(self.id.clone(), caller("read"))
+                    .await
+                    .unwrap();
+                if view.messages.iter().any(|message| {
+                    message.execution_id == execution
+                        && !matches!(
+                            message.status,
+                            nessa_session_view::view::ConversationMessageStatus::Running
+                                | nessa_session_view::view::ConversationMessageStatus::Queued
+                        )
+                }) {
+                    return view;
+                }
                 tokio::task::yield_now().await;
             }
-        }).await.expect("uploaded turn settles")
+        })
+        .await
+        .expect("uploaded turn settles")
     }
 }
 
@@ -214,7 +229,7 @@ async fn files_only_are_placed_before_dispatch_and_views_keep_original_reference
             .unwrap();
         assert_eq!(
             turn.status,
-            nessa_protocol::conversation::view::ConversationMessageStatus::Completed
+            nessa_session_view::view::ConversationMessageStatus::Completed
         );
         assert_eq!(turn.uploads.len(), 1);
         assert_eq!(turn.uploads[0].name, name);
@@ -375,8 +390,7 @@ async fn a_fifo_destination_is_refused_without_blocking_placement() {
                 .unwrap();
             if view.messages.iter().any(|message| {
                 message.execution_id == "fifo-input"
-                    && message.status
-                        == nessa_protocol::conversation::view::ConversationMessageStatus::Failed
+                    && message.status == nessa_session_view::view::ConversationMessageStatus::Failed
             }) {
                 break view;
             }

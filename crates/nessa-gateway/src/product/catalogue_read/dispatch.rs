@@ -10,7 +10,6 @@ use crate::conversation::application::{
     ReadCatalogue, RecordReadLease,
 };
 use nessa_auth::application::{authorization::AuthorizeAction, session::AuthenticatedSession};
-use nessa_protocol::conversation::read_scope::ReadRefusal;
 use nessa_protocol::product::catalogue_read;
 use nessa_protocol::product::generated::{
     ConversationCatalogueHeadParams, ConversationCatalogueManifestParams,
@@ -19,6 +18,7 @@ use nessa_protocol::product::generated::{
 use nessa_protocol::product::passive_read::{decode_epoch, ReadEncodeError};
 use nessa_protocol::product_contract::generated::CatalogueReadErrorCode;
 use nessa_protocol::protocol::RequestFrame;
+use nessa_session_view::read_scope::ReadRefusal;
 
 pub(in crate::product) async fn dispatch(
     state: &ProductRouteState,

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { NessaRpcError } from "@nessa/client"
+import { NessaRpcError } from "@nessa/client/internal"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ProfileChange, TeamProfile } from "../model/team-profiles"
 import { ProfilesSection } from "./profiles-section"

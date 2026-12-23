@@ -1,4 +1,4 @@
-import type { AgentsDescribeResult } from "@nessa/client"
+import type { AgentsDescribeResult } from "@nessa/client/internal"
 import { createRoot } from "react-dom/client"
 import described from "../../../protocol/defaults/agents-described.json"
 import { learnAgents } from "../../onboarding/model/onboarding"

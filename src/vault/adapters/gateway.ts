@@ -1,4 +1,4 @@
-import { NessaVaultError, type VaultApi } from "@nessa/client"
+import { NessaVaultError, type VaultApi } from "@nessa/client/internal"
 import {
   VaultRefusal,
   type VaultFailure,

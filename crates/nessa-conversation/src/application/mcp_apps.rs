@@ -4,7 +4,7 @@
 //! conversation service's.
 use super::{AppCallPolicyEvaluator, ConversationFuture};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_protocol::product_contract::generated::{ConversationErrorCode, MCP_RESOURCE_TICKET_MS};
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_sdk::domain::mcp_apps::{ListedTool, UiResource, UiResourceUri};

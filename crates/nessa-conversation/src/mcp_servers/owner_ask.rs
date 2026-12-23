@@ -1,4 +1,4 @@
-use nessa_protocol::conversation::view::{
+use nessa_session_view::view::{
     AskAssumption, AskEffort, AskUndo, AssumptionBasis, AutoPick, OwnerAsk, OwnerAskChoice,
     OwnerAskKind, MAX_ASK_ASSUMPTIONS, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_CHOICES,
     MAX_ASK_CHOICE_DETAIL_BYTES, MAX_ASK_DETAILS, MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES,

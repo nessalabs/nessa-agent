@@ -20,7 +20,7 @@ export default story(
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ world, people, abort }) => {
-    const { permissionTargets } = await import("@nessa/client")
+    const { permissionTargets } = await import("@nessa/client/internal")
     const client = await people.owner.app()
     const codex = world.agent("codex")
 

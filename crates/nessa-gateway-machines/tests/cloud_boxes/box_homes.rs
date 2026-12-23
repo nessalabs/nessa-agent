@@ -13,8 +13,8 @@ use nessa_conversation::domain::{
     ChannelPath, ChannelResources, ChannelTwin,
 };
 use nessa_conversation_stores::infrastructure::{LocalChannelFolders, LocalChannelStore};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::sync::Mutex;
 
 struct Idle;

@@ -1,4 +1,4 @@
-import type { AgentAccountListResult } from "@nessa/client"
+import type { AgentAccountListResult } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { gatewaySignIn, type SignInAccounts, type SignInCommand } from "./gateway-sign-in"
 

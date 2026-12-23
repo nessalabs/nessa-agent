@@ -18,10 +18,6 @@ use nessa_mcp_authorization::application::team_connectors::{
 use nessa_mcp_authorization::application::team_owner::{
     TeamAuthorize, TeamConnectorStatus, TeamRevoke,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
 use nessa_protocol::product::generated::{
     AgentProfile as WireProfile, ApprovalMode, ConnectorAuthorizeResult, ConnectorChangeResult,
     ConnectorCreateParams, ConnectorKind as WireKind, ConnectorListParams, ConnectorListResult,
@@ -31,6 +27,9 @@ use nessa_protocol::product::generated::{
     TeamConnector as WireConnector,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use serde::de::DeserializeOwned;
 use serde_json::json;
 use sha2::{Digest, Sha256};

@@ -5,7 +5,7 @@ import {
   NessaCloudHooksErrorCode,
   NessaCloudHooksStreamState,
   NessaCloudTier,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   deadLetterReasonText,
   formatQuotaSummary,

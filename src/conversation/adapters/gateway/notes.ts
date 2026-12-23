@@ -1,4 +1,4 @@
-import type { ConversationView } from "@nessa/client"
+import type { ConversationView } from "@nessa/client/internal"
 import type { Note } from "../../model"
 
 /**

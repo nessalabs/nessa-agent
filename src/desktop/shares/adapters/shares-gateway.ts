@@ -7,8 +7,8 @@
  * shows the gateway's reason and reads again. Nothing here decides who may
  * share or what a share allows.
  */
-import type { ConversationSummary, ShareApi, ShareView } from "@nessa/client"
-import { NessaRpcError } from "@nessa/client"
+import type { ConversationSummary, ShareApi, ShareView } from "@nessa/client/internal"
+import { NessaRpcError } from "@nessa/client/internal"
 import type { GuestChat } from "../../workspace"
 import { personName } from "../../../conversation"
 import {

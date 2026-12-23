@@ -1,4 +1,4 @@
-import { NessaRpcError, type IssueGithubRefresh } from "@nessa/client"
+import { NessaRpcError, type IssueGithubRefresh } from "@nessa/client/internal"
 import {
   githubPollDelay,
   githubSheetOwesAsk,

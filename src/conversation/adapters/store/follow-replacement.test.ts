@@ -4,7 +4,7 @@ import {
   type ConversationView,
   type NessaClient,
   type ViewSubscriptionHandlers,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
 import { scenarioEffects } from "../scenario/effects"

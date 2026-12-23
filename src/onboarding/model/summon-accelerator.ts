@@ -1,4 +1,4 @@
-import type { ShortcutsDocument } from "@nessa/client"
+import type { ShortcutsDocument } from "@nessa/client/internal"
 
 export function summonAccelerator(shortcuts: ShortcutsDocument): string | undefined {
   return shortcuts.bindings.find(

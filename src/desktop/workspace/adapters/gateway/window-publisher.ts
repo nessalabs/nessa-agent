@@ -32,7 +32,7 @@ import {
   type WorkspacePaneItem,
   type WorkspaceWidget,
   type WorkspaceWindow,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { WindowPublisher } from "../../application/ports"
 import type { ShownItem, ShownPanel, ShownWindow } from "../../model/shown-window"
 

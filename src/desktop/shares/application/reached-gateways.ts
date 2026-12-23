@@ -6,7 +6,10 @@
  * each gateway's chats open in. `guestReaches` (`@nessa/client`) owns every
  * reach's own loop; this keeps the window's side of it.
  */
-import type { ConversationSummary as ConversationRow, ShareApi } from "@nessa/client"
+import type {
+  ConversationSummary as ConversationRow,
+  ShareApi,
+} from "@nessa/client/internal"
 import type { GuestChat } from "../../workspace"
 import {
   offeredGateways,

@@ -1,4 +1,4 @@
-import type { AgentsListResult } from "@nessa/client"
+import type { AgentsListResult } from "@nessa/client/internal"
 import type { ModelCatalog } from "../../model/model-catalog"
 
 export function modelCatalog(listing: AgentsListResult): ModelCatalog {

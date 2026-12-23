@@ -2,16 +2,14 @@
 //! again. Each is valid on its own; these check that they describe the same
 //! gateway, so changing one without the other fails here.
 use crate::application::{MAX_LISTED_CONVERSATIONS, MAX_POLICY_REVISION};
-use nessa_protocol::conversation::domain::{
-    ConversationPreview, ConversationTitle, LATEST_TIME_MS,
-};
-use nessa_protocol::conversation::view::{
+use nessa_sdk::domain::agent_execution::tools::{MAX_MCP_NAME_BYTES, MAX_TOOL_INPUT_BYTES};
+use nessa_sdk::domain::mcp_apps::MAX_UI_URI_BYTES;
+use nessa_session_view::domain::{ConversationPreview, ConversationTitle, LATEST_TIME_MS};
+use nessa_session_view::view::{
     MAX_ASK_ASSUMPTIONS, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_CHOICE_DETAIL_BYTES, MAX_ASK_LINE_BYTES,
     MAX_DECISION_ANSWER_BYTES, MAX_STRUCTURED_CONTENT_BYTES, MAX_TOOL_CHANGES,
     MAX_TOOL_CHANGE_PATH_BYTES, MAX_TOOL_CHANGE_SIDE_BYTES, MAX_TOOL_STEPS,
 };
-use nessa_sdk::domain::agent_execution::tools::{MAX_MCP_NAME_BYTES, MAX_TOOL_INPUT_BYTES};
-use nessa_sdk::domain::mcp_apps::MAX_UI_URI_BYTES;
 use nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES;
 use serde_json::Value;
 
@@ -60,7 +58,7 @@ fn the_list_schema_states_the_bounds_the_summary_rules_keep() {
     assert_eq!(
         schema["$defs"]["ConversationDecisionsResult"]["properties"]["decisions"]["maxItems"]
             .as_u64(),
-        Some(nessa_protocol::conversation::view::MAX_DECISIONS_LISTED as u64)
+        Some(nessa_session_view::view::MAX_DECISIONS_LISTED as u64)
     );
 }
 

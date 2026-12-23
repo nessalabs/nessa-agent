@@ -4,7 +4,7 @@ import {
   productMethodGrants,
   viewEntryBounds,
   type ConversationApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   deferred,
   fakeCallMethods,

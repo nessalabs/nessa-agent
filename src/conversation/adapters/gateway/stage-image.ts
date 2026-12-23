@@ -13,7 +13,7 @@ import {
   type AttachmentBeginRefusal,
   type StoredAttachment,
   type UploadedFileAttachment,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   AttachmentStagingError,
   ConversationUnavailableError,

@@ -1,6 +1,9 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type { AgentRuntimeStatus, AgentsRuntimeStatusResult } from "@nessa/client"
+import type {
+  AgentRuntimeStatus,
+  AgentsRuntimeStatusResult,
+} from "@nessa/client/internal"
 import { waitFor, type PersonClient, type World } from "../src/index.ts"
 import { MOCK_AGENT_COMMANDS } from "../src/gateway-env.ts"
 

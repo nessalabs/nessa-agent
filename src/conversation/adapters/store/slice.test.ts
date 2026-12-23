@@ -1,5 +1,5 @@
-import { executionTargets } from "@nessa/client"
-import { permissionTargets } from "@nessa/client"
+import { executionTargets } from "@nessa/client/internal"
+import { permissionTargets } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"

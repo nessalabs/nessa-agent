@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { AgentsApi, AgentsListResult } from "@nessa/client"
+import type { AgentsApi, AgentsListResult } from "@nessa/client/internal"
 import { nativeHooksGateway, type NativeHooksClient } from "./native-hooks-gateway"
 
 function client(agents: Pick<AgentsApi, "list" | "setNativeHooks">): NativeHooksClient {

@@ -8,11 +8,11 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::{Capabilities, ShareAccess, ToolPolicy, ToolRules};
 use nessa_auth::domain::{CredentialId, PrincipalId, MAX_IDENTIFIER_BYTES};
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
     ConversationSharesCursor, ConversationSharesResult, MAX_PAYLOAD_BYTES, MAX_SHARE_PAGE,
 };
 use nessa_protocol::protocol::ResponseFrame;
+use nessa_session_view::domain::ConversationId;
 
 fn grant(n: i64, access: ShareAccess) -> ShareGrant {
     let longest = |bytes: usize, n: i64| {

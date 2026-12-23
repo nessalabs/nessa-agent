@@ -12,8 +12,6 @@ use crate::voice::application::{
 use crate::voice::decision::CallSetup;
 use crate::voice::domain::{CallGrant, CallTransport, VoiceKey};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::is_interaction_key;
 use nessa_protocol::product::generated::{
     EmptyResult, VoiceCall, VoiceCallLeaseParams, VoiceCallLeaseResult, VoiceCallPlace,
     VoiceErrorCode, VoiceReadArguments, VoiceReadParams, VoiceReadResult, VoiceReadTool,
@@ -22,6 +20,8 @@ use nessa_protocol::product::generated::{
 };
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::view::is_interaction_key;
 use serde_json::json;
 
 pub(super) async fn dispatch(

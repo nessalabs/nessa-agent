@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 
-import type { ShortcutsDocument } from "@nessa/client"
+import type { ShortcutsDocument } from "@nessa/client/internal"
 
 import defaults from "../../../protocol/defaults/shortcuts.v1.json"
 import { loadShortcuts } from "../../host/window"

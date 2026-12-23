@@ -14,8 +14,8 @@ use nessa_changes::application::{
     ChangesRead, FileAnswer, FileRequest, FileSide, MAX_FILE_RANGE_BYTES,
 };
 use nessa_changes::domain::NewSide;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::OwnerAsk;
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::view::OwnerAsk;
 use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,7 +65,7 @@ fn stakes_rank(blocking: bool, ask: &OwnerAsk) -> u8 {
     if !blocking {
         return 3;
     }
-    if ask.recommended_undo() == Some(nessa_protocol::conversation::view::AskUndo::No) {
+    if ask.recommended_undo() == Some(nessa_session_view::view::AskUndo::No) {
         0
     } else {
         1

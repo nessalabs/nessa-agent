@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { ComputeRefusalCode } from "@nessa/client"
+import { ComputeRefusalCode } from "@nessa/client/internal"
 import {
   accountWords,
   groupWords,

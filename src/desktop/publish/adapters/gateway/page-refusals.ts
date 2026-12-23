@@ -4,7 +4,7 @@ import {
   PageErrorCode,
   type NessaCloudUsage,
   type NessaCloudUsageAmount,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   CloudRefused,
   inRun,

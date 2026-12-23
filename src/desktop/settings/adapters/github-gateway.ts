@@ -13,7 +13,7 @@ import {
   type GithubApi,
   type GithubConnection,
   type GithubRefusalCode as GithubRefusal,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { GithubOutcome, GithubView } from "../model/github"
 
 /** What Settings asks of the window's gateway client. */

@@ -1,4 +1,8 @@
-import { NessaRpcError, type GroupErrorCode, type PersonErrorCode } from "@nessa/client"
+import {
+  NessaRpcError,
+  type GroupErrorCode,
+  type PersonErrorCode,
+} from "@nessa/client/internal"
 import type { InviteRefusal } from "../model/team-invites"
 import type { TeamRefusal } from "../model/team-page"
 import type { ProfileRefusal } from "../model/team-profiles"

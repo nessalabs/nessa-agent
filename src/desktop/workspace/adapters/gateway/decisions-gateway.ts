@@ -6,7 +6,11 @@
  * conversation the gateway does not hold, one not started yet or one
  * deleted, has asked nothing: its decisions are none, not a failed read.
  */
-import { NessaRpcError, type ConversationApi, type OwnerDecision } from "@nessa/client"
+import {
+  NessaRpcError,
+  type ConversationApi,
+  type OwnerDecision,
+} from "@nessa/client/internal"
 import type { DecisionSource } from "../../application/ports"
 import type { Decision, DecisionOutcome } from "../../model/decisions"
 import { parseQualifiedId } from "../../model/gateway-id"

@@ -1,4 +1,4 @@
-import { MAX_IMAGE_ATTACHMENT_BYTES } from "@nessa/client"
+import { MAX_IMAGE_ATTACHMENT_BYTES } from "@nessa/client/internal"
 import { useId, useState } from "react"
 import { ChevronDown, Download, File as FileIcon, Image as ImageIcon } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"

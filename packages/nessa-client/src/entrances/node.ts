@@ -1,10 +1,8 @@
 import process from "node:process"
 import type { NessaClientConnectOptions } from "../application/options.js"
-import type { GuestReachOptions as ReachOptions } from "../presentation/guest-reach.js"
 import { LocalFileCredentialSource } from "../transport/local-credential-source.js"
 import { nodeGatewayEndpointSource } from "../transport/local-gateway-endpoint.js"
 import { connectClient, SurfaceClient, type ConnectedClient } from "./connected-client.js"
-import { guestReachThrough } from "./guest-reach.js"
 import { defaultUrl, establishManagedSession } from "./session.js"
 
 export * from "../index.js"
@@ -35,10 +33,6 @@ export class NessaClient extends SurfaceClient {
  * incompatible versions, or an RPC/transport error when setup fails. */
 export const connect = (options: NessaClientConnectOptions): Promise<ConnectedClient> =>
   connectClient(withLocalSources(options))
-
-export type GuestReachOptions = ReachOptions<NessaClient>
-
-export const { guestReaches, guestReachPorts } = guestReachThrough(NessaClient.connect)
 
 function withLocalSources(options: NessaClientConnectOptions): NessaClientConnectOptions {
   const namespace = {

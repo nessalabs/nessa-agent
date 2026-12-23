@@ -2849,7 +2849,7 @@ mod admission {
         use nessa_issues::infrastructure::{
             cedar::CedarIssuePolicyEvaluator, LocalIssueStore, SystemWallClock,
         };
-        use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
+        use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path().join("gateway");
@@ -2905,7 +2905,7 @@ mod admission {
                         name: ChannelName::new(name).unwrap(),
                         folder: None,
                         defaults: ChannelDefaults {
-                            agent: nessa_protocol::agents::AgentId::CLAUDE,
+                            agent: nessa_types::agents::AgentId::CLAUDE,
                             model: ConversationModelId::new("test").unwrap(),
                             mode: ConversationApprovalMode::Auto,
                         },
@@ -3029,7 +3029,7 @@ mod admission {
 
     async fn with_two_chats(gateway: &Gateway) -> ProductRouteState {
         use crate::conversation::application::{ConversationCaller, RequestedConversation};
-        use nessa_protocol::conversation::domain::ConversationId;
+        use nessa_session_view::domain::ConversationId;
 
         let state = with_a_board(gateway, gateway.started_unchecked()).await.state;
         let chats = state.conversation.service.clone().unwrap();
@@ -3777,7 +3777,7 @@ mod admission {
 
     async fn placed(board: &Board, project: &str) -> String {
         use crate::conversation::domain::ChannelId;
-        use nessa_protocol::conversation::domain::ConversationId;
+        use nessa_session_view::domain::ConversationId;
         let chat = ConversationId::new(&uuid::Uuid::new_v4().to_string()).unwrap();
         board
             .channels

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import type { NessaClient } from "@nessa/client"
+import type { NessaClient } from "@nessa/client/internal"
 import { LEAD_AGENT } from "./world.ts"
 
 export async function secondProject(client: NessaClient): Promise<string> {
