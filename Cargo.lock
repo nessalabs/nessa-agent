@@ -4894,6 +4894,7 @@ dependencies = [
  "nessa-docs",
  "nessa-docs-core",
  "nessa-enterprise",
+ "nessa-gateway-desk",
  "nessa-gateway-endpoint",
  "nessa-gateway-follows",
  "nessa-gateway-frame",
@@ -4928,8 +4929,6 @@ dependencies = [
  "nessa-types",
  "nessa-vault",
  "nessa-webhooks",
- "pty-runtime",
- "pty-runtime-infrastructure",
  "rcgen",
  "regex",
  "reqwest 0.13.4",
@@ -4943,7 +4942,6 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "sha2 0.10.9",
- "shepherd",
  "socket2",
  "subtle",
  "sysinfo",
@@ -4968,6 +4966,36 @@ dependencies = [
 [[package]]
 name = "nessa-gateway-desk"
 version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "fs2",
+ "hex",
+ "libc",
+ "nessa-client-core",
+ "nessa-conversation",
+ "nessa-host-core",
+ "nessa-login-shell",
+ "nessa-processes",
+ "nessa-ssh-forward",
+ "nessa-timer",
+ "nessa-types",
+ "pty-runtime",
+ "pty-runtime-infrastructure",
+ "reqwest 0.13.4",
+ "rustls",
+ "ruzstd",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "shepherd",
+ "subtle",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "uuid",
+]
 
 [[package]]
 name = "nessa-gateway-endpoint"
@@ -5427,6 +5455,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-processes"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "nessa-product-values"
 version = "0.1.0"
 dependencies = [
@@ -5859,7 +5894,7 @@ dependencies = [
 name = "nessa-terminal-helper"
 version = "0.1.0"
 dependencies = [
- "nessa-gateway",
+ "nessa-gateway-desk",
 ]
 
 [[package]]

@@ -10,10 +10,11 @@ pub use nessa_conversation as conversation;
 pub use nessa_gateway::workspaces;
 pub use nessa_gateway::{
     agent_warm_up, agents, app, attachments, browser_session, cli, core, desktop_runtime, devices,
-    env, external_events, github, github_relay, guest_bridge, health, host_client, host_install,
-    limits, mcp_servers, product, relay, remote_gateways, secrets, server, terminal, timer, vault,
-    voice, web_app, webhooks,
+    env, external_events, github, github_relay, guest_bridge, health, host_install, limits,
+    mcp_servers, product, relay, remote_gateways, secrets, server, timer, vault, voice, web_app,
+    webhooks,
 };
+use nessa_gateway_desk::{host_client, terminal};
 
 pub use bootstrap::run;
 

@@ -1,6 +1,7 @@
 //! What the gateway reads about a process a resume report names: whether it
 //! is there, its parent, when it started, whose it is and where it works.
 //! A seam, so the rules that use it are tested without real processes.
+#![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 use std::path::PathBuf;
 
 /// One process, as the operating system describes it now.

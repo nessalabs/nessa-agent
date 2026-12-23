@@ -11,7 +11,7 @@ use super::{
     EngineCommand, EngineEvents, GridSize, RunningTerminal, StartSpec, TerminalEngine,
     TerminalError, TerminalKind, TerminalSignal, ViewKey,
 };
-use crate::timer::clock;
+use nessa_timer::clock;
 use pty_runtime::{
     ports::{ITerminal, ITerminalFactory, ProcessOperation},
     terminal::{TerminalConfig, TerminalPalette},
