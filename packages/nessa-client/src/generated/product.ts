@@ -6283,6 +6283,18 @@ export interface ServerDrainResult {
   drained: boolean
   activity: ServerActivityResult
 }
+/** Why the gateway refused a credential method or browser.loginCode it dispatched. credential_conflict: the request id was used for something else, the principal may not hold what was asked, or an older credential of the same webhook must be revoked first. credential_capacity: the store keeps as many as it may. credential_not_found: no such credential, or a login code nobody claimed. display_name_required: a new person needs a name. credential_store_unavailable: the store could not be read or written. audit_unavailable: the credential is revoked, but the paired device's secret could not be recorded as revoked. browser_login_codes_full: too many login codes wait to be claimed. */
+export const CredentialErrorCode = {
+  AuditUnavailable: "audit_unavailable",
+  BrowserLoginCodesFull: "browser_login_codes_full",
+  CredentialCapacity: "credential_capacity",
+  CredentialConflict: "credential_conflict",
+  CredentialNotFound: "credential_not_found",
+  CredentialStoreUnavailable: "credential_store_unavailable",
+  DisplayNameRequired: "display_name_required",
+} as const
+export type CredentialErrorCode =
+  (typeof CredentialErrorCode)[keyof typeof CredentialErrorCode]
 /** Result of browser.loginCode: a one-time login code for a browser, shown once. The page posts it to POST /browser/claim within two minutes, which spends it, mints the browser credential named here, and signs the page in. A code nobody claims leaves no credential. Revoking credentialId with credential.revoke ends the browser's session. */
 export interface BrowserLoginCodeResult {
   /** The code, 64 lowercase hexadecimal characters. Pass it to the page in the URL fragment (#login=<code>), never in a query or a command line. */

@@ -180,6 +180,76 @@ pub enum CredentialIssueAnswer {
     ExistingCredentialResult(dto::ExistingCredentialResult),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialIssueError {
+    CredentialCapacity,
+    CredentialConflict,
+    CredentialNotFound,
+    CredentialStoreUnavailable,
+    DisplayNameRequired,
+}
+impl ErrorCode for CredentialIssueError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::CredentialCapacity => "credential_capacity",
+            Self::CredentialConflict => "credential_conflict",
+            Self::CredentialNotFound => "credential_not_found",
+            Self::CredentialStoreUnavailable => "credential_store_unavailable",
+            Self::DisplayNameRequired => "display_name_required",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialIssueWindowError {
+    CredentialCapacity,
+    CredentialConflict,
+    CredentialNotFound,
+    CredentialStoreUnavailable,
+}
+impl ErrorCode for CredentialIssueWindowError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::CredentialCapacity => "credential_capacity",
+            Self::CredentialConflict => "credential_conflict",
+            Self::CredentialNotFound => "credential_not_found",
+            Self::CredentialStoreUnavailable => "credential_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialListError {
+    CredentialStoreUnavailable,
+}
+impl ErrorCode for CredentialListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::CredentialStoreUnavailable => "credential_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialRevokeError {
+    AuditUnavailable,
+    CredentialCapacity,
+    CredentialConflict,
+    CredentialNotFound,
+    CredentialStoreUnavailable,
+}
+impl ErrorCode for CredentialRevokeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::CredentialCapacity => "credential_capacity",
+            Self::CredentialConflict => "credential_conflict",
+            Self::CredentialNotFound => "credential_not_found",
+            Self::CredentialStoreUnavailable => "credential_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GroupListError {
     GroupStoreUnavailable,
 }
@@ -475,6 +545,18 @@ impl ErrorCode for GroupRemoveMemberError {
             Self::GroupMemberNotFound => "group_member_not_found",
             Self::GroupCapacity => "group_capacity",
             Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowserLoginCodeError {
+    BrowserLoginCodesFull,
+}
+impl ErrorCode for BrowserLoginCodeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::BrowserLoginCodesFull => "browser_login_codes_full",
         }
     }
 }
@@ -1428,7 +1510,7 @@ impl Method for CredentialIssue {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::CredentialIssueParams;
     type Answer = CredentialIssueAnswer;
-    type Error = UnlistedCode;
+    type Error = CredentialIssueError;
 }
 pub struct CredentialIssueWindow;
 impl Method for CredentialIssueWindow {
@@ -1438,7 +1520,7 @@ impl Method for CredentialIssueWindow {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::CredentialIssueWindowParams;
     type Answer = dto::IssuedCredentialResult;
-    type Error = UnlistedCode;
+    type Error = CredentialIssueWindowError;
 }
 pub struct CredentialList;
 impl Method for CredentialList {
@@ -1448,7 +1530,7 @@ impl Method for CredentialList {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::CredentialListParams;
     type Answer = dto::CredentialListResult;
-    type Error = UnlistedCode;
+    type Error = CredentialListError;
 }
 pub struct CredentialRevoke;
 impl Method for CredentialRevoke {
@@ -1458,7 +1540,7 @@ impl Method for CredentialRevoke {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::CredentialRevokeParams;
     type Answer = dto::CredentialRevokeResult;
-    type Error = UnlistedCode;
+    type Error = CredentialRevokeError;
 }
 pub struct GroupList;
 impl Method for GroupList {
@@ -1628,7 +1710,7 @@ impl Method for BrowserLoginCode {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = NoParams;
     type Answer = dto::BrowserLoginCodeResult;
-    type Error = UnlistedCode;
+    type Error = BrowserLoginCodeError;
 }
 pub struct ConversationCreate;
 impl Method for ConversationCreate {

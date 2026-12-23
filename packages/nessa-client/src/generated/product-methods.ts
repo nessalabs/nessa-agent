@@ -687,16 +687,37 @@ export interface ProductMethods {
     params: Omit<CredentialIssueParams, "requestId">
     result: IssuedCredentialResult | ExistingCredentialResult
     requestId: true
+    errors:
+      | "credential_capacity"
+      | "credential_conflict"
+      | "credential_not_found"
+      | "credential_store_unavailable"
+      | "display_name_required"
   }
   "credential.issueWindow": {
     params: CredentialIssueWindowParams
     result: IssuedCredentialResult
+    errors:
+      | "credential_capacity"
+      | "credential_conflict"
+      | "credential_not_found"
+      | "credential_store_unavailable"
   }
-  "credential.list": { params: CredentialListParams; result: CredentialListResult }
+  "credential.list": {
+    params: CredentialListParams
+    result: CredentialListResult
+    errors: "credential_store_unavailable"
+  }
   "credential.revoke": {
     params: Omit<CredentialRevokeParams, "requestId">
     result: CredentialRevokeResult
     requestId: true
+    errors:
+      | "audit_unavailable"
+      | "credential_capacity"
+      | "credential_conflict"
+      | "credential_not_found"
+      | "credential_store_unavailable"
   }
   "group.list": {
     params: Record<string, never>
@@ -841,7 +862,11 @@ export interface ProductMethods {
       | "group_capacity"
       | "group_store_unavailable"
   }
-  "browser.loginCode": { params: Record<string, never>; result: BrowserLoginCodeResult }
+  "browser.loginCode": {
+    params: Record<string, never>
+    result: BrowserLoginCodeResult
+    errors: "browser_login_codes_full"
+  }
   "conversation.create": {
     params: Omit<ConversationCreateParams, "requestId">
     result: ConversationCreateResult

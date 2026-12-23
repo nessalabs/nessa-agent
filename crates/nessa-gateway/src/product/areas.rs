@@ -106,6 +106,11 @@ answered_by_areas! {
     GuestKey
     GuestDial
     GuestHangUp
+    CredentialIssue
+    CredentialIssueWindow
+    CredentialList
+    CredentialRevoke
+    BrowserLoginCode
 }
 
 pub(super) use answered_by_an_area;

@@ -160,7 +160,11 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
   assert.deepEqual(expected["boat.save"], [])
 })
 
+<<<<<<< HEAD
 const UNLISTED_METHODS = 158
+=======
+const UNLISTED_METHODS = 156
+>>>>>>> dc8901a3 (Move credentials and browser login codes to the people area)
 
 test("[CONTRACT-010|test|no-enum-is-lost] a method keeps the error type it has", () => {
   const unlisted = published.filter(({ error }) => error === "UnlistedCode").length

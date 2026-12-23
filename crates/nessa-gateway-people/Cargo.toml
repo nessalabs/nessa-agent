@@ -11,6 +11,7 @@ nessa-auth = { path = "../nessa-auth" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-enterprise = { path = "../nessa-enterprise" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-host-core = { path = "../nessa-host-core" }
 nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
 async-trait = "0.1"
@@ -18,9 +19,11 @@ serde_json = "1"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-types = { path = "../nessa-types" }
+tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 zeroize = "=1.9.0"
 
