@@ -22,7 +22,7 @@
   {
     "edit": "session storage",
     "crate": "nessa-session-store",
-    "most": 472000,
+    "most": 394000,
     "goal": {
       "crate": "nessa-session-store",
       "most": 70000,
