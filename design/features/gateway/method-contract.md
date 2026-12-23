@@ -48,7 +48,7 @@ of the wire, and the compiler should tell them when they disagree.
   its end change nothing in that sense. A read may carry on work that was asked
   for before, as reading the account key's state does while a device is joining.
 - A change is `remembered` only when a test of that same method repeats it
-  unchanged and with other params. Creating a session or a folder, renaming,
+  unchanged and with other params. Creating a session, renaming one,
   linking, adding a version, leaving one artifact out of the copies, the account
   key, and page changes other than publishing are `once` for now. The account
   key's owner keeps request ids in memory only, so a repeat after a restart would
