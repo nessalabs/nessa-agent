@@ -4,9 +4,9 @@
 
 use super::{
     delivery::SubscriptionDeliveries,
-    target::{run, Cursor, Run, Target},
+    events::run,
+    target::{Run, Target},
 };
-use crate::conversation::application::WindowFocus;
 use crate::product::{
     conversation::conversation_id,
     event_sequence::EventSequence,
@@ -16,7 +16,7 @@ use crate::product::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
-    product_method, ConversationSubscribeEventsParams, ConversationSubscribeParams,
+    product_method, ConversationSubscribeEventsParams,
     ConversationSubscribeResult, ConversationSubscriptionErrorCode, ConversationUnsubscribeParams,
     MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_EVENT_SUBSCRIPTION_KINDS,
     MIN_EVENT_SUBSCRIPTION_KINDS, NON_NULL_EVENT_SUBSCRIPTION_OPTIONS,
@@ -37,17 +37,15 @@ struct Entry {
 pub(in crate::product) struct ConnectionSubscriptions {
     entries: Vec<Entry>,
     minted: u64,
-    focus: Option<WindowFocus>,
     pub deliveries: Arc<SubscriptionDeliveries>,
 }
 
 impl ConnectionSubscriptions {
     /// Events continue `sequence`, the socket's one numbering.
-    pub fn new(sequence: Arc<EventSequence>, focus: Option<WindowFocus>) -> Self {
+    pub fn new(sequence: Arc<EventSequence>) -> Self {
         Self {
             entries: Vec::with_capacity(MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS),
             minted: 0,
-            focus,
             deliveries: Arc::new(SubscriptionDeliveries::new(sequence)),
         }
     }
@@ -56,8 +54,7 @@ impl ConnectionSubscriptions {
     pub fn method(method: &str) -> bool {
         matches!(
             method,
-            product_method::CONVERSATION_SUBSCRIBE
-                | product_method::CONVERSATION_SUBSCRIBE_EVENTS
+            product_method::CONVERSATION_SUBSCRIBE_EVENTS
                 | product_method::CONVERSATION_UNSUBSCRIBE
         )
     }
@@ -115,67 +112,47 @@ impl ConnectionSubscriptions {
                 },
             ));
         }
-        let target = if frame.method == product_method::CONVERSATION_SUBSCRIBE_EVENTS {
-            if NON_NULL_EVENT_SUBSCRIPTION_OPTIONS.iter().any(|field| {
-                frame
-                    .params
-                    .get(*field)
-                    .is_some_and(serde_json::Value::is_null)
-            }) {
+        if NON_NULL_EVENT_SUBSCRIPTION_OPTIONS.iter().any(|field| {
+            frame
+                .params
+                .get(*field)
+                .is_some_and(serde_json::Value::is_null)
+        }) {
+            return Some(invalid());
+        }
+        let Ok(params) =
+            serde_json::from_value::<ConversationSubscribeEventsParams>(frame.params.clone())
+        else {
+            return Some(invalid());
+        };
+        let Ok(conversation) = conversation_id(&params.conversation_id) else {
+            return Some(invalid());
+        };
+        if params.after.is_some() && params.replay.is_some() {
+            return Some(invalid());
+        }
+        if let Some(kinds) = &params.kinds {
+            if !(MIN_EVENT_SUBSCRIPTION_KINDS..=MAX_EVENT_SUBSCRIPTION_KINDS)
+                .contains(&kinds.len())
+                || (UNIQUE_EVENT_SUBSCRIPTION_KINDS
+                    && kinds
+                        .iter()
+                        .enumerate()
+                        .any(|(index, kind)| kinds[..index].contains(kind)))
+            {
                 return Some(invalid());
             }
-            let Ok(params) =
-                serde_json::from_value::<ConversationSubscribeEventsParams>(frame.params.clone())
-            else {
-                return Some(invalid());
-            };
-            let Ok(conversation) = conversation_id(&params.conversation_id) else {
-                return Some(invalid());
-            };
-            if params.after.is_some() && params.replay.is_some() {
-                return Some(invalid());
-            }
-            if let Some(kinds) = &params.kinds {
-                if !(MIN_EVENT_SUBSCRIPTION_KINDS..=MAX_EVENT_SUBSCRIPTION_KINDS)
-                    .contains(&kinds.len())
-                    || (UNIQUE_EVENT_SUBSCRIPTION_KINDS
-                        && kinds
-                            .iter()
-                            .enumerate()
-                            .any(|(index, kind)| kinds[..index].contains(kind)))
-                {
-                    return Some(invalid());
-                }
-            }
-            Target::Events {
-                conversation,
-                after: params.after,
-                replay: params.replay.unwrap_or(false),
-                kinds: params
-                    .kinds
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|kind| kind.as_str().to_owned())
-                    .collect(),
-            }
-        } else {
-            let Ok(params) =
-                serde_json::from_value::<ConversationSubscribeParams>(frame.params.clone())
-            else {
-                return Some(invalid());
-            };
-            let Ok(conversation) = conversation_id(&params.conversation_id) else {
-                return Some(invalid());
-            };
-            let after = match params.after.as_ref().map(Cursor::decode) {
-                Some(None) => return Some(invalid()),
-                Some(Some(after)) => Some(after),
-                None => None,
-            };
-            Target::View {
-                conversation,
-                after,
-            }
+        }
+        let target = Target {
+            conversation,
+            after: params.after,
+            replay: params.replay.unwrap_or(false),
+            kinds: params
+                .kinds
+                .unwrap_or_default()
+                .into_iter()
+                .map(|kind| kind.as_str().to_owned())
+                .collect(),
         };
         let not_configured = || {
             Some(nothing_done(
@@ -187,7 +164,7 @@ impl ConnectionSubscriptions {
         if service.is_none() {
             return not_configured();
         }
-        if self.entries.iter().any(|entry| entry.target.same(&target)) {
+        if self.entries.iter().any(|entry| entry.target.conversation == target.conversation) {
             return Some(nothing_done(
                 &frame.id,
                 ConversationSubscriptionErrorCode::SubscriptionDuplicate.as_str(),
@@ -211,18 +188,17 @@ impl ConnectionSubscriptions {
             return Some(capacity());
         }
         self.minted = minted;
-        let task = tokio::spawn(run(Run::new(
-            state.clone(),
+        let task = tokio::spawn(run(Run {
+            state: state.clone(),
             service,
-            session.clone(),
-            id.clone(),
-            frame.id,
-            target.clone(),
-            self.deliveries.clone(),
+            session: session.clone(),
+            id: id.clone(),
+            request: frame.id,
+            target: target.clone(),
+            deliveries: self.deliveries.clone(),
             slot,
             received_at,
-            self.focus.clone(),
-        )));
+        }));
         self.entries.push(Entry {
             id,
             target,

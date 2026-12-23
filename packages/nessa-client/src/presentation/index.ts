@@ -80,8 +80,6 @@ export type {
   Subscription,
   SubscriptionApi,
   SubscriptionEnd,
-  ViewFrame,
-  ViewSubscriptionHandlers,
   EventSubscriptionHandlers,
 } from "./subscription-api.js"
 export type { IssueApi, IssuesFollowed } from "./issue-api.js"

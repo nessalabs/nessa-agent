@@ -199,7 +199,7 @@ where
             .map(|Row { change, place }| Ok((json(change)?, place.clone())))
             .collect::<Result<_, Ended>>()?;
         let (place, facts, reads_on, look_again) = match read.then {
-            Then::ReadOn(place) => (Some(place), Vec::new(), true, None),
+            Then::ReadOn(place) => (place, Vec::new(), true, None),
             Then::Rest {
                 place,
                 facts,
@@ -255,7 +255,7 @@ impl Found {
         };
         if place.is_none() {
             let all = fingerprint(rows.iter().map(|(change, _)| change).chain(&facts));
-            if caller.whole.replace(all) == Some(all) {
+            if caller.whole.replace(all) == Some(all) && (reads_on || caller.level) {
                 return Vec::new();
             }
         } else {

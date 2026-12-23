@@ -1,9 +1,7 @@
-mod artifacts;
 mod connection;
 mod delivery;
 mod events;
 mod target;
-mod visible_route;
 mod writing;
 
 pub(super) use connection::ConnectionSubscriptions;

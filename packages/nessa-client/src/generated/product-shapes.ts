@@ -97,8 +97,6 @@ export type ProductShapeName =
   | "ArtifactActor"
   | "ArtifactActorKind"
   | "ArtifactAnchor"
-  | "ArtifactChangeKind"
-  | "ArtifactChanged"
   | "ArtifactChat"
   | "ArtifactChatsResult"
   | "ArtifactComment"
@@ -349,7 +347,7 @@ export type ProductShapeName =
   | "ConversationUsageLimit"
   | "ConversationView"
   | "ConversationViewCursor"
-  | "ConversationViewed"
+  | "ConversationViewFollowed"
   | "ConversationWebhookCursorResult"
   | "ConversationWebhookResetResult"
   | "ConversationsLive"
@@ -1023,7 +1021,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "remote.remove": ["RemoteGateway"],
   "remote.credential": ["RemoteCredentialResult"],
   "grants.follow": ["EmptyResult"],
-  "conversation.subscribe": ["ConversationSubscribeResult"],
+  "conversation.followView": ["EmptyResult"],
   "conversation.followList": ["EmptyResult"],
   "conversation.unsubscribe": ["ConversationSubscribeResult"],
   "conversation.share": ["ConversationShareResult"],
@@ -1306,6 +1304,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
 export const productMethodChanges = {
   "agents.follow": "AgentsListResult",
   "grants.follow": "GrantFollowed",
+  "conversation.followView": "ConversationViewFollowed",
   "conversation.followList": "ConversationListFollowed",
   "issue.follow": "IssueFollowed",
   "artifact.follow": "ArtifactFollowed",
@@ -1314,7 +1313,6 @@ export const productMethodChanges = {
 export const productEventPayloads: Readonly<Record<string, readonly string[] | null>> = {
   "session.challenge": ["SessionChallenge"],
   "session.terminated": ["SessionTermination"],
-  "conversation.view": ["ConversationViewed"],
   "follows.changed": ["FollowsChanged"],
   "follows.ended": ["FollowsEnded"],
   "conversation.subscriptionEnded": ["ConversationSubscriptionEnded"],
@@ -1322,7 +1320,6 @@ export const productEventPayloads: Readonly<Record<string, readonly string[] | n
   "pairing.waiting": ["PairingWaiting"],
   "workspace.command": ["WorkspaceCommand"],
   "conversation.events": ["ConversationEvents"],
-  "artifact.changed": ["ArtifactChanged"],
   "terminal.output": ["TerminalOutput"],
   "terminal.listed": ["TerminalListed"],
   "rule.changed": ["RuleChanged"],
@@ -1507,10 +1504,6 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ArtifactActorKind: '{"type":["string"],"enum":["person","agent"]}',
   ArtifactAnchor:
     '{"type":["object"],"additionalProperties":false,"properties":{"quote":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048,"pattern":"^[^\\\\u0000]+$"},"prefix":{"type":["string"],"maxLength":32,"pattern":"^[^\\\\u0000]*$"},"suffix":{"type":["string"],"maxLength":32,"pattern":"^[^\\\\u0000]*$"}},"required":["quote","prefix","suffix"]}',
-  ArtifactChangeKind:
-    '{"type":["string"],"enum":["version","comments","renamed","moved","unpublished"]}',
-  ArtifactChanged:
-    '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"artifactId":{"$ref":"ArtifactId"},"kind":{"$ref":"ArtifactChangeKind"},"version":{"$ref":"ArtifactVersion"},"change":{"type":["integer"],"minimum":1}},"required":["conversationId","artifactId","kind","change"]}',
   ArtifactChat:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"title":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"made":{"type":["boolean"]},"linkedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["conversationId","made","linkedAt"]}',
   ArtifactChatsResult:
@@ -1962,7 +1955,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ConversationSubscriptionEndReason:
     '{"type":["string"],"enum":["lagging","refused","source_closed","too_large"]}',
   ConversationSubscriptionEnded:
-    '{"type":["object"],"additionalProperties":false,"properties":{"subscriptionId":{"$ref":"ConversationSubscriptionId"},"reason":{"$ref":"ConversationSubscriptionEndReason"},"code":{"type":["string"],"minLength":1,"maxLength":64},"lastEventCursor":{"$ref":"ConversationEventCursor"},"lastDelivered":{"$ref":"ConversationViewCursor"}},"required":["subscriptionId","reason"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"subscriptionId":{"$ref":"ConversationSubscriptionId"},"reason":{"$ref":"ConversationSubscriptionEndReason"},"code":{"type":["string"],"minLength":1,"maxLength":64},"lastEventCursor":{"$ref":"ConversationEventCursor"}},"required":["subscriptionId","reason"]}',
   ConversationSubscriptionId:
     '{"type":["string"],"minLength":1,"maxLength":20,"pattern":"^[1-9][0-9]{0,19}$"}',
   ConversationSummary:
@@ -1989,8 +1982,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"revision":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"serverNowMs":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"messages":{"type":["array"],"items":{"$ref":"ConversationMessage"},"maxItems":128},"pending":{"type":["array"],"items":{"$ref":"ConversationPending"},"maxItems":128},"permissions":{"type":["array"],"items":{"$ref":"ConversationReviewEntry"},"maxItems":144},"tools":{"type":["array"],"items":{"$ref":"ConversationTool"},"maxItems":128},"plan":{"$ref":"ConversationAgentPlan"},"capabilities":{"$ref":"ConversationCapabilities"},"lifecycle":{"$ref":"ConversationLifecycle"},"truncated":{"type":["boolean"]},"earlier":{"type":["boolean"]},"interactionViewError":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048},"queueComplete":{"type":["boolean"]},"transcriptState":{"type":["string"],"enum":["not_loaded","partial","complete_empty","complete","stale","unknown"]},"runtime":{"$ref":"ConversationRuntime"},"setup":{"type":["array"],"maxItems":2,"items":{"$ref":"ConversationSetup"}},"lease":{"$ref":"ConversationLease"},"artifacts":{"type":["array"],"items":{"$ref":"ConversationArtifact"},"maxItems":64},"artifactsTotal":{"type":["integer"],"minimum":0,"maximum":4294967295},"artifactsUnread":{"type":["boolean"]},"notes":{"type":["array"],"items":{"$ref":"ConversationNote"},"maxItems":64},"handoffs":{"type":["array"],"items":{"$ref":"ConversationHandoff"},"maxItems":256},"unreadable":{"type":["array"],"items":{"$ref":"ConversationUnreadable"},"maxItems":32},"unreadableTruncated":{"type":["boolean"]},"title":{"type":["string","null"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"questions":{"type":["array"],"maxItems":8,"items":{"$ref":"ConversationQuestionEntry"}},"approvalMode":{"$ref":"ApprovalMode"},"approvalModes":{"type":["array"],"items":{"$ref":"ApprovalModeChoice"},"maxItems":3},"approvalModeChange":{"$ref":"ApprovalModeChange"},"modelChange":{"$ref":"ModelChange"},"usageLimitAutoContinue":{"type":["boolean"]},"modelChangeEffect":{"$ref":"ModelChangeEffect"},"model":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"sideOf":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"sandbox":{"$ref":"ConversationSandbox"}},"required":["conversationId","revision","serverNowMs","messages","pending","permissions","tools","capabilities","lifecycle","truncated","earlier","queueComplete","transcriptState","title","questions","artifacts","artifactsTotal","notes","handoffs","unreadable","unreadableTruncated","approvalMode","approvalModes","model"]}',
   ConversationViewCursor:
     '{"type":["object"],"additionalProperties":false,"properties":{"incarnation":{"type":["string"],"minLength":1,"maxLength":128},"position":{"type":["string"],"pattern":"^(0|[1-9][0-9]{0,19})$","maxLength":20}},"required":["incarnation","position"]}',
-  ConversationViewed:
-    '{"type":["object"],"additionalProperties":false,"properties":{"subscriptionId":{"$ref":"ConversationSubscriptionId"},"cursor":{"$ref":"ConversationViewCursor"},"view":{"$ref":"ConversationView"}},"required":["subscriptionId","cursor","view"]}',
+  ConversationViewFollowed:
+    '{"type":["object"],"additionalProperties":false,"properties":{"cursor":{"$ref":"ConversationViewCursor"},"view":{"$ref":"ConversationView"}},"required":["cursor","view"]}',
   ConversationWebhookCursorResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"scope":{"$ref":"RecordScope"},"position":{"type":["string"],"pattern":"^(0|[1-9][0-9]{0,19})$","maxLength":20},"resetRequired":{"type":["boolean"]},"requestId":{"type":["string","null"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"observedSourceHead":{"$ref":"ConversationRecordsHeadResult"}},"required":["scope","position","resetRequired","requestId"]}',
   ConversationWebhookResetResult:

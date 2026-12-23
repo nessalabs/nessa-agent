@@ -1,9 +1,14 @@
 use super::issues::Board;
-use crate::product::{artifacts::own_session, socket::admit_now, state::ProductRouteState};
+use crate::conversation::application::ConversationError;
+use crate::product::{
+    artifacts::own_session, socket::admit_now, state::ProductRouteState, subscription::retry_after,
+};
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_follows::{Access, NotRead, Refusal};
 use nessa_product_values::{ErrorCode, SharedRefusal};
+use nessa_timer::clock;
+use std::future::Future;
 use tokio::sync::SemaphorePermit;
 
 pub(super) enum Also {
@@ -57,5 +62,23 @@ pub(super) fn not_admitted(code: &'static str) -> NotRead {
         NotRead::Again(Some(refusal))
     } else {
         NotRead::Refused(refusal)
+    }
+}
+
+pub(super) async fn patiently<T, F>(read: impl Fn() -> F) -> Result<T, ConversationError>
+where
+    F: Future<Output = Result<T, ConversationError>>,
+{
+    let mut tries = 0;
+    loop {
+        let error = match read().await {
+            Ok(found) => return Ok(found),
+            Err(error) => error,
+        };
+        let Some(wait) = retry_after(&error, tries) else {
+            return Err(error);
+        };
+        tries += 1;
+        clock::sleep(wait).await;
     }
 }

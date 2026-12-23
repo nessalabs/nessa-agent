@@ -1695,7 +1695,7 @@
       "permission": "sessions.read",
       "right": null
     },
-    "conversation.subscribe": {
+    "conversation.followView": {
       "name": "sessions.followView",
       "area": "sessions",
       "client": "sessions.followView",
@@ -3683,7 +3683,6 @@
   "events": {
     "session.challenge": { "name": "connection.challenged", "area": "desk" },
     "session.terminated": { "name": "connection.ended", "area": "desk" },
-    "conversation.view": { "name": "sessions.viewChanged", "area": "sessions" },
     "conversation.events": { "name": "sessions.changed", "area": "sessions" },
     "conversation.subscriptionEnded": {
       "name": "sessions.followEnded",
@@ -3694,7 +3693,6 @@
     "permission.reviewWaiting": { "name": "reviews.waitingChanged", "area": "sessions" },
     "pairing.waiting": { "name": "pairings.waitingChanged", "area": "machines" },
     "workspace.command": { "name": "window.asked", "area": "desk" },
-    "artifact.changed": { "name": "artifacts.changed", "area": "work" },
     "terminal.output": { "name": "terminals.outputAdded", "area": "desk" },
     "terminal.listed": { "name": "terminals.listChanged", "area": "desk" },
     "rule.changed": { "name": "projects.ruleChanged", "area": "sessions" },
@@ -3707,10 +3705,8 @@
   },
   "moving": {
     "conversation.unsubscribe": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
-    "conversation.view": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.events": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "conversation.subscriptionEnded": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
-    "artifact.changed": "Following gets one shape: a follow call per thing, then follows.stop, follows.changed and follows.ended.",
     "tab.open": "Gone from main: a page opens its own tabs through window.nessa.",
     "copies.computers": "The cloud area gets one noun, devices.",
     "accountKey.devices": "The cloud area gets one noun, devices.",
@@ -3892,7 +3888,7 @@
     "reads": [
       "conversation.peek",
       "conversation.readEarlier",
-      "conversation.subscribe",
+      "conversation.followView",
       "conversation.subscribeEvents",
       "conversation.list",
       "conversation.observe",
@@ -4299,7 +4295,7 @@
     "PeerListResult": "PeerGatewaysListResult",
     "ConversationSubscriptionId": "SessionFollowId",
     "ConversationViewCursor": "SessionViewCursor",
-    "ConversationSubscribeParams": "SessionsFollowViewParams",
+    "ConversationFollowViewParams": "SessionsFollowViewParams",
     "ConversationFollowListParams": "SessionsFollowListParams",
     "ConversationRow": "SessionRow",
     "ConversationLive": "SessionLive",
@@ -4308,7 +4304,7 @@
     "ConversationListFollowed": "SessionsListFollowed",
     "ConversationSubscribeResult": "SessionFollowResult",
     "ConversationUnsubscribeParams": "SessionsUnfollowParams",
-    "ConversationViewed": "SessionViewed",
+    "ConversationViewFollowed": "SessionViewFollowed",
     "ConversationSubscriptionEndReason": "FollowEndReason",
     "ConversationSubscriptionEnded": "FollowEnded",
     "ConversationSubscriptionErrorCode": "SessionFollowErrorCode",
@@ -4688,7 +4684,6 @@
     "ArtifactReplyParams": { "conversationId": "sessionId" },
     "ArtifactResolveParams": { "conversationId": "sessionId" },
     "ArtifactCommentResult": { "change": "revision" },
-    "ArtifactChanged": { "conversationId": "sessionId", "change": "revision" },
     "ChangesReadParams": { "conversationId": "sessionId" },
     "ChangesReadResult": { "files": "items" },
     "ChangesFileParams": { "conversationId": "sessionId" },
@@ -4905,10 +4900,9 @@
     "PeerFollowParams": { "conversations": "sessions" },
     "PeerFollowResult": { "conversations": "sessions" },
     "PeerSync": { "conversations": "sessions" },
-    "ConversationSubscribeParams": { "conversationId": "sessionId" },
+    "ConversationFollowViewParams": { "conversationId": "sessionId" },
     "ConversationSubscribeResult": { "subscriptionId": "followId" },
     "ConversationUnsubscribeParams": { "subscriptionId": "followId" },
-    "ConversationViewed": { "subscriptionId": "followId", "cursor": "place" },
     "ConversationRow": { "conversationId": "sessionId", "channelId": "projectId" },
     "ConversationLive": { "conversationId": "sessionId" },
     "ConversationsLive": { "conversations": "sessions" },

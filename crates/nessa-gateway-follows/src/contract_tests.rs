@@ -109,7 +109,7 @@ async fn told<H: SourceHarness>(harness: &H, source: &mut H::Source, after: Opti
             seen.rows.push((json, row.place));
         }
         let (place, reads_on) = match read.then {
-            Then::ReadOn(place) => (Some(place), true),
+            Then::ReadOn(place) => (place, true),
             Then::Rest { place, facts, .. } => {
                 let facts = facts.iter().map(serde_json::to_string);
                 seen.facts = facts.collect::<Result<_, _>>().expect("a fact is JSON");

@@ -1119,6 +1119,18 @@ impl ErrorCode for GrantsFollowError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationFollowViewError {
+    FollowLimitReached,
+}
+impl ErrorCode for ConversationFollowViewError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::FollowLimitReached => "follow_limit_reached",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConversationFollowListError {
     FollowLimitReached,
 }
@@ -3899,16 +3911,16 @@ impl Method for GrantsFollow {
     type Answer = dto::EmptyResult;
     type Error = GrantsFollowError;
 }
-pub struct ConversationSubscribe;
-impl Method for ConversationSubscribe {
-    const NAME: &'static str = "conversation.subscribe";
+pub struct ConversationFollowView;
+impl Method for ConversationFollowView {
+    const NAME: &'static str = "conversation.followView";
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("sessions.read");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
-    type Params = dto::ConversationSubscribeParams;
-    type Answer = dto::ConversationSubscribeResult;
-    type Error = UnlistedCode;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = dto::ConversationFollowViewParams;
+    type Answer = dto::EmptyResult;
+    type Error = ConversationFollowViewError;
 }
 pub struct ConversationFollowList;
 impl Method for ConversationFollowList {

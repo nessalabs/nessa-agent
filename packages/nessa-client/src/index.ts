@@ -132,7 +132,7 @@ export type {
   CredentialListResult,
   CredentialRevokeResult,
 } from "./generated/product.js"
-export type { ArtifactChanged, SessionTermination } from "./generated/product.js"
+export type { SessionTermination } from "./generated/product.js"
 export type {
   EnterpriseOrganization,
   EnterpriseRole,
@@ -173,7 +173,7 @@ export {
   subscriptionLimits,
   nessaRelay,
 } from "./generated/product.js"
-export type { ConversationViewCursor } from "./generated/product.js"
+export type { ConversationViewCursor, ConversationViewFollowed } from "./generated/product.js"
 export { NessaMutationError } from "./application/mutation-error.js"
 export type {
   ProductMembership,

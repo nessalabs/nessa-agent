@@ -28,8 +28,6 @@ export {
   type Subscription,
   type SubscriptionApi,
   type SubscriptionEnd,
-  type ViewFrame,
-  type ViewSubscriptionHandlers,
   type EventSubscriptionHandlers,
   type IssueApi,
   type IssueSlotOpened,
@@ -280,6 +278,7 @@ export type {
 } from "../generated/product.js"
 export { heldConversationList } from "../protocol/held-conversation-list.js"
 export type { ConversationListApi } from "../presentation/conversation-list-api.js"
+export type { ConversationViewApi } from "../presentation/conversation-view-api.js"
 export type { ConversationListFollowed } from "../generated/product.js"
 export { FOLLOW_STEADY_MS } from "../domain/model/follow.js"
 export { VoiceCallPlace } from "../generated/product.js"

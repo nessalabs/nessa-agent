@@ -29,7 +29,7 @@ when {
     context.publishedAction == "sessions.read" &&
     ["conversation.read", "conversation.list", "conversation.observe",
      "conversation.receipt", "conversation.messageStatus", "conversation.permissionReview",
-     "conversation.questionReview", "conversation.subscribe", "conversation.followList",
+     "conversation.questionReview", "conversation.followView", "conversation.followList",
      "conversation.subscribeEvents", "conversation.peek", "conversation.readEarlier",
      "conversation.unsubscribe"].contains(context.method)
 };

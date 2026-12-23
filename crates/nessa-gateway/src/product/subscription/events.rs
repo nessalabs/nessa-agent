@@ -3,7 +3,7 @@
 
 use super::{
     delivery::{Deadline, Outgoing, SubscriptionDeliveries},
-    target::{authorize_batch, backoff, Run, Sources, Target, Wake, DELIVERY_TIMEOUT},
+    target::{authorize_batch, backoff, changed, watch, Run, Target, Wake, DELIVERY_TIMEOUT},
 };
 use crate::conversation::application::{
     conversation_session, event_error_code, project_events, validate_event_cursor,
@@ -31,6 +31,7 @@ use std::sync::Arc;
 
 /// Run an event target using the connection's existing delivery owner.
 pub(super) async fn run(run: Run) {
+    let (read_by, reply_by) = (run.read_by(), run.reply_by());
     let Run {
         state,
         service,
@@ -40,20 +41,15 @@ pub(super) async fn run(run: Run) {
         target,
         deliveries,
         slot,
-        read_by,
-        reply_by,
-        ..
+        received_at: _,
     } = run;
     let mut slot = Some(slot);
-    let Target::Events {
+    let Target {
         conversation,
         after,
         replay,
         kinds,
-    } = &target
-    else {
-        return;
-    };
+    } = &target;
     macro_rules! refuse {
         ($code:expr) => {{
             drop(deliveries.offer(
@@ -71,9 +67,9 @@ pub(super) async fn run(run: Run) {
     let Some(service) = service.as_ref() else {
         refuse!("conversations_not_configured");
     };
-    let mut sources = match Sources::register(&state, Some(service), &target) {
+    let mut sources = match watch(&state, &target) {
         Ok(sources) => sources,
-        Err(code) => refuse!(&code),
+        Err(code) => refuse!(code),
     };
     let start = match after {
         Some(token) => {
@@ -227,8 +223,8 @@ pub(super) async fn run(run: Run) {
             last = Some(cursor);
         }
         if idle {
-            match sources.changed().await {
-                Wake::Changed | Wake::Shared => {}
+            match changed(&mut sources).await {
+                Wake::Changed => {}
                 Wake::Closed => {
                     end(&deliveries, &id, "source_closed", None, last.as_deref());
                     return;
@@ -248,9 +244,7 @@ pub(in crate::product) async fn read_event(
     reader: &mut dyn CommittedEventReader,
     limits: EventReadLimits,
 ) -> Result<EventRead, String> {
-    let Target::Events { conversation, .. } = target else {
-        return Err("invalid_request".into());
-    };
+    let conversation = &target.conversation;
     let mut attempt = 0;
     loop {
         let permit = state
@@ -275,7 +269,7 @@ pub(in crate::product) async fn read_event(
                 None => return Err(code.to_owned()),
             },
         };
-        authorize_event_target(service, &admitted.session, conversation, request).await?;
+        authorize_event_target(service, &admitted, conversation, request).await?;
         let result = reader.read(limits).await;
         // E22: source I/O may outlive credential or target authority. Admit the
         // returned data/checkpoint for publication while capacity is still held.
@@ -283,7 +277,7 @@ pub(in crate::product) async fn read_event(
             let admitted = authorize_batch(state, session, target)
                 .await
                 .map_err(str::to_owned)?;
-            authorize_event_target(service, &admitted.session, conversation, request).await?;
+            authorize_event_target(service, &admitted, conversation, request).await?;
         }
         drop(permit);
         match result {

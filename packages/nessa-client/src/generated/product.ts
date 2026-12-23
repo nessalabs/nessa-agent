@@ -1637,29 +1637,6 @@ export interface ArtifactCommentResult {
   /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. A write's answer acknowledges the write, the retry of one included; it is not merged into a view. A reader whose shown number is lower lists the threads again. */
   change: number
 }
-/** version: a new version was recorded. comments: a comment thread changed. renamed: it has another name. moved: it is in another folder or project. unpublished: this chat no longer shows the artifact. It was deleted, or only taken out of this chat; read the artifact to know which. */
-export const ArtifactChangeKind = {
-  Version: "version",
-  Comments: "comments",
-  Renamed: "renamed",
-  Moved: "moved",
-  Unpublished: "unpublished",
-} as const
-export type ArtifactChangeKind =
-  (typeof ArtifactChangeKind)[keyof typeof ArtifactChangeKind]
-/** One change to an artifact of a conversation the session follows, with the artifact's change number. Several changes made close together may come as one event of each kind. */
-export interface ArtifactChanged {
-  /** The followed conversation that holds the artifact, as a canonical lowercase hyphenated UUID. */
-  conversationId: string
-  /** The artifact. */
-  artifactId: ArtifactId
-  /** What changed. */
-  kind: ArtifactChangeKind
-  /** The newest version after the change; absent for unpublished. */
-  version?: ArtifactVersion
-  /** The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
-  change: number
-}
 /** An artifact a message asks the agent about (Ask agent): stored with the turn and given to the agent each time the turn's prompt is built, never copied into the message's text. */
 export interface ConversationArtifactReference {
   /** The artifact. */
@@ -6734,12 +6711,11 @@ export interface ConversationViewCursor {
   /** Decimal committed position the view was folded through, within this incarnation. */
   position: string
 }
-/** Follow one conversation's view: the reply comes after the first read, then a conversation.view frame whenever what the view shows changes, until conversation.subscriptionEnded or conversation.unsubscribe. */
-export interface ConversationSubscribeParams {
+/** Follow one conversation's view, without opening its agent. It is told whole at once and again each time what it shows changes. While a long history is still being read, what was read so far is told with more: true. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
+export interface ConversationFollowViewParams {
+  followId: FollowId
   /** Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization. */
   conversationId: string
-  /** The cursor of the last view this client applied. No frame behind it in the same incarnation is sent; at least one frame at or past it is. */
-  after?: ConversationViewCursor
 }
 /** Follow the caller's list of conversations. A fresh start has every row, last changed first; then each row that changes or leaves. What runs and what other gateways share is told beside the rows, whole on every open and again where it differs. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
 export interface ConversationFollowListParams {
@@ -6753,13 +6729,12 @@ export interface ConversationFollowListParams {
 export interface ConversationSubscribeResult {
   subscriptionId: ConversationSubscriptionId
 }
-/** Stop one subscription of this connection: conversation.unsubscribe stops one made by conversation.subscribe and answers unknown_subscription for another kind's. A frame already being written may arrive before the reply; none arrives after it. */
+/** Stop one subscription of this connection: conversation.unsubscribe stops one made by conversation.subscribeEvents and answers unknown_subscription for another kind's. A frame already being written may arrive before the reply; none arrives after it. */
 export interface ConversationUnsubscribeParams {
   subscriptionId: ConversationSubscriptionId
 }
 /** The conversation's current view, read after a committed or live change. Replace what was held with it. */
-export interface ConversationViewed {
-  subscriptionId: ConversationSubscriptionId
+export interface ConversationViewFollowed {
   cursor: ConversationViewCursor
   /** The same bounded replacement conversation.read returns. */
   view: ConversationView
@@ -6824,7 +6799,7 @@ export interface ConversationListFollowed {
   live?: ConversationsLive
   shared?: ConversationsShared
 }
-/** Why a subscription ended. lagging: a frame waited longer than x-subscriptionLimits.deliveryTimeoutMs to be written; subscribe again from lastDelivered. refused: a read or its access check was refused, with code. source_closed: the change source closed; subscribe again. too_large: a frame would not fit the frame bound. */
+/** Why a subscription ended. lagging: a frame waited longer than x-subscriptionLimits.deliveryTimeoutMs to be written; subscribe again from lastEventCursor. refused: a read or its access check was refused, with code. source_closed: the change source closed; subscribe again. too_large: a frame would not fit the frame bound. */
 export const ConversationSubscriptionEndReason = {
   Lagging: "lagging",
   Refused: "refused",
@@ -6841,8 +6816,6 @@ export interface ConversationSubscriptionEnded {
   code?: string
   /** Last semantic event cursor written, or the supplied after cursor if no batch was written. A written cursor records socket delivery, not application processing. Resume from your application's own last-applied batch cursor. */
   lastEventCursor?: ConversationEventCursor
-  /** Where a view subscription resumes from: the cursor of the last view frame written or, when none was, the after it was opened with. Absent for a view subscription opened without after that wrote no frame. */
-  lastDelivered?: ConversationViewCursor
 }
 /** Follow what is shared with this paired gateway. A fresh start has each session shared with it now; then each grant that is given, changed or taken away. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended. */
 export interface GrantsFollowParams {
@@ -6863,12 +6836,11 @@ export interface GrantFollowed {
   /** The grant as it stands. Absent when it was taken away. */
   grant?: GrantHeld
 }
-/** Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target. unknown_subscription: no such live subscription on this connection. cursor_ahead: after names a position past the stored history. */
+/** Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target. unknown_subscription: no such live subscription on this connection. */
 export const ConversationSubscriptionErrorCode = {
   SubscriptionCapacity: "subscription_capacity",
   SubscriptionDuplicate: "subscription_duplicate",
   UnknownSubscription: "unknown_subscription",
-  CursorAhead: "cursor_ahead",
 } as const
 export type ConversationSubscriptionErrorCode =
   (typeof ConversationSubscriptionErrorCode)[keyof typeof ConversationSubscriptionErrorCode]
@@ -13098,7 +13070,7 @@ export const ProductMethod = {
   RemoteRemove: "remote.remove",
   RemoteCredential: "remote.credential",
   GrantsFollow: "grants.follow",
-  ConversationSubscribe: "conversation.subscribe",
+  ConversationFollowView: "conversation.followView",
   ConversationFollowList: "conversation.followList",
   ConversationUnsubscribe: "conversation.unsubscribe",
   ConversationShare: "conversation.share",
@@ -13380,7 +13352,6 @@ export const ProductMethod = {
 export const ProductEvent = {
   SessionChallenge: "session.challenge",
   SessionTerminated: "session.terminated",
-  ConversationView: "conversation.view",
   FollowsChanged: "follows.changed",
   FollowsEnded: "follows.ended",
   ConversationSubscriptionEnded: "conversation.subscriptionEnded",
@@ -13388,7 +13359,6 @@ export const ProductEvent = {
   PairingWaiting: "pairing.waiting",
   WorkspaceCommand: "workspace.command",
   ConversationEvents: "conversation.events",
-  ArtifactChanged: "artifact.changed",
   TerminalOutput: "terminal.output",
   TerminalListed: "terminal.listed",
   RuleChanged: "rule.changed",
@@ -13708,7 +13678,7 @@ export const productReadyMethods = [
   "remote.remove",
   "remote.credential",
   "grants.follow",
-  "conversation.subscribe",
+  "conversation.followView",
   "conversation.followList",
   "conversation.unsubscribe",
   "conversation.share",
@@ -14166,7 +14136,7 @@ export const productMethodGrants = {
   "remote.remove": "credential.manage",
   "remote.credential": "credential.manage",
   "grants.follow": "sharing.read",
-  "conversation.subscribe": "sessions.read",
+  "conversation.followView": "sessions.read",
   "conversation.followList": "sessions.read",
   "conversation.unsubscribe": "sessions.read",
   "conversation.share": "credential.manage",

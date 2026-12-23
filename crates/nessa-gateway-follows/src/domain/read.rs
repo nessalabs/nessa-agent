@@ -16,7 +16,7 @@ pub struct Row<Change> {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Then<Change> {
-    ReadOn(Place),
+    ReadOn(Option<Place>),
     Rest {
         place: Option<Place>,
         facts: Vec<Change>,

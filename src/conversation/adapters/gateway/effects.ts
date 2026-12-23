@@ -10,7 +10,6 @@ import {
   reviewDetails,
   type ConversationErrorCode,
   type ConversationView as GatewayConversationView,
-  type ConversationViewCursor,
   type FollowState,
   type NessaClient,
   type QuestionDetail,
@@ -448,6 +447,11 @@ function readFailure(error: unknown): ConversationReadFailedError {
   return new ConversationReadFailedError(named ?? "unavailable", error)
 }
 
+const notFollowedNow = (what: string, code?: string) =>
+  code === undefined
+    ? new Error(`The ${what} is not followed now`)
+    : new NessaRpcError(code, code)
+
 /**
  * A conversation, send, or steer that was refused rather than lost, as the
  * application's own typed refusal. Anything else is passed on untouched: a lost
@@ -658,12 +662,7 @@ export function gatewayEffects(
         const show = () =>
           follower.list({ conversations: [...held.rows()], complete: true })
         const onState = (state: FollowState, code?: string) => {
-          if (state === "waiting")
-            failed(
-              code === undefined
-                ? new Error("The list is not followed now")
-                : new NessaRpcError(code, code),
-            )
+          if (state === "waiting") failed(notFollowedNow("list", code))
           if (state === "live") show()
         }
         const { conversationList } = connected()
@@ -686,42 +685,17 @@ export function gatewayEffects(
     }),
     follow(conversationId, follower) {
       let stopped = false
-      // The open whose frames apply: anything an earlier open brings is dropped.
-      let token = {}
-      // Gives the current open up: closed now, or once answered. The client
-      // sends the next subscribe to this conversation only after that close,
-      // so following again is never refused as a duplicate of this follow.
-      let giveUp: AbortController | undefined
-      let cursor: ConversationViewCursor | undefined
-      let subscription: { close(): Promise<void> } | undefined
-      let closing = Promise.resolve()
-      const refreshes = new Set<{ resolve(): void; reject(error: unknown): void }>()
-      const rejectRefreshes = (error: unknown) => {
-        for (const pending of refreshes) pending.reject(error)
-        refreshes.clear()
-      }
-      const retire = () => {
-        const prior = subscription
-        subscription = undefined
-        let close: Promise<void> | undefined
-        try {
-          // Closing explicitly removes the signal listener before abort, and
-          // the next live subscribe waits for this close acknowledgement.
-          close = prior?.close()
-        } catch (error) {
-          close = Promise.reject(error)
-        }
-        giveUp?.abort()
-        const retired = Promise.all([closing, close]).then(() => undefined)
-        closing = retired.catch(() => undefined)
-        return retired
-      }
-      // The last frame applied, and when it arrived: shown again once a
-      // review it lists has been read.
+      let running: AbortController | undefined
       let last: { view: GatewayConversationView; receivedAtMs: number } | undefined
-      // What each listed review and question shows, read from its live
-      // owner and read again while a read fails; the view is shown again as
-      // each arrives.
+      const refreshes = new Set<{ resolve(): void; reject(error: unknown): void }>()
+      const settleRefreshes = (error?: unknown) => {
+        const pending = [...refreshes]
+        refreshes.clear()
+        for (const one of pending) {
+          if (error === undefined) one.resolve()
+          else one.reject(error)
+        }
+      }
       const reviews = reviewDetails({
         read: (review, signal) =>
           api().permissionReview(conversationId, review, { signal }),
@@ -744,99 +718,52 @@ export function gatewayEffects(
         )
       }
       const failed = (error: unknown) => {
-        if (stopped) return
-        // The gateway's refusal is the last thing it says in its own
-        // vocabulary: from here the panel has a word of its own for it.
         const failure = readFailure(error)
-        const { reason } = failure
-        rejectRefreshes(failure)
-        follower.failed(reason, failure)
-        // Told, the follower may have stopped it; and nothing will change for
-        // a conversation somebody deleted.
-        if (stopped || reason === "deleted") return
-        void wait(FOLLOW_RETRY_MS).then(() => open())
+        settleRefreshes(failure)
+        follower.failed(failure.reason, failure)
+        return failure.reason
+      }
+      const follow = async (signal: AbortSignal) => {
+        const onState = (state: FollowState, code?: string) => {
+          if (state === "waiting") failed(notFollowedNow("conversation", code))
+        }
+        const shown = last !== undefined
+        const options = { shown, signal, onState }
+        const steps = connected().conversationView.follow(conversationId, options)
+        for await (const step of steps) {
+          const newest = step.changes.at(-1)
+          if (!newest) continue
+          last = { view: newest.view, receivedAtMs: now() }
+          reviews.follow(newest.view.permissions)
+          questions.follow(newest.view.questions)
+          show()
+          if (!step.more) settleRefreshes()
+        }
       }
       const open = (): void => {
         if (stopped) return
-        const mine = {}
-        token = mine
-        const retired = retire()
-        const { signal } = (giveUp = new AbortController())
-        const current = () => !stopped && token === mine
-        const subscribe = (after: ConversationViewCursor | undefined) =>
-          Promise.resolve().then(() =>
-            connected().subscriptions.view(
-              conversationId,
-              {
-                view: (frame) => {
-                  if (!current()) return
-                  cursor = frame.cursor
-                  last = { view: frame.view, receivedAtMs: now() }
-                  reviews.follow(frame.view.permissions)
-                  questions.follow(frame.view.questions)
-                  const applied = [...refreshes]
-                  refreshes.clear()
-                  try {
-                    show()
-                  } catch (error) {
-                    for (const pending of applied) pending.reject(error)
-                    throw error
-                  }
-                  for (const pending of applied) pending.resolve()
-                },
-                ended: (end) => {
-                  if (!current()) return
-                  // Too slow to take a frame: on at once, from the last one taken.
-                  if (end.reason === "lagging") return open()
-                  failed(
-                    end.reason === "refused" && end.code
-                      ? new NessaRpcError(end.code, end.code)
-                      : new Error(`The conversation's subscription ended: ${end.reason}`),
-                  )
-                },
-              },
-              after === undefined ? { signal } : { after, signal },
-            ),
-          )
-        retired
-          .then(() => {
-            if (!current()) return
-            return subscribe(cursor).catch((error: unknown) => {
-              // Ahead of the history the gateway holds: from the start.
-              if (
-                !current() ||
-                !(error instanceof NessaRpcError) ||
-                error.code !== "cursor_ahead"
-              )
-                throw error
-              cursor = undefined
-              return subscribe(undefined)
-            })
+        running?.abort()
+        const { signal } = (running = new AbortController())
+        follow(signal).catch((error: unknown) => {
+          if (signal.aborted) return
+          if (failed(error) === "deleted" || signal.aborted) return
+          void wait(FOLLOW_RETRY_MS).then(() => {
+            if (!signal.aborted) open()
           })
-          .then(
-            (opened) => {
-              if (!opened) return
-              if (!current()) void opened.close().catch(() => undefined)
-              else subscription = opened
-            },
-            (error: unknown) => {
-              if (current()) failed(error)
-            },
-          )
+        })
       }
       const refresh = () =>
         new Promise<void>((resolve, reject) => {
           if (stopped) return reject(new ConversationUnavailableError())
           refreshes.add({ resolve, reject })
-          cursor = undefined
           open()
         })
       const stop = () => {
         if (stopped) return
         stopped = true
         preferenceFollows.delete(refresh)
-        rejectRefreshes(new ConversationUnavailableError())
-        void retire().catch(() => undefined)
+        running?.abort()
+        settleRefreshes(new ConversationUnavailableError())
         reviews.dispose()
         questions.dispose()
       }

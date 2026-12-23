@@ -696,11 +696,11 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     requestId: false,
     errors: ["follow_limit_reached"],
   },
-  "conversation.subscribe": {
+  "conversation.followView": {
     changes: false,
     repeat: "safe",
     requestId: false,
-    answeredWithin: { ms: 40000 },
+    errors: ["follow_limit_reached"],
   },
   "conversation.followList": {
     changes: false,

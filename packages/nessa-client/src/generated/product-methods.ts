@@ -224,6 +224,7 @@ import type {
   ConversationDeleteParams,
   ConversationEarlier,
   ConversationFollowListParams,
+  ConversationFollowViewParams,
   ConversationForkParams,
   ConversationListFollowed,
   ConversationListParams,
@@ -279,13 +280,13 @@ import type {
   ConversationStartFreshParams,
   ConversationStopParams,
   ConversationSubscribeEventsParams,
-  ConversationSubscribeParams,
   ConversationSubscribeResult,
   ConversationSwitchAgentParams,
   ConversationSwitchAgentResult,
   ConversationUnshareParams,
   ConversationUnsubscribeParams,
   ConversationView,
+  ConversationViewFollowed,
   ConversationWebhookCursorParams,
   ConversationWebhookCursorResult,
   ConversationWebhookResetParams,
@@ -1475,9 +1476,11 @@ export interface ProductMethods {
     change: GrantFollowed
     errors: "follow_limit_reached"
   }
-  "conversation.subscribe": {
-    params: ConversationSubscribeParams
-    result: ConversationSubscribeResult
+  "conversation.followView": {
+    params: ConversationFollowViewParams
+    result: EmptyResult
+    change: ConversationViewFollowed
+    errors: "follow_limit_reached"
   }
   "conversation.followList": {
     params: ConversationFollowListParams

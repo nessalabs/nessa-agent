@@ -77,8 +77,8 @@
       "reason": "Follows this receiver's grants by a stream of events after the answer. One call would drop the stream."
     },
     {
-      "method": "conversation.subscribe",
-      "reason": "Follows one conversation by a stream of events after the acknowledgement. One call would drop the stream."
+      "method": "conversation.followView",
+      "reason": "Follows one conversation by a stream of events after the answer. One call would drop the stream."
     },
     {
       "method": "conversation.followList",

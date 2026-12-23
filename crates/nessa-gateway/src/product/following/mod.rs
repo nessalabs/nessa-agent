@@ -9,6 +9,8 @@ mod list_place;
 mod live_reads;
 mod outlet;
 mod parts;
+mod view;
+mod visible_route;
 
 #[cfg(test)]
 pub(in crate::product) use agents::Agents;
@@ -23,3 +25,5 @@ pub(in crate::product) use issues::Issues;
 #[cfg(test)]
 pub(in crate::product) use list::{ConversationList, LIST_GATHERS};
 pub(super) use live_reads::LiveReads;
+#[cfg(test)]
+pub(in crate::product) use view::ChatView;

@@ -256,7 +256,7 @@ async fn capacity_wait_rechecks_event_admission() {
         .acquire_many_owned(u32::try_from(fixture.state.limits.requests()).unwrap())
         .await
         .unwrap();
-    let target = Target::Events {
+    let target = Target {
         conversation: fixture.id.clone(),
         after: None,
         replay: false,
@@ -323,7 +323,7 @@ async fn event_read_reauthorizes_page_and_idle_before_publication() {
                     .await;
                 fixture
             };
-            let target = Target::Events {
+            let target = Target {
                 conversation: fixture.id.clone(),
                 after: None,
                 replay: false,
@@ -649,7 +649,7 @@ async fn event_reader_capacity_retries_are_bounded_cancelable_and_reauthorized()
         }
     }
     let fixture = SubscriptionFixture::new().await;
-    let target = Target::Events {
+    let target = Target {
         conversation: fixture.id.clone(),
         after: None,
         replay: false,

@@ -6,9 +6,12 @@ use super::{
     issues::Issues,
     list::ConversationList,
     outlet::{SocketWriter, WRITE_TIMEOUT},
+    view::{ChatView, ViewAccess},
 };
+use crate::conversation::application::WindowFocus;
 use crate::product::{
     artifact_comments::artifact,
+    conversation::conversation_id,
     passive_read::deadlines::PASSIVE_READ_TIMEOUT,
     refusals::nothing_done,
     socket::{success, valid_product_request},
@@ -16,10 +19,10 @@ use crate::product::{
     subscription::SubscriptionDeliveries,
 };
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_gateway_follows::{Followed, Follows, GatewayName, Limits, NotOpened, Opening};
+use nessa_gateway_follows::{Access, Followed, Follows, GatewayName, Limits, NotOpened, Opening};
 use nessa_product_values::{ErrorCode, SharedRefusal};
 use nessa_protocol::product::generated::{
-    product_method, AgentsFollowParams, ArtifactFollowParams, ConversationFollowListParams,
+    product_method, AgentsFollowParams, ArtifactFollowParams, ConversationFollowListParams, ConversationFollowViewParams,
     EmptyResult, FollowErrorCode, FollowsStopParams, GrantsFollowParams, IssueFollowParams,
     FOLLOW_ASK_AGAIN_MS, MAX_CONNECTION_FOLLOWS, MAX_CONNECTION_FOLLOW_READS,
 };
@@ -43,13 +46,19 @@ pub(in crate::product) struct NoRoom;
 pub(in crate::product) struct ConnectionFollows {
     follows: Follows<SocketWriter>,
     deliveries: Arc<SubscriptionDeliveries>,
+    focus: Option<WindowFocus>,
 }
 
 impl ConnectionFollows {
-    pub fn new(name: Arc<GatewayName>, deliveries: Arc<SubscriptionDeliveries>) -> Self {
+    pub fn new(
+        name: Arc<GatewayName>,
+        deliveries: Arc<SubscriptionDeliveries>,
+        focus: Option<WindowFocus>,
+    ) -> Self {
         Self {
             follows: Follows::new(SocketWriter::new(deliveries.clone()), name, LIMITS),
             deliveries,
+            focus,
         }
     }
 
@@ -59,6 +68,7 @@ impl ConnectionFollows {
             product_method::AGENTS_FOLLOW
                 | product_method::ARTIFACT_FOLLOW
                 | product_method::CONVERSATION_FOLLOW_LIST
+                | product_method::CONVERSATION_FOLLOW_VIEW
                 | product_method::GRANTS_FOLLOW
                 | product_method::ISSUE_FOLLOW
                 | product_method::FOLLOWS_STOP
@@ -124,6 +134,18 @@ impl ConnectionFollows {
             let access = access(product_method::CONVERSATION_FOLLOW_LIST, Also::Nothing);
             return self.open(follow.follow_id, follow.after, source, access);
         }
+        if frame.method == product_method::CONVERSATION_FOLLOW_VIEW {
+            let follow: ConversationFollowViewParams = params(frame)?;
+            let conversation = conversation_id(&follow.conversation_id)
+                .map_err(|_| SharedRefusal::InvalidRequest.code())?;
+            let source = ChatView::new(state, conversation.clone(), self.focus.as_ref());
+            let access = ViewAccess {
+                state: state.clone(),
+                session: session.clone(),
+                conversation,
+            };
+            return self.open(follow.follow_id, None, source, access);
+        }
         if frame.method == product_method::GRANTS_FOLLOW {
             none_is_null(frame, &["after"])?;
             let follow: GrantsFollowParams = params(frame)?;
@@ -146,15 +168,16 @@ impl ConnectionFollows {
         self.open(follow.follow_id, None, Agents::new(state), access)
     }
 
-    fn open<S>(
+    fn open<S, A>(
         &mut self,
         follow_id: String,
         after: Option<String>,
         source: S,
-        access: SessionAccess,
+        access: A,
     ) -> Result<(), &'static str>
     where
-        S: Followed<Caller = AuthenticatedSession>,
+        S: Followed,
+        A: Access<Caller = S::Caller>,
     {
         let opening = Opening {
             follow_id,

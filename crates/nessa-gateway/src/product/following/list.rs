@@ -12,7 +12,6 @@ use crate::product::{
     read_access::{admit_index_rows, admit_list, CatalogueReader},
     shared_chat,
     state::ProductRouteState,
-    subscription::retry_after,
 };
 use async_trait::async_trait;
 use futures_util::{future::select_all, FutureExt};
@@ -252,8 +251,8 @@ impl Followed for ConversationList {
         let reach = reading.reach(&owners).await?;
         let at = after.and_then(|place| self.places.read(&reach, owners.len(), place));
         let since = at.as_ref();
-        let mut found = patiently(|| reading.found(&owners, since)).await?;
-        let live = patiently(|| reading.live()).await?;
+        let mut found = patiently(|| reading.found(&owners, since)).await.map_err(not_read)?;
+        let live = patiently(|| reading.live()).await.map_err(not_read)?;
         let mut ids = row_ids(&found.told);
         ids.extend(live.iter().map(|chat| chat.conversation_id.clone()));
         admit_index_rows(&state, session, ids.iter().map(String::as_str))
@@ -592,24 +591,6 @@ fn change(told: Told) -> Value {
 
 fn json(told: &impl Serialize) -> Value {
     serde_json::to_value(told).expect("a change is JSON")
-}
-
-async fn patiently<T, F>(read: impl Fn() -> F) -> Result<T, NotRead>
-where
-    F: Future<Output = Result<T, ConversationError>>,
-{
-    let mut tries = 0;
-    loop {
-        let error = match read().await {
-            Ok(found) => return Ok(found),
-            Err(error) => error,
-        };
-        let Some(wait) = retry_after(&error, tries) else {
-            return Err(not_read(error));
-        };
-        tries += 1;
-        clock::sleep(wait).await;
-    }
 }
 
 fn nothing() -> ConversationListFollowed {

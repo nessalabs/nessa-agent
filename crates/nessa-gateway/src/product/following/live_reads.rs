@@ -26,9 +26,9 @@ impl LiveReads {
         sequence: Arc<EventSequence>,
         focus: Option<WindowFocus>,
     ) -> Self {
-        let subscriptions = ConnectionSubscriptions::new(sequence, focus);
+        let subscriptions = ConnectionSubscriptions::new(sequence);
         Self {
-            follows: ConnectionFollows::new(name, subscriptions.deliveries.clone()),
+            follows: ConnectionFollows::new(name, subscriptions.deliveries.clone(), focus),
             subscriptions,
         }
     }

@@ -8,14 +8,10 @@ import {
 import type {
   ConversationSubscribeResult,
   ConversationSubscriptionEnded,
-  ConversationView,
-  ConversationViewCursor,
   ConversationEvent,
   ConversationEvents,
   ConversationSubscribeEventsParams,
 } from "../generated/product.js"
-import { conversationView } from "./conversation-validate.js"
-import { fitsProductShape } from "./product-shape.js"
 
 const ID = new RegExp(conversationSubscriptionIdPattern)
 const REASONS: readonly string[] = Object.values(ConversationSubscriptionEndReason)
@@ -123,11 +119,6 @@ export function validSubscriptionId(value: unknown): value is string {
   return typeof value === "string" && ID.test(value)
 }
 
-/** A view cursor as the schema bounds it. */
-export function validViewCursor(value: unknown): value is ConversationViewCursor {
-  return fitsProductShape(value, "ConversationViewCursor")
-}
-
 export function subscribeResult(value: unknown): ConversationSubscribeResult {
   if (!record(value)) throw new TypeError("Invalid subscription response")
   if (!validSubscriptionId(value.subscriptionId))
@@ -142,17 +133,6 @@ export function framedSubscription(value: unknown): string | undefined {
     : undefined
 }
 
-/** A `conversation.view` frame for `conversationId`, checked as `conversation.read` is. */
-export function viewedFrame(
-  value: unknown,
-  conversationId: string,
-): { cursor: ConversationViewCursor; view: ConversationView } {
-  if (!record(value)) throw new TypeError("Invalid conversation view frame")
-  if (!validViewCursor(value.cursor))
-    throw new TypeError("Invalid conversation view cursor")
-  return { cursor: value.cursor, view: conversationView(value.view, conversationId) }
-}
-
 /** A `conversation.subscriptionEnded` frame. */
 export function endedFrame(value: unknown): ConversationSubscriptionEnded {
   if (
@@ -162,8 +142,6 @@ export function endedFrame(value: unknown): ConversationSubscriptionEnded {
     !REASONS.includes(value.reason) ||
     (Object.hasOwn(value, "code") &&
       (typeof value.code !== "string" || value.code.length === 0)) ||
-    (Object.hasOwn(value, "lastDelivered") && Object.hasOwn(value, "lastEventCursor")) ||
-    (Object.hasOwn(value, "lastDelivered") && !validViewCursor(value.lastDelivered)) ||
     (Object.hasOwn(value, "lastEventCursor") && !validEventCursor(value.lastEventCursor))
   )
     throw new TypeError("Invalid subscription end frame")

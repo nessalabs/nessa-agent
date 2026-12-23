@@ -3,8 +3,6 @@ import type { ConnectionState } from "../application/managed-session.js"
 import { ProductEvent, ProductMethod, subscriptionLimits } from "../generated/product.js"
 import type {
   ConversationSubscriptionEnded,
-  ConversationView,
-  ConversationViewCursor,
   ConversationEventKind,
   ConversationEvents,
 } from "../generated/product.js"
@@ -13,8 +11,6 @@ import {
   endedFrame,
   framedSubscription,
   subscribeResult,
-  validViewCursor,
-  viewedFrame,
   eventsFrame,
   eventSubscribeOptions,
 } from "../protocol/subscription-validate.js"
@@ -34,16 +30,6 @@ export type SubscriptionEnd = Omit<
   "subscriptionId" | "reason"
 > & {
   reason: ConversationSubscriptionEnded["reason"] | "disconnected" | "invalid_frame"
-}
-
-/** One view frame: the bounded replacement `conversation.read` returns, and where it was read. */
-export type ViewFrame = { cursor: ConversationViewCursor; view: ConversationView }
-
-export type ViewSubscriptionHandlers = {
-  /** Replace what is held with this view. */
-  view(frame: ViewFrame): void
-  /** Called once; nothing of the subscription follows. */
-  ended(end: SubscriptionEnd): void
 }
 
 /** Ordered event batches and terminal evidence on the connection that opened them. */
@@ -73,12 +59,6 @@ export interface SubscriptionApi {
       signal?: AbortSignal
     },
   ): Promise<Subscription>
-  /** Follow one conversation's view. With `after`, nothing behind that cursor is sent. */
-  view(
-    conversationId: string,
-    handlers: ViewSubscriptionHandlers,
-    options?: { after?: ConversationViewCursor; signal?: AbortSignal },
-  ): Promise<Subscription>
 }
 
 /** What the API needs of the managed session: requests, events, and its state. */
@@ -98,7 +78,6 @@ type Live = {
 
 /** What arrived for an identity before its open registered it. */
 type Unclaimed = {
-  frame?: { event: string; payload: unknown }
   batches?: { event: string; payload: unknown }[]
   end?: SubscriptionEnd
 }
@@ -121,8 +100,7 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
   // Frames of no live subscription, kept while an open is on its way: the
   // transport may hand over a subscribe's answer and its first frames in one
   // turn, before the open registers the identity the answer names. Its open
-  // claims them; nothing else does. Views are replacements, so the last one
-  // of each identity is enough, and its end after it. Semantic batches retain
+  // claims them; nothing else does. Semantic batches retain
   // their order within eventSubscriptionBufferBatches and end lagging past it.
   // A late frame of a
   // subscription already closed is kept too, never claimed (the gateway
@@ -151,9 +129,7 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
   }
 
   const invalidEnd = (entry: Live, end: SubscriptionEnd) =>
-    (end.lastEventCursor !== undefined &&
-      entry.event !== ProductEvent.ConversationEvents) ||
-    (end.lastDelivered !== undefined && entry.event !== ProductEvent.ConversationView)
+    end.lastEventCursor !== undefined && entry.event !== ProductEvent.ConversationEvents
 
   const finish = (id: string, end: SubscriptionEnd) => {
     const entry = live.get(id)
@@ -207,8 +183,6 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
         unclaimedBatches += 1
         return
       }
-      const held = hold(id)
-      if (held && held.end === undefined) held.frame = { event, payload }
       return
     }
     if (entry.event !== event) return
@@ -223,9 +197,6 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
     }
     deliver()
   }
-  session.onEvent(ProductEvent.ConversationView, (payload) =>
-    route(ProductEvent.ConversationView, payload),
-  )
   session.onEvent(ProductEvent.ConversationEvents, (payload) =>
     route(ProductEvent.ConversationEvents, payload),
   )
@@ -298,7 +269,6 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
       finish(subscriptionId, { reason: "invalid_frame" })
       held = undefined
     }
-    if (held?.frame) route(held.frame.event, held.frame.payload)
     for (const batch of held?.batches ?? []) route(batch.event, batch.payload)
     // A held frame that failed its checks has ended it already.
     if (held?.end && live.has(subscriptionId)) finish(subscriptionId, held.end)
@@ -327,30 +297,6 @@ export function createSubscriptionApi(port: SubscriptionPort): SubscriptionApi {
             check: (payload) => {
               const batch = eventsFrame(payload)
               return () => handlers.batch(batch)
-            },
-            ended: (end) => handlers.ended(end),
-          },
-          options.signal,
-        ),
-      )
-    },
-    view: (conversationId, handlers, options = {}) => {
-      if (!conversationIdPattern.test(conversationId))
-        return Promise.reject(new TypeError("Invalid conversation ID"))
-      if (options.after !== undefined && !validViewCursor(options.after))
-        return Promise.reject(new TypeError("Invalid view cursor"))
-      return gated(`view:${conversationId}`, options.signal, () =>
-        open(
-          ProductMethod.ConversationSubscribe,
-          options.after === undefined
-            ? { conversationId }
-            : { conversationId, after: options.after },
-          {
-            event: ProductEvent.ConversationView,
-            stop: ProductMethod.ConversationUnsubscribe,
-            check: (payload) => {
-              const frame = viewedFrame(payload, conversationId)
-              return () => handlers.view(frame)
             },
             ended: (end) => handlers.ended(end),
           },

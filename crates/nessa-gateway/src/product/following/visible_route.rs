@@ -45,5 +45,5 @@ pub(super) async fn follow_visible_route<Lease: Send + 'static>(
 }
 
 #[cfg(test)]
-#[path = "../../../tests/product/socket/subscriptions/visible_route.rs"]
+#[path = "../../../tests/product/socket/following/visible_route.rs"]
 mod tests;

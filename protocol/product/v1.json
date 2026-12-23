@@ -4087,37 +4087,6 @@
       },
       "required": ["requestId", "comment", "change"]
     },
-    "ArtifactChangeKind": {
-      "type": "string",
-      "enum": ["version", "comments", "renamed", "moved", "unpublished"],
-      "description": "version: a new version was recorded. comments: a comment thread changed. renamed: it has another name. moved: it is in another folder or project. unpublished: this chat no longer shows the artifact. It was deleted, or only taken out of this chat; read the artifact to know which."
-    },
-    "ArtifactChanged": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "One change to an artifact of a conversation the session follows, with the artifact's change number. Several changes made close together may come as one event of each kind.",
-      "properties": {
-        "conversationId": {
-          "type": "string",
-          "minLength": 36,
-          "maxLength": 36,
-          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "The followed conversation that holds the artifact, as a canonical lowercase hyphenated UUID."
-        },
-        "artifactId": { "$ref": "#/$defs/ArtifactId", "description": "The artifact." },
-        "kind": { "$ref": "#/$defs/ArtifactChangeKind", "description": "What changed." },
-        "version": {
-          "$ref": "#/$defs/ArtifactVersion",
-          "description": "The newest version after the change; absent for unpublished."
-        },
-        "change": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "The artifact's change number when this was read: the gateway counts every version, comment, name, place and link change, and the removal, of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final."
-        }
-      },
-      "required": ["conversationId", "artifactId", "kind", "change"]
-    },
     "ConversationArtifactReference": {
       "type": "object",
       "additionalProperties": false,
@@ -17528,24 +17497,21 @@
       "required": ["incarnation", "position"],
       "description": "Where in the committed history a view was read. Compare positions only within one incarnation."
     },
-    "ConversationSubscribeParams": {
+    "ConversationFollowViewParams": {
       "type": "object",
       "additionalProperties": false,
+      "required": ["followId", "conversationId"],
       "properties": {
+        "followId": { "$ref": "#/$defs/FollowId" },
         "conversationId": {
           "type": "string",
           "minLength": 36,
           "maxLength": 36,
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
           "description": "Canonical lowercase hyphenated UUID identifying the conversation within the authenticated organization."
-        },
-        "after": {
-          "$ref": "#/$defs/ConversationViewCursor",
-          "description": "The cursor of the last view this client applied. No frame behind it in the same incarnation is sent; at least one frame at or past it is."
         }
       },
-      "required": ["conversationId"],
-      "description": "Follow one conversation's view: the reply comes after the first read, then a conversation.view frame whenever what the view shows changes, until conversation.subscriptionEnded or conversation.unsubscribe."
+      "description": "Follow one conversation's view, without opening its agent. It is told whole at once and again each time what it shows changes. While a long history is still being read, what was read so far is told with more: true. Answered before anything is read; what it reads, or why it may not, comes in follows.changed and follows.ended."
     },
     "ConversationFollowListParams": {
       "type": "object",
@@ -17582,20 +17548,19 @@
         "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" }
       },
       "required": ["subscriptionId"],
-      "description": "Stop one subscription of this connection: conversation.unsubscribe stops one made by conversation.subscribe and answers unknown_subscription for another kind's. A frame already being written may arrive before the reply; none arrives after it."
+      "description": "Stop one subscription of this connection: conversation.unsubscribe stops one made by conversation.subscribeEvents and answers unknown_subscription for another kind's. A frame already being written may arrive before the reply; none arrives after it."
     },
-    "ConversationViewed": {
+    "ConversationViewFollowed": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "subscriptionId": { "$ref": "#/$defs/ConversationSubscriptionId" },
         "cursor": { "$ref": "#/$defs/ConversationViewCursor" },
         "view": {
           "$ref": "#/$defs/ConversationView",
           "description": "The same bounded replacement conversation.read returns."
         }
       },
-      "required": ["subscriptionId", "cursor", "view"],
+      "required": ["cursor", "view"],
       "description": "The conversation's current view, read after a committed or live change. Replace what was held with it."
     },
     "ConversationRow": {
@@ -17793,7 +17758,7 @@
     "ConversationSubscriptionEndReason": {
       "type": "string",
       "enum": ["lagging", "refused", "source_closed", "too_large"],
-      "description": "Why a subscription ended. lagging: a frame waited longer than x-subscriptionLimits.deliveryTimeoutMs to be written; subscribe again from lastDelivered. refused: a read or its access check was refused, with code. source_closed: the change source closed; subscribe again. too_large: a frame would not fit the frame bound."
+      "description": "Why a subscription ended. lagging: a frame waited longer than x-subscriptionLimits.deliveryTimeoutMs to be written; subscribe again from lastEventCursor. refused: a read or its access check was refused, with code. source_closed: the change source closed; subscribe again. too_large: a frame would not fit the frame bound."
     },
     "ConversationSubscriptionEnded": {
       "type": "object",
@@ -17810,10 +17775,6 @@
         "lastEventCursor": {
           "$ref": "#/$defs/ConversationEventCursor",
           "description": "Last semantic event cursor written, or the supplied after cursor if no batch was written. A written cursor records socket delivery, not application processing. Resume from your application's own last-applied batch cursor."
-        },
-        "lastDelivered": {
-          "$ref": "#/$defs/ConversationViewCursor",
-          "description": "Where a view subscription resumes from: the cursor of the last view frame written or, when none was, the after it was opened with. Absent for a view subscription opened without after that wrote no frame."
         }
       },
       "required": ["subscriptionId", "reason"],
@@ -17871,13 +17832,8 @@
     },
     "ConversationSubscriptionErrorCode": {
       "type": "string",
-      "enum": [
-        "subscription_capacity",
-        "subscription_duplicate",
-        "unknown_subscription",
-        "cursor_ahead"
-      ],
-      "description": "Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target. unknown_subscription: no such live subscription on this connection. cursor_ahead: after names a position past the stored history."
+      "enum": ["subscription_capacity", "subscription_duplicate", "unknown_subscription"],
+      "description": "Refusals of subscribe and unsubscribe beside the conversation error codes a refused first read carries. subscription_capacity: the connection's published limit is full. subscription_duplicate: this connection already follows that target. unknown_subscription: no such live subscription on this connection."
     },
     "ConversationMessageDelivery": {
       "type": "string",

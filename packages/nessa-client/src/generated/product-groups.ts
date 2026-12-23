@@ -581,7 +581,7 @@ export const internalMethods = {
   "agents.follow": "following",
   "follows.stop": "following",
   "grants.follow": "following",
-  "conversation.subscribe": "following",
+  "conversation.followView": "following",
   "conversation.followList": "following",
   "conversation.unsubscribe": "following",
   "conversation.subscribeEvents": "following",
