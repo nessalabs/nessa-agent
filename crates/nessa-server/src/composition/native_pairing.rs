@@ -26,9 +26,9 @@
 //! ("Protected reads over the native channel").
 use super::peer_discovery::{LanTask, RegistryDiscovery};
 use super::runtime_config::{routable_advertised_host, NativeConfig, RelayAddress};
+use crate::composition::conversation_receivers::ConversationReceivers;
 use crate::conversation::infrastructure::LocalReceiverAuthority;
 use crate::core::{NativeFailure, NativeShutdownFailure, RunError};
-use crate::device_pairing::ConversationReceivers;
 use crate::product::{DeviceCredentials, NativeSessions, ProductRouteState};
 use crate::relay::gateway::{
     application::{Backoff, Relayed, ThroughRelay},

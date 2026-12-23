@@ -1,7 +1,11 @@
 //! `ProductMethod` is generated from `protocol/product/manifest.json`: these
 //! hold it to that file, and its typed params to the shared fixtures.
 
-use nessa_protocol::product::generated::{action_for_method, ProductLane, ProductMethod};
+use nessa_product_values::{ErrorCode, Method, ProductLane};
+use nessa_protocol::product::{
+    generated::{action_for_method, EmptyResult, GroupErrorCode, ProductMethod},
+    methods,
+};
 use serde_json::{json, Value};
 
 fn manifest() -> serde_json::Map<String, Value> {
@@ -38,7 +42,7 @@ fn every_manifest_method_is_one_variant_with_its_grant_and_lane() {
 }
 
 #[test]
-fn params_decode_into_the_declared_type() {
+fn spec_contract_002_every_method_decodes() {
     let fixtures: Value =
         serde_json::from_str(include_str!("../../../protocol/product/fixtures.json")).unwrap();
     let mut decoded = 0;
@@ -71,4 +75,29 @@ fn params_decode_into_the_declared_type() {
         }
     }
     assert!(decoded > 0, "no params fixture was decoded");
+}
+
+#[test]
+fn spec_contract_001_every_method_once() {
+    fn declared<M: Method>() {
+        let method = ProductMethod::parse(M::NAME).unwrap();
+        assert_eq!(M::LANE, method.lane(), "{}", M::NAME);
+        assert_eq!(M::GRANT, method.grant(), "{}", M::NAME);
+    }
+    declared::<methods::SessionAuthenticate>();
+    declared::<methods::GroupRename>();
+    declared::<methods::ConversationDelete>();
+    let changing = [
+        methods::GroupRename::CHANGES,
+        methods::GrantsPage::CHANGES,
+        methods::GroupList::CHANGES,
+    ];
+    assert_eq!(changing, [true, true, false]);
+    let refusal: <methods::GroupRename as Method>::Error = GroupErrorCode::GroupNotFound;
+    assert_eq!(refusal.code(), "group_not_found");
+    assert_eq!(refusal.details(), None);
+    let unlisted: <methods::ServerHealth as Method>::Error = methods::UnlistedCode("forbidden");
+    assert_eq!(unlisted.code(), "forbidden");
+    let answer: <methods::ServerReopen as Method>::Answer = EmptyResult {};
+    assert_eq!(serde_json::to_value(answer).unwrap(), json!({}));
 }

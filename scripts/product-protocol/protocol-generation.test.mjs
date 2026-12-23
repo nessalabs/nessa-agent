@@ -126,6 +126,17 @@ function unchanged(path, names, run) {
   return result
 }
 
+test("[CONTRACT-009|test|nothing-is-written] a refused manifest changes no generated file", () =>
+  fixture((path) => {
+    edit(path, "protocol/product/manifest.json", (manifest) => {
+      delete manifest.sharedErrors.busy.meaning
+    })
+    const refused = unchanged(path, ["protocol/product/v1.json", ...productOutputs], () =>
+      generate(path, "generate-product-protocol"),
+    )
+    assert.match(refused.stderr, /Shared error busy must say on one line what it means/)
+  }))
+
 test("late generic Rust refusal preserves every artifact", () =>
   fixture((path) => {
     edit(path, "protocol/schemas/v1/common.json", (schema) => {

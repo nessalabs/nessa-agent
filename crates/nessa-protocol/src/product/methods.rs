@@ -1,0 +1,4660 @@
+use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane};
+use serde::Serialize;
+use serde_json::Value;
+
+use super::generated as dto;
+use crate::product_contract::generated as outcomes;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnlistedCode(pub &'static str);
+impl ErrorCode for UnlistedCode {
+    fn code(&self) -> &'static str {
+        self.0
+    }
+}
+impl ErrorCode for dto::AccountKeyErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::Agent37ErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::AgentRuntimeCommandErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::AppsErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::AwsSetupErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::BudgetErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for outcomes::CatalogueReadErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::ChangesErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::ChannelErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::CloudBoxErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::CloudErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::CloudUsageErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::ConnectorErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::CopiesErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::DirectoryErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::DocErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::GithubErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::GroupErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::GuestDialErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::GuestErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::IssueErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::LibraryErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::McpServersErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::ModelAccountErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::NessaCloudErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::NessaCloudHooksErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::OrgErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::OrgLinkErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::OrgPolicyErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::PageErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::PairingErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::PeerErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::PersonErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::ProfileErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for outcomes::RecordReadErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::ShareErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::TabErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+impl ErrorCode for dto::VaultErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum CredentialIssueAnswer {
+    IssuedCredentialResult(dto::IssuedCredentialResult),
+    ExistingCredentialResult(dto::ExistingCredentialResult),
+}
+pub struct SessionAuthenticate;
+impl Method for SessionAuthenticate {
+    const NAME: &'static str = "session.authenticate";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = None;
+    type Params = dto::SessionAuthenticateParams;
+    type Answer = dto::ProductSessionReady;
+    type Error = UnlistedCode;
+}
+pub struct AuthSession;
+impl Method for AuthSession {
+    const NAME: &'static str = "auth.session";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = None;
+    type Params = NoParams;
+    type Answer = dto::ProductSessionReady;
+    type Error = UnlistedCode;
+}
+pub struct SessionRefresh;
+impl Method for SessionRefresh {
+    const NAME: &'static str = "session.refresh";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = None;
+    type Params = dto::SessionRefreshParams;
+    type Answer = dto::ProductSessionReady;
+    type Error = UnlistedCode;
+}
+pub struct ServerHealth;
+impl Method for ServerHealth {
+    const NAME: &'static str = "server.health";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("server.read");
+    type Params = NoParams;
+    type Answer = Value;
+    type Error = UnlistedCode;
+}
+pub struct ServerReach;
+impl Method for ServerReach {
+    const NAME: &'static str = "server.reach";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("server.read");
+    type Params = NoParams;
+    type Answer = dto::ServerReachResult;
+    type Error = UnlistedCode;
+}
+pub struct ProvidersCloseIssue;
+impl Method for ProvidersCloseIssue {
+    const NAME: &'static str = "providers.closeIssue";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ProviderCloseParams;
+    type Answer = dto::ProviderCloseResult;
+    type Error = UnlistedCode;
+}
+pub struct ProvidersProbe;
+impl Method for ProvidersProbe {
+    const NAME: &'static str = "providers.probe";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ProviderProbeParams;
+    type Answer = dto::ProviderProbeResult;
+    type Error = UnlistedCode;
+}
+pub struct ServerActivity;
+impl Method for ServerActivity {
+    const NAME: &'static str = "server.activity";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::ServerActivityResult;
+    type Error = UnlistedCode;
+}
+pub struct ServerDrain;
+impl Method for ServerDrain {
+    const NAME: &'static str = "server.drain";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::ServerDrainResult;
+    type Error = UnlistedCode;
+}
+pub struct ServerReopen;
+impl Method for ServerReopen {
+    const NAME: &'static str = "server.reopen";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::EmptyResult;
+    type Error = UnlistedCode;
+}
+pub struct CredentialIssue;
+impl Method for CredentialIssue {
+    const NAME: &'static str = "credential.issue";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::CredentialIssueParams;
+    type Answer = CredentialIssueAnswer;
+    type Error = UnlistedCode;
+}
+pub struct CredentialIssueWindow;
+impl Method for CredentialIssueWindow {
+    const NAME: &'static str = "credential.issueWindow";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::CredentialIssueWindowParams;
+    type Answer = dto::IssuedCredentialResult;
+    type Error = UnlistedCode;
+}
+pub struct CredentialList;
+impl Method for CredentialList {
+    const NAME: &'static str = "credential.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::CredentialListParams;
+    type Answer = dto::CredentialListResult;
+    type Error = UnlistedCode;
+}
+pub struct CredentialRevoke;
+impl Method for CredentialRevoke {
+    const NAME: &'static str = "credential.revoke";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::CredentialRevokeParams;
+    type Answer = dto::CredentialRevokeResult;
+    type Error = UnlistedCode;
+}
+pub struct GroupList;
+impl Method for GroupList {
+    const NAME: &'static str = "group.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("group.manage");
+    type Params = NoParams;
+    type Answer = dto::GroupListResult;
+    type Error = dto::GroupErrorCode;
+}
+pub struct GroupMembers;
+impl Method for GroupMembers {
+    const NAME: &'static str = "group.members";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("group.manage");
+    type Params = dto::GroupMembersParams;
+    type Answer = dto::GroupMembersResult;
+    type Error = dto::GroupErrorCode;
+}
+pub struct GroupCreate;
+impl Method for GroupCreate {
+    const NAME: &'static str = "group.create";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("group.manage");
+    type Params = dto::GroupCreateParams;
+    type Answer = dto::GroupChangeResult;
+    type Error = dto::GroupErrorCode;
+}
+pub struct PersonRename;
+impl Method for PersonRename {
+    const NAME: &'static str = "person.rename";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("person.manage");
+    type Params = dto::PersonRenameParams;
+    type Answer = dto::PersonRenameResult;
+    type Error = dto::PersonErrorCode;
+}
+pub struct PersonMembership;
+impl Method for PersonMembership {
+    const NAME: &'static str = "person.membership";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("person.manage");
+    type Params = NoParams;
+    type Answer = dto::PersonMembershipResult;
+    type Error = dto::PersonErrorCode;
+}
+pub struct PersonInvite;
+impl Method for PersonInvite {
+    const NAME: &'static str = "person.invite";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("person.manage");
+    type Params = dto::PersonInviteParams;
+    type Answer = dto::PersonInviteResult;
+    type Error = dto::PersonErrorCode;
+}
+pub struct PersonInvites;
+impl Method for PersonInvites {
+    const NAME: &'static str = "person.invites";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("person.manage");
+    type Params = dto::PersonInvitesParams;
+    type Answer = dto::PersonInvitesResult;
+    type Error = dto::PersonErrorCode;
+}
+pub struct PersonWithdrawInvite;
+impl Method for PersonWithdrawInvite {
+    const NAME: &'static str = "person.withdrawInvite";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("person.manage");
+    type Params = dto::PersonWithdrawInviteParams;
+    type Answer = dto::PersonChangeResult;
+    type Error = dto::PersonErrorCode;
+}
+pub struct PersonRemove;
+impl Method for PersonRemove {
+    const NAME: &'static str = "person.remove";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("person.manage");
+    type Params = dto::PersonRemoveParams;
+    type Answer = dto::PersonChangeResult;
+    type Error = dto::PersonErrorCode;
+}
+pub struct PersonRestore;
+impl Method for PersonRestore {
+    const NAME: &'static str = "person.restore";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("person.manage");
+    type Params = dto::PersonRestoreParams;
+    type Answer = dto::PersonChangeResult;
+    type Error = dto::PersonErrorCode;
+}
+pub struct PersonSetRole;
+impl Method for PersonSetRole {
+    const NAME: &'static str = "person.setRole";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("person.manage");
+    type Params = dto::PersonSetRoleParams;
+    type Answer = dto::PersonChangeResult;
+    type Error = dto::PersonErrorCode;
+}
+pub struct GroupRename;
+impl Method for GroupRename {
+    const NAME: &'static str = "group.rename";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("group.manage");
+    type Params = dto::GroupRenameParams;
+    type Answer = dto::GroupChangeResult;
+    type Error = dto::GroupErrorCode;
+}
+pub struct GroupMove;
+impl Method for GroupMove {
+    const NAME: &'static str = "group.move";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("group.manage");
+    type Params = dto::GroupMoveParams;
+    type Answer = dto::GroupChangeResult;
+    type Error = dto::GroupErrorCode;
+}
+pub struct GroupDelete;
+impl Method for GroupDelete {
+    const NAME: &'static str = "group.delete";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("group.manage");
+    type Params = dto::GroupDeleteParams;
+    type Answer = dto::GroupChangeResult;
+    type Error = dto::GroupErrorCode;
+}
+pub struct GroupAddMember;
+impl Method for GroupAddMember {
+    const NAME: &'static str = "group.addMember";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("group.manage");
+    type Params = dto::GroupMemberParams;
+    type Answer = dto::GroupChangeResult;
+    type Error = dto::GroupErrorCode;
+}
+pub struct GroupRemoveMember;
+impl Method for GroupRemoveMember {
+    const NAME: &'static str = "group.removeMember";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("group.manage");
+    type Params = dto::GroupMemberParams;
+    type Answer = dto::GroupChangeResult;
+    type Error = dto::GroupErrorCode;
+}
+pub struct BrowserLoginCode;
+impl Method for BrowserLoginCode {
+    const NAME: &'static str = "browser.loginCode";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::BrowserLoginCodeResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationCreate;
+impl Method for ConversationCreate {
+    const NAME: &'static str = "conversation.create";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationCreateParams;
+    type Answer = dto::ConversationCreateResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationRead;
+impl Method for ConversationRead {
+    const NAME: &'static str = "conversation.read";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationReadParams;
+    type Answer = dto::ConversationView;
+    type Error = UnlistedCode;
+}
+pub struct ConversationRecordsHead;
+impl Method for ConversationRecordsHead {
+    const NAME: &'static str = "conversation.recordsHead";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::RecordReads;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ConversationRecordsHeadParams;
+    type Answer = dto::ConversationRecordsHeadResult;
+    type Error = outcomes::RecordReadErrorCode;
+}
+pub struct ConversationRecordsPage;
+impl Method for ConversationRecordsPage {
+    const NAME: &'static str = "conversation.recordsPage";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::RecordReads;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ConversationRecordsPageParams;
+    type Answer = dto::ConversationRecordsPageResult;
+    type Error = outcomes::RecordReadErrorCode;
+}
+pub struct ConversationList;
+impl Method for ConversationList {
+    const NAME: &'static str = "conversation.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationListParams;
+    type Answer = dto::ConversationListResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationObserve;
+impl Method for ConversationObserve {
+    const NAME: &'static str = "conversation.observe";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationObserveParams;
+    type Answer = dto::ConversationObserveResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationSend;
+impl Method for ConversationSend {
+    const NAME: &'static str = "conversation.send";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationSendParams;
+    type Answer = dto::ConversationReceipt;
+    type Error = UnlistedCode;
+}
+pub struct ConversationSteer;
+impl Method for ConversationSteer {
+    const NAME: &'static str = "conversation.steer";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationSendParams;
+    type Answer = dto::ConversationReceipt;
+    type Error = UnlistedCode;
+}
+pub struct ConversationRemove;
+impl Method for ConversationRemove {
+    const NAME: &'static str = "conversation.remove";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationRemoveParams;
+    type Answer = dto::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationStop;
+impl Method for ConversationStop {
+    const NAME: &'static str = "conversation.stop";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationStopParams;
+    type Answer = dto::ConversationCommandReceipt;
+    type Error = UnlistedCode;
+}
+pub struct ConversationReceipt;
+impl Method for ConversationReceipt {
+    const NAME: &'static str = "conversation.receipt";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationReceiptParams;
+    type Answer = dto::ConversationReceiptResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationMessage;
+impl Method for ConversationMessage {
+    const NAME: &'static str = "conversation.message";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationMessageParams;
+    type Answer = dto::ConversationMessageReceipt;
+    type Error = UnlistedCode;
+}
+pub struct ConversationMessageStatus;
+impl Method for ConversationMessageStatus {
+    const NAME: &'static str = "conversation.messageStatus";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationMessageStatusParams;
+    type Answer = dto::ConversationMessageStatusResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationAnswer;
+impl Method for ConversationAnswer {
+    const NAME: &'static str = "conversation.answer";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationAnswerParams;
+    type Answer = dto::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationPermissionReview;
+impl Method for ConversationPermissionReview {
+    const NAME: &'static str = "conversation.permissionReview";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationPermissionReviewParams;
+    type Answer = dto::ConversationPermissionReviewResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationQuestionReview;
+impl Method for ConversationQuestionReview {
+    const NAME: &'static str = "conversation.questionReview";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationQuestionReviewParams;
+    type Answer = dto::ConversationQuestionReviewResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationAnswerQuestion;
+impl Method for ConversationAnswerQuestion {
+    const NAME: &'static str = "conversation.answerQuestion";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationAnswerQuestionParams;
+    type Answer = dto::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationCancel;
+impl Method for ConversationCancel {
+    const NAME: &'static str = "conversation.cancel";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationCancelParams;
+    type Answer = dto::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationClose;
+impl Method for ConversationClose {
+    const NAME: &'static str = "conversation.close";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationCloseParams;
+    type Answer = dto::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationArchive;
+impl Method for ConversationArchive {
+    const NAME: &'static str = "conversation.archive";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationArchiveParams;
+    type Answer = dto::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationUnarchive;
+impl Method for ConversationUnarchive {
+    const NAME: &'static str = "conversation.unarchive";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationArchiveParams;
+    type Answer = dto::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationRename;
+impl Method for ConversationRename {
+    const NAME: &'static str = "conversation.rename";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationRenameParams;
+    type Answer = dto::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationDecisions;
+impl Method for ConversationDecisions {
+    const NAME: &'static str = "conversation.decisions";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationDecisionsParams;
+    type Answer = dto::ConversationDecisionsResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationPauseAutoPick;
+impl Method for ConversationPauseAutoPick {
+    const NAME: &'static str = "conversation.pauseAutoPick";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationPauseAutoPickParams;
+    type Answer = dto::ConversationPauseAutoPickResult;
+    type Error = UnlistedCode;
+}
+pub struct DecisionExplain;
+impl Method for DecisionExplain {
+    const NAME: &'static str = "decision.explain";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::DecisionExplainParams;
+    type Answer = dto::DecisionExplainResult;
+    type Error = UnlistedCode;
+}
+pub struct DecisionLog;
+impl Method for DecisionLog {
+    const NAME: &'static str = "decision.log";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::DecisionLogParams;
+    type Answer = dto::DecisionLogResult;
+    type Error = UnlistedCode;
+}
+pub struct DecisionOverview;
+impl Method for DecisionOverview {
+    const NAME: &'static str = "decision.overview";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::DecisionOverviewParams;
+    type Answer = dto::DecisionOverviewResult;
+    type Error = UnlistedCode;
+}
+pub struct DecisionHelperSettings;
+impl Method for DecisionHelperSettings {
+    const NAME: &'static str = "decision.helperSettings";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::DecisionHelperSettingsParams;
+    type Answer = dto::DecisionHelperSettingsState;
+    type Error = UnlistedCode;
+}
+pub struct DecisionSetHelper;
+impl Method for DecisionSetHelper {
+    const NAME: &'static str = "decision.setHelper";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::DecisionSetHelperParams;
+    type Answer = dto::DecisionSetHelperResult;
+    type Error = UnlistedCode;
+}
+pub struct DecisionHelperQueue;
+impl Method for DecisionHelperQueue {
+    const NAME: &'static str = "decision.helperQueue";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::DecisionHelperQueueParams;
+    type Answer = dto::DecisionHelperQueueResult;
+    type Error = UnlistedCode;
+}
+pub struct DecisionShowAnyway;
+impl Method for DecisionShowAnyway {
+    const NAME: &'static str = "decision.showAnyway";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::DecisionShowAnywayParams;
+    type Answer = dto::DecisionShowAnywayResult;
+    type Error = UnlistedCode;
+}
+pub struct DecisionForgetNote;
+impl Method for DecisionForgetNote {
+    const NAME: &'static str = "decision.forgetNote";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::DecisionForgetNoteParams;
+    type Answer = dto::DecisionForgetNoteResult;
+    type Error = UnlistedCode;
+}
+pub struct ProjectRules;
+impl Method for ProjectRules {
+    const NAME: &'static str = "project.rules";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ProjectRulesParams;
+    type Answer = dto::ProjectRulesResult;
+    type Error = UnlistedCode;
+}
+pub struct RuleChange;
+impl Method for RuleChange {
+    const NAME: &'static str = "rule.change";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::RuleChangeParams;
+    type Answer = dto::RuleChangeResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationDelete;
+impl Method for ConversationDelete {
+    const NAME: &'static str = "conversation.delete";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Deletions;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationDeleteParams;
+    type Answer = dto::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationReorder;
+impl Method for ConversationReorder {
+    const NAME: &'static str = "conversation.reorder";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationReorderParams;
+    type Answer = dto::ConversationReorderResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactRead;
+impl Method for ArtifactRead {
+    const NAME: &'static str = "artifact.read";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ArtifactReads;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ArtifactReadParams;
+    type Answer = dto::ArtifactReadResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactGet;
+impl Method for ArtifactGet {
+    const NAME: &'static str = "artifact.get";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ArtifactGetParams;
+    type Answer = dto::ArtifactGetResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactVersions;
+impl Method for ArtifactVersions {
+    const NAME: &'static str = "artifact.versions";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ArtifactVersionsParams;
+    type Answer = dto::ArtifactVersionsResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactLibrary;
+impl Method for ArtifactLibrary {
+    const NAME: &'static str = "artifact.library";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ArtifactLibraryParams;
+    type Answer = dto::ArtifactLibraryResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactOpened;
+impl Method for ArtifactOpened {
+    const NAME: &'static str = "artifact.opened";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ArtifactOpenedParams;
+    type Answer = dto::ArtifactOpenedResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactRevise;
+impl Method for ArtifactRevise {
+    const NAME: &'static str = "artifact.revise";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ArtifactReviseParams;
+    type Answer = dto::ArtifactWriteResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactSave;
+impl Method for ArtifactSave {
+    const NAME: &'static str = "artifact.save";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ArtifactSaveParams;
+    type Answer = dto::ArtifactSaveResult;
+    type Error = UnlistedCode;
+}
+pub struct TabOpen;
+impl Method for TabOpen {
+    const NAME: &'static str = "tab.open";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::TabOpenParams;
+    type Answer = dto::TabOpenResult;
+    type Error = dto::TabErrorCode;
+}
+pub struct RecordList;
+impl Method for RecordList {
+    const NAME: &'static str = "record.list";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::AppRecordListParams;
+    type Answer = dto::AppRecordListResult;
+    type Error = UnlistedCode;
+}
+pub struct RecordRead;
+impl Method for RecordRead {
+    const NAME: &'static str = "record.read";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::AppRecordReadParams;
+    type Answer = dto::AppRecordReadResult;
+    type Error = UnlistedCode;
+}
+pub struct RecordWrite;
+impl Method for RecordWrite {
+    const NAME: &'static str = "record.write";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::AppRecordWriteParams;
+    type Answer = dto::AppRecordWriteResult;
+    type Error = UnlistedCode;
+}
+pub struct RecordDelete;
+impl Method for RecordDelete {
+    const NAME: &'static str = "record.delete";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::AppRecordDeleteParams;
+    type Answer = dto::AppRecordDeleteResult;
+    type Error = UnlistedCode;
+}
+pub struct ReferenceOpen;
+impl Method for ReferenceOpen {
+    const NAME: &'static str = "reference.open";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ReferenceOpenParams;
+    type Answer = dto::ReferenceOpenResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactComments;
+impl Method for ArtifactComments {
+    const NAME: &'static str = "artifact.comments";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ArtifactCommentsParams;
+    type Answer = dto::ArtifactCommentsResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactReplies;
+impl Method for ArtifactReplies {
+    const NAME: &'static str = "artifact.replies";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ArtifactRepliesParams;
+    type Answer = dto::ArtifactRepliesResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactComment;
+impl Method for ArtifactComment {
+    const NAME: &'static str = "artifact.comment";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ArtifactCommentParams;
+    type Answer = dto::ArtifactCommentResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactReply;
+impl Method for ArtifactReply {
+    const NAME: &'static str = "artifact.reply";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ArtifactReplyParams;
+    type Answer = dto::ArtifactCommentResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactResolve;
+impl Method for ArtifactResolve {
+    const NAME: &'static str = "artifact.resolve";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ArtifactResolveParams;
+    type Answer = dto::ArtifactCommentResult;
+    type Error = UnlistedCode;
+}
+pub struct AttachmentBegin;
+impl Method for AttachmentBegin {
+    const NAME: &'static str = "attachment.begin";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::UploadBegins;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::AttachmentBeginParams;
+    type Answer = dto::AttachmentBeginResult;
+    type Error = UnlistedCode;
+}
+pub struct AttachmentWrite;
+impl Method for AttachmentWrite {
+    const NAME: &'static str = "attachment.write";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::AttachmentWriteParams;
+    type Answer = dto::AttachmentWriteResult;
+    type Error = UnlistedCode;
+}
+pub struct AgentAccountList;
+impl Method for AgentAccountList {
+    const NAME: &'static str = "agentAccount.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("server.read");
+    type Params = NoParams;
+    type Answer = dto::AgentAccountListResult;
+    type Error = UnlistedCode;
+}
+pub struct AgentAccountAdd;
+impl Method for AgentAccountAdd {
+    const NAME: &'static str = "agentAccount.add";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::AgentAccountAddParams;
+    type Answer = dto::AgentAccount;
+    type Error = UnlistedCode;
+}
+pub struct AgentAccountRename;
+impl Method for AgentAccountRename {
+    const NAME: &'static str = "agentAccount.rename";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::AgentAccountRenameParams;
+    type Answer = dto::AgentAccount;
+    type Error = UnlistedCode;
+}
+pub struct AgentAccountSetDefault;
+impl Method for AgentAccountSetDefault {
+    const NAME: &'static str = "agentAccount.setDefault";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::AgentAccountSetDefaultParams;
+    type Answer = dto::EmptyResult;
+    type Error = UnlistedCode;
+}
+pub struct AgentAccountSetKey;
+impl Method for AgentAccountSetKey {
+    const NAME: &'static str = "agentAccount.setKey";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::AgentAccountSetKeyParams;
+    type Answer = dto::AgentAccount;
+    type Error = UnlistedCode;
+}
+pub struct AgentAccountRemove;
+impl Method for AgentAccountRemove {
+    const NAME: &'static str = "agentAccount.remove";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::AgentAccountRemoveParams;
+    type Answer = dto::AgentAccount;
+    type Error = UnlistedCode;
+}
+pub struct AgentAccountSignInCommand;
+impl Method for AgentAccountSignInCommand {
+    const NAME: &'static str = "agentAccount.signInCommand";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::AgentAccountSignInCommandParams;
+    type Answer = dto::AgentAccountSignInCommandResult;
+    type Error = UnlistedCode;
+}
+pub struct AgentsList;
+impl Method for AgentsList {
+    const NAME: &'static str = "agents.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("server.read");
+    type Params = NoParams;
+    type Answer = dto::AgentsListResult;
+    type Error = UnlistedCode;
+}
+pub struct AgentsDescribe;
+impl Method for AgentsDescribe {
+    const NAME: &'static str = "agents.describe";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("server.read");
+    type Params = NoParams;
+    type Answer = dto::AgentsDescribeResult;
+    type Error = UnlistedCode;
+}
+pub struct AgentsApplyLaunchSources;
+impl Method for AgentsApplyLaunchSources {
+    const NAME: &'static str = "agents.applyLaunchSources";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AgentsApplyLaunchSourcesParams;
+    type Answer = dto::AgentsApplyLaunchSourcesResult;
+    type Error = UnlistedCode;
+}
+pub struct AgentsSetLaunchSource;
+impl Method for AgentsSetLaunchSource {
+    const NAME: &'static str = "agents.setLaunchSource";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AgentsSetLaunchSourceParams;
+    type Answer = dto::AgentsSetLaunchSourceResult;
+    type Error = UnlistedCode;
+}
+pub struct AgentsSetNativeHooks;
+impl Method for AgentsSetNativeHooks {
+    const NAME: &'static str = "agents.setNativeHooks";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AgentsSetNativeHooksParams;
+    type Answer = dto::AgentsSetNativeHooksResult;
+    type Error = UnlistedCode;
+}
+pub struct AgentsSubscribe;
+impl Method for AgentsSubscribe {
+    const NAME: &'static str = "agents.subscribe";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("server.read");
+    type Params = NoParams;
+    type Answer = dto::ConversationSubscribeResult;
+    type Error = UnlistedCode;
+}
+pub struct AgentsUnsubscribe;
+impl Method for AgentsUnsubscribe {
+    const NAME: &'static str = "agents.unsubscribe";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("server.read");
+    type Params = dto::ConversationUnsubscribeParams;
+    type Answer = dto::ConversationSubscribeResult;
+    type Error = UnlistedCode;
+}
+pub struct AgentsRuntimeStatus;
+impl Method for AgentsRuntimeStatus {
+    const NAME: &'static str = "agents.runtimeStatus";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("server.read");
+    type Params = NoParams;
+    type Answer = dto::AgentsRuntimeStatusResult;
+    type Error = UnlistedCode;
+}
+pub struct AgentsRecheckRuntimes;
+impl Method for AgentsRecheckRuntimes {
+    const NAME: &'static str = "agents.recheckRuntimes";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("runtime.manage");
+    type Params = dto::AgentsRecheckRuntimesParams;
+    type Answer = dto::AgentsRecheckRuntimesResult;
+    type Error = dto::AgentRuntimeCommandErrorCode;
+}
+pub struct AgentsSetExecutablePath;
+impl Method for AgentsSetExecutablePath {
+    const NAME: &'static str = "agents.setExecutablePath";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("runtime.manage");
+    type Params = dto::AgentsSetExecutablePathParams;
+    type Answer = dto::AgentsSetExecutablePathResult;
+    type Error = dto::AgentRuntimeCommandErrorCode;
+}
+pub struct AgentsSetEnabled;
+impl Method for AgentsSetEnabled {
+    const NAME: &'static str = "agents.setEnabled";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("runtime.manage");
+    type Params = dto::AgentsSetEnabledParams;
+    type Answer = dto::AgentsSetEnabledResult;
+    type Error = dto::AgentRuntimeCommandErrorCode;
+}
+pub struct ConversationSetApprovalMode;
+impl Method for ConversationSetApprovalMode {
+    const NAME: &'static str = "conversation.setApprovalMode";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationSetApprovalModeParams;
+    type Answer = dto::ConversationSetApprovalModeResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationSetUsageLimitAutoContinue;
+impl Method for ConversationSetUsageLimitAutoContinue {
+    const NAME: &'static str = "conversation.setUsageLimitAutoContinue";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ConversationSetUsageLimitAutoContinueParams;
+    type Answer = dto::ConversationSetUsageLimitAutoContinueResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationCatalogueHead;
+impl Method for ConversationCatalogueHead {
+    const NAME: &'static str = "conversation.catalogueHead";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::RecordReads;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ConversationCatalogueHeadParams;
+    type Answer = dto::ConversationCatalogueHeadResult;
+    type Error = outcomes::CatalogueReadErrorCode;
+}
+pub struct ConversationCatalogueManifest;
+impl Method for ConversationCatalogueManifest {
+    const NAME: &'static str = "conversation.catalogueManifest";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::RecordReads;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ConversationCatalogueManifestParams;
+    type Answer = dto::ConversationCatalogueManifestResult;
+    type Error = outcomes::CatalogueReadErrorCode;
+}
+pub struct ConversationCatalogueResolve;
+impl Method for ConversationCatalogueResolve {
+    const NAME: &'static str = "conversation.catalogueResolve";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::RecordReads;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ConversationCatalogueResolveParams;
+    type Answer = dto::ConversationCatalogueResolveResult;
+    type Error = outcomes::CatalogueReadErrorCode;
+}
+pub struct McpCallTool;
+impl Method for McpCallTool {
+    const NAME: &'static str = "mcp.callTool";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::AppCalls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::McpCallToolParams;
+    type Answer = dto::McpCallToolResult;
+    type Error = UnlistedCode;
+}
+pub struct McpReadResource;
+impl Method for McpReadResource {
+    const NAME: &'static str = "mcp.readResource";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::AppCalls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::McpReadResourceParams;
+    type Answer = dto::McpReadResourceResult;
+    type Error = UnlistedCode;
+}
+pub struct McpReleaseApp;
+impl Method for McpReleaseApp {
+    const NAME: &'static str = "mcp.releaseApp";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::McpReleaseAppParams;
+    type Answer = dto::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct McpSendMessage;
+impl Method for McpSendMessage {
+    const NAME: &'static str = "mcp.sendMessage";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::AppCalls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::McpSendMessageParams;
+    type Answer = dto::McpSendMessageResult;
+    type Error = UnlistedCode;
+}
+pub struct McpUpdateModelContext;
+impl Method for McpUpdateModelContext {
+    const NAME: &'static str = "mcp.updateModelContext";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::AppCalls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::McpUpdateModelContextParams;
+    type Answer = dto::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct McpServersList;
+impl Method for McpServersList {
+    const NAME: &'static str = "mcpServers.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::McpServersListResult;
+    type Error = dto::McpServersErrorCode;
+}
+pub struct McpServersSave;
+impl Method for McpServersSave {
+    const NAME: &'static str = "mcpServers.save";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::McpServersSaveParams;
+    type Answer = dto::McpServersWriteResult;
+    type Error = dto::McpServersErrorCode;
+}
+pub struct McpServersRemove;
+impl Method for McpServersRemove {
+    const NAME: &'static str = "mcpServers.remove";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::McpServersRemoveParams;
+    type Answer = dto::McpServersWriteResult;
+    type Error = dto::McpServersErrorCode;
+}
+pub struct McpServersInspect;
+impl Method for McpServersInspect {
+    const NAME: &'static str = "mcpServers.inspect";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::McpServersInspectParams;
+    type Answer = dto::McpServersInspectResult;
+    type Error = dto::McpServersErrorCode;
+}
+pub struct McpServersAuthorize;
+impl Method for McpServersAuthorize {
+    const NAME: &'static str = "mcpServers.authorize";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::McpServersAuthorizeParams;
+    type Answer = dto::McpServersAuthorizeResult;
+    type Error = dto::McpServersErrorCode;
+}
+pub struct McpServersRevoke;
+impl Method for McpServersRevoke {
+    const NAME: &'static str = "mcpServers.revoke";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::McpServersRevokeParams;
+    type Answer = dto::McpServersRevokeResult;
+    type Error = dto::McpServersErrorCode;
+}
+pub struct AppsTrusted;
+impl Method for AppsTrusted {
+    const NAME: &'static str = "apps.trusted";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::AppsTrustedResult;
+    type Error = UnlistedCode;
+}
+pub struct AppsUntrust;
+impl Method for AppsUntrust {
+    const NAME: &'static str = "apps.untrust";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AppsUntrustParams;
+    type Answer = dto::AppsUntrustResult;
+    type Error = UnlistedCode;
+}
+pub struct AppsStarter;
+impl Method for AppsStarter {
+    const NAME: &'static str = "apps.starter";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AppsStarterParams;
+    type Answer = dto::AppsPackageResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsReview;
+impl Method for AppsReview {
+    const NAME: &'static str = "apps.review";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AppsReviewParams;
+    type Answer = dto::AppReview;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsInstall;
+impl Method for AppsInstall {
+    const NAME: &'static str = "apps.install";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AppsInstallParams;
+    type Answer = dto::AppsInstallResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsUpdate;
+impl Method for AppsUpdate {
+    const NAME: &'static str = "apps.update";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AppsUpdateParams;
+    type Answer = dto::AppsUpdateResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsInstalled;
+impl Method for AppsInstalled {
+    const NAME: &'static str = "apps.installed";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::AppsInstalledResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsRead;
+impl Method for AppsRead {
+    const NAME: &'static str = "apps.read";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AppsReadParams;
+    type Answer = dto::AppsPackageResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsCatalogue;
+impl Method for AppsCatalogue {
+    const NAME: &'static str = "apps.catalogue";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::AppsCatalogueResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsCatalogueRead;
+impl Method for AppsCatalogueRead {
+    const NAME: &'static str = "apps.catalogueRead";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AppsCatalogueReadParams;
+    type Answer = dto::AppsPackageResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsUninstall;
+impl Method for AppsUninstall {
+    const NAME: &'static str = "apps.uninstall";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AppsUninstallParams;
+    type Answer = dto::AppsUninstallResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsApproveVersion;
+impl Method for AppsApproveVersion {
+    const NAME: &'static str = "apps.approveVersion";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("org.policy.set");
+    type Params = dto::AppsApproveVersionParams;
+    type Answer = dto::AppsApproveVersionResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsBlockSource;
+impl Method for AppsBlockSource {
+    const NAME: &'static str = "apps.blockSource";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("org.policy.set");
+    type Params = dto::AppsBlockSourceParams;
+    type Answer = dto::AppsBlockSourceResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsSetMounted;
+impl Method for AppsSetMounted {
+    const NAME: &'static str = "apps.setMounted";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AppsSetMountedParams;
+    type Answer = dto::AppsSetMountedResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsPermissions;
+impl Method for AppsPermissions {
+    const NAME: &'static str = "apps.permissions";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AppsPermissionsParams;
+    type Answer = dto::AppsPermissionsResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsSetPermission;
+impl Method for AppsSetPermission {
+    const NAME: &'static str = "apps.setPermission";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AppsSetPermissionParams;
+    type Answer = dto::AppsSetPermissionResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsIssueCredential;
+impl Method for AppsIssueCredential {
+    const NAME: &'static str = "apps.issueCredential";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AppsIssueCredentialParams;
+    type Answer = dto::AppsIssueCredentialResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsRevokeCredentials;
+impl Method for AppsRevokeCredentials {
+    const NAME: &'static str = "apps.revokeCredentials";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AppsRevokeCredentialsParams;
+    type Answer = dto::AppsRevokeCredentialsResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsStop;
+impl Method for AppsStop {
+    const NAME: &'static str = "apps.stop";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AppsStopParams;
+    type Answer = dto::AppsStopResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsTransferBegin;
+impl Method for AppsTransferBegin {
+    const NAME: &'static str = "apps.transferBegin";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AppsTransferBeginParams;
+    type Answer = dto::AppsTransferBeginResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsTransferWrite;
+impl Method for AppsTransferWrite {
+    const NAME: &'static str = "apps.transferWrite";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AppsTransferWriteParams;
+    type Answer = dto::AppsTransferWriteResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct AppsTransferRead;
+impl Method for AppsTransferRead {
+    const NAME: &'static str = "apps.transferRead";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::AppsTransferReadParams;
+    type Answer = dto::AppsTransferReadResult;
+    type Error = dto::AppsErrorCode;
+}
+pub struct PhoneEndpoint;
+impl Method for PhoneEndpoint {
+    const NAME: &'static str = "phone.endpoint";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("server.read");
+    type Params = dto::PhoneEndpointParams;
+    type Answer = dto::PhoneDiscovery;
+    type Error = dto::PairingErrorCode;
+}
+pub struct PhoneAuthorize;
+impl Method for PhoneAuthorize {
+    const NAME: &'static str = "phone.authorize";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::PhoneAuthorizeParams;
+    type Answer = dto::PhoneAuthorizationStatus;
+    type Error = dto::PairingErrorCode;
+}
+pub struct PhoneStatus;
+impl Method for PhoneStatus {
+    const NAME: &'static str = "phone.status";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::PhoneStatusParams;
+    type Answer = dto::PhoneAuthorizationStatus;
+    type Error = dto::PairingErrorCode;
+}
+pub struct PairingCreate;
+impl Method for PairingCreate {
+    const NAME: &'static str = "pairing.create";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::PairingCreateParams;
+    type Answer = dto::PairingCreateResult;
+    type Error = dto::PairingErrorCode;
+}
+pub struct PairingPending;
+impl Method for PairingPending {
+    const NAME: &'static str = "pairing.pending";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::PairingPendingResult;
+    type Error = dto::PairingErrorCode;
+}
+pub struct PairingStatus;
+impl Method for PairingStatus {
+    const NAME: &'static str = "pairing.status";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::PairingInvitationParams;
+    type Answer = dto::PairingOwnerStatus;
+    type Error = dto::PairingErrorCode;
+}
+pub struct PairingApprove;
+impl Method for PairingApprove {
+    const NAME: &'static str = "pairing.approve";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::PairingApproveParams;
+    type Answer = dto::PairingApproveResult;
+    type Error = dto::PairingErrorCode;
+}
+pub struct PairingDeny;
+impl Method for PairingDeny {
+    const NAME: &'static str = "pairing.deny";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::PairingInvitationParams;
+    type Answer = dto::PairingOwnerStatus;
+    type Error = dto::PairingErrorCode;
+}
+pub struct PairingCancel;
+impl Method for PairingCancel {
+    const NAME: &'static str = "pairing.cancel";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::PairingInvitationParams;
+    type Answer = dto::PairingOwnerStatus;
+    type Error = dto::PairingErrorCode;
+}
+pub struct PairingSetLinking;
+impl Method for PairingSetLinking {
+    const NAME: &'static str = "pairing.setLinking";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::PairingSetLinkingParams;
+    type Answer = dto::PairingSetLinkingResult;
+    type Error = dto::PairingErrorCode;
+}
+pub struct PairingSetTunnel;
+impl Method for PairingSetTunnel {
+    const NAME: &'static str = "pairing.setTunnel";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::PairingSetTunnelParams;
+    type Answer = dto::PairingSetTunnelResult;
+    type Error = dto::PairingErrorCode;
+}
+pub struct PairingTunnel;
+impl Method for PairingTunnel {
+    const NAME: &'static str = "pairing.tunnel";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::PairingTunnelResult;
+    type Error = dto::PairingErrorCode;
+}
+pub struct GithubLiveEvents;
+impl Method for GithubLiveEvents {
+    const NAME: &'static str = "github.liveEvents";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::GithubLiveEventsParams;
+    type Answer = dto::GithubConnection;
+    type Error = dto::GithubErrorCode;
+}
+pub struct GithubStatus;
+impl Method for GithubStatus {
+    const NAME: &'static str = "github.status";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::GithubConnection;
+    type Error = dto::GithubErrorCode;
+}
+pub struct GithubConnect;
+impl Method for GithubConnect {
+    const NAME: &'static str = "github.connect";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::GithubConnection;
+    type Error = dto::GithubErrorCode;
+}
+pub struct DevicesList;
+impl Method for DevicesList {
+    const NAME: &'static str = "devices.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("server.read");
+    type Params = NoParams;
+    type Answer = dto::DevicesListResult;
+    type Error = UnlistedCode;
+}
+pub struct GithubCancel;
+impl Method for GithubCancel {
+    const NAME: &'static str = "github.cancel";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::GithubConnection;
+    type Error = dto::GithubErrorCode;
+}
+pub struct GithubDisconnect;
+impl Method for GithubDisconnect {
+    const NAME: &'static str = "github.disconnect";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::GithubConnection;
+    type Error = dto::GithubErrorCode;
+}
+pub struct GithubRepositories;
+impl Method for GithubRepositories {
+    const NAME: &'static str = "github.repositories";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::GithubRepositoriesResult;
+    type Error = dto::GithubErrorCode;
+}
+pub struct GithubFeed;
+impl Method for GithubFeed {
+    const NAME: &'static str = "github.feed";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::GithubFeedParams;
+    type Answer = dto::GithubFeedResult;
+    type Error = dto::GithubErrorCode;
+}
+pub struct GithubComments;
+impl Method for GithubComments {
+    const NAME: &'static str = "github.comments";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::GithubCommentsParams;
+    type Answer = dto::GithubCommentsResult;
+    type Error = dto::GithubErrorCode;
+}
+pub struct GithubAddComment;
+impl Method for GithubAddComment {
+    const NAME: &'static str = "github.addComment";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::GithubAddCommentParams;
+    type Answer = dto::GithubAddCommentResult;
+    type Error = dto::GithubErrorCode;
+}
+pub struct GithubReactComment;
+impl Method for GithubReactComment {
+    const NAME: &'static str = "github.reactComment";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::GithubReactCommentParams;
+    type Answer = dto::GithubReactCommentResult;
+    type Error = dto::GithubErrorCode;
+}
+pub struct GithubUnreactComment;
+impl Method for GithubUnreactComment {
+    const NAME: &'static str = "github.unreactComment";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::GithubUnreactCommentParams;
+    type Answer = dto::GithubUnreactCommentResult;
+    type Error = dto::GithubErrorCode;
+}
+pub struct PeerEnroll;
+impl Method for PeerEnroll {
+    const NAME: &'static str = "peer.enroll";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::PeerEnrollParams;
+    type Answer = dto::PeerGateway;
+    type Error = dto::PeerErrorCode;
+}
+pub struct PeerList;
+impl Method for PeerList {
+    const NAME: &'static str = "peer.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::PeerListResult;
+    type Error = dto::PeerErrorCode;
+}
+pub struct PeerForget;
+impl Method for PeerForget {
+    const NAME: &'static str = "peer.forget";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::PeerForgetParams;
+    type Answer = dto::PeerGateway;
+    type Error = dto::PeerErrorCode;
+}
+pub struct PeerRelay;
+impl Method for PeerRelay {
+    const NAME: &'static str = "peer.relay";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::PeerRelayParams;
+    type Answer = dto::PeerGateway;
+    type Error = dto::PeerErrorCode;
+}
+pub struct PeerFollow;
+impl Method for PeerFollow {
+    const NAME: &'static str = "peer.follow";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::PeerFollowParams;
+    type Answer = dto::PeerFollowResult;
+    type Error = dto::PeerErrorCode;
+}
+pub struct RemoteList;
+impl Method for RemoteList {
+    const NAME: &'static str = "remote.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("server.read");
+    type Params = NoParams;
+    type Answer = dto::RemoteListResult;
+    type Error = UnlistedCode;
+}
+pub struct RemoteAdd;
+impl Method for RemoteAdd {
+    const NAME: &'static str = "remote.add";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::RemoteAddParams;
+    type Answer = dto::RemoteGateway;
+    type Error = UnlistedCode;
+}
+pub struct RemoteRemove;
+impl Method for RemoteRemove {
+    const NAME: &'static str = "remote.remove";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::RemoteIdParams;
+    type Answer = dto::RemoteGateway;
+    type Error = UnlistedCode;
+}
+pub struct RemoteCredential;
+impl Method for RemoteCredential {
+    const NAME: &'static str = "remote.credential";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::RemoteIdParams;
+    type Answer = dto::RemoteCredentialResult;
+    type Error = UnlistedCode;
+}
+pub struct GrantsSubscribe;
+impl Method for GrantsSubscribe {
+    const NAME: &'static str = "grants.subscribe";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::GrantsSubscribeParams;
+    type Answer = dto::GrantsSubscribeResult;
+    type Error = UnlistedCode;
+}
+pub struct GrantsPage;
+impl Method for GrantsPage {
+    const NAME: &'static str = "grants.page";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::GrantsPageParams;
+    type Answer = Value;
+    type Error = UnlistedCode;
+}
+pub struct GrantsUnsubscribe;
+impl Method for GrantsUnsubscribe {
+    const NAME: &'static str = "grants.unsubscribe";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::GrantsUnsubscribeParams;
+    type Answer = dto::ConversationSubscribeResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationSubscribe;
+impl Method for ConversationSubscribe {
+    const NAME: &'static str = "conversation.subscribe";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationSubscribeParams;
+    type Answer = dto::ConversationSubscribeResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationSubscribeList;
+impl Method for ConversationSubscribeList {
+    const NAME: &'static str = "conversation.subscribeList";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationSubscribeListParams;
+    type Answer = dto::ConversationSubscribeResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationUnsubscribe;
+impl Method for ConversationUnsubscribe {
+    const NAME: &'static str = "conversation.unsubscribe";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationUnsubscribeParams;
+    type Answer = dto::ConversationSubscribeResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationShare;
+impl Method for ConversationShare {
+    const NAME: &'static str = "conversation.share";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ConversationShareParams;
+    type Answer = dto::ConversationShareResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationUnshare;
+impl Method for ConversationUnshare {
+    const NAME: &'static str = "conversation.unshare";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ConversationUnshareParams;
+    type Answer = dto::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationShares;
+impl Method for ConversationShares {
+    const NAME: &'static str = "conversation.shares";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ConversationSharesParams;
+    type Answer = dto::ConversationSharesResult;
+    type Error = UnlistedCode;
+}
+pub struct DirectoryShare;
+impl Method for DirectoryShare {
+    const NAME: &'static str = "directory.share";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::DirectoryShareParams;
+    type Answer = dto::DirectoryShareResult;
+    type Error = UnlistedCode;
+}
+pub struct DirectoryRevoke;
+impl Method for DirectoryRevoke {
+    const NAME: &'static str = "directory.revoke";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::DirectoryRevokeParams;
+    type Answer = dto::DirectoryRevokeResult;
+    type Error = UnlistedCode;
+}
+pub struct DirectoryGrants;
+impl Method for DirectoryGrants {
+    const NAME: &'static str = "directory.grants";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::DirectoryGrantsParams;
+    type Answer = dto::DirectoryGrantsResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationPermissionRules;
+impl Method for ConversationPermissionRules {
+    const NAME: &'static str = "conversation.permissionRules";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationPermissionRulesParams;
+    type Answer = dto::ConversationPermissionRulesResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationRevokePermissionRule;
+impl Method for ConversationRevokePermissionRule {
+    const NAME: &'static str = "conversation.revokePermissionRule";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationRevokePermissionRuleParams;
+    type Answer = dto::ConversationRevokePermissionRuleResult;
+    type Error = UnlistedCode;
+}
+pub struct WorkspacePublish;
+impl Method for WorkspacePublish {
+    const NAME: &'static str = "workspace.publish";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::WorkspacePublishParams;
+    type Answer = dto::WorkspacePublishResult;
+    type Error = UnlistedCode;
+}
+pub struct WorkspaceAnswer;
+impl Method for WorkspaceAnswer {
+    const NAME: &'static str = "workspace.answer";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::WorkspaceAnswerParams;
+    type Answer = dto::WorkspaceAnswerResult;
+    type Error = UnlistedCode;
+}
+pub struct WorkspaceArrange;
+impl Method for WorkspaceArrange {
+    const NAME: &'static str = "workspace.arrange";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::WorkspaceArrangeParams;
+    type Answer = dto::WorkspaceControlResult;
+    type Error = UnlistedCode;
+}
+pub struct WorkspaceClosePane;
+impl Method for WorkspaceClosePane {
+    const NAME: &'static str = "workspace.closePane";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::WorkspaceClosePaneParams;
+    type Answer = dto::WorkspaceControlResult;
+    type Error = UnlistedCode;
+}
+pub struct ChannelCreate;
+impl Method for ChannelCreate {
+    const NAME: &'static str = "channel.create";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ChannelCreateParams;
+    type Answer = dto::ChannelCreateResult;
+    type Error = dto::ChannelErrorCode;
+}
+pub struct OwnerTransfer;
+impl Method for OwnerTransfer {
+    const NAME: &'static str = "owner.transfer";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::OwnerTransferParams;
+    type Answer = dto::OwnerTransferResult;
+    type Error = dto::ChannelErrorCode;
+}
+pub struct OwnerChoices;
+impl Method for OwnerChoices {
+    const NAME: &'static str = "owner.choices";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = NoParams;
+    type Answer = dto::OwnerChoicesResult;
+    type Error = dto::ChannelErrorCode;
+}
+pub struct OwnerPeople;
+impl Method for OwnerPeople {
+    const NAME: &'static str = "owner.people";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::OwnerPeopleParams;
+    type Answer = dto::OwnerPeopleResult;
+    type Error = dto::ChannelErrorCode;
+}
+pub struct ChannelList;
+impl Method for ChannelList {
+    const NAME: &'static str = "channel.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ChannelListParams;
+    type Answer = dto::ChannelListResult;
+    type Error = dto::ChannelErrorCode;
+}
+pub struct ChannelSetCoordinator;
+impl Method for ChannelSetCoordinator {
+    const NAME: &'static str = "channel.setCoordinator";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ChannelSetCoordinatorParams;
+    type Answer = dto::ChannelSetCoordinatorResult;
+    type Error = dto::ChannelErrorCode;
+}
+pub struct ChannelSetDefaults;
+impl Method for ChannelSetDefaults {
+    const NAME: &'static str = "channel.setDefaults";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ChannelSetDefaultsParams;
+    type Answer = dto::ChannelSetDefaultsResult;
+    type Error = dto::ChannelErrorCode;
+}
+pub struct ChannelSetHome;
+impl Method for ChannelSetHome {
+    const NAME: &'static str = "channel.setHome";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ChannelSetHomeParams;
+    type Answer = dto::ChannelSetHomeResult;
+    type Error = dto::ChannelErrorCode;
+}
+pub struct ChannelFolderPack;
+impl Method for ChannelFolderPack {
+    const NAME: &'static str = "channel.folderPack";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ChannelFolderPackParams;
+    type Answer = dto::ChannelFolderPackResult;
+    type Error = dto::ChannelErrorCode;
+}
+pub struct ChannelFolderRead;
+impl Method for ChannelFolderRead {
+    const NAME: &'static str = "channel.folderRead";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ChannelFolderReadParams;
+    type Answer = dto::ChannelFolderReadResult;
+    type Error = dto::ChannelErrorCode;
+}
+pub struct ChannelIcon;
+impl Method for ChannelIcon {
+    const NAME: &'static str = "channel.icon";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ChannelIconParams;
+    type Answer = dto::ChannelIconResult;
+    type Error = dto::ChannelErrorCode;
+}
+pub struct ChannelFolderSeed;
+impl Method for ChannelFolderSeed {
+    const NAME: &'static str = "channel.folderSeed";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ChannelFolderSeedParams;
+    type Answer = dto::ChannelFolderSeedResult;
+    type Error = dto::ChannelErrorCode;
+}
+pub struct ReplyStyleRead;
+impl Method for ReplyStyleRead {
+    const NAME: &'static str = "replyStyle.read";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ReplyStyleReadParams;
+    type Answer = dto::ReplyStyles;
+    type Error = UnlistedCode;
+}
+pub struct ReplyStyleSet;
+impl Method for ReplyStyleSet {
+    const NAME: &'static str = "replyStyle.set";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ReplyStyleSetParams;
+    type Answer = dto::ReplyStyles;
+    type Error = UnlistedCode;
+}
+pub struct ConversationSubscribeEvents;
+impl Method for ConversationSubscribeEvents {
+    const NAME: &'static str = "conversation.subscribeEvents";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationSubscribeEventsParams;
+    type Answer = dto::ConversationSubscribeResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationReadEarlier;
+impl Method for ConversationReadEarlier {
+    const NAME: &'static str = "conversation.readEarlier";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationReadEarlierParams;
+    type Answer = dto::ConversationEarlier;
+    type Error = UnlistedCode;
+}
+pub struct ConversationWhoami;
+impl Method for ConversationWhoami {
+    const NAME: &'static str = "conversation.whoami";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ConversationWhoamiParams;
+    type Answer = dto::SessionIdentity;
+    type Error = UnlistedCode;
+}
+pub struct ConversationReadTranscript;
+impl Method for ConversationReadTranscript {
+    const NAME: &'static str = "conversation.readTranscript";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ConversationReadTranscriptParams;
+    type Answer = dto::TranscriptPage;
+    type Error = UnlistedCode;
+}
+pub struct ConversationSearchTranscript;
+impl Method for ConversationSearchTranscript {
+    const NAME: &'static str = "conversation.searchTranscript";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ConversationSearchTranscriptParams;
+    type Answer = dto::TranscriptPage;
+    type Error = UnlistedCode;
+}
+pub struct ConversationReadAttachment;
+impl Method for ConversationReadAttachment {
+    const NAME: &'static str = "conversation.readAttachment";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ArtifactReads;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ConversationReadAttachmentParams;
+    type Answer = dto::TranscriptAttachmentRange;
+    type Error = UnlistedCode;
+}
+pub struct ConversationPeek;
+impl Method for ConversationPeek {
+    const NAME: &'static str = "conversation.peek";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationReadParams;
+    type Answer = dto::ConversationPeekResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationSetModel;
+impl Method for ConversationSetModel {
+    const NAME: &'static str = "conversation.setModel";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationSetModelParams;
+    type Answer = dto::ConversationSetModelResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationSwitchAgent;
+impl Method for ConversationSwitchAgent {
+    const NAME: &'static str = "conversation.switchAgent";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationSwitchAgentParams;
+    type Answer = dto::ConversationSwitchAgentResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationStartFresh;
+impl Method for ConversationStartFresh {
+    const NAME: &'static str = "conversation.startFresh";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationStartFreshParams;
+    type Answer = dto::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationFork;
+impl Method for ConversationFork {
+    const NAME: &'static str = "conversation.fork";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationForkParams;
+    type Answer = dto::ConversationCreateResult;
+    type Error = UnlistedCode;
+}
+pub struct VaultStatus;
+impl Method for VaultStatus {
+    const NAME: &'static str = "vault.status";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::VaultStatus;
+    type Error = dto::VaultErrorCode;
+}
+pub struct VaultSetup;
+impl Method for VaultSetup {
+    const NAME: &'static str = "vault.setup";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::VaultPassphraseParams;
+    type Answer = dto::VaultStatus;
+    type Error = dto::VaultErrorCode;
+}
+pub struct VaultUnlock;
+impl Method for VaultUnlock {
+    const NAME: &'static str = "vault.unlock";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::VaultPassphraseParams;
+    type Answer = dto::VaultStatus;
+    type Error = dto::VaultErrorCode;
+}
+pub struct VaultChangePassphrase;
+impl Method for VaultChangePassphrase {
+    const NAME: &'static str = "vault.changePassphrase";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::VaultPassphraseParams;
+    type Answer = dto::VaultPassphraseChangeStatus;
+    type Error = dto::VaultErrorCode;
+}
+pub struct VaultMakeRecoveryCode;
+impl Method for VaultMakeRecoveryCode {
+    const NAME: &'static str = "vault.makeRecoveryCode";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::VaultRecoveryCode;
+    type Error = dto::VaultErrorCode;
+}
+pub struct VaultConfirmRecoveryCode;
+impl Method for VaultConfirmRecoveryCode {
+    const NAME: &'static str = "vault.confirmRecoveryCode";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::VaultRecoveryCodeParams;
+    type Answer = dto::VaultStatus;
+    type Error = dto::VaultErrorCode;
+}
+pub struct VaultUnlockWithRecoveryCode;
+impl Method for VaultUnlockWithRecoveryCode {
+    const NAME: &'static str = "vault.unlockWithRecoveryCode";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::VaultRecoveryCodeParams;
+    type Answer = dto::VaultStatus;
+    type Error = dto::VaultErrorCode;
+}
+pub struct VaultLock;
+impl Method for VaultLock {
+    const NAME: &'static str = "vault.lock";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::VaultStatus;
+    type Error = dto::VaultErrorCode;
+}
+pub struct BoatStatus;
+impl Method for BoatStatus {
+    const NAME: &'static str = "boat.status";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::BoatStatus;
+    type Error = UnlistedCode;
+}
+pub struct BoatSave;
+impl Method for BoatSave {
+    const NAME: &'static str = "boat.save";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::BoatSaveParams;
+    type Answer = dto::BoatStatus;
+    type Error = UnlistedCode;
+}
+pub struct BoatSignIn;
+impl Method for BoatSignIn {
+    const NAME: &'static str = "boat.signIn";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::BoatStatus;
+    type Error = UnlistedCode;
+}
+pub struct BoatCancelSignIn;
+impl Method for BoatCancelSignIn {
+    const NAME: &'static str = "boat.cancelSignIn";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::BoatStatus;
+    type Error = UnlistedCode;
+}
+pub struct BoatDisconnect;
+impl Method for BoatDisconnect {
+    const NAME: &'static str = "boat.disconnect";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::BoatStatus;
+    type Error = UnlistedCode;
+}
+pub struct Agent37Status;
+impl Method for Agent37Status {
+    const NAME: &'static str = "agent37.status";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::Agent37Status;
+    type Error = dto::Agent37ErrorCode;
+}
+pub struct Agent37Save;
+impl Method for Agent37Save {
+    const NAME: &'static str = "agent37.save";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::Agent37SaveParams;
+    type Answer = dto::Agent37Status;
+    type Error = dto::Agent37ErrorCode;
+}
+pub struct Agent37Disconnect;
+impl Method for Agent37Disconnect {
+    const NAME: &'static str = "agent37.disconnect";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::Agent37Status;
+    type Error = dto::Agent37ErrorCode;
+}
+pub struct CloudRead;
+impl Method for CloudRead {
+    const NAME: &'static str = "cloud.read";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::CloudChoice;
+    type Error = dto::CloudErrorCode;
+}
+pub struct CloudChoose;
+impl Method for CloudChoose {
+    const NAME: &'static str = "cloud.choose";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::CloudChooseParams;
+    type Answer = dto::CloudChoice;
+    type Error = dto::CloudErrorCode;
+}
+pub struct PreviewOpen;
+impl Method for PreviewOpen {
+    const NAME: &'static str = "preview.open";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::PreviewOpenParams;
+    type Answer = Value;
+    type Error = UnlistedCode;
+}
+pub struct CloudAwsProfiles;
+impl Method for CloudAwsProfiles {
+    const NAME: &'static str = "cloud.aws.profiles";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::AwsProfilesResult;
+    type Error = dto::AwsSetupErrorCode;
+}
+pub struct CloudAwsBegin;
+impl Method for CloudAwsBegin {
+    const NAME: &'static str = "cloud.aws.begin";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AwsSetupBeginParams;
+    type Answer = dto::AwsSetupResult;
+    type Error = dto::AwsSetupErrorCode;
+}
+pub struct CloudAwsRead;
+impl Method for CloudAwsRead {
+    const NAME: &'static str = "cloud.aws.read";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::AwsSetupReadResult;
+    type Error = dto::AwsSetupErrorCode;
+}
+pub struct CloudAwsPlan;
+impl Method for CloudAwsPlan {
+    const NAME: &'static str = "cloud.aws.plan";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AwsSetupPlanParams;
+    type Answer = dto::AwsSetupResult;
+    type Error = dto::AwsSetupErrorCode;
+}
+pub struct CloudAwsBack;
+impl Method for CloudAwsBack {
+    const NAME: &'static str = "cloud.aws.back";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AwsSetupPressParams;
+    type Answer = dto::AwsSetupResult;
+    type Error = dto::AwsSetupErrorCode;
+}
+pub struct CloudAwsApprove;
+impl Method for CloudAwsApprove {
+    const NAME: &'static str = "cloud.aws.approve";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AwsSetupPressParams;
+    type Answer = dto::AwsSetupResult;
+    type Error = dto::AwsSetupErrorCode;
+}
+pub struct CloudAwsRemove;
+impl Method for CloudAwsRemove {
+    const NAME: &'static str = "cloud.aws.remove";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AwsSetupPressParams;
+    type Answer = dto::AwsSetupResult;
+    type Error = dto::AwsSetupErrorCode;
+}
+pub struct CloudAwsAgain;
+impl Method for CloudAwsAgain {
+    const NAME: &'static str = "cloud.aws.again";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AwsSetupPressParams;
+    type Answer = dto::AwsSetupResult;
+    type Error = dto::AwsSetupErrorCode;
+}
+pub struct CloudAwsClose;
+impl Method for CloudAwsClose {
+    const NAME: &'static str = "cloud.aws.close";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AwsSetupCloseParams;
+    type Answer = Value;
+    type Error = dto::AwsSetupErrorCode;
+}
+pub struct CloudAwsGateway;
+impl Method for CloudAwsGateway {
+    const NAME: &'static str = "cloud.aws.gateway";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::AwsSetupGatewayParams;
+    type Answer = dto::AwsSetupGatewayResult;
+    type Error = dto::AwsSetupErrorCode;
+}
+pub struct CloudBoxesList;
+impl Method for CloudBoxesList {
+    const NAME: &'static str = "cloud.boxes.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::CloudBoxesListResult;
+    type Error = dto::CloudBoxErrorCode;
+}
+pub struct CloudBoxesCreate;
+impl Method for CloudBoxesCreate {
+    const NAME: &'static str = "cloud.boxes.create";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::CloudBoxCreateParams;
+    type Answer = dto::CloudBoxCreateResult;
+    type Error = dto::CloudBoxErrorCode;
+}
+pub struct CloudBoxesEnsure;
+impl Method for CloudBoxesEnsure {
+    const NAME: &'static str = "cloud.boxes.ensure";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::CloudBoxEnsureParams;
+    type Answer = dto::CloudBoxCreateResult;
+    type Error = dto::CloudBoxErrorCode;
+}
+pub struct CloudBoxesWake;
+impl Method for CloudBoxesWake {
+    const NAME: &'static str = "cloud.boxes.wake";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::CloudBoxIdParams;
+    type Answer = dto::CloudBoxWakeResult;
+    type Error = dto::CloudBoxErrorCode;
+}
+pub struct CloudBoxesSleep;
+impl Method for CloudBoxesSleep {
+    const NAME: &'static str = "cloud.boxes.sleep";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::CloudBoxIdParams;
+    type Answer = dto::CloudBoxResult;
+    type Error = dto::CloudBoxErrorCode;
+}
+pub struct CloudBoxesRename;
+impl Method for CloudBoxesRename {
+    const NAME: &'static str = "cloud.boxes.rename";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::CloudBoxRenameParams;
+    type Answer = dto::CloudBoxResult;
+    type Error = dto::CloudBoxErrorCode;
+}
+pub struct CloudBoxesDelete;
+impl Method for CloudBoxesDelete {
+    const NAME: &'static str = "cloud.boxes.delete";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::CloudBoxIdParams;
+    type Answer = dto::CloudBoxDeleteResult;
+    type Error = dto::CloudBoxErrorCode;
+}
+pub struct ConversationWebhookCursor;
+impl Method for ConversationWebhookCursor {
+    const NAME: &'static str = "conversation.webhook.cursor";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ConversationWebhookCursorParams;
+    type Answer = dto::ConversationWebhookCursorResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationWebhookReset;
+impl Method for ConversationWebhookReset {
+    const NAME: &'static str = "conversation.webhook.reset";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ConversationWebhookResetParams;
+    type Answer = dto::ConversationWebhookResetResult;
+    type Error = UnlistedCode;
+}
+pub struct ConversationResetSandbox;
+impl Method for ConversationResetSandbox {
+    const NAME: &'static str = "conversation.resetSandbox";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationResetSandboxParams;
+    type Answer = dto::ConversationResetSandboxResult;
+    type Error = UnlistedCode;
+}
+pub struct VoiceStatus;
+impl Method for VoiceStatus {
+    const NAME: &'static str = "voice.status";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::VoiceStatus;
+    type Error = UnlistedCode;
+}
+pub struct VoiceSaveKey;
+impl Method for VoiceSaveKey {
+    const NAME: &'static str = "voice.saveKey";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::VoiceSaveKeyParams;
+    type Answer = dto::VoiceStatus;
+    type Error = UnlistedCode;
+}
+pub struct VoiceForgetKey;
+impl Method for VoiceForgetKey {
+    const NAME: &'static str = "voice.forgetKey";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::VoiceStatus;
+    type Error = UnlistedCode;
+}
+pub struct VoiceStartCall;
+impl Method for VoiceStartCall {
+    const NAME: &'static str = "voice.startCall";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::VoiceStartCallParams;
+    type Answer = dto::VoiceCall;
+    type Error = UnlistedCode;
+}
+pub struct VoiceRead;
+impl Method for VoiceRead {
+    const NAME: &'static str = "voice.read";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::VoiceReadParams;
+    type Answer = dto::VoiceReadResult;
+    type Error = UnlistedCode;
+}
+pub struct VoiceRenewCall;
+impl Method for VoiceRenewCall {
+    const NAME: &'static str = "voice.renewCall";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::VoiceCallLeaseParams;
+    type Answer = dto::VoiceCallLeaseResult;
+    type Error = UnlistedCode;
+}
+pub struct VoiceEndCall;
+impl Method for VoiceEndCall {
+    const NAME: &'static str = "voice.endCall";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::VoiceCallLeaseParams;
+    type Answer = dto::EmptyResult;
+    type Error = UnlistedCode;
+}
+pub struct TerminalOpen;
+impl Method for TerminalOpen {
+    const NAME: &'static str = "terminal.open";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::TerminalOpenParams;
+    type Answer = dto::TerminalOpenResult;
+    type Error = UnlistedCode;
+}
+pub struct TerminalList;
+impl Method for TerminalList {
+    const NAME: &'static str = "terminal.list";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::TerminalListResult;
+    type Error = UnlistedCode;
+}
+pub struct TerminalAttach;
+impl Method for TerminalAttach {
+    const NAME: &'static str = "terminal.attach";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::TerminalViewParams;
+    type Answer = dto::EmptyResult;
+    type Error = UnlistedCode;
+}
+pub struct TerminalFocus;
+impl Method for TerminalFocus {
+    const NAME: &'static str = "terminal.focus";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::TerminalViewParams;
+    type Answer = dto::EmptyResult;
+    type Error = UnlistedCode;
+}
+pub struct TerminalFit;
+impl Method for TerminalFit {
+    const NAME: &'static str = "terminal.fit";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::TerminalViewParams;
+    type Answer = dto::EmptyResult;
+    type Error = UnlistedCode;
+}
+pub struct TerminalDetach;
+impl Method for TerminalDetach {
+    const NAME: &'static str = "terminal.detach";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::TerminalDetachParams;
+    type Answer = dto::EmptyResult;
+    type Error = UnlistedCode;
+}
+pub struct TerminalInput;
+impl Method for TerminalInput {
+    const NAME: &'static str = "terminal.input";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::TerminalInputParams;
+    type Answer = dto::EmptyResult;
+    type Error = UnlistedCode;
+}
+pub struct TerminalHistory;
+impl Method for TerminalHistory {
+    const NAME: &'static str = "terminal.history";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::TerminalHistoryParams;
+    type Answer = dto::EmptyResult;
+    type Error = UnlistedCode;
+}
+pub struct TerminalClose;
+impl Method for TerminalClose {
+    const NAME: &'static str = "terminal.close";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::TerminalCloseParams;
+    type Answer = dto::EmptyResult;
+    type Error = UnlistedCode;
+}
+pub struct TerminalRename;
+impl Method for TerminalRename {
+    const NAME: &'static str = "terminal.rename";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::TerminalRenameParams;
+    type Answer = dto::EmptyResult;
+    type Error = UnlistedCode;
+}
+pub struct TerminalResumeSettings;
+impl Method for TerminalResumeSettings {
+    const NAME: &'static str = "terminal.resumeSettings";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::TerminalResumeState;
+    type Error = UnlistedCode;
+}
+pub struct TerminalSetResumeSettings;
+impl Method for TerminalSetResumeSettings {
+    const NAME: &'static str = "terminal.setResumeSettings";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::TerminalResumeSettings;
+    type Answer = dto::TerminalResumeState;
+    type Error = UnlistedCode;
+}
+pub struct TerminalForgetSaved;
+impl Method for TerminalForgetSaved {
+    const NAME: &'static str = "terminal.forgetSaved";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::TerminalForgetSavedParams;
+    type Answer = dto::TerminalResumeState;
+    type Error = UnlistedCode;
+}
+pub struct IssueCreate;
+impl Method for IssueCreate {
+    const NAME: &'static str = "issue.create";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueCreateParams;
+    type Answer = dto::IssueCreateResult;
+    type Error = dto::IssueErrorCode;
+}
+pub struct IssueList;
+impl Method for IssueList {
+    const NAME: &'static str = "issue.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueListParams;
+    type Answer = dto::IssueListResult;
+    type Error = dto::IssueErrorCode;
+}
+pub struct IssueRead;
+impl Method for IssueRead {
+    const NAME: &'static str = "issue.read";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueReadParams;
+    type Answer = dto::IssueReadResult;
+    type Error = dto::IssueErrorCode;
+}
+pub struct IssueSlot;
+impl Method for IssueSlot {
+    const NAME: &'static str = "issue.slot";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueSlotParams;
+    type Answer = dto::IssueSlotResult;
+    type Error = dto::IssueErrorCode;
+}
+pub struct IssueSlotCall;
+impl Method for IssueSlotCall {
+    const NAME: &'static str = "issue.slotCall";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueSlotCallParams;
+    type Answer = dto::IssueSlotCallResult;
+    type Error = dto::IssueErrorCode;
+}
+pub struct IssueSlotClose;
+impl Method for IssueSlotClose {
+    const NAME: &'static str = "issue.slotClose";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueSlotCloseParams;
+    type Answer = dto::EmptyResult;
+    type Error = dto::IssueErrorCode;
+}
+pub struct IssueReadText;
+impl Method for IssueReadText {
+    const NAME: &'static str = "issue.readText";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueReadTextParams;
+    type Answer = dto::IssueReadTextResult;
+    type Error = dto::IssueErrorCode;
+}
+pub struct IssueUpdate;
+impl Method for IssueUpdate {
+    const NAME: &'static str = "issue.update";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueUpdateParams;
+    type Answer = dto::IssueUpdateResult;
+    type Error = dto::IssueErrorCode;
+}
+pub struct IssueSetStatus;
+impl Method for IssueSetStatus {
+    const NAME: &'static str = "issue.setStatus";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueSetStatusParams;
+    type Answer = dto::IssueSetStatusResult;
+    type Error = dto::IssueErrorCode;
+}
+pub struct IssueHandOff;
+impl Method for IssueHandOff {
+    const NAME: &'static str = "issue.handOff";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueHandOffParams;
+    type Answer = dto::IssueHandOffResult;
+    type Error = dto::IssueErrorCode;
+}
+pub struct IssueSetHelper;
+impl Method for IssueSetHelper {
+    const NAME: &'static str = "issue.setHelper";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueSetHelperParams;
+    type Answer = dto::IssueSetHelperResult;
+    type Error = dto::IssueErrorCode;
+}
+pub struct IssueComment;
+impl Method for IssueComment {
+    const NAME: &'static str = "issue.comment";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueCommentParams;
+    type Answer = dto::IssueCommentResult;
+    type Error = dto::IssueErrorCode;
+}
+pub struct IssueLinkExternal;
+impl Method for IssueLinkExternal {
+    const NAME: &'static str = "issue.linkExternal";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueLinkExternalParams;
+    type Answer = dto::IssueLinkExternalResult;
+    type Error = dto::IssueErrorCode;
+}
+pub struct ChangesRead;
+impl Method for ChangesRead {
+    const NAME: &'static str = "changes.read";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ChangeReads;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ChangesReadParams;
+    type Answer = dto::ChangesReadResult;
+    type Error = dto::ChangesErrorCode;
+}
+pub struct ChangesFile;
+impl Method for ChangesFile {
+    const NAME: &'static str = "changes.file";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ChangeReads;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ChangesFileParams;
+    type Answer = dto::ChangesFileResult;
+    type Error = dto::ChangesErrorCode;
+}
+pub struct ChangesGuideRead;
+impl Method for ChangesGuideRead {
+    const NAME: &'static str = "changes.guide.read";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::ChangeReads;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ChangesGuideReadParams;
+    type Answer = dto::ChangesGuideReadResult;
+    type Error = dto::ChangesErrorCode;
+}
+pub struct ChangesGuideSet;
+impl Method for ChangesGuideSet {
+    const NAME: &'static str = "changes.guide.set";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::ChangeReads;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ChangesGuideSetParams;
+    type Answer = dto::ChangesGuideSetResult;
+    type Error = dto::ChangesErrorCode;
+}
+pub struct IssueReadSource;
+impl Method for IssueReadSource {
+    const NAME: &'static str = "issue.readSource";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueReadSourceParams;
+    type Answer = dto::IssueSourceResult;
+    type Error = dto::IssueErrorCode;
+}
+pub struct IssueSetSource;
+impl Method for IssueSetSource {
+    const NAME: &'static str = "issue.setSource";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueSetSourceParams;
+    type Answer = dto::IssueSourceResult;
+    type Error = dto::IssueErrorCode;
+}
+pub struct IssueSync;
+impl Method for IssueSync {
+    const NAME: &'static str = "issue.sync";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueSyncParams;
+    type Answer = dto::IssueSyncResult;
+    type Error = dto::IssueErrorCode;
+}
+pub struct IssueReadGithub;
+impl Method for IssueReadGithub {
+    const NAME: &'static str = "issue.readGithub";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueReadGithubParams;
+    type Answer = dto::IssueReadGithubResult;
+    type Error = dto::IssueErrorCode;
+}
+pub struct IssueSubscribe;
+impl Method for IssueSubscribe {
+    const NAME: &'static str = "issue.subscribe";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueSubscribeParams;
+    type Answer = dto::IssueSubscribeResult;
+    type Error = UnlistedCode;
+}
+pub struct IssuePage;
+impl Method for IssuePage {
+    const NAME: &'static str = "issue.page";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssuePageParams;
+    type Answer = dto::IssuePageResult;
+    type Error = UnlistedCode;
+}
+pub struct IssueUnsubscribe;
+impl Method for IssueUnsubscribe {
+    const NAME: &'static str = "issue.unsubscribe";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::IssueUnsubscribeParams;
+    type Answer = dto::ConversationSubscribeResult;
+    type Error = UnlistedCode;
+}
+pub struct ShareGrant;
+impl Method for ShareGrant {
+    const NAME: &'static str = "share.grant";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ShareGrantParams;
+    type Answer = dto::ShareChangeResult;
+    type Error = dto::ShareErrorCode;
+}
+pub struct ShareRevoke;
+impl Method for ShareRevoke {
+    const NAME: &'static str = "share.revoke";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ShareRevokeParams;
+    type Answer = dto::ShareChangeResult;
+    type Error = dto::ShareErrorCode;
+}
+pub struct ShareList;
+impl Method for ShareList {
+    const NAME: &'static str = "share.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ShareListParams;
+    type Answer = dto::ShareListResult;
+    type Error = dto::ShareErrorCode;
+}
+pub struct ShareReceived;
+impl Method for ShareReceived {
+    const NAME: &'static str = "share.received";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ShareReceivedParams;
+    type Answer = dto::ShareReceivedResult;
+    type Error = dto::ShareErrorCode;
+}
+pub struct ShareChats;
+impl Method for ShareChats {
+    const NAME: &'static str = "share.chats";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ShareChatsParams;
+    type Answer = dto::ShareChatsResult;
+    type Error = dto::ShareErrorCode;
+}
+pub struct ShareCandidates;
+impl Method for ShareCandidates {
+    const NAME: &'static str = "share.candidates";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ShareCandidatesParams;
+    type Answer = dto::ShareCandidatesResult;
+    type Error = dto::ShareErrorCode;
+}
+pub struct OrgKeys;
+impl Method for OrgKeys {
+    const NAME: &'static str = "org.keys";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = NoParams;
+    type Answer = dto::OrgKeysResult;
+    type Error = dto::OrgErrorCode;
+}
+pub struct OrgAttestGateway;
+impl Method for OrgAttestGateway {
+    const NAME: &'static str = "org.attestGateway";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::OrgAttestGatewayParams;
+    type Answer = dto::OrgStatementResult;
+    type Error = dto::OrgErrorCode;
+}
+pub struct OrgAttestSession;
+impl Method for OrgAttestSession {
+    const NAME: &'static str = "org.attestSession";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::OrgAttestSessionParams;
+    type Answer = dto::OrgStatementResult;
+    type Error = dto::OrgErrorCode;
+}
+pub struct ShareOffer;
+impl Method for ShareOffer {
+    const NAME: &'static str = "share.offer";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ShareOfferParams;
+    type Answer = dto::ShareOfferResult;
+    type Error = dto::OrgErrorCode;
+}
+pub struct ShareOfferRevoke;
+impl Method for ShareOfferRevoke {
+    const NAME: &'static str = "share.offerRevoke";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ShareOfferRevokeParams;
+    type Answer = dto::EmptyResult;
+    type Error = dto::OrgErrorCode;
+}
+pub struct ShareOffers;
+impl Method for ShareOffers {
+    const NAME: &'static str = "share.offers";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ShareOffersParams;
+    type Answer = dto::ShareOffersResult;
+    type Error = dto::OrgErrorCode;
+}
+pub struct OrgLink;
+impl Method for OrgLink {
+    const NAME: &'static str = "org.link";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::OrgLinkParams;
+    type Answer = dto::OrgLinkStatusResult;
+    type Error = dto::OrgLinkErrorCode;
+}
+pub struct OrgGatewayProof;
+impl Method for OrgGatewayProof {
+    const NAME: &'static str = "org.gatewayProof";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::OrgGatewayProofParams;
+    type Answer = dto::OrgGatewayProofResult;
+    type Error = dto::OrgLinkErrorCode;
+}
+pub struct OrgUnlink;
+impl Method for OrgUnlink {
+    const NAME: &'static str = "org.unlink";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::OrgUnlinkResult;
+    type Error = dto::OrgLinkErrorCode;
+}
+pub struct EnterpriseStatus;
+impl Method for EnterpriseStatus {
+    const NAME: &'static str = "enterprise.status";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = NoParams;
+    type Answer = dto::EnterpriseStatusResult;
+    type Error = UnlistedCode;
+}
+pub struct EnterpriseLeave;
+impl Method for EnterpriseLeave {
+    const NAME: &'static str = "enterprise.leave";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::EnterpriseLeaveResult;
+    type Error = UnlistedCode;
+}
+pub struct EnterpriseInspectInvite;
+impl Method for EnterpriseInspectInvite {
+    const NAME: &'static str = "enterprise.inspectInvite";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::EnterpriseTokenParams;
+    type Answer = dto::EnterpriseInspectInviteResult;
+    type Error = UnlistedCode;
+}
+pub struct EnterpriseJoin;
+impl Method for EnterpriseJoin {
+    const NAME: &'static str = "enterprise.join";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::EnterpriseTokenParams;
+    type Answer = dto::EnterpriseJoinResult;
+    type Error = UnlistedCode;
+}
+pub struct EnterpriseRepin;
+impl Method for EnterpriseRepin {
+    const NAME: &'static str = "enterprise.repin";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::EnterpriseTokenParams;
+    type Answer = dto::EnterpriseRevisionResult;
+    type Error = UnlistedCode;
+}
+pub struct EnterpriseInvites;
+impl Method for EnterpriseInvites {
+    const NAME: &'static str = "enterprise.invites";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = NoParams;
+    type Answer = dto::EnterpriseInvitesResult;
+    type Error = UnlistedCode;
+}
+pub struct EnterprisePrepareAdmin;
+impl Method for EnterprisePrepareAdmin {
+    const NAME: &'static str = "enterprise.prepareAdmin";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::EnterprisePrepareAdminParams;
+    type Answer = dto::EnterprisePrepareAdminResult;
+    type Error = UnlistedCode;
+}
+pub struct EnterpriseInvite;
+impl Method for EnterpriseInvite {
+    const NAME: &'static str = "enterprise.invite";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::EnterpriseInviteParams;
+    type Answer = dto::EnterpriseInviteResult;
+    type Error = UnlistedCode;
+}
+pub struct EnterpriseWithdrawInvite;
+impl Method for EnterpriseWithdrawInvite {
+    const NAME: &'static str = "enterprise.withdrawInvite";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::EnterpriseWithdrawInviteParams;
+    type Answer = dto::EnterpriseRevisionResult;
+    type Error = UnlistedCode;
+}
+pub struct EnterpriseRemoveOrg;
+impl Method for EnterpriseRemoveOrg {
+    const NAME: &'static str = "enterprise.removeOrg";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::EnterpriseRemoveOrgParams;
+    type Answer = dto::EnterpriseRevisionResult;
+    type Error = UnlistedCode;
+}
+pub struct EnterpriseSetPolicy;
+impl Method for EnterpriseSetPolicy {
+    const NAME: &'static str = "enterprise.setPolicy";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::EnterpriseSetPolicyParams;
+    type Answer = dto::EnterpriseRevisionResult;
+    type Error = UnlistedCode;
+}
+pub struct EnterpriseSetIdentity;
+impl Method for EnterpriseSetIdentity {
+    const NAME: &'static str = "enterprise.setIdentity";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::EnterpriseSetIdentityParams;
+    type Answer = dto::EnterpriseRevisionResult;
+    type Error = UnlistedCode;
+}
+pub struct EnterpriseAdminsSet;
+impl Method for EnterpriseAdminsSet {
+    const NAME: &'static str = "enterprise.admins.set";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::EnterpriseAdminsSetParams;
+    type Answer = dto::EnterpriseRevisionResult;
+    type Error = UnlistedCode;
+}
+pub struct EnterprisePersonRename;
+impl Method for EnterprisePersonRename {
+    const NAME: &'static str = "enterprise.person.rename";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::EnterprisePersonRenameParams;
+    type Answer = dto::EnterpriseRevisionResult;
+    type Error = UnlistedCode;
+}
+pub struct EnterprisePersonSuspend;
+impl Method for EnterprisePersonSuspend {
+    const NAME: &'static str = "enterprise.person.suspend";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::EnterprisePersonStandingParams;
+    type Answer = dto::EnterpriseRevisionResult;
+    type Error = UnlistedCode;
+}
+pub struct EnterprisePersonRemove;
+impl Method for EnterprisePersonRemove {
+    const NAME: &'static str = "enterprise.person.remove";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::EnterprisePersonStandingParams;
+    type Answer = dto::EnterpriseRevisionResult;
+    type Error = UnlistedCode;
+}
+pub struct EnterprisePersonRestore;
+impl Method for EnterprisePersonRestore {
+    const NAME: &'static str = "enterprise.person.restore";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::EnterprisePersonStandingParams;
+    type Answer = dto::EnterpriseRevisionResult;
+    type Error = UnlistedCode;
+}
+pub struct EnterprisePeople;
+impl Method for EnterprisePeople {
+    const NAME: &'static str = "enterprise.people";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::EnterprisePeopleParams;
+    type Answer = dto::EnterprisePeopleResult;
+    type Error = UnlistedCode;
+}
+pub struct OrgPolicyGet;
+impl Method for OrgPolicyGet {
+    const NAME: &'static str = "org.policy.get";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = NoParams;
+    type Answer = dto::OrgPolicyGetResult;
+    type Error = dto::OrgPolicyErrorCode;
+}
+pub struct OrgPolicySet;
+impl Method for OrgPolicySet {
+    const NAME: &'static str = "org.policy.set";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("org.policy.set");
+    type Params = dto::OrgPolicySetParams;
+    type Answer = dto::OrgPolicySetResult;
+    type Error = dto::OrgPolicyErrorCode;
+}
+pub struct DirectorySearch;
+impl Method for DirectorySearch {
+    const NAME: &'static str = "directory.search";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::DirectorySearchParams;
+    type Answer = dto::DirectorySearchResult;
+    type Error = dto::DirectoryErrorCode;
+}
+pub struct DirectoryTeams;
+impl Method for DirectoryTeams {
+    const NAME: &'static str = "directory.teams";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::DirectoryTeamsParams;
+    type Answer = dto::DirectoryTeamsResult;
+    type Error = dto::DirectoryErrorCode;
+}
+pub struct OrgLinkStatus;
+impl Method for OrgLinkStatus {
+    const NAME: &'static str = "org.linkStatus";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = NoParams;
+    type Answer = dto::OrgLinkStatusResult;
+    type Error = dto::OrgLinkErrorCode;
+}
+pub struct GuestRefresh;
+impl Method for GuestRefresh {
+    const NAME: &'static str = "guest.refresh";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::GuestRefreshParams;
+    type Answer = dto::GuestRefreshResult;
+    type Error = dto::GuestErrorCode;
+}
+pub struct GuestKey;
+impl Method for GuestKey {
+    const NAME: &'static str = "guest.key";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::GuestKeyResult;
+    type Error = dto::GuestDialErrorCode;
+}
+pub struct GuestDial;
+impl Method for GuestDial {
+    const NAME: &'static str = "guest.dial";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::GuestDialParams;
+    type Answer = dto::GuestDialResult;
+    type Error = dto::GuestDialErrorCode;
+}
+pub struct GuestHangUp;
+impl Method for GuestHangUp {
+    const NAME: &'static str = "guest.hangUp";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::GuestHangUpParams;
+    type Answer = dto::EmptyResult;
+    type Error = dto::GuestDialErrorCode;
+}
+pub struct VisitorStatement;
+impl Method for VisitorStatement {
+    const NAME: &'static str = "visitor.statement";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("visitor.statement");
+    type Params = dto::VisitorStatementParams;
+    type Answer = dto::VisitorStatementResult;
+    type Error = UnlistedCode;
+}
+pub struct BudgetList;
+impl Method for BudgetList {
+    const NAME: &'static str = "budget.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("budget.manage");
+    type Params = NoParams;
+    type Answer = dto::BudgetListResult;
+    type Error = dto::BudgetErrorCode;
+}
+pub struct BudgetSet;
+impl Method for BudgetSet {
+    const NAME: &'static str = "budget.set";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("budget.manage");
+    type Params = dto::BudgetSetParams;
+    type Answer = dto::BudgetChangeResult;
+    type Error = dto::BudgetErrorCode;
+}
+pub struct BudgetRemove;
+impl Method for BudgetRemove {
+    const NAME: &'static str = "budget.remove";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("budget.manage");
+    type Params = dto::BudgetRemoveParams;
+    type Answer = dto::BudgetChangeResult;
+    type Error = dto::BudgetErrorCode;
+}
+pub struct ModelUsageList;
+impl Method for ModelUsageList {
+    const NAME: &'static str = "modelUsage.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("usage.read");
+    type Params = dto::ModelUsageListParams;
+    type Answer = dto::ModelUsageListResult;
+    type Error = dto::BudgetErrorCode;
+}
+pub struct UsageSummary;
+impl Method for UsageSummary {
+    const NAME: &'static str = "usage.summary";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("usage.read");
+    type Params = dto::UsageSummaryParams;
+    type Answer = dto::UsageSummaryResult;
+    type Error = dto::BudgetErrorCode;
+}
+pub struct ModelAccountGet;
+impl Method for ModelAccountGet {
+    const NAME: &'static str = "modelAccount.get";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ModelAccountParams;
+    type Answer = dto::ModelAccountView;
+    type Error = dto::ModelAccountErrorCode;
+}
+pub struct ModelAccountSetKey;
+impl Method for ModelAccountSetKey {
+    const NAME: &'static str = "modelAccount.setKey";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ModelAccountSetKeyParams;
+    type Answer = dto::ModelAccountChangeResult;
+    type Error = dto::ModelAccountErrorCode;
+}
+pub struct ModelAccountClearKey;
+impl Method for ModelAccountClearKey {
+    const NAME: &'static str = "modelAccount.clearKey";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::ModelAccountClearKeyParams;
+    type Answer = dto::ModelAccountChangeResult;
+    type Error = dto::ModelAccountErrorCode;
+}
+pub struct ProfileList;
+impl Method for ProfileList {
+    const NAME: &'static str = "profile.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ProfileListParams;
+    type Answer = dto::ProfileListResult;
+    type Error = dto::ProfileErrorCode;
+}
+pub struct ProfileSave;
+impl Method for ProfileSave {
+    const NAME: &'static str = "profile.save";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ProfileSaveParams;
+    type Answer = dto::ProfileChangeResult;
+    type Error = dto::ProfileErrorCode;
+}
+pub struct ProfileRemove;
+impl Method for ProfileRemove {
+    const NAME: &'static str = "profile.remove";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ProfileRemoveParams;
+    type Answer = dto::ProfileChangeResult;
+    type Error = dto::ProfileErrorCode;
+}
+pub struct ProfileAttachConnector;
+impl Method for ProfileAttachConnector {
+    const NAME: &'static str = "profile.attachConnector";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ProfileConnectorParams;
+    type Answer = dto::ProfileChangeResult;
+    type Error = dto::ProfileErrorCode;
+}
+pub struct ProfileDetachConnector;
+impl Method for ProfileDetachConnector {
+    const NAME: &'static str = "profile.detachConnector";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ProfileConnectorParams;
+    type Answer = dto::ProfileChangeResult;
+    type Error = dto::ProfileErrorCode;
+}
+pub struct ConnectorList;
+impl Method for ConnectorList {
+    const NAME: &'static str = "connector.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConnectorListParams;
+    type Answer = dto::ConnectorListResult;
+    type Error = dto::ConnectorErrorCode;
+}
+pub struct ConnectorCreate;
+impl Method for ConnectorCreate {
+    const NAME: &'static str = "connector.create";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConnectorCreateParams;
+    type Answer = dto::ConnectorChangeResult;
+    type Error = dto::ConnectorErrorCode;
+}
+pub struct ConnectorRemove;
+impl Method for ConnectorRemove {
+    const NAME: &'static str = "connector.remove";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConnectorRefParams;
+    type Answer = dto::ConnectorChangeResult;
+    type Error = dto::ConnectorErrorCode;
+}
+pub struct ConversationSetProfile;
+impl Method for ConversationSetProfile {
+    const NAME: &'static str = "conversation.setProfile";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConversationSetProfileParams;
+    type Answer = dto::ConversationMutationResult;
+    type Error = UnlistedCode;
+}
+pub struct ConnectorAuthorize;
+impl Method for ConnectorAuthorize {
+    const NAME: &'static str = "connector.authorize";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConnectorRefParams;
+    type Answer = dto::ConnectorAuthorizeResult;
+    type Error = dto::ConnectorErrorCode;
+}
+pub struct ConnectorRevoke;
+impl Method for ConnectorRevoke {
+    const NAME: &'static str = "connector.revoke";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ConnectorRefParams;
+    type Answer = dto::ConnectorChangeResult;
+    type Error = dto::ConnectorErrorCode;
+}
+pub struct GithubAppRead;
+impl Method for GithubAppRead {
+    const NAME: &'static str = "githubApp.read";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::GithubAppReadParams;
+    type Answer = dto::GithubAppReadResult;
+    type Error = dto::ConnectorErrorCode;
+}
+pub struct GithubAppRegister;
+impl Method for GithubAppRegister {
+    const NAME: &'static str = "githubApp.register";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::GithubAppRegisterParams;
+    type Answer = dto::GithubAppRegisterResult;
+    type Error = dto::ConnectorErrorCode;
+}
+pub struct NessaCloudStatus;
+impl Method for NessaCloudStatus {
+    const NAME: &'static str = "nessaCloud.status";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::NessaCloudStatus;
+    type Error = dto::NessaCloudErrorCode;
+}
+pub struct NessaCloudSignIn;
+impl Method for NessaCloudSignIn {
+    const NAME: &'static str = "nessaCloud.signIn";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::NessaCloudSignInParams;
+    type Answer = dto::NessaCloudStatus;
+    type Error = dto::NessaCloudErrorCode;
+}
+pub struct NessaCloudCancelSignIn;
+impl Method for NessaCloudCancelSignIn {
+    const NAME: &'static str = "nessaCloud.cancelSignIn";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::NessaCloudStatus;
+    type Error = dto::NessaCloudErrorCode;
+}
+pub struct NessaCloudDisconnect;
+impl Method for NessaCloudDisconnect {
+    const NAME: &'static str = "nessaCloud.disconnect";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::NessaCloudStatus;
+    type Error = dto::NessaCloudErrorCode;
+}
+pub struct NessaCloudHooksList;
+impl Method for NessaCloudHooksList {
+    const NAME: &'static str = "nessaCloudHooks.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::NessaCloudHooksListResult;
+    type Error = dto::NessaCloudHooksErrorCode;
+}
+pub struct NessaCloudHooksCreate;
+impl Method for NessaCloudHooksCreate {
+    const NAME: &'static str = "nessaCloudHooks.create";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::NessaCloudHookCreateParams;
+    type Answer = dto::NessaCloudHookCreateResult;
+    type Error = dto::NessaCloudHooksErrorCode;
+}
+pub struct NessaCloudHooksRevoke;
+impl Method for NessaCloudHooksRevoke {
+    const NAME: &'static str = "nessaCloudHooks.revoke";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::NessaCloudHookRevokeParams;
+    type Answer = dto::NessaCloudHooksListResult;
+    type Error = dto::NessaCloudHooksErrorCode;
+}
+pub struct NessaCloudHooksQuota;
+impl Method for NessaCloudHooksQuota {
+    const NAME: &'static str = "nessaCloudHooks.quota";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::NessaCloudHooksQuotaResult;
+    type Error = dto::NessaCloudHooksErrorCode;
+}
+pub struct NessaCloudHooksDeadLetters;
+impl Method for NessaCloudHooksDeadLetters {
+    const NAME: &'static str = "nessaCloudHooks.deadLetters";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::NessaCloudDeadLettersResult;
+    type Error = dto::NessaCloudHooksErrorCode;
+}
+pub struct NessaCloudHooksDismissDeadLetter;
+impl Method for NessaCloudHooksDismissDeadLetter {
+    const NAME: &'static str = "nessaCloudHooks.dismissDeadLetter";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::NessaCloudDismissDeadLetterParams;
+    type Answer = dto::NessaCloudDeadLettersResult;
+    type Error = dto::NessaCloudHooksErrorCode;
+}
+pub struct ArtifactCreate;
+impl Method for ArtifactCreate {
+    const NAME: &'static str = "artifact.create";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ArtifactCreateParams;
+    type Answer = dto::ArtifactPlacement;
+    type Error = dto::LibraryErrorCode;
+}
+pub struct ArtifactRename;
+impl Method for ArtifactRename {
+    const NAME: &'static str = "artifact.rename";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ArtifactRenameParams;
+    type Answer = dto::ArtifactPlacement;
+    type Error = dto::LibraryErrorCode;
+}
+pub struct ArtifactMove;
+impl Method for ArtifactMove {
+    const NAME: &'static str = "artifact.move";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ArtifactMoveParams;
+    type Answer = dto::ArtifactPlacement;
+    type Error = dto::LibraryErrorCode;
+}
+pub struct ArtifactDelete;
+impl Method for ArtifactDelete {
+    const NAME: &'static str = "artifact.delete";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ArtifactDeleteParams;
+    type Answer = dto::LibraryChangeResult;
+    type Error = dto::LibraryErrorCode;
+}
+pub struct ArtifactChats;
+impl Method for ArtifactChats {
+    const NAME: &'static str = "artifact.chats";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ArtifactChatsParams;
+    type Answer = dto::ArtifactChatsResult;
+    type Error = dto::LibraryErrorCode;
+}
+pub struct ArtifactLink;
+impl Method for ArtifactLink {
+    const NAME: &'static str = "artifact.link";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ArtifactLinkParams;
+    type Answer = dto::LibraryChangeResult;
+    type Error = dto::LibraryErrorCode;
+}
+pub struct ArtifactUnlink;
+impl Method for ArtifactUnlink {
+    const NAME: &'static str = "artifact.unlink";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::ArtifactLinkParams;
+    type Answer = dto::LibraryChangeResult;
+    type Error = dto::LibraryErrorCode;
+}
+pub struct ArtifactSubscribe;
+impl Method for ArtifactSubscribe {
+    const NAME: &'static str = "artifact.subscribe";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ArtifactSubscribeParams;
+    type Answer = dto::ArtifactSubscribeResult;
+    type Error = UnlistedCode;
+}
+pub struct ArtifactUnsubscribe;
+impl Method for ArtifactUnsubscribe {
+    const NAME: &'static str = "artifact.unsubscribe";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::ArtifactUnsubscribeParams;
+    type Answer = dto::ConversationSubscribeResult;
+    type Error = UnlistedCode;
+}
+pub struct FolderList;
+impl Method for FolderList {
+    const NAME: &'static str = "folder.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::FolderListParams;
+    type Answer = dto::FolderListResult;
+    type Error = dto::LibraryErrorCode;
+}
+pub struct FolderCreate;
+impl Method for FolderCreate {
+    const NAME: &'static str = "folder.create";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::FolderCreateParams;
+    type Answer = dto::FolderChangeResult;
+    type Error = dto::LibraryErrorCode;
+}
+pub struct FolderRename;
+impl Method for FolderRename {
+    const NAME: &'static str = "folder.rename";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::FolderRenameParams;
+    type Answer = dto::FolderChangeResult;
+    type Error = dto::LibraryErrorCode;
+}
+pub struct FolderMove;
+impl Method for FolderMove {
+    const NAME: &'static str = "folder.move";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::FolderMoveParams;
+    type Answer = dto::FolderChangeResult;
+    type Error = dto::LibraryErrorCode;
+}
+pub struct FolderDelete;
+impl Method for FolderDelete {
+    const NAME: &'static str = "folder.delete";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Controls;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::FolderDeleteParams;
+    type Answer = dto::LibraryChangeResult;
+    type Error = dto::LibraryErrorCode;
+}
+pub struct DocJoin;
+impl Method for DocJoin {
+    const NAME: &'static str = "doc.join";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::ArtifactReads;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::DocJoinParams;
+    type Answer = dto::DocJoinResult;
+    type Error = dto::DocErrorCode;
+}
+pub struct DocKeep;
+impl Method for DocKeep {
+    const NAME: &'static str = "doc.keep";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::ArtifactReads;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::DocKeepParams;
+    type Answer = dto::DocKeepResult;
+    type Error = dto::DocErrorCode;
+}
+pub struct DocPersonKey;
+impl Method for DocPersonKey {
+    const NAME: &'static str = "doc.personKey";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = NoParams;
+    type Answer = dto::DocPersonKeyResult;
+    type Error = dto::DocErrorCode;
+}
+pub struct DocPart;
+impl Method for DocPart {
+    const NAME: &'static str = "doc.part";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::ArtifactReads;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::DocPartParams;
+    type Answer = dto::DocPartResult;
+    type Error = dto::DocErrorCode;
+}
+pub struct DocChange;
+impl Method for DocChange {
+    const NAME: &'static str = "doc.change";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::DocChangeParams;
+    type Answer = dto::DocChangeResult;
+    type Error = dto::DocErrorCode;
+}
+pub struct DocPresence;
+impl Method for DocPresence {
+    const NAME: &'static str = "doc.presence";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::DocPresenceParams;
+    type Answer = dto::EmptyResult;
+    type Error = dto::DocErrorCode;
+}
+pub struct DocDone;
+impl Method for DocDone {
+    const NAME: &'static str = "doc.done";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.write");
+    type Params = dto::DocDoneParams;
+    type Answer = dto::DocDoneResult;
+    type Error = dto::DocErrorCode;
+}
+pub struct DocLeave;
+impl Method for DocLeave {
+    const NAME: &'static str = "doc.leave";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("conversation.read");
+    type Params = dto::DocLeaveParams;
+    type Answer = dto::EmptyResult;
+    type Error = dto::DocErrorCode;
+}
+pub struct PageList;
+impl Method for PageList {
+    const NAME: &'static str = "page.list";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.read");
+    type Params = dto::PageListParams;
+    type Answer = dto::PageListResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageFind;
+impl Method for PageFind {
+    const NAME: &'static str = "page.find";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.read");
+    type Params = dto::PageFindParams;
+    type Answer = dto::PageFindResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageRead;
+impl Method for PageRead {
+    const NAME: &'static str = "page.read";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.read");
+    type Params = dto::PageReadParams;
+    type Answer = dto::PageResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageReleases;
+impl Method for PageReleases {
+    const NAME: &'static str = "page.releases";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.read");
+    type Params = dto::PageReleasesParams;
+    type Answer = dto::PageReleasesResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageSaves;
+impl Method for PageSaves {
+    const NAME: &'static str = "page.saves";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.read");
+    type Params = dto::PageSavesParams;
+    type Answer = dto::PageSavesResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageVisits;
+impl Method for PageVisits {
+    const NAME: &'static str = "page.visits";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.read");
+    type Params = dto::PageVisitsParams;
+    type Answer = dto::PageVisitsResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PagePublish;
+impl Method for PagePublish {
+    const NAME: &'static str = "page.publish";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.publish");
+    type Params = dto::PagePublishParams;
+    type Answer = dto::PageChangeResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageRestore;
+impl Method for PageRestore {
+    const NAME: &'static str = "page.restore";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.publish");
+    type Params = dto::PageRestoreParams;
+    type Answer = dto::PageChangeResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageRestoreSave;
+impl Method for PageRestoreSave {
+    const NAME: &'static str = "page.restoreSave";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.publish");
+    type Params = dto::PageRestoreSaveParams;
+    type Answer = dto::PageRestoreSaveResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageSetAccess;
+impl Method for PageSetAccess {
+    const NAME: &'static str = "page.setAccess";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.share");
+    type Params = dto::PageSetAccessParams;
+    type Answer = dto::PageChangeResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageSetOptions;
+impl Method for PageSetOptions {
+    const NAME: &'static str = "page.setOptions";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.share");
+    type Params = dto::PageSetOptionsParams;
+    type Answer = dto::PageChangeResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageSetLive;
+impl Method for PageSetLive {
+    const NAME: &'static str = "page.setLive";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.share");
+    type Params = dto::PageSetLiveParams;
+    type Answer = dto::PageChangeResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageSetServerUnlock;
+impl Method for PageSetServerUnlock {
+    const NAME: &'static str = "page.setServerUnlock";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.share");
+    type Params = dto::PageSetServerUnlockParams;
+    type Answer = dto::PageChangeResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageTakeDown;
+impl Method for PageTakeDown {
+    const NAME: &'static str = "page.takeDown";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.publish");
+    type Params = dto::PageTakeDownParams;
+    type Answer = dto::PageChangeResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageDelete;
+impl Method for PageDelete {
+    const NAME: &'static str = "page.delete";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.publish");
+    type Params = dto::PageDeleteParams;
+    type Answer = dto::PageDeleteResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageInvite;
+impl Method for PageInvite {
+    const NAME: &'static str = "page.invite";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.share");
+    type Params = dto::PageInviteParams;
+    type Answer = dto::PagePersonResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageSetRole;
+impl Method for PageSetRole {
+    const NAME: &'static str = "page.setRole";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.share");
+    type Params = dto::PageSetRoleParams;
+    type Answer = dto::PagePersonResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageRemovePerson;
+impl Method for PageRemovePerson {
+    const NAME: &'static str = "page.removePerson";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.share");
+    type Params = dto::PageRemovePersonParams;
+    type Answer = dto::PageRemovePersonResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PagePublishDraft;
+impl Method for PagePublishDraft {
+    const NAME: &'static str = "page.publishDraft";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.publish");
+    type Params = dto::PagePublishDraftParams;
+    type Answer = dto::PageChangeResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageCloseDraft;
+impl Method for PageCloseDraft {
+    const NAME: &'static str = "page.closeDraft";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.publish");
+    type Params = dto::PageCloseDraftParams;
+    type Answer = dto::PageChangeResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PagePeople;
+impl Method for PagePeople {
+    const NAME: &'static str = "page.people";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.read");
+    type Params = dto::PagePeopleParams;
+    type Answer = dto::PagePeopleResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageCopy;
+impl Method for PageCopy {
+    const NAME: &'static str = "page.copy";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.publish");
+    type Params = dto::PageCopyParams;
+    type Answer = dto::PageArtifactResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageCheckOut;
+impl Method for PageCheckOut {
+    const NAME: &'static str = "page.checkOut";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.publish");
+    type Params = dto::PageCheckOutParams;
+    type Answer = dto::PageArtifactResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageStanding;
+impl Method for PageStanding {
+    const NAME: &'static str = "page.standing";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.read");
+    type Params = dto::PageStandingParams;
+    type Answer = dto::PageStandingResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct CopiesStatus;
+impl Method for CopiesStatus {
+    const NAME: &'static str = "copies.status";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("copies.read");
+    type Params = NoParams;
+    type Answer = dto::CopiesStatus;
+    type Error = dto::CopiesErrorCode;
+}
+pub struct CopiesSet;
+impl Method for CopiesSet {
+    const NAME: &'static str = "copies.set";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("copies.manage");
+    type Params = dto::CopiesSetParams;
+    type Answer = dto::CopiesChangeResult;
+    type Error = dto::CopiesErrorCode;
+}
+pub struct CopiesSetArtifact;
+impl Method for CopiesSetArtifact {
+    const NAME: &'static str = "copies.setArtifact";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("copies.manage");
+    type Params = dto::CopiesSetArtifactParams;
+    type Answer = dto::CopiesChangeResult;
+    type Error = dto::CopiesErrorCode;
+}
+pub struct CopiesComputers;
+impl Method for CopiesComputers {
+    const NAME: &'static str = "copies.computers";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("copies.read");
+    type Params = dto::CopiesComputersParams;
+    type Answer = dto::CopiesComputersResult;
+    type Error = dto::CopiesErrorCode;
+}
+pub struct CopiesList;
+impl Method for CopiesList {
+    const NAME: &'static str = "copies.list";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("copies.read");
+    type Params = dto::CopiesListParams;
+    type Answer = dto::CopiesListResult;
+    type Error = dto::CopiesErrorCode;
+}
+pub struct CopiesFind;
+impl Method for CopiesFind {
+    const NAME: &'static str = "copies.find";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("copies.read");
+    type Params = dto::CopiesFindParams;
+    type Answer = dto::CopiesFindResult;
+    type Error = dto::CopiesErrorCode;
+}
+pub struct CopiesRead;
+impl Method for CopiesRead {
+    const NAME: &'static str = "copies.read";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::ArtifactReads;
+    const GRANT: Option<&'static str> = Some("copies.read");
+    type Params = dto::CopiesReadParams;
+    type Answer = dto::CopiesReadResult;
+    type Error = dto::CopiesErrorCode;
+}
+pub struct AccountKeyStatus;
+impl Method for AccountKeyStatus {
+    const NAME: &'static str = "accountKey.status";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.read");
+    type Params = NoParams;
+    type Answer = dto::AccountKeyStatus;
+    type Error = dto::AccountKeyErrorCode;
+}
+pub struct AccountKeyCreate;
+impl Method for AccountKeyCreate {
+    const NAME: &'static str = "accountKey.create";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    type Params = dto::AccountKeyRequestParams;
+    type Answer = dto::AccountKeyChangeResult;
+    type Error = dto::AccountKeyErrorCode;
+}
+pub struct AccountKeyRequestApproval;
+impl Method for AccountKeyRequestApproval {
+    const NAME: &'static str = "accountKey.requestApproval";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    type Params = dto::AccountKeyRequestParams;
+    type Answer = dto::AccountKeyChangeResult;
+    type Error = dto::AccountKeyErrorCode;
+}
+pub struct AccountKeyConfirmRequest;
+impl Method for AccountKeyConfirmRequest {
+    const NAME: &'static str = "accountKey.confirmRequest";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    type Params = dto::AccountKeyConfirmParams;
+    type Answer = dto::AccountKeyChangeResult;
+    type Error = dto::AccountKeyErrorCode;
+}
+pub struct AccountKeyCancelRequest;
+impl Method for AccountKeyCancelRequest {
+    const NAME: &'static str = "accountKey.cancelRequest";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    type Params = dto::AccountKeyRequestParams;
+    type Answer = dto::AccountKeyChangeResult;
+    type Error = dto::AccountKeyErrorCode;
+}
+pub struct AccountKeyApprovals;
+impl Method for AccountKeyApprovals {
+    const NAME: &'static str = "accountKey.approvals";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.read");
+    type Params = dto::AccountKeyApprovalsParams;
+    type Answer = dto::AccountKeyApprovalsResult;
+    type Error = dto::AccountKeyErrorCode;
+}
+pub struct AccountKeyApprove;
+impl Method for AccountKeyApprove {
+    const NAME: &'static str = "accountKey.approve";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    type Params = dto::AccountKeyApproveParams;
+    type Answer = dto::AccountKeyChangeResult;
+    type Error = dto::AccountKeyErrorCode;
+}
+pub struct AccountKeyDeny;
+impl Method for AccountKeyDeny {
+    const NAME: &'static str = "accountKey.deny";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    type Params = dto::AccountKeyDenyParams;
+    type Answer = dto::AccountKeyChangeResult;
+    type Error = dto::AccountKeyErrorCode;
+}
+pub struct AccountKeyRecover;
+impl Method for AccountKeyRecover {
+    const NAME: &'static str = "accountKey.recover";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    type Params = dto::AccountKeyRecoverParams;
+    type Answer = dto::AccountKeyChangeResult;
+    type Error = dto::AccountKeyErrorCode;
+}
+pub struct AccountKeyDevices;
+impl Method for AccountKeyDevices {
+    const NAME: &'static str = "accountKey.devices";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.read");
+    type Params = dto::AccountKeyDevicesParams;
+    type Answer = dto::AccountKeyDevicesResult;
+    type Error = dto::AccountKeyErrorCode;
+}
+pub struct AccountKeyRemoveDevice;
+impl Method for AccountKeyRemoveDevice {
+    const NAME: &'static str = "accountKey.removeDevice";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    type Params = dto::AccountKeyRemoveDeviceParams;
+    type Answer = dto::AccountKeyChangeResult;
+    type Error = dto::AccountKeyErrorCode;
+}
+pub struct AccountKeyReplaceCode;
+impl Method for AccountKeyReplaceCode {
+    const NAME: &'static str = "accountKey.replaceCode";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    type Params = dto::AccountKeyReplaceCodeParams;
+    type Answer = dto::AccountKeyChangeResult;
+    type Error = dto::AccountKeyErrorCode;
+}
+pub struct AccountKeyAcceptReplaced;
+impl Method for AccountKeyAcceptReplaced {
+    const NAME: &'static str = "accountKey.acceptReplaced";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    type Params = dto::AccountKeyAcceptReplacedParams;
+    type Answer = dto::AccountKeyChangeResult;
+    type Error = dto::AccountKeyErrorCode;
+}
+pub struct AccountKeySetServerAccess;
+impl Method for AccountKeySetServerAccess {
+    const NAME: &'static str = "accountKey.setServerAccess";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    type Params = dto::AccountKeySetServerAccessParams;
+    type Answer = dto::AccountKeyChangeResult;
+    type Error = dto::AccountKeyErrorCode;
+}
+pub struct AccountKeyUnlocks;
+impl Method for AccountKeyUnlocks {
+    const NAME: &'static str = "accountKey.unlocks";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.read");
+    type Params = dto::AccountKeyUnlocksParams;
+    type Answer = dto::AccountKeyUnlocksResult;
+    type Error = dto::AccountKeyErrorCode;
+}
+pub struct NessaCloudUsage;
+impl Method for NessaCloudUsage {
+    const NAME: &'static str = "nessaCloud.usage";
+    const CHANGES: bool = false;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = NoParams;
+    type Answer = dto::CloudUsage;
+    type Error = dto::CloudUsageErrorCode;
+}

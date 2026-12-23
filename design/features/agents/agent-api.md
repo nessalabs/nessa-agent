@@ -341,7 +341,7 @@ entry, updated in constant work for each saved step.
 - [ ] `errors` Add the operation types and shared causes, move every producer over, and delete `AgentError`. Waits for step 1 of the crate split; step 2 of the split waits for it.
 - [ ] `handles` Add the builder, `Draining`, and the handles over the one state machine.
 - [ ] `callers` Move nessa-conversation, nessa-gateway and nessa-server, one handle at a time, in an order agreed with the owner of nessa-conversation's layout. Then delete the old methods.
-- [ ] `surface` List every public name, deny missing docs, and build the example from outside the workspace.
+- [ ] `surface` List every public name, deny missing docs, and let the [outside example](../../../crates/nessa-sdk/README.md#outside-example) hold a conversation. It is built in CI already, and only opens saved sessions.
 - [ ] `stress` Add a waiting close, a dropped turn and a slow reader to the conversation stress suite.
 
 ## Adversarial review
