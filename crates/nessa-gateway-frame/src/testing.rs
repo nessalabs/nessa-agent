@@ -15,12 +15,14 @@ use nessa_auth::domain::{
     AudienceId, Credential, CredentialId, Initiator, IssuanceCause, Membership, MembershipId,
     MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
 };
+use nessa_product_values::{ErrorCode, Method};
 use serde_json::Value;
 use tokio::sync::Semaphore;
 
 use crate::caller::{AdmittedAs, Caller};
 use crate::connection::{ConnectionGone, ConnectionId, ConnectionIds, Event, Opened, Tell};
 use crate::end::End;
+use crate::handle::{Handle, Refused};
 use crate::ports::{Allowed, Ends, Gate, NotAdmitted, Refusal, Wire};
 
 const NOW: u64 = 100;
@@ -49,6 +51,31 @@ pub fn admitted(session: AuthenticatedSession, admitted_as: AdmittedAs) -> Calle
 
 pub fn owner(session: AuthenticatedSession) -> Caller {
     Caller::new(session, AdmittedAs::Owner, "frame".to_owned())
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Happened {
+    Nothing,
+    Unknown,
+}
+
+pub type Said = (Happened, &'static str, Option<Value>);
+
+pub async fn ask<M: Method>(
+    area: &impl Handle<M>,
+    caller: &Caller,
+    params: Value,
+) -> Result<Value, Said> {
+    let params = serde_json::from_value::<M::Params>(params).expect("the params are the method's");
+    let answer = area.handle(caller, params).await;
+    answer
+        .map(|answer| serde_json::to_value(answer).unwrap())
+        .map_err(|refused| match refused {
+            Refused::Because(code) => (Happened::Nothing, code.code(), code.details()),
+            Refused::Unknown(code) => (Happened::Unknown, code.code(), code.details()),
+            Refused::Shared(code) => (Happened::Nothing, code.code(), code.details()),
+            Refused::UnknownShared(code) => (Happened::Unknown, code.code(), code.details()),
+        })
 }
 
 fn snapshot(principal: &str, organization: &str, role: MembershipRole) -> AccessSnapshot {

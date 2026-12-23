@@ -1733,26 +1733,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::McpServersRevoke => {
             Box::pin(async move { super::mcp_servers::dispatch(state, session, frame).await })
         }
-        ProductMethod::Agent37Status
-        | ProductMethod::Agent37Save
-        | ProductMethod::Agent37Disconnect => {
-            Box::pin(async move { super::agent37::dispatch(state, session, frame).await })
-        }
-        ProductMethod::CloudRead | ProductMethod::CloudChoose => {
-            Box::pin(async move { super::cloud::dispatch(state, session, frame).await })
-        }
-        ProductMethod::CloudAwsProfiles
-        | ProductMethod::CloudAwsBegin
-        | ProductMethod::CloudAwsRead
-        | ProductMethod::CloudAwsPlan
-        | ProductMethod::CloudAwsBack
-        | ProductMethod::CloudAwsApprove
-        | ProductMethod::CloudAwsRemove
-        | ProductMethod::CloudAwsAgain
-        | ProductMethod::CloudAwsClose
-        | ProductMethod::CloudAwsGateway => {
-            Box::pin(async move { super::cloud_aws::dispatch(state, session, frame).await })
-        }
         ProductMethod::CloudBoxesList
         | ProductMethod::CloudBoxesCreate
         | ProductMethod::CloudBoxesEnsure
@@ -1776,13 +1756,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ComputeReadJob
         | ProductMethod::ComputeStopJob => {
             Box::pin(async move { super::compute::dispatch(state, session, frame).await })
-        }
-        ProductMethod::BoatStatus
-        | ProductMethod::BoatSave
-        | ProductMethod::BoatSignIn
-        | ProductMethod::BoatCancelSignIn
-        | ProductMethod::BoatDisconnect => {
-            Box::pin(async move { super::boat::dispatch(state, session, frame).await })
         }
         ProductMethod::VaultStatus
         | ProductMethod::VaultSetup
@@ -4639,7 +4612,7 @@ mod tests {
             }
         }
         assert!(
-            reads > 100 && changes > 110,
+            reads > 100 && changes > 95,
             "{reads} reads, {changes} changes"
         );
 

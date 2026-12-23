@@ -46,6 +46,7 @@ export const methodErrorEnums = {
     "apps.transferRead",
   ],
   AwsSetupErrorCode: ["cloud.aws."],
+  BoatErrorCode: ["boat."],
   BudgetErrorCode: ["budget.", "modelUsage.", "usage."],
   CatalogueReadErrorCode: [
     "conversation.catalogueHead",

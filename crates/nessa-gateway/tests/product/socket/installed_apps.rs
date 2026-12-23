@@ -3189,8 +3189,16 @@ mod admission {
         }
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn spec_appright_015_an_app_sees_computers_and_only_one_that_may_forgets_one() {
+        use nessa_gateway_machines::{
+            workspaces::{
+                application::Workspaces,
+                infrastructure::{BoatProvider, FileCloudBoxAudit, LocalBoxSettings},
+            },
+            CloudAccountsArea,
+        };
         use crate::remote_gateways::{
             application::{
                 AuditUnavailable, RemoteAudit, RemoteCaller, RemoteGateways, RemotePorts,
@@ -3267,9 +3275,20 @@ mod admission {
                     },
                 )
                 .unwrap();
+            let place = tempfile::tempdir().unwrap();
+            let clouds = CloudAccountsArea {
+                workspaces: Workspaces::new(
+                    Arc::new(LocalBoxSettings),
+                    Arc::new(BoatProvider {
+                        api_base: "https://boat.invalid".into(),
+                    }),
+                    Arc::new(FileCloudBoxAudit::new(place.path().into())),
+                ),
+            };
             let state = gateway
                 .started_unchecked()
-                .with_remote_gateways(Arc::new(remotes));
+                .with_remote_gateways(Arc::new(remotes))
+                .with_areas(clouds.routes());
             let (mut peer, ready) = gateway.sign_in_to(state).await;
             let mut offered = reads.to_vec();
             if changing {
@@ -3298,7 +3317,11 @@ mod admission {
             assert_eq!(key["error"]["code"], "forbidden", "{key}");
 
             for method in &changes[1..] {
-                let answer = asked_of(&mut peer, method, method, json!({})).await;
+                let params = match method {
+                    &"cloud.choose" => json!({ "cloud": "agent37" }),
+                    _ => json!({}),
+                };
+                let answer = asked_of(&mut peer, method, method, params).await;
                 let code = if changing {
                     "cloud_not_configured"
                 } else {
@@ -3695,6 +3718,7 @@ mod admission {
             .iter()
             .filter(|method| method.right().is_some())
             .map(|method| method.as_str())
+            .filter(|method| !["cloud.read", "cloud.choose"].contains(method))
             .collect();
         assert_eq!(ready["payload"]["methods"], json!(open), "{ready}");
         assert_eq!(

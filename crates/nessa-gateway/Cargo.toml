@@ -45,7 +45,6 @@ nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
 nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-ssh-forward = { path = "../nessa-ssh-forward" }
-nessa-aws-setup = { path = "../nessa-aws-setup" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-compute = { path = "../nessa-compute" }
 nessa-conversation = { path = "../nessa-conversation" }

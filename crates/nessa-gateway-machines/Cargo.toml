@@ -14,8 +14,11 @@ nessa-agent-credentials = { path = "../nessa-agent-credentials" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
+nessa-aws-setup = { path = "../nessa-aws-setup" }
 nessa-catalog = { path = "../nessa-catalog" }
 nessa-compute = { path = "../nessa-compute" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-product-values = { path = "../nessa-product-values" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
 nessa-login-shell = { path = "../nessa-login-shell" }
 nessa-processes = { path = "../nessa-processes" }
@@ -62,6 +65,7 @@ nessa-keychain = { path = "../nessa-keychain" }
 security-framework = "3.7"
 
 [dev-dependencies]
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-acp = { path = "../nessa-acp" }
 nessa-compute = { path = "../nessa-compute", features = ["contract-tests"] }
 nessa-policy-table = { path = "../nessa-policy-table" }

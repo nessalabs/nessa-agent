@@ -702,11 +702,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-aws-setup",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-browser-contracts",
       "piece": "P"
     },

@@ -1447,27 +1447,136 @@ export interface ProductMethods {
   "vault.confirmRecoveryCode": { params: VaultRecoveryCodeParams; result: VaultStatus }
   "vault.unlockWithRecoveryCode": { params: VaultRecoveryCodeParams; result: VaultStatus }
   "vault.lock": { params: Record<string, never>; result: VaultStatus }
-  "boat.status": { params: Record<string, never>; result: BoatStatus }
-  "boat.save": { params: BoatSaveParams; result: BoatStatus }
-  "boat.signIn": { params: Record<string, never>; result: BoatStatus }
-  "boat.cancelSignIn": { params: Record<string, never>; result: BoatStatus }
-  "boat.disconnect": { params: Record<string, never>; result: BoatStatus }
-  "agent37.status": { params: Record<string, never>; result: Agent37Status }
-  "agent37.save": { params: Agent37SaveParams; result: Agent37Status }
-  "agent37.disconnect": { params: Record<string, never>; result: Agent37Status }
-  "cloud.read": { params: Record<string, never>; result: CloudChoice }
-  "cloud.choose": { params: CloudChooseParams; result: CloudChoice }
+  "boat.status": {
+    params: Record<string, never>
+    result: BoatStatus
+    errors: "boat_storage_unavailable" | "boat_unreachable"
+  }
+  "boat.save": {
+    params: BoatSaveParams
+    result: BoatStatus
+    errors:
+      | "vault_locked"
+      | "boat_worker_unavailable"
+      | "boat_environment_blocks_credentials"
+      | "boat_resource_missing"
+      | "boat_storage_unavailable"
+      | "boat_unreachable"
+  }
+  "boat.signIn": {
+    params: Record<string, never>
+    result: BoatStatus
+    errors:
+      | "vault_locked"
+      | "boat_sign_in_unavailable"
+      | "boat_storage_unavailable"
+      | "boat_unreachable"
+  }
+  "boat.cancelSignIn": {
+    params: Record<string, never>
+    result: BoatStatus
+    errors: "boat_storage_unavailable" | "boat_unreachable"
+  }
+  "boat.disconnect": {
+    params: Record<string, never>
+    result: BoatStatus
+    errors: "vault_locked" | "boat_storage_unavailable" | "boat_unreachable"
+  }
+  "agent37.status": {
+    params: Record<string, never>
+    result: Agent37Status
+    errors: "agent37_storage_unavailable" | "agent37_unavailable"
+  }
+  "agent37.save": {
+    params: Agent37SaveParams
+    result: Agent37Status
+    errors:
+      | "vault_locked"
+      | "agent37_not_configured"
+      | "agent37_unavailable"
+      | "agent37_resource_missing"
+      | "agent37_storage_unavailable"
+      | "agent37_unreachable"
+  }
+  "agent37.disconnect": {
+    params: Record<string, never>
+    result: Agent37Status
+    errors: "vault_locked" | "agent37_not_configured" | "agent37_storage_unavailable"
+  }
+  "cloud.read": {
+    params: Record<string, never>
+    result: CloudChoice
+    errors: "cloud_storage_unavailable"
+  }
+  "cloud.choose": {
+    params: CloudChooseParams
+    result: CloudChoice
+    errors: "vault_locked" | "cloud_not_configured" | "cloud_storage_unavailable"
+  }
   "preview.open": { params: PreviewOpenParams; result: unknown }
-  "cloud.aws.profiles": { params: Record<string, never>; result: AwsProfilesResult }
-  "cloud.aws.begin": { params: AwsSetupBeginParams; result: AwsSetupResult }
-  "cloud.aws.read": { params: Record<string, never>; result: AwsSetupReadResult }
-  "cloud.aws.plan": { params: AwsSetupPlanParams; result: AwsSetupResult }
-  "cloud.aws.back": { params: AwsSetupPressParams; result: AwsSetupResult }
-  "cloud.aws.approve": { params: AwsSetupPressParams; result: AwsSetupResult }
-  "cloud.aws.remove": { params: AwsSetupPressParams; result: AwsSetupResult }
-  "cloud.aws.again": { params: AwsSetupPressParams; result: AwsSetupResult }
-  "cloud.aws.close": { params: AwsSetupCloseParams; result: unknown }
-  "cloud.aws.gateway": { params: AwsSetupGatewayParams; result: AwsSetupGatewayResult }
+  "cloud.aws.profiles": {
+    params: Record<string, never>
+    result: AwsProfilesResult
+    errors: "aws_setup_unavailable"
+  }
+  "cloud.aws.begin": {
+    params: AwsSetupBeginParams
+    result: AwsSetupResult
+    errors:
+      | "aws_setup_unavailable"
+      | "aws_profile_unknown"
+      | "aws_region_needed"
+      | "aws_denied"
+      | "aws_unavailable"
+      | "aws_stack_stuck"
+      | "aws_audit_unavailable"
+  }
+  "cloud.aws.read": {
+    params: Record<string, never>
+    result: AwsSetupReadResult
+    errors: "aws_setup_unavailable"
+  }
+  "cloud.aws.plan": {
+    params: AwsSetupPlanParams
+    result: AwsSetupResult
+    errors: "aws_setup_unavailable" | "aws_setup_not_open" | "aws_setup_moved_on"
+  }
+  "cloud.aws.back": {
+    params: AwsSetupPressParams
+    result: AwsSetupResult
+    errors: "aws_setup_unavailable" | "aws_setup_not_open" | "aws_setup_moved_on"
+  }
+  "cloud.aws.approve": {
+    params: AwsSetupPressParams
+    result: AwsSetupResult
+    errors: "aws_setup_unavailable" | "aws_setup_not_open" | "aws_setup_moved_on"
+  }
+  "cloud.aws.remove": {
+    params: AwsSetupPressParams
+    result: AwsSetupResult
+    errors: "aws_setup_unavailable" | "aws_setup_not_open" | "aws_setup_moved_on"
+  }
+  "cloud.aws.again": {
+    params: AwsSetupPressParams
+    result: AwsSetupResult
+    errors: "aws_setup_unavailable" | "aws_setup_not_open" | "aws_setup_moved_on"
+  }
+  "cloud.aws.close": {
+    params: AwsSetupCloseParams
+    result: unknown
+    errors: "aws_setup_unavailable" | "aws_audit_unavailable"
+  }
+  "cloud.aws.gateway": {
+    params: AwsSetupGatewayParams
+    result: AwsSetupGatewayResult
+    errors:
+      | "aws_setup_unavailable"
+      | "aws_setup_not_open"
+      | "aws_setup_moved_on"
+      | "aws_denied"
+      | "aws_unavailable"
+      | "aws_stack_stuck"
+  }
   "cloud.boxes.list": { params: Record<string, never>; result: CloudBoxesListResult }
   "cloud.boxes.create": { params: CloudBoxCreateParams; result: CloudBoxCreateResult }
   "cloud.boxes.ensure": { params: CloudBoxEnsureParams; result: CloudBoxCreateResult }

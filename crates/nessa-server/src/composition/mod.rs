@@ -120,6 +120,7 @@ mod hosted;
 mod identity;
 #[cfg(unix)]
 mod local_team;
+mod machines_area;
 mod operator_secret;
 mod profiles;
 mod runtime_config;

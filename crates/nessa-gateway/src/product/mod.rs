@@ -81,15 +81,11 @@ pub use state::{
     SessionSettings,
 };
 
-mod agent37;
-mod boat;
 mod budgets;
 mod changes;
 mod channel;
 mod chat_access;
-mod cloud;
 mod cloud_account;
-mod cloud_aws;
 mod cloud_boxes;
 mod compute;
 mod conversation;

@@ -215,11 +215,15 @@ async fn offered(
     )
     .await
     .map_err(|_| AccessError::Unavailable)??;
+    let areas = state.areas.routes();
     let mut methods = Vec::new();
     for method in ProductMethod::ALL {
         let Some(right) = method.right() else {
             continue;
         };
+        if areas.waits(method.as_str()) {
+            continue;
+        }
         if still_reaches(state, session, method.as_str(), right.reach).await? {
             methods.push(method.as_str().to_owned());
         }
@@ -525,9 +529,6 @@ async fn dispatch(
         AppRightGroup::Devices => match method {
             ProductMethod::RemoteList | ProductMethod::RemoteRemove => {
                 super::remote::dispatch(state, app, frame)
-            }
-            ProductMethod::CloudRead | ProductMethod::CloudChoose => {
-                super::cloud::dispatch(state, app, frame).await
             }
             ProductMethod::ServerHealth
             | ProductMethod::ServerReach

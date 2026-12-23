@@ -75,21 +75,6 @@ impl ErrorCode for dto::VaultErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::Agent37ErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::CloudErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::AwsSetupErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 impl ErrorCode for dto::CloudBoxErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
@@ -594,6 +579,334 @@ pub enum OwnerPeopleError {}
 impl ErrorCode for OwnerPeopleError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoatStatusError {
+    BoatStorageUnavailable,
+    BoatUnreachable,
+}
+impl ErrorCode for BoatStatusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::BoatStorageUnavailable => "boat_storage_unavailable",
+            Self::BoatUnreachable => "boat_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoatSaveError {
+    VaultLocked,
+    BoatWorkerUnavailable,
+    BoatEnvironmentBlocksCredentials,
+    BoatResourceMissing,
+    BoatStorageUnavailable,
+    BoatUnreachable,
+}
+impl ErrorCode for BoatSaveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::BoatWorkerUnavailable => "boat_worker_unavailable",
+            Self::BoatEnvironmentBlocksCredentials => "boat_environment_blocks_credentials",
+            Self::BoatResourceMissing => "boat_resource_missing",
+            Self::BoatStorageUnavailable => "boat_storage_unavailable",
+            Self::BoatUnreachable => "boat_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoatSignInError {
+    VaultLocked,
+    BoatSignInUnavailable,
+    BoatStorageUnavailable,
+    BoatUnreachable,
+}
+impl ErrorCode for BoatSignInError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::BoatSignInUnavailable => "boat_sign_in_unavailable",
+            Self::BoatStorageUnavailable => "boat_storage_unavailable",
+            Self::BoatUnreachable => "boat_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoatCancelSignInError {
+    BoatStorageUnavailable,
+    BoatUnreachable,
+}
+impl ErrorCode for BoatCancelSignInError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::BoatStorageUnavailable => "boat_storage_unavailable",
+            Self::BoatUnreachable => "boat_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoatDisconnectError {
+    VaultLocked,
+    BoatStorageUnavailable,
+    BoatUnreachable,
+}
+impl ErrorCode for BoatDisconnectError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::BoatStorageUnavailable => "boat_storage_unavailable",
+            Self::BoatUnreachable => "boat_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Agent37StatusError {
+    Agent37StorageUnavailable,
+    Agent37Unavailable,
+}
+impl ErrorCode for Agent37StatusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::Agent37StorageUnavailable => "agent37_storage_unavailable",
+            Self::Agent37Unavailable => "agent37_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Agent37SaveError {
+    VaultLocked,
+    Agent37NotConfigured,
+    Agent37Unavailable,
+    Agent37ResourceMissing,
+    Agent37StorageUnavailable,
+    Agent37Unreachable,
+}
+impl ErrorCode for Agent37SaveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::Agent37NotConfigured => "agent37_not_configured",
+            Self::Agent37Unavailable => "agent37_unavailable",
+            Self::Agent37ResourceMissing => "agent37_resource_missing",
+            Self::Agent37StorageUnavailable => "agent37_storage_unavailable",
+            Self::Agent37Unreachable => "agent37_unreachable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Agent37DisconnectError {
+    VaultLocked,
+    Agent37NotConfigured,
+    Agent37StorageUnavailable,
+}
+impl ErrorCode for Agent37DisconnectError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::Agent37NotConfigured => "agent37_not_configured",
+            Self::Agent37StorageUnavailable => "agent37_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudReadError {
+    CloudStorageUnavailable,
+}
+impl ErrorCode for CloudReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::CloudStorageUnavailable => "cloud_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudChooseError {
+    VaultLocked,
+    CloudNotConfigured,
+    CloudStorageUnavailable,
+}
+impl ErrorCode for CloudChooseError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::CloudNotConfigured => "cloud_not_configured",
+            Self::CloudStorageUnavailable => "cloud_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsProfilesError {
+    AwsSetupUnavailable,
+}
+impl ErrorCode for CloudAwsProfilesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsBeginError {
+    AwsSetupUnavailable,
+    AwsProfileUnknown,
+    AwsRegionNeeded,
+    AwsDenied,
+    AwsUnavailable,
+    AwsStackStuck,
+    AwsAuditUnavailable,
+}
+impl ErrorCode for CloudAwsBeginError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::AwsProfileUnknown => "aws_profile_unknown",
+            Self::AwsRegionNeeded => "aws_region_needed",
+            Self::AwsDenied => "aws_denied",
+            Self::AwsUnavailable => "aws_unavailable",
+            Self::AwsStackStuck => "aws_stack_stuck",
+            Self::AwsAuditUnavailable => "aws_audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsReadError {
+    AwsSetupUnavailable,
+}
+impl ErrorCode for CloudAwsReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsPlanError {
+    AwsSetupUnavailable,
+    AwsSetupNotOpen,
+    AwsSetupMovedOn,
+}
+impl ErrorCode for CloudAwsPlanError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::AwsSetupNotOpen => "aws_setup_not_open",
+            Self::AwsSetupMovedOn => "aws_setup_moved_on",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsBackError {
+    AwsSetupUnavailable,
+    AwsSetupNotOpen,
+    AwsSetupMovedOn,
+}
+impl ErrorCode for CloudAwsBackError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::AwsSetupNotOpen => "aws_setup_not_open",
+            Self::AwsSetupMovedOn => "aws_setup_moved_on",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsApproveError {
+    AwsSetupUnavailable,
+    AwsSetupNotOpen,
+    AwsSetupMovedOn,
+}
+impl ErrorCode for CloudAwsApproveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::AwsSetupNotOpen => "aws_setup_not_open",
+            Self::AwsSetupMovedOn => "aws_setup_moved_on",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsRemoveError {
+    AwsSetupUnavailable,
+    AwsSetupNotOpen,
+    AwsSetupMovedOn,
+}
+impl ErrorCode for CloudAwsRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::AwsSetupNotOpen => "aws_setup_not_open",
+            Self::AwsSetupMovedOn => "aws_setup_moved_on",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsAgainError {
+    AwsSetupUnavailable,
+    AwsSetupNotOpen,
+    AwsSetupMovedOn,
+}
+impl ErrorCode for CloudAwsAgainError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::AwsSetupNotOpen => "aws_setup_not_open",
+            Self::AwsSetupMovedOn => "aws_setup_moved_on",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsCloseError {
+    AwsSetupUnavailable,
+    AwsAuditUnavailable,
+}
+impl ErrorCode for CloudAwsCloseError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::AwsAuditUnavailable => "aws_audit_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAwsGatewayError {
+    AwsSetupUnavailable,
+    AwsSetupNotOpen,
+    AwsSetupMovedOn,
+    AwsDenied,
+    AwsUnavailable,
+    AwsStackStuck,
+}
+impl ErrorCode for CloudAwsGatewayError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::AwsSetupUnavailable => "aws_setup_unavailable",
+            Self::AwsSetupNotOpen => "aws_setup_not_open",
+            Self::AwsSetupMovedOn => "aws_setup_moved_on",
+            Self::AwsDenied => "aws_denied",
+            Self::AwsUnavailable => "aws_unavailable",
+            Self::AwsStackStuck => "aws_stack_stuck",
+        }
     }
 }
 
@@ -3917,10 +4230,10 @@ impl Method for BoatStatus {
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = NoParams;
     type Answer = dto::BoatStatus;
-    type Error = UnlistedCode;
+    type Error = BoatStatusError;
 }
 pub struct BoatSave;
 impl Method for BoatSave {
@@ -3928,10 +4241,10 @@ impl Method for BoatSave {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(240000));
     type Params = dto::BoatSaveParams;
     type Answer = dto::BoatStatus;
-    type Error = UnlistedCode;
+    type Error = BoatSaveError;
 }
 pub struct BoatSignIn;
 impl Method for BoatSignIn {
@@ -3939,10 +4252,10 @@ impl Method for BoatSignIn {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = NoParams;
     type Answer = dto::BoatStatus;
-    type Error = UnlistedCode;
+    type Error = BoatSignInError;
 }
 pub struct BoatCancelSignIn;
 impl Method for BoatCancelSignIn {
@@ -3950,10 +4263,10 @@ impl Method for BoatCancelSignIn {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = NoParams;
     type Answer = dto::BoatStatus;
-    type Error = UnlistedCode;
+    type Error = BoatCancelSignInError;
 }
 pub struct BoatDisconnect;
 impl Method for BoatDisconnect {
@@ -3961,10 +4274,10 @@ impl Method for BoatDisconnect {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = NoParams;
     type Answer = dto::BoatStatus;
-    type Error = UnlistedCode;
+    type Error = BoatDisconnectError;
 }
 pub struct Agent37Status;
 impl Method for Agent37Status {
@@ -3975,7 +4288,7 @@ impl Method for Agent37Status {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::Agent37Status;
-    type Error = dto::Agent37ErrorCode;
+    type Error = Agent37StatusError;
 }
 pub struct Agent37Save;
 impl Method for Agent37Save {
@@ -3983,10 +4296,10 @@ impl Method for Agent37Save {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::Agent37SaveParams;
     type Answer = dto::Agent37Status;
-    type Error = dto::Agent37ErrorCode;
+    type Error = Agent37SaveError;
 }
 pub struct Agent37Disconnect;
 impl Method for Agent37Disconnect {
@@ -3997,7 +4310,7 @@ impl Method for Agent37Disconnect {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::Agent37Status;
-    type Error = dto::Agent37ErrorCode;
+    type Error = Agent37DisconnectError;
 }
 pub struct CloudRead;
 impl Method for CloudRead {
@@ -4008,7 +4321,7 @@ impl Method for CloudRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::CloudChoice;
-    type Error = dto::CloudErrorCode;
+    type Error = CloudReadError;
 }
 pub struct CloudChoose;
 impl Method for CloudChoose {
@@ -4016,10 +4329,10 @@ impl Method for CloudChoose {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = dto::CloudChooseParams;
     type Answer = dto::CloudChoice;
-    type Error = dto::CloudErrorCode;
+    type Error = CloudChooseError;
 }
 pub struct PreviewOpen;
 impl Method for PreviewOpen {
@@ -4041,7 +4354,7 @@ impl Method for CloudAwsProfiles {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::AwsProfilesResult;
-    type Error = dto::AwsSetupErrorCode;
+    type Error = CloudAwsProfilesError;
 }
 pub struct CloudAwsBegin;
 impl Method for CloudAwsBegin {
@@ -4049,10 +4362,10 @@ impl Method for CloudAwsBegin {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(150000));
     type Params = dto::AwsSetupBeginParams;
     type Answer = dto::AwsSetupResult;
-    type Error = dto::AwsSetupErrorCode;
+    type Error = CloudAwsBeginError;
 }
 pub struct CloudAwsRead;
 impl Method for CloudAwsRead {
@@ -4063,7 +4376,7 @@ impl Method for CloudAwsRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::AwsSetupReadResult;
-    type Error = dto::AwsSetupErrorCode;
+    type Error = CloudAwsReadError;
 }
 pub struct CloudAwsPlan;
 impl Method for CloudAwsPlan {
@@ -4074,7 +4387,7 @@ impl Method for CloudAwsPlan {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AwsSetupPlanParams;
     type Answer = dto::AwsSetupResult;
-    type Error = dto::AwsSetupErrorCode;
+    type Error = CloudAwsPlanError;
 }
 pub struct CloudAwsBack;
 impl Method for CloudAwsBack {
@@ -4085,7 +4398,7 @@ impl Method for CloudAwsBack {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AwsSetupPressParams;
     type Answer = dto::AwsSetupResult;
-    type Error = dto::AwsSetupErrorCode;
+    type Error = CloudAwsBackError;
 }
 pub struct CloudAwsApprove;
 impl Method for CloudAwsApprove {
@@ -4096,7 +4409,7 @@ impl Method for CloudAwsApprove {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AwsSetupPressParams;
     type Answer = dto::AwsSetupResult;
-    type Error = dto::AwsSetupErrorCode;
+    type Error = CloudAwsApproveError;
 }
 pub struct CloudAwsRemove;
 impl Method for CloudAwsRemove {
@@ -4107,7 +4420,7 @@ impl Method for CloudAwsRemove {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AwsSetupPressParams;
     type Answer = dto::AwsSetupResult;
-    type Error = dto::AwsSetupErrorCode;
+    type Error = CloudAwsRemoveError;
 }
 pub struct CloudAwsAgain;
 impl Method for CloudAwsAgain {
@@ -4118,7 +4431,7 @@ impl Method for CloudAwsAgain {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AwsSetupPressParams;
     type Answer = dto::AwsSetupResult;
-    type Error = dto::AwsSetupErrorCode;
+    type Error = CloudAwsAgainError;
 }
 pub struct CloudAwsClose;
 impl Method for CloudAwsClose {
@@ -4129,7 +4442,7 @@ impl Method for CloudAwsClose {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::AwsSetupCloseParams;
     type Answer = Value;
-    type Error = dto::AwsSetupErrorCode;
+    type Error = CloudAwsCloseError;
 }
 pub struct CloudAwsGateway;
 impl Method for CloudAwsGateway {
@@ -4137,10 +4450,10 @@ impl Method for CloudAwsGateway {
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("credential.manage");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(60000));
     type Params = dto::AwsSetupGatewayParams;
     type Answer = dto::AwsSetupGatewayResult;
-    type Error = dto::AwsSetupErrorCode;
+    type Error = CloudAwsGatewayError;
 }
 pub struct CloudBoxesList;
 impl Method for CloudBoxesList {

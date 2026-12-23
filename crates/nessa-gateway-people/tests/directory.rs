@@ -1,11 +1,9 @@
-#[path = "support/asking.rs"]
-mod asking;
 #[path = "support/world.rs"]
 mod world;
 
-use asking::{ask, Happened, Said};
 use nessa_auth::application::ports::AccessError;
 use nessa_enterprise::domain::{Membership, TeamMembers};
+use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_protocol::product::methods::{DirectorySearch, DirectoryTeams};
 use serde_json::{json, Value};
 use world::{caller, org, person, team, view, World, NOW_MS};

@@ -7851,18 +7851,15 @@ export interface BoatSaveParams {
   /** Boat infrastructure token. Never returned or logged. */
   token: string
 }
-/** Typed Boat connection refusals. boat_sign_in_unavailable: this build names no Boat OAuth app, so boat.signIn is not offered; a pasted token still is. Worker unavailable requires a matching Nessa release image; environment blocks credentials requires allowing connected agents in the dedicated Boat environment. Provisioning and cleanup uncertainty require reconciliation, not automatic replacement. No code or diagnostic contains credential values. */
+/** Typed Boat connection refusals. boat_sign_in_unavailable: this build names no Boat OAuth app, so boat.signIn is not offered; a pasted token still is. Worker unavailable requires a matching Nessa release image; environment blocks credentials requires allowing connected agents in the dedicated Boat environment. No code or diagnostic contains credential values. */
 export const BoatErrorCode = {
   VaultLocked: "vault_locked",
-  BoatNotConfigured: "boat_not_configured",
   InvalidRequest: "invalid_request",
   BoatStorageUnavailable: "boat_storage_unavailable",
   BoatResourceMissing: "boat_resource_missing",
   BoatUnreachable: "boat_unreachable",
   BoatWorkerUnavailable: "boat_worker_unavailable",
   BoatEnvironmentBlocksCredentials: "boat_environment_blocks_credentials",
-  BoatProvisioningUncertain: "boat_provisioning_uncertain",
-  BoatCleanupUncertain: "boat_cleanup_uncertain",
   BoatSignInUnavailable: "boat_sign_in_unavailable",
 } as const
 export type BoatErrorCode = (typeof BoatErrorCode)[keyof typeof BoatErrorCode]
@@ -7897,7 +7894,7 @@ export interface Agent37SaveParams {
   /** Agent37 workspace API key (sk_live_...). Never returned or logged. */
   key: string
 }
-/** Typed Agent37 connection refusals. Not configured: no workspace is saved. Unavailable: the key was refused, the wallet or instance limit does not allow it, or the release's runtime template is not published there. Provisioning and cleanup uncertainty require reconciliation, not automatic replacement. No code or diagnostic contains credential values. */
+/** Typed Agent37 connection refusals. Not configured: no workspace is saved. Unavailable: the key was refused, the wallet or instance limit does not allow it, or the release's runtime template is not published there. No code or diagnostic contains credential values. */
 export const Agent37ErrorCode = {
   VaultLocked: "vault_locked",
   Agent37NotConfigured: "agent37_not_configured",
@@ -7906,8 +7903,6 @@ export const Agent37ErrorCode = {
   Agent37ResourceMissing: "agent37_resource_missing",
   Agent37Unreachable: "agent37_unreachable",
   Agent37Unavailable: "agent37_unavailable",
-  Agent37ProvisioningUncertain: "agent37_provisioning_uncertain",
-  Agent37CleanupUncertain: "agent37_cleanup_uncertain",
 } as const
 export type Agent37ErrorCode = (typeof Agent37ErrorCode)[keyof typeof Agent37ErrorCode]
 /** Secret-free saved Agent37 connection state. Connected means validation succeeded when saved. */
@@ -7924,7 +7919,7 @@ export type Cloud = (typeof Cloud)[keyof typeof Cloud]
 export interface CloudChooseParams {
   cloud: Cloud
 }
-/** Typed refusals of the cloud choice. Not configured: the cloud chosen has no saved connection. Storage unavailable: the choice, or its record, could not be read or kept; nothing changed. */
+/** Typed refusals of the cloud choice. Not configured: the cloud chosen has no saved connection. Storage unavailable: the choice, or its record, could not be read or kept. */
 export const CloudErrorCode = {
   VaultLocked: "vault_locked",
   CloudNotConfigured: "cloud_not_configured",

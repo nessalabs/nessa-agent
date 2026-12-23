@@ -532,27 +532,150 @@
     "vault.confirmRecoveryCode": { "changes": true, "repeat": "once" },
     "vault.unlockWithRecoveryCode": { "changes": true, "repeat": "once" },
     "vault.lock": { "changes": true, "repeat": "once" },
-    "boat.status": { "changes": false, "repeat": "safe" },
-    "boat.save": { "changes": true, "repeat": "once" },
-    "boat.signIn": { "changes": true, "repeat": "once" },
-    "boat.cancelSignIn": { "changes": true, "repeat": "once" },
-    "boat.disconnect": { "changes": true, "repeat": "once" },
-    "agent37.status": { "changes": false, "repeat": "safe" },
-    "agent37.save": { "changes": true, "repeat": "once" },
-    "agent37.disconnect": { "changes": true, "repeat": "once" },
-    "cloud.read": { "changes": false, "repeat": "safe" },
-    "cloud.choose": { "changes": true, "repeat": "once" },
+    "boat.status": {
+      "answeredWithin": 60,
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["boat_storage_unavailable", "boat_unreachable"]
+    },
+    "boat.save": {
+      "answeredWithin": 240,
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "vault_locked",
+        "boat_worker_unavailable",
+        "boat_environment_blocks_credentials",
+        "boat_resource_missing",
+        "boat_storage_unavailable",
+        "boat_unreachable"
+      ]
+    },
+    "boat.signIn": {
+      "answeredWithin": 60,
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "vault_locked",
+        "boat_sign_in_unavailable",
+        "boat_storage_unavailable",
+        "boat_unreachable"
+      ]
+    },
+    "boat.cancelSignIn": {
+      "answeredWithin": 60,
+      "changes": true,
+      "repeat": "once",
+      "errors": ["boat_storage_unavailable", "boat_unreachable"]
+    },
+    "boat.disconnect": {
+      "answeredWithin": 60,
+      "changes": true,
+      "repeat": "once",
+      "errors": ["vault_locked", "boat_storage_unavailable", "boat_unreachable"]
+    },
+    "agent37.status": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["agent37_storage_unavailable", "agent37_unavailable"]
+    },
+    "agent37.save": {
+      "answeredWithin": 150,
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "vault_locked",
+        "agent37_not_configured",
+        "agent37_unavailable",
+        "agent37_resource_missing",
+        "agent37_storage_unavailable",
+        "agent37_unreachable"
+      ]
+    },
+    "agent37.disconnect": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["vault_locked", "agent37_not_configured", "agent37_storage_unavailable"]
+    },
+    "cloud.read": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["cloud_storage_unavailable"]
+    },
+    "cloud.choose": {
+      "answeredWithin": 60,
+      "changes": true,
+      "repeat": "once",
+      "errors": ["vault_locked", "cloud_not_configured", "cloud_storage_unavailable"]
+    },
     "preview.open": { "changes": true, "repeat": "once" },
-    "cloud.aws.profiles": { "changes": false, "repeat": "safe" },
-    "cloud.aws.begin": { "changes": true, "repeat": "once" },
-    "cloud.aws.read": { "changes": false, "repeat": "safe" },
-    "cloud.aws.plan": { "changes": true, "repeat": "once" },
-    "cloud.aws.back": { "changes": true, "repeat": "once" },
-    "cloud.aws.approve": { "changes": true, "repeat": "once" },
-    "cloud.aws.remove": { "changes": true, "repeat": "once" },
-    "cloud.aws.again": { "changes": true, "repeat": "once" },
-    "cloud.aws.close": { "changes": true, "repeat": "once" },
-    "cloud.aws.gateway": { "changes": false, "repeat": "safe" },
+    "cloud.aws.profiles": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["aws_setup_unavailable"]
+    },
+    "cloud.aws.begin": {
+      "answeredWithin": 150,
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "aws_setup_unavailable",
+        "aws_profile_unknown",
+        "aws_region_needed",
+        "aws_denied",
+        "aws_unavailable",
+        "aws_stack_stuck",
+        "aws_audit_unavailable"
+      ]
+    },
+    "cloud.aws.read": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["aws_setup_unavailable"]
+    },
+    "cloud.aws.plan": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_setup_unavailable", "aws_setup_not_open", "aws_setup_moved_on"]
+    },
+    "cloud.aws.back": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_setup_unavailable", "aws_setup_not_open", "aws_setup_moved_on"]
+    },
+    "cloud.aws.approve": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_setup_unavailable", "aws_setup_not_open", "aws_setup_moved_on"]
+    },
+    "cloud.aws.remove": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_setup_unavailable", "aws_setup_not_open", "aws_setup_moved_on"]
+    },
+    "cloud.aws.again": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_setup_unavailable", "aws_setup_not_open", "aws_setup_moved_on"]
+    },
+    "cloud.aws.close": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["aws_setup_unavailable", "aws_audit_unavailable"]
+    },
+    "cloud.aws.gateway": {
+      "answeredWithin": 60,
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "aws_setup_unavailable",
+        "aws_setup_not_open",
+        "aws_setup_moved_on",
+        "aws_denied",
+        "aws_unavailable",
+        "aws_stack_stuck"
+      ]
+    },
     "cloud.boxes.list": { "changes": false, "repeat": "safe" },
     "cloud.boxes.create": { "changes": true, "repeat": "once", "answeredWithin": 240 },
     "cloud.boxes.ensure": { "changes": true, "repeat": "once", "answeredWithin": 240 },

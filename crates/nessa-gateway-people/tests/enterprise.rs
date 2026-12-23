@@ -1,9 +1,6 @@
-#[path = "support/asking.rs"]
-mod asking;
 #[path = "support/world.rs"]
 mod world;
 
-use asking::{ask, Happened, Said};
 use nessa_auth::application::org_publication::RuleChangeError;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::domain::{MembershipRole, PersonName};
@@ -13,6 +10,7 @@ use nessa_enterprise::application::{
 };
 use nessa_enterprise::domain::{EnterpriseId, OrgEntry, OrgName, Refusal, Revision, Standing};
 use nessa_gateway_frame::testing::SignedIn;
+use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_frame::Handle;
 use nessa_gateway_people::EnterpriseArea;
 use nessa_product_values::Method;

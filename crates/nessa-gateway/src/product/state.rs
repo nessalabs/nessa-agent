@@ -298,11 +298,8 @@ pub struct MachineRoutes {
     /// `devices_unavailable`.
     pub devices: Option<Arc<nessa_gateway_machines::devices::application::Devices>>,
     #[cfg(unix)]
-    pub workspaces: Option<Arc<nessa_gateway_machines::workspaces::application::Workspaces>>,
-    #[cfg(unix)]
     pub cloud_boxes: Option<Arc<nessa_gateway_machines::workspaces::application::CloudBoxes>>,
     pub compute: Option<Arc<nessa_gateway_machines::compute::application::ComputeDesk>>,
-    pub cloud_aws: Option<Arc<nessa_aws_setup::application::Desk>>,
     pub remote_gateways: Option<Arc<crate::remote_gateways::application::RemoteGateways>>,
 }
 
@@ -862,15 +859,6 @@ impl ProductRouteState {
         self
     }
 
-    /// Register channel workspace allocation.
-    #[cfg(unix)]
-    pub fn with_workspaces(
-        mut self,
-        workspaces: Arc<nessa_gateway_machines::workspaces::application::Workspaces>,
-    ) -> Self {
-        self.machines.workspaces = Some(workspaces);
-        self
-    }
     /// Register persistent cloud gateway VM orchestration.
     #[cfg(unix)]
     pub fn with_cloud_boxes(
@@ -878,10 +866,6 @@ impl ProductRouteState {
         cloud_boxes: Arc<nessa_gateway_machines::workspaces::application::CloudBoxes>,
     ) -> Self {
         self.machines.cloud_boxes = Some(cloud_boxes);
-        self
-    }
-    pub fn with_cloud_aws(mut self, desk: Arc<nessa_aws_setup::application::Desk>) -> Self {
-        self.machines.cloud_aws = Some(desk);
         self
     }
     pub fn with_remote_gateways(

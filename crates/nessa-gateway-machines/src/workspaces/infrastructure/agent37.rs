@@ -184,13 +184,14 @@ impl Provider for Agent37Provider {
     async fn validate(&self, account: &CloudAccount, vm: &VmSpec) -> Result<(), Failure> {
         let account = agent37(account)?;
         let machines = self.machines(account)?;
+        let spec = spec(vm, None)?;
         // One key for the install, registered for the whole workspace;
         // registering it again is accepted.
         machines
             .register(&identity(account)?, "nessa")
             .await
             .map_err(failure)?;
-        machines.prepare(&spec(vm, None)?).await.map_err(failure)
+        machines.prepare(&spec).await.map_err(failure)
     }
     async fn create(
         &self,

@@ -20338,19 +20338,16 @@
       "description": "Connect a user-owned Boat account. The gateway validates the token and its release worker image, configures its dedicated agent environment, then encrypts the token in the unlocked vault. Does not authenticate a model subscription."
     },
     "BoatErrorCode": {
-      "description": "Typed Boat connection refusals. boat_sign_in_unavailable: this build names no Boat OAuth app, so boat.signIn is not offered; a pasted token still is. Worker unavailable requires a matching Nessa release image; environment blocks credentials requires allowing connected agents in the dedicated Boat environment. Provisioning and cleanup uncertainty require reconciliation, not automatic replacement. No code or diagnostic contains credential values.",
+      "description": "Typed Boat connection refusals. boat_sign_in_unavailable: this build names no Boat OAuth app, so boat.signIn is not offered; a pasted token still is. Worker unavailable requires a matching Nessa release image; environment blocks credentials requires allowing connected agents in the dedicated Boat environment. No code or diagnostic contains credential values.",
       "type": "string",
       "enum": [
         "vault_locked",
-        "boat_not_configured",
         "invalid_request",
         "boat_storage_unavailable",
         "boat_resource_missing",
         "boat_unreachable",
         "boat_worker_unavailable",
         "boat_environment_blocks_credentials",
-        "boat_provisioning_uncertain",
-        "boat_cleanup_uncertain",
         "boat_sign_in_unavailable"
       ]
     },
@@ -20431,7 +20428,7 @@
       "description": "Connect a user-owned Agent37 workspace. The gateway makes this install's SSH key, registers it with the workspace, checks the release's pinned runtime template, then encrypts the key, the SSH key and the template in the unlocked vault."
     },
     "Agent37ErrorCode": {
-      "description": "Typed Agent37 connection refusals. Not configured: no workspace is saved. Unavailable: the key was refused, the wallet or instance limit does not allow it, or the release's runtime template is not published there. Provisioning and cleanup uncertainty require reconciliation, not automatic replacement. No code or diagnostic contains credential values.",
+      "description": "Typed Agent37 connection refusals. Not configured: no workspace is saved. Unavailable: the key was refused, the wallet or instance limit does not allow it, or the release's runtime template is not published there. No code or diagnostic contains credential values.",
       "type": "string",
       "enum": [
         "vault_locked",
@@ -20440,9 +20437,7 @@
         "agent37_storage_unavailable",
         "agent37_resource_missing",
         "agent37_unreachable",
-        "agent37_unavailable",
-        "agent37_provisioning_uncertain",
-        "agent37_cleanup_uncertain"
+        "agent37_unavailable"
       ]
     },
     "Agent37Status": {
@@ -20475,7 +20470,7 @@
       "description": "Make new thread VMs on this cloud, which must be connected. A thread whose VM exists stays on the cloud it was made on."
     },
     "CloudErrorCode": {
-      "description": "Typed refusals of the cloud choice. Not configured: the cloud chosen has no saved connection. Storage unavailable: the choice, or its record, could not be read or kept; nothing changed.",
+      "description": "Typed refusals of the cloud choice. Not configured: the cloud chosen has no saved connection. Storage unavailable: the choice, or its record, could not be read or kept.",
       "type": "string",
       "enum": [
         "vault_locked",

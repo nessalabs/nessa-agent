@@ -1,15 +1,13 @@
-#[path = "support/asking.rs"]
-mod asking;
 #[path = "support/world.rs"]
 mod world;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use asking::{ask, Happened, Said};
 use nessa_auth::application::org_publication::{OrganizationSnapshot, RuleChangeError};
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::domain::{DirectoryListing, OrganizationRule};
+use nessa_gateway_frame::testing::{ask, Happened, Said};
 use nessa_gateway_people::{OrgPolicyArea, RuleFollower};
 use nessa_protocol::product::generated::ProductMethod;
 use nessa_protocol::product::methods::{OrgPolicyGet, OrgPolicySet};

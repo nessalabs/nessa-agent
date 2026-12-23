@@ -5406,7 +5406,6 @@
       "vault_changed_audit_unavailable": "vault_changed_unrecorded"
     },
     "BoatErrorCode": {
-      "boat_not_configured": "boat_not_connected",
       "boat_storage_unavailable": "unavailable",
       "boat_worker_unavailable": "unavailable"
     },

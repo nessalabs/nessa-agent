@@ -1031,12 +1031,12 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     {
         product = product
-            .with_workspaces(workspace_service)
-            .with_cloud_boxes(cloud_boxes_service);
-        if let Some(desk) = cloud_aws_service {
-            product = product.with_cloud_aws(desk);
-        }
+            .with_cloud_boxes(cloud_boxes_service)
+            .with_areas(super::machines_area::cloud_accounts(&workspace_service));
     }
+    #[cfg(not(unix))]
+    let cloud_aws_service = None;
+    product = product.with_areas(super::machines_area::aws_setup(cloud_aws_service));
     #[cfg(unix)]
     if let Some(github) = github {
         product = product.with_github(github.routes);

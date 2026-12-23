@@ -8471,8 +8471,6 @@ pub struct BoatSaveParams {
 pub enum BoatErrorCode {
     #[serde(rename = "vault_locked")]
     VaultLocked,
-    #[serde(rename = "boat_not_configured")]
-    BoatNotConfigured,
     #[serde(rename = "invalid_request")]
     InvalidRequest,
     #[serde(rename = "boat_storage_unavailable")]
@@ -8485,10 +8483,6 @@ pub enum BoatErrorCode {
     BoatWorkerUnavailable,
     #[serde(rename = "boat_environment_blocks_credentials")]
     BoatEnvironmentBlocksCredentials,
-    #[serde(rename = "boat_provisioning_uncertain")]
-    BoatProvisioningUncertain,
-    #[serde(rename = "boat_cleanup_uncertain")]
-    BoatCleanupUncertain,
     #[serde(rename = "boat_sign_in_unavailable")]
     BoatSignInUnavailable,
 }
@@ -8496,15 +8490,12 @@ impl BoatErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::VaultLocked => "vault_locked",
-            Self::BoatNotConfigured => "boat_not_configured",
             Self::InvalidRequest => "invalid_request",
             Self::BoatStorageUnavailable => "boat_storage_unavailable",
             Self::BoatResourceMissing => "boat_resource_missing",
             Self::BoatUnreachable => "boat_unreachable",
             Self::BoatWorkerUnavailable => "boat_worker_unavailable",
             Self::BoatEnvironmentBlocksCredentials => "boat_environment_blocks_credentials",
-            Self::BoatProvisioningUncertain => "boat_provisioning_uncertain",
-            Self::BoatCleanupUncertain => "boat_cleanup_uncertain",
             Self::BoatSignInUnavailable => "boat_sign_in_unavailable",
         }
     }
@@ -8556,10 +8547,6 @@ pub enum Agent37ErrorCode {
     Agent37Unreachable,
     #[serde(rename = "agent37_unavailable")]
     Agent37Unavailable,
-    #[serde(rename = "agent37_provisioning_uncertain")]
-    Agent37ProvisioningUncertain,
-    #[serde(rename = "agent37_cleanup_uncertain")]
-    Agent37CleanupUncertain,
 }
 impl Agent37ErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -8571,8 +8558,6 @@ impl Agent37ErrorCode {
             Self::Agent37ResourceMissing => "agent37_resource_missing",
             Self::Agent37Unreachable => "agent37_unreachable",
             Self::Agent37Unavailable => "agent37_unavailable",
-            Self::Agent37ProvisioningUncertain => "agent37_provisioning_uncertain",
-            Self::Agent37CleanupUncertain => "agent37_cleanup_uncertain",
         }
     }
 }
@@ -19987,6 +19972,15 @@ impl ProductMethod {
                 TimeLimit::Always(Duration::from_millis(40000))
             }
             ProductMethod::ConversationPeek => TimeLimit::Always(Duration::from_millis(40000)),
+            ProductMethod::BoatStatus => TimeLimit::Always(Duration::from_millis(60000)),
+            ProductMethod::BoatSave => TimeLimit::Always(Duration::from_millis(240000)),
+            ProductMethod::BoatSignIn => TimeLimit::Always(Duration::from_millis(60000)),
+            ProductMethod::BoatCancelSignIn => TimeLimit::Always(Duration::from_millis(60000)),
+            ProductMethod::BoatDisconnect => TimeLimit::Always(Duration::from_millis(60000)),
+            ProductMethod::Agent37Save => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::CloudChoose => TimeLimit::Always(Duration::from_millis(60000)),
+            ProductMethod::CloudAwsBegin => TimeLimit::Always(Duration::from_millis(150000)),
+            ProductMethod::CloudAwsGateway => TimeLimit::Always(Duration::from_millis(60000)),
             ProductMethod::CloudBoxesCreate => TimeLimit::Always(Duration::from_millis(240000)),
             ProductMethod::CloudBoxesEnsure => TimeLimit::Always(Duration::from_millis(240000)),
             ProductMethod::CloudBoxesWake => TimeLimit::Always(Duration::from_millis(150000)),

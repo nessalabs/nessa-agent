@@ -111,6 +111,26 @@ answered_by_areas! {
     CredentialList
     CredentialRevoke
     BrowserLoginCode
+    BoatStatus
+    BoatSave
+    BoatSignIn
+    BoatCancelSignIn
+    BoatDisconnect
+    Agent37Status
+    Agent37Save
+    Agent37Disconnect
+    CloudRead
+    CloudChoose
+    CloudAwsProfiles
+    CloudAwsBegin
+    CloudAwsRead
+    CloudAwsPlan
+    CloudAwsBack
+    CloudAwsApprove
+    CloudAwsRemove
+    CloudAwsAgain
+    CloudAwsClose
+    CloudAwsGateway
 }
 
 pub(super) use answered_by_an_area;

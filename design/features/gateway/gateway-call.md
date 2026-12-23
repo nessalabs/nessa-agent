@@ -217,6 +217,13 @@ no area sets up fails the test that composes a real server.
   refused as `credential_store_unavailable`, and the answer says that it may have
   happened. A refused `credential.revoke` that took back a waiting login code says
   so too.
+- `boat.*`, `agent37.*`, `cloud.read`, `cloud.choose` and `cloud.aws.*`: a change whose
+  save failed, or whose new state couldn't be read back, says that it may have happened. So does
+  a key or token that a cloud refused after it had begun to set up the workspace for it,
+  choosing Boat when its sign-in has run out, because that sign-in is then forgotten, and
+  leaving Agent37 with a locked vault, because new boxes may already go to Boat again. A
+  gateway on Windows refuses the first four as `unknown_method`, and an installed app is no longer offered a method its gateway doesn't answer. When the vault or a cloud
+  fails in a way that only making a box can, the answer is `temporarily_unavailable`.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review
