@@ -186,20 +186,30 @@ export function crumbFindings(
   })
 }
 
+export function codeFindings(lines: readonly string[]): readonly string[] {
+  return lines.map(
+    (line) =>
+      `the code block that starts ${quoted(line)} draws a second background behind its text: a block of code is one panel, and only code inside a sentence is a chip`,
+  )
+}
+
 export function screenFindings({
   rest,
   hovered = [],
   tiles = [],
   crumbs = [],
+  code = [],
 }: {
   readonly rest: readonly MeasuredRow[]
   readonly hovered?: readonly MeasuredRow[]
   readonly tiles?: readonly MeasuredRow[]
   readonly crumbs?: readonly MeasuredCrumb[]
+  readonly code?: readonly string[]
 }): readonly string[] {
   return [
     ...new Set([
       ...crumbFindings(crumbs),
+      ...codeFindings(code),
       ...alignmentFindings(rest),
       ...markFindings(rest),
       ...markFindings(tiles),
@@ -561,4 +571,14 @@ export function collectCrumbs({
     }
     return []
   })
+}
+
+export function collectFilledCode({
+  scope = null,
+}: { readonly scope?: string | null } = {}): string[] {
+  const root = scope ? document.querySelector(scope) : document.body
+  if (!root) return []
+  return Array.from(root.querySelectorAll("pre > code"))
+    .filter((code) => getComputedStyle(code).backgroundColor !== "rgba(0, 0, 0, 0)")
+    .map((code) => (code.textContent ?? "").trim().slice(0, 40))
 }

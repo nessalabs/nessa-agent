@@ -566,6 +566,11 @@
   list-style: none;
 }
 
+.library-own-folders .glass-folder {
+  width: 34px;
+  height: auto;
+}
+
 .library-folders-failed,
 .library-unread {
   margin: 0 0 22px;
