@@ -1,4 +1,4 @@
-import { NessaRpcError, type AppReview } from "@nessa/client/internal"
+import { refusalCode, type AppReview } from "@nessa/client/internal"
 import {
   handInstalledAppCredential,
   installedAppGrants,
@@ -81,8 +81,7 @@ async function issueAndHand(
   const issued = await gateway
     .issueCredential(appId, requestId(), digest)
     .catch((cause: unknown) => {
-      if (cause instanceof NessaRpcError && cause.code === "app_requests_nothing")
-        return undefined
+      if (refusalCode(cause) === "app_requests_nothing") return undefined
       throw cause
     })
   const running = await runsNow(appId)

@@ -10,7 +10,11 @@ import {
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { attempts } from "../../devices/ui/attempts"
-import { gatewayStatusLabel, type GatewaySnapshot } from "../../workspace"
+import {
+  GatewayRegistryError,
+  gatewayStatusLabel,
+  type GatewaySnapshot,
+} from "../../workspace"
 import { DialogAlert } from "../../ui/dialog-alert"
 import { DesktopIcon } from "../../ui/icons"
 import { Group, ItemRow, RowAction } from "./settings-controls"
@@ -100,8 +104,7 @@ export function GatewaysTab() {
       await action()
     } catch (err) {
       if (!mountedRef.current || registryGenerationRef.current !== generation) return
-      // A cloud's refusal is said on the box's own row; anything else here.
-      if (!(typeof err === "object" && err !== null && "refusal" in err))
+      if (!(err instanceof GatewayRegistryError && err.reason === "said-on-row"))
         setRowError(err instanceof Error ? err.message : fallbackError)
     } finally {
       if (mountedRef.current && registryGenerationRef.current === generation) {

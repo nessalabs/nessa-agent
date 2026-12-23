@@ -7,7 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react"
-import { NessaRpcError, personInviteFault, personRefusal } from "@nessa/client/internal"
+import { personInviteFault, refusalCode } from "@nessa/client/internal"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Input } from "@nessa-ui/react/input"
@@ -52,10 +52,6 @@ const keeperWords: Record<InviteKeeper, string> = {
 const fits: InviteFits = (invite) => {
   const fault = personInviteFault({ email: invite.email, displayName: invite.name })
   return fault === "displayName" ? "name" : fault
-}
-
-function refusalCode(error: unknown): string | undefined {
-  return personRefusal(error) ?? (error instanceof NessaRpcError ? error.code : undefined)
 }
 
 interface ExtraPages {
