@@ -36,7 +36,7 @@ function stepWith(ops) {
     if (!prev.linked && next.linked)
       return { action: "Connect", state: connected(follow) }
     if (prev.phase === "between" && next.phase === "following") {
-      return { action: "Open", state: opened(follow) }
+      return { action: "Open", state: opened(follow) ?? follow }
     }
     if (prev.phase === "refused" && next.phase === "thrown") {
       return { action: "Throw", state: thrown(follow)?.follow ?? follow }

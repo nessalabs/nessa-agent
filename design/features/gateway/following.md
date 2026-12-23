@@ -192,11 +192,13 @@ What each keeps, moves or drops:
 | Any | The caller leaves, or its signal aborts | What waits is dropped; stop on the gateway |
 | Any | A frame with another number | Dropped |
 
-The pause doubles from 250 ms to 10 s and starts over once a follow has been live for
+The pause doubles from 250 ms to 10 s, less up to half by chance so that not all
+follows come back together, and starts over once a follow has been live for
 10 s. There is none after a slow caller, who sets the pace. Reconnecting belongs to
 the connection, not to a follow.
 
-Room is 16 changes, and a start counts once however many parts it has. The caller holds
+Room is 16 changes. A start counts once however many parts it has, and so do the facts
+without a place that come before an open's first part without `more`. The caller holds
 all of a start in the end, so the memory for it is what showing the thing takes anyway.
 
 ## What this replaces
@@ -235,7 +237,7 @@ retires the page and its model, or cuts them down to what is left.
   Tier: pr
 
 - **FOLLOW-007**: The client's pure follow ends up to date, refused or left in every state it can reach, with places in every part of a start or only at its end; it waits for no more than its room, says `live` only for a complete copy, gives a later start in one piece, goes on inside a start that was cut, and waits longer after each ending.
-  Required scenarios: every-state-with-places, every-state-with-room-for-two, every-state-with-late-places, slow-caller, cut-start, longer-waits
+  Required scenarios: every-state-with-places, every-state-with-room-for-two, every-state-with-late-places, slow-caller, every-state-with-empty-ends, cut-start, longer-waits
   Tier: pr
 
 The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.

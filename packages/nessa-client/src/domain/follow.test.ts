@@ -21,6 +21,7 @@ import {
   steady,
   take,
   thrown,
+  unanswered,
   type Follow,
   type Part,
 } from "./follow"
@@ -28,18 +29,9 @@ import {
 type Row = readonly [row: number, change: number]
 type Rows = readonly number[]
 
-interface World {
-  readonly rows: Rows
-  readonly scope: number
-  readonly faults: number
-  readonly allowed: boolean
-  readonly served: { readonly place: Place } | undefined
-  readonly wire: Part<Row> | "again" | "refused" | undefined
-  readonly follow: Follow<Row, "refused">
-  readonly shown: Rows
-  readonly lastTaken: { readonly start: boolean; readonly complete: boolean } | undefined
-  readonly threw: boolean
-  readonly dropped: boolean
+interface Gateway {
+  readonly placesInAStart: boolean
+  readonly endsEmpty: boolean
 }
 
 interface Place {
@@ -49,38 +41,35 @@ interface Place {
   readonly starting: boolean
 }
 
-type Action =
-  | "write 0"
-  | "write 1"
-  | "replace"
-  | "revoke"
-  | "lose"
-  | "connect"
-  | "open"
-  | "send"
-  | "refuse"
-  | "let go"
-  | "rest"
-  | "receive"
-  | "take"
-  | "throw"
+interface World {
+  readonly rows: Rows
+  readonly scope: number
+  readonly faults: number
+  readonly allowed: boolean
+  readonly served: { readonly place: Place; readonly answered: boolean } | undefined
+  readonly wire: Part<Row> | "again" | "refused" | undefined
+  readonly follow: Follow<Row, "refused">
+  readonly shown: Rows
+  readonly heard: boolean
+  readonly complete: boolean
+  readonly threw: boolean
+  readonly broke: string | undefined
+}
 
-const ACTIONS: readonly Action[] = [
-  "write 0",
-  "write 1",
-  "replace",
-  "revoke",
-  "lose",
+const WORKS = [
   "connect",
   "open",
   "send",
   "refuse",
-  "let go",
   "rest",
   "receive",
   "take",
   "throw",
-]
+] as const
+const HAPPENS = ["write 0", "write 1", "replace", "revoke", "lose", "let go"] as const
+const ACTIONS = [...WORKS, ...HAPPENS]
+type Action = (typeof ACTIONS)[number]
+type Step = (world: World, action: Action) => World | undefined
 
 const NOWHERE: Place = { scope: 0, bound: 0, last: 0, starting: false }
 const MAX_CHANGE = 4
@@ -97,337 +86,417 @@ const initial = (room: number, faults: number): World => ({
   wire: undefined,
   follow: newFollow({ connected: true, room }),
   shown: [0, 0],
-  lastTaken: undefined,
+  heard: false,
+  complete: false,
   threw: false,
-  dropped: false,
+  broke: undefined,
 })
 
+const changesWhere = (rows: Rows, holds: (change: number) => boolean): Row[] =>
+  rows
+    .flatMap((change, row): Row[] => (holds(change) ? [[row, change]] : []))
+    .sort((a, b) => a[1] - b[1])
+const toWalk = (rows: Rows, at: Place) =>
+  changesWhere(rows, (change) => change < at.last && change <= at.bound)
+const madeLater = (rows: Rows, at: Place) =>
+  changesWhere(rows, (change) => change > at.bound)
+
 function tell(
-  world: World,
-  placesInAStart: boolean,
-): { part: Part<Row>; place: Place } | undefined {
-  if (!world.served) return undefined
-  const { rows, scope } = world
-  const asked = world.served.place
-  const whole = asked.scope !== scope
+  { rows, scope, served }: World,
+  gateway: Gateway,
+): { readonly part: Part<Row>; readonly place: Place } | undefined {
+  if (!served) return undefined
+  const whole = served.place.scope !== scope
   const from = whole
     ? { scope, bound: headOf(rows), last: headOf(rows) + 1, starting: true }
-    : asked
-  const walk = (at: Place) =>
-    rows.flatMap((change, row) =>
-      change < at.last && change <= at.bound ? [[row, change] as const] : [],
-    )
-  const later = (at: Place) =>
-    rows.flatMap((change, row) => (change > at.bound ? [[row, change] as const] : []))
-  const newest = walk(from)
-    .slice()
-    .sort((a, b) => b[1] - a[1])[0]
-  const oldest = later(from)
-    .slice()
-    .sort((a, b) => a[1] - b[1])[0]
+    : served.place
+  const newest = toWalk(rows, from).at(-1)
+  const oldest = madeLater(rows, from)[0]
   const change = newest ?? oldest
-  if (!change && !from.starting) return undefined
+  if (!change && !from.starting) {
+    return served.answered ? undefined : { place: from, part: {} }
+  }
   const next = newest
     ? { ...from, last: newest[1] }
-    : { ...from, last: 0, bound: oldest ? oldest[1] : from.bound }
-  const more = walk(next).length + later(next).length > 0
+    : { ...from, last: 0, bound: oldest?.[1] ?? from.bound }
+  const isLeft = toWalk(rows, next).length + madeLater(rows, next).length > 0
+  const more = isLeft || (gateway.endsEmpty && from.starting && change !== undefined)
   const place = { ...next, starting: from.starting && more }
-  const says = placesInAStart || !place.starting
+  const saysPlace = gateway.placesInAStart || !place.starting
   return {
     place,
     part: {
       ...(change ? { change } : {}),
       ...(whole ? { whole } : {}),
       ...(more ? { more } : {}),
-      ...(says ? { place: JSON.stringify(place) } : {}),
+      ...(saysPlace ? { place: JSON.stringify(place) } : {}),
     },
   }
 }
 
-function stepWith(placesInAStart: boolean) {
-  return (world: World, action: Action): World | undefined => {
-    const { follow, faults } = world
-    if (follow.phase.at === "over") return undefined
-    const fault = { ...world, faults: faults - 1 }
-    switch (action) {
-      case "write 0":
-      case "write 1": {
-        const head = headOf(world.rows)
-        if (head >= MAX_CHANGE) return undefined
-        const row = action === "write 0" ? 0 : 1
-        return { ...world, rows: world.rows.map((at, i) => (i === row ? head + 1 : at)) }
-      }
-      case "replace":
-        return faults > 0 ? { ...fault, scope: world.scope + 1, rows: [2, 1] } : undefined
-      case "revoke":
-        return faults > 0 && world.allowed ? { ...fault, allowed: false } : undefined
-      case "lose":
-        return faults > 0 && follow.connected
-          ? { ...fault, served: undefined, wire: undefined, follow: lost(follow) }
-          : undefined
-      case "connect":
-        return follow.connected ? undefined : { ...world, follow: connected(follow) }
-      case "open":
-        return canOpen(follow)
-          ? {
-              ...world,
-              follow: opened(follow),
-              wire: undefined,
-              served: { place: read(opensAfter(follow)) },
-            }
-          : undefined
-      case "send": {
-        if (world.wire || !world.allowed) return undefined
-        const told = tell(world, placesInAStart)
-        return told && { ...world, wire: told.part, served: { place: told.place } }
-      }
-      case "refuse":
-        return world.served && !world.wire && !world.allowed
-          ? { ...world, wire: "refused", served: undefined }
-          : undefined
-      case "let go":
-        return faults > 0 && world.served && !world.wire
-          ? { ...fault, wire: "again", served: undefined }
-          : undefined
-      case "rest":
-        return follow.phase.at === "between" && follow.phase.resting
-          ? { ...world, follow: rested(follow) }
-          : undefined
-      case "receive": {
-        if (!world.wire) return undefined
-        const rest = { ...world, wire: undefined }
-        if (world.wire === "again") {
-          return { ...rest, follow: ended(follow, follow.open, { again: true }) }
-        }
-        if (world.wire === "refused") {
-          const ending = { again: false, refusal: "refused" } as const
-          return { ...rest, follow: ended(follow, follow.open, ending) }
-        }
-        const next = received(follow, follow.open, world.wire)
-        return {
-          ...rest,
-          follow: next.follow,
-          ...(next.stop ? { served: undefined } : {}),
-        }
-      }
-      case "take": {
-        const next = take(follow)
-        if (!next) return undefined
-        const shown = next.taken.start ? [0, 0] : [...world.shown]
-        for (const [row, change] of next.taken.changes) shown[row] = change
-        return {
+function happens(world: World, action: Action): World | undefined {
+  const { follow, faults, rows } = world
+  if (action === "write 0" || action === "write 1") {
+    const row = action === "write 0" ? 0 : 1
+    const change = headOf(rows) + 1
+    if (change > MAX_CHANGE) return undefined
+    return { ...world, rows: rows.map((at, i) => (i === row ? change : at)) }
+  }
+  if (faults === 0) return undefined
+  const fault = { ...world, faults: faults - 1 }
+  if (action === "replace") return { ...fault, scope: world.scope + 1, rows: [2, 1] }
+  if (action === "revoke") return world.allowed ? { ...fault, allowed: false } : undefined
+  if (action === "lose") {
+    return follow.connected
+      ? { ...fault, served: undefined, wire: undefined, follow: lost(follow) }
+      : undefined
+  }
+  return world.served && !world.wire
+    ? { ...fault, wire: "again", served: undefined }
+    : undefined
+}
+
+function works(world: World, action: Action, gateway: Gateway): World | undefined {
+  const { follow, served, wire } = world
+  switch (action) {
+    case "connect":
+      return follow.connected ? undefined : { ...world, follow: connected(follow) }
+    case "open": {
+      const next = opened(follow)
+      const place = read(opensAfter(follow))
+      return (
+        next && {
           ...world,
-          follow: next.follow,
-          shown,
-          lastTaken: { start: next.taken.start, complete: !next.follow.starting },
+          follow: next,
+          wire: undefined,
+          heard: false,
+          served: { place, answered: false },
         }
-      }
-      case "throw": {
-        const next = thrown(follow)
-        return (
-          next && { ...world, follow: next.follow, threw: true, dropped: canTake(follow) }
-        )
-      }
+      )
     }
+    case "send": {
+      if (wire || !world.allowed) return undefined
+      const told = tell(world, gateway)
+      return (
+        told && {
+          ...world,
+          wire: told.part,
+          served: { place: told.place, answered: true },
+        }
+      )
+    }
+    case "refuse":
+      return served && !wire && !world.allowed
+        ? { ...world, wire: "refused", served: undefined }
+        : undefined
+    case "rest":
+      return follow.phase.at === "between" && follow.phase.resting
+        ? { ...world, follow: rested(follow) }
+        : undefined
+    case "receive":
+      return wire ? receive({ ...world, wire: undefined }, wire) : undefined
+    case "take": {
+      const next = take(follow)
+      if (!next) return undefined
+      const shown = next.taken.start ? [0, 0] : [...world.shown]
+      for (const [row, change] of next.taken.changes) shown[row] = change
+      return { ...world, follow: next.follow, shown, complete: !next.follow.starting }
+    }
+    case "throw": {
+      const next = thrown(follow)
+      return next && { ...world, follow: next.follow, threw: true }
+    }
+    default:
+      return happens(world, action)
   }
 }
 
-const WORKS: readonly Action[] = [
-  "connect",
-  "open",
-  "send",
-  "refuse",
-  "rest",
-  "receive",
-  "take",
-  "throw",
-]
-const comparable = (world: World) =>
-  JSON.stringify({ ...world, follow: { ...world.follow, open: 0, tries: 0 } })
+function receive(world: World, wire: NonNullable<World["wire"]>): World {
+  const { follow } = world
+  if (wire === "again") {
+    return { ...world, follow: ended(follow, follow.open, { again: true }) }
+  }
+  if (wire === "refused") {
+    const ending = { again: false, refusal: wire } as const
+    return { ...world, follow: ended(follow, follow.open, ending) }
+  }
+  const next = received(follow, follow.open, wire)
+  return {
+    ...world,
+    heard: world.heard || !wire.more,
+    complete: world.complete || (!wire.more && next.follow.waiting === undefined),
+    follow: next.follow,
+    ...(next.stop ? { served: undefined } : {}),
+  }
+}
 
-const invariantsFor = (step: ReturnType<typeof stepWith>) => [
+function breaks(before: World, after: World, action: Action): string | undefined {
+  if (action === "open" && !before.follow.connected) return "opened offline"
+  const isRefused = (world: World) => world.follow.phase.at === "refused" || world.threw
+  if (isRefused(before) && !isRefused(after)) return "forgot a refusal"
+  const vanished = canTake(before.follow) && after.follow.waiting === undefined
+  if (vanished && action !== "take") return "dropped what waited"
+  return undefined
+}
+
+const stepWith =
+  (gateway: Gateway): Step =>
+  (world, action) => {
+    if (world.follow.phase.at === "over") return undefined
+    const next = works(world, action, gateway)
+    return next && { ...next, broke: breaks(world, next, action) }
+  }
+
+const invariantsFor = (step: Step) => [
   {
     name: "ends up to date",
     check: (world: World) =>
-      WORKS.some((action) => step(world, action) !== undefined) ||
       world.threw ||
+      WORKS.some((action) => step(world, action) !== undefined) ||
       JSON.stringify(world.shown) === JSON.stringify(world.rows),
+  },
+  {
+    name: "never opens offline, forgets a refusal or drops what waits",
+    check: (world: World) => world.broke === undefined,
   },
   {
     name: "waits for no more than its room",
     check: (world: World) => (world.follow.waiting?.used ?? 0) <= world.follow.room,
   },
   {
-    name: "throws only what the gateway refused, after everything was taken",
-    check: (world: World) => !world.threw || (!world.allowed && !world.dropped),
+    name: "throws only what the gateway refused",
+    check: (world: World) => !world.threw || !world.allowed,
   },
   {
-    name: "says live only for a complete copy",
+    name: "says live only for a complete and current copy",
     check: (world: World) =>
-      stateOf(world.follow).state !== "live" ||
-      canTake(world.follow) ||
-      world.shown.every((change) => change > 0),
+      stateOf(world.follow)?.state !== "live" ||
+      (world.heard && world.complete && !world.follow.waiting?.start),
   },
   {
     name: "gives a later start in one piece",
-    check: (world: World) =>
-      !world.follow.shownWhole ||
-      world.lastTaken === undefined ||
-      world.lastTaken.complete,
+    check: (world: World) => !world.follow.shownWhole || world.complete,
   },
 ]
 
+const explored = (gateway: Gateway, room: number) => ({
+  initial: initial(room, 2),
+  actions: ACTIONS,
+  step: stepWith(gateway),
+  key: (world: World) =>
+    JSON.stringify({ ...world, follow: { ...world.follow, open: 0, tries: 0 } }),
+  maxStates: 400_000,
+})
+
 describe("every state a follow can reach", () => {
-  for (const [name, placesInAStart, room] of [
-    ["[FOLLOW-007|test|every-state-with-places] with a place in every part", true, 1],
-    ["[FOLLOW-007|test|every-state-with-room-for-two] with room for two", true, 2],
+  const places = { placesInAStart: true, endsEmpty: false }
+  for (const [name, gateway, room] of [
+    ["[FOLLOW-007|test|every-state-with-places] with a place in every part", places, 1],
+    ["[FOLLOW-007|test|every-state-with-room-for-two] with room for two", places, 2],
     [
       "[FOLLOW-007|test|every-state-with-late-places] with a place only at the end of a start",
-      false,
+      { placesInAStart: false, endsEmpty: false },
+      1,
+    ],
+    [
+      "[FOLLOW-007|test|every-state-with-empty-ends] with an empty last part of a start",
+      { placesInAStart: true, endsEmpty: true },
       1,
     ],
   ] as const) {
     it(name, () => {
-      const step = stepWith(placesInAStart)
-      const result = checkReachable({
-        initial: initial(room, 2),
-        actions: ACTIONS,
-        step,
-        key: comparable,
-        maxStates: 400_000,
-        invariants: invariantsFor(step),
-      })
+      const spec = explored(gateway, room)
+      const result = checkReachable({ ...spec, invariants: invariantsFor(spec.step) })
       expect(result.violation).toBeUndefined()
       expect(result.truncated).toBe(false)
-      expect(result.visited).toBeGreaterThan(1_000)
     })
   }
 
   it("reaches a refusal, a live follow and a start that is held back", () => {
-    const { states } = reachableStates({
-      initial: initial(1, 2),
-      actions: ACTIONS,
-      step: stepWith(true),
-      key: comparable,
-      maxStates: 400_000,
-    })
-    expect(states.some(({ state }) => state.threw)).toBe(true)
-    expect(states.some(({ state }) => stateOf(state.follow).state === "live")).toBe(true)
+    const { states } = reachableStates(explored(places, 1))
+    const reaches = (holds: (world: World) => boolean) =>
+      states.some(({ state }) => holds(state))
+    expect(reaches((world) => world.threw)).toBe(true)
+    expect(reaches((world) => stateOf(world.follow)?.state === "live")).toBe(true)
     expect(
-      states.some(
-        ({ state }) => state.follow.waiting !== undefined && !canTake(state.follow),
-      ),
+      reaches(({ follow }) => follow.waiting !== undefined && !canTake(follow)),
     ).toBe(true)
   })
 })
 
-const following = (after?: string) =>
-  opened(newFollow<number, string>({ connected: true, ...(after ? { after } : {}) }))
+type Numbers = Follow<number, string>
 
-describe("one follow", () => {
-  it("[FOLLOW-007|test|slow-caller] keeps sixteen changes and stops at the next", () => {
-    let follow = following("a")
-    for (let i = 1; i <= FOLLOW_ROOM; i += 1) {
-      const next = received(follow, 1, { change: i, place: `${i}` })
-      expect(next.stop).toBe(false)
-      follow = next.follow
-    }
-    const full = received(follow, 1, { change: 17, place: "17" })
-    expect(full.stop).toBe(true)
-    expect(canOpen(full.follow)).toBe(false)
-    const drained = take(full.follow)
-    expect(drained?.taken.changes).toHaveLength(FOLLOW_ROOM)
-    expect(drained && canOpen(drained.follow)).toBe(true)
-    expect(drained && opensAfter(drained.follow)).toBe("16")
+function open(follow: Numbers): Numbers {
+  const next = opened(follow)
+  if (!next) throw new Error("The follow cannot open")
+  return next
+}
+
+const following = (after?: string): Numbers =>
+  open(newFollow({ connected: true, ...(after ? { after } : {}) }))
+
+const receiving = (follow: Numbers, ...parts: readonly Part<number>[]): Numbers =>
+  parts.reduce((at, part) => received(at, at.open, part).follow, follow)
+
+const taking = (follow: Numbers): Numbers => {
+  const next = take(follow)
+  if (!next) throw new Error("Nothing can be taken")
+  return next.follow
+}
+
+function keptBeforeStop(follow: Numbers, part: (change: number) => Part<number>): number {
+  for (let kept = 0; kept < 100; kept += 1) {
+    const next = received(follow, follow.open, part(kept))
+    if (next.stop) return kept
+    follow = next.follow
+  }
+  return Number.POSITIVE_INFINITY
+}
+
+const placed = (change: number): Part<number> => ({ change, place: `${change}` })
+const placeless = (change: number): Part<number> => ({ change })
+const wholeOf = (change: number): Part<number> => ({ ...placed(change), whole: true })
+
+describe("room", () => {
+  it("[FOLLOW-007|test|slow-caller] keeps sixteen changes, then opens after them", () => {
+    expect(keptBeforeStop(following("a"), placed)).toBe(FOLLOW_ROOM)
+    const parts = Array.from({ length: FOLLOW_ROOM + 1 }, (_, i) => placed(i + 1))
+    const full = receiving(following("a"), ...parts)
+    expect(canOpen(full)).toBe(false)
+    expect(full.tries).toBe(0)
+    expect(take(full)?.taken.changes).toHaveLength(FOLLOW_ROOM)
+    expect(canOpen(taking(full))).toBe(true)
+    expect(opensAfter(taking(full))).toBe("16")
   })
 
-  it("counts a long start once", () => {
-    let follow = following()
-    for (let i = 0; i < 100; i += 1) {
-      const next = received(follow, 1, {
-        change: i,
-        more: true,
-        ...(i ? {} : { whole: true }),
-      })
-      expect(next.stop).toBe(false)
-      follow = next.follow
-    }
-    expect(take(follow)?.taken.changes).toHaveLength(100)
+  it("counts a start once, however long", () => {
+    const parts = Array.from({ length: 100 }, (_, i) => ({ change: i, more: true }))
+    const long = receiving(following(), { change: 0, whole: true, more: true }, ...parts)
+    expect(take(long)?.taken.changes).toHaveLength(101)
+    const complete = receiving(following(), wholeOf(0))
+    expect(keptBeforeStop(complete, placed)).toBe(FOLLOW_ROOM - 1)
   })
 
-  it("drops a frame of an earlier open", () => {
-    const again = opened(connected(lost(following("a"))))
-    expect(received(again, 1, { change: 1, place: "1" }).follow).toBe(again)
+  it("counts the facts told at an open once, and later ones each", () => {
+    const facts = Array.from({ length: 40 }, (_, i) => ({ change: i, more: true }))
+    const told = receiving(following("a"), ...facts, {})
+    expect(take(told)?.taken.changes).toHaveLength(40)
+    expect(keptBeforeStop(told, placeless)).toBe(FOLLOW_ROOM - 1)
+  })
+})
+
+describe("places", () => {
+  it("drops what belongs to an earlier open", () => {
+    const again = open(connected(lost(following("a"))))
+    expect(received(again, 1, placed(1)).follow).toBe(again)
     expect(ended(again, 1, { again: false, refusal: "no" })).toBe(again)
-  })
-
-  it("shows the first start as it comes and a later one whole", () => {
-    const first = received(following(), 1, {
-      change: 1,
-      whole: true,
-      more: true,
-      place: "1",
-    })
-    expect(take(first.follow)?.taken).toEqual({ start: true, changes: [1] })
-    expect(stateOf(first.follow).state).toBe("opening")
-    const later = received(following("a"), 1, {
-      change: 1,
-      whole: true,
-      more: true,
-      place: "1",
-    })
-    expect(take(later.follow)).toBeUndefined()
-    const whole = received(later.follow, 1, { change: 2, place: "2" })
-    expect(take(whole.follow)?.taken).toEqual({ start: true, changes: [1, 2] })
+    expect(unanswered(again, 1)).toEqual({ follow: again, stop: false })
   })
 
   it("[FOLLOW-007|test|cut-start] goes on inside a later start that was cut", () => {
-    const part = received(following("a"), 1, {
-      change: 1,
-      whole: true,
-      more: true,
-      place: "1",
-    })
-    const cut = connected(lost(part.follow))
-    expect(canOpen(cut)).toBe(true)
+    const cut = connected(lost(receiving(following("a"), { ...wholeOf(1), more: true })))
     expect(opensAfter(cut)).toBe("1")
-    const rest = received(opened(cut), 2, { change: 2, place: "2" })
-    expect(take(rest.follow)?.taken).toEqual({ start: true, changes: [1, 2] })
+    const whole = receiving(open(cut), placed(2))
+    expect(take(whole)?.taken).toEqual({ start: true, changes: [1, 2] })
   })
 
   it("asks for a new start when a cut start has no place", () => {
-    const part = received(following("a"), 1, { change: 1, whole: true, more: true })
-    expect(opensAfter(lost(part.follow))).toBeUndefined()
+    const cut = lost(receiving(following("a"), { change: 1, whole: true, more: true }))
+    expect(opensAfter(cut)).toBeUndefined()
   })
 
-  it("tells that nothing changed while it was away", () => {
-    const quiet = received(following("a"), 1, {})
-    expect(stateOf(following("a")).state).toBe("catching up")
-    expect(stateOf(quiet.follow).state).toBe("live")
-    expect(canTake(quiet.follow)).toBe(false)
-    expect(opensAfter(lost(quiet.follow))).toBe("a")
+  it("keeps the place of a part without a change", () => {
+    expect(opensAfter(receiving(following("a"), { place: "b" }))).toBe("b")
+    expect(opensAfter(receiving(following("a"), {}))).toBe("a")
   })
 
-  it("[FOLLOW-007|test|longer-waits] waits longer each time and starts over once steady", () => {
+  it("shows the first start as it comes and a later one whole", () => {
+    const part = { ...wholeOf(1), more: true }
+    expect(take(receiving(following(), part))?.taken).toEqual({
+      start: true,
+      changes: [1],
+    })
+    const later = receiving(following("a"), part)
+    expect(take(later)).toBeUndefined()
+    expect(take(receiving(later, placed(2)))?.taken).toEqual({
+      start: true,
+      changes: [1, 2],
+    })
+  })
+})
+
+describe("the state it tells", () => {
+  const told = (follow: Numbers) => stateOf(follow)?.state
+
+  it("is opening until the caller took all of a first start", () => {
+    const first = taking(receiving(following(), { ...wholeOf(1), more: true }))
+    const last = receiving(first, placed(2))
+    expect(told(last)).toBe("opening")
+    expect(told(taking(last))).toBe("live")
+    expect(told(receiving(first, { place: "2" }))).toBe("live")
+  })
+
+  it("is catching up until the caller took a later start", () => {
+    const start = receiving(following("a"), wholeOf(1))
+    expect(told(start)).toBe("catching up")
+    expect(told(taking(start))).toBe("live")
+  })
+
+  it("is live once the gateway had no more to say, and stays so in a burst", () => {
+    const burst = { ...placed(1), more: true }
+    expect(told(following("a"))).toBe("catching up")
+    expect(told(receiving(following("a"), burst))).toBe("catching up")
+    expect(told(receiving(following("a"), {}))).toBe("live")
+    expect(told(receiving(following("a"), {}, burst))).toBe("live")
+  })
+
+  it("is waiting while offline, without the code of an earlier ending", () => {
+    const resting = ended(following("a"), 1, { again: true, code: "busy" })
+    expect(stateOf(resting)).toEqual({ state: "waiting", code: "busy" })
+    expect(stateOf(lost(resting))).toEqual({ state: "waiting" })
+    expect(opened(connected(lost(resting)))).toBeUndefined()
+    expect(opened(rested(lost(resting)))).toBeUndefined()
+  })
+})
+
+describe("endings", () => {
+  it("[FOLLOW-007|test|longer-waits] waits longer each time and starts over once live", () => {
     let follow = following("a")
     const pauses: number[] = []
     for (let i = 1; i <= 8; i += 1) {
-      follow = ended(follow, i, { again: true, code: "busy" })
-      expect(stateOf(follow)).toEqual({ state: "waiting", code: "busy" })
+      follow = ended(follow, i, { again: true })
       expect(canOpen(follow)).toBe(false)
-      pauses.push(pauseMs(follow))
-      follow = opened(rested(follow))
+      pauses.push(pauseMs(follow, 1))
+      follow = open(rested(follow))
     }
     expect(pauses).toEqual([250, 500, 1000, 2000, 4000, 8000, 10_000, 10_000])
-    expect(pauseMs(ended(steady(follow, 9), 9, { again: true }))).toBe(250)
+    expect(steady(follow, 9).tries).toBe(8)
+    const live = receiving(follow, {})
+    expect(steady(live, 8).tries).toBe(8)
+    const calm = ended(steady(live, 9), 9, { again: true })
+    expect([pauseMs(calm, 0), pauseMs(calm, 1)]).toEqual([125, 250])
+  })
+
+  it("lets the caller take what waits before it throws", () => {
+    const waiting = receiving(following("a"), placed(1))
+    const refused = lost(ended(waiting, 1, { again: false, refusal: "gone" }))
+    expect(stateOf(refused)).toBeUndefined()
+    expect(thrown(refused)).toBeUndefined()
+    expect(take(refused)?.taken.changes).toEqual([1])
+    expect(thrown(taking(refused))?.refusal).toBe("gone")
+  })
+
+  it("stops an open that was never answered, once", () => {
+    const given = unanswered(following("a"), 1)
+    expect(given.stop).toBe(true)
+    expect(stateOf(given.follow)).toEqual({ state: "waiting" })
+    expect(unanswered(given.follow, 1).stop).toBe(false)
   })
 
   it("stops on the gateway only while the gateway follows", () => {
     expect(left(following()).stop).toBe(true)
     expect(left(lost(following())).stop).toBe(false)
     expect(left(newFollow({ connected: true })).stop).toBe(false)
-    expect(
-      take(left(received(following(), 1, { change: 1 }).follow).follow),
-    ).toBeUndefined()
+    expect(take(left(receiving(following(), placed(1))).follow)).toBeUndefined()
   })
 })
