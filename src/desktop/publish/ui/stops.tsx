@@ -1,6 +1,8 @@
 import { Button } from "@nessa-ui/react/button"
 import { useNow } from "../../../clock"
 import { useHeld } from "../../cloud"
+import { limitHelp } from "../../cloud/model/limit-words"
+import type { LimitReached } from "../../cloud/model/refusal"
 import { openSettings } from "../../settings"
 import { ago } from "../../model/when"
 import { everyRow } from "../application/every-row"
@@ -34,13 +36,10 @@ export function Stop({
 }) {
   switch (stop.kind) {
     case "paused":
-      return <Paused onClose={onClose} />
+      return <Paused forEveryone={stop.forEveryone === true} onClose={onClose} />
     case "limit_reached":
-      return stop.limit === "published_pages" ? (
-        <AtTheLimit
-          {...{ source, gatewayId, name, onClose, onDelete }}
-          most={stop.most}
-        />
+      return stop.limit === "pages" ? (
+        <AtTheLimit {...{ source, gatewayId, name, onClose, onDelete }} stop={stop} />
       ) : (
         <ShareFrame
           title={`${name} can’t be published now`}
@@ -100,7 +99,7 @@ function AccountNeeded({
   )
 }
 
-function Paused({ onClose }: { onClose: () => void }) {
+function Paused({ forEveryone, onClose }: { forEveryone: boolean; onClose: () => void }) {
   return (
     <ShareFrame
       title="Publishing is paused"
@@ -108,12 +107,16 @@ function Paused({ onClose }: { onClose: () => void }) {
       footer={<FrameCancel label="Close" onClick={onClose} />}
     >
       <p className="publish-lead">
-        Nessa has paused publishing for your account. What you already published stays
-        online.
+        {forEveryone
+          ? "Nessa has paused publishing for everyone right now. Try again later."
+          : "Nessa has paused publishing for your account."}{" "}
+        What you already published stays online.
       </p>
-      <a className="publish-text" href={support}>
-        Contact support
-      </a>
+      {forEveryone ? null : (
+        <a className="publish-text" href={support}>
+          Contact support
+        </a>
+      )}
     </ShareFrame>
   )
 }
@@ -122,18 +125,20 @@ function AtTheLimit({
   source,
   gatewayId,
   name,
-  most,
+  stop,
   onClose,
   onDelete,
 }: {
   source: PublishSource
   gatewayId: string
   name: string
-  most: number | undefined
+  stop: LimitReached
   onClose: () => void
   onDelete: (pageId: string) => void
 }) {
   const now = useNow(60_000)
+  const { most } = stop
+  const help = limitHelp(stop)
   const { read } = useHeld<readonly PageSummary[]>(`published-pages:${gatewayId}`, {
     read: () =>
       everyRow(async (after) => {
@@ -159,7 +164,9 @@ function AtTheLimit({
         </>
       }
     >
-      <p className="publish-lead">Delete one to make room for {name}.</p>
+      <p className="publish-lead">
+        Delete one to make room for {name}.{help ? ` ${help}` : ""}
+      </p>
       <ReadShown read={read}>
         {(pages) => (
           <ul className="publish-rows">

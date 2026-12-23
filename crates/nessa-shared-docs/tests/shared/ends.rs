@@ -156,7 +156,9 @@ async fn spec_shareddoc_008_limit_reached() {
         resets_at_ms: None,
     });
     world.window().await.adds(&world, " two").await;
-    world.becomes(Carried::Resting(Rest::LimitReached)).await;
+    world
+        .becomes(Carried::Resting(Rest::LimitReached(None)))
+        .await;
     world.carrying.look_again(None);
     assert_eq!(all_the_same(&world, &mut [&mut zoe]).await, "one two");
 }

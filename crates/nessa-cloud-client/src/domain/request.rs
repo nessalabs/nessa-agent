@@ -1,6 +1,7 @@
 use std::{fmt, time::Duration};
 
 use bytes::Bytes;
+use nessa_cloud_contract::Route;
 use nessa_cloud_sealing::{Entropy, SealingProblem};
 use sha2::{Digest, Sha256};
 use url::{Position, Url};
@@ -10,6 +11,7 @@ use super::ServiceAddress;
 pub(crate) const MOST_ANSWER_BYTES: usize = 4 * 1024 * 1024;
 const ANSWERS_WITHIN: Duration = Duration::from_secs(20);
 const SLOWEST_BYTES_A_SECOND: usize = 32 * 1024;
+const SERVED_UNDER: &str = "/_api/v1/";
 const MOST_TARGET_LETTERS: usize = 4_096;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +60,26 @@ pub struct Target(String);
 impl Target {
     pub fn of(path: &[&str]) -> Result<Self, RequestProblem> {
         Self::with_query(path, &[])
+    }
+
+    pub fn of_route(
+        route: Route,
+        values: &[(&str, &str)],
+        query: &[(&str, &str)],
+    ) -> Result<Self, RequestProblem> {
+        let named = route.path.strip_prefix(SERVED_UNDER);
+        let parts = named.ok_or(RequestProblem::UnusablePart)?.split('/');
+        let filled: Option<Vec<&str>> = parts
+            .map(|part| {
+                let name = part.strip_prefix('{').and_then(|it| it.strip_suffix('}'));
+                let Some(name) = name else {
+                    return Some(part);
+                };
+                let value = values.iter().find(|(known, _)| *known == name);
+                value.map(|(_, value)| *value)
+            })
+            .collect();
+        Self::with_query(&filled.ok_or(RequestProblem::UnusablePart)?, query)
     }
 
     pub fn with_query(path: &[&str], query: &[(&str, &str)]) -> Result<Self, RequestProblem> {
@@ -281,6 +303,31 @@ mod tests {
             Target::of(&[&"a".repeat(MOST_TARGET_LETTERS)]),
             Err(RequestProblem::TooLong)
         );
+    }
+
+    #[test]
+    fn spec_cloudcall_010_a_route_of_the_contract_is_filled_in_whole() {
+        let route = |path| Route {
+            method: "GET",
+            path,
+        };
+        let page = route("/_api/v1/pages/{page}/people");
+        let filled = Target::of_route(page, &[("page", "a/b")], &[("after", "x")]);
+        assert_eq!(
+            filled.unwrap().as_str(),
+            "/_api/v1/pages/a%2Fb/people?after=x"
+        );
+        for (route, values) in [
+            (page, vec![]),
+            (page, vec![("person", "a")]),
+            (page, vec![("page", "..")]),
+            (route("/elsewhere/{page}"), vec![("page", "a")]),
+        ] {
+            assert_eq!(
+                Target::of_route(route, &values, &[]),
+                Err(RequestProblem::UnusablePart)
+            );
+        }
     }
 
     #[test]

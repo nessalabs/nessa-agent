@@ -1598,7 +1598,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 459,
+          "maxItems": 460,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -28756,7 +28756,7 @@
         "page_storage_unavailable",
         "page_audit_unavailable"
       ],
-      "description": "Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing people see was changed. account_key_missing: this computer has not been approved for the account's key, which private pages need. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_cap: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. stale_change: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. access_changed: another computer made the page public or private, or a move to private from here was never confirmed, and nothing is sent until page.setAccess says here which it should be. shared_content_stays: the page is an app with shared content, and this gateway can't move that between public and private; nothing was changed, and Page says so in accessFixed. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. copies_off: the page's owner does not let people copy it. page_too_large and page_limit_reached: one of the plan's limits, on pages, publishes a day or saved content, does not allow it; nessaCloud.usage says what they are, and how much is left of pages and today's publishes. publishing_paused: Nessa paused publishing for this account; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. not_confirmed: letting Nessa's servers unlock it needs confirmed. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. When others changed the page since, it may stay unknown: read the page. request_conflict: the request id was already used for something else. page_storage_unavailable: this gateway could not keep its own record, and nothing was changed. page_audit_unavailable: the change's record could not be written, so it was not made."
+      "description": "Why a page was not published, read or changed. not_available_yet: this gateway knows the method and its part of the work is not built yet; nothing was read or changed, and asking again answers the same until the gateway is updated. vault_locked: unlock the vault first. nessa_cloud_not_configured: this gateway runs without Nessa Cloud. nessa_cloud_not_connected: no Nessa Cloud account is signed in here. nessa_cloud_upstream_unavailable: Nessa Cloud could not be reached, and nothing people see was changed. account_key_missing: this computer has not been approved for the account's key, which private pages need. username_needed: the account has no username yet, so it has no addresses. folder_not_found, project_not_found and library_limit_reached: the Library here can't take the artifact a page would make. version_cap: the artifact here holds as many versions as it may. unpublished_versions: the artifact here has versions that were never published, and checking out would hide them. page_not_found also answers for a page the account may not see. release_not_found and save_not_found: that release or earlier copy is gone. stale_change: what the request names changed since the caller read it, such as another builder publishing first; details is a PageChangedDetails when it was the page. access_changed: another computer made the page public or private, or a move to private from here was never confirmed, and nothing is sent until page.setAccess says here which it should be. shared_content_stays: the page is an app with shared content, and this gateway can't move that between public and private; nothing was changed, and Page says so in accessFixed. address_taken: another page holds that address, or once did. not_publishable: this kind of artifact can't be a page. copies_off: the page's owner does not let people copy it. page_too_large: the version is bigger than one page may be. page_limit_reached: one of the account's limits does not allow it; details is a CloudLimitDetails when Nessa Cloud said which, and nessaCloud.usage says how much is left. publishing_paused: Nessa paused publishing, and details is a PublishingPausedDetails that says for whom; what is published stays. page_stopped: Nessa stopped this page, and nothing can be published to it. not_live: the page is not up, so it can't be taken down. not_allowed: the account's role on this page does not allow it. already_published: the artifact has a page; name it with pageId. already_invited: that email is on the page's list; change that person instead. not_confirmed: letting Nessa's servers unlock it needs confirmed. publish_unconfirmed: Nessa pages did not answer, so it is not known whether the change was made; the same request again finds out and never makes it twice. When others changed the page since, it may stay unknown: read the page. request_conflict: the request id was already used for something else. page_storage_unavailable: this gateway could not keep its own record, and nothing was changed. page_audit_unavailable: the change's record could not be written, so it was not made."
     },
     "PageAccess": {
       "type": "string",
@@ -29068,6 +29068,68 @@
       },
       "required": ["requestId", "page"]
     },
+    "CloudLimitName": {
+      "type": "string",
+      "enum": [
+        "stored_bytes",
+        "pages",
+        "live_bytes",
+        "people_at_once",
+        "publishes_per_day",
+        "page_opens_per_day",
+        "live_seconds_per_month",
+        "devices",
+        "webhook_addresses"
+      ],
+      "description": "A limit of the Nessa Cloud account. stored_bytes: everything it keeps, so pages, live content and synced copies together. pages: pages that are not deleted. live_bytes: the live content of one page. people_at_once: in one page. publishes_per_day and page_opens_per_day: in one UTC day. live_seconds_per_month: in one UTC month. devices: signed in at once. webhook_addresses: of one computer."
+    },
+    "CloudLimitDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The limit that one more would pass, as Nessa Cloud said it. Nothing already kept is removed.",
+      "properties": {
+        "limit": { "$ref": "#/$defs/CloudLimitName", "description": "Which limit." },
+        "allowed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How much is allowed."
+        },
+        "used": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How much was used."
+        },
+        "tierHelps": {
+          "type": "boolean",
+          "description": "Whether a paid tier would allow more of it for this account."
+        },
+        "whileNew": {
+          "type": "boolean",
+          "description": "Whether it is this low only because the account is new."
+        },
+        "resetsAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When used starts again at 0, in milliseconds since the Unix epoch. Present for limits per day or month."
+        }
+      },
+      "required": ["limit", "allowed", "used", "tierHelps", "whileNew"]
+    },
+    "PublishingPausedDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Whose publishing is paused.",
+      "properties": {
+        "forEveryone": {
+          "type": "boolean",
+          "description": "true: for everyone, for a while. false: for this account."
+        }
+      },
+      "required": ["forEveryone"]
+    },
     "PageChangedDetails": {
       "type": "object",
       "additionalProperties": false,
@@ -29317,10 +29379,7 @@
           "x-utf8MaxBytes": 256,
           "description": "Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request."
         },
-        "pageId": {
-          "$ref": "#/$defs/CloudPageId",
-          "description": "The page."
-        },
+        "pageId": { "$ref": "#/$defs/CloudPageId", "description": "The page." },
         "expectedChange": {
           "type": "integer",
           "minimum": 1,
@@ -30547,8 +30606,8 @@
     },
     "AccountDeviceKind": {
       "type": "string",
-      "enum": ["computer", "server", "phone"],
-      "description": "computer: a person's computer. server: a server the person runs; whoever hosts it could reach what is on it. phone: a phone."
+      "enum": ["computer", "phone", "browser"],
+      "description": "computer: a computer or server that runs Nessa. phone: a phone. browser: a browser that signed in on Nessa's website."
     },
     "AccountApproval": {
       "type": "object",
@@ -30699,7 +30758,7 @@
     "AccountDevice": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One device that holds the account key.",
+      "description": "One device that is signed in to the account, or that may hold its key.",
       "properties": {
         "deviceId": { "$ref": "#/$defs/CloudDeviceId", "description": "The device." },
         "name": {
@@ -30711,19 +30770,21 @@
         },
         "kind": { "$ref": "#/$defs/AccountDeviceKind", "description": "What it is." },
         "thisDevice": { "type": "boolean", "description": "Whether it is this one." },
-        "addedAt": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "When it got the key. Absent when Nessa Cloud does not say, in milliseconds since the Unix epoch."
+        "opens": {
+          "type": "boolean",
+          "description": "Whether it holds the account key, or may get it soon from a yes that is still under way. Removing it takes accountKey.removeDevice."
+        },
+        "signedIn": {
+          "type": "boolean",
+          "description": "Whether it is signed in now. A device that opens and is not signed in gets nothing new until it signs in again."
         }
       },
-      "required": ["deviceId", "name", "kind", "thisDevice"]
+      "required": ["deviceId", "name", "kind", "thisDevice", "opens", "signedIn"]
     },
     "AccountKeyDevicesParams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "List the devices that hold the account key.",
+      "description": "List the account's devices: the ones that may hold its key first, then the others that are signed in.",
       "properties": {
         "cursor": {
           "$ref": "#/$defs/ListCursor",
@@ -30735,7 +30796,7 @@
     "AccountKeyDevicesResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "One page of devices, the oldest first.",
+      "description": "One page of devices: the ones that may hold the account key, the oldest first, and then the others, the newest sign-in first.",
       "properties": {
         "devices": {
           "type": "array",
@@ -30751,6 +30812,25 @@
       },
       "required": ["devices"],
       "x-pageBytes": 49152
+    },
+    "AccountKeySignOutDeviceParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Sign another device out for good. It keeps an account key it already holds: accountKey.removeDevice takes that away. A device that is not signed in is answered like one that was.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "deviceId": {
+          "$ref": "#/$defs/CloudDeviceId",
+          "description": "The device. This one is refused with invalid_request: nessaCloud.disconnect signs it out."
+        }
+      },
+      "required": ["requestId", "deviceId"]
     },
     "AccountKeyRemoveDeviceParams": {
       "type": "object",

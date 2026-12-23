@@ -42,17 +42,20 @@ export function computersView(
       : { kind: "reading" }
   const about =
     change.kind !== "none" &&
-    change.change.kind === "remove_device" &&
+    (change.change.kind === "remove_device" ||
+      change.change.kind === "sign_out_device") &&
     change.change.deviceId === removing?.deviceId
       ? change
       : ({ kind: "none" } as const)
   const underway = about.kind === "sending" || about.kind === "confirming"
-  const listed = computers.some(({ deviceId }) => deviceId === removing?.deviceId)
+  const listed = labelled(computers).find(
+    ({ deviceId }) => deviceId === removing?.deviceId,
+  )
   if (removing && (listed || underway)) {
     const outcome = outcomeOf(about, refusal)
     return {
       kind: "remove",
-      computer: removing,
+      computer: listed ?? removing,
       busy: outcome.kind === "busy",
       alert:
         outcome.kind === "refused" && outcome.refusal.kind === "gone"

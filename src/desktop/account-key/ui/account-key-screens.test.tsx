@@ -778,6 +778,8 @@ describe("the person's computers", () => {
     name,
     kind: "computer",
     here: false,
+    opens: true,
+    signedIn: true,
   })
   const others = [other("mini", "Mac mini"), other("old", "Old laptop")]
   const names = () =>
@@ -840,6 +842,31 @@ describe("the person's computers", () => {
     expect(sent.map(({ change }) => change)).toEqual([
       { kind: "remove_device", deviceId: "two-c3d4", code: sampleRecoveryCode },
     ])
+  })
+
+  it("ACCOUNTKEY-018 without-the-key: shows what a device is, and signs one without the key out with no code", async () => {
+    const phone = { ...other("phone", "Pixel"), kind: "phone", opens: false } as const
+    const web = { ...other("web", "Firefox"), kind: "browser", opens: false } as const
+    const gone = { ...other("gone", "Old laptop"), signedIn: false }
+    const plain = { ...other("plain", "Mac mini"), opens: false }
+    const { sent } = await shows(onlyMe, same, [phone, web, gone, plain])
+    await press("See all…")
+    const rows = [...document.querySelectorAll("[data-account-key-computer]")]
+    expect(rows.map((each) => each.textContent)).toEqual([
+      "MacBook ProThis computer",
+      "PixelPhoneRemove…",
+      "FirefoxBrowserRemove…",
+      "Old laptopSigned outRemove…",
+      "Mac miniCan’t open synced artifactsRemove…",
+    ])
+    await pressRemove("Pixel")
+    expect(said()).toContain("signed out of your account at once")
+    expect(dialog()?.querySelector("input")).toBeNull()
+    await press("Remove")
+    expect(sent.map(({ change }) => change)).toEqual([
+      { kind: "sign_out_device", deviceId: "phone" },
+    ])
+    expect(names()).toEqual(["here", "web", "gone", "plain"])
   })
 
   it("ACCOUNTKEY-016 lost-removal: a lost answer is sent again under the same id, for the same computer", async () => {

@@ -68,14 +68,26 @@ export function ComputersDialog({
             <Button variant="ghost" disabled={busy} onClick={() => show(undefined)}>
               Back
             </Button>
-            <Button
-              type="submit"
-              form={formId(id)}
-              variant="destructive"
-              disabled={busy || typed.trim() === ""}
-            >
-              {view.busy ? "Removing…" : "Remove"}
-            </Button>
+            {view.computer.opens ? (
+              <Button
+                type="submit"
+                form={formId(id)}
+                variant="destructive"
+                disabled={busy || typed.trim() === ""}
+              >
+                {view.busy ? "Removing…" : "Remove"}
+              </Button>
+            ) : (
+              <Button
+                variant="destructive"
+                disabled={busy}
+                onClick={() =>
+                  send({ kind: "sign_out_device", deviceId: view.computer.deviceId })
+                }
+              >
+                {view.busy ? "Removing…" : "Remove"}
+              </Button>
+            )}
           </>
         )
     }
@@ -84,7 +96,11 @@ export function ComputersDialog({
     <Dialog
       open
       size="sm"
-      title={view.kind === "remove" ? `Remove ${view.computer.label}?` : "Your computers"}
+      title={
+        view.kind === "remove"
+          ? `Remove ${view.computer.label}?`
+          : "Devices on your account"
+      }
       description={aboutComputers(view)}
       data-account-key-computers={view.kind}
       onOpenChange={(open) => {
@@ -99,10 +115,8 @@ export function ComputersDialog({
               <li key={computer.deviceId} data-account-key-computer={computer.deviceId}>
                 <span className="account-key-computer-name">
                   {computer.label}
-                  {computer.here || computer.kind === "server" ? (
-                    <span className="account-key-hint">
-                      {computer.here ? "This computer" : "Server"}
-                    </span>
+                  {aboutComputer(computer) ? (
+                    <span className="account-key-hint">{aboutComputer(computer)}</span>
                   ) : null}
                 </span>
                 {computer.here ? null : (
@@ -123,19 +137,21 @@ export function ComputersDialog({
         </div>
       ) : view.kind === "remove" ? (
         <div className="account-key-dialog">
-          <CodeForm
-            id={id}
-            value={typed}
-            disabled={busy || view.again !== undefined}
-            onChange={setTyped}
-            onSubmit={() =>
-              send({
-                kind: "remove_device",
-                deviceId: view.computer.deviceId,
-                code: typed,
-              })
-            }
-          />
+          {view.computer.opens ? (
+            <CodeForm
+              id={id}
+              value={typed}
+              disabled={busy || view.again !== undefined}
+              onChange={setTyped}
+              onSubmit={() =>
+                send({
+                  kind: "remove_device",
+                  deviceId: view.computer.deviceId,
+                  code: typed,
+                })
+              }
+            />
+          ) : null}
           {view.alert ? <DialogAlert>{view.alert}</DialogAlert> : null}
           <ErrorCode runId={view.runId} />
         </div>
@@ -148,6 +164,14 @@ export function ComputersDialog({
   )
 }
 
+function aboutComputer({ here, kind, opens, signedIn }: Computer): string | undefined {
+  if (here) return "This computer"
+  if (!signedIn) return "Signed out"
+  if (kind === "phone") return "Phone"
+  if (kind === "browser") return "Browser"
+  return opens ? undefined : "Can’t open synced artifacts"
+}
+
 function aboutComputers(view: Exclude<ComputersView, { kind: "closed" }>): string {
   switch (view.kind) {
     case "reading":
@@ -155,8 +179,10 @@ function aboutComputers(view: Exclude<ComputersView, { kind: "closed" }>): strin
     case "unread":
       return view.text
     case "list":
-      return "These can open your synced artifacts and private pages, or may be able to soon."
+      return "Everything that’s signed in to your account, or can open your synced artifacts."
     case "remove":
+      if (!view.computer.opens)
+        return "It’s signed out of your account at once. What it already has stays on it."
       return "It can’t open anything new, but keeps what it already has. A computer you let in with only the recovery code may have to ask again."
   }
 }

@@ -349,6 +349,64 @@ async fn the_same_request_after_a_lost_answer_publishes_once() {
     assert_eq!(publishing.cloud.switches().len(), 1);
 }
 
+fn over(limit: LimitedUse, resets_at_ms: Option<u64>) -> Fault {
+    Fault::Refused(Refusal::OverLimit {
+        message: String::new(),
+        limit,
+        allowed: 50,
+        used: 50,
+        asked: 1,
+        tier_helps: true,
+        while_new: false,
+        resets_at_ms,
+    })
+}
+
+#[tokio::test]
+async fn spec_pagepub_024_a_limit_reaches_the_app_and_an_agent_as_the_service_said_it() {
+    let publishing = Publishing::new().await;
+    let day = Some(NOW_MS + 1_000);
+    publishing
+        .cloud
+        .next(Operation::Switch, over(LimitedUse::PublishesPerDay, day));
+    let refused = publishing.answer("page.publish", first("one", APP)).await;
+    assert_eq!(refused["error"]["code"], "page_limit_reached");
+    assert_eq!(
+        refused["error"]["details"],
+        json!({
+            "limit": "publishes_per_day",
+            "allowed": 50,
+            "used": 50,
+            "tierHelps": true,
+            "whileNew": false,
+            "resetsAt": NOW_MS + 1_000,
+        })
+    );
+    let paused = Refusal::PublishingPaused {
+        message: String::new(),
+        for_everyone: true,
+    };
+    publishing
+        .cloud
+        .next(Operation::Switch, Fault::Refused(paused));
+    let refused = publishing.answer("page.publish", first("two", APP)).await;
+    assert_eq!(refused["error"]["code"], "publishing_paused");
+    assert_eq!(refused["error"]["details"], json!({"forEveryone": true}));
+
+    let agents = publishing.for_agents();
+    let ready = agents.prepare(&turn(), wants(DOC), 1).await.unwrap();
+    publishing
+        .cloud
+        .next(Operation::Switch, over(LimitedUse::Pages, None));
+    let person = answered_by("person", "credential");
+    assert_eq!(
+        agents
+            .publish(&turn(), "chat/turn", &ready, &person, going())
+            .await,
+        Err("page_limit_reached: pages, a higher plan allows more".to_owned())
+    );
+}
+
 #[tokio::test]
 async fn a_change_made_from_an_old_look_is_told_what_is_there_now() {
     let publishing = Publishing::new().await;

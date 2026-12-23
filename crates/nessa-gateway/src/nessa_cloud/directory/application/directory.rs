@@ -203,7 +203,7 @@ fn system_caller() -> CloudCaller {
     }
 }
 
-fn operation_id(operation: &str, now_ms: u64) -> String {
+pub(super) fn operation_id(operation: &str, now_ms: u64) -> String {
     let mut bytes = [0u8; 8];
     match getrandom::fill(&mut bytes) {
         Ok(()) => format!("{operation}-{now_ms}-{}", u64::from_be_bytes(bytes)),

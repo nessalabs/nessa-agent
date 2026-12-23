@@ -428,6 +428,15 @@ fn spec_ndev_010_wire_bodies_match_the_directory_shapes() {
 }
 
 #[test]
+fn spec_cloudcall_010_the_service_is_apart_from_where_pages_open() {
+    let released = NessaCloudDefaults::released();
+    let service = released.service_url.host_str().unwrap();
+    let pages = released.pages_url.host_str().unwrap();
+    assert_ne!(service, pages);
+    assert!(!service.ends_with(&format!(".{pages}")));
+}
+
+#[test]
 fn spec_ndev_011_released_defaults_name_the_devices_service() {
     let released = NessaCloudDefaults::released();
     assert_eq!(released.devices_url.scheme(), "https");

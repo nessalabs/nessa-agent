@@ -2994,12 +2994,13 @@ keys), and `nessa-cloud.webhooks`, RFC 9180 HPKE (`DHKEM(X25519, HKDF-SHA256)` +
 constant-time provider signature verification and `<= 16 KiB` extraction,
 `ResumeSession` + `EventBinding::admit` turn delivery,
 `directory/{domain,application,infrastructure}` (`NessaCloudDirectory`, which
-keeps this computer's name and address in the account's list of devices),
+keeps this computer's name and address in the account's list of devices, and
+`DeviceRemover`, which ends another device's sign-in),
 `usage/` (`CloudUsageReader`, which reads Nessa Cloud's record of
 the signed-in account and keeps nothing,
 [rules](../design/features/gateway/nessa-cloud-usage.md)),
-`infrastructure/service_http.rs` (the one HTTP client setup and answer limit for
-calls to Nessa's own services), `infrastructure/phone_introduction.rs` (the phone
+`webhooks/infrastructure/service_http.rs` (the HTTP client setup and answer limit
+of the webhooks, the only calls that don't go through `nessa-cloud-client`), `infrastructure/phone_introduction.rs` (the phone
 introduction verifier and audit native pairing binds; a phone that signs with its
 own key is looked up through the directory's `AccountDevices` port), ephemeral
 `/nessa-cloud/callback` listener, and durable private audit records under

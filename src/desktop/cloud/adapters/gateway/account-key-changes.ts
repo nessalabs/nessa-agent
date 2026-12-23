@@ -38,6 +38,8 @@ export function send(
       return api.deny({ requestId, approvalId: change.requestId })
     case "remove_device":
       return api.removeDevice({ requestId, deviceId: change.deviceId, code: change.code })
+    case "sign_out_device":
+      return api.signOutDevice({ requestId, deviceId: change.deviceId })
     case "let_servers_unlock":
       return api.setServerAccess({ requestId, on: true, confirmed: change.understood })
     case "stop_servers":

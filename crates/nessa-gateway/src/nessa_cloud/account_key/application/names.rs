@@ -2,9 +2,10 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use nessa_account_key::application::{DeviceView, Holding};
 use nessa_auth::application::ports::Clock;
 use nessa_cloud_client::CallError;
-use nessa_cloud_contract::DeviceKind;
+use nessa_cloud_contract::{Device, DeviceKind};
 use nessa_device_pairing::application::MachineName;
 use nessa_timer::clock;
 
@@ -20,13 +21,15 @@ const LONGEST_WAIT: Duration = Duration::from_secs(3);
 pub enum NamedKind {
     Computer,
     Phone,
+    Browser,
 }
 
 impl NamedKind {
     fn of(kind: DeviceKind) -> Self {
         match kind {
             DeviceKind::Phone => Self::Phone,
-            DeviceKind::Computer | DeviceKind::Browser => Self::Computer,
+            DeviceKind::Computer => Self::Computer,
+            DeviceKind::Browser => Self::Browser,
         }
     }
 }
@@ -36,6 +39,16 @@ pub struct NamedDevice {
     pub device: String,
     pub name: String,
     pub kind: NamedKind,
+}
+
+impl From<Device> for NamedDevice {
+    fn from(listed: Device) -> Self {
+        Self {
+            kind: NamedKind::of(listed.kind),
+            device: listed.device,
+            name: listed.name,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -51,6 +64,14 @@ pub struct KnownDevices {
     connections: HeldConnections,
     clock: Arc<dyn Clock>,
     listed: Mutex<Listed>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountDeviceView {
+    pub named: NamedDevice,
+    pub is_this_one: bool,
+    pub opens: bool,
+    pub is_signed_in: bool,
 }
 
 fn unnamed(device: &str) -> NamedDevice {
@@ -83,6 +104,40 @@ impl KnownDevices {
             name: listed_name(self.machine.machine_name()),
             ..unnamed(device)
         }
+    }
+
+    pub async fn all(
+        &self,
+        holding: &Arc<Holding>,
+        may_open: Vec<DeviceView>,
+    ) -> Result<Vec<AccountDeviceView>, CallError> {
+        let mut signed_in = self.names.list(holding).await?.devices;
+        let mut devices: Vec<_> = may_open
+            .into_iter()
+            .map(|one| {
+                let at = signed_in
+                    .iter()
+                    .position(|other| other.device == one.device);
+                let listed = at.map(|at| NamedDevice::from(signed_in.remove(at)));
+                AccountDeviceView {
+                    is_this_one: one.this,
+                    opens: true,
+                    is_signed_in: listed.is_some(),
+                    named: match listed {
+                        _ if one.this => self.this_one(&one.device),
+                        Some(listed) => listed,
+                        None => unnamed(&one.device),
+                    },
+                }
+            })
+            .collect();
+        devices.extend(signed_in.into_iter().map(|one| AccountDeviceView {
+            is_this_one: one.device == holding.pass().session().device,
+            opens: false,
+            is_signed_in: true,
+            named: one.into(),
+        }));
+        Ok(devices)
     }
 
     pub async fn named(&self, devices: &[&str]) -> Vec<NamedDevice> {
@@ -136,11 +191,7 @@ impl KnownDevices {
             return Ok(None);
         }
         let listed = self.names.list(&held).await?;
-        let found = listed.devices.into_iter().map(|one| NamedDevice {
-            kind: NamedKind::of(one.kind),
-            device: one.device,
-            name: one.name,
-        });
+        let found = listed.devices.into_iter().map(NamedDevice::from);
         Ok(Some((account, found.collect())))
     }
 

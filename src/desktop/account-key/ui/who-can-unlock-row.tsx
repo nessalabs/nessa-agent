@@ -78,8 +78,8 @@ export function WhoCanUnlockRow({ account }: { account: string }) {
       {view.kind === "choice" ? (
         <ItemRow
           data-setting="account-key-computers"
-          label="Your computers"
-          detail="The ones that can open your things."
+          label="Devices on your account"
+          detail="What’s signed in to your account."
           control={<RowAction onClick={() => setListing(true)}>See all…</RowAction>}
         />
       ) : null}

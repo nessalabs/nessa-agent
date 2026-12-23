@@ -1,16 +1,17 @@
 use std::sync::Arc;
 
 use nessa_account_key::application::{
-    AccountKeeper, Caller, Change, ChangeProblem, DeviceView, Holding, Initiator, Status,
-    StatusView,
+    AccountKeeper, Caller, Change, ChangeProblem, Holding, Initiator, Status, StatusView,
 };
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem, APPROVAL_LASTS_MS};
 use nessa_account_key::infrastructure::vault_codes::VaultCodes;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_cloud_client::{CallError, CallProblem};
 use nessa_protocol::product::generated::{
     AccountApproval, AccountDevice, AccountDeviceKind, AccountKeyApprovalsResult,
     AccountKeyChangeResult, AccountKeyDevicesResult, AccountKeyErrorCode, AccountKeyRequest,
-    AccountKeyState, AccountKeyStatus, ProductMethod, ProductParams, MAX_RUNTIME_REQUEST_ID_BYTES,
+    AccountKeySignOutDeviceParams, AccountKeyState, AccountKeyStatus, ProductMethod, ProductParams,
+    MAX_RUNTIME_REQUEST_ID_BYTES,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_telemetry::Run;
@@ -23,7 +24,9 @@ use super::{
     socket::{failure, success},
     state::ProductRouteState,
 };
-use crate::nessa_cloud::account_key::application::{KnownDevices, NamedKind};
+use crate::nessa_cloud::account_key::application::{AccountDeviceView, KnownDevices, NamedKind};
+use crate::nessa_cloud::application::CloudCaller;
+use crate::nessa_cloud::directory::application::{DeviceRemover, RemovalProblem};
 
 const PAGE_ROWS: usize = 50;
 
@@ -31,6 +34,7 @@ pub struct AccountKeyRoutes {
     pub keeper: Arc<AccountKeeper>,
     pub codes: VaultCodes,
     pub devices: Arc<KnownDevices>,
+    pub remover: Arc<DeviceRemover>,
 }
 
 pub(super) async fn dispatch(
@@ -86,6 +90,9 @@ async fn answer(
         ProductParams::AccountKeyDevices(asked) => {
             Ok(devices(routes, session, a_cursor(asked.cursor)?, &id).await?)
         }
+        ProductParams::AccountKeySignOutDevice(asked) => {
+            sign_out_device(state, session, routes, asked, &id).await
+        }
         params => {
             let (request_id, change) =
                 change_of(params).ok_or(AccountKeyErrorCode::InvalidRequest)?;
@@ -103,6 +110,63 @@ async fn answer(
     }
 }
 
+async fn sign_out_device(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    routes: &AccountKeyRoutes,
+    asked: AccountKeySignOutDeviceParams,
+    id: &str,
+) -> Result<OutgoingMessage, Refused<AccountKeyErrorCode>> {
+    let AccountKeySignOutDeviceParams {
+        request_id,
+        device_id,
+    } = asked;
+    let device = a_token(device_id, 64).ok_or(AccountKeyErrorCode::InvalidRequest)?;
+    let signed_in = routes.keeper.signed_in();
+    let remover = routes.remover.clone();
+    let asker = cloud_caller(session);
+    let holding = match admits_its_person(state, session, signed_in, "accountKey.manage").await {
+        Ok(holding) => holding,
+        Err(refusal) => {
+            let known = known_problem(refusal.why);
+            let cause = known.as_ref().map_or("forbidden", AccountKeyProblem::cause);
+            remover.records_refusal(asker, device, cause).await;
+            return Err(known.map_or(Refused::SomebodyElses, |problem| code_of(problem).into()));
+        }
+    };
+    let removing = tokio::spawn(
+        Run::here().carry(async move { remover.remove(asker, &holding, &device).await }),
+    );
+    let removed = removing
+        .await
+        .map_err(|_| AccountKeyErrorCode::AccountKeyStorageUnavailable)?;
+    removed.map_err(|problem| match problem {
+        RemovalProblem::ThisDevice => AccountKeyErrorCode::InvalidRequest,
+        RemovalProblem::AuditUnavailable => AccountKeyErrorCode::AccountKeyAuditUnavailable,
+        RemovalProblem::Call(error) => not_answered(&error),
+    })?;
+    let order = routes.keeper.admits(by(session)).await.map_err(code_of)?;
+    let view = routes.keeper.status(&order).await.map_err(code_of)?;
+    Ok(success(
+        id,
+        &AccountKeyChangeResult {
+            request_id,
+            status: status(view),
+        },
+    ))
+}
+
+fn known_problem(why: NotAdmitted) -> Option<AccountKeyProblem> {
+    match why {
+        NotAdmitted::VaultLocked => Some(AccountKeyProblem::VaultLocked),
+        NotAdmitted::StorageUnavailable => Some(AccountKeyProblem::StorageUnavailable),
+        NotAdmitted::NobodySignedIn | NotAdmitted::SigningOut => {
+            Some(AccountKeyProblem::NotConnected)
+        }
+        NotAdmitted::SomebodyElses => None,
+    }
+}
+
 async fn its_person(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -115,14 +179,7 @@ async fn its_person(
             Ok(holding) => return Ok((holding, change)),
             Err(refusal) => refusal,
         };
-    let known = match why {
-        NotAdmitted::VaultLocked => Some(AccountKeyProblem::VaultLocked),
-        NotAdmitted::StorageUnavailable => Some(AccountKeyProblem::StorageUnavailable),
-        NotAdmitted::NobodySignedIn | NotAdmitted::SigningOut => {
-            Some(AccountKeyProblem::NotConnected)
-        }
-        NotAdmitted::SomebodyElses => None,
-    };
+    let known = known_problem(why);
     if let Some(of) = of {
         let by = caller(session);
         let principal = by.principal_id.clone();
@@ -306,34 +363,38 @@ async fn devices(
     id: &str,
 ) -> Result<OutgoingMessage, AccountKeyErrorCode> {
     let order = routes.keeper.admits(by(session)).await.map_err(code_of)?;
-    let holding = routes.keeper.devices(&order).await.map_err(code_of)?;
-    let pass = order.lets_go();
-    let (rows, next) = the_page_after(holding, after.as_deref());
-    let others: Vec<&str> = rows
-        .iter()
-        .filter(|one| !one.this)
-        .map(|one| one.device.as_str())
-        .collect();
-    let mut names = routes.devices.named(&others).await.into_iter();
-    pass.still().map_err(|over| code_of(over.into()))?;
-    let devices = rows
-        .iter()
-        .filter_map(|one| {
-            let named = if one.this {
-                routes.devices.this_one(&one.device)
-            } else {
-                names.next()?
-            };
-            Some(AccountDevice {
-                device_id: named.device,
-                name: named.name,
-                kind: kind(named.kind),
-                this_device: one.this,
-                added_at: None,
-            })
-        })
-        .collect();
-    Ok(success(id, &AccountKeyDevicesResult { devices, next }))
+    let may_open = routes.keeper.devices(&order).await.map_err(code_of)?;
+    let all = routes.devices.all(order.holding(), may_open).await;
+    order
+        .lets_go()
+        .still()
+        .map_err(|over| code_of(over.into()))?;
+    let all = all.map_err(|error| not_answered(&error))?;
+    let (rows, next) = the_page_after(all, after.as_deref());
+    let devices = rows.into_iter().map(|one| AccountDevice {
+        device_id: one.named.device,
+        name: one.named.name,
+        kind: kind(one.named.kind),
+        this_device: one.is_this_one,
+        opens: one.opens,
+        signed_in: one.is_signed_in,
+    });
+    Ok(success(
+        id,
+        &AccountKeyDevicesResult {
+            devices: devices.collect(),
+            next,
+        },
+    ))
+}
+
+fn not_answered(error: &CallError) -> AccountKeyErrorCode {
+    match error.problem() {
+        CallProblem::SignInRequired | CallProblem::SignInEnded => {
+            AccountKeyErrorCode::NessaCloudNotConnected
+        }
+        _ => AccountKeyErrorCode::NessaCloudUpstreamUnavailable,
+    }
 }
 
 fn a_cursor(cursor: Option<String>) -> Result<Option<String>, AccountKeyErrorCode> {
@@ -343,18 +404,18 @@ fn a_cursor(cursor: Option<String>) -> Result<Option<String>, AccountKeyErrorCod
 }
 
 pub(super) fn the_page_after(
-    mut oldest_first: Vec<DeviceView>,
+    mut all: Vec<AccountDeviceView>,
     after: Option<&str>,
-) -> (Vec<DeviceView>, Option<String>) {
-    let is_after = |one: &DeviceView| Some(one.device.as_str()) == after;
-    let start = oldest_first
-        .iter()
-        .position(is_after)
-        .map_or(0, |at| at + 1);
-    let mut rows = oldest_first.split_off(start);
+) -> (Vec<AccountDeviceView>, Option<String>) {
+    let is_after = |one: &AccountDeviceView| Some(one.named.device.as_str()) == after;
+    let start = all.iter().position(is_after).map_or(0, |at| at + 1);
+    let mut rows = all.split_off(start);
     let more = rows.len() > PAGE_ROWS;
     rows.truncate(PAGE_ROWS);
-    let next = rows.last().filter(|_| more).map(|one| one.device.clone());
+    let next = rows
+        .last()
+        .filter(|_| more)
+        .map(|one| one.named.device.clone());
     (rows, next)
 }
 
@@ -362,6 +423,7 @@ fn kind(kind: NamedKind) -> AccountDeviceKind {
     match kind {
         NamedKind::Computer => AccountDeviceKind::Computer,
         NamedKind::Phone => AccountDeviceKind::Phone,
+        NamedKind::Browser => AccountDeviceKind::Browser,
     }
 }
 
@@ -392,6 +454,20 @@ fn status(view: StatusView) -> AccountKeyStatus {
 
 fn by(session: &AuthenticatedSession) -> Initiator {
     Initiator::Person(caller(session))
+}
+
+fn cloud_caller(session: &AuthenticatedSession) -> CloudCaller {
+    let Caller {
+        organization_id,
+        principal_id,
+        credential_id,
+        ..
+    } = caller(session);
+    CloudCaller {
+        organization_id,
+        principal_id,
+        credential_id,
+    }
 }
 
 fn caller(session: &AuthenticatedSession) -> Caller {

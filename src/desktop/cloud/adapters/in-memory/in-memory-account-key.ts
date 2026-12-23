@@ -17,6 +17,8 @@ export const thisComputer: KeyDevice = {
   name: "MacBook Pro",
   kind: "computer",
   here: true,
+  opens: true,
+  signedIn: true,
 }
 
 const opened: Extract<AccountKeyStanding, { kind: "open" }> = {
@@ -139,6 +141,7 @@ function whileOpen(
         : refuse("wrong_code")
     }
     case "remove_device":
+    case "sign_out_device":
       return standing
   }
 }
@@ -155,6 +158,8 @@ function devicesAfter(
     if (!isSampleCode(change.code)) return refuse("wrong_code")
     return devices.filter((each) => each !== removed)
   }
+  if (change.kind === "sign_out_device")
+    return devices.filter((each) => each.deviceId !== change.deviceId || each.here)
   if (change.kind === "use_recovery_code" && standing.kind === "replaced")
     return devices.filter(({ here }) => here)
   if (change.kind === "approve" && standing.kind === "open") {
@@ -162,7 +167,14 @@ function devicesAfter(
     return asked
       ? [
           ...devices,
-          { deviceId: asked.requestId, name: asked.name, kind: "computer", here: false },
+          {
+            deviceId: asked.requestId,
+            name: asked.name,
+            kind: "computer",
+            here: false,
+            opens: true,
+            signedIn: true,
+          },
         ]
       : devices
   }

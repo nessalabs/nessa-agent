@@ -39,7 +39,14 @@ const standings: readonly (AccountKeyStanding | undefined)[] = [
   { kind: "open", servers: "only_me", requests: [], codeWaits: true },
   { kind: "open", servers: "changing", requests: [request] },
 ]
-const device: KeyDevice = { deviceId: "d", name: "Studio", kind: "computer", here: false }
+const device: KeyDevice = {
+  deviceId: "d",
+  name: "Studio",
+  kind: "computer",
+  here: false,
+  opens: true,
+  signedIn: true,
+}
 const computer = { ...device, label: "Studio" }
 const kinds = [
   { kind: "unanswered" },

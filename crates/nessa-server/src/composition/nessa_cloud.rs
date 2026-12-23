@@ -162,6 +162,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         vault: vault.clone(),
         connections: held.clone(),
         devices: devices.clone(),
+        cloud_audit: audit.clone(),
         calls: calls.clone(),
         clock: clock.clone(),
         copies: locks.clone(),

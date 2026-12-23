@@ -13,8 +13,8 @@ use nessa_gateway::nessa_cloud::{
         application::KnownDevices,
         infrastructure::{DurableAccountKeyAudit, KeyClock, ReadersOnceKnown},
     },
-    application::HeldConnections,
-    directory::application::AccountDevices,
+    application::{CloudAudit, HeldConnections},
+    directory::application::{AccountDevices, DeviceRemover},
 };
 use nessa_gateway::product::AccountKeyRoutes;
 use nessa_vault::application::Vault;
@@ -26,6 +26,7 @@ pub(super) struct Inputs<'a> {
     pub(super) vault: Arc<Vault>,
     pub(super) connections: HeldConnections,
     pub(super) devices: Arc<dyn AccountDevices>,
+    pub(super) cloud_audit: Arc<dyn CloudAudit>,
     pub(super) calls: CloudCalls,
     pub(super) clock: Arc<dyn Clock>,
     pub(super) copies: Arc<dyn LockedCopies>,
@@ -46,6 +47,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> AccountKey {
         vault,
         connections,
         devices,
+        cloud_audit,
         calls,
         clock,
         copies,
@@ -82,7 +84,13 @@ pub(super) fn compose(inputs: Inputs<'_>) -> AccountKey {
         routes: Arc::new(AccountKeyRoutes {
             keeper,
             codes,
-            devices: Arc::new(KnownDevices::new(machine, devices, connections, clock)),
+            devices: Arc::new(KnownDevices::new(
+                machine,
+                devices.clone(),
+                connections,
+                clock.clone(),
+            )),
+            remover: Arc::new(DeviceRemover::new(devices, cloud_audit, clock)),
         }),
         keys,
         readers,

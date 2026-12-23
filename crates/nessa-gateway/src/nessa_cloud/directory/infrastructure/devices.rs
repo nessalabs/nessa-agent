@@ -46,4 +46,8 @@ impl AccountDevices for CloudDevices {
             )
             .await
     }
+
+    async fn remove(&self, holding: &Arc<Holding>, sign_in: &str) -> Result<(), CallError> {
+        self.calls.of(holding).remove_device(sign_in).await
+    }
 }

@@ -31,7 +31,7 @@ const readRefusals: readonly CloudRefusal[] = [
 ]
 const refusals: readonly CloudRefusal[] = [
   ...readRefusals,
-  { kind: "limit_reached", limit: "copied_bytes", most: 1 },
+  { kind: "limit_reached", limit: "stored_bytes", most: 1 },
 ]
 const press = { kind: "keep_all", on: false } as const
 const changes: readonly HeldChange<CopiesChange>[] = [

@@ -1,17 +1,20 @@
 use std::sync::{atomic::Ordering, Arc, Mutex as StdMutex};
 
 use async_trait::async_trait;
-use nessa_account_key::application::Holding;
-use nessa_cloud_client::{is_reach_of, stand_in::Fault, CallError};
-use nessa_cloud_contract::{Device, DeviceList};
+use nessa_account_key::application::{DeviceView, Holding};
+use nessa_cloud_client::{is_reach_of, stand_in::Fault, CallError, DeviceCard};
+use nessa_cloud_contract::{Device, DeviceKind, DeviceList};
 use nessa_cloud_sealing::{from_text_32, to_text};
 
 use super::seat::{caller, Seat, DEVICE, NOW_MS};
 use crate::nessa_cloud::{
-    account_key::application::{KnownDevices, NamedDevice, NamedKind},
+    account_key::application::{AccountDeviceView, KnownDevices, NamedDevice, NamedKind},
     application::{CloudAuditEvent, CloudConnectionWatcher},
     directory::{
-        application::{AccountDevices, DirectoryInputs, NessaCloudDirectory, NewDescription},
+        application::{
+            AccountDevices, DeviceRemover, DirectoryInputs, NessaCloudDirectory, NewDescription,
+            RemovalProblem,
+        },
         domain::{
             is_due, next_sequence, Description, DirectoryState, NotListedReason, Reached, Told,
             FAILED_RETRY_MS, LISTING_REFRESH_MS,
@@ -75,6 +78,10 @@ impl AccountDevices for Watched {
             self.devices.describe(holding, earlier).await?;
         }
         self.devices.describe(holding, description).await
+    }
+
+    async fn remove(&self, holding: &Arc<Holding>, sign_in: &str) -> Result<(), CallError> {
+        self.devices.remove(holding, sign_in).await
     }
 }
 
@@ -338,4 +345,138 @@ async fn spec_keyrun_009_a_device_is_named_as_the_accounts_list_names_it() {
     f.seat.service.next([Fault::NeverLeaves]);
     let named = known.named(&[DEVICE]).await;
     assert_eq!(named[0].name, "Device cdef", "maya's names are gone");
+}
+
+const PHONE: &str = "device_phone";
+
+impl Fixture {
+    fn signs_in_a_phone(&self) {
+        let card = DeviceCard {
+            device: PHONE.into(),
+            kind: DeviceKind::Phone,
+            name: "Ada’s iPhone".into(),
+            signing: [8; 32],
+            sealing: [9; 32],
+        };
+        self.seat.service.sign_in("maya", &card);
+    }
+
+    async fn holds(&self) -> Arc<Holding> {
+        self.seat.held().holds().await.unwrap().unwrap()
+    }
+
+    fn remover(&self) -> DeviceRemover {
+        DeviceRemover::new(
+            self.devices.clone(),
+            self.seat.audit.clone(),
+            self.seat.clock.clone(),
+        )
+    }
+
+    async fn removes(&self, device: &str) -> Result<(), RemovalProblem> {
+        let holding = self.holds().await;
+        self.remover()
+            .remove(caller("owner"), &holding, device)
+            .await
+    }
+
+    fn has_a_phone(&self) -> bool {
+        let rows = self.seat.service.devices_of("maya");
+        rows.iter().any(|row| row.device == PHONE)
+    }
+}
+
+#[tokio::test]
+async fn spec_ndev_068_settings_shows_the_one_list_and_who_may_open_the_key() {
+    let f = signed_in().await;
+    f.signs_in_a_phone();
+    let known = KnownDevices::new(
+        f.seat.machine.clone(),
+        f.devices.clone(),
+        f.seat.held(),
+        f.seat.clock.clone(),
+    );
+    let holds_the_key = |device: &str, this: bool| DeviceView {
+        device: device.into(),
+        this,
+    };
+    let may_open = || {
+        vec![
+            holds_the_key("device_signed_out", false),
+            holds_the_key(DEVICE, true),
+        ]
+    };
+    let holding = f.holds().await;
+    let shown = |device: &str, name: &str, kind, is_this_one, opens, is_signed_in| {
+        let named = NamedDevice {
+            device: device.into(),
+            name: name.into(),
+            kind,
+        };
+        AccountDeviceView {
+            named,
+            is_this_one,
+            opens,
+            is_signed_in,
+        }
+    };
+    let computer = NamedKind::Computer;
+    assert_eq!(
+        known.all(&holding, may_open()).await.unwrap(),
+        [
+            shown(
+                "device_signed_out",
+                "Device _out",
+                computer,
+                false,
+                true,
+                false
+            ),
+            shown(DEVICE, "Ada’s MacBook Pro", computer, true, true, true),
+            shown(PHONE, "Ada’s iPhone", NamedKind::Phone, false, false, true),
+        ]
+    );
+    f.seat.service.next([Fault::NeverLeaves]);
+    assert!(known.all(&holding, may_open()).await.is_err());
+}
+
+#[tokio::test]
+async fn spec_ndev_069_removing_a_device_ends_its_sign_in_and_is_on_record() {
+    let f = signed_in().await;
+    f.signs_in_a_phone();
+    f.removes(PHONE).await.unwrap();
+    assert!(!f.has_a_phone());
+    let device = || PHONE.to_owned();
+    let recorded = [
+        CloudAuditEvent::DeviceRemovalRequested { device: device() },
+        CloudAuditEvent::DeviceRemoved { device: device() },
+    ];
+    assert_eq!(f.seat.audit.events(), recorded);
+    f.removes(PHONE).await.unwrap();
+    assert_eq!(f.seat.audit.events(), recorded, "it was gone already");
+    let own = f.removes(DEVICE).await;
+    assert!(matches!(own, Err(RemovalProblem::ThisDevice)));
+}
+
+#[tokio::test]
+async fn spec_ndev_069_a_removal_nobody_can_record_is_not_done() {
+    let f = signed_in().await;
+    f.signs_in_a_phone();
+    f.seat.audit.fail.store(true, Ordering::SeqCst);
+    let refused = f.removes(PHONE).await;
+    assert!(matches!(refused, Err(RemovalProblem::AuditUnavailable)));
+    assert!(f.has_a_phone());
+}
+
+#[tokio::test]
+async fn spec_ndev_069_a_removal_without_an_answer_is_on_record_and_can_be_asked_again() {
+    let f = signed_in().await;
+    f.signs_in_a_phone();
+    f.seat.service.next([Fault::None, Fault::LosesTheAnswer]);
+    let lost = f.removes(PHONE).await;
+    assert!(matches!(lost, Err(RemovalProblem::Call(_))));
+    let failed = |event: &CloudAuditEvent| matches!(event, CloudAuditEvent::DeviceRemovalFailed { device, .. } if device == PHONE);
+    assert!(f.seat.audit.events().last().is_some_and(failed));
+    f.removes(PHONE).await.unwrap();
+    assert!(!f.has_a_phone());
 }

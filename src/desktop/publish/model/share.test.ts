@@ -93,7 +93,7 @@ describe("which screen the Share box shows", () => {
       { kind: "signed_out" },
       { kind: "username_needed" },
       { kind: "paused" },
-      { kind: "limit_reached", limit: "published_pages", most: 10 },
+      { kind: "limit_reached", limit: "pages", most: 10 },
     ]
     for (const stopped of stops)
       expect(of({ kind: "no_page", offer, stopped })).toBe("stop")

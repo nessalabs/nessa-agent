@@ -9,7 +9,7 @@ use nessa_auth::{
     },
     domain::{Action, AudienceId, Resource},
 };
-use nessa_cloud_contract::{PageKind, PageOptions, PageReach, PageStanding};
+use nessa_cloud_contract::{PageKind, PageOptions, PageReach, PageStanding, ReachedLimit};
 use nessa_protocol::conversation::view::{
     ConversationPublishAccess, ConversationPublishAsk, ConversationPublishKind,
 };
@@ -220,7 +220,25 @@ fn address_to_give(page: &PageView) -> Option<String> {
 }
 
 fn cause(problem: PageProblem) -> String {
-    problem.cause().to_owned()
+    match problem {
+        PageProblem::LimitReached(Some(limit)) => told(problem.cause(), &limit),
+        problem => problem.cause().to_owned(),
+    }
+}
+
+fn told(cause: &str, limit: &ReachedLimit) -> String {
+    let mut words = cause.to_owned();
+    if let Ok(serde_json::Value::String(name)) = serde_json::to_value(limit.limit) {
+        words.push_str(": ");
+        words.push_str(&name);
+    }
+    if limit.tier_helps {
+        words.push_str(", a higher plan allows more");
+    }
+    if limit.resets_at_ms.is_some() {
+        words.push_str(", waiting helps");
+    }
+    words
 }
 
 fn wanted(ready: &ReadyToPublish) -> Result<Want, String> {

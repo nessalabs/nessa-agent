@@ -157,6 +157,18 @@ owns the chart. The desktop approval is
 - **NDEV-067**: End to end over real native TLS, a phone on the list introduces itself, the owner approves it, and it becomes Active. After it is removed from the list a new introduction is refused.
   Required scenarios: a-listed-phone-is-approved-by-the-owner, a-removed-phone-is-refused
 
+- **NDEV-068**: `accountKey.devices` answers with the one list of what is signed in to the account, joined with the devices that can open the account's key. Each row says both: `signedIn` and `opens`. A device that signed out but still has the key stays on it. When Nessa Cloud can't be read, the answer is a refusal and never half of the list.
+  Required scenarios: settings-shows-the-one-list-and-who-may-open-the-key
+
+- **NDEV-069**: Removing a device ends the sign-in it has on the list now, for good. It is on record before it is sent and after it ended. A device that is gone already is a success, and the device that asks can't remove itself this way. When the answer is lost the record says that it failed, and asking again finds out.
+  Required scenarios: removing-a-device-ends-its-sign-in-and-is-on-record, a-removal-nobody-can-record-is-not-done, a-removal-without-an-answer-is-on-record-and-can-be-asked-again
+
+- **NDEV-070**: The app signs a device out with `accountKey.signOutDevice`, which asks for no recovery code. It takes nothing out of the account key: a device that can open the key needs `accountKey.removeDevice`, which makes a new key.
+  Required scenarios: a-device-without-the-key-is-signed-out-from-settings
+
+- **NDEV-071**: Only the person who is signed in to Nessa Cloud here signs a device out. A refusal is on record.
+  Required scenarios: a-colleague-signs-no-device-out-and-that-is-on-record
+
 ## Plan
 
 - [x] `protocol` Freeze the directory contract, vectors, `Introduce` envelope, `pairing.waiting` and the directory status (NDEV-001 to NDEV-014).
@@ -169,6 +181,7 @@ owns the chart. The desktop approval is
 - [x] `admission` Answer a store or Cedar outage `temporarily_unavailable` at every admission, through one classifier of access errors (NDEV-062, NDEV-063; `AdmissionAnswers.tla`; #2295).
 - [x] `sign-in` Check a phone's introduction against the device list in place of its token (NDEV-064 to NDEV-067).
 - [x] `own-list` The check uses the computer's own sign-in, by [the one client](cloud-client.md).
+- [x] `one-list` Settings reads and removes from the one list (NDEV-068 to NDEV-071).
 - [ ] `one-introduction` Remove the introduction by token once no released phone sends it: `IntroductionMessage`, `AccountIntroduction`, `check_token` and the phone token. Phones from before PHONECLOUD-008 are its last callers.
 
 ## Verification
@@ -176,6 +189,6 @@ owns the chart. The desktop approval is
 - Protocol: `crates/nessa-protocol/tests/nessa_cloud_vectors.rs` and `tests/pairing/wire/introduction.rs`.
 - Auth: `crates/nessa-auth/tests/domain/pairing/introduction.rs` and `src/adapters/local/registry/pairing/introductions_tests.rs`.
 - Native connection: `crates/nessa-server/tests/device_pairing/infrastructure/{introduction,listener}.rs`.
-- Gateway: `crates/nessa-gateway/tests/nessa_cloud/{phone_introduction,device_introduction,directory}.rs`, `tests/product/socket/vault.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060), `src/product/socket.rs` (NDEV-062, NDEV-063); auth: `src/application/ports.rs` (NDEV-063).
+- Gateway: `crates/nessa-gateway/tests/nessa_cloud/{phone_introduction,device_introduction,directory}.rs`, `tests/product/socket/{vault,account_key}.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060), `src/product/socket.rs` (NDEV-062, NDEV-063); auth: `src/application/ports.rs` (NDEV-063).
 - Models: [`AccountIntroducedPhone.tla`](../../../docs/state/tla/services/gateway/AccountIntroducedPhone.tla) and [`PairingWaiting.tla`](../../../docs/state/tla/services/gateway/PairingWaiting.tla) and [`AdmissionAnswers.tla`](../../../docs/state/tla/services/gateway/AdmissionAnswers.tla), with their negative controls in `scripts/state-docs/probes/account-introduced-phone.mjs` and `admission-answers.mjs`.
 - End to end: `crates/nessa-server/tests/device_pairing/{account_introduction,device_introduction}.rs`.

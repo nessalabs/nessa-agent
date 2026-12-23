@@ -610,7 +610,7 @@ describe("the sync switch", () => {
 
   it("[CLOUDPLAN-005|test|cloud-full] says when Nessa Cloud is full", async () => {
     await opened("full")
-    expect(row("cloud-sync")).toContain("Nessa Cloud is full.")
+    expect(row("cloud-sync")).toContain("Your Nessa Cloud storage is full.")
     expect(sync()?.getAttribute("aria-checked")).toBe("true")
   })
 })

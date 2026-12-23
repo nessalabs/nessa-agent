@@ -59,8 +59,22 @@ interface Scene {
 }
 
 const otherDevices: readonly KeyDevice[] = [
-  { deviceId: asleepComputer, name: "Mac mini", kind: "computer", here: false },
-  { deviceId: "studio", name: "build-server", kind: "server", here: false },
+  {
+    deviceId: asleepComputer,
+    name: "Mac mini",
+    kind: "computer",
+    here: false,
+    opens: true,
+    signedIn: true,
+  },
+  {
+    deviceId: "phone",
+    name: "iPhone",
+    kind: "phone",
+    here: false,
+    opens: false,
+    signedIn: true,
+  },
 ]
 
 const live: Scene = {}

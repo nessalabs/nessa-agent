@@ -1,11 +1,11 @@
-use nessa_cloud_contract::{EndReason, LimitName, LiveRefusal, Refusal};
+use nessa_cloud_contract::{EndReason, LimitName, LiveRefusal, ReachedLimit, Refusal};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Rest {
     Stopped,
     Removed,
-    Paused,
-    LimitReached,
+    Paused { for_everyone: bool },
+    LimitReached(Option<ReachedLimit>),
     NotAllowed,
     NotFound,
     TooLarge,
@@ -25,6 +25,9 @@ impl Then {
     pub const AGAIN: Self = Self::JoinAgain {
         after_seconds: None,
     };
+    const PAUSED: Self = Self::Rest(Rest::Paused {
+        for_everyone: false,
+    });
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -44,7 +47,7 @@ pub fn after_end(reason: EndReason) -> Then {
         EndReason::SignedOut => Then::SignIn,
         EndReason::Removed => Then::Rest(Rest::Removed),
         EndReason::Stopped => Then::Rest(Rest::Stopped),
-        EndReason::Paused => Then::Rest(Rest::Paused),
+        EndReason::Paused => Then::PAUSED,
     }
 }
 
@@ -59,9 +62,9 @@ pub fn after_join_refusal(refusal: &LiveRefusal) -> Then {
         },
         LiveRefusal::TemporarilyUnavailable { .. } | LiveRefusal::TooManyOpen { .. } => Then::AGAIN,
         LiveRefusal::LimitReached { limit, .. } if *limit == LimitName::PeopleAtOnce => Then::AGAIN,
-        LiveRefusal::LimitReached { .. } => Then::Rest(Rest::LimitReached),
+        LiveRefusal::LimitReached { .. } => Then::Rest(Rest::LimitReached(None)),
         LiveRefusal::SignInRequired { .. } => Then::SignIn,
-        LiveRefusal::Paused { .. } => Then::Rest(Rest::Paused),
+        LiveRefusal::Paused { .. } => Then::PAUSED,
         LiveRefusal::NotFound { .. } => Then::Rest(Rest::NotFound),
         LiveRefusal::Forbidden { .. } => Then::Rest(Rest::NotAllowed),
         LiveRefusal::InvalidRequest { .. }
@@ -114,8 +117,13 @@ pub fn after_refusal(refusal: &Refusal) -> Then {
         Refusal::TemporarilyUnavailable { .. } | Refusal::ContentMissing { .. } => Then::AGAIN,
         Refusal::Changed { .. } => Then::ReadPage,
         Refusal::SignInRequired { .. } => Then::SignIn,
-        Refusal::LimitReached { .. } | Refusal::OverLimit { .. } => Then::Rest(Rest::LimitReached),
-        Refusal::Paused { .. } | Refusal::FeaturePaused { .. } => Then::Rest(Rest::Paused),
+        Refusal::LimitReached { .. } | Refusal::OverLimit { .. } => {
+            Then::Rest(Rest::LimitReached(refusal.reached_limit()))
+        }
+        Refusal::Paused { .. } => Then::PAUSED,
+        Refusal::FeaturePaused { for_everyone, .. } => Then::Rest(Rest::Paused {
+            for_everyone: *for_everyone,
+        }),
         Refusal::NotFound { .. } => Then::Rest(Rest::NotFound),
         Refusal::Forbidden { .. } => Then::Rest(Rest::NotAllowed),
         Refusal::TooLarge { .. } => Then::Rest(Rest::TooLarge),

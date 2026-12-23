@@ -1,7 +1,7 @@
 use super::*;
 use crate::nessa_cloud::publish::AccountPageKeys;
 use crate::product::account_key::the_page_after;
-use nessa_account_key::application::DeviceView;
+use crate::nessa_cloud::account_key::application::{AccountDeviceView, NamedDevice, NamedKind};
 use nessa_cloud_contract::KeyRef;
 use nessa_publish::application::{Caller as Publisher, KeyProblem, PageKeys};
 use nessa_shared_docs::domain::key_for_room;
@@ -44,8 +44,8 @@ async fn spec_keyrun_005_a_second_computer_is_let_in_with_the_number_both_show()
             .collect::<Vec<_>>()
     };
     assert_eq!(devices.as_array().unwrap().len(), 2);
-    let own = json!({"deviceId": first.device(), "name": "Laptop 1", "kind": "computer", "thisDevice": true});
-    let other = json!({"deviceId": second.device(), "name": "Studio", "kind": "computer", "thisDevice": false});
+    let own = json!({"deviceId": first.device(), "name": "Laptop 1", "kind": "computer", "thisDevice": true, "opens": true, "signedIn": false});
+    let other = json!({"deviceId": second.device(), "name": "Studio", "kind": "computer", "thisDevice": false, "opens": true, "signedIn": true});
     assert_eq!(find(&first), [own]);
     assert_eq!(find(&second), [other]);
 }
@@ -289,19 +289,15 @@ async fn spec_keyrun_001_a_sign_out_whose_history_failed_still_ends_the_answers(
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_keyrun_009_names_never_hold_up_the_list_and_are_asked_for_sparingly() {
+async fn spec_keyrun_009_names_never_hold_up_an_approval_and_are_asked_for_sparingly() {
     let (first, second, _) = two_computers().await;
     has_a_key(&first).await;
-    lets_in(&first, &second).await;
+    shows_numbers(&first, &second).await;
     first.names.asked.store(0, Ordering::SeqCst);
-    let name = |rows: &Value| {
-        let rows = rows["devices"].as_array().unwrap().iter();
-        let mut other = rows.filter(|one| one["thisDevice"] == false);
-        other.next().unwrap()["name"].as_str().unwrap().to_owned()
-    };
+    let name = |rows: &Value| rows["approvals"][0]["deviceName"].as_str().unwrap().to_owned();
     let device = second.device();
     let fallback = format!("Device {}", &device[device.len() - 4..]);
-    let asks = || first.asks("accountKey.devices", json!({}));
+    let asks = || first.asks("accountKey.approvals", json!({}));
     let asked = || first.names.asked.load(Ordering::SeqCst);
     assert_eq!(name(&asks().await), fallback);
     assert_eq!(asked(), 0);
@@ -329,6 +325,42 @@ async fn spec_keyrun_009_names_never_hold_up_the_list_and_are_asked_for_sparingl
 }
 
 #[tokio::test]
+async fn spec_ndev_070_a_device_without_the_key_is_signed_out_from_settings() {
+    let (first, _, _) = two_computers().await;
+    has_a_key(&first).await;
+    first.names.calls("device_phone", "Pixel");
+    let shown = first.asks("accountKey.devices", json!({})).await["devices"].clone();
+    let phone = json!({"deviceId": "device_phone", "name": "Pixel", "kind": "computer", "thisDevice": false, "opens": false, "signedIn": true});
+    assert_eq!(shown.as_array().unwrap().len(), 2);
+    assert_eq!(shown[1], phone);
+
+    let asked = json!({"requestId": "out", "deviceId": "device_phone"});
+    let done = first.asks("accountKey.signOutDevice", asked).await;
+    assert_eq!(done["requestId"], "out");
+    assert_eq!(done["status"]["state"], "ready");
+    let left = first.asks("accountKey.devices", json!({})).await["devices"].clone();
+    assert_eq!(left.as_array().unwrap().len(), 1);
+    let own = json!({"requestId": "own", "deviceId": first.device()});
+    has_code(&first, "accountKey.signOutDevice", own, "invalid_request").await;
+}
+
+#[tokio::test]
+async fn spec_ndev_071_a_colleague_signs_no_device_out_and_that_is_on_record() {
+    let (mut first, _, _) = two_computers().await;
+    has_a_key(&first).await;
+    first.names.calls("device_phone", "Pixel");
+    first.is_used_by_a_colleague().await;
+    let asked = json!({"requestId": "out", "deviceId": "device_phone"});
+    has_code(&first, "accountKey.signOutDevice", asked, "forbidden").await;
+    assert_eq!(first.names.listed.lock().unwrap().len(), 1);
+    let refused = CloudAuditEvent::DeviceRemovalFailed {
+        device: "device_phone".into(),
+        cause: "forbidden",
+    };
+    assert_eq!(first.cloud_audit.events.lock().unwrap().last(), Some(&refused));
+}
+
+#[tokio::test]
 async fn spec_keyrun_001_no_list_is_given_after_signing_out_while_names_were_read() {
     let (first, second, _) = two_computers().await;
     has_a_key(&first).await;
@@ -350,9 +382,15 @@ async fn spec_keyrun_001_no_list_is_given_after_signing_out_while_names_were_rea
 fn spec_keyrun_010_a_list_longer_than_a_page_is_read_once_each() {
     let rows: Vec<_> = (0..120)
         .rev()
-        .map(|number| DeviceView {
-            device: format!("device_{number}"),
-            this: false,
+        .map(|number| AccountDeviceView {
+            named: NamedDevice {
+                device: format!("device_{number}"),
+                name: format!("Computer {number}"),
+                kind: NamedKind::Computer,
+            },
+            is_this_one: false,
+            opens: true,
+            is_signed_in: true,
         })
         .collect();
     let mut cursor: Option<String> = None;

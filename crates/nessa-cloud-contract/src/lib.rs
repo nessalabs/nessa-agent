@@ -4,6 +4,9 @@
 #[path = "../generated/types.rs"]
 mod types;
 
+mod limits;
+
+pub use limits::ReachedLimit;
 pub use types::*;
 
 pub const VECTORS: &str = include_str!("../generated/vectors.json");

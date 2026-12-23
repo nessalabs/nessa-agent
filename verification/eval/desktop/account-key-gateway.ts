@@ -34,13 +34,16 @@ export async function withAccountKey(
 ) {
   const cloud = await pretendAccountCloud(world.server.directory)
   try {
-    await check(await signedIn({ world, people, abort }, cloud.config))
+    await check(await signedIn({ world, people, abort }, cloud))
   } finally {
     await cloud.close()
   }
 }
 
-async function signedIn({ world, people, abort }: Context, config: string) {
+async function signedIn(
+  { world, people, abort }: Context,
+  { config, devices }: Awaited<ReturnType<typeof pretendAccountCloud>>,
+) {
   const restarted = async () => {
     await world.server.restart({ env: { NESSA_CLOUD_APP: config } })
     return people.owner.app()
@@ -73,6 +76,7 @@ async function signedIn({ world, people, abort }: Context, config: string) {
   await owner.accountKey.create({ requestId: "make" })
   return {
     code,
+    devices,
     newCode,
     owner: () => owner,
     keeps: () => databases().map((path) => [path, readFileSync(path)] as const),
