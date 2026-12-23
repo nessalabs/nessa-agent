@@ -1,7 +1,3 @@
-//! Files behind the cut's ports. The sources that read the conversation
-//! context, its admission lock and the committed-fence capture stay in
-//! nessa-server (`backup/infrastructure`).
-
 mod bundle;
 mod cedar;
 mod credentials;

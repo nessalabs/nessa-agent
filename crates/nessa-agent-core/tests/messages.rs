@@ -1,0 +1,312 @@
+use nessa_agent_core::fate::{Applied, Cause, Contradiction, Fault, Faults, Outcome, Sent, Step};
+use nessa_agent_core::messages::Messages;
+
+const RETRYABLE: Fault = Fault {
+    retryable: true,
+    limit: false,
+    counts: true,
+};
+const REFUSED: Fault = Fault {
+    retryable: false,
+    ..RETRYABLE
+};
+const LIMIT: Fault = Fault {
+    limit: true,
+    ..REFUSED
+};
+
+fn failed(faults: &[Fault]) -> Step {
+    let faults = faults.iter().copied().fold(Faults::NONE, Faults::and);
+    Step::Result(Outcome::Failed(faults))
+}
+
+fn session(turns: &[(&'static str, Sent, &[Step])]) -> Messages<&'static str> {
+    let mut messages = Messages::default();
+    for (id, sent, steps) in turns {
+        messages.admit(*id, *sent, true).unwrap();
+        run(&mut messages, id, steps);
+    }
+    messages
+}
+
+fn run(messages: &mut Messages<&'static str>, id: &'static str, steps: &[Step]) {
+    for step in steps {
+        messages.step(&id, *step, true).unwrap();
+    }
+}
+
+fn owed(messages: &Messages<&'static str>, live: &[&str]) -> Vec<&'static str> {
+    let owed = messages.owed(|id| live.contains(id));
+    owed.into_iter().map(|owed| *owed.id).collect()
+}
+
+const CUT: [Step; 2] = [Step::Dispatched, Step::Ended(Cause::Restart)];
+const BEHIND: [Step; 1] = [Step::Ended(Cause::RunnerStopped)];
+
+fn ran_into(fault: Fault) -> [Step; 3] {
+    [
+        Step::Dispatched,
+        failed(&[fault]),
+        Step::Ended(Cause::Failed),
+    ]
+}
+
+const DONE: [Step; 3] = [
+    Step::Dispatched,
+    Step::Result(Outcome::Finished),
+    Step::Ended(Cause::Final),
+];
+
+#[test]
+fn spec_embed_014_a_cut_saved_without_its_result_is_owed() {
+    let messages = session(&[("a", Sent::Queued, &CUT)]);
+    assert_eq!(owed(&messages, &[]), ["a"]);
+    assert_eq!(messages.fate(&"a").unwrap().applied(), Applied::Unknown);
+}
+
+#[test]
+fn spec_embed_014_an_earlier_fault_does_not_outlive_its_turn() {
+    let mut messages = session(&[("a", Sent::Queued, &ran_into(RETRYABLE))]);
+    messages.resume(&"a", true).unwrap();
+    run(&mut messages, "a", &[Step::Ended(Cause::Restart)]);
+    assert_eq!(owed(&messages, &[]), ["a"]);
+    let fate = messages.fate(&"a").unwrap();
+    assert!(fate.may_have_been_given());
+}
+
+#[test]
+fn spec_embed_014_a_known_result_beside_a_fault_is_not_owed() {
+    let faults = Faults::NONE.and(RETRYABLE).beside_a_result();
+    let steps = [
+        Step::Dispatched,
+        Step::Result(Outcome::Failed(faults)),
+        Step::Ended(Cause::Failed),
+    ];
+    let messages = session(&[("a", Sent::Queued, &steps)]);
+    assert!(owed(&messages, &[]).is_empty());
+}
+
+#[test]
+fn spec_embed_014_a_result_saved_without_its_ending_is_not_owed_and_not_no() {
+    let steps = [Step::Dispatched, failed(&[RETRYABLE])];
+    let messages = session(&[("a", Sent::Queued, &steps)]);
+    assert!(owed(&messages, &[]).is_empty());
+    assert_eq!(messages.fate(&"a").unwrap().applied(), Applied::Unknown);
+}
+
+#[test]
+fn spec_embed_014_a_cut_steer_cannot_be_declined() {
+    let steps = [Step::Ended(Cause::Restart)];
+    let mut messages = session(&[("a", Sent::IntoRunningTurn, &steps)]);
+    assert!(owed(&messages, &[]).is_empty());
+    assert_eq!(
+        messages.step(&"a", Step::Declined, true),
+        Err(Contradiction)
+    );
+    assert_eq!(messages.fate(&"a").unwrap().applied(), Applied::Unknown);
+}
+
+#[test]
+fn spec_embed_006_a_steer_the_agent_did_not_take_was_not_applied() {
+    let steps = [Step::NotTaken, Step::Ended(Cause::Restart)];
+    let messages = session(&[("a", Sent::IntoRunningTurn, &steps)]);
+    assert!(owed(&messages, &[]).is_empty());
+    assert_eq!(messages.fate(&"a").unwrap().applied(), Applied::No);
+}
+
+#[test]
+fn spec_embed_006_an_unsaved_step_is_never_a_no() {
+    let mut messages = Messages::default();
+    messages.admit("a", Sent::Queued, true).unwrap();
+    messages
+        .step(&"a", Step::Ended(Cause::Final), false)
+        .unwrap();
+    assert_eq!(messages.fate(&"a").unwrap().applied(), Applied::Unknown);
+}
+
+#[test]
+fn spec_embed_014_a_message_resumed_after_the_one_behind_it_keeps_the_limit() {
+    let mut messages = session(&[
+        ("a", Sent::Queued, &ran_into(RETRYABLE)),
+        ("b", Sent::Queued, &BEHIND),
+    ]);
+    assert_eq!(owed(&messages, &[]), ["a", "b"]);
+    messages.resume(&"a", true).unwrap();
+    run(&mut messages, "a", &ran_into(LIMIT));
+    assert!(owed(&messages, &[]).is_empty());
+}
+
+#[test]
+fn spec_embed_014_a_message_held_back_by_a_live_one_returns_when_that_is_cut() {
+    let mut messages = session(&[
+        ("a", Sent::Queued, &ran_into(RETRYABLE)),
+        ("b", Sent::Queued, &[]),
+    ]);
+    assert!(owed(&messages, &["b"]).is_empty());
+    messages.release(|id| *id == "b");
+    assert_eq!(messages.kept(), 2);
+    run(&mut messages, "b", &[Step::Ended(Cause::Restart)]);
+    assert_eq!(owed(&messages, &[]), ["a", "b"]);
+}
+
+#[test]
+fn spec_embed_014_a_long_session_keeps_what_is_owed_and_the_newest() {
+    let mut messages = Messages::default();
+    messages.admit(0_u32, Sent::Queued, true).unwrap();
+    for step in CUT {
+        messages.step(&0, step, true).unwrap();
+    }
+    for id in 1..500 {
+        messages.admit(id, Sent::Queued, true).unwrap();
+        for step in DONE {
+            messages.step(&id, step, true).unwrap();
+        }
+        messages.release(|_| false);
+        assert_eq!(messages.kept(), 2);
+    }
+    let owed: Vec<_> = messages
+        .owed(|_| false)
+        .iter()
+        .map(|owed| *owed.id)
+        .collect();
+    assert_eq!(owed, [0]);
+}
+
+#[test]
+fn spec_embed_014_a_declined_message_is_kept_until_its_ending_is_saved() {
+    let mut messages = session(&[("a", Sent::Queued, &CUT), ("b", Sent::Queued, &DONE)]);
+    run(&mut messages, "a", &[Step::Declined]);
+    messages.release(|_| false);
+    assert_eq!(messages.kept(), 2);
+    run(&mut messages, "a", &[Step::Ended(Cause::Final)]);
+    messages.release(|_| false);
+    assert_eq!(messages.kept(), 1);
+}
+
+#[test]
+fn spec_embed_006_a_message_stopped_before_it_ran_at_once_was_not_applied() {
+    let steps = [Step::NotTaken, Step::Result(Outcome::Cancelled)];
+    let messages = session(&[("a", Sent::Immediate, &steps)]);
+    assert_eq!(messages.fate(&"a").unwrap().applied(), Applied::No);
+    let steps = [Step::Result(Outcome::Finished)];
+    let messages = session(&[("a", Sent::Immediate, &steps)]);
+    assert_eq!(messages.fate(&"a").unwrap().applied(), Applied::Unknown);
+}
+
+#[test]
+fn spec_embed_014_a_message_run_at_once_is_let_go_when_it_settles() {
+    let mut messages = Messages::default();
+    for id in 0..500_u32 {
+        messages.admit(id, Sent::Immediate, true).unwrap();
+        let done = Step::Result(Outcome::Finished);
+        messages.step(&id, done, true).unwrap();
+        messages.release(|_| false);
+        assert_eq!(messages.kept(), 0);
+    }
+}
+
+#[test]
+fn spec_embed_014_a_settled_message_that_stays_live_is_let_go() {
+    let mut messages = session(&[("a", Sent::Queued, &DONE), ("b", Sent::Queued, &DONE)]);
+    assert!(messages.owed(|_| true).is_empty());
+    messages.release(|_| false);
+    assert_eq!(messages.kept(), 1);
+}
+
+#[test]
+fn spec_embed_014_a_stop_saved_after_a_failed_ending_ends_the_retry() {
+    let mut messages = session(&[("a", Sent::Queued, &ran_into(RETRYABLE))]);
+    run(&mut messages, "a", &[Step::StopAsked(Cause::Stopped)]);
+    assert!(owed(&messages, &[]).is_empty());
+}
+
+#[test]
+fn spec_embed_014_messages_cut_in_the_queue_and_resumed_are_let_go() {
+    for last in [DONE, ran_into(RETRYABLE), ran_into(LIMIT)] {
+        let mut messages = Messages::default();
+        for id in 0..500_u32 {
+            messages.admit(id, Sent::Queued, true).unwrap();
+            messages
+                .step(&id, Step::Ended(Cause::Restart), true)
+                .unwrap();
+            messages.resume(&id, true).unwrap();
+            for step in last {
+                messages.step(&id, step, true).unwrap();
+            }
+            messages.release(|_| false);
+            assert!(messages.kept() <= 1);
+        }
+    }
+}
+
+#[test]
+fn spec_embed_014_an_owed_message_can_be_ended_without_a_decline() {
+    let mut messages = session(&[("a", Sent::Queued, &CUT)]);
+    run(&mut messages, "a", &[Step::Ended(Cause::Final)]);
+    assert!(owed(&messages, &[]).is_empty());
+    assert_eq!(messages.fate(&"a").unwrap().applied(), Applied::Unknown);
+}
+
+#[test]
+fn spec_embed_014_a_failure_behind_a_finished_message_is_let_go() {
+    let mut messages = session(&[
+        ("a", Sent::Queued, &ran_into(RETRYABLE)),
+        ("b", Sent::Queued, &DONE),
+    ]);
+    messages.release(|_| false);
+    assert!(messages.fate(&"a").is_none());
+    assert_eq!(messages.kept(), 1);
+}
+
+#[test]
+fn spec_embed_014_a_run_of_failures_keeps_only_the_newest() {
+    let mut messages = Messages::default();
+    for id in 0..500_u32 {
+        messages.admit(id, Sent::Queued, true).unwrap();
+        for step in ran_into(RETRYABLE) {
+            messages.step(&id, step, true).unwrap();
+        }
+        messages.release(|_| false);
+        assert_eq!(messages.kept(), 1);
+    }
+}
+
+#[test]
+fn spec_embed_014_a_message_that_may_still_be_owed_frees_nothing() {
+    let mut messages = session(&[
+        ("a", Sent::Queued, &ran_into(RETRYABLE)),
+        ("b", Sent::Queued, &[failed(&[RETRYABLE])]),
+    ]);
+    assert!(owed(&messages, &["b"]).is_empty());
+    messages.release(|id| *id == "b");
+    run(&mut messages, "b", &[Step::Ended(Cause::Failed)]);
+    assert_eq!(owed(&messages, &[]), ["a", "b"]);
+}
+
+#[test]
+fn spec_embed_014_an_ended_message_frees_earlier_ones_while_it_may_still_step() {
+    let mut messages = Messages::default();
+    for id in 0..500_u32 {
+        messages.admit(id, Sent::Queued, true).unwrap();
+        let ending = if id == 499 {
+            Cause::Final
+        } else {
+            Cause::RunnerStopped
+        };
+        messages.step(&id, Step::Ended(ending), true).unwrap();
+    }
+    messages.release(|id| *id == 499);
+    assert_eq!(messages.kept(), 1);
+}
+
+#[test]
+fn spec_embed_014_messages_stopped_behind_a_failure_are_let_go_once_overtaken() {
+    let mut messages = Messages::default();
+    for id in 0..500_u32 {
+        let ending = [Cause::RunnerStopped, Cause::Final][usize::from(id % 2 == 1)];
+        messages.admit(id, Sent::Queued, true).unwrap();
+        messages.step(&id, Step::Ended(ending), true).unwrap();
+        messages.release(|_| false);
+        assert!(messages.kept() <= 2);
+    }
+}

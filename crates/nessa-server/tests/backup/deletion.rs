@@ -7,7 +7,7 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 
-use crate::backup::infrastructure::capture_namespace;
+use crate::composition::backup::capture_namespace;
 use crate::conversation::application::{
     ConversationRepository, ShareGrantChange, ShareGrantTransition, ShareGrants,
 };
@@ -876,7 +876,7 @@ fn namespace_grants(root: &std::path::Path) -> std::path::PathBuf {
 
 #[tokio::test]
 async fn production_capture_and_inventory_read_independent_grants_not_a_decoy_sibling() {
-    use crate::backup::infrastructure::CommittedInventory;
+    use crate::composition::backup::CommittedInventory;
     use nessa_backup::domain::StoreKind;
     use std::sync::Arc;
     struct Time;

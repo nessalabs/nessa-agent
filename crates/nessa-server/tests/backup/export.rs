@@ -132,7 +132,7 @@ async fn a_read_and_a_send_finish_while_the_export_is_still_reading() {
     use nessa_auth::domain::{OrganizationId, PrincipalId};
     use nessa_protocol::conversation::domain::ConversationId;
 
-    use crate::backup::infrastructure::ConversationAdmission;
+    use crate::composition::backup::ConversationAdmission;
     use crate::conversation::application::ConversationCaller;
     use crate::conversation::application::{
         ReadOpening, RequestedConversation, SubmissionMode, SubmittedMessage,

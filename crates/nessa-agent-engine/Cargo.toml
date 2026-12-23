@@ -27,6 +27,7 @@ url = "2"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+nessa-agent-core = { path = "../nessa-agent-core" }
 libc = "0.2"
 nessa-agent-domain = { path = "../nessa-agent-domain", features = ["test-support"] }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }

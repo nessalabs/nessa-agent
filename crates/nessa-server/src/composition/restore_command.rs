@@ -533,7 +533,7 @@ pub(crate) fn startup_authority(namespace: &Path) -> Result<Option<AcceptedBindi
     }
     let pointer = namespace.join("backup").join("accepted-restore.txt");
     if !pointer.is_file() {
-        if crate::backup::infrastructure::installed_restore(namespace) {
+        if crate::composition::backup::installed_restore(namespace) {
             return Err(RunError::Restore(
                 "this restored backup has lost the pointer that names its accepted tree".into(),
             ));
