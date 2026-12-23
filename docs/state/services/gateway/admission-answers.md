@@ -12,6 +12,8 @@ sourceRevision: "6c8d311f2396da86aee1edb60705f4e12b32b28c"
 sources:
   - crates/nessa-auth/src/application/ports.rs
   - crates/nessa-gateway/src/product/socket.rs
+  - crates/nessa-gateway/src/product/socket/standing.rs
+  - crates/nessa-gateway/src/product/socket/writer.rs
   - crates/nessa-gateway/src/product/pairing.rs
   - crates/nessa-gateway/src/product/session_refresh.rs
   - crates/nessa-auth/src/adapters/cedar/evaluator.rs

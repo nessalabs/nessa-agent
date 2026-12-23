@@ -17,6 +17,7 @@ use crate::application::{
 struct Held {
     rules: Vec<ListedPermissionRule>,
     fault: Option<RuleCatalogError>,
+    revoked_by: Vec<ActionContext>,
     reviews: Vec<PublishedReview>,
     generation: u64,
     visibility: u64,
@@ -57,6 +58,10 @@ impl StandInPermissionRules {
 
     pub fn mend_catalog(&self) {
         self.held().fault = None;
+    }
+
+    pub fn revoked_by(&self) -> Vec<ActionContext> {
+        self.held().revoked_by.clone()
     }
 
     fn held(&self) -> MutexGuard<'_, Held> {
@@ -114,12 +119,16 @@ impl PermissionRuleCatalog for StandInPermissionRules {
         &self,
         id: &str,
         principal: RulePrincipal,
-        _actor: &ActionContext,
+        actor: &ActionContext,
     ) -> Result<bool, RuleCatalogError> {
         let mut held = self.admitted(principal)?;
         let before = held.rules.len();
         held.rules.retain(|rule| rule.id != id);
-        Ok(held.rules.len() != before)
+        let revoked = held.rules.len() != before;
+        if revoked {
+            held.revoked_by.push(actor.clone());
+        }
+        Ok(revoked)
     }
 }
 

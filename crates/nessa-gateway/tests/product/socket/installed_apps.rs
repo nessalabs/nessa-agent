@@ -3330,7 +3330,7 @@ mod admission {
     #[cfg(unix)]
     #[tokio::test]
     async fn spec_appright_015_a_box_change_is_kept_under_the_apps_name() {
-        use crate::workspaces::{
+        use nessa_gateway_machines::workspaces::{
             application::{
                 BoxFuture, BoxGateway, BoxHomes, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
                 CloudBoxes,
