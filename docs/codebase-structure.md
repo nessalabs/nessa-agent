@@ -2072,8 +2072,8 @@ or logs.
 
 The gateway's export cut and deletion inventory (#271, the capture half of
 #272) is the `crates/nessa-backup/` crate; paths below without a crate are
-in it. What meets the conversation context stays in
-`crates/nessa-gateway/src/backup/infrastructure/`: `gateway.rs`
+in it. What meets the conversation context is in the server,
+`crates/nessa-server/src/composition/backup/`: `gateway.rs`
 (`capture_namespace`, the sources over the namespace's stores),
 `outbox.rs` (both outboxes), `admission.rs` (the conversation service's
 admission lock) and `committed.rs` (`CommittedInventory`, the
@@ -2595,7 +2595,7 @@ source files to it. Tests may cross layers.
 | --- | --- |
 | `generated/`, `protocol/` | The wire types and their checks |
 | `domain/` | Rules and values that need no connection, such as targets, stages and the [step of one call](state/services/client/call.md) |
-| `ports/` | What the client needs from outside, and the errors an adapter may raise |
+| `ports/` | What the client needs from outside, and the errors an adapter may raise. `ports/testing/` has the fakes, and the wire tests that the fake and the WebSocket both pass |
 | `application/` | Connecting, reconnecting, sign-in and what a refusal means |
 | `transport/` | The WebSocket, HTTP and private file adapters |
 | `presentation/` | The method groups and `NessaClient` |
@@ -3145,6 +3145,13 @@ to the gateway's native key (`tests/pairing/introduce.rs`), and
   the gateway's sign-in, history and clock. `product/account_key.rs` answers the app,
   `nessa-server/src/composition/account_key.rs` composes it. Rules:
   [account-key-connection.md](../design/features/gateway/account-key-connection.md).
+
+## Following changes
+
+- `crates/nessa-gateway-follows`: the one engine that tells a caller what changes, and
+  `Followed`, the port a thing implements to be followed. `contract_tests.rs` holds the
+  tests every such thing passes. Rules: [following.md](../design/features/gateway/following.md).
+- `packages/nessa-client/src/application/following.ts` is the caller's side of it.
 
 ## Publishing pages
 

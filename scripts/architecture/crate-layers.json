@@ -281,6 +281,10 @@
       "beside": ["nessa-auth", "nessa-secrets"],
       "whole": true
     },
+    "nessa-gateway-follows": {
+      "layer": "use cases",
+      "only": ["nessa-product-values", "nessa-timer"]
+    },
     "nessa-gateway-frame": {
       "layer": "use cases",
       "only": [
@@ -414,6 +418,7 @@
         "nessa-contract-people",
         "nessa-contract-sessions",
         "nessa-contract-work",
+        "nessa-gateway-follows",
         "nessa-gateway-frame",
         "nessa-product-values",
         "nessa-projection-core",
@@ -626,11 +631,6 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-aws-setup",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-backup",
       "piece": "P"
     },
     {

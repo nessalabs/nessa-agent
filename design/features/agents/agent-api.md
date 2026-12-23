@@ -202,7 +202,10 @@ must be true of it:
 
 It keeps one fixed-size entry for each original message, not one for the session.
 One definition says when an entry can go, and it uses only what nothing can undo: no
-step of it can follow, and it is not owed even then. A failure stops being owed once a later message ran, or ended and is owed nothing; a later message that is only waiting does not free it. A resumed failure stops being owed as soon as any later message is queued. The newest message that moved the session on this way stays too,
+step of it can follow, and it is not owed even then. A failure stops being owed once a later queued or steered message's first turn ran, or
+that message was never resumed, is owed nothing, and has ended or can take no further
+step. A later message that is only waiting does not free it. A resumed failure stops
+being owed as soon as any later message is queued or steered. The newest message that moved the session on this way stays too,
 because it rules out earlier failures and its usage limit holds later ones. Where the
 newest message stands is one number, kept without its entry. The comparison checks after
 every step that nothing else is kept. Loading a session reads its history once.

@@ -12,7 +12,7 @@ nessa-server ──▶ nessa-backup ──▶ nessa-auth, nessa-protocol, nessa-
 
 Arrows are compile-time dependencies. nessa-server imports it as
 `nessa_backup`. What meets the conversation context stays in the server's
-`backup/infrastructure/`: the export sources over the namespace's stores
+`composition/backup/`: the export sources over the namespace's stores
 (`capture_namespace`), both outboxes, the conversation service's admission
 lock, and `CommittedInventory`, the `FenceCapture` the conversation context
 calls after a deletion commits. So do the tests that drive a whole gateway

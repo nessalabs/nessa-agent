@@ -226,7 +226,7 @@
         "crates/nessa-backup/src/infrastructure/snapshot.rs",
         "crates/nessa-backup/src/infrastructure/quarantine.rs",
         "crates/nessa-backup/src/infrastructure/log.rs",
-        "crates/nessa-gateway/src/backup/infrastructure/",
+        "crates/nessa-server/src/composition/backup/",
         "crates/nessa-app-package/src/infrastructure/installed_store.rs",
         "crates/nessa-app-package/src/infrastructure/grants.rs",
         "crates/nessa-gateway/src/browser_session/adapters/store.rs",

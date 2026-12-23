@@ -7,7 +7,7 @@ use std::path::Path;
 use async_trait::async_trait;
 use nessa_attachments::domain::Attachment;
 
-use crate::backup::infrastructure::{capture_namespace, OUTBOX_BYTES, OUTBOX_FILES};
+use crate::composition::backup::{capture_namespace, OUTBOX_BYTES, OUTBOX_FILES};
 use crate::conversation::application::ChannelStore;
 use crate::conversation::domain::{
     Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
@@ -1964,7 +1964,7 @@ fn a_directory_pin_does_not_read_the_body() {
     fs::write(&path, &body).unwrap();
     #[cfg(target_os = "linux")]
     let before = thread_bytes_read();
-    let mut file = crate::backup::infrastructure::open_at_cut(&path).unwrap();
+    let mut file = crate::composition::backup::open_at_cut(&path).unwrap();
     #[cfg(target_os = "linux")]
     {
         let read = thread_bytes_read().saturating_sub(before);

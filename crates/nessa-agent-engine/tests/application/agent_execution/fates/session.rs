@@ -532,33 +532,56 @@ impl Session {
         self.keeps_only_what_can_matter(&live);
     }
 
+    fn first(&self, root: u8) -> usize {
+        self.turns
+            .iter()
+            .position(|turn| turn.root == root)
+            .unwrap()
+    }
+
+    fn newest(&self, root: u8) -> usize {
+        self.turns
+            .iter()
+            .rposition(|turn| turn.root == root)
+            .unwrap()
+    }
+
+    fn moved_on(&self, root: u8) -> bool {
+        self.everything.fate(&root).unwrap().moved_on(false)
+    }
+
+    fn moved_on_for_good(&self, root: u8) -> bool {
+        let newest = &self.turns[self.newest(root)];
+        dispatched(&self.turns[self.first(root)].record)
+            || ((!newest.live || newest.ended()) && self.moved_on(root))
+    }
+
     fn keeps_only_what_can_matter(&self, live: &[u8]) {
         let owed = self.released.owed(|_| false);
         let owed: Vec<_> = owed.iter().map(|owed| *owed.id).collect();
-        let kept = |root: &u8| self.released.fate(root);
-        let first = |root: u8| self.turns.iter().position(|turn| turn.root == root);
-        let newest = |root: u8| self.turns.iter().rposition(|turn| turn.root == root);
+        let past = (0..self.roots).rfind(|root| self.moved_on_for_good(*root));
         let limit = (0..self.roots)
-            .rfind(|root| kept(root).is_some_and(|fate| fate.moved_on(false)))
-            .filter(|root| kept(root).is_some_and(Fate::hit_a_limit));
-        let explained = |root: &u8| {
-            let fate = kept(root).unwrap();
-            let behind = Some(Owing::Resume {
-                behind_a_failure: true,
+            .rfind(|root| self.moved_on(*root))
+            .filter(|root| self.everything.fate(root).unwrap().hit_a_limit());
+        for root in 0..self.roots {
+            let Some(fate) = self.released.fate(&root) else {
+                continue;
+            };
+            let (first, newest) = (self.first(root), self.newest(root));
+            let queued_later = (root + 1..self.roots).any(|later| {
+                self.first(later) > newest && self.turns[self.first(later)].mode != Mode::Immediate
             });
-            let owing = fate.owing(false, false);
-            let held = limit.is_some_and(|limit| newest(*root) > first(limit));
-            live.contains(root)
-                || owed.contains(root)
-                || self.turns[newest(*root).unwrap()].awaits_its_ending()
-                || (owing == behind && held)
-                || (owing.is_some() && live.iter().any(|later| later > root))
-        };
-        let unexplained = (0..self.roots)
-            .filter(|root| self.released.fate(root).is_some())
-            .filter(|root| !explained(root))
-            .count();
-        assert!(unexplained <= 1, "{}", self.told());
+            let overtaken = past.is_some_and(|past| self.first(past) > newest)
+                || (newest > first && queued_later);
+            let held = limit.is_some_and(|limit| newest > self.first(limit));
+            let waits = held || live.iter().any(|later| *later > root);
+            let explained = past == Some(root)
+                || live.contains(&root)
+                || owed.contains(&root)
+                || self.turns[newest].awaits_its_ending()
+                || (!overtaken && waits && fate.owing(false, false).is_some());
+            assert!(explained, "message {root} is kept: {}", self.told());
+        }
     }
 
     pub(super) fn agrees(&self) {

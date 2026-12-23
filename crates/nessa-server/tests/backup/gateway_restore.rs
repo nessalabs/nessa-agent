@@ -14,7 +14,7 @@ use std::thread;
 
 use async_trait::async_trait;
 
-use crate::backup::infrastructure::capture_namespace;
+use crate::composition::backup::capture_namespace;
 use crate::composition::{
     bind_installed_owner, bind_restored_owner, exclude_deleted_streams, install_serving_stores,
     lead_locally, merge_published_session, run_backup_restore, startup_authority,
