@@ -4,11 +4,11 @@ version.workspace = true
 edition.workspace = true
 rust-version = "1.89"
 publish = false
-description = "Product conversations: the conversation service, its domain, and the stores and environments it runs agents through"
+description = "Product conversations: the conversation service, its domain, and the ports nessa-conversation-stores answers"
 
 [features]
 contract-tests = []
-# Lets nessa-server's tests use the conversation fixtures these tests use.
+# The hooks other crates' tests call. The fixtures are nessa-conversation-stores'.
 test-support = [
     "nessa-artifacts/test-support",
     "nessa-attachments/test-support",

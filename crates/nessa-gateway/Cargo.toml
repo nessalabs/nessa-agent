@@ -126,7 +126,7 @@ hex = "0.4"
 # A resolved Windows path without the `\\?\` prefix, so a channel's folder is
 # kept, shown and handed to an agent as the person knows it.
 dunce = "1"
-# The tool policy's evaluator (conversation/infrastructure/tool_policy/cedar),
+# The tool policy's evaluator (nessa-conversation-stores, infrastructure/tool_policy/cedar),
 # the same pinned build nessa-auth and nessa-backup embed.
 cedar-policy = { version = "=4.12.0", default-features = false }
 # Keying each MCP server's configuration digest with a per-process secret,

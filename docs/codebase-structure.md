@@ -1252,8 +1252,8 @@ nessa-server and nessa-gateway re-export it as `crate::conversation`; adapters
 over nessa-server's own `config.json` lock (`composition/pool_settings.rs`,
 `composition/boat_runtime_settings.rs`) stay there. Its tests live beside it in
 `crates/nessa-conversation/tests/`; the fixtures nessa-server's tests share are
-`pub` behind the crate's `test-support` feature, as are the test hooks they
-call. A change to the gateway's routes or composition no longer rebuilds the
+`pub` in nessa-conversation-stores behind its `test-support` feature, and the
+test hooks they call are behind nessa-conversation's. A change to the gateway's routes or composition no longer rebuilds the
 conversation code.
 
 `nessa-conversation-stores` (`crates/nessa-conversation-stores/src/infrastructure/`)
@@ -3033,8 +3033,7 @@ evidence through the ordinary durable audit owner. Namespace
 `composition/runtime_config.rs` owns `subagents.stopChildrenOnParentStop` and
 `subagents.maxLiveThreads` (the live thread cap `owned_threads.rs` checks under
 the thread admission lock; see [Worker pool preferences](design/worker-pool-preferences.md)).
-The pool order lives in `nessa-conversation-stores/src/infrastructure/pool_config.rs` (config.json
-`pool`), is saved by `pool_settings.rs` and read by `application/placement.rs`.
+The pool order lives in config.json (`pool`), is saved by `pool_settings.rs` and read by `application/placement.rs`.
 The real coordinator/SQLite regressions live in `tests/conversation/parent_stop.rs`;
 `tests/conversation/parent_stop/confirmed_recovery.rs` kills a process between
 native cancel acknowledgement and turn settlement, retaining exact command authority.
@@ -3282,8 +3281,7 @@ scope supplies another ordered choice when its identity exists; the resolver
 does not invent a project hierarchy. `workspace_runtime_config.rs` reads the pair from
 one document. The shared channel store resolves membership before allocation;
 the Boat adapter applies the selected lifetime on VM creation and archived resume.
-`nessa-conversation-stores/src/infrastructure/workspaces.rs` adapts a workspace stream into the
-existing remote lease environment. `application/artifact_channels.rs` is the port
+`application/artifact_channels.rs` is the port
 for artifact streams. `channels.sql` owns the current schema; its two forward
 migrations preserve Local defaults and add the main replacement journal.
 

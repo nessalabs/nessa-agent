@@ -13,7 +13,7 @@ the gateway does with it (#348, part b).
 ## What is built
 
 - **Policy** (`conversation::application::AppCallPolicyEvaluator`, answered
-  by Cedar in `conversation::infrastructure::tool_policy::cedar`'s
+  by Cedar in `nessa_conversation_stores::infrastructure::tool_policy::cedar`'s
   `apps.cedar`): an app reaches only its own server, and calls only that
   server's tools visible to apps. The rest is pure rules
   (`mcp_servers::domain::app_call`) over what the conversation's view says of
@@ -24,7 +24,7 @@ the gateway does with it (#348, part b).
   then a review for a destructive tool, then the call, each step audited
   before its effect is reported. Each call runs on a task of its own, holding
   one of the gateway's 32 slots until that task ends.
-- **Always allow this app** (`conversation::infrastructure::trusted_apps`):
+- **Always allow this app** (`nessa_conversation_stores::infrastructure::trusted_apps`):
   a message review's `nessa.remember.allow` keeps the app's server in
   `trusted-apps.json`, and its later messages go unasked. Settings › Privacy &
   Permissions › Access lists them (`apps.trusted`) and revokes one
@@ -37,11 +37,11 @@ the gateway does with it (#348, part b).
   shown in the conversation's `permissions` beside the agent's with
   `origin: {kind: "app", server, tool}`, and answered through
   `conversation.answer` and `conversation.cancel`.
-- **Audit** (`conversation::infrastructure::mcp_app_audit`): one durable
+- **Audit** (`nessa_conversation_stores::infrastructure::mcp_app_audit`): one durable
   record per step, keyed by a call id the gateway mints. What outlives the
   command that caused it is written by a recorder of its own, stopped after
   the conversations: a ticket's unredeemed end (`audit_ticket_ends`), and a
-  held context's drop (`conversation::infrastructure::context_drops`,
+  held context's drop (`nessa_conversation_stores::infrastructure::context_drops`,
   #390).
 - **Resource tickets** (`mcp_servers::infrastructure::resource_tickets`) and
   `GET /mcp-resources` (`mcp_servers::entrypoint::http`).

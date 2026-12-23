@@ -18,6 +18,7 @@ use crate::{
         },
     },
 };
+#[cfg(unix)]
 use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
 use nessa_gateway::providers::Probe;
 
@@ -88,6 +89,7 @@ use nessa_auth::{
 };
 #[cfg(unix)]
 use nessa_conversation_stores::infrastructure::NessaRecordWatches;
+#[cfg(unix)]
 use nessa_conversation_stores::infrastructure::{
     CedarBrowserPolicyEvaluator, CedarToolPolicyEvaluator, DurableAgentToolAudit,
     DurableChangesAudit, DurableConnectorUseAudit, DurableConversationCreationAudit,
