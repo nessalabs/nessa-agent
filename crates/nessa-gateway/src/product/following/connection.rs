@@ -1,9 +1,11 @@
 use super::{
     access::SessionAccess,
     agents::Agents,
+    artifact::OneArtifact,
     outlet::{SocketWriter, WRITE_TIMEOUT},
 };
 use crate::product::{
+    artifact_comments::artifact,
     passive_read::deadlines::PASSIVE_READ_TIMEOUT,
     refusals::nothing_done,
     socket::{success, valid_product_request},
@@ -14,7 +16,7 @@ use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_follows::{Followed, Follows, GatewayName, Limits, NotOpened, Opening};
 use nessa_product_values::{ErrorCode, SharedRefusal};
 use nessa_protocol::product::generated::{
-    product_method, AgentsFollowParams, EmptyResult, FollowErrorCode, FollowsStopParams,
+    product_method, AgentsFollowParams, ArtifactFollowParams, EmptyResult, FollowErrorCode, FollowsStopParams,
     FOLLOW_ASK_AGAIN_MS, MAX_CONNECTION_FOLLOWS, MAX_CONNECTION_FOLLOW_READS,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -50,7 +52,9 @@ impl ConnectionFollows {
     pub fn method(method: &str) -> bool {
         matches!(
             method,
-            product_method::AGENTS_FOLLOW | product_method::FOLLOWS_STOP
+            product_method::AGENTS_FOLLOW
+                | product_method::ARTIFACT_FOLLOW
+                | product_method::FOLLOWS_STOP
         )
     }
 
@@ -91,12 +95,22 @@ impl ConnectionFollows {
             self.follows.stop(&stop.follow_id);
             return Ok(());
         }
-        let follow: AgentsFollowParams = params(frame)?;
-        let access = SessionAccess {
+        let access = |method, own| SessionAccess {
             state: state.clone(),
             session: session.clone(),
-            method: product_method::AGENTS_FOLLOW,
+            method,
+            own,
         };
+        if frame.method == product_method::ARTIFACT_FOLLOW {
+            let follow: ArtifactFollowParams = params(frame)?;
+            let artifact = artifact(&follow.artifact_id)
+                .map_err(|_| SharedRefusal::InvalidRequest.code())?;
+            let source = OneArtifact::new(state, artifact);
+            let access = access(product_method::ARTIFACT_FOLLOW, true);
+            return self.open(follow.follow_id, None, source, access);
+        }
+        let follow: AgentsFollowParams = params(frame)?;
+        let access = access(product_method::AGENTS_FOLLOW, false);
         self.open(follow.follow_id, None, Agents::new(state), access)
     }
 

@@ -1,5 +1,5 @@
 import type { ArtifactChanged, NessaClient } from "@nessa/client"
-import { NessaRpcError } from "@nessa/client"
+import { Refusal } from "@nessa/client"
 import type { ArtifactChanges } from "../../application/ports"
 import {
   artifactIdentity,
@@ -11,12 +11,12 @@ import { qualifyEntityId } from "../../model/gateway-id"
 
 type Listener = (change: ArtifactChange) => void
 
-export interface FollowClient {
-  readonly subscriptions: Pick<NessaClient["subscriptions"], "artifact">
+export interface ArtifactFollowClient {
+  readonly artifacts: Pick<NessaClient["artifacts"], "follow">
 }
 
 export interface ArtifactFollowPorts {
-  readonly clientOf: (gatewayId: string) => Promise<FollowClient>
+  readonly clientOf: (gatewayId: string) => Promise<ArtifactFollowClient>
   readonly after: (ms: number, run: () => void) => () => void
   readonly retryMs: number
 }
@@ -31,10 +31,7 @@ export function artifactChangeOf(
   gatewayId: string,
   { conversationId, artifactId, kind, change }: ArtifactChanged,
 ): ArtifactChange {
-  const key =
-    conversationId === undefined
-      ? { gatewayId, artifactId }
-      : artifactIn(qualifyEntityId(gatewayId, conversationId), artifactId)
+  const key = artifactIn(qualifyEntityId(gatewayId, conversationId), artifactId)
   return kind === "unpublished"
     ? { kind: "removed", key }
     : { kind: "changed", key, change }
@@ -71,16 +68,12 @@ export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChangeHub
       try {
         const client = await ports.clientOf(gatewayId)
         if (signal.aborted) return
-        const { change } = await client.subscriptions.artifact(
-          artifactId,
-          { ended: (end) => ended(end.code) },
-          { signal },
-        )
-        if (signal.aborted) return
-        wait = ports.retryMs
-        tell({ kind: "changed", key, change })
+        for await (const { changes } of client.artifacts.follow(artifactId, { signal })) {
+          wait = ports.retryMs
+          for (const { change } of changes) tell({ kind: "changed", key, change })
+        }
       } catch (cause) {
-        ended(cause instanceof NessaRpcError ? cause.code : undefined)
+        ended(cause instanceof Refusal ? cause.code : undefined)
       }
     }
     void begin()

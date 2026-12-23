@@ -42,7 +42,7 @@ use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use nessa_sdk::application::agent_execution::sessions::{
-    ArtifactId, ChangeWatchError, ChangeWatchState, CommittedChangeWatch, StorageError,
+    ChangeWatchError, ChangeWatchState, CommittedChangeWatch, StorageError,
 };
 use nessa_timer::clock::{timeout_at, Instant};
 use serde_json::Value;
@@ -157,7 +157,6 @@ pub(in crate::product) enum Target {
         /// is the caller's own.
         owner: Option<(String, String)>,
     },
-    Artifact(ArtifactId),
 }
 
 impl Target {
@@ -191,7 +190,6 @@ impl Target {
                     ..
                 },
             ) => project == other && owner == other_owner,
-            (Self::Artifact(artifact), Self::Artifact(other)) => artifact == other,
             _ => false,
         }
     }
@@ -203,7 +201,6 @@ impl Target {
             Self::List { .. } => product_method::CONVERSATION_SUBSCRIBE_LIST,
             Self::Grants { .. } => product_method::GRANTS_SUBSCRIBE,
             Self::Issues { .. } => product_method::ISSUE_SUBSCRIBE,
-            Self::Artifact(_) => product_method::ARTIFACT_SUBSCRIBE,
         }
     }
 
@@ -216,7 +213,6 @@ impl Target {
             }
             Self::Grants { .. } => product_method::GRANTS_UNSUBSCRIBE,
             Self::Issues { .. } => product_method::ISSUE_UNSUBSCRIBE,
-            Self::Artifact(_) => product_method::ARTIFACT_UNSUBSCRIBE,
         }
     }
 }
@@ -353,7 +349,7 @@ impl Sources {
                         .map(|peers| peers.shared_chat_changes()),
                 }
             }
-            Target::Grants { .. } | Target::Issues { .. } | Target::Artifact(_) => Self {
+            Target::Grants { .. } | Target::Issues { .. } => Self {
                 records: None,
                 catalogue: Vec::new(),
                 catalogue_owners: Vec::new(),
@@ -450,7 +446,7 @@ pub(super) async fn authorize_batch(
             (None, admitted)
         }
         Target::List { .. } => (Some(read_access::admit_list(state, &current).await?), None),
-        Target::Grants { .. } | Target::Issues { .. } | Target::Artifact(_) => (None, None),
+        Target::Grants { .. } | Target::Issues { .. } => (None, None),
     };
     Ok(BatchAdmission {
         session: current,
@@ -560,7 +556,7 @@ async fn read_batch(
                 Target::Events { .. }
                 | Target::Grants { .. }
                 | Target::Issues { .. }
-                | Target::Artifact(_),
+               ,
                 _,
             ) => return Err("invalid_request".to_owned()),
             (_, None) => {
@@ -1022,9 +1018,6 @@ pub(super) async fn run(mut run: Run) {
         };
         return super::issues::run(run, pages).await;
     }
-    if matches!(run.target, Target::Artifact(_)) {
-        return super::artifacts::run(run).await;
-    }
     let live = match (&run.target, run.focus.take(), &run.state.linking.peers) {
         (Target::View { conversation, .. }, Some(focus), Some(peers))
             if peers.live_records_enabled() =>
@@ -1099,7 +1092,7 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
         | Target::Events { .. }
         | Target::Grants { .. }
         | Target::Issues { .. }
-        | Target::Artifact(_) => None,
+        => None,
     };
     let mut sent = Sent::new(deliveries.clone(), id.clone(), after.clone());
     let mut feed = ListFeed::new(id.clone());

@@ -255,6 +255,7 @@ import {
   outputsGateway,
   heldFilesGateway,
   artifactChangeHub,
+  type ArtifactFollowClient,
   type ArtifactChangeHub,
   artifactsGateway,
   asArtifactsClient,
@@ -1148,6 +1149,7 @@ type WindowGatewayClient = {
   readonly sessionUrl?: string
   readonly productSession?: { readonly gatewayId: string; readonly buildVersion?: string }
 } & GatewayClient &
+  ArtifactFollowClient &
   DevicesClient &
   VoiceClient &
   GithubClient &

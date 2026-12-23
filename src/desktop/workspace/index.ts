@@ -156,6 +156,7 @@ export { artifactsGateway, asArtifactsClient } from "./adapters/gateway/artifact
 export {
   artifactChangeHub,
   type ArtifactChangeHub,
+  type ArtifactFollowClient,
 } from "./adapters/gateway/artifact-changes"
 export { createArtifactDrafts } from "./application/artifact-drafts"
 export { draftStoreHere } from "./adapters/storage/artifact-draft-store"

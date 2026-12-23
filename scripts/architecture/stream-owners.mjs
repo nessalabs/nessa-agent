@@ -131,7 +131,7 @@ export const streamOwners = [
       "src/": null,
     },
     fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
-    patterns: [/\bsubscriptions\s*\.\s*artifact\s*\(/, /["'`]artifact\.subscribe["'`]/],
+    patterns: [/\bartifacts\s*\??\.\s*follow\s*\(/, /["'`]artifact\.follow["'`]/],
   },
   {
     stream: "the gateway's agent catalogue",

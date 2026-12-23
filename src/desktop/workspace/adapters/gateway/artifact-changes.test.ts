@@ -1,28 +1,34 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaRpcError } from "@nessa/client"
+import { following, Refusal, type ArtifactFollowed } from "@nessa/client"
+import { FakeFollowGateway } from "../../../../../packages/nessa-client/src/ports/follow-link-fake"
 import { artifactIn, type ArtifactChange } from "../../model/artifacts"
 import { qualifyEntityId } from "../../model/gateway-id"
-import {
-  artifactChangeHub,
-  longestFollowWaitMs,
-  type FollowClient,
-} from "./artifact-changes"
+import { artifactChangeHub, longestFollowWaitMs } from "./artifact-changes"
 
 const conversationId = "6f0c3c1e-6a8f-4f4e-9b38-1c5f1b0a2d11"
 const artifactId = "a".repeat(32)
 
-type Handlers = Parameters<FollowClient["subscriptions"]["artifact"]>[1]
+type Link = FakeFollowGateway<ArtifactFollowed, unknown>
+
+const refused = (code: string) =>
+  new Refusal("artifact.follow", code, "no", { message: code })
 
 function gateway() {
-  const opened: { artifactId: string; handlers: Handlers; signal: AbortSignal }[] = []
+  const opened: { artifactId: string; link: Link }[] = []
   const waits: { ms: number; run: () => void }[] = []
-  let answer: () => Promise<number> = async () => 1
+  let answer: (link: Link) => void = (link) => stands(link, 1)
   const hub = artifactChangeHub({
     clientOf: async () => ({
-      subscriptions: {
-        artifact: async (followed, handlers, options) => {
-          opened.push({ artifactId: followed, handlers, signal: options!.signal! })
-          return { id: "1", change: await answer(), close: async () => undefined }
+      artifacts: {
+        follow: (followed, options) => {
+          const link: Link = new FakeFollowGateway()
+          link.whenOpened = () => queueMicrotask(() => answer(link))
+          opened.push({ artifactId: followed, link })
+          return following(
+            link,
+            { after: () => () => undefined, chance: () => 0 },
+            options,
+          )
         },
       },
     }),
@@ -37,12 +43,18 @@ function gateway() {
     hub,
     opened,
     waits,
-    answers: (next: () => Promise<number>) => {
+    answers: (next: (link: Link) => void) => {
       answer = next
     },
     passWait: () => waits.shift()?.run(),
   }
 }
+
+const stands = (link: Link, change: number) =>
+  link.tell({ whole: true, change: { version: 1, change } })
+const refuses = (code: string) => (link: Link) =>
+  link.end({ again: false, refusal: refused(code) })
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
 const alone = { gatewayId: "gw-2", artifactId }
 
@@ -60,9 +72,10 @@ describe("an artifact followed by itself", () => {
     expect(opened).toHaveLength(1)
     stops[0]?.()
     stops[0]?.()
-    expect(opened[0]?.signal.aborted).toBe(false)
+    await settle()
+    expect(opened[0]?.link.served.size).toBe(1)
     stops[1]?.()
-    expect(opened[0]?.signal.aborted).toBe(true)
+    expect(opened[0]?.link.served.size).toBe(0)
     hub.follow(alone, () => undefined)
     await vi.waitFor(() => expect(opened).toHaveLength(2))
   })
@@ -80,10 +93,8 @@ describe("an artifact followed by itself", () => {
     const heard: ArtifactChange[] = []
     const stop = hub.follow(alone, (change) => heard.push(change))
     await vi.waitFor(() => expect(heard).toHaveLength(1))
-    answers(async () => {
-      throw new NessaRpcError("subscription_capacity", "No.")
-    })
-    opened[0]?.handlers.ended({ reason: "disconnected" })
+    answers(refuses("follow_limit_reached"))
+    opened[0]?.link.giveUp(new Error("closed"))
     const waited: number[] = []
     for (let turn = 0; turn < 8; turn += 1) {
       await vi.waitFor(() => expect(waits).toHaveLength(1))
@@ -101,13 +112,13 @@ describe("an artifact followed by itself", () => {
       longestFollowWaitMs,
     ])
     await vi.waitFor(() => expect(waits).toHaveLength(1))
-    answers(async () => 9)
+    answers((link) => stands(link, 9))
     passWait()
     await vi.waitFor(() =>
       expect(heard.at(-1)).toEqual({ kind: "changed", key: alone, change: 9 }),
     )
-    opened.at(-1)?.handlers.ended({ reason: "lagging" })
-    expect(waits.map(({ ms }) => ms)).toEqual([1_000])
+    opened.at(-1)?.link.giveUp(new Error("closed"))
+    await vi.waitFor(() => expect(waits.map(({ ms }) => ms)).toEqual([1_000]))
     stop()
     expect(waits).toEqual([])
   })
@@ -117,22 +128,23 @@ describe("an artifact followed by itself", () => {
     const heard: ArtifactChange[] = []
     hub.follow(alone, (change) => heard.push(change))
     await vi.waitFor(() => expect(heard).toHaveLength(1))
-    opened[0]?.handlers.ended({ reason: "refused", code: "artifact_not_found" })
-    expect(heard.at(-1)).toEqual({ kind: "removed", key: alone })
+    stands(opened[0]!.link, 2)
+    await vi.waitFor(() => expect(heard).toHaveLength(2))
+    expect(heard.at(-1)).toEqual({ kind: "changed", key: alone, change: 2 })
+    refuses("artifact_not_found")(opened[0]!.link)
+    await vi.waitFor(() => expect(heard.at(-1)).toEqual({ kind: "removed", key: alone }))
     expect(waits).toEqual([])
   })
 
   it("[ARTIFACT-023|test|heard-through-its-chat] a guest, who may not follow it, still hears what its chat tells and does not ask again", async () => {
     const { hub, opened, waits, answers } = gateway()
-    answers(async () => {
-      throw new NessaRpcError("forbidden", "No.")
-    })
+    answers(refuses("forbidden"))
     const gatewayId = "guest:k.1"
     const heard: ArtifactChange[] = []
     const key = artifactIn(qualifyEntityId(gatewayId, conversationId), artifactId)
     hub.follow(key, (change) => heard.push(change))
     await vi.waitFor(() => expect(opened).toHaveLength(1))
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await settle()
     expect(waits).toEqual([])
     hub.take(gatewayId, {
       conversationId,
@@ -151,7 +163,7 @@ describe("an artifact followed by itself", () => {
     await vi.waitFor(() => expect(heard).toHaveLength(1))
     const kinds = ["version", "comments", "renamed", "moved"] as const
     for (const [at, kind] of kinds.entries())
-      hub.take("gw-2", { artifactId, kind, version: 1, change: at + 2 })
+      hub.take("gw-2", { conversationId, artifactId, kind, version: 1, change: at + 2 })
     expect(heard.slice(1)).toEqual(
       [2, 3, 4, 5].map((change) => ({ kind: "changed", key: alone, change })),
     )

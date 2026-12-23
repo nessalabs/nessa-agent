@@ -41,7 +41,7 @@ use nessa_peer_gateways::infrastructure::{
     WITHDRAWN_PER_READ,
 };
 use nessa_protocol::product::generated::{
-    LIBRARY_PAGE_BYTES, MAX_CONNECTION_ARTIFACT_SUBSCRIPTIONS,
+    LIBRARY_PAGE_BYTES, 
     MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_FOLLOWS,
     MAX_CONNECTION_GRANT_SUBSCRIPTIONS, MAX_CONNECTION_ISSUE_SUBSCRIPTIONS,
     MAX_CONNECTION_LIST_SUBSCRIPTIONS, MAX_LIBRARY_PAGE, MAX_LIBRARY_QUERY_CHARS,
@@ -251,12 +251,6 @@ fn catalogue() -> &'static [Limit] {
             tier: "fixed",
             owner: "protocol/product/v1.json x-subscriptionLimits.issueTargets",
             meaning: "an issue subscription past this on one socket is refused",
-        },
-        Limit {
-            id: "socket.artifact_subscriptions",
-            tier: "fixed",
-            owner: "protocol/product/v1.json x-subscriptionLimits.artifactTargets",
-            meaning: "an artifact followed past this on one socket is refused",
         },
         Limit {
             id: "socket.follows",
@@ -794,10 +788,6 @@ pub fn effective_json(
     put(
         "socket.issue_subscriptions",
         count(MAX_CONNECTION_ISSUE_SUBSCRIPTIONS),
-    );
-    put(
-        "socket.artifact_subscriptions",
-        count(MAX_CONNECTION_ARTIFACT_SUBSCRIPTIONS),
     );
     put("socket.follows", count(MAX_CONNECTION_FOLLOWS));
     put("socket.follow_answers", count(MOST_ANSWERS_WAITING));
