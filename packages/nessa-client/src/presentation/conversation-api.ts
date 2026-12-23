@@ -761,11 +761,6 @@ export function createConversationApi(
       permissionAnswer,
     )
   }
-  /**
-   * The whole of what one listed review or question shows, read range by
-   * range from its live owner with `method`, `key` naming it, each range held
-   * to the one asked; parsed only once whole and UTF-8.
-   */
   async function transcriptPage(
     id: string,
     method:

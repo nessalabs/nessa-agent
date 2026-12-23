@@ -230,7 +230,12 @@ describe("sending a prepared message", () => {
   })
 
   it("[CALL-011|test|earlier-try-in-doubt] says a try that never left may have happened when an earlier one may have", async () => {
-    const never = () => new CallFailed("conversation.steer", "not_connected", "no")
+    const cause = new Error("no connection")
+    const never = () =>
+      new CallFailed("conversation.steer", "not_connected", "no", {
+        runId: "run-3",
+        cause,
+      })
     const left = [
       never(),
       new CallFailed("conversation.steer", "lost", "unknown"),
@@ -242,7 +247,12 @@ describe("sending a prepared message", () => {
     expect(await applied(send())).toBe("unknown")
     const last = await failure(send())
     expect(last).toBeInstanceOf(CallFailed)
-    expect(last).toMatchObject({ reason: "not_connected", applied: "unknown" })
+    expect(last).toMatchObject({
+      reason: "not_connected",
+      applied: "unknown",
+      runId: "run-3",
+      cause,
+    })
   })
 })
 

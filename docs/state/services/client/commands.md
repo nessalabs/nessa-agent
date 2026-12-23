@@ -12,6 +12,7 @@ sources:
   - "crates/nessa-conversation/tests/conversation/mutation_commands.rs"
   - "packages/nessa-client/src/application/conversation-mutation-error.ts"
   - "packages/nessa-client/src/presentation/conversation-api.ts"
+  - "packages/nessa-client/src/application/client-chat.ts"
   - "packages/nessa-client/src/presentation/conversation-api.test.ts"
   - "packages/nessa-client/src/transport/wire-session-lifecycle.test.ts"
 diagramLinks: {}

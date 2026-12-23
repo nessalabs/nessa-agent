@@ -8,6 +8,7 @@ import { connect, NessaClient } from "./nessa-client.js"
 import { connect as connectFromNode, NessaClient as NodeClient } from "./node.js"
 import { NessaClientConfig } from "../application/client-config.js"
 import type { ComputeStartParams } from "../generated/product.js"
+import { prepareSubmission } from "../application/prepared-submission.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import gatewayPorts from "../../../../protocol/defaults/gateway-ports.json"
 
@@ -223,6 +224,7 @@ describe("NessaClient", () => {
         }
 
         if (frame.method === "compute.start" || frame.method === "group.list") return
+        if (frame.method === "conversation.steer") return
 
         if (frame.method === "server.health") {
           if (!connected) {
@@ -514,6 +516,32 @@ describe("NessaClient", () => {
       })
     },
   )
+
+  it("[GROUPS-010|test|message-as-prepared] sends within the time the connection was given", async () => {
+    const client = await NessaClient.connect({
+      stage: "ci",
+      url: `ws://127.0.0.1:${port}`,
+      role: "surface",
+      surface: { kind: "cli", instance: "chat" },
+      client: { id: "chat", version: "1", platform: "node" },
+      auth: { credential: TOKEN },
+      config: new NessaClientConfig({ requestTimeoutMs: 300 }),
+    })
+    const message = prepareSubmission({
+      conversationId: CONVERSATION_ID,
+      executionId: "turn",
+      requestId: "one",
+      mode: "steering",
+      text: "Hello",
+    })
+    const askedAt = performance.now()
+    await expect(client.chat.send(message)).rejects.toMatchObject({
+      reason: "timed_out",
+      applied: "unknown",
+    })
+    expect(performance.now() - askedAt).toBeGreaterThan(250)
+    client.close()
+  })
 
   it("[GROUPS-007|test|class-and-groups-share] refuses one broken answer the same way for the class and its groups", async () => {
     const reported = vi.spyOn(console, "error").mockImplementation(() => undefined)
