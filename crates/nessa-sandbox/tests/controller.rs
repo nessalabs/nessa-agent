@@ -1787,3 +1787,35 @@ fn spec_devrun_010_a_step_that_was_done_is_not_told_as_failed_when_its_audit_is_
     let runner = ControllerError::Runner("gone".to_owned());
     assert_eq!(full(Some(runner)).left_undone(), Some("runner"));
 }
+
+#[tokio::test]
+async fn spec_devrun_010_a_machine_the_cloud_refuses_to_stop_is_told_until_it_stops() {
+    let world = World::new();
+    let controller = world.controller(1, incarnation(1));
+    let admission = world.admission(&controller);
+    let link = Link::default();
+    let first = asked(controller.wake(CHAT, person()).await.unwrap());
+    world.boot(&first).await;
+    admission.admit(&world.hello(&first, 1)).await.unwrap();
+    link.connect(&first);
+    world.provider.refuse_stops(true);
+    controller.sleep(CHAT, person(), &link).await.unwrap();
+    let mut checks = SweepChecks::default();
+    let told = Told::new();
+    let run = told.begin();
+    for refuse in [true, true, false, false, false] {
+        world.provider.refuse_stops(refuse);
+        let swept = controller.sweep(&link).await;
+        for fact in checks.after(&swept) {
+            run.raise(fact);
+        }
+    }
+    assert_eq!(world.record().state, SandboxState::Asleep);
+    assert_eq!(
+        told.in_run(&run),
+        [
+            format!("sandbox.check_failed conversation={CHAT} cause=provider"),
+            format!("sandbox.check_works_again conversation={CHAT}"),
+        ]
+    );
+}

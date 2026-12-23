@@ -1083,7 +1083,7 @@ impl SandboxController {
                     return Ok(());
                 }
                 if state != InstanceState::Stopping {
-                    let _ = self.parts.provider.stop(&key).await;
+                    self.parts.provider.stop(&key).await?;
                 }
             }
             SandboxState::Awake { .. } => {

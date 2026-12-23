@@ -712,17 +712,17 @@ impl GatewayDeferredOpen {
 
 impl DeferredConversationOpen for GatewayDeferredOpen {
     fn open(&self, conversation_id: &str) -> Result<(), DeferredOpenFailure> {
-        match self.step(conversation_id) {
+        let fetched = match self.step(conversation_id) {
             DeferredStep::Nothing => return Ok(()),
-            DeferredStep::Unknown => return Err(DeferredOpenFailure::Unavailable),
+            DeferredStep::Unknown => Err(NotFetched::unavailable("deletions_unreadable")),
             DeferredStep::RemoveImported => {
                 remove_imported_stream(&self.namespace, conversation_id)
                     .map_err(|_| DeferredOpenFailure::Unavailable)?;
                 return Ok(());
             }
-            DeferredStep::Fetch => {}
-        }
-        match self.fetch(conversation_id) {
+            DeferredStep::Fetch => self.fetch(conversation_id),
+        };
+        match fetched {
             Ok(Merged::Deleted) => Ok(()),
             Ok(Merged::Kept) => {
                 Run::here().raise(

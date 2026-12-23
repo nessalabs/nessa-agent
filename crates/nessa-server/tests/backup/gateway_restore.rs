@@ -378,6 +378,23 @@ async fn a_quarantined_backup_is_accepted_before_an_oversized_conversation_is_op
         told.in_run(&request),
         ["backup.conversation_not_restored conversation=conv-kept failure=source-missing"]
     );
+    let deletions = gateway.join("conversations/metadata.sqlite3");
+    let readable = fs::read(&deletions).unwrap();
+    fs::write(
+        &deletions,
+        b"not a database, so nobody knows what was deleted",
+    )
+    .unwrap();
+    let request = told.begin();
+    assert_eq!(
+        request.within(|| open_served(&gateway, &binding, "conv-kept").unwrap_err()),
+        DeferredOpenFailure::Unavailable
+    );
+    assert_eq!(
+        told.in_run(&request),
+        ["backup.conversation_not_restored conversation=conv-kept failure=deletions_unreadable"]
+    );
+    fs::write(&deletions, readable).unwrap();
     open_served(&gateway, &binding, "conv-bulk").unwrap();
     assert!(!live.join("sessions/conv-kept.sqlite3").exists());
     assert!(

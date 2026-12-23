@@ -961,11 +961,11 @@ async fn spec_devrun_010_the_list_of_what_was_deleted_tells_whether_it_was_kept(
     assert_eq!(
         told,
         [
-            "backup.deletions_noted listed=1 cause=deletion",
+            "backup.deletions_noted listed=1 cause=gateway",
             "backup.deletions_noted listed=1 cause=person",
             "backup.deletions_not_noted failure=refused cause=person",
-            "backup.deletions_not_noted failure=unreadable cause=deletion",
-            "backup.deletions_not_noted failure=audit cause=deletion",
+            "backup.deletions_not_noted failure=unreadable cause=gateway",
+            "backup.deletions_not_noted failure=audit cause=gateway",
         ]
     );
 }

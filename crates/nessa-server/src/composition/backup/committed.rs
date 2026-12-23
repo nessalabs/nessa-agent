@@ -91,7 +91,7 @@ fn fact(cause: InventoryCause, captured: &Result<DeletionLog, CaptureError>) -> 
     .word(
         "cause",
         match cause {
-            InventoryCause::CommittedFence => "deletion",
+            InventoryCause::CommittedFence => "gateway",
             InventoryCause::Operator => "person",
         },
     )

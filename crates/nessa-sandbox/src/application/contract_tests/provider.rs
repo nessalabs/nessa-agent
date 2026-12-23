@@ -386,6 +386,15 @@ pub async fn provider_contract(
         "case 10: a deleted snapshot restores nothing"
     );
 
+    assert_eq!(
+        provider
+            .destroy(&a3.next_generation().unwrap())
+            .await
+            .unwrap(),
+        Destroyed::NotFound,
+        "case 10: a machine that never was is not found"
+    );
+
     for key in [a2, b1, c1, renewed] {
         provider.destroy(&key).await.unwrap();
     }

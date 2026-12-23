@@ -180,13 +180,13 @@ fn remove_database(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Copy one fetched conversation into the session database the service reads.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Merged {
     Kept,
     Deleted,
 }
 
+/// Copy one fetched conversation into the session database the service reads.
 pub(crate) fn merge_published_session(
     namespace: &Path,
     live: &Path,
