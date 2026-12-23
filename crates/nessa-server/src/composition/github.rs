@@ -10,9 +10,10 @@ use std::{path::Path, sync::Arc};
 
 use super::local_auth::{conversation_root, SystemClock};
 use crate::github::application::GithubConnections;
-use crate::github::infrastructure::{DurableGithubAudit, GithubHttps, GithubTokenVault};
+use crate::github::infrastructure::{DurableGithubAudit, GithubTokenVault};
 use crate::product::GithubRoutes;
 use crate::timer::TokioTimer;
+use nessa_github_https::GithubHttps;
 
 /// The routes the GitHub methods answer from.
 pub(super) struct GithubComposition {

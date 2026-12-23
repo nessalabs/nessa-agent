@@ -60,6 +60,7 @@ function events({ bridge }: World): readonly BridgeEvent[] {
         method: tabMethod,
         params: page,
       })),
+      ...[1, 2].map((id) => ({ type: "callForgotten" as const, document, id })),
     ]),
     { type: "tabsDrawn", drawn: !bridge.tabsDrawn },
     { type: "sessionOpened" },
@@ -101,6 +102,10 @@ function advance(step: Step) {
           press = false
         } else asked = ask
       }
+    }
+    if (event.type === "callForgotten" && event.document === live) {
+      const ask = { document: live, id: event.id as number }
+      if (before.waiting.some(is(ask))) paid = paid.filter((each) => !is(ask)(each))
     }
     const posts = effects.filter(
       (effect): effect is Extract<BridgeEffect, { kind: "post" }> =>

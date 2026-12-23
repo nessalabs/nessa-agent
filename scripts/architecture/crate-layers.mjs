@@ -6,6 +6,8 @@ export const CRATE_LAYERS = "scripts/architecture/crate-layers.json"
 
 const IO_TOOLS = "I/O tools"
 
+const GATEWAY = "nessa-gateway"
+
 const PLACE_IT = `the lead of issue 2634 owns ${CRATE_LAYERS}`
 
 const edgeKey = ({ from, to }) => `${from} -> ${to}`
@@ -145,13 +147,33 @@ export function crateLayerBase(variables, show, localBase, file = CRATE_LAYERS) 
   return text === undefined ? null : { ref, table: JSON.parse(text) }
 }
 
-function grownFailures(base, table) {
+function dependsOnNothing(manifest) {
+  const text = manifest.replace(/#.*$/gmu, "")
+  return (
+    /^\[dependencies\]\s*(\[|$(?![^]))/mu.test(text) &&
+    text.split("dependencies").length === 2
+  )
+}
+
+export function withEmptyAreas(base, show) {
+  if (!base?.table) return base
+  const empty = Object.entries(base.table.crates)
+    .filter(([, crate]) => crate.area && crate.layer === "adapters")
+    .map(([name]) => name)
+    .filter((name) => {
+      const manifest = show(["show", `${base.ref}:crates/${name}/Cargo.toml`])
+      return manifest !== undefined && dependsOnNothing(manifest)
+    })
+  return { ...base, empty }
+}
+
+function grownFailures(base, table, packages) {
   if (base === null) return []
   if (base.missing)
     return [
       `${CRATE_LAYERS}: ${base.ref} is not fetched, so "toRemove" cannot be compared with it; fetch the base branch before this check`,
     ]
-  return [...wholeFailures(base, table), ...listGrowthFailures(base, table)]
+  return [...wholeFailures(base, table), ...listGrowthFailures(base, table, packages)]
 }
 
 function wholeFailures(base, table) {
@@ -172,7 +194,7 @@ function wholeFailures(base, table) {
     )
 }
 
-function listGrowthFailures(base, table) {
+function listGrowthFailures(base, table, packages) {
   const before = new Set(base.table.toRemove.map(edgeKey))
   const now = new Set(table.toRemove.map(edgeKey))
   const outsideBefore = outsideOf(base.table)
@@ -186,11 +208,18 @@ function listGrowthFailures(base, table) {
     (entry) => !now.has(edgeKey(entry)) && !unnamed(entry),
   ).length
   const copied = new Set()
+  const filled = new Set(
+    (base.empty ?? []).filter((name) =>
+      packages.some((pkg) => pkg.name === name && pkg.dependencies?.length > 0),
+    ),
+  )
   const unexplained = []
   for (const entry of table.toRemove) {
     if (before.has(edgeKey(entry)) || newlyNamed.has(entry.to)) continue
     const source = entry.movedFrom && edgeKey({ from: entry.movedFrom, to: entry.to })
     if (!wasThere(entry.from)) free -= 1
+    else if (entry.from === GATEWAY && entry.piece === "P" && filled.delete(entry.to))
+      continue
     else if (before.has(source) && !copied.has(source)) {
       copied.add(source)
       if (!now.has(source)) free -= 1
@@ -233,6 +262,6 @@ export function crateLayerFailures(packages, table, base = null) {
       ),
     ...tableFailures(new Set(packages.map((pkg) => pkg.name)), table),
     ...listFailures(edges, table),
-    ...grownFailures(base, table),
+    ...grownFailures(base, table, packages),
   ]
 }

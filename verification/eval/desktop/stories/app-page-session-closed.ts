@@ -40,7 +40,7 @@ type Cut = {
 
 export default story(
   {
-    rule: "PAGECLIENT-009",
+    rule: "PAGECLIENT-010",
     scenario: "closed-session-in-a-window",
     needs: ["world.local", "agent.mock", "world.window.chromium", "world.window.host"],
     world: appWorld(),

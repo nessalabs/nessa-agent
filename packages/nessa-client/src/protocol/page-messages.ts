@@ -2,6 +2,7 @@ import type { ReferenceOpenParams } from "../generated/product.js"
 
 export const pageMessages = {
   call: "nessa/call",
+  forget: "nessa/forget",
   open: "nessa/open",
   ready: "nessa/ready",
   context: "nessa/app-context",

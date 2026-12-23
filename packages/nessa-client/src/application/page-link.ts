@@ -2,7 +2,7 @@ import { appliedOf } from "../domain/model/call.js"
 import type { SendNews } from "../ports/connection.js"
 import type { PagePort } from "../ports/page-port.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
-import { pageSessionClosed } from "../protocol/page-messages.js"
+import { pageMessages, pageSessionClosed } from "../protocol/page-messages.js"
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null
@@ -54,7 +54,7 @@ export class PageLink {
   }
 
   forget(id: string): void {
-    this.waiting.delete(id)
+    if (this.waiting.delete(id)) this.tell(pageMessages.forget, { id })
   }
 
   ask(method: string, params: unknown): Promise<unknown> {
@@ -65,8 +65,12 @@ export class PageLink {
     })
   }
 
-  tell(method: string): void {
-    this.port.post({ jsonrpc: "2.0", method })
+  tell(method: string, params?: unknown): void {
+    this.port.post({
+      jsonrpc: "2.0",
+      method,
+      ...(params === undefined ? {} : { params }),
+    })
   }
 
   hear(method: string, handler: (params: unknown) => void): void {

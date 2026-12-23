@@ -3,7 +3,8 @@ use std::sync::Arc;
 use crate::github::application::{
     AppRegistrations, GithubAppApi, GithubAppRegistry, GithubInstallationTokens, RegistrationSite,
 };
-use crate::github::infrastructure::{AppInstallationTokens, GithubApp, GithubHttps, RsaAppJwt};
+use crate::github::infrastructure::{AppInstallationTokens, GithubApp, RsaAppJwt};
+use nessa_github_https::GithubHttps;
 use url::Url;
 
 #[derive(Clone)]

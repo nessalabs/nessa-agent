@@ -162,7 +162,7 @@ trust tag, and the app then shows under Installed.
   can supersede each other only call by call: the superseded window's owed
   calls are answered `app_session_closed` and its next call issues again. A page's
   client asks again by itself where that is safe, three times at most
-  ([PAGECLIENT-009](plugin-client.md)), so it never loops. A session that only lost its
+  ([PAGECLIENT-010](plugin-client.md)), so it never loops. A session that only lost its
   connection is kept: the calls that were out are answered `app_session_closed`, and
   new ones wait until it is back. A session whose client closes before the window hears its
   close (a credential superseded while it connects) ends its opening: the
@@ -182,7 +182,9 @@ trust tag, and the app then shows under Installed.
   its `message` and `data.code`, with the gateway's own `data.message` and
   `data.details` when it gave them. `data.applied` says whether the call may have
   happened, `no` or `unknown`. A page does this through the client Nessa
-  puts in it ([plugin client](plugin-client.md)). The window tells each document the app's
+  puts in it ([plugin client](plugin-client.md)). `nessa/forget` `{id}` gives a call or
+  a `nessa/open` up. The window drops it without an answer if it was not sent yet, and
+  answers one that was. The window tells each document the app's
   own project, from `apps.installed`, as `nessa/app-context` `{projectId, view, place}`,
   since an issue call names its project. It tells a document only after that
   document says it listens, `{jsonrpc: "2.0", method: "nessa/ready"}` posted

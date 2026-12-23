@@ -70,10 +70,8 @@ Sources:
 - `client.productSession` throws, since the page has no handshake of its own.
 - An upload or an MCP app's resource needs the network, which a page has not.
 - The window holds 16 calls of a page at a time. A call that the page gave up on, by
-  its time limit or a cancel, keeps its place until the gateway answers or the
-  window's own limit passes, because the page has no way to call it back. If the
-  window was still keeping it for a session that opens or reconnects, it is sent all the
-  same, so a change that timed out or was cancelled says `unknown` and may still happen.
+  its time limit or a cancel, keeps its place once it was sent, until the gateway
+  answers or the window's own limit passes, because a sent call can't be called back.
 - The client adds about 590 KB of script to each page, parsed as it opens. A test holds it
   under a limit ([CALL-009](../client/calls.md)).
 
@@ -116,7 +114,11 @@ Sources:
   it on, and `unknown` when it was sent and the answer lost, or when the window
   cannot tell whether it left.
   Required scenarios: call-is-relayed, request-id-in-the-page, wait-reaches-the-window, window-waits-as-usual, refusal-says-applied, close-ends-the-calls, page-works-through-the-calls
-- **PAGECLIENT-009**: When the plugin's session closes before a call of
+- **PAGECLIENT-009**: When the page gives up a call, by its time limit or a cancel, it
+  tells the window. A call the window still held because the plugin's connection was
+  opening or coming back is dropped and never sent. One already sent is left alone.
+  Required scenarios: page-says-it-gave-up, given-up-is-not-sent
+- **PAGECLIENT-010**: When the plugin's session closes before a call of
   `nessa.calls` was answered, the page asks again for a read or a remembered
   change, with the same request ID and at most three times in all. Any other
   change fails as lost, and may have happened. A call the window never sent on
@@ -135,10 +137,10 @@ Sources:
 | A call is out | the client is closed | The call rejects as closed; its late answer changes nothing |
 | A call is out | the app's session is replaced | In `nessa.client`, rejected `app_session_closed`; the next call opens a session |
 | A call by topic is out | the app's session drops or is replaced | Asked again if it is a read or remembered; otherwise it fails as lost |
-
 | The app's session reconnects | the page makes a call | The window keeps it and sends it once the session is back |
 | The window keeps a call | the session does not come back | Answered `app_session_closed`, never sent; the next call opens a session |
 | The app's session reconnects | the last page of the plugin goes | The session is closed and does not come back |
+| A call waits for the connection | the page gives it up | Dropped; the opening connection sends the rest |
 
 ## Verification
 
@@ -148,7 +150,10 @@ Sources:
   `src/desktop/installed-apps/model/frame-bridge.test.ts`,
   `src/session/adapters/client/dev-session.test.ts`, and
   `verification/eval/desktop/stories/app-page-calls.ts`.
-- PAGECLIENT-009: `packages/nessa-client/src/entrances/page-client.test.ts`,
+- PAGECLIENT-009: `page-client.test.ts`, the bridge's exhaustive check
+  (`ACallGivenUpBeforeItWasSentIsNeverSent`) and
+  `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts`.
+- PAGECLIENT-010: `packages/nessa-client/src/entrances/page-client.test.ts`,
   `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts`, the exhaustive
   checks in `src/desktop/installed-apps/model/`, and
   `verification/eval/desktop/stories/app-page-session-closed.ts`.

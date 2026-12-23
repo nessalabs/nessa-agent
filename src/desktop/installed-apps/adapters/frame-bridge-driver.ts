@@ -185,6 +185,7 @@ export function frameBridge(
     },
     tabsDrawn: (drawn) => dispatch({ type: "tabsDrawn", drawn }),
     heard: (call) => dispatch({ type: "frameCall", document: state.document, ...call }),
+    forgotten: (id) => dispatch({ type: "callForgotten", document: state.document, id }),
     open: (id, reference, show) => {
       if (typeof reference === "object" && reference !== null) shows.set(reference, show)
       dispatch({

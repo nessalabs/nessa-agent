@@ -15,18 +15,21 @@ use tokio::{sync::watch, task::AbortHandle};
 use uuid::Uuid;
 
 use super::budget::{GithubBudget, GithubRead};
-use super::device_flow::{account_step, poll_step, AccountStep, PollStep};
 #[cfg(any(unix, test))]
 use super::ports::StoreUnavailable;
 use super::ports::{
-    ApiFailure, AuditUnavailable, DeviceCode, EndCause, GithubAccess, GithubApi, GithubAudit,
-    GithubAuditEvent, GithubAuditRecord, GithubCaller, GithubReadFailure, GithubTokenStore,
+    AuditUnavailable, EndCause, GithubAccess, GithubAudit, GithubAuditEvent, GithubAuditRecord,
+    GithubCaller, GithubTokenStore,
 };
 use crate::github::domain::{
     AccessToken, ConnectEnd, GithubAccount, GithubReadKind, GithubRepository, GithubSignIn,
     GithubStatus, GithubUserRead, GithubWriteKind,
 };
 use crate::timer::{within, Moment, Timer};
+use nessa_github::application::{
+    account_step, poll_step, AccountStep, ApiFailure, DeviceCode, GithubApi, GithubReadFailure,
+    PollStep,
+};
 
 /// Why a change was not made as asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -918,7 +921,7 @@ impl Inner {
                 return None;
             }
         };
-        let updated = super::device_flow::refreshed(
+        let updated = nessa_github::application::refreshed(
             &GithubSignIn {
                 account,
                 token: failed_token.clone(),

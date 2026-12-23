@@ -13,8 +13,9 @@ sources:
   - crates/nessa-server/src/composition/local_auth.rs
   - crates/nessa-gateway/src/github/application/connections.rs
   - crates/nessa-gateway/src/github/application/ports.rs
-  - crates/nessa-gateway/src/github/domain/repository.rs
-  - crates/nessa-gateway/src/github/infrastructure/api.rs
+  - crates/nessa-github/src/application/ports.rs
+  - crates/nessa-github/src/domain/repository.rs
+  - crates/nessa-github-https/src/api.rs
   - crates/nessa-gateway/tests/github/reads.rs
   - crates/nessa-gateway/tests/github/read_http.rs
 diagramLinks: {}

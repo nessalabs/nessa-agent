@@ -5518,7 +5518,7 @@ async fn a_review_notice_is_titled_as_the_list_titles_its_conversation() {
     let fixture = SubscriptionFixture::new().await;
     let id = fixture.id.to_string();
     assert_eq!(
-        super::super::review_title(&fixture.state, &id).await,
+        super::super::forwarding::review_title(&fixture.state, &id).await,
         None,
         "nothing said yet: no title"
     );
@@ -5531,12 +5531,12 @@ async fn a_review_notice_is_titled_as_the_list_titles_its_conversation() {
         .unwrap();
     assert_eq!(view.title.as_deref(), Some("question titled"));
     assert_eq!(
-        super::super::review_title(&fixture.state, &id).await,
+        super::super::forwarding::review_title(&fixture.state, &id).await,
         view.title
     );
     let unknown = Uuid::new_v4().to_string();
-    assert_eq!(super::super::review_title(&fixture.state, &unknown).await, None);
-    assert_eq!(super::super::review_title(&fixture.state, "not-an-id").await, None);
+    assert_eq!(super::super::forwarding::review_title(&fixture.state, &unknown).await, None);
+    assert_eq!(super::super::forwarding::review_title(&fixture.state, "not-an-id").await, None);
 }
 
 /// A full waiting set keeps within one frame: titles are dropped when they
@@ -5556,18 +5556,18 @@ fn a_full_waiting_set_drops_titles_rather_than_outgrow_a_frame() {
     let within = |set: &PermissionReviewWaiting| {
         let bytes = serde_json::to_vec(set).unwrap().len();
         assert!(
-            bytes + super::super::REVIEW_FRAME_ROOM <= MAX_PAYLOAD_BYTES as usize,
+            bytes + super::super::forwarding::REVIEW_FRAME_ROOM <= MAX_PAYLOAD_BYTES as usize,
             "{bytes} bytes"
         );
     };
     // MCP tool names of a usual length: 128 reviews fit with their titles.
-    let usual = super::super::fitted_review_set(
+    let usual = super::super::forwarding::fitted_review_set(
         (0..128).map(|n| notice(n, 64, &longest)).collect(),
     );
     within(&usual);
     assert!(usual.reviews.iter().all(|review| review.title.is_some()));
     // Long tool names: the titles go, and the set still fits.
-    let long = super::super::fitted_review_set(
+    let long = super::super::forwarding::fitted_review_set(
         (0..128).map(|n| notice(n, 200, &longest)).collect(),
     );
     within(&long);

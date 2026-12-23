@@ -43,8 +43,12 @@ pub fn person(principal: &str, organization: &str) -> AuthenticatedSession {
     .expect("the person may sign in")
 }
 
+pub fn admitted(session: AuthenticatedSession, admitted_as: AdmittedAs) -> Caller {
+    Caller::new(session, admitted_as, "frame".to_owned())
+}
+
 pub fn owner(session: AuthenticatedSession) -> Caller {
-    Caller::new(session, AdmittedAs::Owner)
+    Caller::new(session, AdmittedAs::Owner, "frame".to_owned())
 }
 
 fn snapshot(principal: &str, organization: &str, role: MembershipRole) -> AccessSnapshot {

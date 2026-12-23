@@ -372,6 +372,26 @@ describe("the calls a plugin's page has by topic", () => {
     await Promise.all(asked)
   })
 
+  it("[PAGECLIENT-009|test|page-says-it-gave-up] tell the window which call was given up, and nothing once it was answered", async () => {
+    const { nessa, said, answer } = page()
+    const cancel = new AbortController()
+    const { records } = nessa.calls
+    const late = failed(records.set({ key: "a", json: "1" }, { timeoutMs: 5 }))
+    const cancelled = failed(
+      records.set({ key: "a", json: "1" }, { signal: cancel.signal }),
+    )
+    const answered = records.get({ key: "a" })
+    answer(2, {})
+    await answered
+    cancel.abort()
+    expect(await cancelled).toMatchObject({ applied: "unknown" })
+    expect(await late).toMatchObject({ reason: "timed_out", applied: "unknown" })
+    expect(said.slice(3)).toEqual([
+      { jsonrpc: "2.0", method: "nessa/forget", params: { id: said[1]?.id } },
+      { jsonrpc: "2.0", method: "nessa/forget", params: { id: said[0]?.id } },
+    ])
+  })
+
   it("[PAGECLIENT-008|test|wait-reaches-the-window] say how long they wait only when that is longer than usual", async () => {
     const { nessa, said } = page()
     const { sessions } = nessa.calls
@@ -426,7 +446,7 @@ describe("the calls a plugin's page has by topic", () => {
     const lost = { code: "app_session_closed", applied: "unknown" }
     const unsent = { code: "app_session_closed", applied: "no" }
 
-    it("[PAGECLIENT-009|test|lost-read-asked-again] ask again for a read, as a new call", async () => {
+    it("[PAGECLIENT-010|test|lost-read-asked-again] ask again for a read, as a new call", async () => {
       const { nessa, said, answer, refuse } = page()
       const listed = {
         records: [],
@@ -443,7 +463,7 @@ describe("the calls a plugin's page has by topic", () => {
       await expect(read).resolves.toEqual(listed)
     })
 
-    it("[PAGECLIENT-009|test|remembered-keeps-its-id] ask again for a change the gateway remembers, under its first request ID", async () => {
+    it("[PAGECLIENT-010|test|remembered-keeps-its-id] ask again for a change the gateway remembers, under its first request ID", async () => {
       const { nessa, said, refuse } = page()
       const sent = failed(
         nessa.calls.sessions.send({
@@ -460,7 +480,7 @@ describe("the calls a plugin's page has by topic", () => {
       expect(await sent).toMatchObject({ name: "Refusal", applied: "unknown" })
     })
 
-    it("[PAGECLIENT-009|test|other-change-asked-once] do not ask again for any other change, and say it may have happened", async () => {
+    it("[PAGECLIENT-010|test|other-change-asked-once] do not ask again for any other change, and say it may have happened", async () => {
       const { nessa, said, refuse } = page()
       const write = failed(nessa.calls.records.set({ key: "a", json: "1" }))
       refuse(0, lost)
@@ -474,7 +494,7 @@ describe("the calls a plugin's page has by topic", () => {
       expect(said).toHaveLength(1)
     })
 
-    it("[PAGECLIENT-009|test|never-sent-fails-at-once] fail at once when the first was never sent on", async () => {
+    it("[PAGECLIENT-010|test|never-sent-fails-at-once] fail at once when the first was never sent on", async () => {
       const { nessa, said, refuse } = page()
       const read = failed(nessa.calls.records.list())
       refuse(0, unsent)
@@ -485,7 +505,7 @@ describe("the calls a plugin's page has by topic", () => {
     })
 
     it.each([[lost], [unsent]])(
-      "[PAGECLIENT-009|test|asks-end] stop after three, also told %o",
+      "[PAGECLIENT-010|test|asks-end] stop after three, also told %o",
       async (told) => {
         const { nessa, said, refuse } = page()
         const read = failed(nessa.calls.records.list())
@@ -498,7 +518,7 @@ describe("the calls a plugin's page has by topic", () => {
     )
   })
 
-  it("[PAGECLIENT-008|test|close-ends-the-calls] end when the page's client is closed, and send nothing after", async () => {
+  it("[PAGECLIENT-008|test|close-ends-the-calls] end when the page's client is closed, and make no call after", async () => {
     const { nessa, said, answer } = page()
     const read = failed(nessa.calls.records.get({ key: "a" }))
     const write = failed(nessa.calls.records.set({ key: "a", json: "1" }))
@@ -510,7 +530,7 @@ describe("the calls a plugin's page has by topic", () => {
       reason: "not_connected",
       applied: "no",
     })
-    expect(said).toHaveLength(2)
+    expect(said.filter(({ method }) => method === "nessa/call")).toHaveLength(2)
   })
 })
 

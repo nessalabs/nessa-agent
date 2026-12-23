@@ -199,6 +199,21 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
     expect(posted).toHaveLength(2)
   })
 
+  it("[PAGECLIENT-009|test|given-up-is-not-sent] sends no call the page gave up while the session opened, and answers one that was sent", async () => {
+    const { sessions, clients } = world()
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard({ id: 1, method: "issue.create", params: { title: "Late" } })
+    bridge.heard({ id: 2, method: "issue.list", params: {} })
+    bridge.forgotten(1)
+    await settle()
+    expect(clients[0]?.calls).toEqual([["issue.list", {}]])
+    expect(posted).toMatchObject([{ id: 2 }])
+    bridge.heard({ id: 3, method: "issue.list", params: {} })
+    bridge.forgotten(3)
+    await settle()
+    expect(posted).toMatchObject([{ id: 2 }, { id: 3 }])
+  })
+
   it("never answers a document that has gone", async () => {
     const { sessions } = world()
     const { bridge, posted } = frame(sessions, "a")
@@ -420,7 +435,7 @@ describe("a session that reconnects (PLUGIN-015)", () => {
       error: expect.objectContaining({ data: { code: "app_session_closed", applied } }),
     })
 
-  it("[PAGECLIENT-009|test|held-while-reconnecting] keeps a page's calls until it is back, and sends them on the same session", async () => {
+  it("[PAGECLIENT-010|test|held-while-reconnecting] keeps a page's calls until it is back, and sends them on the same session", async () => {
     const { sessions, clients, issueCredential } = world()
     const { bridge, posted } = frame(sessions, "a")
     bridge.heard({ id: 1, method: "issue.list", params: {} })
@@ -438,7 +453,7 @@ describe("a session that reconnects (PLUGIN-015)", () => {
     expect(issueCredential).toHaveBeenCalledTimes(1)
   })
 
-  it("[PAGECLIENT-009|test|held-while-reconnecting] answers at once for a call that was out, and once", async () => {
+  it("[PAGECLIENT-010|test|held-while-reconnecting] answers at once for a call that was out, and once", async () => {
     let settleCall: (value: unknown) => void = () => {}
     let turn: (state: ConnectionState) => void = () => {}
     const sessions = appSessions({
@@ -467,7 +482,7 @@ describe("a session that reconnects (PLUGIN-015)", () => {
     expect(posted).toHaveLength(1)
   })
 
-  it("[PAGECLIENT-009|test|held-while-reconnecting] says a held call never left when the session does not come back", async () => {
+  it("[PAGECLIENT-010|test|held-while-reconnecting] says a held call never left when the session does not come back", async () => {
     const { sessions, clients, issueCredential } = world()
     const { bridge, posted } = frame(sessions, "a")
     bridge.heard({ id: 1, method: "issue.list", params: {} })
@@ -481,7 +496,7 @@ describe("a session that reconnects (PLUGIN-015)", () => {
     expect(issueCredential).toHaveBeenCalledTimes(2)
   })
 
-  it("[PAGECLIENT-009|test|held-while-reconnecting] keeps the first call when the client dropped before it was handed over", async () => {
+  it("[PAGECLIENT-010|test|held-while-reconnecting] keeps the first call when the client dropped before it was handed over", async () => {
     const { sessions, connect, clients } = world()
     const made = connect.getMockImplementation()
     connect.mockImplementation(async (credential) => {
@@ -499,7 +514,7 @@ describe("a session that reconnects (PLUGIN-015)", () => {
     expect(posted).toHaveLength(1)
   })
 
-  it("[PAGECLIENT-009|test|held-while-reconnecting] closes the client when the last page leaves while it reconnects", async () => {
+  it("[PAGECLIENT-010|test|held-while-reconnecting] closes the client when the last page leaves while it reconnects", async () => {
     const { sessions, clients } = world()
     const { bridge } = frame(sessions, "a")
     bridge.heard({ id: 1, method: "issue.list", params: {} })

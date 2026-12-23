@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { validateExternalRustTypes } from "./rust-types.mjs"
+import { validateExternalRustTypes, validateRefusedNulls } from "./rust-types.mjs"
 
 test("external Rust imports require qualified paths", () => {
   for (const path of [
@@ -58,4 +58,19 @@ test("external Rust imports cannot shadow generated primitive types", () => {
       new RegExp(`reserved type ${name}`),
     )
   }
+})
+
+test("a null is refused only where the generated type can refuse it", () => {
+  const field = { type: "string", "x-refuses-null": true }
+  validateRefusedNulls({ Input: { required: [], properties: { field } } })
+  for (const definition of [
+    { required: ["field"], properties: { field } },
+    { "x-rust-type": "module::Input", required: [], properties: { field } },
+    { required: [], properties: { list: { type: "array", items: field } } },
+    { type: "string", "x-refuses-null": true },
+  ])
+    assert.throws(
+      () => validateRefusedNulls({ Input: definition }),
+      /Input: x-refuses-null is only for an optional field/,
+    )
 })
