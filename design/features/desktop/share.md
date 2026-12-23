@@ -77,8 +77,8 @@ stateDiagram-v2
 
 ## Requirements
 
-- **PAGEUI-001**: The box shows one screen for each standing: signed out, no username, at the limit, paused, not published, live, taken down or stopped. A page taken down comes back at the version people last saw. Signing in and choosing a username open Accounts for the computer that holds the artifact. An answer that has not come yet is not shown as "not published".
-  Required scenarios: sign-in-on-its-computer, people-not-yet, down-brings-back, every-standing, toolbar-label, standing-screens, not-read-yet
+- **PAGEUI-001**: The box shows one screen for each standing: signed out, no username, at the limit, paused, not published, live, taken down or stopped. A page taken down comes back at the version people last saw. Signing in and choosing a username open Accounts for the computer that holds the artifact. An answer that has not come yet is not shown as "not published". A page that Nessa stopped says that a person looked at it and decided this.
+  Required scenarios: stopped-by-a-person, sign-in-on-its-computer, people-not-yet, down-brings-back, every-standing, toolbar-label, standing-screens, not-read-yet
 - **PAGEUI-002**: A first publish says where the page will be and who can open it before the press. An app starts open to everyone, and a doc starts with only the people added.
   Required scenarios: first-access, first-app, first-doc, address-faults, address-taken
 - **PAGEUI-003**: Going private never lets in a person the owner left out. They are removed before the page is private, and a person invited meanwhile is kept. When the page went private somewhere else, a left-out person who is still on it is removed too, and nobody is removed when the page cannot go private. An app with shared content cannot switch between public and private yet, and the control says so before anyone is removed. Closing the question while a change is on its way lets it go on to private. It stops when a change is refused, when a lost answer is put aside or comes with no question open, when the page cannot be read after a step and no question is open, and when the page is gone, and it never starts again by itself.

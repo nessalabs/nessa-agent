@@ -70,27 +70,6 @@ pub struct RecordCarrierOpen {
     pub mode: RecordCarrierMode,
 }
 
-/// Untrusted account introduction: a phone signed in to Nessa Cloud asks to
-/// be paired under the key it proves on this connection. The gateway's
-/// introduction verifier, not this codec, checks the token and signature.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AccountIntroduction {
-    /// Fresh attempt chosen by the phone; the claimed record's attempt.
-    pub attempt: AttemptId,
-    /// The issuer-signed phone token, exactly as the phone received it.
-    pub phone_token: String,
-    /// The phone's account key the token names.
-    pub phone_key: [u8; 32],
-    /// The name the phone shows for itself.
-    pub device_name: String,
-    /// The phone's platform.
-    pub platform: String,
-    /// When the phone signed the introduction, in Unix milliseconds.
-    pub issued_at_ms: u64,
-    /// The phone account key's signature over the introduction message.
-    pub signature: [u8; 64],
-}
-
 /// Untrusted introduction of a phone that is signed in to Nessa Cloud, without
 /// its token. The gateway looks the sign-in up in its own account's list.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -159,11 +138,9 @@ pub enum NativePairingRequest {
         /// Issued identifier, not a bearer secret.
         credential: CredentialId,
     },
-    /// Ask to be paired as a phone signed in to this gateway's Nessa Cloud
-    /// account. Only a first envelope selects it; it creates a claimed
+    /// Ask to be paired as a phone on this gateway's own Nessa Cloud device
+    /// list. Only a first envelope selects it; it creates a claimed
     /// enrollment that still waits for the owner's approval.
-    Introduce(AccountIntroduction),
-    /// The same ask by a phone on this gateway's own Nessa Cloud device list.
     IntroduceDevice(PhoneOnListIntroduction),
 }
 /// Client-side decoded enrollment state; no variant grants product access.
@@ -326,26 +303,6 @@ pub fn decode_request(bytes: &[u8]) -> Result<NativePairingRequest, NativeWireEr
                     .map_err(|_| NativeWireError::Invalid)?,
             })
         }
-        WireRequest::Introduce {
-            attempt,
-            phone_token,
-            phone_key,
-            device_name,
-            platform,
-            issued_at_ms,
-            signature,
-        } => Ok(NativePairingRequest::Introduce(AccountIntroduction {
-            attempt: AttemptId::new(attempt),
-            phone_token: phone_token.into_owned(),
-            phone_key,
-            device_name: device_name.into_owned(),
-            platform: platform.into_owned(),
-            issued_at_ms,
-            signature: signature
-                .as_ref()
-                .try_into()
-                .map_err(|_| NativeWireError::Invalid)?,
-        })),
         WireRequest::IntroduceDevice {
             attempt,
             account,
@@ -411,15 +368,6 @@ pub fn encode_request(request: &NativePairingRequest) -> Result<Vec<u8>, NativeW
         NativePairingRequest::OpenDiscovery { public, credential } => WireRequest::OpenDiscovery {
             public: WirePublic::from_domain(*public),
             credential: Cow::Borrowed(credential.as_str()),
-        },
-        NativePairingRequest::Introduce(introduction) => WireRequest::Introduce {
-            attempt: *introduction.attempt.bytes(),
-            phone_token: Cow::Borrowed(&introduction.phone_token),
-            phone_key: introduction.phone_key,
-            device_name: Cow::Borrowed(&introduction.device_name),
-            platform: Cow::Borrowed(&introduction.platform),
-            issued_at_ms: introduction.issued_at_ms,
-            signature: Cow::Borrowed(&introduction.signature),
         },
         NativePairingRequest::IntroduceDevice(introduction) => WireRequest::IntroduceDevice {
             attempt: *introduction.attempt.bytes(),

@@ -131,14 +131,12 @@ impl From<Box<Refusal>> for PageProblem {
             Refusal::UsernameNeeded { .. } => Self::UsernameNeeded,
             Refusal::AddressTaken { .. } => Self::AddressTaken,
             Refusal::TooLarge { .. } => Self::TooLarge,
-            Refusal::LimitReached { .. }
-            | Refusal::OverLimit { .. }
-            | Refusal::TooManyOpen { .. } => Self::LimitReached(refusal.reached_limit()),
-            Refusal::Paused { for_everyone, .. } | Refusal::FeaturePaused { for_everyone, .. } => {
-                Self::Paused {
-                    for_everyone: Some(for_everyone),
-                }
+            Refusal::OverLimit { .. } | Refusal::TooManyOpen { .. } => {
+                Self::LimitReached(refusal.reached_limit())
             }
+            Refusal::FeaturePaused { for_everyone, .. } => Self::Paused {
+                for_everyone: Some(for_everyone),
+            },
             Refusal::PageStopped { .. } => Self::Stopped,
             Refusal::NotLive { .. } => Self::NotLive,
             Refusal::RequestReused { .. } => Self::RequestConflict,

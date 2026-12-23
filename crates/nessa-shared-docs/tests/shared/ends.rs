@@ -1,8 +1,6 @@
 use crate::outsider::{all_the_same, Outsider};
 use crate::world::{World, PAGE};
-use nessa_cloud_contract::{
-    EndReason, LimitName, LimitedUse, LiveRefusal, Mode, ReachedLimit, Refusal,
-};
+use nessa_cloud_contract::{EndReason, LimitedUse, LiveRefusal, Mode, ReachedLimit, Refusal};
 use nessa_shared_docs::application::Carried;
 use nessa_shared_docs::domain::{after_end, after_join_refusal, Rest, Then};
 use nessa_shared_docs::stand_ins::Fault;
@@ -149,12 +147,14 @@ async fn spec_shareddoc_008_waits_grow() {
 async fn spec_shareddoc_008_limit_reached() {
     let world = World::shared(Mode::Private, "one").await;
     let mut zoe = Outsider::invited(&world, "zoe", 1).await;
-    world.live.refuse_next_change(LiveRefusal::LimitReached {
+    world.live.refuse_next_change(LiveRefusal::OverLimit {
         message: message(),
-        limit: LimitName::LiveBytes,
+        limit: LimitedUse::LiveBytes,
         allowed: 1,
         used: 1,
         asked: 1,
+        tier_helps: false,
+        while_new: false,
         resets_at_ms: None,
     });
     world.window().await.adds(&world, " two").await;
@@ -163,8 +163,8 @@ async fn spec_shareddoc_008_limit_reached() {
             limit: LimitedUse::LiveBytes,
             allowed: 1,
             used: 1,
-            tier_helps: None,
-            while_new: None,
+            tier_helps: false,
+            while_new: false,
             resets_at_ms: None,
         }))))
         .await;

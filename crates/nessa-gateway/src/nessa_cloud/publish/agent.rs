@@ -231,7 +231,7 @@ fn told(cause: &str, limit: &ReachedLimit) -> String {
         words.push_str(": ");
         words.push_str(&name);
     }
-    if limit.tier_helps == Some(true) {
+    if limit.tier_helps {
         words.push_str(", a higher plan allows more");
     }
     if limit.resets_at_ms.is_some() {

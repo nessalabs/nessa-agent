@@ -123,6 +123,10 @@ impl Names {
 
 #[async_trait]
 impl AccountDevices for Names {
+    fn service_now_ms(&self) -> u64 {
+        NOW_MS
+    }
+
     async fn list(&self, _: &Arc<Holding>) -> Result<DeviceList, CallError> {
         self.asked.fetch_add(1, Ordering::SeqCst);
         if self.never_answers.load(Ordering::SeqCst) {

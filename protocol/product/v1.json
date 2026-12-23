@@ -15969,7 +15969,7 @@
           "items": { "type": "integer", "minimum": 0, "maximum": 255 },
           "minItems": 32,
           "maxItems": 32,
-          "description": "The phone's Nessa Cloud key, as its bytes: the one its phone token names, or the signing key the account's device list names for it. Approval names claimedDeviceKey, never this key."
+          "description": "The phone's Nessa Cloud key, as its bytes: the signing key the account's device list names for it. Approval names claimedDeviceKey, never this key."
         }
       },
       "description": "How a phone signed in to Nessa Cloud introduced itself."
@@ -29182,11 +29182,11 @@
         },
         "tierHelps": {
           "type": "boolean",
-          "description": "Whether a paid tier would allow more of it for this account. Absent when Nessa Cloud did not say."
+          "description": "Whether a paid tier would allow more of it for this account."
         },
         "whileNew": {
           "type": "boolean",
-          "description": "Whether it is this low only because the account is new. Absent when Nessa Cloud did not say."
+          "description": "Whether it is this low only because the account is new."
         },
         "resetsAt": {
           "type": "integer",
@@ -29195,7 +29195,7 @@
           "description": "When used starts again at 0, in milliseconds since the Unix epoch. Present for limits per day or month."
         }
       },
-      "required": ["limit", "allowed", "used"]
+      "required": ["limit", "allowed", "used", "tierHelps", "whileNew"]
     },
     "PublishingPausedDetails": {
       "type": "object",

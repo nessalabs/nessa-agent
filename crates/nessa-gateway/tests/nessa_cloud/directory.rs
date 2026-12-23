@@ -47,6 +47,10 @@ struct Watched {
 
 #[async_trait]
 impl AccountDevices for Watched {
+    fn service_now_ms(&self) -> u64 {
+        self.devices.service_now_ms()
+    }
+
     async fn list(&self, holding: &Arc<Holding>) -> Result<DeviceList, CallError> {
         let mut listed = self.devices.list(holding).await?;
         if *self.meddles.lock().unwrap() == Meddles::WithTheRelay {

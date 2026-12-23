@@ -6,7 +6,6 @@ use super::{
     protected::{ProtectedConnection, ProtectedSessions},
     BeginPairing, GatewayPairing, PairingRuntimeError,
 };
-use crate::application::Introducing;
 use nessa_auth::{
     adapters::pairing::{CryptoRng, NativeTransport, PairingCryptoError, RngCore},
     application::pairing::{DeviceConnectionProof, PairingStoreError, PairingWorkerFault},
@@ -21,6 +20,7 @@ use nessa_protocol::pairing::socket::{
     LiveRecordDeadline, NativeDeadline, NativeWakeReport, WakeEndpoint, WakeEndpoints,
     NATIVE_CONNECTION_CAPACITY,
 };
+use nessa_protocol::pairing::wire::PhoneOnListIntroduction;
 use nessa_protocol::pairing::{
     wire::{self, NativePairingRequest, NativeWireError, RecordCarrierOpen},
     DevicePairingStatus, EnrollmentChannel, NativeFrameError,
@@ -835,9 +835,9 @@ fn answer_introduction<R: RngCore + CryptoRng>(
     channel: &mut EnrollmentChannel<DeadlineStream>,
     deadline: &NativeDeadline,
     entropy: &mut R,
-    introducing: Introducing<'_>,
+    introduction: &PhoneOnListIntroduction,
 ) -> Result<(), NativeConnectionError> {
-    let answered = handle.block_on(gateway.introduce(channel.transport(), introducing, entropy));
+    let answered = handle.block_on(gateway.introduce(channel.transport(), introduction, entropy));
     let reply = match answered {
         Ok((public, status)) => wire::encode_status(public, &status),
         Err(cause) => wire::encode_introduction_refused(cause),
@@ -932,14 +932,8 @@ fn exchange<R: RngCore + CryptoRng>(
         NativePairingRequest::Status(public) => {
             return send_status(gateway, handle, channel, public).map(|()| Exchanged::Finished);
         }
-        NativePairingRequest::Introduce(introduction) => {
-            let introducing = Introducing::Account(&introduction);
-            return answer_introduction(gateway, handle, channel, deadline, entropy, introducing)
-                .map(|()| Exchanged::Finished);
-        }
         NativePairingRequest::IntroduceDevice(introduction) => {
-            let introducing = Introducing::Device(&introduction);
-            return answer_introduction(gateway, handle, channel, deadline, entropy, introducing)
+            return answer_introduction(gateway, handle, channel, deadline, entropy, &introduction)
                 .map(|()| Exchanged::Finished);
         }
         NativePairingRequest::Hello(attempt) => {

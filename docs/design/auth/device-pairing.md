@@ -260,7 +260,7 @@ the signed owner-phone record: `PairingRecord::new_account_introduced` makes a
 `gateway-owner-conversation-read-write` invitation marked `introduced` in the
 registry, and its one `Introduce` event takes it from Available straight to
 Claimed for the TLS-proved key. There is no code, PAKE or claim receipt: the
-phone's issuer token, or its row on the account's device list, and its signature
+phone's row on the account's device list and its signature
 binding the gateway's native key and the TLS key take their place, checked by the Nessa Cloud verifier before the
 registry is touched. From Claimed the record uses the existing approve, deny,
 stage, activate, status and Cedar owners, so the owner still approves the exact
@@ -268,7 +268,7 @@ key.
 
 | Record kind / input | Owner and result | Evidence |
 | --- | --- | --- |
-| `Introduce(attempt, D, introduction)` on a new introduced record | Available to Claimed with one attempt, outcome Claimed, input the SHA-256 of the phone token or of the statement a listed phone signed, actor `Device(D)`, expiry 900 s after creation | `spec_ndev_015_an_introduction_claims_its_record_for_the_proved_key`, `spec_ndev_021_an_introduction_commits_one_claimed_record_for_the_owner` |
+| `Introduce(attempt, D, introduction)` on a new introduced record | Available to Claimed with one attempt, outcome Claimed, input the SHA-256 of the statement the listed phone signed, actor `Device(D)`, expiry 900 s after creation | `spec_ndev_015_an_introduction_claims_its_record_for_the_proved_key`, `spec_ndev_021_an_introduction_commits_one_claimed_record_for_the_owner` |
 | Any class other than `gateway-owner-conversation-read-write` | `new_account_introduced` refuses | `spec_ndev_016_only_an_owner_phone_intent_is_introduced` |
 | Reserve or `OwnerPhoneApproved` on an introduced record; `Introduce` on a code record or a record already claimed | Refused; the kinds never mix | `spec_ndev_017_an_introduced_record_refuses_code_and_signed_paths` |
 | `pairing.approve` with the introduced key, then stage and activate | Approved, `owner_approved_key` is `D`, then Active | `spec_ndev_018_approval_names_the_introduced_key_then_activates`, `spec_ndev_028_an_approved_introduction_names_the_introduced_key`, `spec_ndev_036_approving_the_introduced_key_makes_the_phone_active` |

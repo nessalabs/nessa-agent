@@ -4,7 +4,7 @@ use crate::conversation::application::{
     AgentPages, AgentPublish, ConversationCaller, NotPublished, PageAccessAsk, ReviewAnswerer,
 };
 use crate::nessa_cloud::publish::{Approvers, PagesForAgents};
-use nessa_cloud_contract::{Feature, KeyRef, LimitedUse, Refusal};
+use nessa_cloud_contract::{KeyRef, LimitedUse, Refusal, ServiceFeature};
 use nessa_session_view::view::ConversationPublishAccess;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_cloud_sealing::{ArtifactSecret, Entropy, SealingProblem};
@@ -382,9 +382,9 @@ async fn spec_cloudui_015_a_limit_reaches_the_app_and_an_agent_as_the_service_sa
             "resetsAt": tomorrow,
         })
     );
-    let paused = Refusal::Paused {
+    let paused = Refusal::FeaturePaused {
         message: String::new(),
-        feature: Feature::Publishing,
+        feature: ServiceFeature::Publishing,
         for_everyone: true,
     };
     publishing

@@ -25,7 +25,6 @@ impl From<DefaultsProblem> for NessaCloudConfigProblem {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NessaCloudConfig {
     pub web_url: Url,
-    pub hooks_url: Url,
     pub pages_url: Url,
     pub service_url: Url,
     pub issuer_public_key: IssuerPublicKey,
@@ -43,7 +42,6 @@ impl NessaCloudConfig {
     fn from_defaults(defaults: NessaCloudDefaults) -> Self {
         Self {
             web_url: defaults.web_url,
-            hooks_url: defaults.hooks_url,
             pages_url: defaults.pages_url,
             service_url: defaults.service_url,
             issuer_public_key: IssuerPublicKey::from_bytes(defaults.issuer_public_key),
@@ -54,9 +52,5 @@ impl NessaCloudConfig {
         self.web_url
             .join("device")
             .expect("a checked address joins a fixed path")
-    }
-
-    pub fn hooks_origin(&self) -> String {
-        self.hooks_url.as_str().trim_end_matches('/').to_owned()
     }
 }
