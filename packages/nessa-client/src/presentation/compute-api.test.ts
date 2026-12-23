@@ -78,13 +78,23 @@ it("[COMPUTE-017|test|a-refusal-keeps-its-code-and-reason] tells a refusal from 
       .stop({ cloud: "lambda", group: "g" })
       .catch((error: unknown) => error as NessaComputeError)
   const refused = await failing(
-    new NessaRpcError("compute_uncertain", "it may have happened: cut"),
+    new NessaRpcError("compute_uncertain", "compute_uncertain", { reason: "it was cut" }),
   )
   expect(refused).toMatchObject({
     refusal: ComputeRefusalCode.ComputeUncertain,
+    reason: "it was cut",
     method: "compute.stop",
   })
-  expect((refused as Error).message).toContain("it may have happened: cut")
+  expect((refused as Error).message).toBe(
+    "compute.stop was refused (compute_uncertain): it was cut",
+  )
+  for (const details of [undefined, null, "why", {}, { reason: 1 }, { reason: "" }])
+    expect(
+      await failing(new NessaRpcError("compute_uncertain", "compute_uncertain", details)),
+    ).toMatchObject({
+      reason: undefined,
+      message: "compute.stop was refused (compute_uncertain)",
+    })
   expect(await failing(new Error("closed"))).toMatchObject({ refusal: undefined })
   expect(await failing(new NessaRpcError("new_code", "x"))).toMatchObject({
     refusal: undefined,

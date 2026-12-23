@@ -320,6 +320,7 @@ impl CompositionRoot {
         };
         let super::local_auth::LocalProduct {
             routes: product,
+            compute,
             webhook_delivery,
             record_reader,
             catalogue_reader,
@@ -612,12 +613,10 @@ impl CompositionRoot {
         if let Some(sandboxes) = &sandboxes {
             sandboxes.run(&scheduler);
         }
-        if let Some(compute) = shutdown_product.machines.compute.clone() {
-            scheduler.spawn(
-                "compute_sweep",
-                Box::pin(async move { compute.run_sweep().await }),
-            );
-        }
+        scheduler.spawn(
+            "compute_sweep",
+            Box::pin(async move { compute.run_sweep().await }),
+        );
         if let Some(service) = conversations.clone() {
             scheduler.spawn("resume", Box::pin(async move {
                 if let Err(error) = service.resume_background_tasks().await {

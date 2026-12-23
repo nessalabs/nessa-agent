@@ -224,6 +224,10 @@ no area sets up fails the test that composes a real server.
   leaving Agent37 with a locked vault, because new boxes may already go to Boat again. A
   gateway on Windows refuses the first four as `unknown_method`, and an installed app is no longer offered a method its gateway doesn't answer. When the vault or a cloud
   fails in a way that only making a box can, the answer is `temporarily_unavailable`.
+- `compute.*`: a refusal whose cause is the provider's own words now holds them as
+  `reason` in its details. They used to be in the message, which is now only the code.
+  Settings reads them there. A change that couldn't be recorded, or an account that couldn't
+  be saved or forgotten, says that it may have happened.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review

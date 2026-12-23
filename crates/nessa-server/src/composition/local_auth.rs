@@ -157,6 +157,7 @@ impl Clock for SystemClock {
 /// has to own. The warm-up is started once the gateway is listening, so it
 /// cannot be started here.
 pub(super) struct LocalProduct {
+    pub(super) compute: Arc<nessa_gateway_machines::compute::application::ComputeDesk>,
     pub(super) routes: ProductRouteState,
     /// Prepared only; the root starts delivery after fallible startup settles.
     pub(super) webhook_delivery: Option<DeliveryDependencies>,
@@ -1041,7 +1042,7 @@ pub(super) async fn product_state(
     if let Some(github) = github {
         product = product.with_github(github.routes);
     }
-    product = product.with_areas(super::machines_area::rented_machines(compute));
+    product = product.with_areas(super::machines_area::rented_machines(compute.clone()));
     if let Some(voice) = voice {
         product = product.with_voice(voice);
     }
@@ -1635,6 +1636,7 @@ pub(super) async fn product_state(
     }
     Ok(LocalProduct {
         routes: product,
+        compute,
         webhook_delivery,
         record_reader,
         catalogue_reader,
