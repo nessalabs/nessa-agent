@@ -1,0 +1,12 @@
+[package]
+name = "nessa-gateway-people"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The gateway's handlers for who someone is here and what they share"
+
+[dependencies]
+
+[lints]
+workspace = true

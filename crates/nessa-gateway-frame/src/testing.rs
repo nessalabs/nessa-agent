@@ -1,0 +1,242 @@
+use std::sync::{Arc, Mutex, PoisonError};
+
+use async_trait::async_trait;
+use futures_util::FutureExt;
+use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
+use nessa_auth::application::dto::CredentialTransitionDto;
+use nessa_auth::application::origin::CredentialOrigin;
+use nessa_auth::application::ports::{
+    AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier, PersonStanding,
+    PortFuture, VerifiedCredential,
+};
+use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
+use nessa_auth::domain::{
+    AudienceId, Credential, CredentialId, Initiator, IssuanceCause, Membership, MembershipId,
+    MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
+};
+use serde_json::Value;
+use tokio::sync::Semaphore;
+
+use crate::caller::{AdmittedAs, Caller};
+use crate::end::End;
+use crate::ports::{Allowed, Ends, Gate, NotAdmitted, Refusal, Wire};
+
+const NOW: u64 = 100;
+const GATEWAY: &str = "gateway";
+
+pub fn person(principal: &str, organization: &str) -> AuthenticatedSession {
+    let standing = SignedIn(snapshot(principal, organization));
+    AuthenticateSession {
+        policy: &CedarPolicyEvaluator::new().expect("the shipped policies load"),
+        verifier: &standing,
+        access: &standing,
+        clock: &standing,
+    }
+    .execute(
+        &CredentialEvidence::new(b"secret".to_vec()).expect("the evidence is well formed"),
+        &AudienceId::new(GATEWAY).expect("the audience is well formed"),
+    )
+    .now_or_never()
+    .expect("the stand-ins answer at once")
+    .expect("the person may sign in")
+}
+
+pub fn owner(session: AuthenticatedSession) -> Caller {
+    Caller::new(session, AdmittedAs::Owner)
+}
+
+fn snapshot(principal: &str, organization: &str) -> AccessSnapshot {
+    let principal = PrincipalId::new(principal).expect("a principal id");
+    let organization = OrganizationId::new(organization).expect("an organization id");
+    let credential = Credential::new(
+        CredentialId::new(format!("credential-{}", principal.as_str())).expect("a credential id"),
+        principal.clone(),
+        organization.clone(),
+        AudienceId::new(GATEWAY).expect("an audience id"),
+        NOW,
+        NOW * 2,
+        Vec::new(),
+    )
+    .expect("a valid credential");
+    let issued = credential
+        .issued(IssuanceCause::AdminIssue, Initiator::LocalOperator)
+        .expect("a valid issue");
+    let origin = CredentialOrigin::restore(
+        CredentialTransitionDto::record(&issued, 1, 1, None),
+        &credential,
+    )
+    .expect("a matching origin");
+    AccessSnapshot {
+        origin,
+        revocation: None,
+        membership: Membership::new(
+            MembershipId::new(format!("membership-{}", principal.as_str()))
+                .expect("a membership id"),
+            principal,
+            organization,
+            MembershipRole::Admin,
+            MembershipStatus::Active,
+        ),
+        credential,
+        principal_kind: PrincipalKind::Human,
+        standing: PersonStanding::Active,
+        view_revision: None,
+        revision: 1,
+    }
+}
+
+struct SignedIn(AccessSnapshot);
+
+impl CredentialVerifier for SignedIn {
+    fn verify<'a>(
+        &'a self,
+        _: &'a CredentialEvidence,
+        _: &'a AudienceId,
+    ) -> PortFuture<'a, VerifiedCredential> {
+        let credential_id = self.0.credential.id().clone();
+        Box::pin(async move {
+            Ok(VerifiedCredential {
+                credential_id,
+                expires_at: None,
+            })
+        })
+    }
+}
+
+impl AccessReader for SignedIn {
+    fn read<'a>(&'a self, _: &'a CredentialId) -> PortFuture<'a, AccessSnapshot> {
+        Box::pin(async move { Ok(self.0.clone()) })
+    }
+}
+
+impl Clock for SignedIn {
+    fn unix_milliseconds(&self) -> u64 {
+        NOW * 1000
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Question {
+    pub connected: AuthenticatedSession,
+    pub method: &'static str,
+    pub frame: String,
+    pub params: Value,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct StandInGate {
+    pub refuses: Option<NotAdmitted>,
+    pub admits: Option<AdmittedAs>,
+    pub session_now: Option<AuthenticatedSession>,
+    pub breaks: bool,
+    pub waits: Option<Arc<Semaphore>>,
+    asked: Arc<Mutex<Vec<Question>>>,
+}
+
+impl StandInGate {
+    pub fn asked(&self) -> Vec<Question> {
+        read(&self.asked)
+    }
+}
+
+#[async_trait]
+impl Gate for StandInGate {
+    async fn admit(
+        &self,
+        connected: &AuthenticatedSession,
+        method: &'static str,
+        frame: &str,
+        params: &Value,
+    ) -> Result<Allowed, NotAdmitted> {
+        keep(
+            &self.asked,
+            &Question {
+                connected: connected.clone(),
+                method,
+                frame: frame.to_owned(),
+                params: params.clone(),
+            },
+        );
+        assert!(!self.breaks, "the gate broke");
+        if let Some(waits) = &self.waits {
+            waits.acquire().await.expect("the gate opens").forget();
+        }
+        match self.refuses {
+            Some(refused) => Err(refused),
+            None => Ok(Allowed {
+                session: self
+                    .session_now
+                    .clone()
+                    .unwrap_or_else(|| connected.clone()),
+                admitted_as: self.admits.clone().unwrap_or(AdmittedAs::Owner),
+            }),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Told {
+    Answer(Value),
+    Refusal(Refusal),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct StandInWire {
+    pub largest: usize,
+}
+
+impl Default for StandInWire {
+    fn default() -> Self {
+        Self {
+            largest: usize::MAX,
+        }
+    }
+}
+
+impl Wire for StandInWire {
+    type Message = Told;
+
+    fn answer(&self, _: &str, answer: &Value) -> Option<Told> {
+        (answer.to_string().len() <= self.largest).then(|| Told::Answer(answer.clone()))
+    }
+
+    fn refusal(&self, _: &str, refusal: Refusal) -> Told {
+        Told::Refusal(refusal)
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct KeptEnds {
+    ends: Arc<Mutex<Vec<End>>>,
+    late: Arc<Mutex<Vec<End>>>,
+}
+
+impl KeptEnds {
+    pub fn ends(&self) -> Vec<End> {
+        read(&self.ends)
+    }
+
+    pub fn late(&self) -> Vec<End> {
+        read(&self.late)
+    }
+}
+
+fn read<T: Clone>(kept: &Mutex<Vec<T>>) -> Vec<T> {
+    kept.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+fn keep<T: Clone>(kept: &Mutex<Vec<T>>, one: &T) {
+    kept.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(one.clone());
+}
+
+impl Ends for KeptEnds {
+    fn ended(&self, end: &End) {
+        keep(&self.ends, end);
+    }
+
+    fn ended_late(&self, end: &End) {
+        keep(&self.late, end);
+    }
+}
