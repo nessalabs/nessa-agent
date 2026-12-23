@@ -6046,7 +6046,7 @@ export interface PairingIntroduction {
   deviceName: string
   /** The phone's platform. */
   platform: "ios"
-  /** The phone's Nessa Cloud key, as its bytes: the one its phone token names, or the signing key the account's device list names for it. Approval names claimedDeviceKey, never this key. */
+  /** The phone's Nessa Cloud key, as its bytes: the signing key the account's device list names for it. Approval names claimedDeviceKey, never this key. */
   phoneKey: number[]
 }
 /** Phones waiting for the owner's Allow. A later event replaces this one; an empty list means none are waiting. */
@@ -11421,10 +11421,10 @@ export interface CloudLimitDetails {
   allowed: number
   /** How much was used. */
   used: number
-  /** Whether a paid tier would allow more of it for this account. Absent when Nessa Cloud did not say. */
-  tierHelps?: boolean
-  /** Whether it is this low only because the account is new. Absent when Nessa Cloud did not say. */
-  whileNew?: boolean
+  /** Whether a paid tier would allow more of it for this account. */
+  tierHelps: boolean
+  /** Whether it is this low only because the account is new. */
+  whileNew: boolean
   /** When used starts again at 0, in milliseconds since the Unix epoch. Present for limits per day or month. */
   resetsAt?: number
 }

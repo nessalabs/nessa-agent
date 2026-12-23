@@ -16,6 +16,9 @@ export function pausedFor({
   return forEveryone ? "everyone" : "account"
 }
 
+export const pageStopped =
+  "Nessa stopped this page, so nobody can open it. A person at Nessa looked at it and decided this."
+
 export function refusalWords(refusal: CloudRefusal): string {
   switch (refusal.kind) {
     case "offline":
@@ -33,7 +36,7 @@ export function refusalWords(refusal: CloudRefusal): string {
     case "paused":
       return pausedWords[pausedFor(refusal)]
     case "page_stopped":
-      return "This page was stopped by Nessa."
+      return pageStopped
     case "locked":
       return "Unlock your Nessa vault first."
     case "account_key_missing":

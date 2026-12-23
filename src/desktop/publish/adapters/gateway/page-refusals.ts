@@ -89,8 +89,8 @@ function saidBy(cause: unknown): CloudRefusal {
       kind: "limit_reached",
       limit,
       most,
-      ...(tierHelps === undefined ? {} : { tierHelps }),
-      ...(whileNew === undefined ? {} : { whileNew }),
+      tierHelps,
+      whileNew,
       ...(resetsAt === undefined ? {} : { resetsAt }),
     }
   }

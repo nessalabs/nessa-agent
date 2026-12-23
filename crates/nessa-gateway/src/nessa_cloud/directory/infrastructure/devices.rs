@@ -15,6 +15,10 @@ pub struct CloudDevices {
 
 #[async_trait]
 impl AccountDevices for CloudDevices {
+    fn service_now_ms(&self) -> u64 {
+        self.cloud.service_now_ms()
+    }
+
     async fn list(&self, holding: &Arc<Holding>) -> Result<DeviceList, CallError> {
         self.calls.of(holding).devices().await
     }

@@ -2,7 +2,8 @@ use std::future::Future;
 
 use crate::support::*;
 use nessa_cloud_contract::{
-    AnyoneMay, Feature, LivePage, PageOptions, PageReach, PageStanding, Refusal, ReleaseContent,
+    AnyoneMay, LivePage, PageOptions, PageReach, PageStanding, Refusal, ReleaseContent,
+    ServiceFeature,
 };
 use nessa_publish::{
     application::{
@@ -812,9 +813,9 @@ async fn spec_pagepub_010_opening_a_page_needs_no_key_when_sent_again() {
 async fn spec_pagepub_010_a_refusal_after_the_move_is_not_told_as_nothing_changed() {
     let fixture = fixture();
     let view = fixture.published("planner", public("trip")).await;
-    let paused = Refusal::Paused {
+    let paused = Refusal::FeaturePaused {
         message: "Refused.".to_owned(),
-        feature: Feature::Publishing,
+        feature: ServiceFeature::Publishing,
         for_everyone: false,
     };
     fixture.cloud.next(Operation::Start, Fault::Refused(paused));

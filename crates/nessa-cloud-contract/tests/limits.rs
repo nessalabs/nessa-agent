@@ -1,35 +1,39 @@
-use nessa_cloud_contract::{LimitName, LimitedUse, LiveRefusal, ReachedLimit, Refusal};
+use nessa_cloud_contract::{LimitedUse, LiveRefusal, ReachedLimit, Refusal};
 
 #[test]
-fn spec_cloudui_015_the_older_refusals_say_the_same_limit_and_no_more_than_the_service_did() {
+fn spec_cloudui_015_a_refusal_and_a_live_one_say_the_same_limit() {
     let same = Some(ReachedLimit {
         limit: LimitedUse::PublishesPerDay,
         allowed: 50,
-        used: 50,
-        tier_helps: None,
-        while_new: None,
+        used: 49,
+        tier_helps: true,
+        while_new: false,
         resets_at_ms: Some(86_400_000),
     });
-    let refused = Refusal::LimitReached {
+    let refused = Refusal::OverLimit {
         message: String::new(),
-        limit: LimitName::PublishesPerDay,
+        limit: LimitedUse::PublishesPerDay,
         allowed: 50,
-        used: 50,
-        asked: 1,
+        used: 49,
+        asked: 2,
+        tier_helps: true,
+        while_new: false,
         resets_at_ms: Some(86_400_000),
     };
     assert_eq!(refused.reached_limit(), same);
-    let live = LiveRefusal::LimitReached {
+    let live = LiveRefusal::OverLimit {
         message: String::new(),
-        limit: LimitName::PublishesPerDay,
+        limit: LimitedUse::PublishesPerDay,
         allowed: 50,
-        used: 50,
-        asked: 1,
+        used: 49,
+        asked: 2,
+        tier_helps: true,
+        while_new: false,
         resets_at_ms: Some(86_400_000),
     };
     assert_eq!(live.reached_limit(), same);
-    let too_many = Refusal::NotFound {
+    let gone = Refusal::NotFound {
         message: String::new(),
     };
-    assert_eq!(too_many.reached_limit(), None);
+    assert_eq!(gone.reached_limit(), None);
 }

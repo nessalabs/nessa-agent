@@ -1916,12 +1916,14 @@
         "status": 403,
         "body": {
           "error": {
-            "code": "limit_reached",
+            "code": "over_limit",
             "message": "Shown in logs only",
-            "limit": "copy_bytes",
+            "limit": "stored_bytes",
             "allowed": 262144000,
             "used": 262144000,
-            "asked": 1000
+            "asked": 1000,
+            "tierHelps": true,
+            "whileNew": false
           }
         }
       }
@@ -1959,7 +1961,7 @@
         "status": 403,
         "body": {
           "error": {
-            "code": "paused",
+            "code": "feature_paused",
             "message": "Shown in logs only",
             "feature": "copies",
             "forEveryone": false
@@ -2168,12 +2170,14 @@
         "status": 403,
         "body": {
           "error": {
-            "code": "limit_reached",
+            "code": "over_limit",
             "message": "Shown in logs only",
-            "limit": "copy_bytes",
+            "limit": "stored_bytes",
             "allowed": 262144000,
             "used": 262144000,
-            "asked": 1000
+            "asked": 1000,
+            "tierHelps": true,
+            "whileNew": false
           }
         }
       }
@@ -2198,41 +2202,10 @@
         "status": 403,
         "body": {
           "error": {
-            "code": "paused",
+            "code": "feature_paused",
             "message": "Shown in logs only",
             "feature": "copies",
             "forEveryone": false
-          }
-        }
-      }
-    },
-    {
-      "operation": "forgetAccount",
-      "name": "the account was deleted",
-      "request": {
-        "path": {
-          "account": "user_ana"
-        }
-      },
-      "answer": {
-        "status": 204,
-        "body": null
-      }
-    },
-    {
-      "operation": "forgetAccount",
-      "name": "not nessa-cloud",
-      "request": {
-        "path": {
-          "account": "user_ana"
-        }
-      },
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
-            "code": "forbidden",
-            "message": "Shown in logs only"
           }
         }
       }
@@ -3333,13 +3306,13 @@
       "name": "someone with a username",
       "request": {
         "path": {
-          "account": "user_2abc"
+          "account": "account_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         }
       },
       "answer": {
         "status": 200,
         "body": {
-          "account": "user_2abc",
+          "account": "account_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "name": "Ann Example",
           "verifiedEmails": [
             "ann@example.com"
@@ -3353,13 +3326,13 @@
       "name": "someone who has not picked one",
       "request": {
         "path": {
-          "account": "user_2abc"
+          "account": "account_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         }
       },
       "answer": {
         "status": 200,
         "body": {
-          "account": "user_2abc",
+          "account": "account_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "name": null,
           "verifiedEmails": [],
           "username": null
@@ -3371,7 +3344,7 @@
       "name": "a service that may not ask about accounts",
       "request": {
         "path": {
-          "account": "user_2abc"
+          "account": "account_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         }
       },
       "answer": {
@@ -3389,7 +3362,7 @@
       "name": "the account was deleted",
       "request": {
         "path": {
-          "account": "user_gone"
+          "account": "account_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
         }
       },
       "answer": {
@@ -6347,1282 +6320,6 @@
       }
     }
   ],
-  "limits": [
-    {
-      "operation": "readAccountLimits",
-      "name": "a free account",
-      "request": {
-        "path": {
-          "account": "user_2abc"
-        }
-      },
-      "answer": {
-        "status": 200,
-        "body": {
-          "account": "user_2abc",
-          "plan": "free",
-          "limits": {
-            "publishedPages": 10,
-            "pageBytes": 5242880,
-            "publishesPerDay": 50,
-            "peopleAtOnce": 10,
-            "liveSecondsPerMonth": 72000,
-            "liveBytes": 10485760,
-            "copyBytes": 262144000,
-            "requestsPerMinute": 3000
-          },
-          "features": {
-            "publishing": "on",
-            "live": "on",
-            "copies": "on"
-          },
-          "overall": {
-            "storedBytes": 8589934592,
-            "writesPerMonth": 800000,
-            "liveSecondsPerMonth": 3600000
-          },
-          "lifetimes": {
-            "freshForSeconds": 60,
-            "usableForSeconds": 3600
-          }
-        }
-      }
-    },
-    {
-      "operation": "readAccountLimits",
-      "name": "live use is paused for everyone",
-      "request": {
-        "path": {
-          "account": "user_2abc"
-        }
-      },
-      "answer": {
-        "status": 200,
-        "body": {
-          "account": "user_2abc",
-          "plan": "free",
-          "limits": {
-            "publishedPages": 10,
-            "pageBytes": 5242880,
-            "publishesPerDay": 50,
-            "peopleAtOnce": 10,
-            "liveSecondsPerMonth": 72000,
-            "liveBytes": 10485760,
-            "copyBytes": 262144000,
-            "requestsPerMinute": 3000
-          },
-          "features": {
-            "publishing": "on",
-            "live": "paused_for_everyone",
-            "copies": "on"
-          },
-          "overall": {
-            "storedBytes": 8589934592,
-            "writesPerMonth": 800000,
-            "liveSecondsPerMonth": 3600000
-          },
-          "lifetimes": {
-            "freshForSeconds": 60,
-            "usableForSeconds": 3600
-          }
-        }
-      }
-    },
-    {
-      "operation": "readAccountLimits",
-      "name": "the account was deleted",
-      "request": {
-        "path": {
-          "account": "user_gone"
-        }
-      },
-      "answer": {
-        "status": 404,
-        "body": {
-          "error": {
-            "code": "not_found",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "readAccountLimits",
-      "name": "asked with a person's token",
-      "request": {
-        "path": {
-          "account": "user_2abc"
-        }
-      },
-      "answer": {
-        "status": 401,
-        "body": {
-          "error": {
-            "code": "sign_in_required",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "readAccountLimits",
-      "name": "a service that may not ask about accounts",
-      "request": {
-        "path": {
-          "account": "user_2abc"
-        }
-      },
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
-            "code": "forbidden",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "readAccountLimits",
-      "name": "the limit service is down: use the last answer until it expires, then refuse new use",
-      "request": {
-        "path": {
-          "account": "user_2abc"
-        }
-      },
-      "answer": {
-        "status": 503,
-        "body": {
-          "error": {
-            "code": "temporarily_unavailable",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "reportUsage",
-      "name": "a third publish today",
-      "request": {
-        "path": {
-          "account": "user_2abc",
-          "limit": "publishes_per_day"
-        },
-        "body": {
-          "sequence": 8,
-          "used": 3,
-          "periodStartMs": 1797897600000
-        }
-      },
-      "answer": {
-        "status": 200,
-        "body": {
-          "sequence": 8,
-          "used": 3,
-          "periodStartMs": 1797897600000
-        }
-      }
-    },
-    {
-      "operation": "reportUsage",
-      "name": "a day's count without its day",
-      "request": {
-        "path": {
-          "account": "user_2abc",
-          "limit": "publishes_per_day"
-        },
-        "body": {
-          "sequence": 8,
-          "used": 3
-        }
-      },
-      "answer": {
-        "status": 400,
-        "body": {
-          "error": {
-            "code": "invalid_request",
-            "message": "Shown in logs only",
-            "field": "/periodStartMs"
-          }
-        }
-      }
-    },
-    {
-      "operation": "reportUsage",
-      "name": "the same report again",
-      "request": {
-        "path": {
-          "account": "user_2abc",
-          "limit": "publishes_per_day"
-        },
-        "body": {
-          "sequence": 8,
-          "used": 3,
-          "periodStartMs": 1797897600000
-        }
-      },
-      "answer": {
-        "status": 200,
-        "body": {
-          "sequence": 8,
-          "used": 3,
-          "periodStartMs": 1797897600000
-        }
-      }
-    },
-    {
-      "operation": "reportUsage",
-      "name": "a late report changes nothing",
-      "request": {
-        "path": {
-          "account": "user_2abc",
-          "limit": "publishes_per_day"
-        },
-        "body": {
-          "sequence": 6,
-          "used": 2,
-          "periodStartMs": 1797897600000
-        }
-      },
-      "answer": {
-        "status": 200,
-        "body": {
-          "sequence": 8,
-          "used": 3,
-          "periodStartMs": 1797897600000
-        }
-      }
-    },
-    {
-      "operation": "reportUsage",
-      "name": "a restored service learns it lost its place",
-      "request": {
-        "path": {
-          "account": "user_2abc",
-          "limit": "publishes_per_day"
-        },
-        "body": {
-          "sequence": 8,
-          "used": 3,
-          "periodStartMs": 1797897600000
-        }
-      },
-      "answer": {
-        "status": 200,
-        "body": {
-          "sequence": 20,
-          "used": 9,
-          "periodStartMs": 1797897600000
-        }
-      }
-    },
-    {
-      "operation": "reportUsage",
-      "name": "a service that does not count this",
-      "request": {
-        "path": {
-          "account": "user_2abc",
-          "limit": "publishes_per_day"
-        },
-        "body": {
-          "sequence": 8,
-          "used": 3,
-          "periodStartMs": 1797897600000
-        }
-      },
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
-            "code": "forbidden",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "reportUsage",
-      "name": "the account was deleted",
-      "request": {
-        "path": {
-          "account": "user_gone",
-          "limit": "publishes_per_day"
-        },
-        "body": {
-          "sequence": 8,
-          "used": 3,
-          "periodStartMs": 1797897600000
-        }
-      },
-      "answer": {
-        "status": 404,
-        "body": {
-          "error": {
-            "code": "not_found",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "readUsage",
-      "name": "over a limit that was lowered",
-      "request": {},
-      "answer": {
-        "status": 200,
-        "body": {
-          "account": "user_2abc",
-          "plan": "free",
-          "limits": {
-            "publishedPages": 10,
-            "pageBytes": 5242880,
-            "publishesPerDay": 50,
-            "peopleAtOnce": 10,
-            "liveSecondsPerMonth": 72000,
-            "liveBytes": 10485760,
-            "copyBytes": 262144000,
-            "requestsPerMinute": 3000
-          },
-          "features": {
-            "publishing": "on",
-            "live": "on",
-            "copies": "on"
-          },
-          "used": {
-            "publishedPages": {
-              "used": 12,
-              "heardAtMs": 1797933595000
-            },
-            "publishesPerDay": {
-              "used": 3,
-              "heardAtMs": 1797933595000
-            },
-            "liveSecondsPerMonth": {
-              "used": 0,
-              "heardAtMs": null
-            },
-            "copyBytes": {
-              "used": 50331648,
-              "heardAtMs": 1797933595000
-            }
-          },
-          "readAtMs": 1797933600000
-        }
-      }
-    },
-    {
-      "operation": "readUsage",
-      "name": "the account was deleted",
-      "request": {},
-      "answer": {
-        "status": 404,
-        "body": {
-          "error": {
-            "code": "not_found",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "readSharedLimits",
-      "name": "everything on",
-      "request": {},
-      "answer": {
-        "status": 200,
-        "body": {
-          "revision": 3,
-          "settings": {
-            "plans": {
-              "free": {
-                "publishedPages": 10,
-                "pageBytes": 5242880,
-                "publishesPerDay": 50,
-                "peopleAtOnce": 10,
-                "liveSecondsPerMonth": 72000,
-                "liveBytes": 10485760,
-                "copyBytes": 262144000,
-                "requestsPerMinute": 3000
-              },
-              "pro": {
-                "publishedPages": 100,
-                "pageBytes": 52428800,
-                "publishesPerDay": 200,
-                "peopleAtOnce": 50,
-                "liveSecondsPerMonth": 720000,
-                "liveBytes": 52428800,
-                "copyBytes": 5368709120,
-                "requestsPerMinute": 3000
-              },
-              "max": {
-                "publishedPages": 500,
-                "pageBytes": 262144000,
-                "publishesPerDay": 1000,
-                "peopleAtOnce": 100,
-                "liveSecondsPerMonth": 3600000,
-                "liveBytes": 209715200,
-                "copyBytes": 26843545600,
-                "requestsPerMinute": 3000
-              },
-              "custom": {
-                "publishedPages": 500,
-                "pageBytes": 262144000,
-                "publishesPerDay": 1000,
-                "peopleAtOnce": 100,
-                "liveSecondsPerMonth": 3600000,
-                "liveBytes": 209715200,
-                "copyBytes": 26843545600,
-                "requestsPerMinute": 3000
-              }
-            },
-            "overall": {
-              "storedBytes": 8589934592,
-              "writesPerMonth": 800000,
-              "liveSecondsPerMonth": 3600000
-            },
-            "switches": {
-              "publishing": true,
-              "live": true,
-              "copies": true
-            },
-            "lifetimes": {
-              "freshForSeconds": 60,
-              "usableForSeconds": 3600
-            }
-          }
-        }
-      }
-    },
-    {
-      "operation": "readSharedLimits",
-      "name": "not an operator",
-      "request": {},
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
-            "code": "forbidden",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "changeSharedLimits",
-      "name": "pause live use for everyone",
-      "request": {
-        "body": {
-          "requestId": "request_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "revision": 3,
-          "reason": "Live use is costing too much today",
-          "settings": {
-            "plans": {
-              "free": {
-                "publishedPages": 10,
-                "pageBytes": 5242880,
-                "publishesPerDay": 50,
-                "peopleAtOnce": 10,
-                "liveSecondsPerMonth": 72000,
-                "liveBytes": 10485760,
-                "copyBytes": 262144000,
-                "requestsPerMinute": 3000
-              },
-              "pro": {
-                "publishedPages": 100,
-                "pageBytes": 52428800,
-                "publishesPerDay": 200,
-                "peopleAtOnce": 50,
-                "liveSecondsPerMonth": 720000,
-                "liveBytes": 52428800,
-                "copyBytes": 5368709120,
-                "requestsPerMinute": 3000
-              },
-              "max": {
-                "publishedPages": 500,
-                "pageBytes": 262144000,
-                "publishesPerDay": 1000,
-                "peopleAtOnce": 100,
-                "liveSecondsPerMonth": 3600000,
-                "liveBytes": 209715200,
-                "copyBytes": 26843545600,
-                "requestsPerMinute": 3000
-              },
-              "custom": {
-                "publishedPages": 500,
-                "pageBytes": 262144000,
-                "publishesPerDay": 1000,
-                "peopleAtOnce": 100,
-                "liveSecondsPerMonth": 3600000,
-                "liveBytes": 209715200,
-                "copyBytes": 26843545600,
-                "requestsPerMinute": 3000
-              }
-            },
-            "overall": {
-              "storedBytes": 8589934592,
-              "writesPerMonth": 800000,
-              "liveSecondsPerMonth": 3600000
-            },
-            "switches": {
-              "publishing": true,
-              "live": false,
-              "copies": true
-            },
-            "lifetimes": {
-              "freshForSeconds": 60,
-              "usableForSeconds": 3600
-            }
-          }
-        }
-      },
-      "answer": {
-        "status": 200,
-        "body": {
-          "revision": 4,
-          "settings": {
-            "plans": {
-              "free": {
-                "publishedPages": 10,
-                "pageBytes": 5242880,
-                "publishesPerDay": 50,
-                "peopleAtOnce": 10,
-                "liveSecondsPerMonth": 72000,
-                "liveBytes": 10485760,
-                "copyBytes": 262144000,
-                "requestsPerMinute": 3000
-              },
-              "pro": {
-                "publishedPages": 100,
-                "pageBytes": 52428800,
-                "publishesPerDay": 200,
-                "peopleAtOnce": 50,
-                "liveSecondsPerMonth": 720000,
-                "liveBytes": 52428800,
-                "copyBytes": 5368709120,
-                "requestsPerMinute": 3000
-              },
-              "max": {
-                "publishedPages": 500,
-                "pageBytes": 262144000,
-                "publishesPerDay": 1000,
-                "peopleAtOnce": 100,
-                "liveSecondsPerMonth": 3600000,
-                "liveBytes": 209715200,
-                "copyBytes": 26843545600,
-                "requestsPerMinute": 3000
-              },
-              "custom": {
-                "publishedPages": 500,
-                "pageBytes": 262144000,
-                "publishesPerDay": 1000,
-                "peopleAtOnce": 100,
-                "liveSecondsPerMonth": 3600000,
-                "liveBytes": 209715200,
-                "copyBytes": 26843545600,
-                "requestsPerMinute": 3000
-              }
-            },
-            "overall": {
-              "storedBytes": 8589934592,
-              "writesPerMonth": 800000,
-              "liveSecondsPerMonth": 3600000
-            },
-            "switches": {
-              "publishing": true,
-              "live": false,
-              "copies": true
-            },
-            "lifetimes": {
-              "freshForSeconds": 60,
-              "usableForSeconds": 3600
-            }
-          }
-        }
-      }
-    },
-    {
-      "operation": "changeSharedLimits",
-      "name": "not an operator",
-      "request": {
-        "body": {
-          "requestId": "request_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "revision": 3,
-          "reason": "Live use is costing too much today",
-          "settings": {
-            "plans": {
-              "free": {
-                "publishedPages": 10,
-                "pageBytes": 5242880,
-                "publishesPerDay": 50,
-                "peopleAtOnce": 10,
-                "liveSecondsPerMonth": 72000,
-                "liveBytes": 10485760,
-                "copyBytes": 262144000,
-                "requestsPerMinute": 3000
-              },
-              "pro": {
-                "publishedPages": 100,
-                "pageBytes": 52428800,
-                "publishesPerDay": 200,
-                "peopleAtOnce": 50,
-                "liveSecondsPerMonth": 720000,
-                "liveBytes": 52428800,
-                "copyBytes": 5368709120,
-                "requestsPerMinute": 3000
-              },
-              "max": {
-                "publishedPages": 500,
-                "pageBytes": 262144000,
-                "publishesPerDay": 1000,
-                "peopleAtOnce": 100,
-                "liveSecondsPerMonth": 3600000,
-                "liveBytes": 209715200,
-                "copyBytes": 26843545600,
-                "requestsPerMinute": 3000
-              },
-              "custom": {
-                "publishedPages": 500,
-                "pageBytes": 262144000,
-                "publishesPerDay": 1000,
-                "peopleAtOnce": 100,
-                "liveSecondsPerMonth": 3600000,
-                "liveBytes": 209715200,
-                "copyBytes": 26843545600,
-                "requestsPerMinute": 3000
-              }
-            },
-            "overall": {
-              "storedBytes": 8589934592,
-              "writesPerMonth": 800000,
-              "liveSecondsPerMonth": 3600000
-            },
-            "switches": {
-              "publishing": true,
-              "live": false,
-              "copies": true
-            },
-            "lifetimes": {
-              "freshForSeconds": 60,
-              "usableForSeconds": 3600
-            }
-          }
-        }
-      },
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
-            "code": "forbidden",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "changeSharedLimits",
-      "name": "someone changed them in between",
-      "request": {
-        "body": {
-          "requestId": "request_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "revision": 3,
-          "reason": "Live use is costing too much today",
-          "settings": {
-            "plans": {
-              "free": {
-                "publishedPages": 10,
-                "pageBytes": 5242880,
-                "publishesPerDay": 50,
-                "peopleAtOnce": 10,
-                "liveSecondsPerMonth": 72000,
-                "liveBytes": 10485760,
-                "copyBytes": 262144000,
-                "requestsPerMinute": 3000
-              },
-              "pro": {
-                "publishedPages": 100,
-                "pageBytes": 52428800,
-                "publishesPerDay": 200,
-                "peopleAtOnce": 50,
-                "liveSecondsPerMonth": 720000,
-                "liveBytes": 52428800,
-                "copyBytes": 5368709120,
-                "requestsPerMinute": 3000
-              },
-              "max": {
-                "publishedPages": 500,
-                "pageBytes": 262144000,
-                "publishesPerDay": 1000,
-                "peopleAtOnce": 100,
-                "liveSecondsPerMonth": 3600000,
-                "liveBytes": 209715200,
-                "copyBytes": 26843545600,
-                "requestsPerMinute": 3000
-              },
-              "custom": {
-                "publishedPages": 500,
-                "pageBytes": 262144000,
-                "publishesPerDay": 1000,
-                "peopleAtOnce": 100,
-                "liveSecondsPerMonth": 3600000,
-                "liveBytes": 209715200,
-                "copyBytes": 26843545600,
-                "requestsPerMinute": 3000
-              }
-            },
-            "overall": {
-              "storedBytes": 8589934592,
-              "writesPerMonth": 800000,
-              "liveSecondsPerMonth": 3600000
-            },
-            "switches": {
-              "publishing": true,
-              "live": false,
-              "copies": true
-            },
-            "lifetimes": {
-              "freshForSeconds": 60,
-              "usableForSeconds": 3600
-            }
-          }
-        }
-      },
-      "answer": {
-        "status": 409,
-        "body": {
-          "error": {
-            "code": "changed",
-            "message": "Shown in logs only",
-            "current": 5
-          }
-        }
-      }
-    },
-    {
-      "operation": "changeSharedLimits",
-      "name": "the request id was used for something else",
-      "request": {
-        "body": {
-          "requestId": "request_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "revision": 3,
-          "reason": "Live use is costing too much today",
-          "settings": {
-            "plans": {
-              "free": {
-                "publishedPages": 10,
-                "pageBytes": 5242880,
-                "publishesPerDay": 50,
-                "peopleAtOnce": 10,
-                "liveSecondsPerMonth": 72000,
-                "liveBytes": 10485760,
-                "copyBytes": 262144000,
-                "requestsPerMinute": 3000
-              },
-              "pro": {
-                "publishedPages": 100,
-                "pageBytes": 52428800,
-                "publishesPerDay": 200,
-                "peopleAtOnce": 50,
-                "liveSecondsPerMonth": 720000,
-                "liveBytes": 52428800,
-                "copyBytes": 5368709120,
-                "requestsPerMinute": 3000
-              },
-              "max": {
-                "publishedPages": 500,
-                "pageBytes": 262144000,
-                "publishesPerDay": 1000,
-                "peopleAtOnce": 100,
-                "liveSecondsPerMonth": 3600000,
-                "liveBytes": 209715200,
-                "copyBytes": 26843545600,
-                "requestsPerMinute": 3000
-              },
-              "custom": {
-                "publishedPages": 500,
-                "pageBytes": 262144000,
-                "publishesPerDay": 1000,
-                "peopleAtOnce": 100,
-                "liveSecondsPerMonth": 3600000,
-                "liveBytes": 209715200,
-                "copyBytes": 26843545600,
-                "requestsPerMinute": 3000
-              }
-            },
-            "overall": {
-              "storedBytes": 8589934592,
-              "writesPerMonth": 800000,
-              "liveSecondsPerMonth": 3600000
-            },
-            "switches": {
-              "publishing": true,
-              "live": false,
-              "copies": true
-            },
-            "lifetimes": {
-              "freshForSeconds": 60,
-              "usableForSeconds": 3600
-            }
-          }
-        }
-      },
-      "answer": {
-        "status": 409,
-        "body": {
-          "error": {
-            "code": "request_reused",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "readPersonalLimits",
-      "name": "an account nobody changed",
-      "request": {
-        "path": {
-          "account": "user_2abc"
-        }
-      },
-      "answer": {
-        "status": 200,
-        "body": {
-          "account": "user_2abc",
-          "revision": 1,
-          "settings": {
-            "plan": "free",
-            "personal": {},
-            "switches": {
-              "publishing": true,
-              "live": true,
-              "copies": true
-            }
-          }
-        }
-      }
-    },
-    {
-      "operation": "readPersonalLimits",
-      "name": "not an operator",
-      "request": {
-        "path": {
-          "account": "user_2abc"
-        }
-      },
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
-            "code": "forbidden",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "readPersonalLimits",
-      "name": "the account was deleted",
-      "request": {
-        "path": {
-          "account": "user_gone"
-        }
-      },
-      "answer": {
-        "status": 404,
-        "body": {
-          "error": {
-            "code": "not_found",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "changePersonalLimits",
-      "name": "room for 40 pages",
-      "request": {
-        "path": {
-          "account": "user_2abc"
-        },
-        "body": {
-          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "revision": 1,
-          "reason": "Asked for more room",
-          "settings": {
-            "plan": "free",
-            "personal": {
-              "publishedPages": 40
-            },
-            "switches": {
-              "publishing": true,
-              "live": true,
-              "copies": true
-            }
-          }
-        }
-      },
-      "answer": {
-        "status": 200,
-        "body": {
-          "account": "user_2abc",
-          "revision": 2,
-          "settings": {
-            "plan": "free",
-            "personal": {
-              "publishedPages": 40
-            },
-            "switches": {
-              "publishing": true,
-              "live": true,
-              "copies": true
-            }
-          }
-        }
-      }
-    },
-    {
-      "operation": "changePersonalLimits",
-      "name": "not an operator",
-      "request": {
-        "path": {
-          "account": "user_2abc"
-        },
-        "body": {
-          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "revision": 1,
-          "reason": "Asked for more room",
-          "settings": {
-            "plan": "free",
-            "personal": {
-              "publishedPages": 40
-            },
-            "switches": {
-              "publishing": true,
-              "live": true,
-              "copies": true
-            }
-          }
-        }
-      },
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
-            "code": "forbidden",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "changePersonalLimits",
-      "name": "the account was deleted",
-      "request": {
-        "path": {
-          "account": "user_gone"
-        },
-        "body": {
-          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "revision": 1,
-          "reason": "Asked for more room",
-          "settings": {
-            "plan": "free",
-            "personal": {
-              "publishedPages": 40
-            },
-            "switches": {
-              "publishing": true,
-              "live": true,
-              "copies": true
-            }
-          }
-        }
-      },
-      "answer": {
-        "status": 404,
-        "body": {
-          "error": {
-            "code": "not_found",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "changePersonalLimits",
-      "name": "someone changed them in between",
-      "request": {
-        "path": {
-          "account": "user_2abc"
-        },
-        "body": {
-          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "revision": 1,
-          "reason": "Asked for more room",
-          "settings": {
-            "plan": "free",
-            "personal": {
-              "publishedPages": 40
-            },
-            "switches": {
-              "publishing": true,
-              "live": true,
-              "copies": true
-            }
-          }
-        }
-      },
-      "answer": {
-        "status": 409,
-        "body": {
-          "error": {
-            "code": "changed",
-            "message": "Shown in logs only",
-            "current": 2
-          }
-        }
-      }
-    },
-    {
-      "operation": "changePersonalLimits",
-      "name": "the request id was used for something else",
-      "request": {
-        "path": {
-          "account": "user_2abc"
-        },
-        "body": {
-          "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "revision": 1,
-          "reason": "Asked for more room",
-          "settings": {
-            "plan": "free",
-            "personal": {
-              "publishedPages": 40
-            },
-            "switches": {
-              "publishing": true,
-              "live": true,
-              "copies": true
-            }
-          }
-        }
-      },
-      "answer": {
-        "status": 409,
-        "body": {
-          "error": {
-            "code": "request_reused",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "listLimitChanges",
-      "name": "who changed what",
-      "request": {
-        "query": {
-          "limit": 50
-        }
-      },
-      "answer": {
-        "status": 200,
-        "body": {
-          "items": [
-            {
-              "kind": "shared",
-              "requestId": "request_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "by": "user_operator",
-              "atMs": 1797933600000,
-              "reason": "Live use is costing too much today",
-              "before": {
-                "plans": {
-                  "free": {
-                    "publishedPages": 10,
-                    "pageBytes": 5242880,
-                    "publishesPerDay": 50,
-                    "peopleAtOnce": 10,
-                    "liveSecondsPerMonth": 72000,
-                    "liveBytes": 10485760,
-                    "copyBytes": 262144000,
-                    "requestsPerMinute": 3000
-                  },
-                  "pro": {
-                    "publishedPages": 100,
-                    "pageBytes": 52428800,
-                    "publishesPerDay": 200,
-                    "peopleAtOnce": 50,
-                    "liveSecondsPerMonth": 720000,
-                    "liveBytes": 52428800,
-                    "copyBytes": 5368709120,
-                    "requestsPerMinute": 3000
-                  },
-                  "max": {
-                    "publishedPages": 500,
-                    "pageBytes": 262144000,
-                    "publishesPerDay": 1000,
-                    "peopleAtOnce": 100,
-                    "liveSecondsPerMonth": 3600000,
-                    "liveBytes": 209715200,
-                    "copyBytes": 26843545600,
-                    "requestsPerMinute": 3000
-                  },
-                  "custom": {
-                    "publishedPages": 500,
-                    "pageBytes": 262144000,
-                    "publishesPerDay": 1000,
-                    "peopleAtOnce": 100,
-                    "liveSecondsPerMonth": 3600000,
-                    "liveBytes": 209715200,
-                    "copyBytes": 26843545600,
-                    "requestsPerMinute": 3000
-                  }
-                },
-                "overall": {
-                  "storedBytes": 8589934592,
-                  "writesPerMonth": 800000,
-                  "liveSecondsPerMonth": 3600000
-                },
-                "switches": {
-                  "publishing": true,
-                  "live": true,
-                  "copies": true
-                },
-                "lifetimes": {
-                  "freshForSeconds": 60,
-                  "usableForSeconds": 3600
-                }
-              },
-              "after": {
-                "revision": 4,
-                "settings": {
-                  "plans": {
-                    "free": {
-                      "publishedPages": 10,
-                      "pageBytes": 5242880,
-                      "publishesPerDay": 50,
-                      "peopleAtOnce": 10,
-                      "liveSecondsPerMonth": 72000,
-                      "liveBytes": 10485760,
-                      "copyBytes": 262144000,
-                      "requestsPerMinute": 3000
-                    },
-                    "pro": {
-                      "publishedPages": 100,
-                      "pageBytes": 52428800,
-                      "publishesPerDay": 200,
-                      "peopleAtOnce": 50,
-                      "liveSecondsPerMonth": 720000,
-                      "liveBytes": 52428800,
-                      "copyBytes": 5368709120,
-                      "requestsPerMinute": 3000
-                    },
-                    "max": {
-                      "publishedPages": 500,
-                      "pageBytes": 262144000,
-                      "publishesPerDay": 1000,
-                      "peopleAtOnce": 100,
-                      "liveSecondsPerMonth": 3600000,
-                      "liveBytes": 209715200,
-                      "copyBytes": 26843545600,
-                      "requestsPerMinute": 3000
-                    },
-                    "custom": {
-                      "publishedPages": 500,
-                      "pageBytes": 262144000,
-                      "publishesPerDay": 1000,
-                      "peopleAtOnce": 100,
-                      "liveSecondsPerMonth": 3600000,
-                      "liveBytes": 209715200,
-                      "copyBytes": 26843545600,
-                      "requestsPerMinute": 3000
-                    }
-                  },
-                  "overall": {
-                    "storedBytes": 8589934592,
-                    "writesPerMonth": 800000,
-                    "liveSecondsPerMonth": 3600000
-                  },
-                  "switches": {
-                    "publishing": true,
-                    "live": false,
-                    "copies": true
-                  },
-                  "lifetimes": {
-                    "freshForSeconds": 60,
-                    "usableForSeconds": 3600
-                  }
-                }
-              }
-            },
-            {
-              "kind": "personal",
-              "requestId": "request_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-              "by": "user_operator",
-              "atMs": 1797933540000,
-              "reason": "Asked for more room",
-              "before": {
-                "plan": "free",
-                "personal": {},
-                "switches": {
-                  "publishing": true,
-                  "live": true,
-                  "copies": true
-                }
-              },
-              "after": {
-                "account": "user_2abc",
-                "revision": 2,
-                "settings": {
-                  "plan": "free",
-                  "personal": {
-                    "publishedPages": 40
-                  },
-                  "switches": {
-                    "publishing": true,
-                    "live": true,
-                    "copies": true
-                  }
-                }
-              }
-            }
-          ],
-          "next": null
-        }
-      }
-    },
-    {
-      "operation": "listLimitChanges",
-      "name": "not an operator",
-      "request": {},
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
-            "code": "forbidden",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "listLimitChanges",
-      "name": "the cursor is too old",
-      "request": {
-        "query": {
-          "after": "djE6NDI"
-        }
-      },
-      "answer": {
-        "status": 410,
-        "body": {
-          "error": {
-            "code": "cursor_expired",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    }
-  ],
   "links": [
     {
       "operation": "readPageLink",
@@ -8820,12 +7517,14 @@
         "status": 403,
         "body": {
           "error": {
-            "code": "limit_reached",
+            "code": "over_limit",
             "message": "Shown in logs only",
             "limit": "live_bytes",
             "allowed": 10485760,
             "used": 10480000,
-            "asked": 48213
+            "asked": 48213,
+            "tierHelps": true,
+            "whileNew": false
           }
         }
       }
@@ -8843,7 +7542,7 @@
         "status": 403,
         "body": {
           "error": {
-            "code": "paused",
+            "code": "feature_paused",
             "message": "Shown in logs only",
             "feature": "live",
             "forEveryone": false
@@ -9180,12 +7879,14 @@
         "status": 403,
         "body": {
           "error": {
-            "code": "limit_reached",
+            "code": "over_limit",
             "message": "Shown in logs only",
             "limit": "live_bytes",
             "allowed": 10485760,
             "used": 10480000,
-            "asked": 48213
+            "asked": 48213,
+            "tierHelps": true,
+            "whileNew": false
           }
         }
       }
@@ -9207,7 +7908,7 @@
         "status": 403,
         "body": {
           "error": {
-            "code": "paused",
+            "code": "feature_paused",
             "message": "Shown in logs only",
             "feature": "live",
             "forEveryone": false
@@ -9416,12 +8117,14 @@
         "status": 403,
         "body": {
           "error": {
-            "code": "limit_reached",
+            "code": "over_limit",
             "message": "Shown in logs only",
             "limit": "live_bytes",
             "allowed": 10485760,
             "used": 10480000,
-            "asked": 48213
+            "asked": 48213,
+            "tierHelps": true,
+            "whileNew": false
           }
         }
       }
@@ -9451,7 +8154,7 @@
         "status": 403,
         "body": {
           "error": {
-            "code": "paused",
+            "code": "feature_paused",
             "message": "Shown in logs only",
             "feature": "live",
             "forEveryone": false
@@ -10196,33 +8899,6 @@
         "status": 403,
         "body": {
           "error": {
-            "code": "limit_reached",
-            "message": "Shown in logs only",
-            "limit": "published_pages",
-            "allowed": 10,
-            "used": 10,
-            "asked": 1
-          }
-        }
-      }
-    },
-    {
-      "operation": "createPage",
-      "name": "one page too many, for an account made here",
-      "request": {
-        "body": {
-          "requestId": "request_11111111111111111111111111111111",
-          "kind": "app",
-          "access": {
-            "mode": "public",
-            "name": "trip-planner"
-          }
-        }
-      },
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
             "code": "over_limit",
             "message": "Shown in logs only",
             "limit": "pages",
@@ -10238,31 +8914,6 @@
     {
       "operation": "createPage",
       "name": "publishing is paused",
-      "request": {
-        "body": {
-          "requestId": "request_11111111111111111111111111111111",
-          "kind": "app",
-          "access": {
-            "mode": "public",
-            "name": "trip-planner"
-          }
-        }
-      },
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
-            "code": "paused",
-            "message": "Shown in logs only",
-            "feature": "publishing",
-            "forEveryone": false
-          }
-        }
-      }
-    },
-    {
-      "operation": "createPage",
-      "name": "publishing is paused, for an account made here",
       "request": {
         "body": {
           "requestId": "request_11111111111111111111111111111111",
@@ -10829,32 +9480,6 @@
         "status": 403,
         "body": {
           "error": {
-            "code": "paused",
-            "message": "Shown in logs only",
-            "feature": "publishing",
-            "forEveryone": true
-          }
-        }
-      }
-    },
-    {
-      "operation": "switchPage",
-      "name": "publishing is paused, for an account made here",
-      "request": {
-        "path": {
-          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        },
-        "body": {
-          "requestId": "request_22222222222222222222222222222222",
-          "revision": 1,
-          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "fromDraft": false
-        }
-      },
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
             "code": "feature_paused",
             "message": "Shown in logs only",
             "feature": "publishing",
@@ -11126,98 +9751,6 @@
       }
     },
     {
-      "operation": "changePageMode",
-      "name": "a public page becomes private",
-      "request": {
-        "path": {
-          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        },
-        "body": {
-          "requestId": "request_55555555555555555555555555555555",
-          "revision": 2,
-          "access": {
-            "mode": "private"
-          }
-        }
-      },
-      "answer": {
-        "status": 200,
-        "body": {
-          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "kind": "app",
-          "address": "k7x2m9qp4t3w",
-          "url": "https://nessa.page/p/k7x2m9qp4t3w",
-          "mode": "private",
-          "options": {
-            "copies": false,
-            "searchable": false
-          },
-          "room": "room_22222222222222222222222222222222",
-          "standing": {
-            "state": "taken_down",
-            "sinceMs": 1797926500000
-          },
-          "draft": null,
-          "stoppedByNessa": false,
-          "revision": 3,
-          "createdAtMs": 1797926300000
-        }
-      }
-    },
-    {
-      "operation": "changePageMode",
-      "name": "the name is taken",
-      "request": {
-        "path": {
-          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        },
-        "body": {
-          "requestId": "request_55555555555555555555555555555555",
-          "revision": 3,
-          "access": {
-            "mode": "public",
-            "name": "trip-planner"
-          }
-        }
-      },
-      "answer": {
-        "status": 409,
-        "body": {
-          "error": {
-            "code": "address_taken",
-            "message": "Shown in logs only",
-            "address": "trip-planner-saurav"
-          }
-        }
-      }
-    },
-    {
-      "operation": "changePageMode",
-      "name": "no username yet",
-      "request": {
-        "path": {
-          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        },
-        "body": {
-          "requestId": "request_55555555555555555555555555555555",
-          "revision": 3,
-          "access": {
-            "mode": "public",
-            "name": "trip-planner"
-          }
-        }
-      },
-      "answer": {
-        "status": 409,
-        "body": {
-          "error": {
-            "code": "username_needed",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
       "operation": "changePageOptions",
       "name": "search engines may list it",
       "request": {
@@ -11377,107 +9910,6 @@
           "options": {
             "copies": false,
             "searchable": true
-          }
-        }
-      },
-      "answer": {
-        "status": 409,
-        "body": {
-          "error": {
-            "code": "request_reused",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "changePageMode",
-      "name": "a role that may not do this",
-      "request": {
-        "path": {
-          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        },
-        "body": {
-          "requestId": "request_55555555555555555555555555555555",
-          "revision": 2,
-          "access": {
-            "mode": "private"
-          }
-        }
-      },
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
-            "code": "forbidden",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "changePageMode",
-      "name": "no such page, or no role on it",
-      "request": {
-        "path": {
-          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        },
-        "body": {
-          "requestId": "request_55555555555555555555555555555555",
-          "revision": 2,
-          "access": {
-            "mode": "private"
-          }
-        }
-      },
-      "answer": {
-        "status": 404,
-        "body": {
-          "error": {
-            "code": "not_found",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "changePageMode",
-      "name": "someone changed the page in between",
-      "request": {
-        "path": {
-          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        },
-        "body": {
-          "requestId": "request_55555555555555555555555555555555",
-          "revision": 2,
-          "access": {
-            "mode": "private"
-          }
-        }
-      },
-      "answer": {
-        "status": 409,
-        "body": {
-          "error": {
-            "code": "changed",
-            "message": "Shown in logs only",
-            "current": 3
-          }
-        }
-      }
-    },
-    {
-      "operation": "changePageMode",
-      "name": "a request id used for another change",
-      "request": {
-        "path": {
-          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        },
-        "body": {
-          "requestId": "request_55555555555555555555555555555555",
-          "revision": 2,
-          "access": {
-            "mode": "private"
           }
         }
       },
@@ -11901,56 +10333,13 @@
         "status": 403,
         "body": {
           "error": {
-            "code": "limit_reached",
-            "message": "Shown in logs only",
-            "limit": "publishes_per_day",
-            "allowed": 50,
-            "used": 50,
-            "asked": 1,
-            "resetsAtMs": 1766448000000
-          }
-        }
-      }
-    },
-    {
-      "operation": "startRelease",
-      "name": "too many versions today, for an account made here",
-      "request": {
-        "path": {
-          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        },
-        "body": {
-          "requestId": "request_77777777777777777777777777777777",
-          "content": {
-            "mode": "public",
-            "files": [
-              {
-                "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-                "bytes": 5120,
-                "path": "index.html",
-                "mediaType": "text/html"
-              },
-              {
-                "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "bytes": 900,
-                "path": "js/app.js",
-                "mediaType": "text/javascript"
-              }
-            ]
-          }
-        }
-      },
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
             "code": "over_limit",
             "message": "Shown in logs only",
             "limit": "publishes_per_day",
             "allowed": 50,
             "used": 50,
             "asked": 1,
-            "tierHelps": false,
+            "tierHelps": true,
             "whileNew": false,
             "resetsAtMs": 1766448000000
           }
@@ -11960,46 +10349,6 @@
     {
       "operation": "startRelease",
       "name": "publishing is paused",
-      "request": {
-        "path": {
-          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        },
-        "body": {
-          "requestId": "request_77777777777777777777777777777777",
-          "content": {
-            "mode": "public",
-            "files": [
-              {
-                "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-                "bytes": 5120,
-                "path": "index.html",
-                "mediaType": "text/html"
-              },
-              {
-                "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-                "bytes": 900,
-                "path": "js/app.js",
-                "mediaType": "text/javascript"
-              }
-            ]
-          }
-        }
-      },
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
-            "code": "paused",
-            "message": "Shown in logs only",
-            "feature": "publishing",
-            "forEveryone": true
-          }
-        }
-      }
-    },
-    {
-      "operation": "startRelease",
-      "name": "publishing is paused, for an account made here",
       "request": {
         "path": {
           "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -12324,28 +10673,6 @@
     {
       "operation": "uploadFile",
       "name": "publishing is paused",
-      "request": {
-        "path": {
-          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-          "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
-        }
-      },
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
-            "code": "paused",
-            "message": "Shown in logs only",
-            "feature": "publishing",
-            "forEveryone": false
-          }
-        }
-      }
-    },
-    {
-      "operation": "uploadFile",
-      "name": "publishing is paused, for an account made here",
       "request": {
         "path": {
           "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -13028,32 +11355,6 @@
         "status": 403,
         "body": {
           "error": {
-            "code": "paused",
-            "message": "Shown in logs only",
-            "feature": "publishing",
-            "forEveryone": false
-          }
-        }
-      }
-    },
-    {
-      "operation": "setDraft",
-      "name": "publishing is paused, for an account made here",
-      "request": {
-        "path": {
-          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        },
-        "body": {
-          "requestId": "request_99999999999999999999999999999999",
-          "release": "release_dddddddddddddddddddddddddddddddd",
-          "replaces": null,
-          "over": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-        }
-      },
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
             "code": "feature_paused",
             "message": "Shown in logs only",
             "feature": "publishing",
@@ -13211,55 +11512,6 @@
         "body": {
           "error": {
             "code": "copies_off",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "forgetPages",
-      "name": "the account was deleted",
-      "request": {
-        "path": {
-          "account": "user_2abc"
-        }
-      },
-      "answer": {
-        "status": 204,
-        "body": null
-      }
-    },
-    {
-      "operation": "forgetPages",
-      "name": "some of it is still going",
-      "request": {
-        "path": {
-          "account": "user_2abc"
-        }
-      },
-      "answer": {
-        "status": 503,
-        "body": {
-          "error": {
-            "code": "temporarily_unavailable",
-            "message": "Shown in logs only"
-          }
-        }
-      }
-    },
-    {
-      "operation": "forgetPages",
-      "name": "not nessa-cloud",
-      "request": {
-        "path": {
-          "account": "user_2abc"
-        }
-      },
-      "answer": {
-        "status": 403,
-        "body": {
-          "error": {
-            "code": "forbidden",
             "message": "Shown in logs only"
           }
         }

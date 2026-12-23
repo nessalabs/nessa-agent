@@ -19,7 +19,7 @@ Sources:
 
 - [ADR 2111, account-introduced phone pairing](../../../docs/adr/todo/2111-account-introduced-phone-pairing.md)
 - [Linked devices state](../../../docs/state/services/desktop/workspace/linked-devices.md)
-- `nessa-cloud/docs/device-directory-spec.md` §2, §5.5–5.6 and §7
+- [Nessa Cloud devices](../gateway/nessa-cloud-devices.md)
 
 ## Requirements
 
@@ -31,7 +31,7 @@ Sources:
   Required scenarios: decline-denies
 - **NINTRO-004**: Once the request's deadline has passed on the window's injected clock, the dialog says "This request expired. Ask the iPhone to try again." and offers no Allow; a refused Allow or Decline is said with the existing pairing sentence table (`noticeText`), never a wire code.
   Required scenarios: expired-offers-no-allow, failure-maps-through-sentence-table
-- **NINTRO-005**: The short fingerprint the dialog shows is the first 16 hex characters of the device key fingerprint, upper case, in four groups of four, matching the frozen vector in `protocol/fixtures/nessa-cloud-devices-vectors.json`.
+- **NINTRO-005**: The short fingerprint the dialog shows is the first 16 hex characters of the device key fingerprint, upper case, in four groups of four, matching the frozen vector in `protocol/fixtures/device-fingerprint-vectors.json`.
   Required scenarios: short-fingerprint-vector
 - **NINTRO-006**: The Nessa Cloud row says one line for the directory state, from a total table keyed by reason: listed, nothing (the normal case needs no words); linking off or no relay, "Turn on Native linking so your iPhone can find this Mac."; failed, "Couldn’t list this Mac. Nessa will try again."; nothing while pending or when the gateway says nothing.
   Required scenarios: nessa-cloud-directory-line
