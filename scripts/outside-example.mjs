@@ -1,6 +1,13 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process"
-import { appendFileSync, copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import {
+  appendFileSync,
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
@@ -8,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const EXAMPLE = "crates/nessa-sdk/examples/outside"
 const PUBLIC = "nessa-sdk"
+const SCRIPTED = "scripts/fixtures/scripted-agent"
 const OUR_REPOSITORIES = "github.com/nessalabs/"
 
 const isOurs = (source) => !source || source.includes(OUR_REPOSITORIES)
@@ -80,6 +88,28 @@ export function cratesBuilt(metadata) {
   return { ours: ours.sort(), others: built.length - ours.length }
 }
 
+const SAID = ["Hello there.", "[allowed: Write hello.txt]", "Allowed.", "released: true"]
+
+export function conversationFailures(said) {
+  const missing = SAID.filter((words) => !said.includes(words))
+  return missing.map((words) => `${EXAMPLE}: the conversation has no ${words}`)
+}
+
+function scriptedClaude(folder) {
+  const program = join(folder, "claude-agent-acp")
+  const [node, agent, scenario] = [
+    process.execPath,
+    join(root, SCRIPTED, "scripted-agent.mjs"),
+    join(root, SCRIPTED, "outside-example.json"),
+  ].map((path) => `'${path.replaceAll("'", `'\\''`)}'`)
+  writeFileSync(
+    program,
+    `#!/bin/sh\nexec ${node} ${agent} claude --scenario ${scenario}\n`,
+    { mode: 0o755 },
+  )
+  return program
+}
+
 export function outsideReport({ ours, others }, seconds) {
   return [
     `An outside project that uses ${PUBLIC} builds ${ours.length + others} crates in ${seconds.toFixed(0)} s, from nothing.`,
@@ -124,8 +154,13 @@ function main() {
       `outside-example${process.platform === "win32" ? ".exe" : ""}`,
     )
     const records = join(scratch, "records")
-    for (const start of ["first", "second"])
-      console.log(`${start} start:\n${run(program, [records])}`)
+    const agent = scriptedClaude(scratch)
+    for (const start of ["first", "second"]) {
+      const said = run(program, [agent, records])
+      console.log(`${start} start:\n${said}`)
+      const missing = conversationFailures(said)
+      if (missing.length > 0) throw new Error(missing.join("\n"))
+    }
     const report = outsideReport(cratesBuilt(metadata), seconds)
     console.log(report)
     if (process.env.GITHUB_STEP_SUMMARY)

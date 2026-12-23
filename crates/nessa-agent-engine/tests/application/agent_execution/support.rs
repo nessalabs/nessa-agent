@@ -180,6 +180,9 @@ impl ProviderSessionBackend for OfflineSession {
     }
 }
 pub(super) fn capabilities() -> EffectiveCapabilities {
+    capabilities_within(TokenLimits::new(1000, 100).unwrap())
+}
+pub(super) fn capabilities_within(limits: TokenLimits) -> EffectiveCapabilities {
     let text = ModalitiesDto {
         text: true,
         image: false,
@@ -196,8 +199,8 @@ pub(super) fn capabilities() -> EffectiveCapabilities {
             tool_use: true,
             reasoning: None,
             fast_mode: false,
-            max_context_window_tokens: 1000,
-            max_output_tokens: 100,
+            max_context_window_tokens: limits.max_context_window(),
+            max_output_tokens: limits.max_output(),
             knowledge_cutoff: "2026-01".into(),
             documentation_url: "https://example.com".into(),
             provider_ids: Vec::new(),

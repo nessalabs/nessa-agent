@@ -108,6 +108,12 @@ fn token_limits_cannot_be_zero_or_exceed_the_context_window() {
 #[test]
 fn context_usage_uses_the_instances_window() {
     let limits = TokenLimits::new(200_000, 128_000).unwrap();
+    for (reserved, input) in [(128_000, Some(72_000)), (1, Some(199_999)), (128_001, None)] {
+        assert_eq!(limits.input_beside(reserved), input);
+    }
+    let all_output = TokenLimits::new(10, 10).unwrap();
+    assert_eq!(all_output.input_beside(10), None);
+    assert_eq!(all_output.input_beside(9), Some(1));
     for (used, percentage) in [(0, 0.0), (50_000, 25.0), (200_000, 100.0), (250_000, 125.0)] {
         assert_eq!(limits.context_usage_percent(used), percentage);
     }

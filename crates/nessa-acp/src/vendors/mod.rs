@@ -38,7 +38,8 @@ pub const BUNDLED_CONTEXT_TOKENS: u32 = 200_000;
 /// Maximum output configured by the bundled desktop profiles.
 pub const BUNDLED_OUTPUT_TOKENS: u32 = 64_000;
 
-fn binding_limits() -> TokenLimits {
+/// Both together, as the limits of a turn.
+pub fn bundled_limits() -> TokenLimits {
     TokenLimits::new(BUNDLED_CONTEXT_TOKENS, BUNDLED_OUTPUT_TOKENS)
         .expect("valid native profile ceilings")
 }
