@@ -1,5 +1,4 @@
 mod changes;
-mod deadline;
 
 use std::sync::Arc;
 
@@ -42,6 +41,6 @@ impl UpkeepArea {
             .on::<ConversationRename, _>(&area)
             .on::<ConversationArchive, _>(&area)
             .on::<ConversationUnarchive, _>(&area)
-            .on_within::<ConversationDelete, _>(&area, deadline::of_a_deletion())
+            .on::<ConversationDelete, _>(&area)
     }
 }

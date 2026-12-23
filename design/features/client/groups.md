@@ -45,11 +45,13 @@ Sources:
   plugin may ask for. The page has no other client.
 - Four methods declare no result in the manifest, `server.health` among them, so
   their answers are `unknown` here. Naming the results is the contract's part.
-- How long a method may take is one table in `domain/method-waits.ts`. The class
-  of today and the groups both read it, and so does opening a subscription.
-- `conversation.send` is not in that table. Whether it has to start a workspace
-  is not in its parameters, so a caller who knows passes
-  `timeoutMs: conversationWorkspaceTimeoutMs`.
+- How long a method may take comes from the contract's table
+  ([CONTRACT-022](../gateway/method-contract.md)), read in
+  `domain/method-waits.ts`. The class of today and the groups both read it, and so
+  does opening a subscription.
+- Whether `conversation.send` has to start a workspace first is not in its
+  parameters, so its wait is always the long one. A caller who knows that no
+  workspace has to start can pass a shorter `timeoutMs`; the class of today does.
 - Sending a file's bytes and fetching an app's resource go over HTTP and are no
   methods of the contract. They stay with today's class until its screens move.
 
@@ -70,7 +72,7 @@ Sources:
 - **GROUPS-003**: A wrong group, action or field does not compile, and neither does a request ID where the contract has none.
   Required scenarios: wrong-call
 - **GROUPS-004**: A call waits as long as its method may take, unless the caller names a time limit. The client's own configured time limit can raise that and never lower it.
-  Required scenarios: waits-for-the-method, caller-decides, configured-longer, same-as-before
+  Required scenarios: waits-for-the-method, caller-decides, configured-longer
 - **GROUPS-005**: `connect` and the class of today reach the gateway over one connection each, and closing ends the groups' calls too.
   Required scenarios: groups-over-the-connection, class-and-groups-share, a-program-runs-a-chat
 - **GROUPS-006**: A plugin's page has exactly the calls whose method a plugin may ask for, under the same names as everywhere. Another call does not compile there and is not there at run time.
