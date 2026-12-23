@@ -14,13 +14,6 @@
 //! their audit live in the independent access-grants namespace; attribution and
 //! its audit share that file without changing grant subjects or capabilities.
 //!
-//! `LocalReceiverAuthority` keeps server-minted receiver bindings, durable access
-//! epochs and transition evidence in its own private SQLite dataset,
-//! `receiver-access/receiver-access.sqlite3` under the namespace. That file is
-//! not conversation data and is not under `conversations/`. It supplies
-//! passive admission, and device pairing pairs a receiver with an issued device
-//! credential and fences it, as the system, once that enrollment has ended
-//! (`device_pairing::infrastructure::ConversationReceivers`).
 //! `exact_record_scope` combines its admitted receiver and epoch with the SDK
 //! source's physical identity before a bounded read.
 //! `record_read` checks that identity from metadata before worker creation,

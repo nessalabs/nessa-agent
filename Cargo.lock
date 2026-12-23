@@ -4430,7 +4430,6 @@ dependencies = [
  "nessa-changes",
  "nessa-conversation-core",
  "nessa-deployment-core",
- "nessa-device-pairing",
  "nessa-docs",
  "nessa-docs-core",
  "nessa-https-archives",
