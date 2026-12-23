@@ -22,7 +22,9 @@ use serde_json::Value;
 use tokio::time::MissedTickBehavior;
 
 use super::session_journal::SocketJournal;
-use super::socket::{bounded_success, close_reason, close_session, failure, refused_with, send};
+use super::socket::{
+    bounded, bounded_success, close_reason, close_session, failure, refused_with, send,
+};
 use super::state::ProductRouteState;
 use super::wire::ready_frame;
 use crate::installed_apps::application::{AppCredentialAuthority, AppsError, InstalledApps};
@@ -197,13 +199,12 @@ async fn offered(
     .await
     .map_err(|_| AccessError::Unavailable)??;
     let mut methods = Vec::new();
-    for method in ProductMethod::ALL
-        .iter()
-        .filter(|method| method.right().is_some())
-        .map(|method| method.as_str())
-    {
-        if still_reaches(state, session, method, AppRightReach::Own).await? {
-            methods.push(method.to_owned());
+    for method in ProductMethod::ALL {
+        let Some(right) = method.right() else {
+            continue;
+        };
+        if still_reaches(state, session, method.as_str(), right.least_reach()).await? {
+            methods.push(method.as_str().to_owned());
         }
     }
     Ok(methods)
@@ -297,7 +298,7 @@ pub(super) async fn serve<S>(
         }
         let response = if let Some(right) = right_of(&frame.method) {
             let project = own_project(&state, &session).await;
-            match asked(&mut frame, project.as_deref()) {
+            match asked(&mut frame, right, project.as_deref()) {
                 Err(code) => failure(&frame.id, code),
                 Ok(Asked { reach, asks }) => match admit(
                     &state,
@@ -313,7 +314,10 @@ pub(super) async fn serve<S>(
                 {
                     Ok(true) => {
                         let project = project.as_deref();
-                        answer(&state, &session, &journal, frame, &client, project).await
+                        let id = frame.id.clone();
+                        let answered =
+                            answer(&state, &session, &journal, frame, &client, project).await;
+                        bounded(&id, answered)
                     }
                     Ok(false) => {
                         journal.denied_to_app(&session, &frame.method, target(&frame));
@@ -371,6 +375,17 @@ pub(super) async fn answer(
 const MAX_TARGET_BYTES: usize = 128;
 
 fn target(frame: &RequestFrame) -> Option<String> {
+    let scope = |field: &str| {
+        frame
+            .params
+            .pointer(&format!("/scope/{field}"))
+            .and_then(Value::as_str)
+    };
+    if matches!(frame.method.as_str(), "budget.set" | "budget.remove") {
+        let kind = scope("kind")?;
+        let named = scope("id").map_or(kind.to_owned(), |id| format!("{kind}:{id}"));
+        return (named.len() <= MAX_TARGET_BYTES).then_some(named);
+    }
     let named = match frame.method.as_str() {
         "conversation.fork" => frame.params.get("sourceConversationId"),
         _ => frame.params.get("conversationId"),
@@ -425,6 +440,20 @@ async fn dispatch(
         };
         return super::issues::dispatch_for_app(state, session, journal, project, frame).await;
     }
+    match ProductMethod::parse(&frame.method) {
+        Some(ProductMethod::UsageSummary) => {
+            return super::usage::dispatch(state, session.app_identity(), frame).await;
+        }
+        Some(
+            method @ (ProductMethod::BudgetList
+            | ProductMethod::BudgetSet
+            | ProductMethod::BudgetRemove
+            | ProductMethod::ModelUsageList),
+        ) => {
+            return super::budgets::dispatch(state, session.app_identity(), method, frame).await;
+        }
+        _ => {}
+    }
     super::conversation::dispatch_from(
         state,
         session.app_identity(),
@@ -437,7 +466,11 @@ async fn dispatch(
 
 /// A new conversation that names no approval mode is given `auto`, never
 /// the gateway's default: an app cannot answer a review.
-fn asked(frame: &mut RequestFrame, own_project: Option<&str>) -> Result<Asked, &'static str> {
+fn asked(
+    frame: &mut RequestFrame,
+    right: AppMethodRight,
+    own_project: Option<&str>,
+) -> Result<Asked, &'static str> {
     let reach_of = |project: Option<&str>| {
         if project == own_project {
             AppRightReach::Own
@@ -446,7 +479,7 @@ fn asked(frame: &mut RequestFrame, own_project: Option<&str>) -> Result<Asked, &
         }
     };
     let mut asked = Asked {
-        reach: AppRightReach::Own,
+        reach: right.least_reach(),
         asks: Vec::new(),
     };
     match frame.method.as_str() {
