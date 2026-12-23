@@ -12116,6 +12116,8 @@ export interface AccountKeyApprovalsResult {
   approvals: AccountApproval[]
   /** Present when later rows may remain: pass it as cursor for the next page. */
   next?: ListCursor
+  /** Present and true while a device asks and its number can't be shown yet. Ask again soon: the request is listed once the number is known. */
+  numberPending?: boolean
 }
 /** Pass the account key to a device. It names the number this window showed, so a request that changed meanwhile is not approved. */
 export interface AccountKeyApproveParams {
