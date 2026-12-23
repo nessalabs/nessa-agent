@@ -1,0 +1,42 @@
+import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import { story } from "../../src/index.ts"
+import { AGENT, appWorld, installedApp } from "../apps.ts"
+import { refusal } from "../conversations.ts"
+
+export default story(
+  {
+    rule: "APPRIGHT-007",
+    scenario: "read-changes-nothing",
+    needs: ["world.local", "agent.mock"],
+    world: appWorld(),
+  },
+  async ({ world, people }) => {
+    const owner = await people.owner.app()
+    const { app: reader } = await installedApp(world, owner, "reader", ["agents.read"])
+    const { app: changer } = await installedApp(world, owner, "changer", [
+      "agents.change.everywhere",
+    ])
+    try {
+      const seen = await reader.agents.list()
+      assert.deepEqual(
+        seen.agents.map(({ agent }) => agent),
+        (await owner.agents.list()).agents.map(({ agent }) => agent),
+      )
+      const before = seen.nativeHooks[AGENT]
+      const other = before !== "on"
+      assert.equal(
+        await refusal(reader.agents.setNativeHooks(AGENT, other, randomUUID())),
+        "forbidden",
+      )
+      assert.equal((await owner.agents.list()).nativeHooks[AGENT], before)
+
+      await changer.agents.setNativeHooks(AGENT, other, randomUUID())
+      assert.notEqual((await owner.agents.list()).nativeHooks[AGENT], before)
+      assert.equal(await refusal(changer.agentAccounts.list()), "forbidden")
+    } finally {
+      reader.close()
+      changer.close()
+    }
+  },
+)

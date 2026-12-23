@@ -18,7 +18,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 20);
+    assert_eq!(open.len(), 29);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -40,6 +40,11 @@ fn spec_appright_001_what_is_the_persons_alone_has_no_right() {
         "terminal.open",
         "workspace.publish",
         "channel.setDefaults",
+        "agents.subscribe",
+        "agentAccount.list",
+        "agentAccount.setKey",
+        "modelAccount.setKey",
+        "agent37.save",
     ] {
         assert!(action_for_method(method).is_some(), "{method}");
         assert_eq!(right_of(method), None, "{method}");
@@ -59,6 +64,29 @@ fn everywhere(asks: &[AppCallAsk]) -> Result<Asked, &'static str> {
         reach: AppRightReach::Everywhere,
         asks: asks.to_vec(),
     })
+}
+
+#[test]
+fn spec_appright_007_changing_an_agent_reaches_everywhere_and_seeing_one_does_not() {
+    for method in ["agents.list", "agents.describe", "agents.runtimeStatus"] {
+        assert_eq!(asked(&mut frame(method, json!({})), None), own(&[]));
+    }
+    for method in [
+        "agents.setEnabled",
+        "agents.setExecutablePath",
+        "agents.setLaunchSource",
+        "agents.applyLaunchSources",
+        "agents.setNativeHooks",
+        "agents.recheckRuntimes",
+    ] {
+        let mut request = frame(method, json!({ "agent": "codex" }));
+        assert_eq!(
+            asked(&mut request, Some("ch_aaaaaaaaaa")),
+            everywhere(&[]),
+            "{method}"
+        );
+        assert_eq!(target(&request).as_deref(), Some("codex"));
+    }
 }
 
 /// A request's asks are named for policy (`app_call.shape`, which refuses

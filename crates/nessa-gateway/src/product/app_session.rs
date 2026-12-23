@@ -17,7 +17,7 @@ use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES}
 use nessa_sdk::domain::agent_execution::executions::Initiation;
 use nessa_timer::clock::{interval, timeout};
 use nessa_types::app_identity::ExtensionAppId;
-use nessa_types::app_rights::{AppMethodRight, AppRightReach};
+use nessa_types::app_rights::{AppMethodRight, AppRight, AppRightGroup, AppRightReach};
 use serde_json::Value;
 use tokio::time::MissedTickBehavior;
 
@@ -30,6 +30,19 @@ use nessa_protocol::product_contract::generated::SessionCloseReason;
 
 pub(super) fn right_of(method: &str) -> Option<AppMethodRight> {
     ProductMethod::parse(method).and_then(ProductMethod::right)
+}
+
+fn narrowest_reach(asked: AppMethodRight) -> AppRightReach {
+    let reaches_own = AppRight::ALL.into_iter().any(|right| {
+        right.group() == asked.group
+            && right.access() == asked.access
+            && right.reach() == AppRightReach::Own
+    });
+    if reaches_own {
+        AppRightReach::Own
+    } else {
+        AppRightReach::Everywhere
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -197,13 +210,12 @@ async fn offered(
     .await
     .map_err(|_| AccessError::Unavailable)??;
     let mut methods = Vec::new();
-    for method in ProductMethod::ALL
-        .iter()
-        .filter(|method| method.right().is_some())
-        .map(|method| method.as_str())
-    {
-        if still_reaches(state, session, method, AppRightReach::Own).await? {
-            methods.push(method.to_owned());
+    for method in ProductMethod::ALL {
+        let Some(right) = method.right() else {
+            continue;
+        };
+        if still_reaches(state, session, method.as_str(), narrowest_reach(right)).await? {
+            methods.push(method.as_str().to_owned());
         }
     }
     Ok(methods)
@@ -373,6 +385,7 @@ const MAX_TARGET_BYTES: usize = 128;
 fn target(frame: &RequestFrame) -> Option<String> {
     let named = match frame.method.as_str() {
         "conversation.fork" => frame.params.get("sourceConversationId"),
+        method if method.starts_with("agents.") => frame.params.get("agent"),
         _ => frame.params.get("conversationId"),
     };
     named
@@ -410,29 +423,34 @@ async fn dispatch(
     client: &str,
     own_project: Option<&str>,
 ) -> OutgoingMessage {
-    if frame.method == "artifact.save" {
-        return super::app_artifacts::save(state, session, frame).await;
+    let Some((method, right)) = ProductMethod::parse(&frame.method)
+        .and_then(|method| method.right().map(|right| (method, right)))
+    else {
+        return failure(&frame.id, "forbidden");
+    };
+    let app = session.app_identity();
+    match right.group {
+        AppRightGroup::Agents => super::socket::agents(state, app, method, frame).await,
+        AppRightGroup::Artifacts => super::app_artifacts::save(state, session, frame).await,
+        AppRightGroup::Workspace => super::app_references::open(state, session, frame).await,
+        AppRightGroup::Records => super::app_records::dispatch(state, session, frame).await,
+        AppRightGroup::Issues => match own_project {
+            Some(project) => {
+                super::issues::dispatch_for_app(state, session, journal, project, frame).await
+            }
+            None => failure(&frame.id, "forbidden"),
+        },
+        AppRightGroup::Chats => {
+            super::conversation::dispatch_from(
+                state,
+                app,
+                frame,
+                Initiation::owner(),
+                Some(client),
+            )
+            .await
+        }
     }
-    if frame.method == "reference.open" {
-        return super::app_references::open(state, session, frame).await;
-    }
-    if frame.method.starts_with("record.") {
-        return super::app_records::dispatch(state, session, frame).await;
-    }
-    if frame.method.starts_with("issue.") {
-        let Some(project) = own_project else {
-            return failure(&frame.id, "forbidden");
-        };
-        return super::issues::dispatch_for_app(state, session, journal, project, frame).await;
-    }
-    super::conversation::dispatch_from(
-        state,
-        session.app_identity(),
-        frame,
-        Initiation::owner(),
-        Some(client),
-    )
-    .await
 }
 
 /// A new conversation that names no approval mode is given `auto`, never
@@ -446,7 +464,7 @@ fn asked(frame: &mut RequestFrame, own_project: Option<&str>) -> Result<Asked, &
         }
     };
     let mut asked = Asked {
-        reach: AppRightReach::Own,
+        reach: right_of(&frame.method).map_or(AppRightReach::Own, narrowest_reach),
         asks: Vec::new(),
     };
     match frame.method.as_str() {

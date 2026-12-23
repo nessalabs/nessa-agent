@@ -14,6 +14,8 @@ pub enum AppRightGroup {
     Records,
     /// `workspace`
     Workspace,
+    /// `agents`
+    Agents,
 }
 
 impl AppRightGroup {
@@ -25,6 +27,7 @@ impl AppRightGroup {
             Self::Artifacts => "artifacts",
             Self::Records => "records",
             Self::Workspace => "workspace",
+            Self::Agents => "agents",
         }
     }
 }
@@ -103,11 +106,15 @@ pub enum AppRight {
     RecordsChange,
     /// `workspace.change`
     WorkspaceChange,
+    /// `agents.read`
+    AgentsRead,
+    /// `agents.change.everywhere`
+    AgentsChangeEverywhere,
 }
 
 impl AppRight {
     /// Every right, in manifest order.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 14] = [
         Self::ChatsRead,
         Self::ChatsChange,
         Self::ChatsReadEverywhere,
@@ -120,6 +127,8 @@ impl AppRight {
         Self::RecordsRead,
         Self::RecordsChange,
         Self::WorkspaceChange,
+        Self::AgentsRead,
+        Self::AgentsChangeEverywhere,
     ];
 
     /// The right spelled `name`, or `None` when there is no such right.
@@ -142,6 +151,8 @@ impl AppRight {
             Self::RecordsRead => "records.read",
             Self::RecordsChange => "records.change",
             Self::WorkspaceChange => "workspace.change",
+            Self::AgentsRead => "agents.read",
+            Self::AgentsChangeEverywhere => "agents.change.everywhere",
         }
     }
 
@@ -160,6 +171,8 @@ impl AppRight {
             Self::RecordsRead => AppRightGroup::Records,
             Self::RecordsChange => AppRightGroup::Records,
             Self::WorkspaceChange => AppRightGroup::Workspace,
+            Self::AgentsRead => AppRightGroup::Agents,
+            Self::AgentsChangeEverywhere => AppRightGroup::Agents,
         }
     }
 
@@ -178,6 +191,8 @@ impl AppRight {
             Self::RecordsRead => AppRightAccess::Read,
             Self::RecordsChange => AppRightAccess::Change,
             Self::WorkspaceChange => AppRightAccess::Change,
+            Self::AgentsRead => AppRightAccess::Read,
+            Self::AgentsChangeEverywhere => AppRightAccess::Change,
         }
     }
 
@@ -196,6 +211,8 @@ impl AppRight {
             Self::RecordsRead => AppRightReach::Own,
             Self::RecordsChange => AppRightReach::Own,
             Self::WorkspaceChange => AppRightReach::Own,
+            Self::AgentsRead => AppRightReach::Own,
+            Self::AgentsChangeEverywhere => AppRightReach::Everywhere,
         }
     }
 
@@ -225,6 +242,8 @@ impl AppRight {
             Self::RecordsRead => &[Self::RecordsRead],
             Self::RecordsChange => &[Self::RecordsRead, Self::RecordsChange],
             Self::WorkspaceChange => &[Self::WorkspaceChange],
+            Self::AgentsRead => &[Self::AgentsRead],
+            Self::AgentsChangeEverywhere => &[Self::AgentsRead, Self::AgentsChangeEverywhere],
         }
     }
 

@@ -21,7 +21,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 
 | Part | Values | Means |
 | --- | --- | --- |
-| Group | `chats`, `issues`, `artifacts`, `records`, `workspace` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it. |
+| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `agents` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it. `agents` is which agents and models there are, and how each one runs. |
 | Access | `read`, `change` | To change includes to read. |
 | Reach | none, or `everywhere` | None is the plugin's own: its project, its chats, its records. `everywhere` is everything of the person's, and includes its own. |
 
@@ -61,6 +61,16 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 - Every right that reaches everywhere is a critical card of its own and is off
   until the person turns it on. A right to the plugin's own work is an ordinary
   line.
+- An agent belongs to Nessa, not to a project. Seeing the agents there are is an
+  ordinary right, `agents.read`. Changing one changes it for every chat, so
+  `agents.change.everywhere` is the only right to change: a critical card, off at
+  first. It turns agents on and off, picks the program each one starts from, lets
+  one run its own hooks, looks for the programs again, and restarts the server so
+  a pick takes effect. The card says that the program may be any on this computer.
+  An agent's accounts and keys (`agentAccount.*`, `modelAccount.*`) have no right,
+  and neither has `agents.subscribe`, since nothing is pushed to a plugin.
+- A call that has no own reach asks for everywhere, whatever it names. Which
+  methods those are follows from the reaches the group lists.
 - The permission to use the person's GitHub sign-in is gone. No method ever
   read it.
 - Installed plugins keep what they have. The store rewrites each manifest and
@@ -135,6 +145,12 @@ authorizes by, so it is never handed to that one.
   off, records each rewrite in the apps audit once, and lets the next version
   ask for what the old names did not cover.
   Required scenarios: store-upgraded, off-stays-off, rewrite-audited, update-asks-for-the-rest
+- **APPRIGHT-007**: A plugin with `agents.read` sees the agents, their models and
+  whether each can run, and changes none of them. With
+  `agents.change.everywhere` it changes them for all of Nessa, and the record of
+  each change names the plugin, not the person. A refused change is journaled
+  with the agent it named. No right opens an agent's accounts or keys.
+  Required scenarios: read-changes-nothing, change-named-in-audit, change-is-critical, accounts-stay-closed
 
 ## Verification
 
@@ -158,3 +174,10 @@ authorizes by, so it is never handed to that one.
   `crates/nessa-app-package/tests/installed_store.rs`, from a stored version 8
   database, and in `crates/nessa-gateway/tests/installed_apps/mod.rs`
   (rewrite-audited, update-asks-for-the-rest).
+- APPRIGHT-007: `spec_appright_007_*` in
+  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  (read-changes-nothing, change-named-in-audit) and in
+  `crates/nessa-gateway/tests/product/app_session.rs`; accounts-stay-closed in
+  `spec_appright_001_*` there; `setup-sheet.test.ts` (change-is-critical); and
+  eval story `verification/eval/desktop/stories/app-agents.ts` over a running
+  gateway.

@@ -13,6 +13,8 @@ export type GatewayAsk =
   | "records.read"
   | "records.change"
   | "workspace.change"
+  | "agents.read"
+  | "agents.change.everywhere"
 
 export type ComputerAsk = "localCode" | "notifications" | "tray"
 
@@ -71,6 +73,15 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     group: "Nessa’s window",
     critical: false,
   },
+  "agents.read": {
+    label: "See your agents and their models",
+    group: "Your agents",
+    critical: false,
+  },
+  "agents.change.everywhere": everywhere(
+    "Change your agents",
+    "It can turn agents on and off, choose any program on this computer for them to run, and restart Nessa’s server",
+  ),
   "chats.read.everywhere": everywhere("Read all your chats"),
   "chats.change.everywhere": everywhere(
     "Use all your chats",
@@ -145,6 +156,8 @@ export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
   "records.read": ["records.read"],
   "records.change": ["records.read", "records.change"],
   "workspace.change": ["workspace.change"],
+  "agents.read": ["agents.read"],
+  "agents.change.everywhere": ["agents.read", "agents.change.everywhere"],
 }
 
 function given(name: AskName): readonly AskName[] {
