@@ -518,7 +518,7 @@ const desktopRetirementBoundaries = [
     declaration: "pub fn validate_retirement_evidence",
   },
   {
-    path: "crates/nessa-conversation/src/application/service.rs",
+    path: "crates/nessa-conversation/src/application/service/ending/retire.rs",
     declaration: "pub fn retirement_cause",
   },
   {

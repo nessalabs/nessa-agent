@@ -1,5 +1,9 @@
 pub(super) mod activity;
 pub(super) mod changes;
 pub(super) mod event_read;
+pub(super) mod history;
 pub(super) mod list_feed;
+pub(super) mod listing;
+pub(super) mod summaries;
 pub(crate) mod transcript;
+pub(super) mod views;

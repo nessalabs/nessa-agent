@@ -13,6 +13,8 @@ sources:
   - crates/nessa-conversation/src/application/service/sending/resumption.rs
   - crates/nessa-conversation/src/application/service/sending/background_tasks.rs
   - crates/nessa-conversation/src/application/service.rs
+  - crates/nessa-conversation/src/application/service/creating/create.rs
+  - crates/nessa-conversation/src/application/service/sending/submit.rs
   - crates/nessa-conversation-stores/src/infrastructure/store.rs
   - crates/nessa-conversation/tests/conversation/principals.rs
   - crates/nessa-server/src/composition/app_credentials.rs

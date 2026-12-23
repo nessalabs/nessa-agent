@@ -10,6 +10,7 @@ sources:
   - "src/conversation/adapters/store/slice.ts"
   - "src/conversation/model/attachments.ts"
   - "crates/nessa-conversation/src/application/service.rs"
+  - "crates/nessa-conversation/src/application/service/sending/submit.rs"
   - "crates/nessa-conversation/src/attachments.rs"
   - "crates/nessa-attachments/src/infrastructure/images.rs"
   - "crates/nessa-agent-ports/src/agent_execution/providers/images.rs"
