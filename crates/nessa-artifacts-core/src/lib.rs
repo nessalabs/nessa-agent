@@ -2,6 +2,7 @@
 
 mod folders;
 mod links;
+mod title;
 mod write;
 
 pub use folders::{
@@ -9,6 +10,7 @@ pub use folders::{
     FolderSeen, NameFacts, PlaceFacts,
 };
 pub use links::{decide_link, decide_release, LinkDecision, LinkFacts, Release, ReleaseFacts};
+pub use title::{decide_title, TitleFacts, TitleFrom};
 pub use write::{
     decide_write, room_left, Held, Receipt, Refusal, Room, RoomLeft, Standing, Target, WholeWriter,
     WriteAsk, WriteDecision,
@@ -26,5 +28,7 @@ pub const MAX_OWNER_BYTES: u64 = 64 * 1024 * 1024 * 1024;
 mod folders_proofs;
 #[cfg(kani)]
 mod links_proofs;
+#[cfg(kani)]
+mod title_proofs;
 #[cfg(kani)]
 mod write_proofs;

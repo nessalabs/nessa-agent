@@ -4087,6 +4087,7 @@ name = "nessa-artifacts"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "markdown",
  "memchr",
  "nessa-artifacts",
  "nessa-artifacts-core",

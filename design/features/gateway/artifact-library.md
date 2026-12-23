@@ -113,6 +113,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: no-chat-to-open
 - **LIBRARY-028**: Listing artifacts and folders, and reading an artifact's versions, comments, replies and chats, never waits on or is refused for the few places the gateway has for reading files' bytes, so several windows that look at once are all answered.
   Required scenarios: lists-answer-while-every-file-read-is-taken
+- **LIBRARY-029**: A row carries `title` when its title is a heading (ARTSTORE-030), and none when its title is its name. `query` finds a row by its name or by the title it shows. The Library, an opened artifact, its tab and the chip in a chat all show the same title, and without one they show the name in words, as before. A gateway sends it as plain text, and the window draws it as text.
+  Required scenarios: a-row-says-its-heading, a-query-finds-the-shown-title, one-title-everywhere, library-titles-from-headings
 
 ## Plan
 

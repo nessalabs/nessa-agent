@@ -69,6 +69,11 @@ chat links to them.
 - **The Library's order is the audit's.** An artifact's place is the position of
   its newest version's audit row, so it is given in the transaction that records
   the version. Audit rows are therefore never removed.
+- **A heading is a version's, a given name the artifact's.** The heading is read
+  where the bytes are, once, when a version is recorded, and kept beside it.
+  Whether someone renamed the artifact is kept on the artifact. The title is
+  worked out from the two on every read and stored nowhere, so no write has to
+  bring it into line.
 - **Deleting and unlinking are two things.** Deleting an artifact removes it
   everywhere. Taking it out of one chat only unlinks it.
 - **Comments belong to the artifact.** They live in the store's database and go
@@ -154,6 +159,14 @@ chat links to them.
 - **ARTSTORE-029**: Following needs what reading needs, asked before every message. When the artifact is deleted or the person may no longer read it, the follow ends `refused` with `artifact_not_found`, the answer a read would get. A paired device, a guest and another person are refused and hear nothing. A connection follows an artifact once, and at most 8.
   Model rules: gateway-artifact-follow#NothingToldAfterRevoke
   Required scenarios: a-deleted-artifact-ends-its-follow, a-stranger-follows-nothing, a-paired-device-and-another-person-follow-nothing, a-guest-follows-nothing, followed-once-and-at-most-eight
+- **ARTSTORE-030** [provable]: For every artifact, its title is its newest version's first heading, unless someone gave it a name or there is no heading; then it is its name.
+  Proof: `proof_artstore_030`
+- **ARTSTORE-031**: A version of a Markdown document keeps its first heading that has words, as plain text, in the same transaction as the version, so a title never belongs to an older version than the one listed. Only the first 16 KiB are read, in whole lines. A heading in code, in a comment, in front matter, in a list or in a quote is not one, and a heading keeps at most 255 bytes, cut at a whole character. Text that cannot be read has none, and is recorded all the same. The name is unchanged: it stays what a chat finds the artifact by.
+  Required scenarios: a-document-is-named-by-its-first-heading-with-words, only-a-document-has-a-heading, a-long-heading-is-cut-at-a-whole-character, a-heading-is-read-only-near-the-start-and-only-whole, a-new-version-brings-its-own-heading
+- **ARTSTORE-032**: Renaming an artifact makes the new name its title for good, also over a heading written later. A rename that changes nothing, or is refused, leaves the title as it was. Making or publishing an artifact under a name is not a rename.
+  Required scenarios: a-given-name-stays-over-a-later-heading, a-refused-rename-keeps-the-heading
+- **ARTSTORE-033**: The Library's kinds, narrowed to what was typed, count an artifact when its name holds it or its shown title does, letter case aside. A heading that is not shown is not searched.
+  Required scenarios: a-search-finds-the-shown-title-and-the-name
 
 ## Bounds
 
