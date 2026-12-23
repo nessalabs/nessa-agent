@@ -15,6 +15,7 @@ use serde_json::Value;
 use tracing::Instrument;
 
 use super::admission::Admitted;
+use super::app_session::AppCall;
 use super::refusals::{nothing_done, on_the_wire};
 use super::request_runs;
 use super::session_journal::SocketJournal;
@@ -117,6 +118,11 @@ pub(super) use answered_by_an_area;
 
 pub(super) type Areas = WayIn<SocketWire>;
 
+#[cfg(test)]
+pub(super) fn only(routes: Routes) -> Areas {
+    WayIn::new(routes, SocketWire)
+}
+
 pub(super) fn set_up(areas: &Areas, routes: Routes) -> Areas {
     WayIn::new(areas.routes().clone().set_up(routes), SocketWire)
 }
@@ -136,7 +142,7 @@ pub(super) async fn answer(
     };
     let ends = Arc::new(RunEnds {
         run: run.clone(),
-        journal,
+        journaled: journal.map_or(Journaled::Nowhere, Journaled::Socket),
     });
     let RequestFrame {
         id, method, params, ..
@@ -146,6 +152,60 @@ pub(super) async fn answer(
         return nothing_done(&id, "unknown_method");
     };
     request_runs::carried(&run, areas.answer(request.holding(place), &gate)).await
+}
+
+pub(super) async fn answer_in_a_lane(
+    state: &ProductRouteState,
+    connected: AuthenticatedSession,
+    frame: RequestFrame,
+    gate: &dyn Gate,
+    journaled: Journaled,
+) -> OutgoingMessage {
+    let run = request_runs::begin(&state.runs, &frame);
+    let ends = Arc::new(RunEnds {
+        run: run.clone(),
+        journaled,
+    });
+    let RequestFrame {
+        id, method, params, ..
+    } = frame;
+    let connected = state.connection_work.connected(&connected, None, None);
+    let areas = &state.areas;
+    let Some(request) = areas.request(&method, id.clone(), params, connected, ends) else {
+        return nothing_done(&id, "unknown_method");
+    };
+    match areas.admit(state.admission.lanes(), request) {
+        Ok(admitted) => request_runs::carried(&run, areas.answer(admitted, gate)).await,
+        Err(busy) => busy,
+    }
+}
+
+pub(super) fn frame_of(method: &str, id: &str, params: &Value) -> RequestFrame {
+    RequestFrame {
+        kind: "req".to_owned(),
+        id: id.to_owned(),
+        method: method.to_owned(),
+        params: params.clone(),
+    }
+}
+
+pub(super) enum Journaled {
+    Nowhere,
+    Socket(Arc<SocketJournal>),
+    App(Arc<AppCall>),
+}
+
+impl Journaled {
+    fn refused(&self, end: &End, code: &str) {
+        match self {
+            Self::Nowhere => {}
+            Self::Socket(journal) if code == "forbidden" => {
+                journal.denied(&end.session, end.method);
+            }
+            Self::Socket(_) => {}
+            Self::App(call) => call.refused(end.method, code),
+        }
+    }
 }
 
 pub(super) struct SocketWire;
@@ -197,12 +257,7 @@ impl Gate for SocketGate<'_> {
         if !self.well_formed {
             return Err(refused("invalid_request"));
         }
-        let asked = RequestFrame {
-            kind: "req".to_owned(),
-            id: frame.to_owned(),
-            method: method.to_owned(),
-            params: params.clone(),
-        };
+        let asked = frame_of(method, frame, params);
         let initiation = super::read_access::admit_request(self.state, &session, &asked)
             .await
             .map_err(refused)?;
@@ -216,7 +271,7 @@ impl Gate for SocketGate<'_> {
     }
 }
 
-fn admitted_as(initiation: &Initiation) -> Option<AdmittedAs> {
+pub(super) fn admitted_as(initiation: &Initiation) -> Option<AdmittedAs> {
     match initiation.initiator() {
         Initiator::Owner => Some(AdmittedAs::Owner),
         Initiator::Grant(grant) => Some(AdmittedAs::Grant {
@@ -232,7 +287,7 @@ fn admitted_as(initiation: &Initiation) -> Option<AdmittedAs> {
 
 struct RunEnds {
     run: Run,
-    journal: Option<Arc<SocketJournal>>,
+    journaled: Journaled,
 }
 
 impl Ends for RunEnds {
@@ -241,7 +296,10 @@ impl Ends for RunEnds {
         match &end.how {
             How::Answered | How::CallerLeft => {}
             How::Refused(code) => self.refused(end, code),
-            How::LaneFull { .. } => self.refused(end, SharedRefusal::Busy.code()),
+            How::LaneFull { limit_id } => {
+                note_limit(limit_id);
+                self.refused(end, SharedRefusal::Busy.code());
+            }
             How::Broke => request_runs::broke(&self.run, end.method, "broke"),
             How::DeadlinePassed => {
                 request_runs::broke(&self.run, end.method, "deadline_passed");
@@ -282,9 +340,7 @@ impl RunEnds {
     fn refused(&self, end: &End, code: &str) {
         super::conversation::trace_refused(end.method, code);
         request_runs::told(&self.run, end.method, code);
-        if let Some(journal) = self.journal.as_ref().filter(|_| code == "forbidden") {
-            journal.denied(&end.session, end.method);
-        }
+        self.journaled.refused(end, code);
     }
 }
 

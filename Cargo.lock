@@ -5066,6 +5066,7 @@ dependencies = [
  "nessa-gateway-frame-core",
  "nessa-product-values",
  "nessa-timer",
+ "nessa-types",
  "serde",
  "serde_json",
  "tokio",

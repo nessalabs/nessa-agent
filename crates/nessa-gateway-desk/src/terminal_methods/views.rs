@@ -51,29 +51,49 @@ impl Handle<TerminalList> for TerminalsArea {
     }
 }
 
-macro_rules! sized_views {
-    ($($method:ident $error:ident $act:ident)*) => {$(
-        #[async_trait]
-        impl Handle<$method> for TerminalsArea {
-            async fn handle(
-                &self,
-                caller: &Caller,
-                params: TerminalViewParams,
-            ) -> Result<EmptyResult, Refused<$error>> {
-                let size = size(params.cols, params.rows)?;
-                self.of_a_view(caller, move |link| {
-                    link.$act(&params.terminal_id, &params.view_id, size)
-                })
-                .await
-            }
-        }
-    )*};
+#[async_trait]
+impl Handle<TerminalAttach> for TerminalsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: TerminalViewParams,
+    ) -> Result<EmptyResult, Refused<TerminalAttachError>> {
+        let size = size(params.cols, params.rows)?;
+        self.of_a_view(caller, move |link| {
+            link.attach(&params.terminal_id, &params.view_id, size)
+        })
+        .await
+    }
 }
 
-sized_views! {
-    TerminalAttach TerminalAttachError attach
-    TerminalFocus TerminalFocusError focus
-    TerminalFit TerminalFitError fit
+#[async_trait]
+impl Handle<TerminalFocus> for TerminalsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: TerminalViewParams,
+    ) -> Result<EmptyResult, Refused<TerminalFocusError>> {
+        let size = size(params.cols, params.rows)?;
+        self.of_a_view(caller, move |link| {
+            link.focus(&params.terminal_id, &params.view_id, size)
+        })
+        .await
+    }
+}
+
+#[async_trait]
+impl Handle<TerminalFit> for TerminalsArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: TerminalViewParams,
+    ) -> Result<EmptyResult, Refused<TerminalFitError>> {
+        let size = size(params.cols, params.rows)?;
+        self.of_a_view(caller, move |link| {
+            link.fit(&params.terminal_id, &params.view_id, size)
+        })
+        .await
+    }
 }
 
 #[async_trait]

@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
+use nessa_types::app_identity::ExtensionAppId;
 
 use crate::connection::ConnectionId;
 
@@ -14,6 +15,14 @@ pub enum AdmittedAs {
     },
     Share {
         person: String,
+    },
+    Visitor {
+        person: PrincipalId,
+    },
+    App {
+        app: ExtensionAppId,
+        person: PrincipalId,
+        project: Option<String>,
     },
 }
 
