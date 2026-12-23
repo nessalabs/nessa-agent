@@ -1238,7 +1238,7 @@ calls of one connection.
 | `crates/nessa-gateway-people` | Handlers for groups, people, credentials, organizations and shares |
 | `crates/nessa-gateway-machines` | `devices` (this computer, as `devices.list` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets) and `agent_warm_up` (an agent's first launch). Its handlers are still in `nessa-gateway/src/product`; they come here one file at a time, with agent accounts, model keys, budgets and usage |
 | `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice. `area.rs` puts the area together; `door.rs` asks who may touch a chat, which `product/chat_access.rs` in the gateway answers; `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
-| `crates/nessa-gateway-work` | The handlers for the Library's folders, and the store and the audit of plugins. Its handlers for artifacts, issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
+| `crates/nessa-gateway-work` | The handlers for the Library's folders and for GitHub, and the store and the audit of plugins. Its handlers for artifacts, issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-github-access` | What connecting, keeping and ending a GitHub sign-in does, for a person and for a team's app, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-installed-apps` | What installing, updating, setting up and removing a plugin does, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews. `terminal/` is the person's terminals ([terminals](design/terminals.md)); its engine runs in `nessa-terminal-helper`, which names this crate and not the gateway. `host_client/` is `nessa host`, which sets a gateway up on another machine over SSH. The gateway still names this crate, until its socket reaches terminals through the way in |
@@ -3175,7 +3175,7 @@ HTTPS/WebSocket and encrypted SQLite. `application/catch_up.rs` obtains the
 existing zeroizing credential for each page request; `transport.rs` owns bounded
 success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `nessa-gateway-work/src/github/token_vault.rs` uses a separate vault entry for sign-in. `nessa-keychain` holds this computer's vault key and is the legacy import adapter. `nessa-local-database::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
 and `infrastructure/selection.rs` commits selection changes and cleanup evidence.
-`product/github.rs` serializes enable/disable with sign-out;
+`nessa-gateway-work/src/github/standing.rs` serializes enable/disable with sign-out;
 `settings/ui/github-row.tsx` presents that state. Composition
 owns optional lifecycle and CLI output. Tests under `tests/github_relay` exercise
 real SQLite, failures, competing consumers, identity isolation and reconnect
@@ -3222,7 +3222,7 @@ The app contract for Library items, live docs, pages, copies, the account key
 and usage ([feature file](../design/features/gateway/nessa-cloud-app-contract.md))
 has one handler file per area in `product/`: `artifacts.rs`, `docs.rs`,
 `publish.rs`, `page_people.rs`, `page_builds.rs`, `copies.rs`,
-`account_key.rs` and `cloud_usage.rs`; `folder.*` is in `nessa-gateway-work`. Until an area is built its file answers
+`account_key.rs` and `cloud_usage.rs`; `folder.*` and `github.*` are in `nessa-gateway-work`. Until an area is built its file answers
 through `not_available.rs`; `tests/product/socket/not_available.rs` holds one
 row per method.
 

@@ -35,7 +35,7 @@ sources:
   - crates/nessa-gateway/src/github_relay/infrastructure/selection.rs
   - crates/nessa-vault/src/application/vault.rs
   - crates/nessa-gateway/src/github_relay/infrastructure/credentials.rs
-  - crates/nessa-gateway/src/product/github.rs
+  - crates/nessa-gateway-work/src/github/standing.rs
   - crates/nessa-gateway/tests/product/socket/vault.rs
   - crates/nessa-github-access/src/connections.rs
   - src/desktop/settings/ui/github-row.tsx
