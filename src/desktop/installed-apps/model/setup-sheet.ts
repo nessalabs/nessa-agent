@@ -88,7 +88,7 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   ),
   "usage.change.everywhere": everywhere(
     "See all tokens and spend, and change cost limits",
-    "It can see who used what in which chat, and set, raise or remove any cost limit",
+    "It can see who used what in which chat and how much each person got done, and set, raise or remove any cost limit",
   ),
 }
 

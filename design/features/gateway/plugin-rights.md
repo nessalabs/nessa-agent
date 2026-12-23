@@ -155,8 +155,10 @@ authorizes by, so it is never handed to that one.
   one with `usage.change.everywhere` also sets and removes limits, and a limit it
   set names it as the one who set it. A plugin without either is refused both. An
   answer too big for one message is refused `response_too_large`, and the plugin's
-  session goes on.
-  Required scenarios: no-own-part, usage-read-changes-nothing, limit-set-by-plugin
+  session goes on. A plugin's credential takes its owner's standing in the
+  organization, as the owner's own window does: while the owner is suspended,
+  removed or not listed, every call is refused, whatever its rights.
+  Required scenarios: no-own-part, usage-read-changes-nothing, limit-set-by-plugin, owner-not-active
 
 ## Verification
 
@@ -185,4 +187,6 @@ authorizes by, so it is never handed to that one.
   `crates/nessa-gateway/tests/product/app_session.rs` and
   `crates/nessa-gateway/tests/product/socket/installed_apps.rs`, and eval story
   `verification/eval/desktop/stories/app-right-usage.ts` over a running gateway
-  (usage-read-changes-nothing, limit-set-by-plugin).
+  (usage-read-changes-nothing, limit-set-by-plugin). `spec_appright_007_*` in
+  `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs`
+  (owner-not-active).
