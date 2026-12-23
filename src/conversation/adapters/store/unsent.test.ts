@@ -1,3 +1,4 @@
+import { answeringClient, refusing } from "@nessa/client/testing"
 import { prepareSubmission } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import { makeStore } from "../../../store"
@@ -17,12 +18,7 @@ import {
   showError,
 } from "./slice"
 import { followByReading } from "../../testing"
-import {
-  ConversationErrorCode,
-  NessaConversationMutationError,
-  NessaRpcError,
-  type NessaClient,
-} from "@nessa/client/internal"
+import { ConversationErrorCode, type NessaClient } from "@nessa/client/internal"
 import { conversationNotice } from "../../ui/notification"
 
 it("a failed creation cannot make an unattempted message admission uncertain", async () => {
@@ -60,20 +56,11 @@ it("a failed creation cannot make an unattempted message admission uncertain", a
  * already would be asserting its own fixture.
  */
 function refusingCreation(code: string) {
-  const client = {
-    conversation: {
-      create: () =>
-        Promise.reject(
-          new NessaConversationMutationError(
-            "00000000-0000-4000-8000-000000000001",
-            "action",
-            undefined,
-            new NessaRpcError(code, "agent_startup_deadline", undefined, undefined, "no"),
-            async () => undefined,
-          ),
-        ),
+  const client = answeringClient({
+    "conversation.create": () => {
+      throw refusing(code)
     },
-  } as unknown as NessaClient
+  }) as unknown as NessaClient
   return makeStore(
     createDependencies({
       conversation: gatewayEffects(
@@ -133,11 +120,9 @@ it("leaves a rejection this build has no word for untyped, and its sentence alon
   })
 })
 it("client loss after cached creation is known unsent rather than an uncertain admission", async () => {
-  let client: NessaClient | null = {
-    conversation: {
-      create: async () => ({ conversationId: "00000000-0000-4000-8000-000000000001" }),
-    },
-  } as unknown as NessaClient
+  let client: NessaClient | null = answeringClient({
+    "conversation.create": ({ conversationId }) => ({ conversationId }),
+  }) as unknown as NessaClient
   const effects = gatewayEffects(
     () => client,
     () => Promise.reject(new Error("no wait expected")),
@@ -241,10 +226,11 @@ it("known-unsent follow-up does not settle the earlier running invocation before
 })
 
 it("a reconnecting client rejects locally without attempting a message RPC", async () => {
-  const send = vi.fn()
+  const { calls, chat, asked } = answeringClient({})
   const client = {
     connectionState: { status: "reconnecting" },
-    conversation: { send },
+    calls,
+    chat,
   } as unknown as NessaClient
   const effects = gatewayEffects(
     () => client,
@@ -266,7 +252,7 @@ it("a reconnecting client rejects locally without attempting a message RPC", asy
       ),
     ),
   ).rejects.toThrow("was not sent")
-  expect(send).not.toHaveBeenCalled()
+  expect(asked).toEqual([])
 })
 
 it("late known-unsent failure preserves a newer draft instead of restoring over it", async () => {
@@ -456,24 +442,13 @@ it("discarding the current refusal offers the older one with its own error", asy
 })
 
 it("retains the default agent actually requested and the original diagnostic for setup and copying", async () => {
-  const failure = new NessaConversationMutationError(
-    "c",
-    "request",
-    undefined,
-    new NessaRpcError(
-      ConversationErrorCode.AgentNotConfigured,
-      "provider launch diagnostic",
-      undefined,
-      undefined,
-      "no",
-    ),
-    async () => undefined,
-  )
   let selected = "claude"
-  const create = vi.fn(async () => {
-    throw failure
+  const { calls, asked } = answeringClient({
+    "conversation.create": () => {
+      throw refusing(ConversationErrorCode.AgentNotConfigured)
+    },
   })
-  const client = { conversation: { create } } as unknown as NessaClient
+  const client = { calls } as unknown as NessaClient
   const effects = gatewayEffects(
     () => client,
     async () => {},
@@ -484,14 +459,14 @@ it("retains the default agent actually requested and the original diagnostic for
   const sending = store.dispatch(sendDraft({ content: textContent("hello") }))
   selected = "codex"
   await sending
-  expect(create.mock.calls).toHaveLength(1)
+  expect(asked).toHaveLength(1)
   const tab = store.getState().conversation.conversations[0]!
   expect(tab.turns[0]).toMatchObject({
     receipt: "failed",
     diagnostic: {
       agent: "claude",
       code: ConversationErrorCode.AgentNotConfigured,
-      message: failure.message,
+      message: expect.stringContaining("names no runtime under that name"),
     },
   })
   expect(tab.selection).toBeUndefined()

@@ -18,8 +18,6 @@ import {
   ConversationErrorCode,
   CallFailed,
   Refusal,
-  NessaConversationControlError,
-  NessaConversationMutationError,
   NessaRpcError,
   createSubscriptionGate,
   deadlinePendingLine,
@@ -117,6 +115,28 @@ const SERVER_NOW_MS = 1_700_000_000_000
 const panelNow = () => SERVER_NOW_MS
 const effectsOf = (client: () => NessaClient | null) =>
   gatewayEffects(client, unexpectedWait, panelNow)
+const clientAnswering = (answers: Answers) =>
+  answeringClient(answers) as unknown as NessaClient
+const effectsAnswering = (answers: Answers) => {
+  const client = clientAnswering(answers)
+  return effectsOf(() => client)
+}
+const applied = ({ requestId }: { requestId: string }) => ({ requestId, applied: true })
+const ranges =
+  (value: unknown) =>
+  ({ offset, maxBytes }: { offset: number; maxBytes: number }) => {
+    const whole = Buffer.from(JSON.stringify(value))
+    return {
+      offset,
+      totalBytes: whole.byteLength,
+      data: whole.subarray(offset, offset + maxBytes).toString("base64"),
+    }
+  }
+const settling = async (command: Promise<unknown>) =>
+  command.then(
+    () => undefined,
+    (error: unknown) => error,
+  )
 function deferred<T>() {
   let resolve!: (value: T) => void
   const promise = new Promise<T>((done) => {
@@ -160,20 +180,20 @@ it("puts a usage-limit reset on the panel clock", () => {
 it("joins concurrent creation and forwards exact stable submission IDs", async () => {
   const gate = deferred<{ conversationId: string }>()
   const create = vi.fn(() => gate.promise)
-  const submit = vi.fn(async () => ({
+  const submit = vi.fn((_sent: object) => ({
     executionId: "execution",
-    requestId: "action",
     disposition: "queued" as const,
   }))
-  const effects = effectsOf(
-    () => ({ conversation: { create, submit } }) as unknown as NessaClient,
-  )
+  const effects = effectsAnswering({
+    "conversation.create": create,
+    "conversation.send": submit,
+  })
   const first = effects.create("00000000-0000-4000-8000-000000000001")
   const second = effects.create("00000000-0000-4000-8000-000000000001")
   // The agent setup chose is asked for before the creation goes out, so the
   // call lands a turn later; joining it does not wait for that.
   expect(first).toBe(second)
-  await Promise.resolve()
+  await settle()
   expect(create).toHaveBeenCalledOnce()
   gate.resolve({ conversationId: "00000000-0000-4000-8000-000000000001" })
   await Promise.all([first, second])
@@ -204,7 +224,7 @@ it("creates a draft with its exact selected agent, model and approval mode", asy
   }))
   const chosenAgent = vi.fn(async () => "claude")
   const effects = gatewayEffects(
-    () => ({ conversation: { create } }) as unknown as NessaClient,
+    () => clientAnswering({ "conversation.create": create }),
     unexpectedWait,
     panelNow,
     chosenAgent,
@@ -216,6 +236,7 @@ it("creates a draft with its exact selected agent, model and approval mode", asy
   })
   expect(chosenAgent).not.toHaveBeenCalled()
   expect(create).toHaveBeenCalledExactlyOnceWith({
+    requestId: expect.any(String),
     conversationId: "00000000-0000-4000-8000-000000000001",
     agent: "codex",
     model: "astra",
@@ -228,7 +249,7 @@ it("creates a draft here, naming no other place to run", async () => {
     conversationId,
   }))
   const effects = gatewayEffects(
-    () => ({ conversation: { create } }) as unknown as NessaClient,
+    () => clientAnswering({ "conversation.create": create }),
     unexpectedWait,
     panelNow,
     vi.fn(async () => "claude"),
@@ -239,6 +260,7 @@ it("creates a draft here, naming no other place to run", async () => {
     approvalMode: "ask",
   })
   expect(create).toHaveBeenCalledExactlyOnceWith({
+    requestId: expect.any(String),
     conversationId: "00000000-0000-4000-8000-000000000001",
     agent: "claude",
     model: "sonnet",
@@ -306,6 +328,13 @@ const cursor = (position: string): ConversationViewCursor => ({
   position,
 })
 
+const storingThePreference: Answers = {
+  "conversation.setUsageLimitAutoContinue": ({ requestId, enabled }) => ({
+    requestId,
+    enabled,
+  }),
+}
+
 /** Lets every promise already settled run its callbacks. */
 const settle = () => new Promise<void>((done) => setTimeout(done, 0))
 
@@ -314,9 +343,15 @@ it.each([true, false])(
   async (winner) => {
     const gateway = subscribing()
     const rpc = deferred<{ enabled: boolean }>()
-    Object.assign(gateway.client, {
-      conversation: { setUsageLimitAutoContinue: () => rpc.promise },
-    })
+    Object.assign(
+      gateway.client,
+      answeringClient({
+        "conversation.setUsageLimitAutoContinue": async ({ requestId }) => ({
+          requestId,
+          ...(await rpc.promise),
+        }),
+      }),
+    )
     const effects = effectsOf(() => gateway.client)
     const applied: boolean[] = []
     const stop = effects.follow(gatewayView().conversationId, {
@@ -354,9 +389,7 @@ it.each([true, false])(
 it("preference refresh waits for the previous live subscription to close", async () => {
   const closed = deferred<void>()
   const gateway = subscribing([], () => closed.promise)
-  Object.assign(gateway.client, {
-    conversation: { setUsageLimitAutoContinue: async () => ({ enabled: true }) },
-  })
+  Object.assign(gateway.client, answeringClient(storingThePreference))
   const effects = effectsOf(() => gateway.client)
   const stop = effects.follow(gatewayView().conversationId, told().follower)
   await settle()
@@ -376,11 +409,7 @@ it("superseded preference opens stay fenced across a delayed live close", async 
   const closed = deferred<void>()
   const gateway = subscribing([], () => closed.promise)
   const attempts = vi.spyOn(gateway.client.subscriptions, "view")
-  Object.assign(gateway.client, {
-    conversation: {
-      setUsageLimitAutoContinue: async (enabled: boolean) => ({ enabled }),
-    },
-  })
+  Object.assign(gateway.client, answeringClient(storingThePreference))
   const effects = effectsOf(() => gateway.client)
   const stop = effects.follow(gatewayView().conversationId, told().follower)
   await settle()
@@ -419,9 +448,7 @@ it.each(["stopped", "refused", "close failed"])(
           }
         : undefined,
     )
-    Object.assign(gateway.client, {
-      conversation: { setUsageLimitAutoContinue: async () => ({ enabled: true }) },
-    })
+    Object.assign(gateway.client, answeringClient(storingThePreference))
     const effects = gatewayEffects(
       () => gateway.client,
       () => new Promise<void>(() => {}),
@@ -449,11 +476,7 @@ it.each(["stopped", "refused", "close failed"])(
 
 it("overlapping preference completions keep their waiters across every current follow owner", async () => {
   const gateway = subscribing()
-  Object.assign(gateway.client, {
-    conversation: {
-      setUsageLimitAutoContinue: async (enabled: boolean) => ({ enabled }),
-    },
-  })
+  Object.assign(gateway.client, answeringClient(storingThePreference))
   const effects = effectsOf(() => gateway.client)
   const firstId = gatewayView().conversationId
   const secondId = "00000000-0000-4000-8000-000000000002"
@@ -502,15 +525,22 @@ it("overlapping preference completions keep their waiters across every current f
 
 it("keeps preference RPC failures and no-follow completions independent of refresh", async () => {
   const gateway = subscribing()
-  const rpc = vi
-    .fn()
-    .mockRejectedValueOnce(new NessaRpcError("audit_unavailable", "failed"))
-    .mockResolvedValueOnce({ enabled: true })
-  Object.assign(gateway.client, { conversation: { setUsageLimitAutoContinue: rpc } })
-  const effects = effectsOf(() => gateway.client)
-  await expect(effects.setUsageLimitAutoContinue(true)).rejects.toBeInstanceOf(
-    NessaRpcError,
+  let refuse = true
+  Object.assign(
+    gateway.client,
+    answeringClient({
+      "conversation.setUsageLimitAutoContinue": ({ requestId, enabled }) => {
+        if (refuse) throw refusing("audit_unavailable", { applied: "no" })
+        return { requestId, enabled }
+      },
+    }),
   )
+  const effects = effectsOf(() => gateway.client)
+  await expect(effects.setUsageLimitAutoContinue(true)).rejects.toMatchObject({
+    name: "ControlFailedError",
+    outcome: "refused",
+  })
+  refuse = false
   await expect(effects.setUsageLimitAutoContinue(true)).resolves.toBe(true)
   expect(gateway.opens).toEqual([])
 })
@@ -562,23 +592,28 @@ it("lists a 100 KB Write review as loading, reads what it shows from its live ow
     file_path: "/tmp/big.txt",
     content: "x".repeat(100_000),
   })
+  const key = "0123456789abcdef0123456789abcdef"
   const review = {
-    review: "0".repeat(32),
+    review: key,
     executionId: "e1",
     permissionId: "p1",
     toolId: "t1",
     title: "Write big.txt",
-    options: [{ id: "a", label: "Allow", effect: "allow" as const }],
+    options: [{ id: "a", label: "Allow", effect: "allow" as const, remembers: false }],
     toolName: "Write",
     origin: { kind: "harness" as const },
     ask: "tool" as const,
     argumentsJson: whole,
   }
-  const key = "0123456789abcdef0123456789abcdef"
   let release = () => {}
   const loading = new Promise<void>((resolve) => (release = resolve))
-  const permissionReview = vi.fn(() => loading.then(() => review))
-  Object.assign(gateway.client, { conversation: { permissionReview } })
+  const permissionReview = vi.fn((range: { offset: number; maxBytes: number }) =>
+    loading.then(() => ranges(review)(range)),
+  )
+  Object.assign(
+    gateway.client,
+    answeringClient({ "conversation.permissionReview": permissionReview }),
+  )
   const effects = gatewayEffects(
     () => gateway.client,
     unexpectedWait,
@@ -600,14 +635,12 @@ it("lists a 100 KB Write review as loading, reads what it shows from its live ow
     { review: key, toolName: "Write", failed: false },
   ])
   release()
-  await settle()
-  expect(permissionReview).toHaveBeenCalledOnce()
+  await vi.waitFor(() => expect(said).toHaveLength(2))
   expect(permissionReview.mock.calls[0]).toEqual([
-    conversationId,
-    key,
-    { signal: expect.any(AbortSignal) },
+    { conversationId, review: key, offset: 0, maxBytes: 32_768 },
   ])
-  expect(said).toHaveLength(2)
+  const pieces = permissionReview.mock.calls.length
+  expect(pieces).toBeGreaterThan(1)
   expect(shown(1).reviewsWaiting).toEqual([])
   expect(shown(1).permissions).toEqual([review])
   // The next frame listing the review shows it without reading it again.
@@ -616,7 +649,7 @@ it("lists a 100 KB Write review as loading, reads what it shows from its live ow
     view: { ...gatewayView(), revision: "2", permissions: [entry] },
   })
   expect(shown(2).permissions).toEqual([review])
-  expect(permissionReview).toHaveBeenCalledOnce()
+  expect(permissionReview).toHaveBeenCalledTimes(pieces)
   stop()
 })
 
@@ -642,8 +675,13 @@ it("lists a question as loading, reads all it asks from its live owner, and only
   }
   let release = () => {}
   const loading = new Promise<void>((resolve) => (release = resolve))
-  const questionReview = vi.fn(() => loading.then(() => asked))
-  Object.assign(gateway.client, { conversation: { questionReview } })
+  const questionReview = vi.fn((range: { offset: number; maxBytes: number }) =>
+    loading.then(() => ranges(asked)(range)),
+  )
+  Object.assign(
+    gateway.client,
+    answeringClient({ "conversation.questionReview": questionReview }),
+  )
   const effects = gatewayEffects(
     () => gateway.client,
     unexpectedWait,
@@ -666,7 +704,7 @@ it("lists a question as loading, reads all it asks from its live owner, and only
   release()
   await settle()
   expect(questionReview.mock.calls).toEqual([
-    [conversationId, key, { signal: expect.any(AbortSignal) }],
+    [{ conversationId, question: key, offset: 0, maxBytes: 32_768 }],
   ])
   expect(shown(1).questionsWaiting).toEqual([])
   expect(shown(1).questions).toEqual([asked])
@@ -694,13 +732,14 @@ it("puts a review's deadline on the panel's clock as the view arrives, so skew b
     const { said, follower } = told()
     const stop = effects.follow("00000000-0000-4000-8000-000000000001", follower)
     await settle()
-    const permissionReview = vi.fn(async () => ({
-      review: "0".repeat(32),
+    const key = "0123456789abcdef0123456789abcdef"
+    const permissionReview = ranges({
+      review: key,
       executionId: "e1",
       permissionId: "p1",
       toolId: "t1",
       title: "Tool permission",
-      options: [{ id: "d", label: "Deny", effect: "deny" }],
+      options: [{ id: "d", label: "Deny", effect: "deny", remembers: false }],
       toolName: "bash",
       origin: { kind: "harness" },
       ask: "tool",
@@ -713,9 +752,11 @@ it("puts a review's deadline on the panel's clock as the view arrives, so skew b
         reason: "No human answered in time.",
         stopsTurn: false,
       },
-    }))
-    Object.assign(gateway.client, { conversation: { permissionReview } })
-    const key = "0123456789abcdef0123456789abcdef"
+    })
+    Object.assign(
+      gateway.client,
+      answeringClient({ "conversation.permissionReview": permissionReview }),
+    )
     gateway.opens[0]!.handlers.view({
       cursor: cursor("1"),
       view: {
@@ -873,6 +914,15 @@ it("P8: a follow is stopped only by its own function: following the conversation
   stopSecond()
 })
 
+it("asks nobody which agent to use while there is no gateway to create on", async () => {
+  const chosenAgent = vi.fn(async () => "codex")
+  const effects = gatewayEffects(() => null, unexpectedWait, panelNow, chosenAgent)
+  expect(() => effects.create("00000000-0000-4000-8000-000000000001")).toThrow(
+    ConversationUnavailableError,
+  )
+  expect(chosenAgent).not.toHaveBeenCalled()
+})
+
 it("asks the host again after a failed answer instead of keeping the failure", async () => {
   // Every conversation is created through this, so a remembered rejection is
   // not one lost answer — it is a panel that can no longer start, send, close
@@ -887,7 +937,7 @@ it("asks the host again after a failed answer instead of keeping the failure", a
     return "codex"
   }
   const effects = gatewayEffects(
-    () => ({ conversation: { create } }) as unknown as NessaClient,
+    () => clientAnswering({ "conversation.create": create }),
     unexpectedWait,
     panelNow,
     chosenAgent,
@@ -899,6 +949,7 @@ it("asks the host again after a failed answer instead of keeping the failure", a
   await effects.create("00000000-0000-4000-8000-000000000001")
   expect(asked).toBe(2)
   expect(create).toHaveBeenCalledWith({
+    requestId: expect.any(String),
     conversationId: "00000000-0000-4000-8000-000000000001",
     agent: "codex",
   })
@@ -913,7 +964,7 @@ it("sends the creation over the session of the moment, not the one checked first
   }))
   let current = retired
   const effects = gatewayEffects(
-    () => ({ conversation: { create: current } }) as unknown as NessaClient,
+    () => clientAnswering({ "conversation.create": current }),
     unexpectedWait,
     panelNow,
     async () => {
@@ -1125,11 +1176,16 @@ it("refuses locally exactly the paths the published rule refuses", () => {
 })
 
 it("forwards a message's images and files with its text, for send and steer alike", async () => {
-  const receipt = { executionId: "execution", requestId: "action", disposition: "queued" }
-  const submit = vi.fn(async () => receipt)
-  const effects = effectsOf(
-    () => ({ conversation: { submit } }) as unknown as NessaClient,
-  )
+  const receipt = {
+    executionId: "execution",
+    disposition: "queued",
+  } as const
+  const send = vi.fn((_sent: object) => receipt)
+  const steer = vi.fn((_sent: object) => receipt)
+  const effects = effectsAnswering({
+    "conversation.send": send,
+    "conversation.steer": steer,
+  })
   const linked = { path: "/Users/ada/report.pdf" }
   const submission = prepareSubmission({
     mode: "queued",
@@ -1143,8 +1199,16 @@ it("forwards a message's images and files with its text, for send and steer alik
   await effects.submit(submission)
   const steering = prepareSubmission({ ...submission, mode: "steering" })
   await effects.submit(steering)
-  expect(submit).toHaveBeenNthCalledWith(1, submission)
-  expect(submit).toHaveBeenNthCalledWith(2, steering)
+  const sent = {
+    conversationId: "00000000-0000-4000-8000-000000000001",
+    executionId: "execution",
+    requestId: "action",
+    text: "",
+    attachments: [stored],
+    files: [linked],
+  }
+  expect(send).toHaveBeenCalledExactlyOnceWith(sent)
+  expect(steer).toHaveBeenCalledExactlyOnceWith(sent)
 })
 
 it.each([
@@ -1161,20 +1225,13 @@ it.each([
 ] as const)(
   "turns the gateway's pre-admission refusal %s into a typed refusal, for send and steer",
   async (code, reason) => {
-    const refuse = (conversationId: string) =>
-      Promise.reject(
-        new NessaConversationMutationError(
-          conversationId,
-          "action",
-          "execution",
-          // The message names another code: only the typed one is read.
-          new NessaRpcError(code, "temporarily_unavailable", undefined, undefined, "no"),
-          () => Promise.reject(new Error("unused")),
-        ),
-      )
-    const effects = effectsOf(
-      () => ({ conversation: { submit: refuse } }) as unknown as NessaClient,
-    )
+    const refuse = () => {
+      throw refusing(code)
+    }
+    const effects = effectsAnswering({
+      "conversation.send": refuse,
+      "conversation.steer": refuse,
+    })
     const submission = prepareSubmission({
       mode: "queued",
       conversationId: "00000000-0000-4000-8000-000000000001",
@@ -1184,61 +1241,60 @@ it.each([
       attachments: [stored],
       files: [],
     })
-    for (const submit of [effects.submit]) {
-      const error = await submit(submission).catch((error: unknown) => error)
+    for (const mode of ["queued", "steering"] as const) {
+      const error = await settling(
+        effects.submit(prepareSubmission({ ...submission, mode })),
+      )
       expect(error).toBeInstanceOf(SubmissionRefusedError)
       expect(error).toMatchObject({ reason })
     }
   },
 )
 
-it("reports the client refusing a message's images as a certain refusal, for send and steer", async () => {
-  // The client validates a message's images before anything reaches the wire —
-  // one boundary — and answers a bad argument with a TypeError. Nothing was
-  // sent, so this is as certain as a refusal gets: not "delivery unknown".
-  const refuse = () => {
-    throw new TypeError(
-      `Invalid message attachments: an image must contain 1-${MAX_IMAGE_ATTACHMENT_BYTES} bytes`,
-    )
+const aMessage = () =>
+  prepareSubmission({
+    mode: "queued",
+    conversationId: "00000000-0000-4000-8000-000000000001",
+    executionId: "execution",
+    requestId: "action",
+    text: "look",
+    attachments: [],
+    files: [],
+  })
+
+it("reports a message that was never prepared as a certain refusal", async () => {
+  const effects = effectsAnswering({})
+  const unprepared = {
+    mode: "queued",
+    conversationId: "00000000-0000-4000-8000-000000000001",
+    executionId: "execution",
+    requestId: "action",
+    text: "look",
+    attachments: [],
+    files: [],
   }
-  const effects = effectsOf(
-    () => ({ conversation: { submit: refuse } }) as unknown as NessaClient,
+  const error = await settling(
+    effects.submit(unprepared as unknown as ReturnType<typeof prepareSubmission>),
   )
-  for (const submit of [effects.submit]) {
-    const error = await submit(
-      prepareSubmission({
-        mode: "queued",
-        conversationId: "00000000-0000-4000-8000-000000000001",
-        executionId: "execution",
-        requestId: "action",
-        text: "look",
-        attachments: [stored],
-        files: [],
-      }),
-    ).catch((error: unknown) => error)
-    expect(error).toBeInstanceOf(SubmissionRefusedError)
-    expect(error).toMatchObject({ reason: "invalid-request" })
-    // The client's sentence names what is wrong with the message; keep it.
-    expect((error as Error).message).toMatch(/an image must contain/)
-  }
+  expect(error).toBeInstanceOf(SubmissionRefusedError)
+  expect(error).toMatchObject({ reason: "invalid-request" })
+  expect((error as Error).message).toMatch(/prepared/)
 })
 
-it("passes an uncertain send failure on untouched: a lost answer is not a refusal", async () => {
-  const lost = new NessaConversationMutationError(
-    "00000000-0000-4000-8000-000000000001",
-    "action",
-    "execution",
-    new NessaRpcError("temporarily_unavailable", "attachment_not_found"),
-    () => Promise.reject(new Error("unused")),
-  )
-  const effects = effectsOf(
-    () =>
-      ({
-        conversation: { submit: () => Promise.reject(lost) },
-      }) as unknown as NessaClient,
-  )
-  const error = await effects
-    .submit(
+it.each([
+  ["a lost answer", losing()],
+  [
+    "a refusal nobody can vouch for",
+    refusing("attachment_not_found", { applied: "unknown" }),
+  ],
+])("reads %s to a send as no refusal", async (_name, failure) => {
+  const effects = effectsAnswering({
+    "conversation.send": () => {
+      throw failure
+    },
+  })
+  const error = await settling(
+    effects.submit(
       prepareSubmission({
         mode: "queued",
         conversationId: "00000000-0000-4000-8000-000000000001",
@@ -1248,35 +1304,141 @@ it("passes an uncertain send failure on untouched: a lost answer is not a refusa
         attachments: [],
         files: [],
       }),
-    )
-    .catch((error: unknown) => error)
-  expect(error).toBe(lost)
+    ),
+  )
+  expect(error).toBeInstanceOf(Error)
+  expect(error).not.toBeInstanceOf(SubmissionRefusedError)
+  expect(error).toMatchObject({
+    message: "Conversation command failed",
+    cause: { applied: "unknown" },
+  })
 })
 
-const controlError = (code: string, applied: "no" | "unknown") =>
-  new NessaConversationControlError(
-    "00000000-0000-4000-8000-000000000001",
-    "action",
-    undefined,
-    // The message names another code: only the typed one is read.
-    new NessaRpcError(code, "temporarily_unavailable", undefined, undefined, applied),
-  )
+it("sends a message whose answer was lost again under the IDs it had, and takes the answer that comes", async () => {
+  let tries = 0
+  const send = vi.fn((_sent: object) => {
+    tries += 1
+    if (tries === 1) throw losing()
+    return { executionId: "execution", disposition: "queued" as const }
+  })
+  const effects = effectsAnswering({ "conversation.send": send })
+  await effects.submit(aMessage())
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(send.mock.calls[1]).toEqual(send.mock.calls[0])
+})
 
-/** A permission answer the gateway failed, reporting what became of the review. */
-const answerError = (code: string, selectionState: string) =>
-  new NessaConversationControlError(
-    "00000000-0000-4000-8000-000000000001",
-    "action",
-    "execution",
-    new NessaRpcError(
-      code,
-      "temporarily_unavailable",
-      { selectionState },
-      undefined,
-      selectionState === "pending" ? "no" : "unknown",
-    ),
-    true,
+it("does not call a message refused when an earlier try of it may have arrived", async () => {
+  let tries = 0
+  const effects = effectsAnswering({
+    "conversation.send": () => {
+      tries += 1
+      throw tries === 1 ? losing() : refusing("agent_startup_deadline")
+    },
+  })
+  const error = await settling(effects.submit(aMessage()))
+  expect(tries).toBe(2)
+  expect(error).toBeInstanceOf(Error)
+  expect(error).not.toBeInstanceOf(SubmissionRefusedError)
+  expect(error).toMatchObject({ cause: { applied: "unknown" } })
+})
+
+it.each([
+  ["not_connected", "no", true],
+  ["not_connected", "unknown", false],
+  ["too_large", "no", false],
+] as const)(
+  "reads a send that ended as %s, applied %s",
+  async (reason, applied, unavailable) => {
+    const send = () =>
+      Promise.reject(new CallFailed("conversation.send", reason, applied))
+    const effects = effectsOf(() => ({ chat: { send } }) as unknown as NessaClient)
+    const error = await settling(effects.submit(aMessage()))
+    expect(error instanceof ConversationUnavailableError).toBe(unavailable)
+    expect(error).toBeInstanceOf(Error)
+  },
+)
+
+it("sends each control as its own call, with exactly what it was given", async () => {
+  const conversationId = "00000000-0000-4000-8000-000000000001"
+  const { calls, chat, asked } = answeringClient({
+    "conversation.stop": ({ requestId }) => ({ requestId, stage: "accepted" }),
+    "conversation.remove": applied,
+    "conversation.answer": applied,
+    "conversation.cancel": applied,
+    "conversation.close": applied,
+    "conversation.reorder": ({ requestId }) => ({ requestId, outcome: "applied" }),
+    "conversation.setApprovalMode": ({ requestId, mode }) => ({ requestId, mode }),
+  })
+  const effects = effectsOf(() => ({ calls, chat }) as unknown as NessaClient)
+  const [turn] = executionTargets({
+    conversationId,
+    messages: [],
+    pending: [{ executionId: "execution" }],
+  })
+  await effects.stop(turn!)
+  await effects.remove(turn!)
+  await effects.answer(reviewTarget(), "option")
+  await effects.cancel(reviewTarget())
+  await effects.close(conversationId)
+  await effects.reorder(conversationId, ["second", "first"])
+  await expect(effects.setApprovalMode(conversationId, "auto")).resolves.toBe("auto")
+  const sent = { conversationId, requestId: expect.any(String) }
+  const review = {
+    ...sent,
+    executionId: "execution",
+    permissionId: "permission",
+    review: "0".repeat(32),
+  }
+  expect(asked).toEqual([
+    { method: "conversation.stop", params: { ...sent, executionId: "execution" } },
+    { method: "conversation.remove", params: { ...sent, executionId: "execution" } },
+    { method: "conversation.answer", params: { ...review, optionId: "option" } },
+    {
+      method: "conversation.cancel",
+      params: { ...review, reason: "Dismissed from the conversation panel" },
+    },
+    { method: "conversation.close", params: sent },
+    {
+      method: "conversation.reorder",
+      params: { ...sent, executionIds: ["second", "first"] },
+    },
+    { method: "conversation.setApprovalMode", params: { ...sent, mode: "auto" } },
+  ])
+})
+
+it("stops reading a review and a question once nobody follows the conversation", async () => {
+  const gateway = subscribing()
+  const signals: (AbortSignal | undefined)[] = []
+  const read = (_what: object, options?: { signal?: AbortSignal }) => {
+    signals.push(options?.signal)
+    return new Promise(() => {})
+  }
+  Object.assign(gateway.client, { chat: { readReview: read, readQuestion: read } })
+  const stop = effectsOf(() => gateway.client).follow(
+    gatewayView().conversationId,
+    told().follower,
   )
+  await settle()
+  const key = "0123456789abcdef0123456789abcdef"
+  gateway.opens[0]!.handlers.view({
+    cursor: cursor("1"),
+    view: {
+      ...gatewayView(),
+      permissions: [{ review: key, origin: "harness", toolName: "Write" }],
+      questions: [{ question: key, message: "Which environment?" }],
+    },
+  })
+  await settle()
+  expect(signals.map((signal) => signal?.aborted)).toEqual([false, false])
+  stop()
+  expect(signals.map((signal) => signal?.aborted)).toEqual([true, true])
+})
+
+const answerRefused = (code: string, selectionState: string) =>
+  refusing(code, {
+    applied: selectionState === "pending" ? "no" : "unknown",
+    details: { selectionState },
+  })
 
 /** What the client says about a control it refused, by wire code.
  *
@@ -1313,35 +1475,37 @@ it.each([
 ] as const)(
   "turns the gateway's control failure %s into the panel's own word for it, with its outcome",
   async (code, reason, outcome, message) => {
-    const refuse = () =>
-      Promise.reject(controlError(code, outcome === "refused" ? "no" : "unknown"))
-    const effects = effectsOf(
-      () =>
-        ({
-          conversation: {
-            close: refuse,
-            remove: refuse,
-            answer: refuse,
-            answerQuestion: refuse,
-            cancel: refuse,
-            reorder: refuse,
-          },
-        }) as unknown as NessaClient,
-    )
+    const refuse = () => {
+      throw refusing(code, { applied: outcome === "refused" ? "no" : "unknown" })
+    }
+    const effects = effectsAnswering({
+      "conversation.close": refuse,
+      "conversation.remove": refuse,
+      "conversation.stop": refuse,
+      "conversation.answer": refuse,
+      "conversation.answerQuestion": refuse,
+      "conversation.cancel": refuse,
+      "conversation.reorder": refuse,
+      "conversation.setApprovalMode": refuse,
+      "conversation.archive": refuse,
+      "conversation.unarchive": refuse,
+    })
+    const turn = executionTargets({
+      conversationId: "00000000-0000-4000-8000-000000000001",
+      messages: [],
+      pending: [{ executionId: "execution" }],
+    })[0]!
     const controls = [
       () => effects.close("00000000-0000-4000-8000-000000000001"),
-      () =>
-        effects.remove(
-          executionTargets({
-            conversationId: "00000000-0000-4000-8000-000000000001",
-            messages: [],
-            pending: [{ executionId: "execution" }],
-          })[0]!,
-        ),
+      () => effects.remove(turn),
+      () => effects.stop(turn),
       () => effects.answer(reviewTarget(), "option"),
       () => effects.answerQuestion(askTarget(), null),
       () => effects.cancel(reviewTarget()),
       () => effects.reorder("00000000-0000-4000-8000-000000000001", ["execution"]),
+      () => effects.setApprovalMode("00000000-0000-4000-8000-000000000001", "ask"),
+      () => effects.archive("00000000-0000-4000-8000-000000000001", true),
+      () => effects.archive("00000000-0000-4000-8000-000000000001", false),
     ]
     for (const control of controls) {
       const error = await control().catch((error: unknown) => error)
@@ -1359,18 +1523,11 @@ it.each([
 )
 
 it("keeps a cleanup failure's reason even though the close itself may have applied", async () => {
-  // `attachment_cleanup_unavailable` is the one image code that is not a
-  // refusal: the close happened and only its release of the uploads did not,
-  // so the client leaves it uncertain. The reason still has to reach the panel
-  // — which is why a control is translated regardless of that verdict.
-  const uncertain = controlError("attachment_cleanup_unavailable", "unknown")
-  expect(uncertain.uncertain).toBe(true)
-  const effects = effectsOf(
-    () =>
-      ({
-        conversation: { close: () => Promise.reject(uncertain) },
-      }) as unknown as NessaClient,
-  )
+  const effects = effectsAnswering({
+    "conversation.close": () => {
+      throw refusing("attachment_cleanup_unavailable", { applied: "unknown" })
+    },
+  })
   const error = await effects
     .close("00000000-0000-4000-8000-000000000001")
     .catch((error: unknown) => error)
@@ -1380,13 +1537,14 @@ it("keeps a cleanup failure's reason even though the close itself may have appli
   })
 })
 
-const answering = (error: unknown) =>
-  effectsOf(
-    () =>
-      ({
-        conversation: { answer: () => Promise.reject(error) },
-      }) as unknown as NessaClient,
-  ).answer(reviewTarget(), "option")
+const answeredWith = (error: Error) =>
+  settling(
+    effectsAnswering({
+      "conversation.answer": () => {
+        throw error
+      },
+    }).answer(reviewTarget(), "option"),
+  )
 
 it.each([
   // The gateway sends an ordinary diagnostic code beside a pending review; the
@@ -1398,9 +1556,7 @@ it.each([
 ] as const)(
   "reports a review the gateway left pending as refused, under %s",
   async (code, reason) => {
-    const pending = answerError(code, "pending")
-    expect(pending.uncertain).toBe(false)
-    const error = await answering(pending).catch((error: unknown) => error)
+    const error = await answeredWith(answerRefused(code, "pending"))
     expect(error).toBeInstanceOf(ControlFailedError)
     // The reason may be unknown; what became of the review is not, and a code
     // with no word for it must not take the outcome down with it.
@@ -1409,20 +1565,29 @@ it.each([
 )
 
 it("reports a review the gateway consumed as applied, not as an untrustworthy answer", async () => {
-  // The protocol calls the selection state authoritative and independent of the
-  // code, so a consumed option means the choice took effect however the rest of
-  // the command ended. The client can only call that uncertain.
-  const consumed = answerError("audit_unavailable", "consumed")
-  expect(consumed.uncertain).toBe(true)
-  const error = await answering(consumed).catch((error: unknown) => error)
+  const error = await answeredWith(answerRefused("audit_unavailable", "consumed"))
   expect(error).toMatchObject({ reason: undefined, outcome: "applied" })
 })
 
+it("does not read a review taken while access was raised as the access having changed", async () => {
+  const effects = effectsAnswering({
+    "conversation.setApprovalMode": () => {
+      throw answerRefused("audit_unavailable", "consumed")
+    },
+  })
+  const error = await settling(
+    effects.setApprovalMode("00000000-0000-4000-8000-000000000001", "full"),
+  )
+  expect(error).toBeInstanceOf(Error)
+  expect(error).not.toBeInstanceOf(ControlFailedError)
+  expect(error).toMatchObject({ message: CONTROL_REFUSED })
+})
+
 it("leaves a review whose state the gateway could not prove genuinely unknown", async () => {
-  const unproven = answerError("audit_unavailable", "unknown")
-  // No word for the code and nothing certain about the review: there is nothing
-  // this panel can add to what the client already says, so it says nothing.
-  expect(await answering(unproven).catch((error: unknown) => error)).toBe(unproven)
+  const error = await answeredWith(answerRefused("audit_unavailable", "unknown"))
+  expect(error).toBeInstanceOf(Error)
+  expect(error).not.toBeInstanceOf(ControlFailedError)
+  expect(error).toMatchObject({ message: CONTROL_REFUSED, cause: { applied: "unknown" } })
 })
 
 it("gives every code the gateway refuses before a message's work a word of its own", async () => {
@@ -1437,19 +1602,11 @@ it("gives every code the gateway refuses before a message's work a word of its o
     const code = ConversationErrorCode[name as keyof typeof ConversationErrorCode]
     expect(code, name).toBeDefined()
     if (code.startsWith("mcp_")) continue
-    const rejection = new NessaConversationMutationError(
-      "00000000-0000-4000-8000-000000000001",
-      "action",
-      "execution",
-      new NessaRpcError(code, code, undefined, undefined, "no"),
-      () => Promise.reject(new Error("unused")),
-    )
-    const effects = effectsOf(
-      () =>
-        ({
-          conversation: { submit: () => Promise.reject(rejection) },
-        }) as unknown as NessaClient,
-    )
+    const effects = effectsAnswering({
+      "conversation.send": () => {
+        throw refusing(code)
+      },
+    })
     const error = await effects
       .submit(
         prepareSubmission({
@@ -1470,45 +1627,25 @@ it("gives every code the gateway refuses before a message's work a word of its o
   }
 })
 
-it("passes a control failure this build has no word for on untouched", async () => {
-  const unknown = controlError("quantum_flux", "unknown")
-  expect(unknown.code).toBeUndefined()
-  const effects = effectsOf(
-    () =>
-      ({
-        conversation: { close: () => Promise.reject(unknown) },
-      }) as unknown as NessaClient,
-  )
-  expect(
-    await effects
-      .close("00000000-0000-4000-8000-000000000001")
-      .catch((error: unknown) => error),
-  ).toBe(unknown)
+it("gives a control failure this build has no word for no reason of its own", async () => {
+  const effects = effectsAnswering({
+    "conversation.close": () => {
+      throw refusing("quantum_flux", { applied: "unknown" })
+    },
+  })
+  const error = await settling(effects.close("00000000-0000-4000-8000-000000000001"))
+  expect(error).toBeInstanceOf(Error)
+  expect(error).not.toBeInstanceOf(ControlFailedError)
+  expect(error).toMatchObject({ message: CONTROL_REFUSED, cause: { applied: "unknown" } })
 })
 
 it("refuses an unopenable conversation in the panel's words, once, for every waiter", async () => {
   // `create` is the prerequisite of both a send and a control, and is joined
   // across callers; every one of them gets the same translated refusal.
-  const create = vi.fn(() =>
-    Promise.reject(
-      new NessaConversationMutationError(
-        "00000000-0000-4000-8000-000000000001",
-        "action",
-        undefined,
-        new NessaRpcError(
-          "agent_startup_deadline",
-          "agent_startup_deadline",
-          undefined,
-          undefined,
-          "no",
-        ),
-        () => Promise.reject(new Error("unused")),
-      ),
-    ),
-  )
-  const effects = effectsOf(
-    () => ({ conversation: { create } }) as unknown as NessaClient,
-  )
+  const create = vi.fn(() => {
+    throw refusing("agent_startup_deadline")
+  })
+  const effects = effectsAnswering({ "conversation.create": create })
   const failures = await Promise.all(
     [
       effects.create("00000000-0000-4000-8000-000000000001"),
@@ -1845,7 +1982,7 @@ it("hands the caller's signal to the upload, and stops offering a busy ticket on
 })
 
 it("lists the gateway's conversations as the panel's summaries", async () => {
-  const list = vi.fn(async () => ({
+  const list = vi.fn(async ({ archived }: { archived?: boolean }) => ({
     conversations: [
       {
         conversationId: "00000000-0000-4000-8000-000000000001",
@@ -1854,12 +1991,13 @@ it("lists the gateway's conversations as the panel's summaries", async () => {
         createdAtMs: 1,
         updatedAtMs: 2,
         running: true,
-        archived: false,
+        archived: archived === true,
       },
     ],
     complete: false,
+    serverNowMs: SERVER_NOW_MS,
   }))
-  const effects = effectsOf(() => ({ conversation: { list } }) as unknown as NessaClient)
+  const effects = effectsAnswering({ "conversation.list": list })
   await expect(effects.list(false)).resolves.toEqual({
     conversations: [
       {
@@ -1874,24 +2012,17 @@ it("lists the gateway's conversations as the panel's summaries", async () => {
     // The gateway's word that it left some out is carried, not dropped.
     complete: false,
   })
-  expect(list).toHaveBeenCalledWith({ archived: false })
+  expect(list).toHaveBeenLastCalledWith({ archived: false })
+  await effects.list(true)
+  expect(list).toHaveBeenLastCalledWith({ archived: true })
 })
 
 it("turns a refused or impossible list into the same word a stale view uses", async () => {
-  const refused = effectsOf(
-    () =>
-      ({
-        conversation: {
-          list: () =>
-            Promise.reject(
-              new NessaRpcError(
-                ConversationErrorCode.ConversationStorageUnavailable,
-                "conversation_storage_unavailable",
-              ),
-            ),
-        },
-      }) as unknown as NessaClient,
-  )
+  const refused = effectsAnswering({
+    "conversation.list": () => {
+      throw refusing(ConversationErrorCode.ConversationStorageUnavailable)
+    },
+  })
   const failure = await refused.list(false).catch((error: unknown) => error)
   expect(failure).toBeInstanceOf(ConversationReadFailedError)
   expect((failure as ConversationReadFailedError).reason).toBe("unavailable")
@@ -1903,54 +2034,44 @@ it("turns a refused or impossible list into the same word a stale view uses", as
 })
 
 it("archives, unarchives and deletes through the matching client calls", async () => {
-  const archive = vi.fn(async () => ({ requestId: "r", applied: true }))
-  const unarchive = vi.fn(async () => ({ requestId: "r", applied: true }))
-  const remove = vi.fn(async () => ({ requestId: "r", applied: true }))
-  const effects = effectsOf(
-    () =>
-      ({
-        conversation: { archive, unarchive, delete: remove },
-      }) as unknown as NessaClient,
-  )
+  const archive = vi.fn(applied)
+  const unarchive = vi.fn(applied)
+  const remove = vi.fn(applied)
+  const effects = effectsAnswering({
+    "conversation.archive": archive,
+    "conversation.unarchive": unarchive,
+    "conversation.delete": remove,
+  })
   await effects.archive("00000000-0000-4000-8000-000000000001", true)
+  expect([archive.mock.calls.length, unarchive.mock.calls.length]).toEqual([1, 0])
   await effects.archive("00000000-0000-4000-8000-000000000001", false)
   await effects.delete("00000000-0000-4000-8000-000000000001")
-  expect(archive).toHaveBeenCalledExactlyOnceWith("00000000-0000-4000-8000-000000000001")
-  expect(unarchive).toHaveBeenCalledExactlyOnceWith(
-    "00000000-0000-4000-8000-000000000001",
-  )
-  expect(remove).toHaveBeenCalledExactlyOnceWith("00000000-0000-4000-8000-000000000001")
+  const sent = {
+    requestId: expect.any(String),
+    conversationId: "00000000-0000-4000-8000-000000000001",
+  }
+  expect(archive).toHaveBeenCalledExactlyOnceWith(sent)
+  expect(unarchive).toHaveBeenCalledExactlyOnceWith(sent)
+  expect(remove).toHaveBeenCalledExactlyOnceWith(sent)
 })
 
 it.each([
-  // Any other code means only that whether it was deleted is not known.
-  [ConversationErrorCode.ConversationNotFound, undefined, "unknown"],
+  [ConversationErrorCode.ConversationNotFound, "no", undefined, "unknown"],
   [
     ConversationErrorCode.ConversationErasureIncomplete,
+    "unknown",
     "conversation-erasure-incomplete",
     "unknown",
   ],
-  // A delete answers it only once the conversation is deleted.
-  [ConversationErrorCode.AuditUnavailable, "deletion-unrecorded", "unknown"],
+  [ConversationErrorCode.AuditUnavailable, "unknown", "deletion-unrecorded", "unknown"],
 ] as const)(
   "reads a delete answered %s as the panel's own word",
-  async (code, reason, outcome) => {
-    const effects = effectsOf(
-      () =>
-        ({
-          conversation: {
-            delete: () =>
-              Promise.reject(
-                new NessaConversationControlError(
-                  "00000000-0000-4000-8000-000000000001",
-                  "action",
-                  undefined,
-                  new NessaRpcError(code, code),
-                ),
-              ),
-          },
-        }) as unknown as NessaClient,
-    )
+  async (code, applied, reason, outcome) => {
+    const effects = effectsAnswering({
+      "conversation.delete": () => {
+        throw refusing(code, { applied })
+      },
+    })
     const failure = await effects
       .delete("00000000-0000-4000-8000-000000000001")
       .catch((error: unknown) => error)
@@ -1978,22 +2099,11 @@ it.each([
 ])(
   "leaves a delete answered %s as the client rates it: not vouched for",
   async (code) => {
-    const effects = effectsOf(
-      () =>
-        ({
-          conversation: {
-            delete: () =>
-              Promise.reject(
-                new NessaConversationControlError(
-                  "00000000-0000-4000-8000-000000000001",
-                  "action",
-                  undefined,
-                  new NessaRpcError(code, code),
-                ),
-              ),
-          },
-        }) as unknown as NessaClient,
-    )
+    const effects = effectsAnswering({
+      "conversation.delete": () => {
+        throw refusing(code, { applied: "unknown" })
+      },
+    })
     const failure = await effects
       .delete("00000000-0000-4000-8000-000000000001")
       .catch((error: unknown) => error)
@@ -2179,17 +2289,32 @@ function askTarget() {
 }
 
 it("passes the captured question target and answers through the gateway adapter", async () => {
-  const answerQuestion = vi.fn(async () => ({ requestId: "action", applied: true }))
-  const effects = effectsOf(
-    () => ({ conversation: { answerQuestion } }) as unknown as NessaClient,
-  )
+  const answerQuestion = vi.fn(applied)
+  const effects = effectsAnswering({ "conversation.answerQuestion": answerQuestion })
   const target = askTarget()
   await effects.answerQuestion(target, [{ key: "field", values: ["value"] }])
   await effects.answerQuestion(target, [{ key: "field", values: [], ownWords: "Answer" }])
   await effects.answerQuestion(target, null)
+  const sent = {
+    requestId: expect.any(String),
+    conversationId: "00000000-0000-4000-8000-000000000001",
+    executionId: "turn",
+    question: "0".repeat(32),
+    questionId: "ask",
+  }
   expect(answerQuestion.mock.calls).toEqual([
-    [target, [{ key: "field", values: ["value"], ownWords: null }]],
-    [target, [{ key: "field", values: [], ownWords: "Answer" }]],
-    [target, null],
+    [
+      {
+        ...sent,
+        choices: [{ key: "field", values: ["value"], ownWords: null }],
+      },
+    ],
+    [
+      {
+        ...sent,
+        choices: [{ key: "field", values: [], ownWords: "Answer" }],
+      },
+    ],
+    [{ ...sent, choices: null }],
   ])
 })
