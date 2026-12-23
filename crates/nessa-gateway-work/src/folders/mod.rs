@@ -63,7 +63,7 @@ pub trait LibraryDoor: Send + Sync {
 
 pub struct FoldersArea {
     pub door: Arc<dyn LibraryDoor>,
-    pub library: Arc<dyn Library>,
+    pub library: Option<Arc<dyn Library>>,
 }
 
 impl FoldersArea {
@@ -83,15 +83,20 @@ impl FoldersArea {
         &self,
         caller: &Caller,
         request_id: &str,
-    ) -> Result<ConversationCaller, Refused<E>> {
+    ) -> Result<(ConversationCaller, &dyn Library), Refused<E>> {
         self.door.open(caller).await.map_err(Refused::Shared)?;
-        Ok(ConversationCaller {
+        let library = self
+            .library
+            .as_deref()
+            .ok_or(Refused::Shared(SharedRefusal::NotSupported))?;
+        let caller = ConversationCaller {
             organization_id: caller.organization().clone(),
             principal_id: caller.principal().clone(),
             surface_id: caller.credential().as_str().to_owned(),
             action_id: request_id.to_owned(),
             person: None,
-        })
+        };
+        Ok((caller, library))
     }
 }
 

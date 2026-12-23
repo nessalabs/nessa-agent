@@ -12,8 +12,8 @@ sources:
   - docs/state/tla/services/gateway/GithubReadBudget.tla
   - crates/nessa-gateway/src/github/application/budget.rs
   - crates/nessa-gateway/src/github/application/connections.rs
-  - crates/nessa-gateway/src/github/application/ports.rs
-  - crates/nessa-gateway/src/github/infrastructure/api.rs
+  - crates/nessa-github/src/application/ports.rs
+  - crates/nessa-github-https/src/api.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/GithubReadBudget.tla

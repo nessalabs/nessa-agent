@@ -492,6 +492,21 @@ pub fn invocation_history(
     Ok(history)
 }
 
+impl InvocationRecord {
+    /// The outcome the agent itself gave, as the domain reads the saved facts.
+    /// `None` too for a record whose facts contradict each other.
+    #[doc(hidden)]
+    pub fn agent_outcome(&self) -> Option<ExecutionOutcome> {
+        let told = self.provider_report.is_some()
+            || self
+                .events
+                .iter()
+                .any(|event| matches!(event.update(), ExecutionUpdate::Finished(_)));
+        told.then(|| invocation_history(self).ok()?.agent_outcome())
+            .flatten()
+    }
+}
+
 /// A prepared decline keeps its original edge before and after application.
 pub(super) fn validate_decline(
     invocation: &InvocationRecord,

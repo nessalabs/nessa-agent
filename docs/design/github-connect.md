@@ -15,7 +15,7 @@ phone or a second window sees the same one. The owner is
 
 | Fact | Owner | Kept in |
 | --- | --- | --- |
-| Which app, and GitHub's addresses | `github/infrastructure/app.rs` | `protocol/defaults/github-app.json`, or the file `NESSA_GITHUB_APP` names (checks point it at a fake GitHub on this machine) |
+| Which app, and GitHub's addresses | `nessa-github/src/application/app.rs` | `protocol/defaults/github-app.json`, or the file `NESSA_GITHUB_APP` names (checks point it at a fake GitHub on this machine) |
 | Signed out, waiting for a code, or signed in | `GithubConnections` | memory, and an encrypted vault entry when signed in |
 | The token and whose it is | `GithubTokenVault` | injected entry in the session-unlocked local vault. The key stays in gateway memory. A plaintext `sign-in.json` is deleted and not read ([1195](../adr/done/1195-isolate-github-sign-in.md)) |
 | Each step, for the owner to look back on | `DurableGithubAudit` | `<namespace>/conversations/audit/github`, one private file per record, never a token or a code; a `connect-ended` record names what decided it (`github_answered`, `deadline_passed`, `github_unreachable`, `store_failed`) |
@@ -191,9 +191,9 @@ read its app. See the [protocol table](../../protocol/README.md).
   GitHub, a memory store and a recording audit on a manual clock.
 - Read cancellation and vault generations: `tests/github/reads.rs`; real loopback
   HTTP cancellation and Disconnect: `tests/github/read_http.rs` (both under
-  `crates/nessa-server`).
+  `crates/nessa-gateway`).
 - The HTTP answers, fixed repository path, app file, encrypted vault entry and audit:
-  tests beside each in `github/infrastructure` and `github/domain`.
+  tests beside each in `nessa-github`, `nessa-github-https` and `github/infrastructure`.
 - The broker's fixed tool schemas and argument rejection:
   `composition/github_tools.rs`; the shell command environment drops the
   Nessa sign-in (`crates/nessa-mcp/src/main.rs`).

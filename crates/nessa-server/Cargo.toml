@@ -45,6 +45,7 @@ nessa-gateway-people = { path = "../nessa-gateway-people" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines" }
 nessa-gateway-sessions = { path = "../nessa-gateway-sessions" }
 nessa-gateway-work = { path = "../nessa-gateway-work" }
+nessa-product-values = { path = "../nessa-product-values" }
 nessa-gateway-desk = { path = "../nessa-gateway-desk" }
 nessa-compute = { path = "../nessa-compute" }
 nessa-gateway = { path = "../nessa-gateway" }
@@ -52,6 +53,7 @@ nessa-lambda-client = { path = "../nessa-lambda-client" }
 tempfile = "3"
 nessa-account-key = { path = "../nessa-account-key" }
 nessa-copies = { path = "../nessa-copies" }
+nessa-keychain = { path = "../nessa-keychain" }
 nessa-vault = { path = "../nessa-vault" }
 nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-catalog = { path = "../nessa-catalog" }
@@ -75,6 +77,7 @@ nessa-issues = { path = "../nessa-issues" }
 nessa-app-package = { path = "../nessa-app-package" }
 nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-apps-core = { path = "../nessa-apps-core" }
+nessa-github-https = { path = "../nessa-github-https" }
 nessa-github-provider = { path = "../nessa-github-provider" }
 # Turn and decision spans, sent only where config.json turns a sink on.
 nessa-telemetry = { path = "../nessa-telemetry", features = ["otel"] }

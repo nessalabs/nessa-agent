@@ -1,7 +1,12 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
-import { CRATE_LAYERS, crateLayerBase, crateLayerFailures } from "./crate-layers.mjs"
+import {
+  CRATE_LAYERS,
+  crateLayerBase,
+  crateLayerFailures,
+  withEmptyAreas,
+} from "./crate-layers.mjs"
 
 const layers = [
   "domain",
@@ -153,6 +158,78 @@ test("[BORDER-006] a use case names no I/O tool unless its crate is a whole cont
   only(
     crateLayerFailures(needs, whole(), since(tableWith({ crates: others }))),
     /became "whole"/,
+  )
+})
+
+test("[BORDER-011] a crate below the I/O tools names no outside crate that does I/O", () => {
+  const table = (changes) => tableWith({ outside: ["http", "rt/net"], ...changes })
+  const failures = (needs, changes) =>
+    crateLayerFailures(workspace(needs), table(changes))
+  for (const name of ["values", "ports", "words", "turns"])
+    only(
+      failures({ [name]: ["http"] }),
+      new RegExp(`${name}/Cargo.toml: must not depend on http: .* do no I/O`),
+    )
+  assert.deepEqual(failures({ files: ["http"], store: ["http"], server: ["http"] }), [])
+  assert.deepEqual(failures({ turns: [{ name: "http", kind: "dev" }] }), [])
+  const whole = { ...crates, turns: { layer: "use cases", whole: true } }
+  assert.deepEqual(failures({ turns: ["http"] }, { crates: whole }), [])
+  const listed = { toRemove: [{ from: "turns", to: "http", piece: "S" }] }
+  assert.deepEqual(failures({ turns: ["http"] }, listed), [])
+  only(failures({}, listed), /turns -> http is gone or allowed now/)
+})
+
+test("[BORDER-011] a part of an outside crate counts when its feature is asked for", () => {
+  const failures = (features) =>
+    crateLayerFailures(
+      workspace({ turns: [{ name: "rt", kind: null, features }] }),
+      tableWith({ outside: ["rt/net", "rt/fs"] }),
+    )
+  assert.deepEqual(failures(["sync"]), [])
+  only(failures(["sync", "net"]), /must not depend on rt\/net/)
+  assert.equal(failures(["full"]).length, 2)
+})
+
+test("[BORDER-011] a part counts when a feature of the crate itself turns it on", () => {
+  const failures = (features, dep = {}) =>
+    crateLayerFailures(
+      workspace({ turns: [{ name: "rt", kind: null, ...dep }] }).map((pkg) =>
+        pkg.name === "turns" ? { ...pkg, features } : pkg,
+      ),
+      tableWith({ outside: ["rt/net"] }),
+    )
+  const refused = /must not depend on rt\/net/
+  only(failures({ default: ["online"], online: ["rt/net"] }), refused)
+  only(failures({ online: ["rt?/net"] }, { optional: true }), refused)
+  only(failures({ online: ["loop/net"] }, { rename: "loop" }), refused)
+  assert.deepEqual(failures({ online: ["rt/sync", "net"] }), [])
+  assert.deepEqual(failures({ "test-support": ["rt/net"] }), [])
+})
+
+test("[BORDER-011] a name given to an outside crate may bring the uses it finds", () => {
+  const toRemove = [{ from: "turns", to: "http", piece: "S" }]
+  const head = tableWith({ outside: ["http"], toRemove })
+  const needs = workspace({ turns: ["http"] })
+  const since = (outside) => ({
+    ref: "origin/build/sdk",
+    table: tableWith({ outside }),
+  })
+  assert.deepEqual(crateLayerFailures(needs, head, since(undefined)), [])
+  assert.deepEqual(crateLayerFailures(needs, head, since(["sockets"])), [])
+  only(crateLayerFailures(needs, head, since(["http"])), /which only shrinks/)
+  const swapped = {
+    ref: "origin/build/sdk",
+    table: tableWith({
+      outside: ["http", "sockets"],
+      toRemove: [{ from: "turns", to: "sockets", piece: "S" }],
+    }),
+  }
+  only(crateLayerFailures(needs, head, swapped), /which only shrinks/)
+  const both = tableWith({ outside: ["http", "sockets"], toRemove })
+  assert.deepEqual(crateLayerFailures(needs, both, swapped), [])
+  only(
+    crateLayerFailures(workspace(), tableWith({ outside: ["files"] })),
+    /files is ours/,
   )
 })
 
@@ -315,6 +392,106 @@ test("[BORDER-005] one entry that goes pays for one that comes", () => {
     ),
     /chats -> store was added/,
   )
+})
+
+test("[BORDER-005] the gateway may name an area's crate from the change that first fills it", () => {
+  const withGateway = {
+    ...crates,
+    "nessa-gateway": { layer: "adapters" },
+    "gate-work": { layer: "adapters", area: "work" },
+  }
+  const filled = { "gate-people": ["words"], "gate-work": ["words"] }
+  const failures = (entries, empty, areas = filled) => {
+    const needs = { ...areas }
+    for (const { from, to } of entries) (needs[from] ??= []).push(to)
+    return crateLayerFailures(
+      workspace(needs, Object.keys(withGateway)),
+      tableWith({ crates: withGateway, toRemove: entries }),
+      { ref: "origin/build/sdk", table: tableWith({ crates: withGateway }), empty },
+    )
+  }
+  const names = (to, extra) => ({ from: "nessa-gateway", to, piece: "P", ...extra })
+  const people = names("gate-people")
+  assert.deepEqual(failures([people], ["gate-people"]), [])
+  assert.deepEqual(
+    failures([people, names("gate-work")], ["gate-people", "gate-work"]),
+    [],
+  )
+  only(failures([people], []), /which only shrinks/)
+  only(failures([people], ["gate-people"], {}), /which only shrinks/)
+  only(failures([people], ["gate-work"]), /which only shrinks/)
+  only(failures([names("gate-people", { piece: "S" })], ["gate-people"]), /only shrinks/)
+  only(failures([{ ...people, from: "program" }], ["gate-people"]), /which only shrinks/)
+  const twice = failures([people, people], ["gate-people"])
+  assert.match(twice.join("\n"), /is in "toRemove" twice/)
+  assert.match(twice.join("\n"), /gate-people was added/)
+  only(
+    failures([people, names("store")], ["gate-people"]),
+    /nessa-gateway -> store was added/,
+  )
+})
+
+test("[BORDER-005] a new name for an area's crate buys the gateway no second entry", () => {
+  const { "gate-people": people, ...others } = crates
+  const withGateway = { ...others, "nessa-gateway": { layer: "adapters" } }
+  const renamed = {
+    ...withGateway,
+    "gate-persons": { ...people, movedFrom: "gate-people" },
+  }
+  const entry = {
+    from: "nessa-gateway",
+    to: "gate-persons",
+    piece: "P",
+    movedFrom: "gate-people",
+  }
+  only(
+    crateLayerFailures(
+      workspace(
+        { "nessa-gateway": ["gate-persons"], "gate-persons": ["words"] },
+        Object.keys(renamed),
+      ),
+      tableWith({ crates: renamed, toRemove: [entry] }),
+      {
+        ref: "origin/build/sdk",
+        table: tableWith({ crates: { ...withGateway, "gate-people": people } }),
+        empty: ["gate-people"],
+      },
+    ),
+    /nessa-gateway -> gate-persons was added/,
+  )
+})
+
+test("[BORDER-005] an area's crate is empty while its manifest depends on nothing", () => {
+  const table = tableWith({ crates })
+  const base = (manifest) => {
+    const show = ([command, path]) => {
+      if (command === "rev-parse") return "abc"
+      return path === `fork:${CRATE_LAYERS}` ? JSON.stringify(table) : manifest
+    }
+    return withEmptyAreas(
+      crateLayerBase({}, show, () => "fork"),
+      show,
+    )
+  }
+  for (const manifest of [
+    "[dependencies]\n",
+    "[package]\nname = 'a'\n\n[dependencies]\n# { path = '../b' }\n\n[lints]\nworkspace = true\n",
+  ])
+    assert.deepEqual(base(manifest).empty, ["gate-people"], manifest)
+  for (const manifest of [
+    undefined,
+    '[dependencies]\nwords = { path = "../words" }\n',
+    '[dependencies]\nwords.path = "../words"\n',
+    "[dependencies]\nwords.workspace = true\n",
+    '[dependencies]\nserde = "1"\n',
+    "[dependencies.words]\npath = '../words'\n",
+    "[dependencies]\n[target.'cfg(unix)'.dependencies]\nlibc = '1'\n",
+    "[dependencies]\n\n[dev-dependencies]\nwords.workspace = true\n",
+  ])
+    assert.deepEqual(base(manifest).empty, [], manifest)
+  assert.equal(withEmptyAreas(null), null)
+  const missing = { ref: "fork", missing: true }
+  assert.deepEqual(withEmptyAreas(missing), missing)
 })
 
 test("[BORDER-006] a whole crate keeps its mark under a new name, once", () => {

@@ -15,16 +15,14 @@ use nessa_protocol::product::methods::{
 };
 
 use super::refusals::{unchanged, Unchanged};
-use super::{malformed, FoldersArea};
+use super::{malformed, FoldersArea, Library};
 
-impl FoldersArea {
-    async fn arrange<E: Unchanged>(
-        &self,
-        by: ConversationCaller,
-        change: LibraryChange,
-    ) -> Result<Arranged, Refused<E>> {
-        self.library.arrange(by, change).await.map_err(unchanged)
-    }
+async fn arrange<E: Unchanged>(
+    library: &dyn Library,
+    by: ConversationCaller,
+    change: LibraryChange,
+) -> Result<Arranged, Refused<E>> {
+    library.arrange(by, change).await.map_err(unchanged)
 }
 
 fn folder<E>(id: &str) -> Result<FolderId, Refused<E>> {
@@ -58,12 +56,12 @@ impl Handle<FolderCreate> for FoldersArea {
         caller: &Caller,
         params: FolderCreateParams,
     ) -> Result<FolderChangeResult, Refused<FolderCreateError>> {
-        let by = self.acting(caller, &params.request_id).await?;
+        let (by, library) = self.acting(caller, &params.request_id).await?;
         let change = LibraryChange::NewFolder {
             name: name(params.name)?,
             place: place(&params.place)?,
         };
-        let arranged = self.arrange(by, change).await?;
+        let arranged = arrange(library, by, change).await?;
         Ok(answer(params.request_id, arranged))
     }
 }
@@ -75,13 +73,13 @@ impl Handle<FolderRename> for FoldersArea {
         caller: &Caller,
         params: FolderRenameParams,
     ) -> Result<FolderChangeResult, Refused<FolderRenameError>> {
-        let by = self.acting(caller, &params.request_id).await?;
+        let (by, library) = self.acting(caller, &params.request_id).await?;
         let change = LibraryChange::RenameFolder {
             id: folder(&params.folder_id)?,
             expected: name(params.expected_name)?,
             name: name(params.name)?,
         };
-        let arranged = self.arrange(by, change).await?;
+        let arranged = arrange(library, by, change).await?;
         Ok(answer(params.request_id, arranged))
     }
 }
@@ -93,12 +91,12 @@ impl Handle<FolderMove> for FoldersArea {
         caller: &Caller,
         params: FolderMoveParams,
     ) -> Result<FolderChangeResult, Refused<FolderMoveError>> {
-        let by = self.acting(caller, &params.request_id).await?;
+        let (by, library) = self.acting(caller, &params.request_id).await?;
         let change = LibraryChange::MoveFolder {
             id: folder(&params.folder_id)?,
             place: place(&params.place)?,
         };
-        let arranged = self.arrange(by, change).await?;
+        let arranged = arrange(library, by, change).await?;
         Ok(answer(params.request_id, arranged))
     }
 }
@@ -110,11 +108,11 @@ impl Handle<FolderDelete> for FoldersArea {
         caller: &Caller,
         params: FolderDeleteParams,
     ) -> Result<LibraryChangeResult, Refused<FolderDeleteError>> {
-        let by = self.acting(caller, &params.request_id).await?;
+        let (by, library) = self.acting(caller, &params.request_id).await?;
         let change = LibraryChange::DeleteFolder {
             id: folder(&params.folder_id)?,
         };
-        let arranged = self.arrange(by, change).await?;
+        let arranged = arrange(library, by, change).await?;
         Ok(LibraryChangeResult {
             request_id: params.request_id,
             applied: arranged.applied,

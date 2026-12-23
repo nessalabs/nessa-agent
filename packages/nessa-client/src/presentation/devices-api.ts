@@ -19,20 +19,7 @@ export type DevicesApi = {
 export function createDevicesApi(port: RpcRequester): DevicesApi {
   const session = checkedRequests(port)
   return {
-    list: async () => devicesList(await session.request(ProductMethod.DevicesList, {})),
+    list: async () =>
+      (await session.request(ProductMethod.DevicesList, {})) as DevicesListResult,
   }
-}
-
-/** What the schema cannot say about a machine: nothing uses more than it has. */
-function devicesList(value: unknown): DevicesListResult {
-  const answer = value as DevicesListResult
-  const hub = answer.hub
-  if (
-    hub &&
-    (hub.memoryUsedBytes > hub.memoryTotalBytes ||
-      hub.diskUsedBytes > hub.diskTotalBytes ||
-      (hub.disks ?? []).some((disk) => disk.usedBytes > disk.totalBytes))
-  )
-    throw new TypeError("Invalid devices list")
-  return answer
 }

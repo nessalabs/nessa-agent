@@ -1502,6 +1502,14 @@ impl SessionManager {
                 .map_or(&[], |snapshot| &snapshot.invocations),
         )
     }
+    /// [`Self::read_invocations`] over the whole observed snapshot, or `None`
+    /// before one exists.
+    pub(crate) async fn read_observed<T>(
+        &self,
+        inspect: impl FnOnce(Option<&SessionSnapshot>) -> T,
+    ) -> T {
+        inspect(self.evidence.lock().await.observed())
+    }
     /// Each observed invocation that `pick` keeps, read in saved order under
     /// the evidence lock with its index and all saved execution identities.
     pub(crate) async fn pick_invocations<T>(

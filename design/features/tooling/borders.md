@@ -39,6 +39,8 @@ gives every crate its layer:
   its domain and use cases from naming its infrastructure.
 - `expected` holds the crates that don't exist yet, with the piece that brings
   each.
+- `outside` names the crates of other people that do I/O, such as reqwest, and
+  parts of one by feature, such as `tokio/net`. They stand with the I/O tools.
 - `toRemove` holds today's violations, each with the piece that removes it.
 - `pieces` are the parts of issue 2634, by letter. `cloud` is the work on Nessa
   Cloud beside it.
@@ -51,11 +53,13 @@ gives every crate its layer:
 | BORDER-002 | Only the front and composition name an adapter. Tests may, in `[dev-dependencies]`. Build, optional and platform dependencies count like any other, except an optional one that only the features of BORDER-008 turn on. | `[BORDER-002]` |
 | BORDER-003 | A crate of one gateway area names no crate of another area. | `[BORDER-003]` |
 | BORDER-004 | Every crate of the workspace has a layer, the table names no crate that is neither here nor expected, and no list in it names a crate of a higher layer, or an adapter for an adapter. A crate that sits in the repository but not in its workspace can't be used. | `[BORDER-004]` |
-| BORDER-005 | `toRemove` shrinks. An entry whose dependency is gone fails until it is taken off. An entry that comes needs one that goes, with two exceptions: a crate that arrives in the change may bring its own, and code that moves to another crate may take one along, which names in `movedFrom` the crate it came from. An entry can be taken along once in a change. | `[BORDER-005]`, compared with the base of the pull request |
+| BORDER-005 | `toRemove` shrinks. An entry whose dependency is gone fails until it is taken off. An entry that comes needs one that goes, with three exceptions: a crate that arrives in the change may bring its own; `nessa-gateway` may name an area's crate from the change that puts the first code in it, for piece P, until its handlers have followed; and code that moves to another crate may take one along, which names in `movedFrom` the crate it came from. An entry can be taken along once in a change. | `[BORDER-005]`, compared with the base of the pull request |
 | BORDER-006 | A use case names no I/O tool unless its crate is marked `whole`, and no crate can become `whole`. A `whole` crate that gets a new name keeps the mark, with its old name in `movedFrom`. One that is split doesn't share it. | `[BORDER-006]`, compared with the base too |
 | BORDER-008 | `test-support` and `contract-tests` lend test code to other crates' tests, so no manifest builds a program with them: only `[dev-dependencies]` and the dependencies of BORDER-002's exception ask for them, and no other feature turns them on. nessa-sandbox's two stand-in programs are asked for by name, with `--features contract-tests`. | `[BORDER-008]` in `test-features.test.mjs` |
 | BORDER-009 | No crate takes in a source file of another crate, by `#[path]` or `include!`. Today's are listed in [`crate-includes.json`](../../../scripts/architecture/crate-includes.json), each under `tests` or `benches`, or a `#[path]` with `#[cfg(test)]` right above it. That none joins the list, or changes its name in it, is for the reviewer. | `[BORDER-009]` in `crate-includes.test.mjs` |
 | BORDER-010 | A listed file may carry the number of files that lean on it, found by `crate::` and a name in `modules`. The number only falls, and at none the file is taken out. No entry carries one yet; the conversation stores bring the first. | `[BORDER-010]`, compared with the base of the pull request |
+| BORDER-011 | A crate below the I/O tools names no crate or part in `outside`, unless it is `whole`. Today's uses are in `toRemove`, under BORDER-005. A name that joins `outside` may bring the uses it finds into `toRemove`. | `[BORDER-011]`, compared with the base of the pull request |
+| BORDER-012 | Every method with a handler in an area's crate is on the areas' list, `answered_by_areas!` in [`areas.rs`](../../../crates/nessa-gateway/src/product/areas.rs), so the socket can't still answer it the old way. The handlers that wait to be connected are in [`area-handlers.json`](../../../scripts/architecture/area-handlers.json), which only shrinks. | `[BORDER-012]` in `area-handlers.test.mjs` |
 
 `node scripts/check-architecture.mjs` runs them, which `just test ci` and the
 `gateway-contract` job in CI both do.
@@ -110,6 +114,8 @@ that nessa-server uses, or there is nothing to compile.
 - **Must not depend on.** Write what the crate needs as a trait it owns, let an
   adapter answer it, and wire the two in nessa-server.
 - **Has no layer.** Add the crate to `crates` with the lowest layer that fits.
+- **Has a handler here, but the gateway still answers it elsewhere.** Add the
+  method to `answered_by_areas!` and delete the old handler in the same change.
 - **Take it off.** The change removed a violation. Delete its line.
 - **Over its limit.** Look at what `just rebuild-cost <crate>` says. If a new
   crate depends on this one, give it a port in a smaller crate. If the code only
@@ -122,8 +128,13 @@ that nessa-server uses, or there is nothing to compile.
   few of them.
 - A change of the table itself, such as a longer `beside` or another layer. The
   reviewer and the lead of issue 2634 hold that.
-- A crate from outside the repository that does I/O, such as reqwest, or one
-  that `[patch]` in `Cargo.toml` replaces with a folder.
+- An outside crate that does I/O and isn't in `outside` yet, one that `[patch]`
+  in `Cargo.toml` replaces with a folder, and files, sockets and programs opened
+  with Rust's own `std`. The reviewer looks for these.
+- A use written in the same change that puts its crate in `outside`. The
+  comparison takes it for one that was there.
+- An area's handler that is written through another name for `Handle`, and a new
+  name for a method that still waits in `area-handlers.json`: connect it first.
 - What a crate reaches through others. `rust-dependency-graphs.mjs` refuses a
   few of those for the crates that phones and other clients build.
   `core-crates.mjs` keeps `nessa-*-core` crates free of any dependency.

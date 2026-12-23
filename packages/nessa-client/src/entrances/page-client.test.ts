@@ -372,6 +372,26 @@ describe("the calls a plugin's page has by topic", () => {
     await Promise.all(asked)
   })
 
+  it("[PAGECLIENT-009|test|page-says-it-gave-up] tell the window which call was given up, and nothing once it was answered", async () => {
+    const { nessa, said, answer } = page()
+    const cancel = new AbortController()
+    const { records } = nessa.calls
+    const late = failed(records.set({ key: "a", json: "1" }, { timeoutMs: 5 }))
+    const cancelled = failed(
+      records.set({ key: "a", json: "1" }, { signal: cancel.signal }),
+    )
+    const answered = records.get({ key: "a" })
+    answer(2, {})
+    await answered
+    cancel.abort()
+    expect(await cancelled).toMatchObject({ applied: "unknown" })
+    expect(await late).toMatchObject({ reason: "timed_out", applied: "unknown" })
+    expect(said.slice(3)).toEqual([
+      { jsonrpc: "2.0", method: "nessa/forget", params: { id: said[1]?.id } },
+      { jsonrpc: "2.0", method: "nessa/forget", params: { id: said[0]?.id } },
+    ])
+  })
+
   it("[PAGECLIENT-008|test|wait-reaches-the-window] say how long they wait only when that is longer than usual", async () => {
     const { nessa, said } = page()
     const { sessions } = nessa.calls
@@ -422,7 +442,7 @@ describe("the calls a plugin's page has by topic", () => {
     },
   )
 
-  it("[PAGECLIENT-008|test|close-ends-the-calls] end when the page's client is closed, and send nothing after", async () => {
+  it("[PAGECLIENT-008|test|close-ends-the-calls] end when the page's client is closed, and make no call after", async () => {
     const { nessa, said, answer } = page()
     const read = failed(nessa.calls.records.get({ key: "a" }))
     const write = failed(nessa.calls.records.set({ key: "a", json: "1" }))
@@ -434,7 +454,7 @@ describe("the calls a plugin's page has by topic", () => {
       reason: "not_connected",
       applied: "no",
     })
-    expect(said).toHaveLength(2)
+    expect(said.filter(({ method }) => method === "nessa/call")).toHaveLength(2)
   })
 })
 

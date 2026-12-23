@@ -8,9 +8,8 @@ use nessa_mcp_authorization::application::team_credentials::{
     TeamAuditRecord, TeamCredentialAudit,
 };
 
-use super::team_app::{
-    ConvertedApp, GithubAppApi, GithubAppRegistration, GithubAppRegistry, Registered,
-};
+use super::team_app::{GithubAppRegistration, GithubAppRegistry, Registered};
+use nessa_github::application::{ConvertedApp, GithubAppApi};
 
 const AUDIT_SUBJECT: &str = "github-app";
 const AUDIT_ACTION: &str = "github_app.register";

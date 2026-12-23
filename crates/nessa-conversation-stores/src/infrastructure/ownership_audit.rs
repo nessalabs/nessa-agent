@@ -1,10 +1,14 @@
 //! Immutable ownership transition evidence using the existing durable audit writer.
-use super::mode_audit::write_once;
+use super::evidence_record::told_id;
+use super::mode_audit::write_telling;
 use crate::application::ConversationError;
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_sdk::application::agent_execution::subagents::{OwnershipAudit, PortFailure};
-use nessa_sdk::domain::agent_execution::subagents::{Initiator, OwnershipEvidence};
+use nessa_sdk::domain::agent_execution::subagents::{
+    Initiator, OwnershipEvidence, OwnershipMeaning,
+};
+use nessa_telemetry::Fact;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{path::PathBuf, sync::Arc};
@@ -38,69 +42,36 @@ impl OwnershipAudit for DurableOwnershipAudit {
         let id = format!("ownership-{:x}", Sha256::digest(bytes));
         value["observedAtMs"] = json!(self.clock.unix_milliseconds());
         // A failed physical acknowledgement is uncertain; do not promise rollback.
-        write_once(self.directory.clone(), id, value)
+        write_telling(self.directory.clone(), id, value, fact(evidence))
             .await
             .map_err(|_| PortFailure::Uncertain)
     }
 }
 
+fn fact(evidence: &OwnershipEvidence) -> Option<Fact> {
+    let helper = evidence.child_lifetime.as_ref()?;
+    let name = match evidence.after {
+        OwnershipMeaning::Reserved => "helper.requested",
+        OwnershipMeaning::Prepared => "helper.prepared",
+        OwnershipMeaning::Attached => "helper.agent_started",
+        OwnershipMeaning::Ready => "helper.ready",
+        OwnershipMeaning::TaskAdmitted => "helper.task_given",
+        OwnershipMeaning::Unconfirmed => "helper.unconfirmed",
+        OwnershipMeaning::Draining => "helper.stopping",
+        OwnershipMeaning::Ended => "helper.ended_without_task",
+        OwnershipMeaning::StartupFailed => "helper.start_failed",
+        OwnershipMeaning::Submitted
+        | OwnershipMeaning::Suppressed
+        | OwnershipMeaning::Absent
+        | OwnershipMeaning::Open
+        | OwnershipMeaning::Closing
+        | OwnershipMeaning::Closed => return None,
+    };
+    let fact = Fact::new(name).id("helper", &told_id(helper.as_str()));
+    Some(fact.id("parent", &told_id(evidence.parent_lifetime.as_str())))
+}
+
 #[cfg(feature = "own-tests")]
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use nessa_sdk::domain::agent_execution::subagents::{AgentLifetimeId, OwnershipMeaning};
-    use serde_json::Value;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    struct TestClock(AtomicU64);
-    impl Clock for TestClock {
-        fn unix_milliseconds(&self) -> u64 {
-            self.0.load(Ordering::SeqCst)
-        }
-    }
-    fn evidence() -> OwnershipEvidence {
-        OwnershipEvidence {
-            parent_lifetime: AgentLifetimeId::new("parent").unwrap(),
-            child_lifetime: None,
-            close_operation: None,
-            close_detail: None,
-            before: OwnershipMeaning::Absent,
-            after: OwnershipMeaning::Open,
-            cause: None,
-            initiator: Initiator::Runtime,
-        }
-    }
-    #[tokio::test]
-    async fn ownership_audit_retry_retains_first_observation_after_clock_and_adapter_restart() {
-        let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("ownership");
-        let clock = Arc::new(TestClock(42.into()));
-        let audit = DurableOwnershipAudit::new(directory.clone(), clock.clone()).unwrap();
-        audit.record(&evidence()).await.unwrap();
-        let files: Vec<_> = std::fs::read_dir(&directory)
-            .unwrap()
-            .map(|file| file.unwrap().path())
-            .collect();
-        assert_eq!(files.len(), 1);
-        let first = std::fs::read(&files[0]).unwrap();
-        let value: Value = serde_json::from_slice(&first).unwrap();
-        assert_eq!(value["observedAtMs"], 42);
-        assert_eq!(value["parentLifetime"], "parent");
-        assert_eq!(value["before"], "Absent");
-        assert_eq!(value["after"], "Open");
-        assert_eq!(value["initiator"]["kind"], "runtime");
-        clock.0.store(900, Ordering::SeqCst);
-        drop(audit);
-        let restarted = DurableOwnershipAudit::new(directory.clone(), clock).unwrap();
-        restarted.record(&evidence()).await.unwrap();
-        assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
-        assert_eq!(std::fs::read(&files[0]).unwrap(), first);
-        std::fs::remove_file(&files[0]).unwrap();
-        std::fs::remove_dir(&directory).unwrap();
-        std::fs::write(&directory, b"not a directory").unwrap();
-        assert_eq!(
-            restarted.record(&evidence()).await,
-            Err(PortFailure::Uncertain)
-        );
-    }
-}
+#[path = "../../tests/conversation/ownership_audit.rs"]
+mod tests;

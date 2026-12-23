@@ -9,8 +9,9 @@ use super::saved_turns::{self, dispatched, ended_owed, stopped_owed};
 use super::AgentError;
 use crate::agent_execution::{
     executions::ExecutionRequest,
-    sessions::{InvocationRecord, StorageError},
+    sessions::{InvocationRecord, SessionSnapshot, StorageError},
 };
+use nessa_agent_core::fate::Owing;
 use nessa_agent_domain::agent_execution::{
     executions::{ExecutionId, Resumption, SchedulingCause, SubmissionMode},
     prompts::{PromptText, UserMessage},
@@ -127,11 +128,33 @@ pub(crate) fn validate_saved_resumption(
 /// This is the historical counterpart of `Agent::owed_turns`, sharing its
 /// supersession rules. It grants no permission or instruction to resume. An
 /// exhausted chain remains owed until the host declines it; a running final
-/// attempt is therefore still an exact Stop target.
-pub fn owed_turn_ids(history: &[InvocationRecord]) -> Vec<ExecutionId> {
-    saved_turns::owed(history, |_| false)
+/// attempt is therefore still an exact Stop target. A turn that only lacks its
+/// ending is here too, since opening the Agent has that to settle.
+pub fn owed_turn_ids(snapshot: &SessionSnapshot) -> Vec<ExecutionId> {
+    owed_ids(snapshot, |_| true)
+}
+
+/// Those of [`owed_turn_ids`] whose words will be sent to the agent again.
+pub fn resumable_turn_ids(snapshot: &SessionSnapshot) -> Vec<ExecutionId> {
+    owed_ids(snapshot, |owing| matches!(owing, Owing::Resume { .. }))
+}
+
+/// Those of [`owed_turn_ids`] the agent had finished: only their result or
+/// ending is still to be saved (`Agent::settle_finished_turns`).
+pub fn finished_turn_ids(snapshot: &SessionSnapshot) -> Vec<ExecutionId> {
+    owed_ids(snapshot, |owing| owing == Owing::Finish)
+}
+
+fn owed_ids(snapshot: &SessionSnapshot, wanted: impl Fn(Owing) -> bool) -> Vec<ExecutionId> {
+    saved_turns::owed(snapshot, |_| false)
         .into_iter()
-        .map(|owed| history[owed.index].request.execution_id.clone())
+        .filter(|owed| wanted(owed.owing))
+        .map(|owed| {
+            snapshot.invocations[owed.index]
+                .request
+                .execution_id
+                .clone()
+        })
         .collect()
 }
 

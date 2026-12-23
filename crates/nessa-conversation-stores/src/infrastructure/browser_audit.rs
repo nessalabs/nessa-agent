@@ -1,11 +1,13 @@
-use super::mode_audit::commit_once;
+use super::evidence_record::told_id;
+use super::mode_audit::commit_new;
 use crate::application::{
     AuditedBasis, BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord, ConversationError,
-    ConversationFuture,
+    ConversationFuture, ReviewChoice,
 };
 use crate::domain::ChatAccess;
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::create_directory;
+use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Arc};
 
@@ -219,15 +221,50 @@ impl BrowserAudit for DurableBrowserAudit {
             kept_id(&record.execution),
             record.operation_id
         );
+        let fact = fact(&record);
         let mut value = stored(&record);
         value["observedAtMs"] = json!(self.clock.unix_milliseconds());
         let directory = self.directory.clone();
         Box::pin(async move {
-            nessa_telemetry::blocking(move || keep_attempt(&directory, &id, value))
-                .await
-                .map_err(|_| ConversationError::Audit)?
+            nessa_telemetry::blocking(move || {
+                if keep_attempt(&directory, &id, value)? {
+                    Run::here().raise(fact);
+                }
+                Ok(())
+            })
+            .await
+            .map_err(|_| ConversationError::Audit)?
         })
     }
+}
+
+fn fact(record: &BrowserAuditRecord) -> Fact {
+    let failed = |name, code: &str| Fact::new(name).id("failure", kept_code(code));
+    let fact = match &record.outcome {
+        BrowserAuditOutcome::Requested => Fact::new("browser.use_requested"),
+        BrowserAuditOutcome::ReviewAsked { sites } => {
+            Fact::new("browser.asking_person").number("sites", sites.len() as u64)
+        }
+        BrowserAuditOutcome::Reviewed { choice, cause, .. } => {
+            let fact = match choice {
+                ReviewChoice::Allowed | ReviewChoice::AllowedAlways | ReviewChoice::Denied => {
+                    Fact::new("browser.person_answered").word("answer", choice.as_str())
+                }
+                ReviewChoice::Ended => Fact::new("browser.ask_ended"),
+                ReviewChoice::NotShown => Fact::new("browser.ask_not_shown"),
+            };
+            fact.id_some("cause", cause.map(kept_code))
+        }
+        BrowserAuditOutcome::Granted => Fact::new("browser.use_allowed"),
+        BrowserAuditOutcome::Replayed { .. } => Fact::new("browser.answered_as_before"),
+        BrowserAuditOutcome::NotStarted { code } => failed("browser.not_started", code),
+        BrowserAuditOutcome::Delivered => Fact::new("browser.used"),
+        BrowserAuditOutcome::Refused { code } => failed("browser.use_refused", code),
+        BrowserAuditOutcome::Unconfirmed { code } => failed("browser.use_unconfirmed", code),
+    };
+    fact.id("tool", &record.tool)
+        .id("conversation", &record.conversation.to_string())
+        .id("turn", &told_id(&record.execution))
 }
 
 const ATTEMPTS_KEPT: u32 = 16;
@@ -236,7 +273,7 @@ fn keep_attempt(
     directory: &std::path::Path,
     base: &str,
     mut value: Value,
-) -> Result<(), ConversationError> {
+) -> Result<bool, ConversationError> {
     for attempt in 1..=ATTEMPTS_KEPT {
         let id = if attempt == 1 {
             base.to_owned()
@@ -244,8 +281,8 @@ fn keep_attempt(
             format!("{base}-{attempt}")
         };
         value["recordId"] = json!(id);
-        if commit_once(directory, &id, &value).is_ok() {
-            return Ok(());
+        if let Ok(new) = commit_new(directory, &id, &value) {
+            return Ok(new);
         }
     }
     Err(ConversationError::Audit)

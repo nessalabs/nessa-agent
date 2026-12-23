@@ -1,10 +1,12 @@
 import { dirname } from "node:path"
 import { baseRef, comparesBase } from "./eval-old-places.mjs"
-import { isForTests } from "./test-features.mjs"
+import { featuresLent, isForTests } from "./test-features.mjs"
 
 export const CRATE_LAYERS = "scripts/architecture/crate-layers.json"
 
 const IO_TOOLS = "I/O tools"
+
+const GATEWAY = "nessa-gateway"
 
 const PLACE_IT = `the lead of issue 2634 owns ${CRATE_LAYERS}`
 
@@ -12,15 +14,28 @@ const edgeKey = ({ from, to }) => `${from} -> ${to}`
 
 const own = (table, name) => (Object.hasOwn(table, name) ? table[name] : undefined)
 
-function internalNeeds(packages) {
+const outsideOf = (table) => new Set(table.outside ?? [])
+
+function outsideNames(pkg, dep, outside) {
+  const asked = [...(dep.features ?? []), ...featuresLent(pkg, dep)]
+  return [...outside].filter((entry) => {
+    const [name, part] = entry.split("/")
+    if (name !== dep.name) return false
+    return !part || asked.includes(part) || asked.includes("full")
+  })
+}
+
+function needsOf(packages, outside) {
   const names = new Set(packages.map((pkg) => pkg.name))
   return new Map(
     packages.map((pkg) => [
       pkg.name,
       new Set(
         (pkg.dependencies ?? [])
-          .filter((dep) => names.has(dep.name) && !isForTests(pkg, dep))
-          .map((dep) => dep.name),
+          .filter((dep) => !isForTests(pkg, dep))
+          .flatMap((dep) =>
+            names.has(dep.name) ? [dep.name] : outsideNames(pkg, dep, outside),
+          ),
       ),
     ]),
   )
@@ -30,6 +45,10 @@ function refusal(from, to, table) {
   const user = own(table.crates, from)
   const used = own(table.crates, to)
   const rank = (crate) => table.layers.indexOf(crate.layer)
+  if (!used) {
+    if (user.whole || rank(user) >= table.layers.indexOf(IO_TOOLS)) return null
+    return `${user.layer} do no I/O. Say what ${from} needs as a port in its own words, let an adapter answer it with ${to}, and wire the two in composition`
+  }
   if (user.area && used.area && user.area !== used.area)
     return `an area's crate names no other area's. Move what both need into a use case or domain crate`
   if (user.only) {
@@ -49,13 +68,14 @@ function refusal(from, to, table) {
 export function crateLayerFindings(packages, table) {
   const edges = []
   const unplaced = []
-  for (const [from, needs] of internalNeeds(packages)) {
+  const outside = outsideOf(table)
+  for (const [from, needs] of needsOf(packages, outside)) {
     if (!own(table.crates, from)) {
       unplaced.push(from)
       continue
     }
     for (const to of needs) {
-      if (!own(table.crates, to)) continue
+      if (!own(table.crates, to) && !outside.has(to)) continue
       const why = refusal(from, to, table)
       if (why !== null) edges.push({ from, to, why })
     }
@@ -95,6 +115,9 @@ function tableFailures(names, table) {
     if (!table.pieces.includes(piece))
       failures.push(`${name} waits for piece "${piece}", which is not in "pieces"`)
   }
+  for (const name of outsideOf(table))
+    if (names.has(name) || own(table.crates, name))
+      failures.push(`${name} is ours, so it has a layer and is not "outside"`)
   return failures.map((failure) => `${CRATE_LAYERS}: ${failure}`)
 }
 
@@ -124,13 +147,33 @@ export function crateLayerBase(variables, show, localBase, file = CRATE_LAYERS) 
   return text === undefined ? null : { ref, table: JSON.parse(text) }
 }
 
-function grownFailures(base, table) {
+function dependsOnNothing(manifest) {
+  const text = manifest.replace(/#.*$/gmu, "")
+  return (
+    /^\[dependencies\]\s*(\[|$(?![^]))/mu.test(text) &&
+    text.split("dependencies").length === 2
+  )
+}
+
+export function withEmptyAreas(base, show) {
+  if (!base?.table) return base
+  const empty = Object.entries(base.table.crates)
+    .filter(([, crate]) => crate.area && crate.layer === "adapters")
+    .map(([name]) => name)
+    .filter((name) => {
+      const manifest = show(["show", `${base.ref}:crates/${name}/Cargo.toml`])
+      return manifest !== undefined && dependsOnNothing(manifest)
+    })
+  return { ...base, empty }
+}
+
+function grownFailures(base, table, packages) {
   if (base === null) return []
   if (base.missing)
     return [
       `${CRATE_LAYERS}: ${base.ref} is not fetched, so "toRemove" cannot be compared with it; fetch the base branch before this check`,
     ]
-  return [...wholeFailures(base, table), ...listGrowthFailures(base, table)]
+  return [...wholeFailures(base, table), ...listGrowthFailures(base, table, packages)]
 }
 
 function wholeFailures(base, table) {
@@ -151,19 +194,32 @@ function wholeFailures(base, table) {
     )
 }
 
-function listGrowthFailures(base, table) {
+function listGrowthFailures(base, table, packages) {
   const before = new Set(base.table.toRemove.map(edgeKey))
   const now = new Set(table.toRemove.map(edgeKey))
+  const outsideBefore = outsideOf(base.table)
+  const outsideNow = outsideOf(table)
+  const newlyNamed = new Set([...outsideNow].filter((name) => !outsideBefore.has(name)))
   const wasThere = (name) =>
     own(base.table.crates, name) !== undefined &&
     own(base.table.expected, name) === undefined
-  let free = [...before].filter((key) => !now.has(key)).length
+  const unnamed = ({ to }) => outsideBefore.has(to) && !outsideNow.has(to)
+  let free = base.table.toRemove.filter(
+    (entry) => !now.has(edgeKey(entry)) && !unnamed(entry),
+  ).length
   const copied = new Set()
+  const filled = new Set(
+    (base.empty ?? []).filter((name) =>
+      packages.some((pkg) => pkg.name === name && pkg.dependencies?.length > 0),
+    ),
+  )
   const unexplained = []
   for (const entry of table.toRemove) {
-    if (before.has(edgeKey(entry))) continue
+    if (before.has(edgeKey(entry)) || newlyNamed.has(entry.to)) continue
     const source = entry.movedFrom && edgeKey({ from: entry.movedFrom, to: entry.to })
     if (!wasThere(entry.from)) free -= 1
+    else if (entry.from === GATEWAY && entry.piece === "P" && filled.delete(entry.to))
+      continue
     else if (before.has(source) && !copied.has(source)) {
       copied.add(source)
       if (!now.has(source)) free -= 1
@@ -206,6 +262,6 @@ export function crateLayerFailures(packages, table, base = null) {
       ),
     ...tableFailures(new Set(packages.map((pkg) => pkg.name)), table),
     ...listFailures(edges, table),
-    ...grownFailures(base, table),
+    ...grownFailures(base, table, packages),
   ]
 }

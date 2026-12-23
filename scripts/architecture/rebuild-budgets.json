@@ -12,7 +12,7 @@
   {
     "edit": "the MCP client",
     "crate": "nessa-mcp-client",
-    "most": 365000,
+    "most": 360000,
     "goal": {
       "crate": "nessa-mcp-client",
       "most": 60000,
@@ -52,7 +52,7 @@
   {
     "edit": "a people handler",
     "crate": "nessa-gateway-people",
-    "most": 43500,
+    "most": 44500,
     "goal": {
       "crate": "nessa-gateway-people",
       "most": 70000,
@@ -61,8 +61,8 @@
   },
   {
     "edit": "a machines handler",
-    "crate": "nessa-gateway",
-    "most": 213000,
+    "crate": "nessa-gateway-machines",
+    "most": 210000,
     "goal": {
       "crate": "nessa-gateway-machines",
       "most": 70000,
@@ -92,7 +92,7 @@
   {
     "edit": "a rule of installed plugins",
     "crate": "nessa-installed-apps",
-    "most": 233000,
+    "most": 218000,
     "goal": {
       "crate": "nessa-installed-apps",
       "most": 75000,
