@@ -24,6 +24,8 @@ sources:
   - crates/nessa-auth/src/adapters/local/registry.rs
   - crates/nessa-auth/tests/adapters/local/webhook_issue.rs
   - crates/nessa-gateway/src/product/socket.rs
+  - crates/nessa-gateway-people/src/credentials/issuing.rs
+  - crates/nessa-gateway-people/src/credentials/revoking.rs
   - crates/nessa-gateway/src/product/state.rs
   - crates/nessa-gateway/src/product/read_access.rs
   - crates/nessa-server/src/composition/webhooks.rs
