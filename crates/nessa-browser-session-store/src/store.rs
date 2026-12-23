@@ -1,9 +1,9 @@
-use crate::browser_session::{
+use nessa_auth::application::ports::{AccessError, PortFuture};
+use nessa_auth::domain::CredentialId;
+use nessa_browser_sessions::{
     application::SessionStore,
     domain::value_objects::{BrowserSessionOrigin, BrowserSessionState, RemovalReason},
 };
-use nessa_auth::application::ports::{AccessError, PortFuture};
-use nessa_auth::domain::CredentialId;
 use nessa_sql::{params, Dialect, SqlError, SqlSchema, SqlStore};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -909,33 +909,33 @@ impl SessionStore for MemorySessions {
     }
 }
 
-#[cfg(test)]
-pub(crate) mod journal_fixture {
+#[cfg(any(test, feature = "test-support"))]
+pub mod journal_fixture {
     use super::SCHEMA;
     use nessa_sql::{params, SqlError, SqlStore};
 
-    pub(crate) struct PrivateDirectory {
+    pub struct PrivateDirectory {
         _root: tempfile::TempDir,
         path: std::path::PathBuf,
     }
 
     impl PrivateDirectory {
-        pub(crate) fn path(&self) -> &std::path::Path {
+        pub fn path(&self) -> &std::path::Path {
             &self.path
         }
     }
 
-    pub(crate) fn private_directory() -> PrivateDirectory {
+    pub fn private_directory() -> PrivateDirectory {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("private");
         nessa_local_storage::create_directory(&path).unwrap();
         PrivateDirectory { _root: root, path }
     }
 
-    pub(crate) fn journal(path: impl AsRef<std::path::Path>) -> SqlStore {
+    pub fn journal(path: impl AsRef<std::path::Path>) -> SqlStore {
         SqlStore::sqlite(path.as_ref(), SCHEMA, nessa_sql::Epoch::new(1).unwrap()).unwrap()
     }
-    pub(crate) fn opened_at(
+    pub fn opened_at(
         path: impl AsRef<std::path::Path>,
         epoch: u64,
     ) -> Result<SqlStore, super::JournalOpenError> {
@@ -945,14 +945,14 @@ pub(crate) mod journal_fixture {
             nessa_sql::Epoch::new(epoch).unwrap(),
         )?)
     }
-    pub(crate) fn schema_mismatch() -> super::JournalOpenError {
+    pub fn schema_mismatch() -> super::JournalOpenError {
         SqlError::SchemaMismatch {
             found: 9,
             expected: 1,
         }
         .into()
     }
-    pub(crate) fn journal_text(path: impl AsRef<std::path::Path>) -> Result<String, SqlError> {
+    pub fn journal_text(path: impl AsRef<std::path::Path>) -> Result<String, SqlError> {
         journal(path.as_ref()).read(|tx| {
             let mut text = String::new();
             for row in tx.query("SELECT record FROM records ORDER BY sequence", params![])? {
@@ -962,7 +962,7 @@ pub(crate) mod journal_fixture {
             Ok(text)
         })
     }
-    pub(crate) fn write_journal(
+    pub fn write_journal(
         path: impl AsRef<std::path::Path>,
         text: impl AsRef<str>,
     ) -> Result<(), SqlError> {
@@ -974,7 +974,7 @@ pub(crate) mod journal_fixture {
             .collect();
         write_rows(path, &rows)
     }
-    pub(crate) fn write_rows(
+    pub fn write_rows(
         path: impl AsRef<std::path::Path>,
         rows: &[(u64, &str)],
     ) -> Result<(), SqlError> {
@@ -989,11 +989,10 @@ pub(crate) mod journal_fixture {
             Ok(())
         })
     }
-    pub(crate) fn journal_len(path: impl AsRef<std::path::Path>) -> u64 {
+    pub fn journal_len(path: impl AsRef<std::path::Path>) -> u64 {
         journal_text(path.as_ref()).unwrap().len() as u64
     }
 }
 
 #[cfg(test)]
-#[path = "../../../tests/browser_session/persistence.rs"]
 mod tests;

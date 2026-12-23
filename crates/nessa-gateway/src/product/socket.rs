@@ -6,7 +6,7 @@ use super::refusals::{from_handler, nothing_done};
 use super::request_runs::refused;
 use super::session_journal::SocketJournal;
 use super::state::{note_limit, ProductRouteState};
-use crate::conversation::application::{RecordReadLease, WindowSlot};
+use crate::conversation::application::RecordReadLease;
 #[cfg(any(test, feature = "test-support"))]
 use crate::conversation_test_support as conversation_support;
 use crate::timer::clock;
@@ -52,7 +52,7 @@ mod writer;
 use self::app_mounts::{reserve_app_mount, MountCap};
 use self::forwarding::{
     forward_browser_agent, forward_doc_signals, forward_pairing_waiting, forward_review_notices,
-    forward_rule_changes, forward_window_commands,
+    forward_rule_changes,
 };
 use self::passive_reads::dispatch_passive_read;
 use self::sign_in::record_authenticated_surface;
@@ -151,7 +151,6 @@ const HELD_INPUT_WHILE_APP_REFUSAL: usize = 16;
 #[derive(Clone, Copy, Default)]
 struct Places<'a> {
     close: Option<(&'a std::sync::Weak<()>, u64)>,
-    window: Option<&'a WindowSlot>,
     connection: Option<ConnectionId>,
     docs: Option<&'a crate::live_docs::DocDesk>,
     /// The client id its handshake named (`nessa-browser`, `nessa-cli`, …):
@@ -221,18 +220,14 @@ async fn serve_authenticated<S>(
     // The socket's one event numbering, continued by its subscription frames
     // and its review notices in the order the writer sends them.
     let sequence = Arc::new(EventSequence::default());
-    let (window, window_commands) = match state.conversation.service.as_ref() {
-        Some(conversations) => {
-            let (slot, commands) = conversations.workspace_windows().open(
-                session.context().organization_id().clone(),
-                session.context().principal_id().clone(),
-            );
-            (Some(slot), Some(commands))
-        }
-        None => (None, None),
-    };
-    let window = Arc::new(window);
-    let focus = window.as_ref().as_ref().map(WindowSlot::focus);
+    let connection_id = state.connection_work.next();
+    let focus = state.conversation.service.as_ref().map(|conversations| {
+        conversations.workspace_windows().focus(
+            session.context().organization_id().clone(),
+            session.context().principal_id().clone(),
+            connection_id.number(),
+        )
+    });
     let mut live = LiveReads::new(state.follow_name.clone(), sequence.clone(), focus);
     let limits = state.limits;
     let (control_send, control_receive) = mpsc::channel(limits.control_lane());
@@ -282,15 +277,6 @@ async fn serve_authenticated<S>(
                 authority_updates,
             ))
         });
-    // Changes asked of this connection's window (`workspace.command`), sent
-    // on the ordinary lane like a review notice, and aborted with it.
-    let command_task = window_commands.map(|commands| {
-        tokio::spawn(forward_window_commands(
-            commands,
-            ordinary_send.clone(),
-            Arc::clone(&ordinary_slots),
-        ))
-    });
     let agent_tab_task = state.conversation.service.as_ref().and_then(|service| {
         service.subscribe_browser_agent().map(|feed| {
             tokio::spawn(forward_browser_agent(
@@ -330,7 +316,8 @@ async fn serve_authenticated<S>(
                 session.clone(),
             ))
         });
-    let (connection_id, area_work) = state.connection_work.open(
+    let area_work = state.connection_work.open(
+        connection_id,
         &session,
         ordinary_send.downgrade(),
         Arc::clone(&ordinary_slots),
@@ -734,7 +721,6 @@ async fn serve_authenticated<S>(
         let request_state = state.clone();
         let request_session = session.clone();
         let request_connected = Arc::downgrade(&connected);
-        let request_window = std::sync::Arc::downgrade(&window);
         let request_docs = docs.clone();
         let request_client = client.clone();
         let request_journal = journal.clone();
@@ -756,9 +742,6 @@ async fn serve_authenticated<S>(
                 .await;
                 Ok((message, class, slot, record_work, mount_guard))
             } else {
-                // Weak: a request still running when the socket goes does not
-                // keep its window published.
-                let window = request_window.upgrade();
                 let frame = admitted.request().frame();
                 let close = if frame.method
                     == nessa_protocol::product::generated::product_method::PROVIDERS_CLOSE_ISSUE
@@ -791,7 +774,6 @@ async fn serve_authenticated<S>(
                     admitted,
                     Places {
                         close: close.as_ref().map(|s| (&request_connected, s.revision)),
-                        window: window.as_deref().and_then(Option::as_ref),
                         connection: Some(connection_id),
                         docs: request_docs.as_deref(),
                         client: Some(&request_client),
@@ -842,10 +824,6 @@ async fn serve_authenticated<S>(
     drop(control_send);
     drop(refusal_send);
     if let Some(task) = notice_task {
-        task.abort();
-        let _ = task.await;
-    }
-    if let Some(task) = command_task {
         task.abort();
         let _ = task.await;
     }
@@ -907,8 +885,7 @@ pub(super) async fn dispatch(
     .await
 }
 
-/// [`dispatch`] of an admitted request on a connection that holds `window`,
-/// its place to publish its window in.
+/// [`dispatch`] of an admitted request on a connection.
 async fn dispatch_on(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -1330,20 +1307,7 @@ fn dispatch_authorized<'a>(
 ) -> Pin<Box<dyn Future<Output = OutgoingMessage> + Send + 'a>> {
     let method = authorized.method();
     let (frame, initiation) = authorized.into_parts();
-    let window = places.window;
     match method {
-        ProductMethod::WorkspacePublish => {
-            Box::pin(std::future::ready(super::workspace::publish(window, frame)))
-        }
-        ProductMethod::WorkspaceAnswer => {
-            Box::pin(std::future::ready(super::workspace::answer(window, frame)))
-        }
-        ProductMethod::WorkspaceArrange | ProductMethod::WorkspaceClosePane => {
-            Box::pin(async move { super::workspace::control(state, session, None, frame).await })
-        }
-        ProductMethod::WorkspaceRead => {
-            Box::pin(async move { super::workspace::read(state, session, None, frame).await })
-        }
         ProductMethod::AgentsList
         | ProductMethod::AgentsDescribe
         | ProductMethod::AgentsRuntimeStatus
@@ -1538,7 +1502,7 @@ fn dispatch_authorized<'a>(
                 super::conversation::dispatch_from(state, session, frame, initiation, client).await
             })
         }
-        ProductMethod::ArtifactSave | ProductMethod::TabOpen | ProductMethod::ReferenceOpen => {
+        ProductMethod::ArtifactSave | ProductMethod::TabOpen => {
             Box::pin(async move { nothing_done(&frame.id, "forbidden") })
         }
         ProductMethod::AttachmentWrite => {
@@ -1944,7 +1908,6 @@ mod tests {
     use super::standing::current_session_now;
     use super::writer::{send_queued, send_record_queued};
     use super::*;
-    use crate::browser_session::domain::value_objects::RemovalReason;
     use crate::conversation::application::ReviewBoard;
     use crate::conversation::application::ReviewNoticeAuditFailure;
     use crate::conversation::domain::Creation;
@@ -1959,6 +1922,7 @@ mod tests {
     use nessa_auth::application::ports::{CredentialEvidence, Decision};
     use nessa_auth::application::session::{AuthenticateSession, ResumeSession};
     use nessa_auth::domain::Action;
+    use nessa_browser_sessions::domain::value_objects::RemovalReason;
     use nessa_gateway_people::{
         BrowserLoginCodes, CredentialsArea, MintedCode, NotMinted, Withdrawn,
     };
@@ -1979,10 +1943,6 @@ mod tests {
         oneshot::channel().1
     }
 
-    use crate::browser_session::application::SessionStore;
-    use crate::browser_session::domain::value_objects::{
-        BrowserSessionOrigin, BrowserSessionState,
-    };
     use crate::conversation::application::{
         AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessSubject, CatalogueReadFuture,
         CatalogueReadOperation, CatalogueReadSource, ConversationAccessPolicyEvaluator,
@@ -1993,6 +1953,10 @@ mod tests {
         ShareGrantReceipt, ShareGrants,
     };
     use crate::conversation::domain::{Capabilities, Conversation, ToolPolicy};
+    use nessa_browser_sessions::application::SessionStore;
+    use nessa_browser_sessions::domain::value_objects::{
+        BrowserSessionOrigin, BrowserSessionState,
+    };
     use nessa_conversation_stores::infrastructure::{
         LocalConversationStore, MonotonicReviewNoticeClock, NessaRecordReadSource,
     };
@@ -4337,7 +4301,6 @@ mod tests {
                     | ProductMethod::TabOpen
                     | ProductMethod::RecordWrite
                     | ProductMethod::RecordDelete
-                    | ProductMethod::ReferenceOpen
                     | ProductMethod::ProvidersCloseIssue
             );
             let no_chats_here = code == "conversations_not_configured"

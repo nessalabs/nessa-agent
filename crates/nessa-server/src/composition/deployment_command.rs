@@ -443,8 +443,8 @@ struct StoredSessions(super::leader::OpenedStore);
 impl super::deployment_restore::RestoredSessions for StoredSessions {
     async fn end_all(&self) -> Result<usize, String> {
         use nessa_auth::application::ports::Clock;
-        use nessa_gateway::browser_session::adapters::PersistentSessions;
-        use nessa_gateway::browser_session::domain::value_objects::RemovalReason;
+        use nessa_browser_session_store::PersistentSessions;
+        use nessa_browser_sessions::domain::value_objects::RemovalReason;
         let now = super::local_auth::SystemClock.unix_seconds();
         let sessions = PersistentSessions::open(self.0.store.clone(), now)
             .map_err(|error| format!("{}: {error:?}", self.0.place.display()))?;

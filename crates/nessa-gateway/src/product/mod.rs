@@ -31,7 +31,6 @@ pub(crate) mod agents_describe;
 pub mod agents_listing;
 mod app_artifacts;
 mod app_conversations;
-mod app_references;
 mod app_session;
 mod app_tabs;
 mod areas;
@@ -60,7 +59,6 @@ pub mod turn_timing;
 pub mod visitor;
 mod webhook_reset;
 pub mod wire;
-mod workspace;
 
 pub use chat_access::ChatAccess;
 pub(crate) use following::MOST_ANSWERS_WAITING;

@@ -4563,6 +4563,18 @@ pub struct AppRecordDeleteResult {
     pub deleted: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ReferenceErrorCode {
+    #[serde(rename = "not_found")]
+    NotFound,
+}
+impl ReferenceErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotFound => "not_found",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ReferenceKind {
     #[serde(rename = "chat")]
     Chat,
@@ -9510,6 +9522,30 @@ pub struct TerminalSavedProgram {
     pub saved_at_ms: u64,
     pub comes_back: bool,
     pub open: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WindowErrorCode {
+    #[serde(rename = "conversation_not_found")]
+    ConversationNotFound,
+    #[serde(rename = "window_unavailable")]
+    WindowUnavailable,
+    #[serde(rename = "window_busy")]
+    WindowBusy,
+    #[serde(rename = "window_not_answering")]
+    WindowNotAnswering,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+}
+impl WindowErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::WindowUnavailable => "window_unavailable",
+            Self::WindowBusy => "window_busy",
+            Self::WindowNotAnswering => "window_not_answering",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum PreviewErrorCode {

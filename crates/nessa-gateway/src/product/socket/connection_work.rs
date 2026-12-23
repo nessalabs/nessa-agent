@@ -24,13 +24,17 @@ impl ConnectionWork {
         }
     }
 
+    pub(in crate::product::socket) fn next(&self) -> ConnectionId {
+        self.ids.next()
+    }
+
     pub(in crate::product::socket) fn open(
         &self,
+        id: ConnectionId,
         session: &AuthenticatedSession,
         lane: mpsc::WeakSender<QueuedResponse>,
         slots: Arc<Semaphore>,
-    ) -> (ConnectionId, UntilItEnds) {
-        let id = self.ids.next();
+    ) -> UntilItEnds {
         let (live, ended) = watch::channel(());
         let kept = self.areas.opened(Opened {
             id,
@@ -38,7 +42,7 @@ impl ConnectionWork {
             principal: session.context().principal_id().clone(),
             tell: Arc::new(SocketTell { lane, slots, ended }),
         });
-        (id, Box::new((live, kept)))
+        Box::new((live, kept))
     }
 
     pub(in crate::product) fn connected(

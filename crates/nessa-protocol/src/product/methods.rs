@@ -666,6 +666,18 @@ impl ErrorCode for RecordDeleteError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReferenceOpenError {
+    NotFound,
+}
+impl ErrorCode for ReferenceOpenError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotFound => "not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentsFollowError {
     FollowLimitReached,
 }
@@ -1155,13 +1167,93 @@ impl ErrorCode for GithubUnreactCommentError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GrantsFollowError {
-    FollowLimitReached,
+pub enum WorkspacePublishError {}
+impl ErrorCode for WorkspacePublishError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
 }
-impl ErrorCode for GrantsFollowError {
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceAnswerError {}
+impl ErrorCode for WorkspaceAnswerError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceReadError {}
+impl ErrorCode for WorkspaceReadError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceArrangeError {
+    ConversationNotFound,
+    WindowUnavailable,
+    WindowBusy,
+    WindowNotAnswering,
+    AuditUnavailable,
+    ConversationNotListed,
+    NotOnScreen,
+    TabNotFound,
+    NoSessionList,
+    NoChatFocused,
+    NoRoom,
+    Covered,
+}
+impl ErrorCode for WorkspaceArrangeError {
     fn code(&self) -> &'static str {
         match *self {
-            Self::FollowLimitReached => "follow_limit_reached",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::WindowUnavailable => "window_unavailable",
+            Self::WindowBusy => "window_busy",
+            Self::WindowNotAnswering => "window_not_answering",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::ConversationNotListed => "conversation_not_listed",
+            Self::NotOnScreen => "not_on_screen",
+            Self::TabNotFound => "tab_not_found",
+            Self::NoSessionList => "no_session_list",
+            Self::NoChatFocused => "no_chat_focused",
+            Self::NoRoom => "no_room",
+            Self::Covered => "covered",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceClosePaneError {
+    ConversationNotFound,
+    WindowUnavailable,
+    WindowBusy,
+    WindowNotAnswering,
+    AuditUnavailable,
+    ConversationNotListed,
+    NotOnScreen,
+    TabNotFound,
+    NoSessionList,
+    NoChatFocused,
+    NoRoom,
+    Covered,
+}
+impl ErrorCode for WorkspaceClosePaneError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::WindowUnavailable => "window_unavailable",
+            Self::WindowBusy => "window_busy",
+            Self::WindowNotAnswering => "window_not_answering",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::ConversationNotListed => "conversation_not_listed",
+            Self::NotOnScreen => "not_on_screen",
+            Self::TabNotFound => "tab_not_found",
+            Self::NoSessionList => "no_session_list",
+            Self::NoChatFocused => "no_chat_focused",
+            Self::NoRoom => "no_room",
+            Self::Covered => "covered",
         }
     }
 }
@@ -3090,7 +3182,7 @@ impl Method for ReferenceOpen {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ReferenceOpenParams;
     type Answer = dto::ReferenceOpenResult;
-    type Error = UnlistedCode;
+    type Error = ReferenceOpenError;
 }
 pub struct ArtifactComments;
 impl Method for ArtifactComments {
@@ -4289,7 +4381,7 @@ impl Method for WorkspacePublish {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::WorkspacePublishParams;
     type Answer = dto::WorkspacePublishResult;
-    type Error = UnlistedCode;
+    type Error = WorkspacePublishError;
 }
 pub struct WorkspaceAnswer;
 impl Method for WorkspaceAnswer {
@@ -4300,7 +4392,7 @@ impl Method for WorkspaceAnswer {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::WorkspaceAnswerParams;
     type Answer = dto::WorkspaceAnswerResult;
-    type Error = UnlistedCode;
+    type Error = WorkspaceAnswerError;
 }
 pub struct WorkspaceRead;
 impl Method for WorkspaceRead {
@@ -4311,7 +4403,7 @@ impl Method for WorkspaceRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = dto::WorkspaceReadResult;
-    type Error = UnlistedCode;
+    type Error = WorkspaceReadError;
 }
 pub struct WorkspaceArrange;
 impl Method for WorkspaceArrange {
@@ -4322,7 +4414,7 @@ impl Method for WorkspaceArrange {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::WorkspaceArrangeParams;
     type Answer = dto::WorkspaceControlResult;
-    type Error = UnlistedCode;
+    type Error = WorkspaceArrangeError;
 }
 pub struct WorkspaceClosePane;
 impl Method for WorkspaceClosePane {
@@ -4333,7 +4425,7 @@ impl Method for WorkspaceClosePane {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::WorkspaceClosePaneParams;
     type Answer = dto::WorkspaceControlResult;
-    type Error = UnlistedCode;
+    type Error = WorkspaceClosePaneError;
 }
 pub struct ChannelCreate;
 impl Method for ChannelCreate {

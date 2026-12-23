@@ -36,6 +36,7 @@ nessa-sql = { path = "../nessa-sql" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
 nessa-types = { path = "../nessa-types" }
+nessa-windows-core = { path = "../nessa-windows-core" }
 nessa-artifacts = { path = "../nessa-artifacts", optional = true }
 nessa-attachments = { path = "../nessa-attachments", optional = true }
 nessa-docs = { path = "../nessa-docs", optional = true }

@@ -29,14 +29,14 @@ use uuid::Uuid;
 
 use super::standing::{admission_code, close_reason, current_identity, guest_admits, Standing};
 use super::writer::{close_session, send, send_error};
-use crate::browser_session::application::{
-    invalidation_reason, BrowserSessionVerifier, ReadBrowserSession,
-};
 use crate::product::app_session::SignInRefused;
 use crate::product::session_journal::SocketJournal;
 use crate::product::state::{note_limit, ProductRouteState};
 use crate::product::wire::ready_frame;
 use crate::timer::clock;
+use nessa_browser_sessions::application::{
+    invalidation_reason, BrowserSessionVerifier, ReadBrowserSession,
+};
 
 pub trait SessionProof<S>: Send + Sync {
     fn verifier<'a>(

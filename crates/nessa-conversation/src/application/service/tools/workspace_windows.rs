@@ -31,13 +31,14 @@
 use super::super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    CommandRefusal, PublishedWindow, RequestShape, WindowAnswer, WindowControlAuditRecord,
-    WindowControlOutcome, WindowControlVia, WorkspaceWindows,
+    CommandRefusal, RequestShape, WindowControlAuditRecord, WindowControlOutcome, WindowControlVia,
+    WorkspaceWindows,
 };
-use crate::domain::{ConversationRefusal, PaneContent, WindowAction};
+use crate::domain::ConversationRefusal;
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation_core::ConversationId;
 use nessa_types::agents::AgentId;
+use nessa_windows_core::{PaneContent, PublishedWindow, WindowAction, WindowAnswer, WindowCannot};
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 /// How long a window has to answer a change. A window answers at once; past
@@ -84,8 +85,9 @@ pub enum WindowControlError {
     Busy,
     /// The window did not answer, or did not publish, in time.
     NotAnswering,
-    /// The window could not do it, for its code.
-    Refused(String),
+    /// The window could not do it.
+    Refused(WindowCannot),
+    Unsure(Box<WindowControlError>),
 }
 
 impl WindowControlError {
@@ -97,9 +99,14 @@ impl WindowControlError {
             Self::NoWindow => "window_unavailable".into(),
             Self::Busy => "window_busy".into(),
             Self::NotAnswering => "window_not_answering".into(),
-            Self::Refused(code) => code.clone(),
+            Self::Refused(why) => why.code().into(),
+            Self::Unsure(why) => why.code(),
         }
     }
+}
+
+fn unsure(why: WindowControlError) -> WindowControlError {
+    WindowControlError::Unsure(Box::new(why))
 }
 
 /// What one conversation a pane shows is, as the gateway says it.
@@ -331,8 +338,8 @@ impl ConversationService {
                 audit
                     .record(record)
                     .await
-                    .map_err(WindowControlError::Conversation)?;
-                Err(error)
+                    .map_err(|error| unsure(WindowControlError::Conversation(error)))?;
+                Err(unsure(error))
             }
         };
         let answered = match nessa_timer::clock::timeout(WINDOW_ANSWER_TIMEOUT, answer).await {
@@ -344,8 +351,8 @@ impl ConversationService {
         let (revision, changed) = match answered {
             WindowAnswer::Applied { revision } => (revision, true),
             WindowAnswer::Unchanged { revision } => (revision, false),
-            WindowAnswer::Refused { code } => {
-                return refused(record, WindowControlError::Refused(code)).await
+            WindowAnswer::Refused(why) => {
+                return refused(record, WindowControlError::Refused(why)).await
             }
         };
         // Answered, the change is made, and is recorded as made whatever
@@ -368,7 +375,7 @@ impl ConversationService {
         audit
             .record(record)
             .await
-            .map_err(WindowControlError::Conversation)?;
+            .map_err(|error| unsure(WindowControlError::Conversation(error)))?;
         Ok(WindowControlled {
             window_id: window,
             revision,

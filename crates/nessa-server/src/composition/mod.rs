@@ -136,6 +136,7 @@ mod team_relay;
 pub(crate) mod telemetry;
 
 mod agent;
+mod browser_sessions;
 mod catalog;
 
 // Where its consumers are: the provider's agent budgets and the conversation
@@ -163,6 +164,7 @@ mod mcp_transport_authorization;
 
 mod previews;
 mod provisioning;
+mod references;
 
 #[cfg(unix)]
 mod warm_up;
@@ -192,4 +194,5 @@ mod vault;
 
 mod desk_area;
 mod vault_session;
+mod windows;
 mod work_area;

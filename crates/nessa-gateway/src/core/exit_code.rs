@@ -154,12 +154,10 @@ mod tests {
                 None,
             ),
             RunError::Usage("unknown command".into()),
-            RunError::opening_browser_sessions(
+            RunError::dataset_refused(
+                crate::core::Dataset::BrowserSessions,
                 std::path::Path::new("browser-sessions.sqlite3"),
-                crate::browser_session::adapters::JournalOpenError::Unreadable {
-                    line: Some(1),
-                    problem: "is not a journal record",
-                },
+                std::io::Error::other("is not a journal record"),
             ),
             RunError::Authentication("setup".into()),
             RunError::RuntimeConfig("unknown field".into()),

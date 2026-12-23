@@ -1,5 +1,6 @@
 //! A window is what it published, checked: its panes' places read in the
 //! words a person uses, and a window no screen could draw is refused.
+
 use super::*;
 
 fn widget(plugin: &str, id: &str) -> WidgetRef {

@@ -125,8 +125,8 @@ pub struct ProductRouteState {
 /// store that remembers browser sessions.
 #[derive(Clone, Default)]
 pub struct BrowserRoutes {
-    pub sessions: Option<Arc<dyn crate::browser_session::application::SessionStore>>,
-    pub login_codes: Arc<crate::browser_session::application::LoginCodes>,
+    pub sessions: Option<Arc<dyn nessa_browser_sessions::application::SessionStore>>,
+    pub login_codes: Arc<nessa_browser_sessions::application::LoginCodes>,
     pub session_id: Option<String>,
     pub session_origin: Option<String>,
     /// On a hosted organization gateway, which identity provider signs
@@ -542,7 +542,7 @@ impl ProductRouteState {
 
     pub fn with_browser_sessions(
         mut self,
-        store: Arc<dyn crate::browser_session::application::SessionStore>,
+        store: Arc<dyn nessa_browser_sessions::application::SessionStore>,
     ) -> Self {
         self.browser.sessions = Some(store);
         self

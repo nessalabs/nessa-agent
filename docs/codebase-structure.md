@@ -1245,7 +1245,7 @@ calls of one connection.
 | `crates/nessa-gateway-work` | The handlers for the Library's folders, for MCP servers and for GitHub, and the store and the audit of plugins. Its handlers for artifacts, issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-github-access` | What connecting, keeping and ending a GitHub sign-in does, for a person and for a team's app, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-installed-apps` | What installing, updating, setting up and removing a plugin does, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
-| `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews. `terminal_methods/` answers the `terminal.` methods, and `gateway_methods/` the `server.` ones ([desk area](../design/features/gateway/desk-area.md)). `terminal/` is the person's terminals ([terminals](design/terminals.md)); its engine runs in `nessa-terminal-helper`, which names this crate and not the gateway. `host_client/` is `nessa host`, which sets a gateway up on another machine over SSH. Its arguments are read by the gateway's command line. The gateway does not name this crate: `nessa-server` hands it the area's routes and the `/preview/{channel}` WebSocket |
+| `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews. `terminal_methods/` answers the `terminal.` methods, `gateway_methods/` the `server.` ones, `window_methods/` the `workspace.` ones, and `references.rs` a chat an app asks to have opened ([desk area](../design/features/gateway/desk-area.md)). `terminal/` is the person's terminals ([terminals](design/terminals.md)); its engine runs in `nessa-terminal-helper`, which names this crate and not the gateway. `host_client/` is `nessa host`, which sets a gateway up on another machine over SSH. Its arguments are read by the gateway's command line. The gateway does not name this crate: `nessa-server` hands it the area's routes and the `/preview/{channel}` WebSocket |
 | `crates/nessa-host-release` | Which Nessa build another machine may install: the signed manifest of a release, checked against the updater's key. `nessa host` and Cloud Boxes both ask it, and it reads no network |
 | `crates/nessa-processes` | What the operating system says about a process: its parent, start, account and folder |
 
@@ -2123,14 +2123,15 @@ does not supply permission or open a listener.
 
 ## Browser sessions
 
-`crates/nessa-gateway/src/browser_session/` owns browser sign-in: `application/`
-coordinates current-origin admission and its asynchronous storage port,
-`domain/value_objects/` owns immutable authoritative session state, the exact
-structurally validated HTTP(S) origin, and the rolling idle lifetime used to
-validate every stored session, and `adapters/`
-implements the bounded session journal with filesystem work on the blocking pool
-(and memory test adapter), and `entrypoint/http.rs` translates cookies and requests.
-Tests under `tests/browser_session/` cover lifetime, persistence, and HTTP boundaries. Its module map
+Browser sign-in lives in three places. `crates/nessa-browser-sessions` is the use case:
+`application/` signs a browser in, reads and ends its session through the port
+`SessionStore`, asks the port `TrustedOrigins` whether an origin may hold one, and keeps
+the waiting login codes; `domain/value_objects/` owns the session state, its exact
+HTTP(S) origin and its rolling idle lifetime. `crates/nessa-browser-session-store` keeps
+the sessions and why each one changed in a bounded SQL journal, and in memory for tests.
+`crates/nessa-gateway/src/browser_session/entrypoint/http.rs` translates cookies and
+requests. `nessa-server` opens the journal, and
+`composition/browser_sessions.rs` says which refusals stop the gateway for good. The entrypoint's module map
 exports handlers and origin checks. Composition enables plain browser HTTP only
 for a dev/CI gateway bound to numeric loopback. Server
 composition chooses storage. The product socket retains mandatory authentication
@@ -3121,14 +3122,14 @@ admission evidence and its audit port; `infrastructure/agent_tool_audit.rs`
 persists it. The built-in collection in relay composition keeps these tools
 independent of optional environment commands. See the [ordering and ownership
 contract](design/agent-thread-tools.md). `read_window` reads the
-windows `product/workspace.rs` holds for each connection — panes and the
+windows `nessa-gateway-desk/src/window_methods/` keeps for each connection — panes and the
 focused chat's right panel — in
 `application/workspace_windows.rs` (domain shape in
-`domain/value_objects/workspace_window.rs`), through
+`nessa-windows-core/src/window.rs`), through
 `service/tools/workspace_windows.rs`. The window tools (`arrange_window`,
 `show_panel_tab`, `open_thread`, `focus_pane`, `close_pane`) call
 `control_window` there, which sends a `WindowAction`
-(`domain/value_objects/window_action.rs`) to the window and records it with
+(`nessa-windows-core/src/action.rs`) to the window and records it with
 `application/window_control_audit.rs` (`infrastructure/window_control_audit.rs`
 persists it); see [the window an agent
 shares](design/agent-window.md).

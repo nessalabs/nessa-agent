@@ -92,6 +92,12 @@ answered_by_areas! {
     ConversationSetUsageLimitAutoContinue
     PreviewOpen
     ServerHealth
+    ReferenceOpen
+    WorkspacePublish
+    WorkspaceAnswer
+    WorkspaceArrange
+    WorkspaceClosePane
+    WorkspaceRead
     ServerReach
     ServerActivity
     ServerDrain

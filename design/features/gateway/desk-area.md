@@ -32,6 +32,8 @@ and [terminals](../../../docs/design/terminals.md) what a terminal does.
   Required scenarios: on, off, kept-otherwise, each-refusal
 - **DESKAREA-008**: A preview is a ticket for one port of the worker a chat has attached, given only when an HTTP server that worker owns answers there. It carries connections only while a window holds it, and ends with the window, the worker, the person's permission or the gateway, whichever goes first, and its connections with it. A ticket nobody holds within 15 seconds ends. One worker has at most 12 previews, a gateway 32, and a preview 16 connections.
   Required scenarios: held, each-refusal, each-limit, each-ending, nobody-holds-it
+- **DESKAREA-009**: What a window shows is kept while its connection is open and no longer, and a change asked of it goes to the connection that said the latest. A refused change says whether the window may have made it: once the window was sent the change, only its own answer is a no.
+  Required scenarios: gone-with-its-connection, each-refusal, sent-and-not-answered, sent-and-gone, not-written-down-after
 
 ## Plan
 
@@ -51,6 +53,13 @@ that moment, the browser sign-in included, and the ports `AttachedWorkers` for t
 other end. The WebSocket that carries a preview is
 `previews/http.rs`, which decides nothing.
 
+`window_methods/` asks the port `PeoplesWindows`, which
+`nessa-server/src/composition/windows.rs` answers from the chats. The words both
+use (a window, an action, an answer) are `nessa-windows-core`, which does no I/O.
+The order of a change (written down, sent, answered, written down again) stays with
+the chats' `control_window`, whose sequence is in
+[the window an agent shares](../../../docs/design/agent-window.md).
+
 The gateway does not name this crate. `nessa-server` hands it the area's routes, what
 the area does for a connection, and `/preview/{channel}`.
 
@@ -64,6 +73,10 @@ the area does for a connection, and `/preview/{channel}`.
   `a_window_with_no_room_still_hears_that_the_helper_ended`.
 - DESKAREA-008: `crates/nessa-gateway-desk/tests/previews.rs` and
   `crates/nessa-gateway-desk/src/previews/connections/tests.rs`.
+- DESKAREA-009: `crates/nessa-gateway-desk/tests/window_methods.rs`,
+  `crates/nessa-conversation/tests/conversation/window_control.rs`, the tests in
+  `crates/nessa-server/src/composition/windows.rs`, and
+  `verification/eval/desktop/stories/window-control.ts`.
 - DESKAREA-006: `verification/eval/desktop/stories/terminal-start-unsure.ts`, `say why a terminal did not open` in
   `src/desktop/workspace/adapters/gateway/terminal-gateway.test.ts`, and
   `a_kept_program_stays_kept_when_the_helper_went_away_as_it_started`.

@@ -1,4 +1,4 @@
-use crate::browser_session::domain::value_objects::{
+use nessa_browser_sessions::domain::value_objects::{
     Lifetime, FUTURE_TOLERANCE_SECONDS, IDLE_SECONDS,
 };
 #[test]

@@ -1,14 +1,13 @@
-use crate::{
-    browser_session::domain::value_objects::{
-        BrowserSessionOrigin, BrowserSessionState, RemovalReason,
-    },
-    core::served_origin::ServedOrigin,
-};
+use crate::domain::value_objects::{BrowserSessionOrigin, BrowserSessionState, RemovalReason};
 use nessa_auth::application::ports::{
     AccessError, AccessRefusal, CredentialEvidence, PortFuture, SessionEvidence, SessionVerifier,
     VerifiedSessionCredential,
 };
 use nessa_auth::domain::CredentialId;
+
+pub trait TrustedOrigins: Send + Sync {
+    fn admits_session_origin(&self, origin: &BrowserSessionOrigin) -> bool;
+}
 
 /// Bounded session persistence selected by server composition.
 pub trait SessionStore: Send + Sync {
@@ -85,7 +84,7 @@ impl ReadBrowserSession<'_> {
 pub struct BrowserSessionVerifier<'a> {
     pub store: &'a dyn SessionStore,
     pub expected_origin: &'a str,
-    pub served: &'a ServedOrigin,
+    pub served: &'a dyn TrustedOrigins,
     pub now: u64,
 }
 impl SessionVerifier for BrowserSessionVerifier<'_> {
@@ -119,7 +118,7 @@ pub struct SignIn<'a> {
     pub authentication: nessa_auth::application::session::AuthenticateSession<'a>,
     pub store: &'a dyn SessionStore,
     pub audience: &'a nessa_auth::domain::AudienceId,
-    pub served: &'a ServedOrigin,
+    pub served: &'a dyn TrustedOrigins,
 }
 impl SignIn<'_> {
     pub async fn execute(

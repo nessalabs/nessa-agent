@@ -355,7 +355,7 @@
         "apps_storage_unavailable"
       ]
     },
-    "reference.open": { "changes": true, "repeat": "once" },
+    "reference.open": { "changes": true, "repeat": "once", "errors": ["not_found"] },
     "artifact.comments": { "changes": false, "repeat": "safe" },
     "artifact.replies": { "changes": false, "repeat": "safe" },
     "artifact.comment": {
@@ -751,10 +751,44 @@
     "directory.grants": { "changes": false, "repeat": "safe" },
     "conversation.permissionRules": { "changes": false, "repeat": "safe" },
     "conversation.revokePermissionRule": { "changes": true, "repeat": "once" },
-    "workspace.publish": { "changes": true, "repeat": "once" },
-    "workspace.answer": { "changes": true, "repeat": "once" },
-    "workspace.arrange": { "changes": true, "repeat": "once" },
-    "workspace.closePane": { "changes": true, "repeat": "once" },
+    "workspace.publish": { "changes": true, "repeat": "once", "errors": [] },
+    "workspace.answer": { "changes": true, "repeat": "once", "errors": [] },
+    "workspace.arrange": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "conversation_not_found",
+        "window_unavailable",
+        "window_busy",
+        "window_not_answering",
+        "audit_unavailable",
+        "conversation_not_listed",
+        "not_on_screen",
+        "tab_not_found",
+        "no_session_list",
+        "no_chat_focused",
+        "no_room",
+        "covered"
+      ]
+    },
+    "workspace.closePane": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "conversation_not_found",
+        "window_unavailable",
+        "window_busy",
+        "window_not_answering",
+        "audit_unavailable",
+        "conversation_not_listed",
+        "not_on_screen",
+        "tab_not_found",
+        "no_session_list",
+        "no_chat_focused",
+        "no_room",
+        "covered"
+      ]
+    },
     "channel.create": { "changes": true, "repeat": "once" },
     "owner.transfer": { "changes": true, "repeat": "once" },
     "owner.choices": { "changes": false, "repeat": "safe", "errors": [] },
@@ -1459,7 +1493,7 @@
     "accountKey.setServerAccess": { "changes": true, "repeat": "once" },
     "accountKey.unlocks": { "changes": false, "repeat": "safe" },
     "nessaCloud.usage": { "changes": false, "repeat": "safe" },
-    "workspace.read": { "changes": false, "repeat": "safe" },
+    "workspace.read": { "changes": false, "repeat": "safe", "errors": [] },
     "compute.accounts": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
     "compute.offers": { "changes": false, "repeat": "safe", "answeredWithin": 150 },
     "compute.groups": { "changes": false, "repeat": "safe", "answeredWithin": 150 },

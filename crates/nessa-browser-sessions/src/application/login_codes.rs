@@ -1,4 +1,4 @@
-use crate::browser_session::domain::value_objects::{
+use crate::domain::value_objects::{
     LoginCode, LoginGrant, LOGIN_CODE_SECONDS, WINDOW_CREDENTIAL_SECONDS,
 };
 use nessa_auth::application::{

@@ -409,5 +409,4 @@ fn percent(value: u64) -> Result<u8, WindowRefusal> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/conversation/workspace_window.rs"]
 mod tests;

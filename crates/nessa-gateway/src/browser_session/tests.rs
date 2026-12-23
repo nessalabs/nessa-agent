@@ -1,12 +1,10 @@
 use super::*;
-use crate::browser_session::{
-    adapters::{
-        journal_fixture::{journal, journal_text, private_directory, write_journal},
-        MemorySessions, PersistentSessions,
-    },
-    entrypoint,
+use crate::browser_session::entrypoint;
+use nessa_browser_session_store::{
+    journal_fixture::{journal, journal_text, private_directory, write_journal},
+    MemorySessions, PersistentSessions,
 };
-use crate::browser_session::{
+use nessa_browser_sessions::{
     application::{BrowserSessionVerifier, SessionStore},
     domain::value_objects::{BrowserSessionOrigin, BrowserSessionState, RemovalReason},
 };
@@ -113,7 +111,7 @@ async fn browser_session_verifier_rejects_forged_missing_foreign_and_expired_pro
     }
 
     let expired = BrowserSessionVerifier {
-        now: 100 + crate::browser_session::domain::value_objects::IDLE_SECONDS,
+        now: 100 + nessa_browser_sessions::domain::value_objects::IDLE_SECONDS,
         ..verifier
     };
     assert!(matches!(
@@ -464,7 +462,7 @@ async fn minimal_session_survives_restart_and_rejects_malformed_credential_ids()
     let id = "8".repeat(64);
     let store = PersistentSessions::open(
         journal(&sessions_path),
-        100 + 2 * crate::browser_session::domain::value_objects::IDLE_SECONDS,
+        100 + 2 * nessa_browser_sessions::domain::value_objects::IDLE_SECONDS,
     )
     .unwrap();
     store
@@ -485,7 +483,7 @@ async fn minimal_session_survives_restart_and_rejects_malformed_credential_ids()
 
     let store = PersistentSessions::open(
         journal(&sessions_path),
-        100 + 2 * crate::browser_session::domain::value_objects::IDLE_SECONDS,
+        100 + 2 * nessa_browser_sessions::domain::value_objects::IDLE_SECONDS,
     )
     .unwrap();
     let restored = store.get(id.clone()).await.unwrap().unwrap();
@@ -532,9 +530,9 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
     assert!(matches!(
         PersistentSessions::open(
             journal(&sessions_path),
-            100 + 2 * crate::browser_session::domain::value_objects::IDLE_SECONDS
+            100 + 2 * nessa_browser_sessions::domain::value_objects::IDLE_SECONDS
         ),
-        Err(crate::browser_session::adapters::JournalOpenError::Unreadable { .. })
+        Err(nessa_browser_session_store::JournalOpenError::Unreadable { .. })
     ));
 }
 
@@ -1569,7 +1567,7 @@ async fn hostile_store_cannot_restore_an_expired_domain_session() {
         session_origin("https://127.0.0.1:1443"),
         100,
         100,
-        100 + crate::browser_session::domain::value_objects::IDLE_SECONDS,
+        100 + nessa_browser_sessions::domain::value_objects::IDLE_SECONDS,
     )
     .unwrap();
     let store = Arc::new(HostileStore {
@@ -1580,7 +1578,7 @@ async fn hostile_store_cannot_restore_an_expired_domain_session() {
     state.browser.session_id = Some("f".repeat(64));
     state.browser.session_origin = Some("https://127.0.0.1:1443".into());
     clock.now.store(
-        100 + crate::browser_session::domain::value_objects::IDLE_SECONDS,
+        100 + nessa_browser_sessions::domain::value_objects::IDLE_SECONDS,
         Ordering::SeqCst,
     );
 
@@ -1645,14 +1643,14 @@ fn page_headers(origin: &str, host: &str) -> HeaderMap {
     value
 }
 
-fn login_grant(credential: &str) -> crate::browser_session::domain::value_objects::LoginGrant {
-    crate::browser_session::domain::value_objects::LoginGrant {
+fn login_grant(credential: &str) -> nessa_browser_sessions::domain::value_objects::LoginGrant {
+    nessa_browser_sessions::domain::value_objects::LoginGrant {
         credential_id: credential.into(),
         minter_credential_id: "minter".into(),
     }
 }
 
-fn claim_body(code: &crate::browser_session::domain::value_objects::LoginCode) -> Json<entrypoint::Claim> {
+fn claim_body(code: &nessa_browser_sessions::domain::value_objects::LoginCode) -> Json<entrypoint::Claim> {
     Json(serde_json::from_value(json!({ "code": code.as_str() })).unwrap())
 }
 
@@ -1671,7 +1669,7 @@ async fn a_login_code_signs_in_only_its_own_page_once_and_mints_the_browser_cred
         .unwrap();
     assert_eq!(
         expires_at,
-        100 + crate::browser_session::domain::value_objects::LOGIN_CODE_SECONDS
+        100 + nessa_browser_sessions::domain::value_objects::LOGIN_CODE_SECONDS
     );
 
     for (origin, host) in [
@@ -1704,7 +1702,7 @@ async fn a_login_code_signs_in_only_its_own_page_once_and_mints_the_browser_cred
         assert_eq!(request.minter_credential_id, "minter");
         assert_eq!(
             request.lifetime_seconds,
-            Some(crate::browser_session::domain::value_objects::WINDOW_CREDENTIAL_SECONDS)
+            Some(nessa_browser_sessions::domain::value_objects::WINDOW_CREDENTIAL_SECONDS)
         );
     }
     let mut signed_in = ours.clone();
@@ -1796,8 +1794,8 @@ async fn a_claim_without_a_credential_store_answers_unavailable_and_keeps_the_co
 
 #[test]
 fn login_codes_wait_in_bounded_number_and_expired_ones_make_room() {
-    let codes = crate::browser_session::application::LoginCodes::default();
-    let minted: Vec<_> = (0..crate::browser_session::application::LOGIN_CODE_CAPACITY)
+    let codes = nessa_browser_sessions::application::LoginCodes::default();
+    let minted: Vec<_> = (0..nessa_browser_sessions::application::LOGIN_CODE_CAPACITY)
         .map(|n| {
             let code = entrypoint::new_login_code().unwrap();
             codes.mint(&code, 100, login_grant(&format!("b{n}"))).unwrap();
@@ -1807,9 +1805,9 @@ fn login_codes_wait_in_bounded_number_and_expired_ones_make_room() {
     let extra = entrypoint::new_login_code().unwrap();
     assert_eq!(
         codes.mint(&extra, 100, login_grant("extra")),
-        Err(crate::browser_session::application::LoginCodeRefusal::TooMany)
+        Err(nessa_browser_sessions::application::LoginCodeRefusal::TooMany)
     );
-    let later = 100 + crate::browser_session::domain::value_objects::LOGIN_CODE_SECONDS;
+    let later = 100 + nessa_browser_sessions::domain::value_objects::LOGIN_CODE_SECONDS;
     assert!(codes.mint(&extra, later, login_grant("extra")).is_ok());
     assert!(codes.take(&minted[0], later).is_none());
     assert_eq!(
@@ -1820,7 +1818,7 @@ fn login_codes_wait_in_bounded_number_and_expired_ones_make_room() {
 
 #[tokio::test]
 async fn a_withdrawn_code_cannot_be_claimed_and_only_its_minter_withdraws_it() {
-    let codes = crate::browser_session::application::LoginCodes::default();
+    let codes = nessa_browser_sessions::application::LoginCodes::default();
     let code = entrypoint::new_login_code().unwrap();
     codes.mint(&code, 100, login_grant("browser-a")).unwrap();
     assert!(!codes.withdraw("browser-a", "someone-else").await.withdrew);
@@ -1831,7 +1829,7 @@ async fn a_withdrawn_code_cannot_be_claimed_and_only_its_minter_withdraws_it() {
 
 #[tokio::test]
 async fn a_withdrawal_waits_for_a_claim_under_way() {
-    let codes = std::sync::Arc::new(crate::browser_session::application::LoginCodes::default());
+    let codes = std::sync::Arc::new(nessa_browser_sessions::application::LoginCodes::default());
     let held = codes.withdraw("browser-x", "minter").await;
     let waiting = {
         let codes = codes.clone();
@@ -1861,8 +1859,8 @@ struct ModelCode {
 
 #[tokio::test]
 async fn login_claims_in_random_order_follow_the_browser_login_claim_model() {
-    use crate::browser_session::application::{LoginCodeRefusal, LOGIN_CODE_CAPACITY};
-    use crate::browser_session::domain::value_objects::LOGIN_CODE_SECONDS;
+    use nessa_browser_sessions::application::{LoginCodeRefusal, LOGIN_CODE_CAPACITY};
+    use nessa_browser_sessions::domain::value_objects::LOGIN_CODE_SECONDS;
     let ours = page_headers("http://127.0.0.1:51235", "127.0.0.1:51235");
     let refused = [
         page_headers("http://127.0.0.1:51236", "127.0.0.1:51235"),

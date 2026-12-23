@@ -1,10 +1,4 @@
 use super::*;
-use crate::browser_session::{
-    application::{invalidation_reason, ReadBrowserSession},
-    domain::value_objects::{
-        BrowserSessionOrigin, RemovalReason, FUTURE_TOLERANCE_SECONDS, IDLE_SECONDS,
-    },
-};
 use nessa_auth::{
     application::{
         ports::{
@@ -16,6 +10,12 @@ use nessa_auth::{
     domain::{
         AudienceId, Credential, CredentialId, Membership, MembershipId, MembershipRole,
         MembershipStatus, OrganizationId, PrincipalId,
+    },
+};
+use nessa_browser_sessions::{
+    application::{invalidation_reason, ReadBrowserSession},
+    domain::value_objects::{
+        BrowserSessionOrigin, RemovalReason, FUTURE_TOLERANCE_SECONDS, IDLE_SECONDS,
     },
 };
 
@@ -951,8 +951,7 @@ async fn invalid_journal_correlations_fail_closed() {
             _ => record["changes"][0]["after"]["idle_expires_at"] = serde_json::json!(99999999),
         }
         let line = record.to_string();
-        crate::browser_session::adapters::journal_fixture::write_rows(&path, &[(sequence, &line)])
-            .unwrap();
+        super::journal_fixture::write_rows(&path, &[(sequence, &line)]).unwrap();
         assert!(matches!(
             reopen(&path),
             Err(JournalOpenError::Unreadable { .. })
@@ -1367,10 +1366,6 @@ async fn a_journal_at_its_bound_cannot_retire_implausible_state_and_fails_closed
             problem: "the journal has no room left for it",
         })
     );
-    assert!(matches!(
-        crate::core::RunError::opening_browser_sessions(&path, refused.unwrap()),
-        crate::core::RunError::Dataset(_)
-    ));
     assert_eq!(journal_len(&path), exact_bound);
     assert!(PersistentSessions::open_bounded(journal(&path), exact_bound, excursion).is_ok());
 }
@@ -1448,7 +1443,7 @@ fn an_older_builds_jsonl_journal_is_removed_once() {
     let directory = private_directory();
     let old = directory.path().join("browser-sessions.jsonl");
     std::fs::write(&old, "{}\n").unwrap();
-    let retire = crate::browser_session::adapters::retire_older_journal;
+    let retire = super::retire_older_journal;
     assert!(retire(directory.path()).unwrap());
     assert!(!old.exists());
     assert!(!retire(directory.path()).unwrap());
