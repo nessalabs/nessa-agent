@@ -17,7 +17,7 @@ use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
 use nessa_auth::domain::{GroupId, Owner, OwnerRef};
 use nessa_gateway_follows::{
     contract_tests::{log_contract, LogHarness, SourceHarness},
-    Followed, Then,
+    Followed, Place, Then,
 };
 use nessa_session_view::domain::{ConversationPreview, ConversationSummary};
 use paired_lists::stored_row;
@@ -343,6 +343,7 @@ impl SharedChats for OneSharedChat {
         } else {
             vec![serde_json::from_value(json!({
                 "conversationId": Uuid::from_u128(77).to_string(),
+                "title": "Elsewhere",
                 "updatedAtMs": 1,
                 "running": false,
                 "archived": false,

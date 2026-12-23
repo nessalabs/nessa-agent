@@ -1,6 +1,5 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { heldConversationList } from "@nessa/client/internal"
 import { gateway, mock, seededRandom, story, waitFor } from "../../src/index.ts"
 import { ownerConnection } from "../../issues/client.ts"
 
@@ -19,6 +18,7 @@ export default story(
     return ownerConnection({ ...direct, url: clientUrl }, "follow-list", (client) =>
       ownerConnection(direct, "change-list", async (other) => {
         const random = seededRandom(seed)
+        const { heldConversationList } = await import("@nessa/client/internal")
         const held = heldConversationList()
         const states: string[] = []
         const kept = randomUUID()
@@ -131,6 +131,16 @@ export default story(
           restart: async () => {
             await world.faults.kill("gateway", "SIGKILL")
             await world.faults.restart("gateway")
+            await waitFor(
+              () =>
+                other.conversation.list({}).then(
+                  () => true,
+                  () => false,
+                ),
+              (back) => back,
+              abort,
+              "the other client to come back",
+            )
           },
           nothing: change,
         }

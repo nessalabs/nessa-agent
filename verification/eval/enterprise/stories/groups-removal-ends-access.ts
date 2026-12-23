@@ -1,6 +1,5 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { heldConversationList } from "@nessa/client/internal"
 import { gateway, mock, person, story, waitFor } from "../../src/index.ts"
 import { withOpenAiProbe } from "../fake-model-probe.ts"
 import { refusalCode, replyTurn, setupTeamWithMembers } from "../group-turns.ts"
@@ -65,6 +64,7 @@ export default story(
       const stop = new AbortController()
       const { signal } = stop
       const followList = async () => {
+        const { heldConversationList } = await import("@nessa/client/internal")
         const held = heldConversationList()
         for await (const step of carl.conversationList.follow({}, { signal })) {
           held.take(step)

@@ -5770,18 +5770,6 @@ async fn a_host_marked_note_is_taken_at_most_once_by_the_turn_its_gate_allows() 
     assert_eq!(reasons, ["withdrawn", "withdrawn"], "{view}");
 }
 
-pub(super) fn without_clock(list: &Value) -> Value {
-    let mut list = list.clone();
-    let clock = list
-        .as_object_mut()
-        .and_then(|fields| fields.remove("serverNowMs"));
-    assert!(
-        clock.as_ref().is_some_and(Value::is_u64),
-        "a list carries the gateway clock: {clock:?}"
-    );
-    list
-}
-
 /// directory.share names an active paired device of the owner, by its
 /// canonical folder; a revoked grant stays listed, without its folder.
 #[cfg(unix)]

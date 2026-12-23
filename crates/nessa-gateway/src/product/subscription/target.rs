@@ -502,7 +502,6 @@ pub(super) struct Sent {
     /// not the view's cursor, which a read behind the view leaves where it
     /// was.
     read_through: Option<Cursor>,
-    frames: u64,
     artifacts: Option<Vec<ArtifactIndexEntry>>,
 }
 
@@ -518,7 +517,6 @@ impl Sent {
             floor,
             last: None,
             read_through: None,
-            frames: 0,
             artifacts: None,
         }
     }
@@ -935,7 +933,6 @@ mod tests {
             floor: None,
             last: None,
             read_through: None,
-            frames: 0,
             artifacts: None,
         }
     }
