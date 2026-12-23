@@ -7,9 +7,10 @@ parent: gateway
 summary: A whole document replaces the live text only while that is still the
   text its writer read; typing in the way is made a version first, so whoever is
   refused can read it.
-sourceRevision: "6da98170dd0c1973898e051f82945f9c5d5ca667"
+sourceRevision: "78b20be54aea906d040fe5e81d04371a14d04321"
 sources:
   - design/features/gateway/live-docs.md
+  - crates/nessa-docs/src/application/host.rs
   - crates/nessa-docs/src/application/session.rs
   - crates/nessa-docs/src/application/service.rs
   - crates/nessa-docs/src/infrastructure/artifact_versions.rs
@@ -18,9 +19,9 @@ model:
   spec: tla/services/gateway/LiveDocWhole.tla
   config: tla/services/gateway/LiveDocWhole.cfg
 modelCheck:
-  sourceRevision: "6da98170dd0c1973898e051f82945f9c5d5ca667"
+  sourceRevision: "78b20be54aea906d040fe5e81d04371a14d04321"
   checker: tlc-1.7.4
-  date: 2026-12-22T20:52:29.981Z
+  date: 2026-12-22T22:21:30.235Z
   config: tla/services/gateway/LiveDocWhole.cfg
   modelDigest: 44eeb559b3b91640e76a66f77f0aed675b149265697de61574824e100faf6874
   states: 1287

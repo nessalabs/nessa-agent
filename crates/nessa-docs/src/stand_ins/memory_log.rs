@@ -4,9 +4,10 @@ use crate::application::{
 };
 use crate::domain::{DocId, PersonId, RequestId, SessionNumber, WriterId};
 use async_trait::async_trait;
-use nessa_docs_core::admission::is_outside;
-use nessa_docs_core::saved_log::VersionBy;
+use nessa_docs_core::admission::number_from;
+use nessa_docs_core::version_ledger::VersionBy;
 use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 #[derive(Clone, Default)]
@@ -17,8 +18,7 @@ struct Log {
     versioned: u64,
     copied: u64,
     version: u32,
-    writers: Vec<Option<PersonId>>,
-    outside: BTreeMap<WriterId, PersonId>,
+    writers: BTreeMap<WriterId, Option<PersonId>>,
     changes: Vec<SavedChange>,
     owed: Vec<OwedRecord>,
     receipts: HashMap<(PersonId, RequestId), Receipt>,
@@ -28,11 +28,28 @@ struct Log {
 pub struct MemoryDocLog {
     pub faults: Faults,
     docs: Arc<Mutex<BTreeMap<DocId, Log>>>,
+    numbers: Arc<AtomicU32>,
 }
 
 impl MemoryDocLog {
+    pub fn copy(&self) -> Self {
+        Self {
+            faults: self.faults.clone(),
+            docs: Arc::new(Mutex::new(self.lock().clone())),
+            numbers: self.numbers.clone(),
+        }
+    }
+
+    pub fn goes_back_to(&self, copy: &Self) {
+        *self.lock() = copy.lock().clone();
+    }
+
     fn lock(&self) -> MutexGuard<'_, BTreeMap<DocId, Log>> {
         self.docs.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn next_number(&self, is_person: bool) -> u32 {
+        number_from(self.numbers.fetch_add(1, Ordering::Relaxed) + 1, is_person)
     }
 
     async fn call<T>(
@@ -52,13 +69,12 @@ impl MemoryDocLog {
 }
 
 impl Log {
-    fn new_writer(&mut self, person: Option<PersonId>) -> Result<WriterId, DocLogError> {
-        self.writers.push(person);
-        u32::try_from(self.writers.len())
-            .ok()
-            .filter(|writer| !is_outside(*writer))
-            .map(WriterId::new)
-            .ok_or_else(|| DocLogError::Corrupt("writer numbers ran out".into()))
+    fn give(&mut self, number: u32, holder: Option<PersonId>) -> Result<WriterId, DocLogError> {
+        let writer = WriterId::new(number);
+        if self.writers.insert(writer, holder).is_some() {
+            return Err(DocLogError::Corrupt("writer numbers ran out".into()));
+        }
+        Ok(writer)
     }
 }
 
@@ -77,6 +93,7 @@ fn held<'a>(
 #[async_trait]
 impl DocLog for MemoryDocLog {
     async fn claim(&self, doc: &DocId) -> Result<ClaimedLog, DocLogError> {
+        let number = self.next_number(false);
         self.call(|docs| {
             let log = docs.entry(doc.clone()).or_default();
             if log.dropped {
@@ -85,7 +102,7 @@ impl DocLog for MemoryDocLog {
             log.session += 1;
             Ok(ClaimedLog {
                 session: SessionNumber::new(log.session),
-                writer: log.new_writer(None)?,
+                writer: log.give(number, None)?,
                 head: log.head,
                 versioned: log.versioned,
                 copied: log.copied,
@@ -109,8 +126,8 @@ impl DocLog for MemoryDocLog {
                 return Err(DocLogError::Corrupt("the log's head moved".into()));
             }
             log.head = entry.head;
-            if let (Some(author), Some(request)) = (&entry.author, entry.request) {
-                let key = (author.person.clone(), request.id);
+            if let Some((person, request)) = entry.request {
+                let key = (person, request.id);
                 let receipt = Receipt {
                     ask: request.ask,
                     seq: entry.head,
@@ -151,7 +168,8 @@ impl DocLog for MemoryDocLog {
         session: SessionNumber,
         person: &PersonId,
     ) -> Result<WriterId, DocLogError> {
-        self.call(|docs| held(docs, doc, session)?.new_writer(Some(person.clone())))
+        let number = self.next_number(true);
+        self.call(|docs| held(docs, doc, session)?.give(number, Some(person.clone())))
             .await
     }
 
@@ -163,9 +181,11 @@ impl DocLog for MemoryDocLog {
         person: &PersonId,
     ) -> Result<PersonId, DocLogError> {
         self.call(|docs| {
-            let outside = &mut held(docs, doc, session)?.outside;
-            let holder = outside.entry(writer).or_insert_with(|| person.clone());
-            Ok(holder.clone())
+            let writers = &mut held(docs, doc, session)?.writers;
+            let holder = writers.entry(writer);
+            let holder = holder.or_insert_with(|| Some(person.clone()));
+            let holder = holder.clone();
+            holder.ok_or_else(|| DocLogError::Corrupt("the number is the gateway's".into()))
         })
         .await
     }
@@ -175,9 +195,7 @@ impl DocLog for MemoryDocLog {
             let Some(log) = docs.get(doc) else {
                 return Ok(None);
             };
-            let at = (writer.get() as usize).wrapping_sub(1);
-            let here = log.writers.get(at).cloned().flatten();
-            Ok(here.or_else(|| log.outside.get(&writer).cloned()))
+            Ok(log.writers.get(&writer).cloned().flatten())
         })
         .await
     }

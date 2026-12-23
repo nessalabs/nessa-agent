@@ -22,6 +22,9 @@ import {
 import { workspaceActions } from "../../adapters/store/slice"
 import { WorkspaceSourceError, WorkspaceModelError } from "../../application/ports"
 import { emptyTranscript, type Transcript } from "../../model/transcript"
+import described from "../../../../../protocol/defaults/agents-described.json"
+import { learnAgents } from "../../../../onboarding/model/onboarding"
+import { ReplyPill } from "../overview/reply-pill"
 import { ClockProvider } from "../../../../clock"
 import type { ModelRef } from "../../model/workspace-index"
 import {
@@ -124,6 +127,47 @@ async function sentWith(store: Store, source: FakeSource, sessionId: string) {
   const sends = source.calls.filter((call) => call[0] === "send")
   return (sends.at(-1)?.[1] as { model?: ModelRef } | undefined)?.model
 }
+
+describe("Send before the window knows which agent runs the chat", () => {
+  const known = described as Parameters<typeof learnAgents>[0]
+  const forget = () => learnAgents({ ...known, agents: [] })
+  afterEach(() => learnAgents(known))
+  const sendButton = () =>
+    host.querySelector<HTMLButtonElement>('button[aria-label="Send"]')
+  const sends = (source: FakeSource) => source.calls.filter((call) => call[0] === "send")
+
+  it.each([
+    ["the pane", <Conversation sessionId="a" onHeadingVisible={() => {}} />],
+    ["the overview", <ReplyPill sessionId="a" agent="Claude" onLeave={() => {}} />],
+  ])(
+    "[TURN-017|test|send-waits-for-the-agent] waits in %s, keeps the words, and sends them after",
+    async (_place, view) => {
+      const { store, source } = await conversation()
+      await mount(store, view)
+      await act(async () => {
+        forget()
+        store.dispatch(setComposerText({ sessionId: "a", text: "Keep me." }))
+      })
+      const outcome = await store.dispatch(
+        sendMessage({
+          sessionId: "a",
+          initiator: "person",
+          selection: { draft: store.getState().workspace.composerText["a"] },
+        }),
+      )
+      expect(outcome).toBe("not-asked")
+      expect(sendButton()?.disabled).toBe(true)
+      expect(store.getState().workspace.composerText["a"]?.text).toBe("Keep me.")
+      expect(sends(source)).toHaveLength(0)
+
+      await act(async () => learnAgents(known))
+      expect(sendButton()?.disabled).toBe(false)
+      await act(async () => sendButton()?.click())
+      expect(sends(source)).toHaveLength(1)
+      expect(store.getState().workspace.composerText["a"]).toBeUndefined()
+    },
+  )
+})
 
 describe("a pane's composer shows the model the next message is sent with", () => {
   it("shows a staged pick at once and sends on it once the source takes it", async () => {

@@ -3,7 +3,7 @@ use crate::conversation::application::{ConversationAccessPolicyEvaluator, MAX_DO
 use nessa_artifacts::application::ArtifactStore;
 use nessa_docs::{
     application::{keep_tended, DocPorts, LiveDocs},
-    infrastructure::{follow_removals, ArtifactVersions, SqlDocLog, WallClock, YrsMerge},
+    infrastructure::{follow_removals, ArtifactVersions, OsDraws, SqlDocLog, WallClock, YrsMerge},
 };
 use nessa_gateway::live_docs::ArtifactAccess;
 use std::sync::Arc;
@@ -16,7 +16,7 @@ pub(super) fn open(
     let log = leader.sql(&LIVE_DOCS)?;
     let docs = Arc::new(LiveDocs::new(DocPorts {
         merge: Arc::new(YrsMerge),
-        log: Arc::new(SqlDocLog::new(log.store)),
+        log: Arc::new(SqlDocLog::new(log.store, Arc::new(OsDraws))),
         versions: Arc::new(ArtifactVersions::new(store.clone())),
         access: Arc::new(ArtifactAccess::new(store.clone(), policy)),
         clock: Arc::new(WallClock),

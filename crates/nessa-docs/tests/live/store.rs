@@ -1,4 +1,4 @@
-use crate::world::{agent, all_agree, merges, person, World, CAP};
+use crate::world::{agent, all_agree, person, World, CAP};
 use nessa_artifacts::application::{
     ArtifactBytes, ArtifactOwner, ArtifactRecords, ArtifactStore, ArtifactWrite, CommentWrite,
     VersionAsk, VersionDraft, WriteTarget,
@@ -15,7 +15,7 @@ use nessa_docs::application::{DocVersions, LiveDocs, NewVersion, VersionRefusal}
 use nessa_docs::domain::{Author, DocId, DocRefusal, NoRoom, ThreadId};
 use nessa_docs::infrastructure::ArtifactVersions;
 use nessa_docs::stand_ins::MemoryVersions;
-use nessa_docs_core::saved_log::VersionBy;
+use nessa_docs_core::version_ledger::VersionBy;
 use nessa_docs_core::version_timer::VERSION_AFTER_MS;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource};
@@ -117,8 +117,7 @@ impl Shelf {
 
     async fn world(&self, text: &str) -> World {
         let doc = self.publish("text/markdown", text.as_bytes()).await;
-        let [yrs, _] = merges();
-        let mut world = World::called(doc, yrs, text);
+        let mut world = World::called(doc, text);
         world.ports.versions = Arc::new(ArtifactVersions::new(self.store.clone()));
         world.live = Arc::new(LiveDocs::new(world.ports.clone()));
         world
