@@ -61,7 +61,12 @@ async fn its_person(
         Err(Refusal::NobodySignedIn) => Err(CopiesErrorCode::NessaCloudNotConnected.into()),
         Err(Refusal::VaultLocked) => Err(CopiesErrorCode::VaultLocked.into()),
         Err(Refusal::StorageUnavailable) => Err(CopiesErrorCode::CopiesStorageUnavailable.into()),
-        Err(Refusal::SomebodyElses(_)) => Err(Refused::SomebodyElses),
+        Err(Refusal::SomebodyElses(of)) => {
+            if let Asked::Change(_, change) = asked {
+                records_refusal(keeper, person(session), of.account, change).await;
+            }
+            Err(Refused::SomebodyElses)
+        }
     }
 }
 
@@ -83,15 +88,7 @@ async fn answer(
         Some(_) => CopiesErrorCode::CopiesStorageUnavailable,
         None => CopiesErrorCode::NessaCloudNotConfigured,
     })?;
-    let admitted = match its_person(state, session, keeper, method, &asked).await {
-        Err(Refused::SomebodyElses) => {
-            if let Asked::Change(_, change) = &asked {
-                records_refusal(keeper, person(session), change).await;
-            }
-            return Err(Refused::SomebodyElses);
-        }
-        answer => answer?,
-    };
+    let admitted = its_person(state, session, keeper, method, &asked).await?;
     let is_change = matches!(asked, Asked::Change(..));
     let answered = match asked {
         Asked::Status => {
@@ -199,19 +196,23 @@ fn person(session: &AuthenticatedSession) -> ByPerson {
     }
 }
 
-async fn records_refusal(keeper: &CopyKeeper, by: ByPerson, change: &Change) {
-    let account = keeper.signed_in.sign_in_and_span();
-    let account = account.map(|(sign_in, _)| sign_in.session.account);
+async fn records_refusal(keeper: &CopyKeeper, by: ByPerson, account: String, change: &Change) {
     let (artifact, asked) = match change {
         Change::Turn { on } => (None, Copies::asked_to_turn(*on)),
         Change::Include { artifact, copy } => {
             (Some(artifact.clone()), Copies::asked_to_include(*copy))
         }
     };
-    let copies = &keeper.copies;
-    copies
-        .refused(by, account, artifact, asked, "forbidden")
-        .await;
+    let copies = keeper.copies.clone();
+    let recording = tokio::spawn(async move {
+        let account = Some(account);
+        copies
+            .refused(by, account, artifact, asked, "forbidden")
+            .await;
+    });
+    if recording.await.is_err() {
+        tracing::warn!("cloud copies: a refusal was not recorded");
+    }
 }
 
 async fn makes(
