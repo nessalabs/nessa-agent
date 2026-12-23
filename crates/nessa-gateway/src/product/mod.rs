@@ -53,7 +53,7 @@ mod phone_endpoint;
 mod read_access;
 pub mod record_read;
 mod refusals;
-mod request_runs;
+pub(crate) mod request_runs;
 mod session_journal;
 mod session_refresh;
 pub mod shared_chat;
