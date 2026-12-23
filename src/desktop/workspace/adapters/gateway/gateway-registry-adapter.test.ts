@@ -405,7 +405,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       gatewayId: "gw-original",
       terminals: before?.terminals,
     })
-    await expect(registry.remoteAttachmentApi("gw-original")).rejects.toMatchObject({
+    await expect(registry.remoteFiles("gw-original")).rejects.toMatchObject({
       reason: "offline",
     })
     registry.dispose()
