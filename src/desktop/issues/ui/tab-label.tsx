@@ -86,7 +86,7 @@ export function useTabLabel(
   }
   if (tab.kind === "artifact")
     return {
-      text: artifactTitleOf(tab.file.name),
+      text: artifactTitleOf(tab.file),
       icon: <ArtifactGlyph kind={artifactKindOf(tab.file)} />,
     }
   const icon =

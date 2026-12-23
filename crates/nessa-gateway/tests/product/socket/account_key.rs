@@ -21,6 +21,7 @@ async fn spec_keyrun_005_a_second_computer_is_let_in_with_the_number_both_show()
     assert_eq!(row["kind"], "computer");
     assert_eq!(row["askedAt"], NOW_MS);
     assert!(listed.get("next").is_none());
+    assert!(listed.get("numberPending").is_none());
 
     let wrong = if number == "000000" { "000001" } else { "000000" };
     let guessed = json!({"requestId": "guess", "approvalId": approval, "number": wrong});

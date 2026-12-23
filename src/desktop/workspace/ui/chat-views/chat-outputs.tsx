@@ -178,7 +178,9 @@ export function ChatOutputs({
               </ArtifactDocument>
             )
           return view(
-            <span className="artifact-toolbar-title">{active?.name ?? ""}</span>,
+            <span className="artifact-toolbar-title">
+              {active?.title ?? active?.name ?? ""}
+            </span>,
             null,
             preview,
             undefined,
@@ -232,7 +234,7 @@ function OutputsList({
                 selected={active === key}
                 onClick={() => onOpen(key)}
                 leading={<ArtifactGlyph kind={kind} className="chat-outputs-row-icon" />}
-                title={kind === "file" ? file.name : artifactTitleOf(file.name)}
+                title={kind === "file" ? file.name : artifactTitleOf(file)}
                 description={kindLabel(file)}
               />
             </li>

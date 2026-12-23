@@ -1,5 +1,5 @@
 use super::ArtifactOwner;
-use crate::domain::{FolderId, Place, ProjectId};
+use crate::domain::{FoldedName, FolderId, Heading, Place, ProjectId};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{
     ArtifactId, ArtifactName, ArtifactSource, PublishedFile,
@@ -30,6 +30,7 @@ pub struct ListedArtifact {
     pub id: ArtifactId,
     pub owner: ArtifactOwner,
     pub name: ArtifactName,
+    pub title: Option<Heading>,
     pub made_in: Option<ConversationId>,
     pub chats: Vec<ConversationId>,
     pub change: u64,
@@ -41,6 +42,17 @@ pub struct ListedArtifact {
     pub at: LibraryPlace,
     pub place: Place,
     pub project: Option<ProjectId>,
+}
+
+impl ListedArtifact {
+    pub fn named_with(&self, part: &FoldedName) -> bool {
+        named_with(&self.name, self.title.as_ref(), part)
+    }
+}
+
+pub(crate) fn named_with(name: &ArtifactName, title: Option<&Heading>, part: &FoldedName) -> bool {
+    FoldedName::of(name.as_str()).holds(part)
+        || title.is_some_and(|title| title.folded().holds(part))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

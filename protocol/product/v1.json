@@ -3333,6 +3333,13 @@
           "x-utf8MaxBytes": 255,
           "description": "The file name its newest version was published under."
         },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name."
+        },
         "mimeType": {
           "type": "string",
           "minLength": 3,
@@ -6296,6 +6303,13 @@
           "maxLength": 255,
           "x-utf8MaxBytes": 255,
           "description": "The file name it was published under, for people only: it names no place on any machine. Which names are valid is the SDK's rule (ArtifactName: no `/` and no control character); only its byte bound is repeated here."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "description": "The title its newest version's first heading gives it, as plain text. Absent when its title is its name: nobody wrote a heading, or someone gave it the name."
         },
         "digest": {
           "type": "string",
@@ -30563,6 +30577,10 @@
           "$ref": "#/$defs/ListCursor",
           "description": "Present when later rows may remain: pass it as cursor for the next page.",
           "x-continues": "approvals"
+        },
+        "numberPending": {
+          "type": "boolean",
+          "description": "Present and true while a device asks and its number can't be shown yet. Ask again soon: the request is listed once the number is known."
         }
       },
       "required": ["approvals"],

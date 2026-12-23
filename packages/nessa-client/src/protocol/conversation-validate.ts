@@ -1295,6 +1295,7 @@ function conversationArtifact(item: Record<string, unknown>) {
     throw new Error("Invalid conversation artifact recordedAt")
   if (item.executionId !== undefined) identity(item, "executionId")
   text(item, "name", 255, false)
+  if (item.title !== undefined) text(item, "title", 255, false)
   if (!validDigest(item.digest)) throw new Error("Invalid conversation artifact digest")
   if (!validMediaType(item.mimeType))
     throw new Error("Invalid conversation artifact mimeType")

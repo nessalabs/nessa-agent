@@ -8,22 +8,27 @@ import { nameFaultWords } from "./name-words"
 
 export function RenameArtifact({
   name,
+  title,
   onRename,
   onClose,
   onReturnFocus,
 }: {
   name: string
+  title?: string
   onRename: (name: string) => void
   onClose: () => void
   onReturnFocus: () => void
 }) {
   const { stem, extension } = artifactNameParts(name)
-  const [typed, setTyped] = useState(stem)
+  const [start] = useState(title ?? stem)
+  const [typed, setTyped] = useState(start)
   const form = useId()
   const reason = useId()
   const field = useRef<HTMLInputElement>(null)
   const { name: next, fault } = artifactNamed(typed, extension, artifactBounds.nameBytes)
-  const told = fault === undefined || fault === "empty" ? null : nameFaultWords[fault]
+  const same = typed.trim() === start.trim()
+  const told =
+    same || fault === undefined || fault === "empty" ? null : nameFaultWords[fault]
   return (
     <Dialog
       open
@@ -45,7 +50,7 @@ export function RenameArtifact({
             form={form}
             variant="inverse"
             size="30"
-            disabled={next === undefined || next === name}
+            disabled={next === undefined || same}
           >
             Rename
           </Button>
@@ -56,7 +61,7 @@ export function RenameArtifact({
         id={form}
         onSubmit={(event) => {
           event.preventDefault()
-          if (next === undefined || next === name) return
+          if (next === undefined || same) return
           onClose()
           onRename(next)
         }}
