@@ -1,4 +1,4 @@
-import { PageErrorCode } from "@nessa/client/internal"
+import { NessaRpcError, PageErrorCode } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import { clashIn } from "../../testing/clash-in"
 import {
@@ -134,12 +134,53 @@ describe("what only a gateway can answer", () => {
     )
     expect(
       await stoppedWith({ usage: { ...usedLittle, pages: { used: 10, limit: 10 } } }),
-    ).toEqual({ kind: "limit_reached", limit: "published_pages", most: 10 })
+    ).toEqual({ kind: "limit_reached", limit: "pages", most: 10, tierHelps: true })
     expect(
       await stoppedWith({
         usage: { ...usedLittle, publishesToday: { used: 50, limit: 50 } },
       }),
-    ).toEqual({ kind: "limit_reached", limit: "publishes_today", most: 50 })
+    ).toEqual({
+      kind: "limit_reached",
+      limit: "publishes_per_day",
+      most: 50,
+      resetsAt: 24 * 60 * 60_000,
+    })
+  })
+
+  it("[CLOUDUI-015|test|says-which-limit] a refused press says which limit it is and what helps", async () => {
+    const press = async (refusal: NessaRpcError) => {
+      const { source, pageId } = gatewayWorld("publish-live", {
+        refuse: { "page.takeDown": refusal },
+      })
+      return refusedBy(source.change("press-1", { kind: "take_down", pageId, over: 1 }))
+    }
+    const details = {
+      limit: "live_seconds_per_month",
+      allowed: 3_600,
+      used: 3_600,
+      tierHelps: true,
+      whileNew: false,
+      resetsAt: testNow,
+    }
+    const limit = PageErrorCode.PageLimitReached
+    expect(await press(new NessaRpcError(limit, "No.", details))).toEqual({
+      kind: "limit_reached",
+      limit: "live_seconds_per_month",
+      most: 3_600,
+      tierHelps: true,
+      whileNew: false,
+      resetsAt: testNow,
+    })
+    expect(await press(new NessaRpcError(limit, "No.", { limit: "gold" }))).toEqual({
+      kind: "limit_reached",
+      limit: "account",
+    })
+    const paused = PageErrorCode.PublishingPaused
+    expect(await press(new NessaRpcError(paused, "No.", { forEveryone: true }))).toEqual({
+      kind: "paused",
+      forEveryone: true,
+    })
+    expect(await press(new NessaRpcError(paused, "No."))).toEqual({ kind: "paused" })
   })
 
   it("[CLOUDUI-012|test|same-press] a retry sends the same call, also after the page moved on", async () => {

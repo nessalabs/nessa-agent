@@ -127,7 +127,9 @@ struct Known {
 
 fn as_told_after_sending(problem: AccountKeyProblem) -> AccountKeyProblem {
     match problem {
-        AccountKeyProblem::VaultLocked | AccountKeyProblem::NotConnected => {
+        AccountKeyProblem::VaultLocked
+        | AccountKeyProblem::NotConnected
+        | AccountKeyProblem::Service(KeyServiceProblem::SignInRequired) => {
             KeyServiceProblem::Unavailable.into()
         }
         problem => problem,
@@ -255,6 +257,17 @@ impl AccountKeeper {
         drop(requests);
         let status = self.reads_status(&order).await;
         Ok(status.map_err(as_told_after_sending)?)
+    }
+
+    pub async fn status_after_sending(
+        &self,
+        initiator: Initiator,
+    ) -> Result<StatusView, AccountKeyProblem> {
+        let status = match self.admits(initiator).await {
+            Ok(order) => self.status(&order).await,
+            Err(problem) => Err(problem),
+        };
+        status.map_err(as_told_after_sending)
     }
 
     pub async fn records_refusal(

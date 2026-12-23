@@ -429,6 +429,7 @@
     "set": "Replace one setting, or switch one thing on or off.",
     "show": "Bring something that exists into view.",
     "signIn": "Start signing in.",
+    "signOut": "End a sign-in for good.",
     "sleep": "Stop a machine and keep its disk.",
     "start": "Begin a run or a call.",
     "steer": "Give the running turn a message.",
@@ -3350,6 +3351,13 @@
       "permission": "accountKey.change",
       "right": null
     },
+    "accountKey.signOutDevice": {
+      "name": "accountKey.signOutDevice",
+      "area": "cloud",
+      "client": "cloud.signOutAccountKeyDevice",
+      "permission": "accountKey.change",
+      "right": null
+    },
     "accountKey.replaceCode": {
       "name": "accountKey.replaceCode",
       "area": "cloud",
@@ -3735,7 +3743,8 @@
     "tab.open": "Gone from main: a page opens its own tabs through window.nessa.",
     "copies.computers": "The cloud area gets one noun, devices.",
     "accountKey.devices": "The cloud area gets one noun, devices.",
-    "accountKey.removeDevice": "The cloud area gets one noun, devices."
+    "accountKey.removeDevice": "The cloud area gets one noun, devices.",
+    "accountKey.signOutDevice": "The cloud area gets one noun, devices."
   },
   "connection": { "/session": "/connection" },
   "permissions": {
@@ -5186,7 +5195,7 @@
     "AccountApproval": { "askedAt": "askedAtMs", "expiresAt": "expiresAtMs" },
     "AccountKeyApprovalsParams": { "cursor": "after" },
     "AccountKeyApprovalsResult": { "approvals": "items" },
-    "AccountDevice": { "addedAt": "addedAtMs" },
+    "CloudLimitDetails": { "resetsAt": "resetsAtMs" },
     "AccountKeyDevicesParams": { "cursor": "after" },
     "AccountKeyDevicesResult": { "devices": "items" },
     "AccountKeyUnlock": { "at": "atMs" },

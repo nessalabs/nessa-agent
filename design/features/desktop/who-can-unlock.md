@@ -85,18 +85,20 @@ stateDiagram-v2
 Taking the key back leaves only this computer in. The others are let in again with
 the number, because nobody can tell which of them a thief holds.
 
-## Your computers
+## Devices on your account
 
-"Your computers" lists what can open the person's things, this computer first. Every
-other one can be removed with the recovery code. This computer can't be removed here:
-it would lock itself out.
+"Devices on your account" is [the one list](../gateway/nessa-cloud-devices.md) of what
+is signed in to the account or can open the person's things, this computer first. Every
+other one can be removed. One that can open things needs the recovery code, because
+the key is replaced. One that can't is only signed out, so it asks for no code. This
+computer can't be removed here: it would lock itself out.
 
 ```mermaid
 stateDiagram-v2
     [*] --> List
     List --> Remove: Remove…
     Remove --> List: back
-    Remove --> Remove: wrong code, or a lost answer sent again
+    Remove --> Remove: wrong code, a lost answer sent again, or the key is gone and it is still signed in
     Remove --> List: a later read no longer names it
     List --> [*]: Done
     Remove --> [*]: closed
@@ -172,7 +174,8 @@ If not, the step says to make the code on that computer.
 | Whether the question about a replaced key comes up by itself | `askingReplacedReducer` in `src/desktop/account-key/model/replaced.ts` |
 | Which dialog a change in flight belongs to | that dialog: each has its own `useAccountKey`, and reads only the kinds of change it sends |
 | What the step does next | `src/desktop/account-key/model/making.ts` |
-| Which computers have the key, and whether one may be removed | the gateway's `accountKey.devices` and `accountKey.removeDevice` |
+| What is signed in | Nessa Cloud's one list, read with `accountKey.devices` |
+| Which devices have the key, and whether one may be removed | the gateway's `accountKey.devices` and `accountKey.removeDevice` |
 | What each standing says and offers | `src/desktop/account-key/model/` |
 | Which request a dialog is about | the open dialog, fixed until it closes |
 
@@ -237,6 +240,8 @@ happened the first time.
   Required scenarios: every-order, is-caught, every-computer, same-name, with-the-code, another-computer, lost-removal, failed-read, removed-elsewhere, failed-yes, removed-in-the-window, removed-in-webkit, through-the-gateway
 - **ACCOUNTKEY-017**: Listening for a computer that asks is part of the window itself. When parts of the window can't load, no failure is shown in a window in which nobody opened anything, and its background picture leaves its empty space.
   Required scenarios: parts-that-do-not-load
+- **ACCOUNTKEY-018**: The list says of each device what it is, whether it signed out, and whether it can open synced artifacts. One that can't open them is removed by signing it out, with no code. One that lost the key and is still signed in stays on the screen, which says so, until it is signed out too. A computer without the key shows the list too, and can sign the others out. The press that opens the question never answers it.
+  Required scenarios: without-the-key, still-signed-in, this-computer-without-the-key, a-second-press-is-not-the-answer, through-the-gateway
 
 ## Alternatives
 
@@ -257,10 +262,13 @@ happened the first time.
 - [x] A replaced key, and a new recovery code with or without the old one.
 - [x] The list of the person's computers, and removing one with the recovery code.
 - [x] Private pages in the Share box go through the step.
+- [x] The list is everything that is signed in, and one without the key is signed out.
 - [ ] Turning syncing on against a real gateway, with its copies adapter.
 
 ## Verification
 
+- `verification/eval/desktop/stories/account-key-sign-out-device.ts` signs a phone out
+  against a real gateway.
 - `src/desktop/account-key/model/screens.test.ts` goes through every standing with
   every state of a change, and every order of requests, reviews and closes.
 - `src/desktop/account-key/ui/account-key-screens.test.tsx` presses through the

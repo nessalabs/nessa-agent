@@ -94,7 +94,12 @@ impl CloudAudit for DurableNessaCloudAudit {
     }
 }
 
-const OPERATIONS: [&str; 3] = ["introduce-refused-", "introduce-", "directory-list-"];
+const OPERATIONS: [&str; 4] = [
+    "introduce-refused-",
+    "introduce-",
+    "directory-list-",
+    "remove-device-",
+];
 
 fn fact(record: &CloudAuditRecord) -> Fact {
     let fact = Fact::new(event_name(&record.event))
@@ -145,6 +150,8 @@ fn failure(event: &CloudAuditEvent) -> Option<&'static str> {
         CloudAuditEvent::HookCreateFailed { cause, .. }
         | CloudAuditEvent::HookRevokeFailed { cause, .. }
         | CloudAuditEvent::PhoneIntroductionRefused { cause }
+        | CloudAuditEvent::DeviceRemovalFailed { cause, .. }
+        | CloudAuditEvent::DeviceRemovalUnconfirmed { cause, .. }
         | CloudAuditEvent::DirectoryListFailed { cause } => Some(cause),
         CloudAuditEvent::HookDeliveryDeadLettered { reason, .. } => Some(reason.as_str()),
         CloudAuditEvent::HookSecretNotSaved { .. }
@@ -166,6 +173,9 @@ fn failure(event: &CloudAuditEvent) -> Option<&'static str> {
         | CloudAuditEvent::HookDeadLetterDismissed { .. }
         | CloudAuditEvent::PhoneIntroduced { .. }
         | CloudAuditEvent::SignedOutByCloud { .. }
+        | CloudAuditEvent::DeviceRemovalRequested { .. }
+        | CloudAuditEvent::DeviceRemoved { .. }
+        | CloudAuditEvent::DeviceNotSignedIn { .. }
         | CloudAuditEvent::DirectoryListed { .. } => None,
     }
 }
@@ -191,6 +201,11 @@ fn event_name(event: &CloudAuditEvent) -> &'static str {
         CloudAuditEvent::HookRevokeFailed { .. } => "cloud.hook_revoke_failed",
         CloudAuditEvent::HookDeliveryAdmitted { .. } => "cloud.hook_delivery_admitted",
         CloudAuditEvent::HookDeliveryDeadLettered { .. } => "cloud.hook_delivery_dead_lettered",
+        CloudAuditEvent::DeviceRemovalRequested { .. } => "cloud.device_removal_requested",
+        CloudAuditEvent::DeviceRemoved { .. } => "cloud.device_removed",
+        CloudAuditEvent::DeviceNotSignedIn { .. } => "cloud.device_not_signed_in",
+        CloudAuditEvent::DeviceRemovalUnconfirmed { .. } => "cloud.device_removal_unconfirmed",
+        CloudAuditEvent::DeviceRemovalFailed { .. } => "cloud.device_removal_failed",
         CloudAuditEvent::HookDeliveriesMissed { .. } => "cloud.hook_deliveries_missed",
         CloudAuditEvent::HookDeadLetterDismissed { .. } => "cloud.hook_dead_letter_dismissed",
         CloudAuditEvent::HookDeadLetterNotDismissed { .. } => {
@@ -255,7 +270,12 @@ fn cause_slug(event: &CloudAuditEvent) -> &'static str {
         | CloudAuditEvent::HookDeadLetterDismissed { .. }
         | CloudAuditEvent::HookDeadLetterNotDismissed { .. }
         | CloudAuditEvent::HookRevoked { .. }
-        | CloudAuditEvent::HookRevokeFailed { .. } => "caller_requested",
+        | CloudAuditEvent::HookRevokeFailed { .. }
+        | CloudAuditEvent::DeviceRemovalRequested { .. }
+        | CloudAuditEvent::DeviceRemoved { .. }
+        | CloudAuditEvent::DeviceNotSignedIn { .. }
+        | CloudAuditEvent::DeviceRemovalUnconfirmed { .. }
+        | CloudAuditEvent::DeviceRemovalFailed { .. } => "caller_requested",
         CloudAuditEvent::HookDeliveriesMissed { .. }
         | CloudAuditEvent::HookGoneFromCloud { .. } => "inbox_answered",
         CloudAuditEvent::HookDeliveryAdmitted { .. }
@@ -341,6 +361,14 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
             "conversationId": conversation_id,
             "seq": seq,
             "reason": reason.as_str(),
+        }),
+        CloudAuditEvent::DeviceRemovalRequested { device }
+        | CloudAuditEvent::DeviceRemoved { device }
+        | CloudAuditEvent::DeviceNotSignedIn { device } => json!({ "device": device }),
+        CloudAuditEvent::DeviceRemovalFailed { device, cause }
+        | CloudAuditEvent::DeviceRemovalUnconfirmed { device, cause } => json!({
+            "device": device,
+            "failure": cause,
         }),
         CloudAuditEvent::HookDeliveriesMissed { first, through } => json!({
             "first": first,

@@ -32,6 +32,8 @@ const device = (deviceId: Id): Computer => ({
   label: deviceId,
   kind: "computer",
   here: deviceId === "here",
+  opens: deviceId !== "old",
+  signedIn: true,
 })
 const start: World = {
   held: heldReducer(nothingHeld<readonly KeyDevice[], AccountKeyChange>(), {
@@ -72,7 +74,12 @@ const without = (world: World, id: Id): World => ({
 
 function gatewayAnswers(world: World): readonly World[] {
   const { change } = world.held
-  if (change.kind !== "sending" || change.change.kind !== "remove_device") return []
+  if (
+    change.kind !== "sending" ||
+    (change.change.kind !== "remove_device" && change.change.kind !== "sign_out_device")
+  )
+    return []
+  const withCode = change.change.kind === "remove_device"
   const { id } = change
   const target = change.change.deviceId as Id
   const refuse = (to: World, refusal: CloudRefusal) =>
@@ -82,10 +89,10 @@ function gatewayAnswers(world: World): readonly World[] {
   const applied = { ...without(world, target), applied: id }
   return [
     refuse(world, lost),
-    refuse(world, { kind: "wrong_code" }),
+    ...(withCode ? [refuse(world, { kind: "wrong_code" })] : []),
     ...(world.holds.includes(target)
       ? [done(applied), refuse(applied, lost)]
-      : [refuse(world, { kind: "gone" })]),
+      : [withCode ? refuse(world, { kind: "gone" }) : done(world)]),
   ]
 }
 
@@ -118,7 +125,9 @@ function presses(world: World, shown: ComputersView): readonly World[] {
         {
           type: "send",
           id: `${world.sends + 1}`,
-          change: { kind: "remove_device", deviceId, code: "code" },
+          change: shown.computer.opens
+            ? { kind: "remove_device", deviceId, code: "code" }
+            : { kind: "sign_out_device", deviceId },
         },
       ),
       sends: world.sends + 1,
@@ -258,6 +267,39 @@ describe("the person's computers", () => {
         device("old"),
       ),
     ).toMatchObject({ alert: "old was already removed.", busy: false })
+  })
+
+  it("ACCOUNTKEY-018 still-signed-in: goes on to signing out a device that only lost the key", () => {
+    const change = { kind: "remove_device", deviceId: "mini", code: "code" } as const
+    const left = { ...device("mini"), opens: false }
+    expect(
+      computersView(
+        { value: [device("here"), left], refusal: undefined },
+        { kind: "none" },
+        device("mini"),
+      ),
+    ).toMatchObject({
+      kind: "remove",
+      busy: false,
+      step: "sign_out_too",
+      computer: { opens: false },
+    })
+    const { opens: _, ...untold } = left
+    expect(
+      computersView(
+        { value: [untold], refusal: undefined },
+        { kind: "none" },
+        device("mini"),
+      ),
+      "nothing says that it lost the key",
+    ).toMatchObject({ kind: "remove", step: "sign_out" })
+    expect(
+      computersView(
+        { value: [device("here"), left], refusal: undefined },
+        { kind: "confirming", id: "1", change },
+        device("mini"),
+      ),
+    ).toMatchObject({ kind: "remove", busy: true })
   })
 
   it("ACCOUNTKEY-016 every-order: removes only the computer on the screen, and says so only when it is gone", () => {

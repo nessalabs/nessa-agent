@@ -311,6 +311,8 @@ const sharingScreens = [
   ["down", "publish-down", shareBox, openTrip, pressShare],
   ["sign-in", "publish-sign-in", shareBox, openTrip, pressShare],
   ["limit", "limits-reached", shareBox, openTrip, pressShare],
+  ["paused", "limits-paused", shareBox, openTrip, pressShare],
+  ["paused-everyone", "limits-paused-everyone", shareBox, openTrip, pressShare],
   [
     "outage",
     "publish-live&cloudWeather=outage",
@@ -1609,6 +1611,30 @@ export const screens = [
         await page.getByLabel("Recovery code").fill("7KQM-0000")
         await page.getByRole("button", { name: "Remove", exact: true }).click()
         await page.getByRole("alert").waitFor()
+      },
+    },
+    {
+      name: "account-key-remove-phone",
+      cloud: "limits-usage",
+      open: async (page) => {
+        await page.getByRole("button", { name: "See all…" }).click()
+        await page.getByRole("button", { name: "Remove iPhone" }).click()
+        await page
+          .locator('[data-account-key-computers="remove"] button:enabled', {
+            hasText: "Remove",
+          })
+          .waitFor()
+      },
+    },
+    {
+      name: "account-key-sign-out-too",
+      cloud: "limits-usage",
+      open: async (page) => {
+        await page.getByRole("button", { name: "See all…" }).click()
+        await page.getByRole("button", { name: "Remove Mac mini" }).click()
+        await page.getByLabel("Recovery code").fill("7KQM-4TXD-91RA-VH3E")
+        await page.getByRole("button", { name: "Remove", exact: true }).click()
+        await page.locator('button:enabled:has-text("Sign out")').waitFor()
       },
     },
     {

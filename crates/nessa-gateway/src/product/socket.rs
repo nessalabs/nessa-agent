@@ -1875,6 +1875,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::AccountKeyRecover
         | ProductMethod::AccountKeyDevices
         | ProductMethod::AccountKeyRemoveDevice
+        | ProductMethod::AccountKeySignOutDevice
         | ProductMethod::AccountKeyReplaceCode
         | ProductMethod::AccountKeyAcceptReplaced
         | ProductMethod::AccountKeySetServerAccess

@@ -867,7 +867,7 @@ describe("what a press says when it does not go through", () => {
       { kind: "copies_off" },
       { kind: "wrong_code" },
       { kind: "recovery_code_missing" },
-      { kind: "limit_reached", limit: "published_pages" },
+      { kind: "limit_reached", limit: "pages" },
       { kind: "limit_reached", limit: "library" },
     ]
     const words = refusals.map(refusalWords)

@@ -1,4 +1,4 @@
-use nessa_cloud_contract::Draft;
+use nessa_cloud_contract::{Draft, ReachedLimit};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PagesProblem {
@@ -16,8 +16,8 @@ pub enum PagesProblem {
     RequestReused,
     CopiesOff,
     PageStopped,
-    Paused,
-    LimitReached,
+    Paused { for_everyone: Option<bool> },
+    LimitReached(Option<ReachedLimit>),
     CursorExpired,
     Refused,
 }
@@ -40,8 +40,8 @@ impl PagesProblem {
             Self::RequestReused => "request_reused",
             Self::CopiesOff => "copies_off",
             Self::PageStopped => "page_stopped",
-            Self::Paused => "paused",
-            Self::LimitReached => "limit_reached",
+            Self::Paused { .. } => "paused",
+            Self::LimitReached(_) => "limit_reached",
             Self::CursorExpired => "cursor_expired",
             Self::Refused => "refused",
         }

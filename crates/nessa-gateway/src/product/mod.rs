@@ -164,6 +164,8 @@ pub use page_builds::PageViews;
 mod page_building;
 pub use page_building::{PageBuilderRoutes, PageBuilding, SignedInBuilding};
 mod page_people;
+mod page_refusal;
+pub use page_refusal::PageRefusal;
 mod publish;
 pub use publish::PublishedViews;
 mod vault;

@@ -1320,6 +1320,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
   "accountKey.recover": { changes: true, repeat: "once", requestId: true },
   "accountKey.devices": { changes: false, repeat: "safe", requestId: false },
   "accountKey.removeDevice": { changes: true, repeat: "once", requestId: true },
+  "accountKey.signOutDevice": { changes: true, repeat: "once", requestId: true },
   "accountKey.replaceCode": { changes: true, repeat: "once", requestId: true },
   "accountKey.acceptReplaced": { changes: true, repeat: "once", requestId: true },
   "accountKey.setServerAccess": { changes: true, repeat: "once", requestId: true },

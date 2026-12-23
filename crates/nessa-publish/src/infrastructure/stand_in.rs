@@ -4,9 +4,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use async_trait::async_trait;
 use nessa_cloud_contract::{
     AnyoneMay, ChangePageOptionsRequest, ChangePageReachRequest, CreatePageRequest,
-    DeletePageRequest, Draft, KeyRef, LimitName, LivePage, LiveSettingsRequest, Mode, NewPageReach,
-    PageAccess, PageKind, PageLink, PageOptions, PageReach, PageRole, PageStanding, PageVisitDay,
-    PageVisits, Refusal, Release, ReleaseContent, ReleaseSummary, ReleaseSummaryPage,
+    DeletePageRequest, Draft, KeyRef, LimitedUse, LivePage, LiveSettingsRequest, Mode,
+    NewPageReach, PageAccess, PageKind, PageLink, PageOptions, PageReach, PageRole, PageStanding,
+    PageVisitDay, PageVisits, Refusal, Release, ReleaseContent, ReleaseSummary, ReleaseSummaryPage,
     ReplaceLinkRequest, StartReleaseRequest, SwitchPageRequest, TakeDownPageRequest, VisitSources,
 };
 
@@ -618,12 +618,14 @@ impl World {
             return Ok(held.page.clone());
         }
         if self.pages.len() >= self.most_pages {
-            return no(Refusal::LimitReached {
+            return no(Refusal::OverLimit {
                 message: message(),
-                limit: LimitName::PublishedPages,
+                limit: LimitedUse::Pages,
                 allowed: self.most_pages as u64,
                 used: self.pages.len() as u64,
                 asked: 1,
+                tier_helps: true,
+                while_new: false,
                 resets_at_ms: None,
             });
         }

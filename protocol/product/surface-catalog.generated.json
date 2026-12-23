@@ -381,6 +381,10 @@
       "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
     },
     {
+      "method": "accountKey.signOutDevice",
+      "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
+    },
+    {
       "method": "accountKey.removeDevice",
       "reason": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there."
     },

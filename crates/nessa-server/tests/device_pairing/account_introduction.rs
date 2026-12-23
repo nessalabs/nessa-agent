@@ -56,6 +56,10 @@ impl AccountDevices for NoDevices {
     async fn describe(&self, _: &Arc<Holding>, _: NewDescription<'_>) -> Result<Device, CallError> {
         Err(CallError::new(CallProblem::Unavailable, Applied::No))
     }
+
+    async fn remove(&self, _: &Arc<Holding>, _: &str) -> Result<(), CallError> {
+        Err(CallError::new(CallProblem::Unavailable, Applied::No))
+    }
 }
 
 fn issuer() -> CloudGatewayIdentity {

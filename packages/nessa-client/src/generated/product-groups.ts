@@ -474,6 +474,7 @@ export const productGroups = {
     recoverAccountKey: "accountKey.recover",
     listAccountKeyDevices: "accountKey.devices",
     removeAccountKeyDevice: "accountKey.removeDevice",
+    signOutAccountKeyDevice: "accountKey.signOutDevice",
     replaceAccountKeyCode: "accountKey.replaceCode",
     acceptAccountKeyReplaced: "accountKey.acceptReplaced",
     setAccountKeyServerAccess: "accountKey.setServerAccess",

@@ -94,6 +94,7 @@
   "accountKey.deny": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.recover": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.devices": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
+  "accountKey.signOutDevice": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.removeDevice": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.replaceCode": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",
   "accountKey.acceptReplaced": "Reads or passes on the key to everything the person keeps private. Only Nessa's own window does it, with the person there.",

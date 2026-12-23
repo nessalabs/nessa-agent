@@ -15,6 +15,7 @@ import type {
   AccountKeyReplaceCodeParams,
   AccountKeyRequestParams,
   AccountKeySetServerAccessParams,
+  AccountKeySignOutDeviceParams,
   AccountKeyStatus,
   AccountKeyUnlocksParams,
   AccountKeyUnlocksResult,
@@ -2372,6 +2373,11 @@ export interface ProductMethods {
   }
   "accountKey.removeDevice": {
     params: Omit<AccountKeyRemoveDeviceParams, "requestId">
+    result: AccountKeyChangeResult
+    requestId: true
+  }
+  "accountKey.signOutDevice": {
+    params: Omit<AccountKeySignOutDeviceParams, "requestId">
     result: AccountKeyChangeResult
     requestId: true
   }

@@ -144,6 +144,7 @@ pub struct Audit {
     pub records: StdMutex<Vec<CloudAuditRecord>>,
     pub fail: AtomicBool,
     pub fail_connected: AtomicBool,
+    pub fail_removed: AtomicBool,
 }
 
 impl Audit {
@@ -157,8 +158,10 @@ impl Audit {
 impl CloudAudit for Audit {
     async fn record(&self, record: &CloudAuditRecord) -> Result<(), AuditUnavailable> {
         let is_connected = matches!(record.event, CloudAuditEvent::Connected { .. });
+        let is_removed = matches!(record.event, CloudAuditEvent::DeviceRemoved { .. });
         if self.fail.load(Ordering::SeqCst)
             || (is_connected && self.fail_connected.load(Ordering::SeqCst))
+            || (is_removed && self.fail_removed.load(Ordering::SeqCst))
         {
             return Err(AuditUnavailable);
         }

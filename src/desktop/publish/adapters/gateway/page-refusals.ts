@@ -10,7 +10,9 @@ import {
   inRun,
   type CloudLimit,
   type CloudRefusal,
+  type LimitReached,
 } from "../../../cloud/model/refusal"
+import { aHigherPlanHelps } from "../../../cloud/model/usage"
 
 type Plain = Exclude<
   CloudRefusal["kind"],
@@ -45,7 +47,7 @@ const refusals: Readonly<Record<PageErrorCode, Plain | { readonly limit: CloudLi
     [PageErrorCode.NotPublishable]: "not_publishable",
     [PageErrorCode.CopiesOff]: "copies_off",
     [PageErrorCode.PageTooLarge]: { limit: "page_size" },
-    [PageErrorCode.PageLimitReached]: { limit: "published_pages" },
+    [PageErrorCode.PageLimitReached]: { limit: "account" },
     [PageErrorCode.PublishingPaused]: "paused",
     [PageErrorCode.PageStopped]: "page_stopped",
     [PageErrorCode.NotLive]: "not_allowed",
@@ -81,6 +83,19 @@ function saidBy(cause: unknown): CloudRefusal {
   if (cause.failure === "malformed") return { kind: "malformed" }
   if (cause.refusal === undefined)
     return plainly(beforePages.get(cause.code) ?? "unanswered")
+  if (cause.limit) {
+    const { allowed: most, limit, tierHelps, whileNew, resetsAt } = cause.limit
+    return {
+      kind: "limit_reached",
+      limit,
+      most,
+      ...(tierHelps === undefined ? {} : { tierHelps }),
+      ...(whileNew === undefined ? {} : { whileNew }),
+      ...(resetsAt === undefined ? {} : { resetsAt }),
+    }
+  }
+  if (cause.pausedForEveryone !== undefined)
+    return { kind: "paused", forEveryone: cause.pausedForEveryone }
   const said = refusals[cause.refusal]
   return typeof said === "string"
     ? plainly(said)
@@ -99,19 +114,30 @@ function isFull({ used, limit }: NessaCloudUsageAmount): boolean {
   return limit !== undefined && used >= limit
 }
 
-type LimitReached = Extract<CloudRefusal, { readonly kind: "limit_reached" }>
+const dayMs = 24 * 60 * 60_000
+
+export function firstPublishLimit({
+  pages,
+  publishesToday,
+  tier,
+  readAt,
+}: NessaCloudUsage): LimitReached | undefined {
+  if (isFull(pages))
+    return {
+      ...reached("pages", pages),
+      tierHelps: aHigherPlanHelps(tier),
+    }
+  return isFull(publishesToday)
+    ? {
+        ...reached("publishes_per_day", publishesToday),
+        resetsAt: (Math.floor(readAt / dayMs) + 1) * dayMs,
+      }
+    : undefined
+}
 
 function reached(
   limit: CloudLimit,
   { limit: most }: NessaCloudUsageAmount,
 ): LimitReached {
   return { kind: "limit_reached", limit, ...(most === undefined ? {} : { most }) }
-}
-
-export function dayLimit({ publishesToday }: NessaCloudUsage): LimitReached | undefined {
-  return isFull(publishesToday) ? reached("publishes_today", publishesToday) : undefined
-}
-
-export function firstPublishLimit(usage: NessaCloudUsage): LimitReached | undefined {
-  return isFull(usage.pages) ? reached("published_pages", usage.pages) : dayLimit(usage)
 }

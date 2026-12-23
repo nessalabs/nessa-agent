@@ -26,7 +26,7 @@ import { heldPresses } from "./held-presses"
 import { artifactHere, type ArtifactHere } from "./artifact-here"
 import { isChatAtWork, type AppChats } from "./merge-chat"
 import { gatewayOf, pageCall, type PageCall, type PublishClient } from "./page-calls"
-import { dayLimit, firstPublishLimit, isRefusedAs, refusalFrom } from "./page-refusals"
+import { firstPublishLimit, isRefusedAs, refusalFrom } from "./page-refusals"
 import {
   addressFor,
   clashOf,
@@ -218,7 +218,7 @@ export function gatewayPublish({
             if (mayHaveHappened(refusalFrom(cause))) asked?.set(requestId, now())
             else if (before === undefined) asked?.delete(requestId)
             else asked?.set(requestId, before)
-            throw await sharper(client, change, cause)
+            throw sharper(change, cause)
           }
         }),
       ),
@@ -249,19 +249,11 @@ function broughtBy(asked: BringFrom): string {
     : parseQualifiedId(asked.pageId).gatewayId
 }
 
-async function sharper(
-  { nessaCloud }: PublishClient,
-  change: PageChange,
-  cause: unknown,
-): Promise<unknown> {
+function sharper(change: PageChange, cause: unknown): unknown {
   const isAddress = change.kind === "publish" || change.kind === "make_public"
-  if (isAddress && isRefusedAs(cause, PageErrorCode.InvalidRequest))
-    return new CloudRefused({ kind: "address_not_allowed" })
-  if (!isRefusedAs(cause, PageErrorCode.PageLimitReached)) return cause
-  const usage = await nessaCloud.usage().catch(() => undefined)
-  const limit =
-    usage && (change.kind === "publish" ? firstPublishLimit(usage) : dayLimit(usage))
-  return limit ? new CloudRefused(limit) : cause
+  return isAddress && isRefusedAs(cause, PageErrorCode.InvalidRequest)
+    ? new CloudRefused({ kind: "address_not_allowed" })
+    : cause
 }
 
 async function standingOf(

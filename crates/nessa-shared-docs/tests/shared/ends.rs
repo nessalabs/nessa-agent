@@ -1,6 +1,8 @@
 use crate::outsider::{all_the_same, Outsider};
 use crate::world::{World, PAGE};
-use nessa_cloud_contract::{EndReason, LimitName, LiveRefusal, Mode, Refusal};
+use nessa_cloud_contract::{
+    EndReason, LimitName, LimitedUse, LiveRefusal, Mode, ReachedLimit, Refusal,
+};
 use nessa_shared_docs::application::Carried;
 use nessa_shared_docs::domain::{after_end, after_join_refusal, Rest, Then};
 use nessa_shared_docs::stand_ins::Fault;
@@ -156,7 +158,16 @@ async fn spec_shareddoc_008_limit_reached() {
         resets_at_ms: None,
     });
     world.window().await.adds(&world, " two").await;
-    world.becomes(Carried::Resting(Rest::LimitReached)).await;
+    world
+        .becomes(Carried::Resting(Rest::LimitReached(Some(ReachedLimit {
+            limit: LimitedUse::LiveBytes,
+            allowed: 1,
+            used: 1,
+            tier_helps: None,
+            while_new: None,
+            resets_at_ms: None,
+        }))))
+        .await;
     world.carrying.look_again(None);
     assert_eq!(all_the_same(&world, &mut [&mut zoe]).await, "one two");
 }

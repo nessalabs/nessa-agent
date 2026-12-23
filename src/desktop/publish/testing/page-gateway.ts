@@ -38,7 +38,7 @@ export interface PageGatewayAnswers {
   readonly status: NessaCloudStatus
   readonly usage: NessaCloudUsage
   readonly standing: Asked
-  readonly refuse: Readonly<Record<string, string>>
+  readonly refuse: Readonly<Record<string, string | NessaRpcError>>
   readonly chat: SessionStatus | "put away" | "deleted"
 }
 
@@ -477,7 +477,8 @@ export function pageGateway(
     const asked = params as Asked
     sent.push({ method, params: asked })
     const refused = answers.refuse[method]
-    if (refused !== undefined) throw new NessaRpcError(refused, "No.")
+    if (refused !== undefined)
+      throw typeof refused === "string" ? new NessaRpcError(refused, "No.") : refused
     try {
       const answer = methods[method]
       if (!answer) throw new Error(`No answer to ${method}`)

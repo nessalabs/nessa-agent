@@ -6803,6 +6803,17 @@ impl Method for AccountKeyRemoveDevice {
     type Answer = dto::AccountKeyChangeResult;
     type Error = dto::AccountKeyErrorCode;
 }
+pub struct AccountKeySignOutDevice;
+impl Method for AccountKeySignOutDevice {
+    const NAME: &'static str = "accountKey.signOutDevice";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("accountKey.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = dto::AccountKeySignOutDeviceParams;
+    type Answer = dto::AccountKeyChangeResult;
+    type Error = dto::AccountKeyErrorCode;
+}
 pub struct AccountKeyReplaceCode;
 impl Method for AccountKeyReplaceCode {
     const NAME: &'static str = "accountKey.replaceCode";

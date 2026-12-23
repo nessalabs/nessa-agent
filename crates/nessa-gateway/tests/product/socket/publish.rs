@@ -4,7 +4,7 @@ use crate::conversation::application::{
     AgentPages, AgentPublish, ConversationCaller, NotPublished, PageAccessAsk, ReviewAnswerer,
 };
 use crate::nessa_cloud::publish::{Approvers, PagesForAgents};
-use nessa_cloud_contract::KeyRef;
+use nessa_cloud_contract::{Feature, KeyRef, LimitedUse, Refusal};
 use nessa_session_view::view::ConversationPublishAccess;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_cloud_sealing::{ArtifactSecret, Entropy, SealingProblem};
@@ -347,6 +347,69 @@ async fn the_same_request_after_a_lost_answer_publishes_once() {
     let page = publishing.told("page.publish", asked).await["page"].clone();
     assert_eq!(page["summary"]["state"], "live");
     assert_eq!(publishing.cloud.switches().len(), 1);
+}
+
+fn over(limit: LimitedUse, resets_at_ms: Option<u64>) -> Fault {
+    Fault::Refused(Refusal::OverLimit {
+        message: String::new(),
+        limit,
+        allowed: 50,
+        used: 50,
+        asked: 1,
+        tier_helps: true,
+        while_new: false,
+        resets_at_ms,
+    })
+}
+
+#[tokio::test]
+async fn spec_cloudui_015_a_limit_reaches_the_app_and_an_agent_as_the_service_said_it() {
+    let publishing = Publishing::new().await;
+    let tomorrow = 86_400_000;
+    publishing
+        .cloud
+        .next(Operation::Start, over(LimitedUse::PublishesPerDay, Some(tomorrow)));
+    let refused = publishing.answer("page.publish", first("one", APP)).await;
+    assert_eq!(refused["error"]["code"], "page_limit_reached");
+    assert_eq!(
+        refused["error"]["details"],
+        json!({
+            "limit": "publishes_per_day",
+            "allowed": 50,
+            "used": 50,
+            "tierHelps": true,
+            "whileNew": false,
+            "resetsAt": tomorrow,
+        })
+    );
+    let paused = Refusal::Paused {
+        message: String::new(),
+        feature: Feature::Publishing,
+        for_everyone: true,
+    };
+    publishing
+        .cloud
+        .next(Operation::Start, Fault::Refused(paused));
+    let refused = publishing.answer("page.publish", first("two", APP)).await;
+    assert_eq!(refused["error"]["code"], "publishing_paused");
+    assert_eq!(refused["error"]["details"], json!({"forEveryone": true}));
+
+    let agents = publishing.for_agents();
+    let asked = AgentPublish {
+        name: Some("plan".into()),
+        ..wants(DOC)
+    };
+    let ready = agents.prepare(&turn(), asked, 1).await.unwrap();
+    publishing
+        .cloud
+        .next(Operation::Start, over(LimitedUse::Pages, None));
+    let person = answered_by("principal", "credential");
+    assert_eq!(
+        agents
+            .publish(&turn(), "chat/turn", &ready, &person, going())
+            .await,
+        Err("page_limit_reached: pages, a higher plan allows more".to_owned())
+    );
 }
 
 #[tokio::test]

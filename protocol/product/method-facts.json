@@ -1369,6 +1369,7 @@
     "accountKey.recover": { "changes": true, "repeat": "once" },
     "accountKey.devices": { "changes": false, "repeat": "safe" },
     "accountKey.removeDevice": { "changes": true, "repeat": "once" },
+    "accountKey.signOutDevice": { "changes": true, "repeat": "once" },
     "accountKey.replaceCode": { "changes": true, "repeat": "once" },
     "accountKey.acceptReplaced": { "changes": true, "repeat": "once" },
     "accountKey.setServerAccess": { "changes": true, "repeat": "once" },

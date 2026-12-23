@@ -24,6 +24,7 @@ export type ComputersView =
   | {
       readonly kind: "remove"
       readonly computer: Computer
+      readonly step: "take_key" | "sign_out" | "sign_out_too"
       readonly busy: boolean
       readonly alert: string | undefined
       readonly runId?: string | undefined
@@ -42,17 +43,22 @@ export function computersView(
       : { kind: "reading" }
   const about =
     change.kind !== "none" &&
-    change.change.kind === "remove_device" &&
+    (change.change.kind === "remove_device" ||
+      change.change.kind === "sign_out_device") &&
     change.change.deviceId === removing?.deviceId
       ? change
       : ({ kind: "none" } as const)
   const underway = about.kind === "sending" || about.kind === "confirming"
-  const listed = computers.some(({ deviceId }) => deviceId === removing?.deviceId)
+  const listed = labelled(computers).find(
+    ({ deviceId }) => deviceId === removing?.deviceId,
+  )
   if (removing && (listed || underway)) {
     const outcome = outcomeOf(about, refusal)
+    const computer = listed ?? removing
     return {
       kind: "remove",
-      computer: removing,
+      computer,
+      step: stepFor(computer, removing),
       busy: outcome.kind === "busy",
       alert:
         outcome.kind === "refused" && outcome.refusal.kind === "gone"
@@ -68,6 +74,14 @@ export function computersView(
     alert: refusal ? refusalText(refusal) : undefined,
     runId: refusal && runOf(refusal),
   }
+}
+
+function stepFor(
+  now: Computer,
+  asked: Computer,
+): Extract<ComputersView, { kind: "remove" }>["step"] {
+  if (now.opens) return "take_key"
+  return asked.opens && now.opens === false ? "sign_out_too" : "sign_out"
 }
 
 function labelled(computers: readonly KeyDevice[]): Computer[] {

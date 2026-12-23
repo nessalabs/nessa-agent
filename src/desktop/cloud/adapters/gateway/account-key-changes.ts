@@ -40,6 +40,8 @@ export function send(
         { deviceId: change.deviceId, code: change.code },
         once,
       )
+    case "sign_out_device":
+      return api.signOutAccountKeyDevice({ deviceId: change.deviceId }, once)
     case "let_servers_unlock":
       return api.setAccountKeyServerAccess(
         { on: true, confirmed: change.understood },

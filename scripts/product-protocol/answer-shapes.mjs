@@ -56,6 +56,7 @@ const annotations = new Set([
 ])
 
 export const namedByClient = [
+  "CloudLimitDetails",
   "ConversationCatalogueHeadParams",
   "ConversationCatalogueManifestParams",
   "ConversationCatalogueResolveParams",
@@ -84,6 +85,7 @@ export const namedByClient = [
   "PageFirst",
   "PersonInviteParams",
   "ProjectRulesParams",
+  "PublishingPausedDetails",
   "RuleChangeParams",
 ]
 

@@ -5,6 +5,7 @@ import type { RpcRequester } from "../ports/session-port.js"
 import {
   PageErrorCode,
   ProductMethod,
+  type CloudLimitDetails,
   type PageArtifactResult,
   type PageChangeResult,
   type PageCheckOutParams,
@@ -44,8 +45,13 @@ import {
   type PageTakeDownParams,
   type PageVisitsParams,
   type PageVisitsResult,
+  type PublishingPausedDetails,
 } from "../generated/product.js"
-import { NessaAnswerShapeError, productShape } from "../protocol/product-shape.js"
+import {
+  fitsProductShape,
+  NessaAnswerShapeError,
+  productShape,
+} from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
 
 export type PagesApi = {
@@ -84,9 +90,12 @@ export class NessaPagesError extends Error {
   readonly failure: PagesFailure
 
   readonly runId: string | undefined
+  readonly limit: CloudLimitDetails | undefined
+  readonly pausedForEveryone: boolean | undefined
 
   constructor(cause: unknown) {
     const code = cause instanceof NessaRpcError ? cause.code : undefined
+    const details = cause instanceof NessaRpcError ? cause.details : undefined
     const refusal = Object.values(PageErrorCode).find((entry) => entry === code)
     super(refusal ? `Nessa page refused (${refusal})` : "Nessa page unavailable")
     this.name = "NessaPagesError"
@@ -94,6 +103,16 @@ export class NessaPagesError extends Error {
     this.refusal = refusal
     this.runId = failedRun(cause)
     this.failure = refusal ? "refused" : failureOf(cause)
+    this.limit =
+      refusal === PageErrorCode.PageLimitReached &&
+      fitsProductShape(details, "CloudLimitDetails")
+        ? (details as CloudLimitDetails)
+        : undefined
+    this.pausedForEveryone =
+      refusal === PageErrorCode.PublishingPaused &&
+      fitsProductShape(details, "PublishingPausedDetails")
+        ? (details as PublishingPausedDetails).forEveryone
+        : undefined
   }
 }
 
