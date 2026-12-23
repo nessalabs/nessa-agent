@@ -340,7 +340,7 @@ fn an_agent_that_cannot_be_built_does_not_take_the_others_with_it() {
         no_credentials(),
         &HashSet::new(),
         nessa_telemetry::Telemetry::off(),
-        Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        Arc::new(nessa_sdk::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
         Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
@@ -379,7 +379,7 @@ fn every_configured_bundled_agent_that_can_be_built_is() {
         no_credentials(),
         &HashSet::new(),
         nessa_telemetry::Telemetry::off(),
-        Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        Arc::new(nessa_sdk::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
         Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
@@ -402,10 +402,7 @@ fn every_configured_bundled_agent_that_can_be_built_is() {
 #[tokio::test]
 async fn claude_is_asked_to_delete_a_session_with_the_credential_read_then() {
     use crate::conversation::application::{ConversationError, ProviderSessionHandler};
-    use nessa_sdk::{
-        application::agent_execution::agents::AgentError,
-        domain::agent_execution::sessions::ExecutionSessionId,
-    };
+    use nessa_sdk::{agents::AgentError, sessions::ExecutionSessionId};
     struct Unreadable;
     impl AgentCredentialSource for Unreadable {
         fn read(&self, _: AgentId) -> Result<Option<AgentCredential>, AgentCredentialFailure> {
@@ -424,7 +421,7 @@ async fn claude_is_asked_to_delete_a_session_with_the_credential_read_then() {
         Arc::new(Unreadable),
         &HashSet::new(),
         nessa_telemetry::Telemetry::off(),
-        Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        Arc::new(nessa_sdk::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
         Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
@@ -499,7 +496,7 @@ fn no_opencode_model_nessa_ships_can_be_sent_an_image() {
 #[cfg(unix)]
 #[test]
 fn spec_catalog_010_per_model_images() {
-    use nessa_sdk::domain::common::value_objects::ImageMediaType;
+    use nessa_sdk::values::ImageMediaType;
 
     assert!(images_for(AgentId::CLAUDE, "claude-sonnet-5").is_some());
     assert_eq!(images_for(AgentId::OPENCODE, "opencode/minimax-m3"), None);
@@ -666,7 +663,7 @@ fn fixed_provider_composition_defers_opencode_without_marking_it_unavailable() {
         no_credentials(),
         &HashSet::new(),
         nessa_telemetry::Telemetry::off(),
-        Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        Arc::new(nessa_sdk::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
         Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
@@ -702,7 +699,7 @@ fn the_selected_agent_failing_to_build_is_still_fatal() {
         no_credentials(),
         &HashSet::new(),
         nessa_telemetry::Telemetry::off(),
-        Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        Arc::new(nessa_sdk::clock::RuntimeClock::new()),
         None,
         Arc::new(nessa_types::agents::launch::AdmitAll),
         Arc::new(nessa_catalog::infrastructure::baseline().unwrap()),
@@ -803,11 +800,11 @@ fn the_agent_is_launched_with_the_path_that_rule_chose() {
 #[cfg(unix)]
 struct NoImages;
 #[cfg(unix)]
-impl nessa_sdk::application::agent_execution::providers::UserImageSource for NoImages {
+impl nessa_sdk::providers::UserImageSource for NoImages {
     fn read(
         &self,
-        _: nessa_sdk::domain::agent_execution::prompts::ImageReference,
-    ) -> nessa_sdk::application::agent_execution::providers::UserImageFuture<'_> {
+        _: nessa_sdk::prompts::ImageReference,
+    ) -> nessa_sdk::providers::UserImageFuture<'_> {
         unreachable!("no test here prompts an agent")
     }
 }
@@ -1114,7 +1111,7 @@ fn spec_hostrt_013_the_selected_codex_providers_key_reaches_the_default_account_
 fn spec_catalog_010_registered_launch_uses_only_configured_metadata() {
     use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
     use nessa_catalog::domain::OverrideState;
-    use nessa_sdk::infrastructure::acp::vendors::discovery::read_model_choices;
+    use nessa_sdk::acp::vendors::discovery::read_model_choices;
     use serde_json::json;
 
     let agent = AgentId::CODEX;

@@ -116,6 +116,7 @@ import {
   type ConversationApi,
   conversationTitle,
   conversationWorkspaceTimeoutMs,
+  ordinaryWaitMs,
   type AgentsListResult,
   type ConversationListResult,
   type ConversationQuestionEntry,
@@ -301,15 +302,16 @@ export interface GatewayTiming {
   readonly retryMs: number
 }
 
+const pastTheClientMs = 5_000
+
 /**
  * The adapter's own budget for each call, whatever the client is doing: a
  * call of several requests (a send is `create` then `send`) shares it, and
  * one still waiting on the client when it runs out settles `unavailable`.
  */
 export const defaultGatewayTiming: GatewayTiming = {
-  callMs: 35_000,
-  // The same 5 s past the client's own deadline that `callMs` gives its 30 s.
-  workspaceCallMs: conversationWorkspaceTimeoutMs + 5_000,
+  callMs: ordinaryWaitMs + pastTheClientMs,
+  workspaceCallMs: conversationWorkspaceTimeoutMs + pastTheClientMs,
   retryMs: 5_000,
 }
 

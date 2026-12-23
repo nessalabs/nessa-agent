@@ -1,5 +1,5 @@
 //! Inspect the full catalog or select one entry without provider credentials.
-use nessa_sdk::infrastructure::model_metadata_json::load_catalog;
+use nessa_sdk::models::load_catalog;
 use std::{
     error::Error,
     fs::File,

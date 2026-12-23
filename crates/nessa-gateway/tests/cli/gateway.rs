@@ -167,7 +167,7 @@ fn a_timed_out_call_reconnects_instead_of_reading_the_late_reply() {
         address,
         token,
         ProductCaller::CLI,
-        Duration::from_millis(40),
+        Some(Duration::from_millis(40)),
     )
     .unwrap();
     let error = gateway.call("server.health", json!({})).unwrap_err();
@@ -211,7 +211,7 @@ fn a_dropped_passphrase_change_stays_unconfirmed_on_the_cli_and_on_mcp() {
         address,
         token.clone(),
         ProductCaller::CLI,
-        Duration::from_secs(2),
+        Some(Duration::from_secs(2)),
     )
     .unwrap();
     let failure = invoke(&mut cli, "vault.changePassphrase", params.clone()).unwrap_err();
@@ -224,8 +224,13 @@ fn a_dropped_passphrase_change_stays_unconfirmed_on_the_cli_and_on_mcp() {
     assert_eq!(refusal_body(&failure)["code"], code);
     assert_ne!(failure.code, "transport");
 
-    let mut mcp =
-        LocalGateway::open(address, token, ProductCaller::MCP, Duration::from_secs(2)).unwrap();
+    let mut mcp = LocalGateway::open(
+        address,
+        token,
+        ProductCaller::MCP,
+        Some(Duration::from_secs(2)),
+    )
+    .unwrap();
     let input = concat!(
         r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}"#,
         "\n",

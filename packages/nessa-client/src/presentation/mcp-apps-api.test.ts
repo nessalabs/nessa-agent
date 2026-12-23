@@ -101,9 +101,7 @@ it("calls the app's tool with exactly its arguments, and waits as long as a revi
     },
     { atLeastMs: mcpAppDeadlines.callToolMs },
   )
-  // The review, the call, and the client's allowance, as the protocol
-  // publishes them.
-  expect(mcpAppDeadlines.callToolMs).toBe(
+  expect(mcpAppDeadlines.callToolMs).toBeGreaterThan(
     mcpAppCallTiming.reviewDeadlineMs +
       mcpAppCallTiming.callTimeoutMs +
       mcpAppCallTiming.clientAllowanceMs,

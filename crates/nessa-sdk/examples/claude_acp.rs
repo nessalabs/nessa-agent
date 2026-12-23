@@ -1,31 +1,31 @@
 //! Explicit host composition for a local smoke run. Permissions default to deny.
-use nessa_sdk::application::agent_execution::agents::{AgentFuture, AttachmentRequest};
-use nessa_sdk::application::agent_execution::executions::{
+use nessa_sdk::agents::{AgentFuture, AttachmentRequest};
+use nessa_sdk::executions::{
     ExecutionAudit, ExecutionAuditRecord, ExecutionRequest, ExecutionUpdate, Submitter,
 };
 
-use nessa_sdk::application::agent_execution::permissions::{
+use nessa_sdk::acp::binding::AcpBinding;
+use nessa_sdk::acp::vendors::claude::Claude;
+use nessa_sdk::executions::{ExecutionId, MessageKind};
+use nessa_sdk::models::load_catalog;
+use nessa_sdk::models::ModelMetadataDto;
+use nessa_sdk::permissions::{
     ActionContext, ApprovalAttribution, ApprovalBasis, ApprovalModeSnapshot, PermissionAnswer,
 };
-use nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot;
-use nessa_sdk::application::agent_execution::sessions::{SessionManager, SessionStorage};
-use nessa_sdk::application::dto::ModelMetadataDto;
-use nessa_sdk::domain::agent_execution::executions::{ExecutionId, MessageKind};
-use nessa_sdk::domain::agent_execution::permissions::{
+use nessa_sdk::permissions::{
     PermissionCancellationReasonView, PermissionDecision, PermissionEffect, PermissionOfferPolicy,
     PermissionScope, PermissionStateView,
 };
-use nessa_sdk::domain::agent_execution::prompts::{
+use nessa_sdk::prompts::{
     PromptSource, PromptSourceKind, PromptText, SystemPromptBuilder, UserMessage,
 };
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::domain::common::value_objects::TokenLimits;
-use nessa_sdk::infrastructure::acp::binding::AcpBinding;
-use nessa_sdk::infrastructure::acp::vendors::claude::Claude;
-use nessa_sdk::infrastructure::model_metadata_json::load_catalog;
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
-use nessa_sdk::infrastructure::{acp::sessions::AcpConfig, clock::RuntimeClock};
+use nessa_sdk::providers::ExecutableUseSnapshot;
+use nessa_sdk::session_storage::RecordStorage;
+use nessa_sdk::sessions::SessionId;
+use nessa_sdk::sessions::{SessionManager, SessionStorage};
+use nessa_sdk::values::TokenLimits;
 use nessa_sdk::Agent;
+use nessa_sdk::{acp::sessions::AcpConfig, clock::RuntimeClock};
 use std::{
     collections::BTreeMap, error::Error, fs::File, path::PathBuf, sync::Arc, time::Duration,
 };
@@ -260,11 +260,11 @@ async fn run() -> Result<(), Box<dyn Error>> {
             provider_settings: Default::default(),
             workspace: workspace.clone(),
             tools_enabled: mode.ends_with("write"),
-            mcp_servers: nessa_sdk::infrastructure::acp::sessions::McpServerList::none(),
-            stand_ins: nessa_sdk::infrastructure::acp::sessions::StandInSessions::none(),
+            mcp_servers: nessa_sdk::acp::sessions::McpServerList::none(),
+            stand_ins: nessa_sdk::acp::sessions::StandInSessions::none(),
             permissions: PermissionOfferPolicy::once_only(),
-            refusal: nessa_sdk::application::agent_execution::permissions::ConfiguredRefusal::continue_turn(),
-            permission_deadlines: nessa_sdk::domain::agent_execution::permissions::PermissionDeadlinePolicy::standard(),
+            refusal: nessa_sdk::permissions::ConfiguredRefusal::continue_turn(),
+            permission_deadlines: nessa_sdk::permissions::PermissionDeadlinePolicy::standard(),
             // The launch belongs to the operating system: a runtime written
             // by a fresh install is scanned on its first execution.
             launch_timeout: Duration::from_secs(120),
@@ -277,9 +277,9 @@ async fn run() -> Result<(), Box<dyn Error>> {
             max_incoming_frame_bytes: 1024 * 1024,
             images: None,
             clock: Arc::new(RuntimeClock::new()),
-            workspace_paths: Arc::new(nessa_sdk::infrastructure::workspace_paths::FilesystemPaths),
-            permission_rules: std::sync::Arc::new(nessa_sdk::application::agent_execution::permissions::IdlePermissionRules),
-            review_notices: std::sync::Arc::new(nessa_sdk::application::agent_execution::permissions::IdleReviewNotices),
+            workspace_paths: Arc::new(nessa_sdk::workspace_paths::FilesystemPaths),
+            permission_rules: std::sync::Arc::new(nessa_sdk::permissions::IdlePermissionRules),
+            review_notices: std::sync::Arc::new(nessa_sdk::permissions::IdleReviewNotices),
         },
         &model,
         limits,
@@ -336,9 +336,7 @@ async fn run_with_storage(
         SessionManager::open(
             Some(SessionId::new("smoke")?),
             storage,
-            std::sync::Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
-            ),
+            std::sync::Arc::new(nessa_sdk::session_storage::RuntimeMessageCommitClock::new()),
         )
         .await?,
         audit,

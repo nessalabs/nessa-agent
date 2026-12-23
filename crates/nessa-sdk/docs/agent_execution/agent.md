@@ -436,7 +436,7 @@ produced them.
 
 ## Committed transcript receivers
 
-`infrastructure::session_storage::TranscriptFold` applies the next contiguous
+`session_storage::TranscriptFold` applies the next contiguous
 physical records for one exact sync scope. The receiver journal owns duplicate
 byte checking and downloaded progress D; the fold owns semantic decisions and
 applied terminal A. Pending physical pieces can leave D greater than A. Source

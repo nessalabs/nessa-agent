@@ -8,10 +8,12 @@ use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_frame::testing::{person, KeptEnds, Question, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{
     Admitted, AdmittedAs, Caller, End, Ends, Handle, How, LaneSizes, Lanes, NotAdmitted, Refusal,
-    Refused, Routes, WayIn, Wire, ANSWER_DEADLINE,
+    Refused, Routes, WayIn, Wire,
 };
 use nessa_gateway_frame_core::Happened;
-use nessa_product_values::{ErrorCode, Method, ProductLane, SharedRefusal};
+use nessa_product_values::{
+    ErrorCode, Method, ProductLane, SharedRefusal, TimeLimit, ORDINARY_TIME_LIMIT,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::Semaphore;
@@ -24,6 +26,9 @@ struct Asked {
     #[serde(default)]
     #[allow(dead_code)]
     request_id: Option<String>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    long: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
@@ -63,13 +68,14 @@ impl ErrorCode for NoSuchGroup {
 }
 
 macro_rules! method {
-    ($name:ident, $wire:literal, $changes:literal, $lane:ident) => {
+    ($name:ident, $wire:literal, $changes:literal, $lane:ident, $limit:expr) => {
         struct $name;
         impl Method for $name {
             const NAME: &'static str = $wire;
             const CHANGES: bool = $changes;
             const LANE: ProductLane = ProductLane::$lane;
             const GRANT: Option<&'static str> = Some("group.manage");
+            const ANSWERED_WITHIN: TimeLimit = $limit;
             type Params = Asked;
             type Answer = Seen;
             type Error = NoSuchGroup;
@@ -77,11 +83,37 @@ macro_rules! method {
     };
 }
 
-method!(Change, "test.change", true, Requests);
-method!(Read, "test.read", false, Requests);
-method!(AppCall, "test.appCall", true, AppCalls);
-method!(RecordRead, "test.recordRead", false, RecordReads);
-method!(Elsewhere, "test.elsewhere", true, Requests);
+const LONG: Duration = Duration::from_secs(300);
+
+method!(
+    Change,
+    "test.change",
+    true,
+    Requests,
+    TimeLimit::With(&["long"], LONG)
+);
+method!(Read, "test.read", false, Requests, TimeLimit::Ordinary);
+method!(
+    AppCall,
+    "test.appCall",
+    true,
+    AppCalls,
+    TimeLimit::Always(LONG)
+);
+method!(
+    RecordRead,
+    "test.recordRead",
+    false,
+    RecordReads,
+    TimeLimit::Ordinary
+);
+method!(
+    Elsewhere,
+    "test.elsewhere",
+    true,
+    Requests,
+    TimeLimit::Ordinary
+);
 
 struct Area {
     entered: AtomicUsize,
@@ -145,7 +177,7 @@ fn world() -> World {
     let routes = Routes::new()
         .on::<Change, _>(&area)
         .on::<Read, _>(&area)
-        .on_within::<AppCall, _>(&area, ANSWER_DEADLINE)
+        .on::<AppCall, _>(&area)
         .not_set_up::<Elsewhere>();
     World {
         area,
@@ -498,20 +530,20 @@ async fn spec_gwcall_007_late_end_says_nothing_more() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_area_names_a_longer_deadline_for_a_method() {
-    let area = world().area;
-    let longer = ANSWER_DEADLINE * 3;
-    let routes = Routes::new().on_within::<Change, _>(&area, longer);
-    let mut world = world();
-    world.way_in = Arc::new(WayIn::new(routes, StandInWire::default()));
-    let mut asked = world.asked_alone("test.change", waiting());
-    let before = tokio::time::timeout(ANSWER_DEADLINE * 2, &mut asked).await;
-    assert!(before.is_err());
-    let after = tokio::time::timeout(ANSWER_DEADLINE * 2, asked).await;
-    assert_eq!(
-        after.unwrap().unwrap(),
-        refused("internal_error", Happened::Unknown)
-    );
+async fn spec_contract_022_the_way_in_waits_for_the_methods_own_limit() {
+    let took = |asked: Value| async move {
+        let world = world();
+        let begun = tokio::time::Instant::now();
+        let told = world.asked_alone("test.change", asked).await.unwrap();
+        assert_eq!(told, refused("internal_error", Happened::Unknown));
+        begun.elapsed()
+    };
+    let ordinary = took(waiting()).await;
+    let mut asks_for_longer = waiting();
+    asks_for_longer["long"] = json!(true);
+    let longer = took(asks_for_longer).await;
+    assert!((ORDINARY_TIME_LIMIT..ORDINARY_TIME_LIMIT * 2).contains(&ordinary));
+    assert!((LONG..LONG * 2).contains(&longer));
 }
 
 #[tokio::test]
@@ -779,13 +811,13 @@ async fn spec_gwcall_011_answered() {
 async fn spec_gwcall_011_late() {
     let world = world();
     world.ask("test.change", waiting()).await;
-    tokio::time::advance(ANSWER_DEADLINE).await;
+    tokio::time::advance(ORDINARY_TIME_LIMIT).await;
     world.area.finish.add_permits(1);
     until(|| !world.ends.late().is_empty()).await;
     let [ended] = world.ends.ends().try_into().expect("one record");
     let [late] = world.ends.late().try_into().expect("one late end");
-    assert!((ANSWER_DEADLINE..ANSWER_DEADLINE * 2).contains(&ended.took));
-    assert!(late.took >= ANSWER_DEADLINE * 2);
+    assert!((ORDINARY_TIME_LIMIT..ORDINARY_TIME_LIMIT * 2).contains(&ended.took));
+    assert!(late.took >= ORDINARY_TIME_LIMIT * 2);
 }
 
 #[tokio::test]
@@ -850,12 +882,6 @@ fn a_method_is_set_up_once() {
     let area = world().area;
     let set_up = Routes::new().on::<Change, _>(&area);
     let _ = set_up.set_up(Routes::new().on::<Change, _>(&area));
-}
-
-#[test]
-#[should_panic(expected = "test.appCall stops at its deadline")]
-fn an_app_call_names_its_deadline() {
-    let _ = Routes::new().on::<AppCall, _>(&world().area);
 }
 
 #[test]

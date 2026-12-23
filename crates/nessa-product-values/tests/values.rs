@@ -1,6 +1,10 @@
 use std::collections::HashSet;
+use std::time::Duration;
 
-use nessa_product_values::{Applied, ErrorCode, NoParams, ProductLane, SharedRefusal};
+use nessa_product_values::{
+    Applied, ErrorCode, NoParams, ProductLane, SharedRefusal, TimeLimit, ORDINARY_TIME_LIMIT,
+    TRAVEL_TIME,
+};
 use serde_json::{from_value, json};
 
 #[test]
@@ -52,4 +56,40 @@ fn spec_contract_005_two_spellings() {
 fn lanes_have_their_own_spelling() {
     let spellings: HashSet<_> = ProductLane::ALL.iter().map(|lane| lane.as_str()).collect();
     assert_eq!(spellings.len(), ProductLane::ALL.len());
+}
+
+#[test]
+fn spec_contract_022_the_params_decide() {
+    let long = Duration::from_secs(150);
+    let params = [
+        json!({}),
+        json!({ "place": null, "seconds": "x" }),
+        json!({ "place": false }),
+        json!({ "place": "cloud" }),
+        json!({ "place": true, "seconds": 60 }),
+        json!(null),
+    ];
+    let given = |limit: TimeLimit| params.clone().map(|params| limit.of(&params));
+    assert_eq!(given(TimeLimit::Ordinary), [ORDINARY_TIME_LIMIT; 6]);
+    assert_eq!(given(TimeLimit::Always(long)), [long; 6]);
+    let short = ORDINARY_TIME_LIMIT;
+    assert_eq!(
+        given(TimeLimit::With(&["other", "place"], long)),
+        [short, short, short, long, long, short]
+    );
+    let more = Duration::from_secs(210);
+    assert_eq!(
+        given(TimeLimit::Plus("seconds", long)),
+        [long, long, long, long, more, long]
+    );
+}
+
+#[test]
+fn spec_contract_022_a_client_waits_longer_than_the_gateway_works() {
+    let limit = TimeLimit::Plus("seconds", Duration::from_secs(150));
+    let params = json!({ "seconds": 60 });
+    assert_eq!(limit.wait_for(&params), limit.of(&params) + TRAVEL_TIME);
+    assert!(TRAVEL_TIME > Duration::ZERO);
+    let endless = TimeLimit::Plus("seconds", Duration::MAX);
+    assert_eq!(endless.wait_for(&params), Duration::MAX);
 }

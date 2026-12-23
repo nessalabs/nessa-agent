@@ -13,10 +13,10 @@ use std::{
 use super::model_offer_audit::Requester;
 use nessa_auth::application::ports::Clock;
 use nessa_gateway::agents::domain::SignInVersion;
-use nessa_sdk::application::agent_execution::providers::{
+use nessa_sdk::acp::vendors::own_login;
+use nessa_sdk::providers::{
     ApprovalMode, ExecutableUseGuard, ExecutableUseSnapshot, UserImageSource,
 };
-use nessa_sdk::infrastructure::acp::vendors::own_login;
 use nessa_types::agents::runtimes::RuntimeRefusal;
 use tokio::sync::Semaphore;
 
@@ -89,7 +89,7 @@ pub(super) struct CurrentAgentResolverInput {
     /// Where OpenCode's execution audit is also told as turn spans.
     pub(super) telemetry: nessa_telemetry::Telemetry,
     /// The clock every agent binding measures on (`ProviderDependencies`).
-    pub(super) agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+    pub(super) agent_clock: Arc<dyn nessa_sdk::clock::Clock>,
     pub(super) team_homes: Option<std::path::PathBuf>,
     /// The account registry's gate every agent process is admitted by.
     pub(super) gate: Arc<dyn nessa_types::agents::launch::OpeningGate>,
@@ -1303,17 +1303,15 @@ impl HelperPermissionRules {
     }
 }
 
-impl nessa_sdk::application::agent_execution::permissions::PermissionRules
-    for HelperPermissionRules
-{
+impl nessa_sdk::permissions::PermissionRules for HelperPermissionRules {
     fn settle(
         &self,
-        _caller: nessa_sdk::application::agent_execution::permissions::PermissionCaller,
+        _caller: nessa_sdk::permissions::PermissionCaller,
         _workspace: &str,
         source: &str,
         tool: &str,
         _site: Option<&str>,
-    ) -> Option<nessa_sdk::application::agent_execution::permissions::SettledRule> {
+    ) -> Option<nessa_sdk::permissions::SettledRule> {
         use nessa_conversation::application::ToolPolicyEvaluator;
         let evaluator = self.evaluator.as_ref()?;
         let tool_source = if source == "gateway" {
@@ -1326,26 +1324,22 @@ impl nessa_sdk::application::agent_execution::permissions::PermissionRules
         let call = nessa_conversation::application::helper_tool_call(tool_source, tool);
         match evaluator.evaluate(nessa_conversation::application::ToolInitiator::Helper, call) {
             Ok(nessa_conversation::application::ToolDecision::Allow { .. }) => {
-                let granted_by =
-                    nessa_sdk::application::agent_execution::permissions::ActionContext::new(
-                        "decision-helper",
-                        "helper-policy",
-                        "tool-helper",
-                    )
-                    .ok()?;
-                let reference =
-                    nessa_sdk::application::agent_execution::permissions::ApprovalRuleReference::new(
-                        "tool.helper",
-                        "1",
-                        granted_by,
-                    )
-                    .ok()?;
-                Some(
-                    nessa_sdk::application::agent_execution::permissions::SettledRule::new(
-                        reference,
-                        nessa_sdk::domain::agent_execution::permissions::PermissionEffect::Allow,
-                    ),
+                let granted_by = nessa_sdk::permissions::ActionContext::new(
+                    "decision-helper",
+                    "helper-policy",
+                    "tool-helper",
                 )
+                .ok()?;
+                let reference = nessa_sdk::permissions::ApprovalRuleReference::new(
+                    "tool.helper",
+                    "1",
+                    granted_by,
+                )
+                .ok()?;
+                Some(nessa_sdk::permissions::SettledRule::new(
+                    reference,
+                    nessa_sdk::permissions::PermissionEffect::Allow,
+                ))
             }
             _ => None,
         }
@@ -1354,7 +1348,7 @@ impl nessa_sdk::application::agent_execution::permissions::PermissionRules
     fn offers_remember(
         &self,
         _conversation_id: &str,
-        _execution: &nessa_sdk::domain::agent_execution::executions::ExecutionId,
+        _execution: &nessa_sdk::executions::ExecutionId,
     ) -> bool {
         false
     }
@@ -1362,19 +1356,16 @@ impl nessa_sdk::application::agent_execution::permissions::PermissionRules
     fn arm(
         &self,
         _conversation_id: &str,
-        _execution: &nessa_sdk::domain::agent_execution::executions::ExecutionId,
+        _execution: &nessa_sdk::executions::ExecutionId,
         _owner: bool,
     ) {
     }
 
     fn remember(
         &self,
-        _request: nessa_sdk::application::agent_execution::permissions::RememberRequest<'_>,
-    ) -> Result<
-        nessa_sdk::application::agent_execution::permissions::SettledRule,
-        nessa_sdk::application::agent_execution::permissions::RememberError,
-    > {
-        Err(nessa_sdk::application::agent_execution::permissions::RememberError::Refused)
+        _request: nessa_sdk::permissions::RememberRequest<'_>,
+    ) -> Result<nessa_sdk::permissions::SettledRule, nessa_sdk::permissions::RememberError> {
+        Err(nessa_sdk::permissions::RememberError::Refused)
     }
 }
 
@@ -1518,9 +1509,9 @@ async fn fresh_scratch(directory: &Path, agent: AgentId) -> Option<PathBuf> {
 }
 
 async fn opened_sign_in(
-    provider: &dyn nessa_sdk::application::agent_execution::providers::AgentProvider,
+    provider: &dyn nessa_sdk::providers::AgentProvider,
 ) -> crate::agents::application::StandardSignIn {
-    use nessa_sdk::application::agent_execution::providers::ProviderOpenRequest;
+    use nessa_sdk::providers::ProviderOpenRequest;
     match provider
         .open(ProviderOpenRequest::without_startup_control(None))
         .await
@@ -1554,7 +1545,7 @@ async fn opened_sign_in(
 }
 
 pub(super) fn standard_sign_in(
-    refusal: Option<&nessa_sdk::application::agent_execution::agents::AgentError>,
+    refusal: Option<&nessa_sdk::agents::AgentError>,
 ) -> crate::agents::application::StandardSignIn {
     use crate::agents::application::StandardSignIn;
     match refusal {
@@ -1591,7 +1582,7 @@ impl CurrentAgentEraser {
     async fn erase_with(
         &self,
         resolver: Arc<CurrentAgentResolver>,
-        session: nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId,
+        session: nessa_sdk::sessions::ExecutionSessionId,
     ) -> Result<ProviderSessionErasure, ConversationError> {
         let agent = self.agent;
         let resolver = resolver.settled().await;
@@ -1637,13 +1628,13 @@ impl CurrentAgentEraser {
 impl ProviderSessionEraser for CurrentAgentEraser {
     fn erase(
         &self,
-        session: nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId,
+        session: nessa_sdk::sessions::ExecutionSessionId,
     ) -> ConversationFuture<'_, ProviderSessionErasure> {
         Box::pin(self.erase_with(self.resolver.clone(), session))
     }
     fn erase_in(
         &self,
-        session: nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId,
+        session: nessa_sdk::sessions::ExecutionSessionId,
         place: AgentPlace,
     ) -> ConversationFuture<'_, ProviderSessionErasure> {
         let placed = Arc::new(self.resolver.placed(&place));

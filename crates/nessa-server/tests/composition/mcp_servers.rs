@@ -12,7 +12,7 @@ use crate::mcp_servers::domain::{
 };
 use crate::mcp_servers::infrastructure::launch_digest;
 use nessa_deployment::SlotId;
-use nessa_sdk::infrastructure::{
+use nessa_sdk::{
     acp::sessions::StdioMcpServer,
     clock::RuntimeClock,
     mcp::{McpServerLaunch, McpServers},
@@ -358,7 +358,7 @@ async fn answered(
 #[tokio::test]
 async fn the_agents_grants_are_the_ones_the_composed_relay_lets_through() {
     use crate::mcp_servers::infrastructure::{Answer, Refusal};
-    use nessa_sdk::domain::agent_execution::sessions::SessionId;
+    use nessa_sdk::sessions::SessionId;
     let namespace = tempfile::tempdir().unwrap();
     let socket = namespace.path().join("mcp").join("relay.sock");
     let configured = server("mcptest", &["/s.mjs"]);
@@ -382,7 +382,7 @@ async fn the_agents_grants_are_the_ones_the_composed_relay_lets_through() {
     let token = opened
         .environment()
         .iter()
-        .find(|(name, _)| name == nessa_sdk::infrastructure::mcp::MCP_SESSION_VARIABLE)
+        .find(|(name, _)| name == nessa_sdk::mcp::MCP_SESSION_VARIABLE)
         .map(|(_, token)| token.clone())
         .expect("the agents' opens carry a token");
     let digest = handed_digest(&config, "mcptest");
@@ -509,13 +509,13 @@ struct EveryChatPersonal;
 impl crate::mcp_servers::infrastructure::TeamRelay for EveryChatPersonal {
     async fn session(
         &self,
-        _: &nessa_sdk::domain::agent_execution::sessions::SessionId,
+        _: &nessa_sdk::sessions::SessionId,
     ) -> crate::mcp_servers::application::TeamSession {
         crate::mcp_servers::application::TeamSession::Personal
     }
     async fn admit(
         &self,
-        _: &nessa_sdk::domain::agent_execution::sessions::SessionId,
+        _: &nessa_sdk::sessions::SessionId,
         _: &nessa_mcp_authorization::application::team_connectors::ConnectorId,
         _: &str,
     ) -> Result<crate::mcp_servers::application::TeamStandIn, String> {
@@ -523,14 +523,11 @@ impl crate::mcp_servers::infrastructure::TeamRelay for EveryChatPersonal {
     }
     async fn open(
         &self,
-        _: &nessa_sdk::domain::agent_execution::sessions::SessionId,
+        _: &nessa_sdk::sessions::SessionId,
         _: &crate::mcp_servers::application::TeamStandIn,
-        _: nessa_sdk::infrastructure::mcp::McpOwner,
-    ) -> Result<
-        Box<dyn nessa_sdk::application::agent_execution::mcp_servers::OpenMcpSession>,
-        nessa_sdk::infrastructure::mcp::McpError,
-    > {
-        Err(nessa_sdk::infrastructure::mcp::McpError::Unreachable)
+        _: nessa_sdk::mcp::McpOwner,
+    ) -> Result<Box<dyn nessa_sdk::mcp_servers::OpenMcpSession>, nessa_sdk::mcp::McpError> {
+        Err(nessa_sdk::mcp::McpError::Unreachable)
     }
 }
 
@@ -556,14 +553,9 @@ async fn refused(
 }
 
 /// A token one open of `config` carries, and the grant that keeps it live.
-fn token(
-    config: &AgentsConfig,
-) -> (
-    nessa_sdk::infrastructure::acp::sessions::StandInGrant,
-    String,
-) {
+fn token(config: &AgentsConfig) -> (nessa_sdk::acp::sessions::StandInGrant, String) {
     let (opened, grant) = config.stand_ins.opened(Some(
-        &nessa_sdk::domain::agent_execution::sessions::SessionId::new("conversation").unwrap(),
+        &nessa_sdk::sessions::SessionId::new("conversation").unwrap(),
     ));
     let token = opened.environment()[0].1.clone();
     (grant.expect("a grant"), token)

@@ -503,6 +503,15 @@ export function namesProblems(input) {
 
 const groupNouns = { appRecords: ["record"] }
 
+function restOfBlock(source, from) {
+  let depth = 0
+  for (let at = from; at < source.length; at += 1) {
+    if (source[at] === "{") depth += 1
+    if (source[at] === "}" && --depth < 0) return source.slice(from, at)
+  }
+  return source.slice(from)
+}
+
 export function callsIn(source, methods, flat = {}, byTopic = {}) {
   const found = new Set()
   for (const [, name] of source.matchAll(/["'`]([a-zA-Z]+(?:\.[a-zA-Z]+)+)["'`]/g))
@@ -520,18 +529,22 @@ export function callsIn(source, methods, flat = {}, byTopic = {}) {
       throw new Error(`client.${group}.${call}() is not a method the check knows`)
     found.add(method)
   }
-  for (const [, taken] of source.matchAll(/\{([^{}]*)\}\s*=\s*[\w.]*\bclient\b/g))
+  for (const { 0: whole, 1: taken, index } of source.matchAll(
+    /\{([^{}]*)\}\s*=\s*[\w.]*\bclient\b/g,
+  )) {
+    const inScope = restOfBlock(source, index + whole.length)
     for (const part of taken.split(",").filter((text) => text.trim())) {
       const [group, name = group] = part.split(":").map((text) => text.trim())
       if (!/^\w+$/.test(group) || !/^\w+$/.test(name))
         throw new Error(`{ ${part.trim()} } = client is not a form the check reads`)
-      const calls = [...source.matchAll(new RegExp(`\\b${name}\\.(\\w+)\\(`, "g"))]
+      const calls = [...inScope.matchAll(new RegExp(`\\b${name}\\.(\\w+)\\(`, "g"))]
         .map(([, call]) => methodOf(group, call))
         .filter((method) => method !== undefined)
       if (!calls.length)
         throw new Error(`{ ${group} } = client leads to no method the check knows`)
       for (const method of calls) found.add(method)
     }
+  }
   for (const [, call] of source.matchAll(/\bclient\.(\w+)\(/g)) {
     if (call === "close" || call === "onClose") continue
     if (!Object.hasOwn(flat, call))
