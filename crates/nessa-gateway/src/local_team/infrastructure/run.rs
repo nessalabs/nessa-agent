@@ -28,6 +28,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 use tokio::sync::watch;
 
+use crate::core::local_programs::{LocalPrograms, ProgramStart};
 use crate::local_team::{GateEffect, TurnGate};
 use crate::sandbox_runner::{turn_claims, RunningTurnFacts, SandboxConversations};
 
@@ -51,6 +52,7 @@ pub struct LocalTeamParts {
     pub agent_homes: PathBuf,
     pub sockets: PathBuf,
     pub token_ttl: Duration,
+    pub programs: Arc<dyn LocalPrograms>,
 }
 
 pub struct LocalTeamHosts {
@@ -389,12 +391,13 @@ impl HarnessHost for LocalTeamHost {
             TOKEN_SOCKET_VARIABLE.to_owned(),
             self.socket.to_string_lossy().into_owned(),
         );
-        let process = crate::core::infrastructure::process::start(
-            here.executable.executable(),
-            &here.arguments,
-            &here.workspace,
-            environment.into_iter().collect(),
-        )?;
+        let environment: Vec<(String, String)> = environment.into_iter().collect();
+        let process = self.parts.programs.start(ProgramStart {
+            executable: here.executable.executable(),
+            arguments: &here.arguments,
+            workspace: &here.workspace,
+            environment: &environment,
+        })?;
         Ok(HarnessProcess {
             input: Box::new(GatedInput {
                 inner: process.input,
@@ -631,6 +634,7 @@ mod tests {
             agent_homes: directory.path().join("homes"),
             sockets: sockets.clone(),
             token_ttl: Duration::from_secs(60),
+            programs: crate::core::local_programs::tests::supervised(),
         });
         assert!(hosts
             .open("chat-elsewhere", "claude")
@@ -701,6 +705,7 @@ mod tests {
             agent_homes: directory.path().join("homes"),
             sockets: short.path().join("sockets"),
             token_ttl: Duration::from_secs(60),
+            programs: crate::core::local_programs::tests::supervised(),
         });
         let run = hosts.open(CHAT, "claude").await.unwrap().unwrap();
         let admits = Arc::new(AtomicUsize::new(0));

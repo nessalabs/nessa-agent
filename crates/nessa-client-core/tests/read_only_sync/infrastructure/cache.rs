@@ -4,12 +4,10 @@ use crate::read_only_sync::{
     application::{CacheError, CachePolicy},
     domain::CacheReset,
 };
+use nessa_agent_engine::agent_execution::sessions::{CommittedViewState, StorageError};
 use nessa_local_database::rusqlite::params;
-use nessa_sdk::{
-    application::agent_execution::sessions::{CommittedViewState, StorageError},
-    infrastructure::session_storage::{
-        physical_record_schema, TranscriptError, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-    },
+use nessa_session_records::{
+    physical_record_schema, TranscriptError, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
 };
 use nessa_sync::replication::{
     application::{ReplicaStore, StoreError},
@@ -656,7 +654,7 @@ fn a_checkpoint_main_wrote_is_dropped() {
         .connection
         .execute(
             "UPDATE transcript_checkpoints SET payload = ?1",
-            params![nessa_sdk::infrastructure::session_storage::UNMARKED_SESSION_CHECKPOINT],
+            params![nessa_session_records::UNMARKED_SESSION_CHECKPOINT],
         )
         .unwrap();
     drop(first);

@@ -1,5 +1,5 @@
 use crate::read_only_sync::domain::CacheReset;
-use nessa_sdk::application::agent_execution::sessions::StorageError;
+use nessa_agent_engine::agent_execution::sessions::StorageError;
 use nessa_sync::replication::catalogue::{
     CatalogueProgress, CatalogueProgressError, CatalogueValidationError,
 };

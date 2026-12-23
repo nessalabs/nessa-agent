@@ -2,12 +2,6 @@
 //! opening gate before each process starts, and, for an agent whose
 //! credential Nessa keeps, that credential read again at each start.
 //!
-//! ```text
-//! LaunchIdentity + BindingRequest ──bind──▶ binding (identity, capabilities, context)
-//! open / delete ──▶ kept credential? read it ──▶ bind again with it
-//!               ──▶ each process: OpeningGate::admit(identity, purpose) ──▶ lease ──▶ start
-//! ```
-//!
 //! The binding asks the gate before every local process it starts, and the
 //! process holds the lease it was given until it ends.
 //!
@@ -19,23 +13,19 @@
 //! the same way, and every binding launched for that is kept until it settles.
 
 use std::{
-    collections::BTreeMap,
     ffi::{OsStr, OsString},
     future::Future,
-    mem,
     pin::Pin,
     sync::Arc,
     time::Duration,
 };
 
-use nessa_sdk::application::agent_execution::providers::ProcessAdmission;
-use nessa_sdk::application::model_catalog::ModelChoices;
-use nessa_sdk::infrastructure::acp::vendors::discovery::LocalDiscovery;
 use nessa_sdk::{
     application::agent_execution::{
         agents::AgentError,
         providers::{
-            AgentProvider, ApprovalMode, ExecutionEventStream, HarnessHost, HarnessHostIdentity,
+            AgentProgram, AgentProvider, ApprovalMode, BoundProgram, CredentialEnvironment,
+            ExecutionEventStream, HarnessHost, HarnessHostIdentity, ProcessAdmission,
             ProviderIdentity, ProviderObservationFuture, ProviderOpenError, ProviderOpenFuture,
             ProviderOpenRequest, ProviderSessionDeleter, ProviderSessionDeletionFuture,
         },
@@ -46,7 +36,6 @@ use nessa_sdk::{
         effective_capabilities::value_objects::EffectiveCapabilities,
         model_metadata::value_objects::EffortLevel,
     },
-    infrastructure::acp::vendors::{bind, BindingRequest, Bound},
 };
 use nessa_types::agents::launch::{
     LaunchIdentity, OpeningGate, OpeningLease, OpeningPurpose, OpeningRefusal,
@@ -64,7 +53,8 @@ const CREDENTIAL_READ_DEADLINE: Duration = Duration::from_secs(3);
 #[derive(Clone)]
 pub struct LaunchedProvider {
     identity: LaunchIdentity,
-    request: BindingRequest,
+    program: Arc<dyn AgentProgram>,
+    admission: Arc<dyn ProcessAdmission>,
     credentials: Option<Arc<dyn AgentCredentialSource>>,
     fixed: Option<(Arc<dyn AgentCredentialSource>, Option<AgentCredentialKind>)>,
     built: Arc<dyn AgentProvider>,
@@ -82,51 +72,41 @@ pub struct Launch {
 }
 
 impl LaunchedProvider {
-    pub async fn discover(
-        mut probe: LocalDiscovery<'_>,
-        credentials: Arc<dyn AgentCredentialSource>,
-    ) -> Option<ModelChoices> {
-        if !kept_environment(probe.agent).is_empty() {
-            probe.config.credential_environment = read_credential_environment(
-                probe.agent,
-                mem::take(&mut probe.config.credential_environment),
-                credentials,
-                CREDENTIAL_READ_DEADLINE,
-            )
-            .await
-            .ok()?;
-        }
-        probe.probe().await
-    }
-
     pub fn launch(
         identity: LaunchIdentity,
         gate: Arc<dyn OpeningGate>,
-        request: BindingRequest,
+        program: Arc<dyn AgentProgram>,
         credentials: Option<Arc<dyn AgentCredentialSource>>,
     ) -> Result<Launch, AgentError> {
-        let mut request = request;
-        request.admission = Some(Arc::new(GateAdmission {
+        if program.agent() != identity.agent {
+            return Err(AgentError::Configuration(format!(
+                "a program for {} was given to a launch of {}",
+                program.agent().name(),
+                identity.agent.name()
+            )));
+        }
+        let admission: Arc<dyn ProcessAdmission> = Arc::new(GateAdmission {
             gate,
             identity: identity.clone(),
-        }));
+        });
         let has_kept = !kept_environment(identity.agent).is_empty();
         let fixed = credentials.clone().filter(|_| !has_kept).map(|records| {
             (
                 records,
-                keyed_kind(identity.agent, &request.config.credential_environment).flatten(),
+                keyed_kind(identity.agent, program.credentials()).flatten(),
             )
         });
         let credentials = credentials.filter(|_| has_kept);
-        let Bound {
+        let BoundProgram {
             provider,
             deleter,
             sandbox,
-        } = bind(identity.agent, request.clone())?;
+        } = program.bind(program.credentials().clone(), admission.clone())?;
         Ok(Launch {
             provider: Arc::new(Self {
                 identity,
-                request,
+                program,
+                admission,
                 credentials,
                 fixed,
                 built: provider,
@@ -166,19 +146,20 @@ impl LaunchedProvider {
     async fn current(
         &self,
         credentials: &Arc<dyn AgentCredentialSource>,
-    ) -> Result<(Bound, Option<AgentCredentialKind>), ProviderOpenError> {
+    ) -> Result<(BoundProgram, Option<AgentCredentialKind>), ProviderOpenError> {
         let agent = self.identity.agent;
-        let mut request = self.request.clone();
-        let inherited = mem::take(&mut request.config.credential_environment);
-        request.config.credential_environment = read_credential_environment(
+        let environment = read_credential_environment(
             agent,
-            inherited,
+            self.program.credentials().clone(),
             credentials.clone(),
             CREDENTIAL_READ_DEADLINE,
         )
         .await?;
-        let kind = launched_kind(agent, &request.config.credential_environment);
-        let bound = bind(agent, request).map_err(ProviderOpenError::no_resources)?;
+        let kind = launched_kind(agent, &environment);
+        let bound = self
+            .program
+            .bind(environment, self.admission.clone())
+            .map_err(ProviderOpenError::no_resources)?;
         let provider = bound
             .provider
             .with_model_configuration(
@@ -187,14 +168,7 @@ impl LaunchedProvider {
                 self.built.traces(),
             )
             .map_err(ProviderOpenError::no_resources)?;
-        Ok((
-            Bound {
-                provider,
-                deleter: bound.deleter,
-                sandbox: bound.sandbox,
-            },
-            kind,
-        ))
+        Ok((BoundProgram { provider, ..bound }, kind))
     }
 
     async fn deleter(&self) -> Result<Arc<dyn ProviderSessionDeleter>, AgentError> {
@@ -344,12 +318,25 @@ impl ProviderSessionDeleter for Launched {
     }
 }
 
+pub async fn current_credentials(
+    agent: AgentId,
+    composed: CredentialEnvironment,
+    source: Arc<dyn AgentCredentialSource>,
+) -> Option<CredentialEnvironment> {
+    if kept_environment(agent).is_empty() {
+        return Some(composed);
+    }
+    read_credential_environment(agent, composed, source, CREDENTIAL_READ_DEADLINE)
+        .await
+        .ok()
+}
+
 async fn read_credential_environment(
     agent: AgentId,
-    environment: BTreeMap<OsString, OsString>,
+    environment: CredentialEnvironment,
     credentials: Arc<dyn AgentCredentialSource>,
     deadline: Duration,
-) -> Result<BTreeMap<OsString, OsString>, ProviderOpenError> {
+) -> Result<CredentialEnvironment, ProviderOpenError> {
     let failure = |failure| credential_open_failure(agent, failure);
     nessa_timer::clock::timeout(
         deadline,
@@ -368,9 +355,9 @@ async fn read_credential_environment(
 /// in.
 pub(crate) fn credential_environment(
     agent: AgentId,
-    mut environment: BTreeMap<OsString, OsString>,
+    mut environment: CredentialEnvironment,
     source: &dyn AgentCredentialSource,
-) -> Result<BTreeMap<OsString, OsString>, AgentCredentialFailure> {
+) -> Result<CredentialEnvironment, AgentCredentialFailure> {
     let kept = kept_environment(agent);
     for (variable, _) in kept {
         environment.remove(OsStr::new(variable));
@@ -390,7 +377,7 @@ pub(crate) fn credential_environment(
 /// for an agent that is not keyed.
 fn keyed_kind(
     agent: AgentId,
-    environment: &BTreeMap<OsString, OsString>,
+    environment: &CredentialEnvironment,
 ) -> Option<Option<AgentCredentialKind>> {
     let descriptor = nessa_types::agents::vendors::compiled(agent)?;
     let launch = descriptor
@@ -409,7 +396,7 @@ fn keyed_kind(
 /// [`credential_environment`] wrote it.
 fn launched_kind(
     agent: AgentId,
-    environment: &BTreeMap<OsString, OsString>,
+    environment: &CredentialEnvironment,
 ) -> Option<AgentCredentialKind> {
     kept_environment(agent)
         .iter()

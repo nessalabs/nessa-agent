@@ -42,5 +42,5 @@ impl<S: Send + 'static> HeldStore<S> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/installed_apps/store_work.rs"]
+#[path = "../tests/store_work.rs"]
 mod tests;

@@ -54,8 +54,8 @@ renames or removes an existing field.
   It is `Clone`, so a credential wrapper can bind again for each launch.
   `state_directory` is `<gateway directory>/<agent name>`, and composition
   creates it.
-- `bind(agent, request) -> Result<Bound, AgentError>`, where
-  `Bound { provider, deleter, sandbox }`.
+- `bind(agent, request) -> Result<BoundProgram, AgentError>`, where
+  `BoundProgram { provider, deleter, sandbox }`.
 - `approval_modes(agent, model_id) -> &'static [ApprovalModeChoice]`.
 
 Seam C owns everything behind these three items. Seam B calls only these
@@ -166,7 +166,7 @@ The plan's `binding` and `errors` commits, plus `ModelProvider`.
 - Error readers (`ErrorWire`, authentication, usage limits) become
   `VendorWire` methods.
 - `ModelProvider` loses its agent-named variants.
-- Keeps the shapes of `bind`, `BindingRequest`, `Bound` and `approval_modes`.
+- Keeps the shapes of `bind`, `BindingRequest`, `BoundProgram` and `approval_modes`.
 
 ### Lead (`claude/project-thread-69hy7k`)
 

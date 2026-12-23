@@ -4405,13 +4405,16 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
+ "nessa-agent-domain",
+ "nessa-agent-engine",
  "nessa-auth",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-projection",
  "nessa-protocol",
  "nessa-routing-core",
- "nessa-sdk",
+ "nessa-session-records",
+ "nessa-session-store",
  "nessa-sync",
  "nessa-timer",
  "regex",
@@ -4846,10 +4849,12 @@ dependencies = [
  "nessa-gateway-endpoint",
  "nessa-gateway-follows",
  "nessa-gateway-frame",
+ "nessa-gateway-work",
  "nessa-host-core",
  "nessa-hpke",
  "nessa-https-archives",
  "nessa-images",
+ "nessa-installed-apps",
  "nessa-issues",
  "nessa-local-database",
  "nessa-local-storage",
@@ -4865,6 +4870,7 @@ dependencies = [
  "nessa-publish-core",
  "nessa-sandbox",
  "nessa-sdk",
+ "nessa-session-records",
  "nessa-shared-docs",
  "nessa-sql",
  "nessa-ssh-forward",
@@ -4993,6 +4999,19 @@ dependencies = [
 [[package]]
 name = "nessa-gateway-work"
 version = "0.1.0"
+dependencies = [
+ "nessa-app-package",
+ "nessa-apps-core",
+ "nessa-auth",
+ "nessa-installed-apps",
+ "nessa-local-storage",
+ "nessa-telemetry",
+ "nessa-types",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
 
 [[package]]
 name = "nessa-github-provider"
@@ -5055,6 +5074,22 @@ dependencies = [
  "tempfile",
  "zune-core",
  "zune-jpeg",
+]
+
+[[package]]
+name = "nessa-installed-apps"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "nessa-app-package",
+ "nessa-apps-core",
+ "nessa-auth",
+ "nessa-timer",
+ "nessa-types",
+ "sha2 0.10.9",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -5331,9 +5366,11 @@ dependencies = [
  "bytes",
  "event-stream",
  "futures-util",
+ "nessa-agent-engine",
  "nessa-deployment",
  "nessa-placement",
  "nessa-sdk",
+ "nessa-session-store",
  "nessa-timer",
  "sha2 0.10.9",
  "tempfile",
@@ -5583,6 +5620,7 @@ dependencies = [
  "nessa-host-core",
  "nessa-https-archives",
  "nessa-images",
+ "nessa-installed-apps",
  "nessa-issues",
  "nessa-kms-aws",
  "nessa-lambda-client",

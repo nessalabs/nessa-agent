@@ -2,7 +2,7 @@ use super::*;
 use crate::read_only_sync::infrastructure::cache::fixtures::source_records;
 use crate::retained::{FollowRule, FOLLOW_KEEP_MAX};
 use nessa_protocol::product::record_read::{decode_page_request, encode_page};
-use nessa_sdk::infrastructure::session_storage::physical_record_schema;
+use nessa_session_records::physical_record_schema;
 use nessa_sync::replication::domain::{Page, Record};
 use std::sync::mpsc;
 

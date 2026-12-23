@@ -2316,7 +2316,7 @@ fn kiro_status(root: &Path, body: &str) -> (PathBuf, PathBuf) {
     std::fs::write(
         &script,
         format!(
-            "#!/bin/sh\n[ \"$1\" = whoami ] || exit 9\ntouch '{}'\n{body}\n",
+            "#!/bin/sh\n[ \"$1\" = whoami ] || exit 9\n[ \"$KIRO_NO_AUTO_UPDATE\" = 1 ] || exit 8\ntouch '{}'\n{body}\n",
             asked.display()
         ),
     )

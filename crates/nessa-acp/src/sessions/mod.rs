@@ -29,9 +29,7 @@ pub(crate) mod configuration;
 pub(crate) mod deletion;
 pub(crate) mod identity;
 pub(crate) mod thought_level;
-pub use config::{
-    AcpConfig, McpServerList, McpServerSource, ProviderSettings, PROVIDER_SESSION_KEYS,
-};
+pub use config::{AcpConfig, McpServerList, McpServerSource, ProviderSettings};
 pub use nessa_agent_engine::agent_execution::{
     mcp_servers::{
         server_name_unacceptable, ForwardedResults, McpServerProblem, StandInGrant, StandInGrants,

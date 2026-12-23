@@ -1,13 +1,13 @@
 use super::installed_apps::code;
 use super::socket::{bounded_success, failure, failure_with_details};
 use super::state::ProductRouteState;
-use crate::installed_apps::application::{caller_of, AppsCaller, InstalledApps};
-use crate::installed_apps::records::RecordsError;
 use nessa_app_package::{
     read_record_value, AppRecord as HeldRecord, RecordKey, RecordPrefix, RecordWriter,
 };
-use nessa_apps_core::record::{Cursor, Expected};
 use nessa_auth::application::session::ScopedAppSession;
+use nessa_installed_apps::application::{caller_of, AppsCaller, InstalledApps};
+use nessa_installed_apps::record::{Cursor, Expected};
+use nessa_installed_apps::records::RecordsError;
 use nessa_protocol::product::generated::{
     AppRecord, AppRecordConflict, AppRecordCursor, AppRecordDeleteParams, AppRecordDeleteResult,
     AppRecordErrorCode, AppRecordListParams, AppRecordListResult, AppRecordReadParams,

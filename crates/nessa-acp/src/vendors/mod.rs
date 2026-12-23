@@ -1,7 +1,7 @@
 //! Every agent's binding, and the one way composition builds one.
 //!
 //! ```text
-//! composition ──BindingRequest──▶ bind(agent) ──▶ Bound { provider, deleter, sandbox }
+//! composition ──BindingRequest──▶ bind(agent) ──▶ BoundProgram { provider, deleter, sandbox }
 //! ```
 //!
 //! Composition never names an agent's binding type: it fills one
@@ -19,7 +19,6 @@ pub mod standard;
 use crate::binding::{AcpBinding, VendorWire};
 use crate::sessions::AcpConfig;
 use crate::wire::ErrorReading;
-use nessa_agent_domain::agent_execution::leases::SandboxProfiles;
 use nessa_agent_domain::agent_execution::prompts::SystemPrompt;
 use nessa_agent_domain::common::value_objects::{ImageMediaType, TokenLimits};
 use nessa_agent_domain::model_metadata::{
@@ -28,11 +27,11 @@ use nessa_agent_domain::model_metadata::{
 use nessa_agent_engine::agent_execution::agents::AgentError;
 use nessa_agent_engine::agent_execution::executions::ExecutionAudit;
 use nessa_agent_engine::agent_execution::providers::{
-    AgentProvider, ApprovalMode, ApprovalModeChoice, NativeHooksSwitch, ProcessAdmission,
-    ProviderSessionDeleter,
+    AgentProgram, ApprovalMode, ApprovalModeChoice, BoundProgram, CredentialEnvironment,
+    NativeHooksSwitch, ProcessAdmission,
 };
 use nessa_types::agents::{AgentDescriptor, AgentId, StandardAcpFacts};
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::BTreeMap, ffi::OsString, path::PathBuf, sync::Arc};
 
 /// Maximum context configured by the bundled desktop profiles.
 pub const BUNDLED_CONTEXT_TOKENS: u32 = 200_000;
@@ -81,19 +80,60 @@ pub struct BindingRequest {
     pub standard: Option<Arc<StandardAcpFacts>>,
 }
 
-/// A built binding: the provider that runs the agent, the way the agent
-/// deletes its own record of a session, and the sandbox profiles it declares.
-pub struct Bound {
-    /// Runs the agent.
-    pub provider: Arc<dyn AgentProvider>,
-    /// Deletes the agent's own record of a session.
-    pub deleter: Arc<dyn ProviderSessionDeleter>,
-    /// The sandbox profiles the binding declares.
-    pub sandbox: SandboxProfiles,
+/// `agent`'s launch as `request` composes it, bound afresh for each start.
+pub struct AcpProgram {
+    agent: AgentId,
+    request: BindingRequest,
+}
+
+impl AcpProgram {
+    /// `agent` launched as `request` says. Nothing is checked until it is bound.
+    pub fn new(agent: AgentId, request: BindingRequest) -> Self {
+        Self { agent, request }
+    }
+}
+
+impl AgentProgram for AcpProgram {
+    fn agent(&self) -> AgentId {
+        self.agent
+    }
+
+    fn credentials(&self) -> &CredentialEnvironment {
+        &self.request.config.credential_environment
+    }
+
+    fn bind(
+        &self,
+        credentials: CredentialEnvironment,
+        admission: Arc<dyn ProcessAdmission>,
+    ) -> Result<BoundProgram, AgentError> {
+        let mut request = self.request.clone();
+        request.config.credential_environment = credentials;
+        request.admission = Some(admission);
+        bind(self.agent, request)
+    }
+}
+
+/// How an agent that can run on the login its own terminal sign-in makes keeps
+/// that login.
+#[derive(Clone, Copy)]
+pub struct OwnLogin {
+    /// The folder the login lives in under a launch's environment, or `None`
+    /// when that environment names no place for it.
+    pub folder: fn(&BTreeMap<OsString, OsString>) -> Option<PathBuf>,
+    /// A launch's environment as the agent is asked about its login.
+    pub environment: fn(&BTreeMap<OsString, OsString>) -> BTreeMap<OsString, OsString>,
+}
+
+/// The own login of `agent`, for exactly the agents whose descriptor's
+/// `ApiKeyLaunch::own_sign_in` is set
+/// (`spec_program_005_own_logins_match_descriptors`).
+pub fn own_login(agent: AgentId) -> Option<OwnLogin> {
+    vendor(agent).and_then(|vendor| vendor.own_login)
 }
 
 /// Build `agent`'s binding from `request`.
-pub fn bind(agent: AgentId, request: BindingRequest) -> Result<Bound, AgentError> {
+pub fn bind(agent: AgentId, request: BindingRequest) -> Result<BoundProgram, AgentError> {
     match request.standard.clone() {
         Some(facts) if facts.entry().name == agent => bind_standard(facts, request),
         Some(_) => Err(AgentError::Configuration(format!(
@@ -112,7 +152,7 @@ pub fn standard_approval_modes(model_id: &str) -> &'static [ApprovalModeChoice] 
 fn bind_standard(
     facts: Arc<StandardAcpFacts>,
     request: BindingRequest,
-) -> Result<Bound, AgentError> {
+) -> Result<BoundProgram, AgentError> {
     let BindingRequest {
         config,
         model,
@@ -132,7 +172,7 @@ fn bind_standard(
         .with_admission(admission)
         .with_approval_mode(approval_mode)?;
     let binding = Arc::new(binding);
-    Ok(Bound {
+    Ok(BoundProgram {
         provider: binding.clone(),
         deleter: binding,
         sandbox: standard::Standard::SANDBOX_PROFILES,
@@ -153,12 +193,15 @@ pub(crate) struct Vendor {
     /// hands the same reading to the worker.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) errors: &'static dyn ErrorReading,
-    bind: fn(BindingRequest) -> Result<Bound, AgentError>,
+    bind: fn(BindingRequest) -> Result<BoundProgram, AgentError>,
     approval_modes: fn(&str) -> &'static [ApprovalModeChoice],
     /// The policy check of an agent that signs in with a kept API key.
     validate_policy: Option<PolicyCheck>,
     discovery: Option<discovery::Profile>,
     image_defaults: Option<fn() -> Result<ImageInputLimits, MetadataError>>,
+    /// Where the agent keeps the login its terminal sign-in makes, when a
+    /// launch can run on it.
+    own_login: Option<OwnLogin>,
 }
 
 /// A side-effect-free check that a binding can run a model within limits,
@@ -175,6 +218,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
         approval_modes: claude::Claude::approval_modes,
         image_defaults: None,
         validate_policy: None,
+        own_login: None,
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::codex::DESCRIPTOR,
@@ -184,6 +228,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
         approval_modes: codex::Codex::approval_modes,
         image_defaults: Some(codex_image_limits),
         validate_policy: None,
+        own_login: None,
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::opencode::DESCRIPTOR,
@@ -193,6 +238,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
         approval_modes: opencode::Opencode::approval_modes,
         image_defaults: None,
         validate_policy: Some(policy_with::<opencode::Opencode>),
+        own_login: None,
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::kiro::DESCRIPTOR,
@@ -202,6 +248,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
         approval_modes: kiro::Kiro::approval_modes,
         image_defaults: None,
         validate_policy: Some(policy_with::<kiro::Kiro>),
+        own_login: Some(kiro::OWN_LOGIN),
     },
     Vendor {
         descriptor: &nessa_types::agents::vendors::antigravity::DESCRIPTOR,
@@ -211,6 +258,7 @@ pub(crate) const VENDORS: &[Vendor] = &[
         approval_modes: antigravity::Antigravity::approval_modes,
         image_defaults: None,
         validate_policy: Some(policy_with::<antigravity::Antigravity>),
+        own_login: None,
     },
 ];
 
@@ -271,7 +319,9 @@ pub fn validate_policy(
     }
 }
 
-fn bind_with<V: VendorWire<Facts = ()>>(request: BindingRequest) -> Result<Bound, AgentError> {
+fn bind_with<V: VendorWire<Facts = ()>>(
+    request: BindingRequest,
+) -> Result<BoundProgram, AgentError> {
     let BindingRequest {
         config,
         model,
@@ -297,7 +347,7 @@ fn bind_with<V: VendorWire<Facts = ()>>(request: BindingRequest) -> Result<Bound
         }
     }
     let binding = Arc::new(binding);
-    Ok(Bound {
+    Ok(BoundProgram {
         provider: binding.clone(),
         deleter: binding,
         sandbox: V::SANDBOX_PROFILES,

@@ -87,6 +87,9 @@ mod artifacts;
 pub(crate) mod attachment;
 #[doc(hidden)]
 pub mod committed_changes;
+#[cfg(feature = "contract-tests")]
+#[doc(hidden)]
+pub mod contract_tests;
 // Immutable committed event DTOs and the observation port; no execution authority.
 mod events;
 pub use events::{

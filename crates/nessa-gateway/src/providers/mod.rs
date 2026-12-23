@@ -9,6 +9,7 @@ pub mod writes;
 
 use self::infrastructure::Local;
 use crate::conversation::domain::ChannelId;
+use crate::core::local_programs::LocalPrograms;
 use jsonschema::{Registry, Resource, Validator};
 use nessa_auth::application::{ports::Clock, session::AuthenticatedSession};
 use nessa_issues::domain::ProjectId;
@@ -180,6 +181,7 @@ impl Probe {
         organization: String,
         principal: String,
         audit: PathBuf,
+        programs: Arc<dyn LocalPrograms>,
     ) -> Option<Self> {
         if !cfg!(unix)
             || !executable.is_absolute()
@@ -196,7 +198,11 @@ impl Probe {
             scope,
             slot: Arc::new(Mutex::new(Slot::Idle)),
             replies: validator("#/$defs/reply")?,
-            host: Arc::new(Local { executable, audit }),
+            host: Arc::new(Local {
+                executable,
+                audit,
+                programs,
+            }),
             mcp: None,
         })
     }
