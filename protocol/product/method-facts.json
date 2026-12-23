@@ -224,11 +224,7 @@
     "agents.applyLaunchSources": { "changes": true, "repeat": "once" },
     "agents.setLaunchSource": { "changes": true, "repeat": "once" },
     "agents.setNativeHooks": { "changes": true, "repeat": "once" },
-    "agents.follow": {
-      "changes": false,
-      "repeat": "safe",
-      "errors": ["follow_limit_reached"]
-    },
+    "agents.follow": { "changes": false, "repeat": "safe", "errors": ["follow_limit_reached"] },
     "follows.stop": { "changes": false, "repeat": "safe", "errors": [] },
     "agents.runtimeStatus": { "changes": false, "repeat": "safe" },
     "agents.recheckRuntimes": { "changes": true, "repeat": "once" },
@@ -591,8 +587,7 @@
       "changes": true,
       "repeat": "remembered",
       "proofs": [
-        "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_every_folder_change_sent_again_gets_its_first_answer",
-        "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_a_lost_answer_is_given_again"
+        "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_every_folder_change_sent_again_gets_its_first_answer"
       ],
       "errors": [
         "folder_not_found",
@@ -607,8 +602,7 @@
       "changes": true,
       "repeat": "remembered",
       "proofs": [
-        "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_every_folder_change_sent_again_gets_its_first_answer",
-        "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_a_lost_answer_is_given_again"
+        "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_every_folder_change_sent_again_gets_its_first_answer"
       ],
       "errors": [
         "folder_not_found",
@@ -621,8 +615,7 @@
       "changes": true,
       "repeat": "remembered",
       "proofs": [
-        "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_every_folder_change_sent_again_gets_its_first_answer",
-        "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_a_lost_answer_is_given_again"
+        "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_every_folder_change_sent_again_gets_its_first_answer"
       ],
       "errors": [
         "folder_not_found",

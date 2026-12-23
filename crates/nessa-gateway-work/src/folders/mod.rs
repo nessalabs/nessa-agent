@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use nessa_artifacts::application::Arranged;
 use nessa_conversation::application::{ConversationCaller, FoldersPage, LibraryChange};
 use nessa_conversation::domain::ChannelId;
-use nessa_gateway_frame::{AdmittedAs, Caller, Refused, Routes};
+use nessa_gateway_frame::{Caller, Refused, Routes};
 use nessa_product_values::SharedRefusal;
 use nessa_protocol::product::methods::{
     FolderCreate, FolderDelete, FolderList, FolderMove, FolderRename,
@@ -24,6 +24,7 @@ pub enum LibraryRule {
     NameMoved,
     Cycle,
     OtherOwner,
+    KindChanged,
     Full,
     RequestReused,
     Malformed,
@@ -55,7 +56,13 @@ pub trait Library: Send + Sync {
     ) -> Result<Arranged, NotArranged>;
 }
 
+#[async_trait]
+pub trait LibraryDoor: Send + Sync {
+    async fn open(&self, caller: &Caller) -> Result<(), SharedRefusal>;
+}
+
 pub struct FoldersArea {
+    pub door: Arc<dyn LibraryDoor>,
     pub library: Arc<dyn Library>,
 }
 
@@ -71,18 +78,20 @@ impl FoldersArea {
     }
 }
 
-fn acting<E>(caller: &Caller, request_id: &str) -> Result<ConversationCaller, Refused<E>> {
-    match caller.admitted_as() {
-        AdmittedAs::Owner => Ok(ConversationCaller {
+impl FoldersArea {
+    async fn acting<E>(
+        &self,
+        caller: &Caller,
+        request_id: &str,
+    ) -> Result<ConversationCaller, Refused<E>> {
+        self.door.open(caller).await.map_err(Refused::Shared)?;
+        Ok(ConversationCaller {
             organization_id: caller.organization().clone(),
             principal_id: caller.principal().clone(),
             surface_id: caller.credential().as_str().to_owned(),
             action_id: request_id.to_owned(),
             person: None,
-        }),
-        AdmittedAs::Grant { .. } | AdmittedAs::Share { .. } => {
-            Err(Refused::Shared(SharedRefusal::NotAllowed))
-        }
+        })
     }
 }
 

@@ -41,12 +41,12 @@ changes! {
         OtherOwner => DifferentOwner,
         Full => LibraryLimitReached,
         RequestReused => RequestConflict,
-    } never { NameMoved Cycle Malformed }
+    } never { NameMoved Cycle KindChanged Malformed }
     FolderRenameError {
         FolderNotFound => FolderNotFound,
         NameMoved => StaleChange,
         RequestReused => RequestConflict,
-    } never { ProjectNotFound Cycle OtherOwner Full Malformed }
+    } never { ProjectNotFound Cycle OtherOwner Full KindChanged Malformed }
     FolderMoveError {
         FolderNotFound => FolderNotFound,
         ProjectNotFound => ProjectNotFound,
@@ -54,9 +54,9 @@ changes! {
         OtherOwner => DifferentOwner,
         Full => LibraryLimitReached,
         RequestReused => RequestConflict,
-    } never { NameMoved Malformed }
+    } never { NameMoved KindChanged Malformed }
     FolderDeleteError {
         FolderNotFound => FolderNotFound,
         RequestReused => RequestConflict,
-    } never { ProjectNotFound NameMoved Cycle OtherOwner Full Malformed }
+    } never { ProjectNotFound NameMoved Cycle OtherOwner Full KindChanged Malformed }
 }

@@ -27,10 +27,10 @@ owns which crate may name which.
   Required scenarios: each-method, a-list-goes-on
 - **WORKAREA-005**: A folder method refuses only with its own codes and the shared ones. Such a refusal says that nothing happened. What is not a folder, a name or a place is refused before the Library is asked.
   Required scenarios: the-real-library, each-rule-on-each-method, a-bad-request
-- **WORKAREA-006**: A folder change that the store did not answer says that it may have happened. Asked again with the same request, it gets the answer of the first time and is made once.
+- **WORKAREA-006**: A folder change that ended without the Library's own answer says that it may have happened, also when it is not sure that it did not. Asked again with the same request, it gets the answer of the first time and is made once.
   Required scenarios: lost-answer, store-away, a-list-changes-nothing
-- **WORKAREA-007**: Folders are reached only by the person themselves, not by a paired device's grant or a guest. A change is made as the caller, under the request's id.
-  Required scenarios: a-grant-and-a-guest, as-the-caller
+- **WORKAREA-007**: Every folder method first asks the area's door whether this caller may use the Library. A caller it refuses reaches nothing. A change is made as the caller, under the request's id.
+  Required scenarios: the-door-refuses, as-the-caller
 
 ## Plan
 
@@ -46,14 +46,21 @@ The store is synchronous, so its port has two parts: the work itself, and
 the one lock and brings the answer back. Work that started finishes, also when
 nobody waits for it any more, so a runner may not stop it.
 
-`folders/service.rs` is the only file of the folder handlers that knows the
-conversation service. It names each refusal that comes before the service's one
+`folders/service.rs` is the only file of the folder handlers that calls the
+conversation service; the port takes and gives the service's plain values. It names each refusal that comes before the service's one
 transaction or rolls it back. Any other error counts as lost. The wire's form of a
 place is in `nessa-conversation/src/library_wire.rs`, because the methods of
 artifacts, still in the gateway, need it too.
 
+The door is a port of its own, because the way in admits a paired device to a
+read as its owner. That it is paired is known to the gateway's receiver bindings,
+which `library_reader` asks today.
+
 Nobody reaches the folder handlers yet. The gateway answers these methods itself
-until [the one way in](gateway-call.md) hands them over.
+until [the one way in](gateway-call.md) hands them over, and the change that
+does so removes the gateway's own copy, brings the real door, and tests it with
+a paired device through the real gate. A gateway without conversations will then answer
+`unknown_method`, where it says `conversations_not_configured` today.
 
 What still sits in `nessa-gateway`, and why:
 

@@ -10,12 +10,19 @@ use super::{Library, LibraryRule, NotArranged, Unread};
 
 pub struct ServiceLibrary(pub ConversationService);
 
+fn rule(refusal: &LibraryRefusal) -> LibraryRule {
+    match refusal {
+        LibraryRefusal::FolderNotFound => LibraryRule::FolderNotFound,
+        LibraryRefusal::FolderLoop => LibraryRule::Cycle,
+        LibraryRefusal::Full => LibraryRule::Full,
+        LibraryRefusal::OtherOwner => LibraryRule::OtherOwner,
+        LibraryRefusal::KindChanged => LibraryRule::KindChanged,
+    }
+}
+
 fn not_arranged(error: &ConversationError) -> NotArranged {
     NotArranged::Refused(match error {
-        ConversationError::Library(LibraryRefusal::FolderNotFound) => LibraryRule::FolderNotFound,
-        ConversationError::Library(LibraryRefusal::FolderLoop) => LibraryRule::Cycle,
-        ConversationError::Library(LibraryRefusal::Full) => LibraryRule::Full,
-        ConversationError::Library(LibraryRefusal::OtherOwner) => LibraryRule::OtherOwner,
+        ConversationError::Library(refusal) => rule(refusal),
         ConversationError::ChannelNotFound => LibraryRule::ProjectNotFound,
         ConversationError::StaleVersion => LibraryRule::NameMoved,
         ConversationError::IdempotencyConflict => LibraryRule::RequestReused,
@@ -48,5 +55,26 @@ impl Library for ServiceLibrary {
             .change_library(by, change)
             .await
             .map_err(|error| not_arranged(&error))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spec_workarea_005_each_refusal_of_the_service_is_one_rule() {
+        for (refusal, rule) in [
+            (LibraryRefusal::FolderNotFound, LibraryRule::FolderNotFound),
+            (LibraryRefusal::FolderLoop, LibraryRule::Cycle),
+            (LibraryRefusal::Full, LibraryRule::Full),
+            (LibraryRefusal::OtherOwner, LibraryRule::OtherOwner),
+            (LibraryRefusal::KindChanged, LibraryRule::KindChanged),
+        ] {
+            assert_eq!(
+                not_arranged(&ConversationError::Library(refusal)),
+                NotArranged::Refused(rule)
+            );
+        }
     }
 }

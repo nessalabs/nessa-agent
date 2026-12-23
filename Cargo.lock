@@ -5055,6 +5055,7 @@ dependencies = [
  "nessa-artifacts",
  "nessa-auth",
  "nessa-conversation",
+ "nessa-conversation-stores",
  "nessa-gateway-frame",
  "nessa-gateway-frame-core",
  "nessa-installed-apps",

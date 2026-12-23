@@ -1,21 +1,25 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_artifacts::application::{Arranged, ArtifactStore};
+use nessa_agent_engine::agent_execution::sessions::ArtifactName;
+use nessa_artifacts::application::{Arranged, ArtifactStore, Folder};
+use nessa_artifacts::domain::{FolderId, Place, ProjectId};
 use nessa_artifacts::infrastructure::{
     Faults, FaultyRecords, Gate, MemoryBytes, MemoryRecords, RecordsFault,
 };
+use nessa_auth::domain::{GroupId, OrganizationId, Owner, OwnerRef};
 use nessa_conversation::application::{
     ConversationCaller, ConversationLimits, ConversationService, FoldersPage, LibraryChange,
 };
-use nessa_conversation::conversation_test_support::{bind_artifact_store, fixture};
 use nessa_conversation::domain::ChannelId;
+use nessa_conversation_stores::conversation_test_support::{bind_artifact_store, fixture};
 use nessa_gateway_frame::testing::{person, KeptEnds, StandInGate, StandInWire, Told};
-use nessa_gateway_frame::{AdmittedAs, LaneSizes, Lanes, Refusal, WayIn};
+use nessa_gateway_frame::{Caller, LaneSizes, Lanes, Refusal, WayIn};
 use nessa_gateway_frame_core::Happened;
 use nessa_gateway_work::folders::{
-    FoldersArea, Library, LibraryRule, NotArranged, ServiceLibrary, Unread,
+    FoldersArea, Library, LibraryDoor, LibraryRule, NotArranged, ServiceLibrary, Unread,
 };
+use nessa_product_values::SharedRefusal;
 use serde_json::{json, Value};
 
 const ABSENT: &str = "0123456789abcdef0123456789abcdef";
@@ -29,14 +33,29 @@ const CHANGES: [&str; 4] = [
 
 struct Gateway {
     areas: WayIn<StandInWire>,
-    admits: AdmittedAs,
+}
+
+struct Door(Result<(), SharedRefusal>);
+
+#[async_trait]
+impl LibraryDoor for Door {
+    async fn open(&self, _: &Caller) -> Result<(), SharedRefusal> {
+        self.0
+    }
 }
 
 impl Gateway {
     fn over(library: Arc<dyn Library>) -> Self {
+        Self::behind(Door(Ok(())), library)
+    }
+
+    fn behind(door: Door, library: Arc<dyn Library>) -> Self {
+        let area = FoldersArea {
+            door: Arc::new(door),
+            library,
+        };
         Self {
-            areas: WayIn::new(FoldersArea { library }.routes(), StandInWire::default()),
-            admits: AdmittedAs::Owner,
+            areas: WayIn::new(area.routes(), StandInWire::default()),
         }
     }
 
@@ -50,9 +69,7 @@ impl Gateway {
             .areas
             .admit(&lanes(), request)
             .expect("the lanes are free");
-        let mut gate = StandInGate::default();
-        gate.admits = Some(self.admits.clone());
-        self.areas.answer(admitted, &gate).await
+        self.areas.answer(admitted, &StandInGate::default()).await
     }
 
     async fn answer(&self, method: &str, params: Value) -> Value {
@@ -121,8 +138,12 @@ fn over(service: ConversationService) -> Gateway {
     Gateway::over(Arc::new(ServiceLibrary(service)))
 }
 
+type ListAsk = (Option<ChannelId>, u64, usize);
+
 struct Answers {
     arranges: NotArranged,
+    lists: Option<Vec<Folder>>,
+    listed: Mutex<Vec<ListAsk>>,
     asked: Mutex<Vec<ConversationCaller>>,
 }
 
@@ -130,6 +151,8 @@ impl Answers {
     fn arranging(arranges: NotArranged) -> Arc<Self> {
         Arc::new(Self {
             arranges,
+            lists: None,
+            listed: Mutex::default(),
             asked: Mutex::default(),
         })
     }
@@ -140,12 +163,17 @@ impl Library for Answers {
     async fn folders(
         &self,
         reader: ConversationCaller,
-        _: Option<ChannelId>,
-        _: u64,
-        _: usize,
+        project: Option<ChannelId>,
+        after: u64,
+        limit: usize,
     ) -> Result<FoldersPage, Unread> {
         self.asked.lock().unwrap().push(reader);
-        Err(Unread)
+        self.listed.lock().unwrap().push((project, after, limit));
+        let folders = self.lists.clone().ok_or(Unread)?;
+        Ok(FoldersPage {
+            folders,
+            next: Some(9),
+        })
     }
 
     async fn arrange(
@@ -203,6 +231,44 @@ async fn spec_workarea_004_a_list_goes_on_where_it_stopped() {
         .await;
     assert_eq!(rest["folders"][0]["name"], "folder 50");
     assert_eq!(rest.get("next"), None);
+}
+
+#[tokio::test]
+async fn spec_workarea_004_a_list_shows_a_teams_folder_and_the_project_it_is_in() {
+    const PROJECT: &str = "ch_abcdefghij";
+    let project = ProjectId::new(PROJECT).unwrap();
+    let team = OwnerRef::Group(GroupId::new("team").unwrap());
+    let library = Arc::new(Answers {
+        arranges: NotArranged::Lost,
+        lists: Some(vec![Folder {
+            id: FolderId::parse(ABSENT).unwrap(),
+            owner: Owner::new(OrganizationId::new("org").unwrap(), team),
+            name: ArtifactName::new("Trips").unwrap(),
+            place: Place::Project(project.clone()),
+            project: Some(project),
+            change: 3,
+        }]),
+        listed: Mutex::default(),
+        asked: Mutex::default(),
+    });
+    let gateway = Gateway::over(library.clone());
+    let asked = json!({"channelId": PROJECT, "cursor": "7"});
+    assert_eq!(
+        gateway.answer("folder.list", asked).await,
+        json!({
+            "folders": [{
+                "folderId": ABSENT,
+                "name": "Trips",
+                "place": {"channelId": PROJECT},
+                "channelId": PROJECT,
+                "reach": "group",
+                "change": 3
+            }],
+            "next": "9"
+        })
+    );
+    let project = ChannelId::new(PROJECT).unwrap();
+    assert_eq!(*library.listed.lock().unwrap(), [(Some(project), 7, 50)]);
 }
 
 #[tokio::test]
@@ -368,6 +434,7 @@ async fn spec_workarea_005_each_rule_of_the_library_has_its_code_on_each_method(
         ),
         (LibraryRule::RequestReused, ["request_conflict"; 4]),
         (LibraryRule::Malformed, ["invalid_request"; 4]),
+        (LibraryRule::KindChanged, [STORE; 4]),
     ] {
         let gateway = Gateway::over(Answers::arranging(NotArranged::Refused(rule)));
         for (method, code) in CHANGES.into_iter().zip(codes) {
@@ -445,32 +512,26 @@ async fn spec_workarea_006_a_list_that_can_not_be_read_changed_nothing() {
 }
 
 #[tokio::test]
-async fn spec_workarea_007_only_the_person_themselves_reaches_the_library() {
-    let library = Answers::arranging(NotArranged::Lost);
-    let mut gateway = Gateway::over(library.clone());
-    for admits in [
-        AdmittedAs::Grant {
-            receiver: "phone".into(),
-            policy_revision: 1,
-        },
-        AdmittedAs::Share {
-            person: "ben".into(),
-        },
+async fn spec_workarea_007_whoever_the_door_refuses_reaches_nothing() {
+    for (why, code) in [
+        (SharedRefusal::NotAllowed, "forbidden"),
+        (SharedRefusal::Unavailable, "temporarily_unavailable"),
     ] {
-        gateway.admits = admits;
+        let library = Answers::arranging(NotArranged::Lost);
+        let gateway = Gateway::behind(Door(Err(why)), library.clone());
         for method in CHANGES.into_iter().chain(["folder.list"]) {
             let params = match method {
                 "folder.list" => json!({}),
-                _ => changing(method, ABSENT),
+                _ => changing(method, "no folder"),
             };
             assert_eq!(
                 gateway.refusal(method, params).await,
-                ("forbidden", Happened::No),
+                (code, Happened::No),
                 "{method}"
             );
         }
+        assert!(library.asked.lock().unwrap().is_empty());
     }
-    assert!(library.asked.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

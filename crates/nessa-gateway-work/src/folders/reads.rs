@@ -10,7 +10,7 @@ use nessa_protocol::product::generated::{
 };
 use nessa_protocol::product::methods::{FolderList, FolderListError};
 
-use super::{acting, malformed, FoldersArea, Unread};
+use super::{malformed, FoldersArea, Unread};
 
 const FOLDER_PAGE: usize = 50;
 
@@ -35,7 +35,7 @@ impl Handle<FolderList> for FoldersArea {
         caller: &Caller,
         params: FolderListParams,
     ) -> Result<FolderListResult, Refused<FolderListError>> {
-        let reader = acting(caller, FolderList::NAME)?;
+        let reader = self.acting(caller, FolderList::NAME).await?;
         let project = params
             .channel_id
             .map(|channel| ChannelId::new(&channel).map_err(|_| malformed()))

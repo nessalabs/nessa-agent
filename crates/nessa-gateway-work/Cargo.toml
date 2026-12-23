@@ -26,7 +26,7 @@ tracing = "0.1"
 
 [dev-dependencies]
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
-nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-gateway-frame-core = { path = "../nessa-gateway-frame-core" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
