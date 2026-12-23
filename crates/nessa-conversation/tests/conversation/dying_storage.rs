@@ -8,9 +8,9 @@ use std::sync::{
     Arc,
 };
 
-pub struct DiesAfterTheReport {
-    pub died: Arc<AtomicBool>,
-    pub inner: Arc<dyn SessionStorage>,
+pub(super) struct DiesAfterTheReport {
+    pub(super) died: Arc<AtomicBool>,
+    pub(super) inner: Arc<dyn SessionStorage>,
 }
 impl SessionStorage for DiesAfterTheReport {
     fn read_committed(&self, id: SessionId) -> StorageFuture<'_, Option<CommittedSession>> {

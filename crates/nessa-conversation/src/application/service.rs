@@ -9824,6 +9824,10 @@ mod retirement_tests;
 mod drain_tests;
 
 #[cfg(test)]
+#[path = "../../tests/conversation/dying_storage.rs"]
+mod dying_storage;
+
+#[cfg(test)]
 #[path = "../../tests/conversation/resumption.rs"]
 mod resumption_tests;
 

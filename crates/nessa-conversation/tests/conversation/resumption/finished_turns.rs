@@ -1,11 +1,39 @@
+use super::super::dying_storage::DiesAfterTheReport;
 use super::super::settled_turns::{in_record, invocation, Found, SettledHistory};
 use super::*;
-use crate::application::{ReportRegistration, ThreadReport};
-use crate::conversation_test_support::DiesAfterTheReport;
-use crate::infrastructure::LocalThreadReports;
+use crate::application::{PendingReport, ReportRegistration, ThreadReport, ThreadReportStore};
 use nessa_sdk::application::agent_execution::commands::MutationOutcome;
 use nessa_sdk::domain::agent_execution::executions::Resumption;
 use nessa_sdk::infrastructure::session_storage::RecordStorage;
+
+#[derive(Default)]
+struct WaitingReports(StdMutex<Vec<PendingReport>>);
+impl ThreadReportStore for WaitingReports {
+    fn save(&self, report: &PendingReport) -> ConversationFuture<'_, bool> {
+        let mut rows = self.0.lock().unwrap();
+        let waits = rows
+            .iter()
+            .any(|row| row.report.execution == report.report.execution);
+        if !waits {
+            rows.push(report.clone());
+        }
+        Box::pin(async move { Ok(!waits) })
+    }
+    fn settle(&self, child: &ConversationId, report: &str) -> ConversationFuture<'_, ()> {
+        let mut rows = self.0.lock().unwrap();
+        rows.retain(|row| row.child != *child || row.report.execution != report);
+        Box::pin(async { Ok(()) })
+    }
+    fn forget_conversation(&self, id: &ConversationId) -> ConversationFuture<'_, ()> {
+        let mut rows = self.0.lock().unwrap();
+        rows.retain(|row| row.child != *id && row.report.parent != *id);
+        Box::pin(async { Ok(()) })
+    }
+    fn pending(&self) -> ConversationFuture<'_, Vec<PendingReport>> {
+        let rows = self.0.lock().unwrap().clone();
+        Box::pin(async { Ok(rows) })
+    }
+}
 
 async fn died_after_the_report(durable: &Durable) -> ConversationId {
     let died = Arc::new(AtomicBool::new(false));
@@ -46,17 +74,13 @@ async fn died_after_the_report(durable: &Durable) -> ConversationId {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_embed_018_a_finished_thread_turn_reports_that_it_finished_after_the_restart() {
     let directory = tempfile::tempdir().unwrap();
-    let private = directory.path().join("reports");
-    nessa_local_storage::create_directory(&private).unwrap();
     let durable = Durable::new();
     let child = died_after_the_report(&durable).await;
     let service = durable.start();
     service.bind_commands(Arc::new(
         RecordStorage::new(directory.path().join("records")).unwrap(),
     ));
-    service.bind_thread_reports(Arc::new(
-        LocalThreadReports::open(&private.join("reports.sqlite3")).unwrap(),
-    ));
+    service.bind_thread_reports(Arc::new(WaitingReports::default()));
     let parent = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     let requested = crate::application::RequestedConversation::default();
     let created = service.create(parent.clone(), caller("parent"), requested);

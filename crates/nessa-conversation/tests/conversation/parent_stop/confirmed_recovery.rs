@@ -1,7 +1,7 @@
 //! A cancellation receipt can commit before the provider turn settles.
 use super::*;
+use crate::application::service::dying_storage::DiesAfterTheReport;
 use crate::application::{FailureBackoff, UnfinishedTurns};
-use crate::conversation_test_support::DiesAfterTheReport;
 use nessa_sdk::application::agent_execution::providers::{
     ExecutionReport, ProviderExecutionReply, ProviderSessionState,
 };
