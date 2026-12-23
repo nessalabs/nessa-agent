@@ -1,11 +1,8 @@
 //! One serial, retained canonical-source/queue/signed-send worker.
 use super::WebhookRuntime;
-use crate::conversation::{
-    application::{
-        ConversationAccessPolicyEvaluator, ConversationError, PrincipalRecordReadSource,
-        RecordReadError, RecordReadOperation, RecordReadValue,
-    },
-    infrastructure::LocalConversationStore,
+use crate::conversation::application::{
+    ConversationAccessPolicyEvaluator, ConversationError, ConversationRepository,
+    PrincipalRecordReadSource, RecordReadError, RecordReadOperation, RecordReadValue, ShareGrants,
 };
 use crate::timer::clock;
 use crate::webhooks::application::{
@@ -46,7 +43,8 @@ use uuid::Uuid;
 
 #[derive(Clone)]
 pub struct DeliveryDependencies {
-    pub metadata: Arc<LocalConversationStore>,
+    pub grants: Arc<dyn ShareGrants>,
+    pub conversations: Arc<dyn ConversationRepository>,
     pub source: Arc<dyn PrincipalRecordReadSource>,
     pub policy: Arc<dyn ConversationAccessPolicyEvaluator>,
     pub capacity: Arc<Semaphore>,
@@ -114,8 +112,8 @@ impl WebhookRuntime {
         ReadWebhookRecords {
             admission: AdmitDelivery {
                 credentials: self.owner.credentials.as_ref(),
-                grants: dependencies.metadata.as_ref(),
-                conversations: dependencies.metadata.as_ref(),
+                grants: dependencies.grants.as_ref(),
+                conversations: dependencies.conversations.as_ref(),
                 policy: dependencies.policy.as_ref(),
                 clock: self.owner.clock.as_ref(),
                 gateway: &dependencies.gateway,
@@ -202,7 +200,7 @@ impl WebhookRuntime {
                 StopObservationResult::NoStopObserved => {}
             }
             let conversations = match dependencies
-                .metadata
+                .grants
                 .principal_conversations(
                     registration.target.principal.clone(),
                     registration.target.credential.clone(),

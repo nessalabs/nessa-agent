@@ -9,9 +9,9 @@ summary: A turn that failed for a passing reason is sent again by the gateway,
   line above it that says where the retries stand, and at most one failure.
 sources:
   - docs/state/tla/services/sdk/RetryRow.tla
-  - crates/nessa-sdk/src/application/agent_execution/agents/resumption.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/storage.rs
-  - crates/nessa-sdk/src/domain/agent_execution/executions/value_objects/resumption.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/resumption.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/storage.rs
+  - crates/nessa-agent-domain/src/agent_execution/executions/value_objects/resumption.rs
   - crates/nessa-conversation/src/application/service/resumption.rs
   - crates/nessa-projection/src/projection.rs
   - crates/nessa-conversation/src/application/service/event_read.rs

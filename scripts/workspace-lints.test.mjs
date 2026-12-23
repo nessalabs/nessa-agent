@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import test from "node:test"
+import { ADAPTER_METADATA } from "./architecture/vendor-placement.mjs"
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8")
 const exists = (path) => existsSync(new URL(`../${path}`, import.meta.url))
@@ -95,19 +96,19 @@ const PROCESS_ADAPTERS = [
   "crates/nessa-gateway/src/host_install/infrastructure/systemd.rs",
   "crates/nessa-gateway/src/core/infrastructure/process.rs",
   "crates/nessa-gateway/src/terminal/infrastructure/helper_process.rs",
-  "crates/nessa-sdk/src/infrastructure/acp/binding.rs",
-  "crates/nessa-sdk/src/infrastructure/acp/vendors/claude/sessions/launch.rs",
-  "crates/nessa-sdk/src/infrastructure/acp/vendors/codex/sessions/launch.rs",
-  "crates/nessa-sdk/src/infrastructure/harness_process.rs",
-  "crates/nessa-sdk/src/infrastructure/acp/vendors/antigravity/launch.rs",
-  "crates/nessa-sdk/src/infrastructure/acp/vendors/antigravity/usage.rs",
-  "crates/nessa-sdk/src/infrastructure/acp/vendors/standard/mod.rs",
-  "crates/nessa-sdk/src/infrastructure/acp/vendors/kiro/sessions/launch.rs",
-  "crates/nessa-sdk/src/infrastructure/mcp/process.rs",
-  "crates/nessa-sdk/src/infrastructure/acp/vendors/opencode/sessions/launch.rs",
+  "crates/nessa-acp/src/binding.rs",
+  "crates/nessa-acp/src/vendors/claude/sessions/launch.rs",
+  "crates/nessa-acp/src/vendors/codex/sessions/launch.rs",
+  "crates/nessa-acp/src/harness_process.rs",
+  "crates/nessa-acp/src/vendors/antigravity/launch.rs",
+  "crates/nessa-acp/src/vendors/antigravity/usage.rs",
+  "crates/nessa-acp/src/vendors/standard/mod.rs",
+  "crates/nessa-acp/src/vendors/kiro/sessions/launch.rs",
+  "crates/nessa-mcp-client/src/process.rs",
+  "crates/nessa-acp/src/vendors/opencode/sessions/launch.rs",
   "crates/nessa-sandbox-runner/src/infrastructure/firewall.rs",
   "crates/nessa-sandbox-runner/src/infrastructure/processes.rs",
-  "crates/nessa-sdk/src/infrastructure/process.rs",
+  "crates/nessa-acp/src/process.rs",
   "crates/nessa-sandbox/src/infrastructure/local_process/process.rs",
   "crates/nessa-ssh-forward/src/infrastructure/master.rs",
   "crates/nessa-login-shell/src/infrastructure/account.rs",
@@ -262,9 +263,11 @@ test("only the listed modules opt out of the clock and process lints", () => {
   )
 })
 
-test("a process adapter is an infrastructure or platform module", () => {
+test("a process adapter is an infrastructure or platform module, or in an adapter crate", () => {
   const misplaced = PROCESS_ADAPTERS.filter(
-    (file) => !/\/(infrastructure|platform)\//.test(file),
+    (file) =>
+      !/\/(infrastructure|platform)\//.test(file) &&
+      !ADAPTER_METADATA.test(read(`${file.split("/src/")[0]}/Cargo.toml`)),
   )
   assert.deepEqual(
     misplaced,

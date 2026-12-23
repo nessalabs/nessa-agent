@@ -14,8 +14,8 @@ sources:
   - docs/state/tla/services/gateway/IssueAgentDelivery.tla
   - crates/nessa-gateway/src/product/issues.rs
   - crates/nessa-conversation/src/application/service/notes.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/notes.rs
-  - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/notes.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
   - crates/nessa-conversation/src/application/service/host_notes.rs
   - crates/nessa-issues/src/application/outbox.rs
   - crates/nessa-issues/src/infrastructure/outbox.rs

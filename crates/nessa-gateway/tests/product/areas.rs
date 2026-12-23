@@ -280,6 +280,11 @@ async fn spec_gwcall_011_the_gateway_writes_one_line_for_each_end() {
         .with_ansi(false)
         .with_writer(move || writer.clone())
         .finish();
+    let _so_no_other_test_decides_for_this_one = tracing::Dispatch::new(
+        tracing_subscriber::fmt()
+            .with_writer(std::io::sink)
+            .finish(),
+    );
     let _here = tracing::subscriber::set_default(subscriber);
     for (does, how, happened) in [
         (Does::Refuses, "Refused(\"revision_conflict\")", "Some(No)"),

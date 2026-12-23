@@ -26,6 +26,7 @@
 mod account_key;
 mod account_name;
 mod areas;
+pub mod backup;
 mod backup_output;
 mod backup_verification;
 mod cloud_copies;

@@ -20,7 +20,6 @@
  *      └── resolve matching pending Promise
  * ```
  */
-export { waitForSocketOpen } from "./socket.js"
 export {
   LocalGatewayEndpointSource,
   nodeGatewayEndpointSource,

@@ -7,35 +7,35 @@ summary: "Nessa shows live output while saving conversation records in small bat
 parent: "sdk"
 sourceRevision: "719dfce93892e09dcb95e86a060b6d2f42c8f3cc"
 sources:
-  - "crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs"
-  - "crates/nessa-sdk/src/infrastructure/session_storage/record_writer.rs"
-  - "crates/nessa-sdk/src/infrastructure/session_storage/stream_fact.rs"
-  - "crates/nessa-sdk/src/infrastructure/session_storage/snapshot/semantic.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/sessions/validation.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/sessions/records.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/agents/resumption.rs"
-  - "crates/nessa-sdk/src/domain/agent_execution/sessions/value_objects/attachm\
+  - "crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs"
+  - "crates/nessa-session-store/src/record_writer.rs"
+  - "crates/nessa-session-store/src/stream_fact.rs"
+  - "crates/nessa-session-store/src/snapshot/semantic.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/sessions/validation.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/sessions/records.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/agents/resumption.rs"
+  - "crates/nessa-agent-domain/src/agent_execution/sessions/value_objects/attachm\
     ent.rs"
-  - "crates/nessa-sdk/src/infrastructure/session_storage/snapshot/context.rs"
-  - "crates/nessa-sdk/src/infrastructure/session_storage/snapshot/checkpoint.rs"
-  - "crates/nessa-sdk/src/infrastructure/acp/vendors/claude/sessions/binding.rs"
+  - "crates/nessa-session-store/src/snapshot/context.rs"
+  - "crates/nessa-session-store/src/snapshot/checkpoint.rs"
+  - "crates/nessa-acp/src/vendors/claude/sessions/binding.rs"
   - "crates/nessa-gateway/src/agents/infrastructure/vendors/claude/credentialed.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/sessions/context_admiss\
+  - "crates/nessa-agent-engine/tests/application/agent_execution/sessions/context_admiss\
     ion.rs"
-  - "crates/nessa-sdk/tests/infrastructure/acp/contracts/current_context.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/sessions/authorship.rs"
-  - "crates/nessa-sdk/src/application/agent_execution/sessions/handoffs.rs"
-  - "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/carried_\
+  - "crates/nessa-acp/tests/acp/contracts/current_context.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/sessions/authorship.rs"
+  - "crates/nessa-agent-engine/src/agent_execution/sessions/handoffs.rs"
+  - "crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/carried_\
     history.rs"
-  - "crates/nessa-sdk/src/infrastructure/session_storage/snapshot/agent_source.\
+  - "crates/nessa-session-store/src/snapshot/agent_source.\
     rs"
-  - "crates/nessa-sdk/src/infrastructure/session_storage/snapshot/handoffs.rs"
-  - "crates/nessa-sdk/src/infrastructure/acp/executions/prompt_content.rs"
-  - "crates/nessa-sdk/src/infrastructure/session_storage/snapshot/records.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/sessions/manager.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/agents/handoffs.rs"
-  - "crates/nessa-sdk/tests/infrastructure/session_storage/authorship.rs"
-  - "crates/nessa-sdk/tests/application/agent_execution/agents/streaming_persis\
+  - "crates/nessa-session-store/src/snapshot/handoffs.rs"
+  - "crates/nessa-acp/src/executions/prompt_content.rs"
+  - "crates/nessa-session-store/src/snapshot/records.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/sessions/manager.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/agents/handoffs.rs"
+  - "crates/nessa-session-store/tests/session_storage/authorship.rs"
+  - "crates/nessa-agent-engine/tests/application/agent_execution/agents/streaming_persis\
     tence.rs"
 diagramLinks: {}
 model:
@@ -146,11 +146,11 @@ permits reset or resubmission of stored prompts. An explicit handoff can carry
 earlier text as context for a new turn; reopening does not dispatch those older
 invocations again.
 
-The [ACP restoration regressions](../../../../crates/nessa-sdk/tests/infrastructure/acp/contracts/current_context.rs)
+The [ACP restoration regressions](../../../../crates/nessa-acp/tests/acp/contracts/current_context.rs)
 exercise agent switch and fingerprint change with zero or one new input, native
 history loss, and both pending and withdrawn admission while fresh opening waits. The
-[custom snapshot checks](../../../../crates/nessa-sdk/tests/application/agent_execution/sessions/context_admission.rs)
-and [checkpoint mapping checks](../../../../crates/nessa-sdk/src/infrastructure/session_storage/snapshot/context.rs)
+[custom snapshot checks](../../../../crates/nessa-agent-engine/tests/application/agent_execution/sessions/context_admission.rs)
+and [checkpoint mapping checks](../../../../crates/nessa-session-store/src/snapshot/context.rs)
 inspect malformed boundaries and retained classification.
 
 ## Internal completion input
@@ -203,7 +203,7 @@ metadata admission token after the authority read and before the board check.
 
 ## Further reading
 
-[Source](../../../../crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs) · [Related source](../../../../crates/nessa-sdk/src/infrastructure/session_storage/record_writer.rs) · [Related tests](../../../../crates/nessa-sdk/tests/application/agent_execution/agents/streaming_persistence.rs)
+[Source](../../../../crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs) · [Related source](../../../../crates/nessa-session-store/src/record_writer.rs) · [Related tests](../../../../crates/nessa-agent-engine/tests/application/agent_execution/agents/streaming_persistence.rs)
 
 ## Model coverage
 

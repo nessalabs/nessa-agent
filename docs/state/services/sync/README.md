@@ -15,7 +15,7 @@ sources:
   - crates/nessa-gateway/src/product/record_read/probe.rs
   - crates/nessa-device-client/src/native_session/owner_record.rs
   - crates/nessa-peer-gateways/src/infrastructure/poller.rs
-  - crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs
+  - crates/nessa-session-store/src/record_source.rs
   - crates/nessa-gateway/src/webhooks/infrastructure/runtime/delivery.rs
   - src/desktop/workspace/model/revision.ts
 diagramLinks:
@@ -160,4 +160,4 @@ The library's `replication::history` module defines a recent tail and older page
 
 ## Further reading
 
-[Driver](../../../../crates/nessa-client-core/src/read_only_sync/application/driver.rs) · [Record source](../../../../crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs) · [Peer poller](../../../../crates/nessa-peer-gateways/src/infrastructure/poller.rs)
+[Driver](../../../../crates/nessa-client-core/src/read_only_sync/application/driver.rs) · [Record source](../../../../crates/nessa-session-store/src/record_source.rs) · [Peer poller](../../../../crates/nessa-peer-gateways/src/infrastructure/poller.rs)

@@ -229,11 +229,11 @@ card or deadline when a once option still exists. A shared user's turn is
 not offered the remember options. The host stores, lists, and revokes the
 rules; this binding does not.
 
-Regression coverage lives under `tests/infrastructure/acp/`, compiled internally for private adapter access:
-[permission answers](../../tests/infrastructure/acp/contracts/permissions/answers.rs)
-and [permission reviews](../../tests/infrastructure/acp/contracts/permissions.rs).
+Regression coverage lives under `nessa-acp/tests/acp/`, compiled internally for private adapter access:
+[permission answers](../../../nessa-acp/tests/acp/contracts/permissions/answers.rs)
+and [permission reviews](../../../nessa-acp/tests/acp/contracts/permissions.rs).
 The permission-review tests cover local declines, paired audit identity, and wire
-failure; [worker tests](../../tests/infrastructure/acp/executions/worker.rs) cover
+failure; [worker tests](../../../nessa-acp/tests/acp/executions/worker.rs) cover
 cancellation/drop finalization and bounded notice loss. The answer tests cover
 allow/deny attribution, once-only cleanup, dropped waits,
 selection/delivery audit rejection, bounded sink timeouts, and failed wire writes.
@@ -244,7 +244,7 @@ the provider context, execution ID, and reported outcome or failed cleanup cause
 Its initiator is the runtime; explicit shutdown attribution remains on the
 preceding `SessionClosed` record. Successful terminal publication waits for audit
 delivery. Sink failure remains visible while resource cleanup still runs.
-See [lifecycle audit tests](../../tests/infrastructure/acp/contracts/audit.rs).
+See [lifecycle audit tests](../../../nessa-acp/tests/acp/contracts/audit.rs).
 
 Explicit review cancellation accepts a validated `Custom` reason from the
 host-authorized caller or guard. Provider/runtime causes cannot be relabelled as

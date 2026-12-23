@@ -3,9 +3,10 @@ use nessa_agent_launch::spec::EgressProvider;
 use nessa_catalog::application::{CatalogChangeCause, CatalogReader, CatalogService};
 use nessa_catalog::infrastructure::{PriceFiles, StampRefused, TurnPriceStamps};
 use nessa_sdk::application::agent_execution::providers::ApprovalMode;
+use nessa_sdk::application::dto::ModelMetadataDto;
 use nessa_sdk::application::model_catalog::ModelChoices;
 use nessa_sdk::domain::common::value_objects::ImageMediaType;
-use nessa_sdk::domain::model_metadata::entities::ModelMetadata;
+use nessa_sdk::infrastructure::acp::vendors::discovery::read_model_choices;
 use nessa_sdk::infrastructure::acp::vendors::{approval_modes, with_image_defaults};
 use nessa_sdk::infrastructure::model_metadata_json::CatalogDocument;
 use nessa_types::agents::{AgentId, AgentRegistry};
@@ -26,7 +27,7 @@ fn spec_catalog_016_advertised_choices() {
         {"value":"same","name":"A"},{"value":"same","name":"B"},
         {"value":"bad id","name":"Other"},{"value":"x","name":"x".repeat(257)}
     ]));
-    let result = ModelChoices::read(AgentId::CLAUDE, &options, true, None).unwrap();
+    let result = read_model_choices(AgentId::CLAUDE, &options, true, None).unwrap();
     let models = result.models();
     assert_eq!(models.len(), 2);
     assert_eq!(models[0].model_id, "fable");
@@ -37,11 +38,11 @@ fn spec_catalog_016_advertised_choices() {
         .all(|m| !m.input.image && m.image_input.is_none()));
     let duplicate =
         json!({"configOptions":[options["configOptions"][0],options["configOptions"][0]]});
-    assert!(ModelChoices::read(AgentId::CLAUDE, &duplicate, true, None).is_none());
+    assert!(read_model_choices(AgentId::CLAUDE, &duplicate, true, None).is_none());
 }
 
 fn codex(id: &str, images: bool, native: Option<&Value>) -> ModelChoices {
-    ModelChoices::read(
+    read_model_choices(
         AgentId::CODEX,
         &session(json!([{"value":id,"name":"New choice"}])),
         images,
@@ -73,7 +74,7 @@ fn spec_catalog_016_modality_evidence() {
 
 fn codex_list(ids: &[&str]) -> ModelChoices {
     let rows: Vec<Value> = ids.iter().map(|id| json!({"value":id,"name":id})).collect();
-    ModelChoices::read(AgentId::CODEX, &session(json!(rows)), true, None).unwrap()
+    read_model_choices(AgentId::CODEX, &session(json!(rows)), true, None).unwrap()
 }
 
 fn compiled_openai(service: &CatalogService) -> Vec<String> {
@@ -141,7 +142,7 @@ fn spec_catalog_018_a_dropped_row_hides_nothing() {
             {"value":"gpt-6-astra","name":"Astra"}
         ]),
     ] {
-        let choices = ModelChoices::read(AgentId::CODEX, &session(rows), true, None).unwrap();
+        let choices = read_model_choices(AgentId::CODEX, &session(rows), true, None).unwrap();
         assert!(!choices.is_whole_list());
         service
             .replace_choices(AgentId::CODEX, Some(choices))
@@ -161,7 +162,7 @@ fn spec_catalog_034_a_custom_provider_offers_only_its_own_ids() {
         {"value":"global.openai.gpt-6-astra","name":"GPT-6-Astra"},
         {"value":"us.openai.gpt-6-astra","name":"GPT-6-Astra"}
     ]}]});
-    let choices = ModelChoices::read(AgentId::CODEX, &bedrock, true, None).unwrap();
+    let choices = read_model_choices(AgentId::CODEX, &bedrock, true, None).unwrap();
     assert_eq!(choices.current(), Some("global.openai.gpt-6.2-astra"));
     service
         .replace_choices(AgentId::CODEX, Some(choices))
@@ -184,7 +185,7 @@ fn spec_catalog_034_a_custom_provider_offers_only_its_own_ids() {
 
     let unlisted = json!({"models":null,"configOptions":[{"category":"model","id":"model","type":"select",
         "currentValue":"elsewhere","options":[{"value":"global.openai.gpt-6-astra","name":"GPT-6-Astra"}]}]});
-    let choices = ModelChoices::read(AgentId::CODEX, &unlisted, true, None).unwrap();
+    let choices = read_model_choices(AgentId::CODEX, &unlisted, true, None).unwrap();
     assert_eq!(choices.current(), None);
     service
         .replace_choices(AgentId::CODEX, Some(choices))
@@ -205,7 +206,7 @@ fn spec_catalog_035_a_provider_id_offers_its_catalog_model() {
         {"value":"global.openai.gpt-6-astra","name":"GPT-6-Astra (Global)"},
         {"value":"us.openai.gpt-5.6-luna","name":"GPT-5.6 Luna (US)"}
     ]}]});
-    let choices = ModelChoices::read(AgentId::CODEX, &bedrock, true, None).unwrap();
+    let choices = read_model_choices(AgentId::CODEX, &bedrock, true, None).unwrap();
     service
         .replace_choices(AgentId::CODEX, Some(choices))
         .unwrap();
@@ -256,7 +257,7 @@ fn spec_catalog_034_the_account_model_is_kept_when_the_list_is_full() {
     let last = "global.openai.model-255";
     let full = json!({"models":null,"configOptions":[{"category":"model","id":"model","type":"select",
         "currentValue":last,"options":rows}]});
-    let choices = ModelChoices::read(AgentId::CODEX, &full, true, None).unwrap();
+    let choices = read_model_choices(AgentId::CODEX, &full, true, None).unwrap();
     assert_eq!(choices.current(), Some(last));
     service
         .replace_choices(AgentId::CODEX, Some(choices))
@@ -282,7 +283,7 @@ fn spec_catalog_035_a_partial_list_still_sends_the_provider_id() {
         {"value":"global.openai.gpt-6-astra","name":"GPT-6-Astra (Global)"},
         {"value":"global.openai.gpt-5.6-sol","name":" "}
     ]);
-    let choices = ModelChoices::read(AgentId::CODEX, &session(rows), true, None).unwrap();
+    let choices = read_model_choices(AgentId::CODEX, &session(rows), true, None).unwrap();
     assert!(!choices.is_whole_list());
     service
         .replace_choices(AgentId::CODEX, Some(choices))
@@ -316,7 +317,7 @@ fn spec_catalog_016_text_only_evidence_narrows_only_the_served_alias() {
     ] {
         let native = json!({"data":[{"model":text_only,"inputModalities":["text"]}]});
         let choices =
-            ModelChoices::read(AgentId::CODEX, &session(rows.clone()), true, Some(&native))
+            read_model_choices(AgentId::CODEX, &session(rows.clone()), true, Some(&native))
                 .unwrap();
         service
             .replace_choices(AgentId::CODEX, Some(choices))
@@ -359,7 +360,7 @@ fn spec_catalog_035_provider_ids_are_unique() {
 fn spec_catalog_018_claude_aliases_hide_nothing() {
     let ns = private_namespace();
     let service = service(ns.path(), recorded());
-    let aliases = ModelChoices::read(
+    let aliases = read_model_choices(
         AgentId::CLAUDE,
         &session(json!([{"value":"fable","name":"Fable 5.2"}])),
         true,
@@ -526,7 +527,7 @@ fn spec_catalog_010_discovered_images_use_the_same_binding_limits() {
         .unwrap();
     let current = service.catalog().current();
     let row = current.models().select("openai", "new").unwrap();
-    let model = ModelMetadata::from_dto(row, current.agents()).unwrap();
+    let model = ModelMetadataDto::into_metadata(row, current.agents()).unwrap();
     let model = with_image_defaults(agent, model).unwrap();
     let limits = model.image_input().unwrap();
     assert_eq!(
@@ -550,7 +551,7 @@ fn spec_catalog_017_an_alias_can_change_without_rewriting_history() {
     let service = service(ns.path(), recorded());
     let agent = AgentId::CLAUDE;
     let advertised = |id: &str, label: &str| {
-        ModelChoices::read(
+        read_model_choices(
             agent,
             &session(json!([{"value":id,"name":label}])),
             true,
@@ -585,8 +586,8 @@ fn spec_catalog_017_an_alias_can_change_without_rewriting_history() {
         .unwrap()
         .image_input
         .is_some());
-    assert!(ModelChoices::read(AgentId::OPENCODE, &session(json!([])), true, None).is_none());
+    assert!(read_model_choices(AgentId::OPENCODE, &session(json!([])), true, None).is_none());
     assert!(
-        ModelChoices::read(agent, &session(json!(vec![Value::Null; 257])), true, None).is_none()
+        read_model_choices(agent, &session(json!(vec![Value::Null; 257])), true, None).is_none()
     );
 }

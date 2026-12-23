@@ -1625,7 +1625,7 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
     use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
     use nessa_catalog::domain::OverrideState;
     use nessa_catalog::infrastructure::CompiledBaseline;
-    use nessa_sdk::application::model_catalog::ModelChoices;
+    use nessa_sdk::infrastructure::acp::vendors::discovery::read_model_choices;
     use serde_json::json;
 
     let inputs = CompiledBaseline::load().unwrap();
@@ -1634,7 +1634,7 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
         {"value":"new-choice","name":"New choice"}
     ]}]});
     let native = json!({"data":[{"model":"new-choice","inputModalities":["text","image"]}]});
-    let choices = ModelChoices::read(agent, &session, true, Some(&native)).unwrap();
+    let choices = read_model_choices(agent, &session, true, Some(&native)).unwrap();
     let sources = CatalogSources {
         discovery: [(agent, choices)].into(),
         ..Default::default()
@@ -1680,7 +1680,7 @@ fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
     use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
     use nessa_catalog::domain::OverrideState;
     use nessa_catalog::infrastructure::CompiledBaseline;
-    use nessa_sdk::application::model_catalog::ModelChoices;
+    use nessa_sdk::infrastructure::acp::vendors::discovery::read_model_choices;
     use serde_json::json;
 
     let inputs = CompiledBaseline::load().unwrap();
@@ -1690,7 +1690,7 @@ fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
         {"value":"global.openai.gpt-6.2-astra","name":"GPT-6.2-Astra"},
         {"value":"global.openai.gpt-6-astra","name":"GPT-6-Astra"}
     ]}]});
-    let choices = ModelChoices::read(agent, &session, true, None).unwrap();
+    let choices = read_model_choices(agent, &session, true, None).unwrap();
     let sources = CatalogSources {
         discovery: [(agent, choices)].into(),
         ..Default::default()

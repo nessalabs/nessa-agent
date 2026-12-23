@@ -27,14 +27,15 @@ use tracing_subscriber::{EnvFilter, Layer, Registry};
 pub const DEFAULT_FILTER: &str = concat!(
     // The gateway, and the crates split out of it: their lines are its lines.
     "nessa_server=info,nessa_gateway=info,nessa_conversation=info,",
-    "nessa_gateway_frame=info,nessa_gateway_frame_core=off,nessa_product_values=off,nessa_gateway_people=info,nessa_gateway_machines=info,",
+    "nessa_gateway_frame=info,nessa_gateway_follows=info,nessa_gateway_frame_core=off,nessa_product_values=off,nessa_gateway_people=info,nessa_gateway_machines=info,",
     "nessa_gateway_sessions=info,nessa_gateway_work=info,nessa_gateway_desk=info,",
     "nessa_https_archives=info,nessa_login_shell=info,nessa_catalog=info,nessa_deployment=info,nessa_postgres=info,nessa_sql=info,",
     "nessa_artifacts=info,nessa_attachments=info,nessa_backup=info,nessa_changes=info,nessa_copies=info,nessa_device_pairing=info,",
     "nessa_env_serve=info,nessa_enterprise=info,nessa_issues=info,nessa_docs=info,nessa_shared_docs=info,nessa_publish=info,nessa_github_provider=info,nessa_mcp_authorization=info,nessa_peer_gateways=info,",
     "nessa_agent_launch=info,nessa_login_shell=info,nessa_model_egress=info,nessa_sandbox=info,nessa_webhooks=info,",
     "nessa_secrets=info,nessa_kms_aws=info,nessa_aws=info,nessa_aws_setup=info,nessa_cognito_aws=info,",
-    "nessa_sdk=warn,nessa_sdk::timing=info,nessa_gateway_endpoint=error,",
+    "nessa_sdk=warn,nessa_sdk::timing=info,nessa_agent_domain=warn,nessa_agent_engine=warn,nessa_session_store=warn,nessa_mcp_client=warn,nessa_acp=warn,",
+    "nessa_gateway_endpoint=error,",
     // Libraries it uses, quiet unless RUST_LOG asks for them.
     "nessa_agent_credentials=off,nessa_app_package=off,nessa_apps_core=off,nessa_auth=off,nessa_browser_contracts=off,nessa_client_core=off,",
     "nessa_account_key=off,nessa_builders=off,nessa_cloud_contract=off,nessa_cloud_sealing=off,nessa_copies_core=off,nessa_hpke=off,",

@@ -476,6 +476,15 @@ pub trait ShareGrants: Send + Sync {
         })
     }
 
+    fn principal_conversations(
+        &self,
+        _principal: PrincipalId,
+        _credential: CredentialId,
+        _limit: usize,
+    ) -> ConversationFuture<'_, Vec<(ConversationId, u64)>> {
+        Box::pin(async { Err(ConversationError::Metadata) })
+    }
+
     /// Acquire only this principal/resource synchronization gate. This grants no
     /// authority and validates no epoch: callers must reload facts and ask Cedar.
     /// Acquisition must not start physical I/O; the caller owns any subsequent

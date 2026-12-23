@@ -7,10 +7,10 @@ summary: How committed conversation records reach a follower cache and wake an o
 parent: sync
 sourceRevision: "f4aada6edc073e70daa11ea56983daf1883c4fbf"
 sources:
-  - crates/nessa-sdk/src/infrastructure/session_storage/record_writer.rs
-  - crates/nessa-sdk/src/infrastructure/session_storage/record.rs
-  - crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs
-  - crates/nessa-sdk/src/infrastructure/session_storage/record_changes.rs
+  - crates/nessa-session-store/src/record_writer.rs
+  - crates/nessa-session-store/src/record.rs
+  - crates/nessa-session-store/src/record_source.rs
+  - crates/nessa-session-store/src/record_changes.rs
   - crates/nessa-gateway/src/product/record_read/dispatch.rs
   - crates/nessa-conversation/src/application/record_read/read.rs
   - crates/nessa-client-core/src/read_only_sync/application/driver.rs
@@ -63,7 +63,7 @@ sequenceDiagram
 
 ## The gateway commits the record
 
-`RecordWriter` in `crates/nessa-sdk/src/infrastructure/session_storage/record_writer.rs` is the exclusive semantic save owner. Units stay private until a durable completion. The physical append goes through the event stream (`record.rs` `append_encoded_batch`, and the batch helpers beside it). After that commit, `NessaRecordSource::head` can return the new position. `RecordChanges` wakes local subscription tasks. The wake is a signal that something committed. It does not carry the record body to followers.
+`RecordWriter` in `crates/nessa-session-store/src/record_writer.rs` is the exclusive semantic save owner. Units stay private until a durable completion. The physical append goes through the event stream (`record.rs` `append_encoded_batch`, and the batch helpers beside it). After that commit, `NessaRecordSource::head` can return the new position. `RecordChanges` wakes local subscription tasks. The wake is a signal that something committed. It does not carry the record body to followers.
 
 A passive read is a separate request. `conversation.recordsHead` and `conversation.recordsPage` are admitted on the product socket, then `ReadRecords` reads `NessaRecordSource` for the authorized scope. The source enqueues `Command::Head` or `Command::Page` onto its worker and waits for that worker. The page is committed frames only.
 
@@ -110,4 +110,4 @@ Catalogue revisions, desktop summary revisions, and webhook outbox positions mov
 
 ## Further reading
 
-[Record writer](../../../../crates/nessa-sdk/src/infrastructure/session_storage/record_writer.rs) · [Follower driver](../../../../crates/nessa-client-core/src/read_only_sync/application/driver.rs) · [Gateway record source adapter](../../../../crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/sources.rs)
+[Record writer](../../../../crates/nessa-session-store/src/record_writer.rs) · [Follower driver](../../../../crates/nessa-client-core/src/read_only_sync/application/driver.rs) · [Gateway record source adapter](../../../../crates/nessa-client-core/src/read_only_sync/infrastructure/gateway/sources.rs)
