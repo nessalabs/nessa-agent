@@ -316,8 +316,6 @@ impl UploadBody for PublishBody {
     }
 }
 
-/// Conversation ownership read from the conversation context's own
-/// repository and decided by its access policy, for one action.
 pub struct RepositoryOwnership {
     conversations: Arc<dyn ConversationRepository>,
     policy: Arc<dyn ConversationAccessPolicyEvaluator>,
