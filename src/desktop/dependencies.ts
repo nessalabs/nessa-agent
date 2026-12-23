@@ -118,13 +118,6 @@ import type { ClientGroups, RemoteApi, AppsApi } from "@nessa/client/internal"
  * The sample subagent source is joined only then; any other window's source
  * stays unread and the plugin is not registered.
  *
- * Beside a gateway's source, where apps are drawn, real servers' apps are
- * too: the source hands each view it reads to `gatewayApps`, which registers
- * an app plugin for each server a view names with a UI, and their calls go on
- * the source's own client (`client.mcpApps`, #384,
- * `widgets/app/adapters/gateway/`). The fixture app stays with the sample
- * workspace.
- *
  * The files a conversation holds are read back on the same client
  * (`client.attachments`, `heldFiles`), verified, through the conversation
  * vertical's reader, which the panel reads them through too.
@@ -142,7 +135,7 @@ import type {
   AgentsApi,
   ArtifactChanged,
   AttachmentApi,
-  McpAppsApi,
+  ClientFiles,
 } from "@nessa/client/internal"
 import {
   bindWaitingReviewNotices,
@@ -198,6 +191,7 @@ import {
 } from "./settings"
 import {
   createWidgetRegistry,
+  appGateway,
   gatewayApps,
   platformFor,
   readPageContext,
@@ -1130,7 +1124,7 @@ type WindowGatewayClient = {
   ArtifactFollowClient &
   Required<Pick<DecisionInsightsClient, "on">> & {
     readonly agents: AgentsApi
-    readonly mcpApps: McpAppsApi
+    readonly files: Pick<ClientFiles, "readAppResource">
     readonly attachments: AttachmentApi
   }
 
@@ -1186,8 +1180,6 @@ function gatewayWorkspace(
       onArtifactChanged,
       imageBytes,
     })
-  const mcpApps = (): Promise<McpAppsApi> =>
-    source.connected().then((client) => client.mcpApps)
   const source: GatewaySource<WindowGatewayClient> = gatewaySource({
     connect,
     clock,
@@ -1197,24 +1189,10 @@ function gatewayWorkspace(
     imageBytes,
     apps: gatewayApps({
       registry,
-      mcpApps: {
-        // Through the source, which follows the conversation the call may
-        // wait on a review in (#436).
-        callTool: (...args) =>
-          source.appCall(args[0], () => mcpApps().then((api) => api.callTool(...args))),
-        readResource: (...args) => mcpApps().then((api) => api.readResource(...args)),
-        // Through the source too: every message waits on the person's review
-        // there (#390, D-E).
-        sendMessage: (...args) =>
-          source.appCall(args[0], () =>
-            mcpApps().then((api) => api.sendMessage(...args)),
-          ),
-        // Nothing waits on the person: it follows nothing.
-        updateModelContext: (...args) =>
-          mcpApps().then((api) => api.updateModelContext(...args)),
-        fetchResource: (...args) => mcpApps().then((api) => api.fetchResource(...args)),
-        releaseApp: (...args) => mcpApps().then((api) => api.releaseApp(...args)),
-      },
+      gateway: appGateway(
+        () => source.connected(),
+        (conversationId, act) => source.appCall(conversationId, act),
+      ),
       ports: appPorts(apps, clock.after),
     }),
   })

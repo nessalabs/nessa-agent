@@ -13,7 +13,8 @@ import type {
   GithubApi,
   VoiceApi,
   CredentialApi,
-  McpAppsApi,
+  ClientFiles,
+  ClientGroups,
   McpServersApi,
   PairingApi,
 } from "@nessa/client/internal"
@@ -40,6 +41,7 @@ const undescribed = {
 }
 const settingsParts = {
   calls: answeringClient(undescribed).calls,
+  files: {} as ClientFiles,
   mcpServers: {} as McpServersApi,
   pairing: {} as PairingApi,
   credentials: {} as CredentialApi,
@@ -194,8 +196,7 @@ describe("the window's widget plugins", () => {
     await plugin.ports.server.release({ sessionId: conversation, server: "mcptest", app })
     expect(drawn.released).toEqual([
       [
-        conversation,
-        app,
+        { conversationId: conversation, app },
         {
           requestId: expect.stringMatching(
             /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
@@ -260,7 +261,15 @@ describe("the window's widget plugins", () => {
     )
     await settled()
     expect(drawn.contexts).toEqual([
-      [conversation, address.app, "mcptest", { text: "Showing April" }],
+      [
+        {
+          conversationId: conversation,
+          app: address.app,
+          server: "mcptest",
+          text: "Showing April",
+        },
+        undefined,
+      ],
     ])
     drawn.contexted.resolve({ requestId: "request", applied: true })
     expect(await given).toEqual({ kind: "ok", result: {} })
@@ -329,10 +338,6 @@ const settled = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve()
 }
 
-/**
- * A gateway holding one conversation whose view names an MCP App's call, its
- * client's `mcpApps` recording each release.
- */
 function gatewayWithApp() {
   const gateway = fakeGateway()
   gateway.views.set(
@@ -363,18 +368,18 @@ function gatewayWithApp() {
   const called = deferred<unknown>()
   const messaged = deferred<unknown>()
   const contexted = deferred<unknown>()
-  const mcpApps = {
-    releaseApp: (...args: unknown[]) => {
+  const plugins = {
+    releaseMcpApp: (...args: unknown[]) => {
       released.push(args)
       return Promise.resolve()
     },
-    callTool: () => called.promise,
-    sendMessage: () => messaged.promise,
-    updateModelContext: (...args: unknown[]) => {
+    callMcpAppTool: () => called.promise,
+    sendMcpAppMessage: () => messaged.promise,
+    setMcpAppModelContext: (...args: unknown[]) => {
       contexts.push(args)
       return contexted.promise
     },
-  } as unknown as McpAppsApi
+  } as unknown as ClientGroups["plugins"]
   const { client } = gateway
   let connects = 0
   return {
@@ -400,9 +405,8 @@ function gatewayWithApp() {
         on: client.on,
         close: client.close,
         channels: client.channels,
-        mcpApps,
         ...settingsParts,
-        calls: withTerminals(client),
+        calls: { ...withTerminals(client), plugins },
       })
     },
   }
@@ -456,7 +460,6 @@ describe("the window's workspace", () => {
         ...local.client,
         ...settingsParts,
         calls: withTerminals(local.client),
-        mcpApps: {} as McpAppsApi,
       }),
       gatewayStore: { read: () => [], write: () => {} },
       connectRemote,
@@ -521,7 +524,6 @@ describe("the window's workspace", () => {
         ...local.client,
         ...settingsParts,
         calls: localCalls.calls,
-        mcpApps: {} as McpAppsApi,
       }),
       gatewayStore: { read: () => [], write: () => {} },
       connectRemote: async () => ({
@@ -574,7 +576,6 @@ describe("the window's workspace", () => {
       gateway: async () => ({
         ...local.client,
         ...settingsParts,
-        mcpApps: {} as McpAppsApi,
         attachments: { ...local.client.attachments, fetch: localFetch },
       }),
       gatewayStore: { read: () => [], write: () => {} },
@@ -633,7 +634,6 @@ describe("the window's workspace", () => {
           ...local.client,
           ...settingsParts,
           calls: here.calls,
-          mcpApps: {} as McpAppsApi,
         }),
         gatewayStore: { read: () => [], write: () => {} },
         connectRemote: async () => ({
@@ -673,7 +673,6 @@ describe("the window's workspace", () => {
         connects++
         return Promise.resolve({
           ...gateway.client,
-          mcpApps: {} as McpAppsApi,
           ...settingsParts,
         })
       },
@@ -702,7 +701,6 @@ describe("the window's workspace", () => {
       gateway: () =>
         Promise.resolve({
           ...gateway.client,
-          mcpApps: {} as McpAppsApi,
           ...settingsParts,
           agents: {
             list: () => Promise.resolve(gateway.agentsCatalog),
@@ -727,7 +725,6 @@ describe("the window's workspace", () => {
         connects++
         return Promise.resolve({
           ...gateway.client,
-          mcpApps: {} as McpAppsApi,
           ...settingsParts,
           calls: answeringClient({
             "agents.describe": () => {
@@ -780,7 +777,6 @@ describe("the window's workspace", () => {
     const connect = () =>
       Promise.resolve({
         ...gateway.client,
-        mcpApps: {} as McpAppsApi,
         ...settingsParts,
       })
     expect(
@@ -818,7 +814,6 @@ describe("the window's workspace", () => {
     const { workspace, decisionInsights } = createDesktopDependencies({
       gateway: async () => ({
         ...gateway.client,
-        mcpApps: {} as McpAppsApi,
         ...settingsParts,
         calls: answeringClient({
           ...undescribed,
