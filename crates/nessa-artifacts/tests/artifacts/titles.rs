@@ -173,5 +173,8 @@ async fn spec_artstore_031_a_document_made_to_be_hard_to_read_is_recorded() {
         assert_eq!(titles(&world, id).await.as_deref(), Some("Setup"));
         next_version(&world, id, 1, &">".repeat(16 * 1024)).await;
         assert_eq!(titles(&world, id).await, None, "{}", world.kind);
+        let joined = format!("# {}a\n", "\u{200d}".repeat(86));
+        next_version(&world, id, 2, &joined).await;
+        assert_eq!(titles(&world, id).await, None, "{}", world.kind);
     }
 }

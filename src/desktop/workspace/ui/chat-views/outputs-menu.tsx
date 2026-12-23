@@ -191,7 +191,7 @@ export function useOutputsMenu({
                     setAsked(null)
                     raise({
                       key,
-                      title: `Couldn’t delete ${target.name}`,
+                      title: `Couldn’t delete ${target.title ?? target.name}`,
                       body: "Try again.",
                     })
                   },

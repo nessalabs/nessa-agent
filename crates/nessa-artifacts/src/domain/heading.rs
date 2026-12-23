@@ -12,14 +12,9 @@ impl Heading {
     pub const MAX_BYTES: usize = 255;
 
     pub fn new(text: &str) -> Option<Self> {
-        let words = text
-            .split(|character: char| character.is_whitespace() || character.is_control())
-            .map(|word| word.replace(is_dropped, ""))
-            .filter(|word| word.contains(|character| !hidden_character(character)))
-            .collect::<Vec<_>>()
-            .join(" ");
-        let clipped = words[..words.floor_char_boundary(Self::MAX_BYTES)].trim_end();
-        (!clipped.is_empty()).then(|| Self(clipped.to_owned()))
+        let words = seen_words(text);
+        let words = seen_words(&words[..words.floor_char_boundary(Self::MAX_BYTES)]);
+        (!words.is_empty()).then_some(Self(words))
     }
 
     pub fn of(media_type: &str, opening: &Opening) -> Option<Self> {
@@ -42,6 +37,7 @@ impl Heading {
                 }
                 Event::Text(text) | Event::Code(text) if reading => words.push_str(&text),
                 Event::SoftBreak | Event::HardBreak if reading => words.push(' '),
+                Event::InlineHtml(tag) if reading && is_break(&tag) => words.push(' '),
                 Event::Start(_) if !reading => inside += 1,
                 Event::End(_) if !reading => inside -= 1,
                 _ => {}
@@ -90,26 +86,51 @@ fn grammar() -> Options {
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_FOOTNOTES
         | Options::ENABLE_TASKLISTS
-        | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS
-        | Options::ENABLE_PLUSES_DELIMITED_METADATA_BLOCKS
+}
+
+fn is_break(tag: &str) -> bool {
+    tag.get(..3)
+        .is_some_and(|start| start.eq_ignore_ascii_case("<br"))
+}
+
+fn seen_words(text: &str) -> String {
+    text.split(|character: char| character.is_whitespace() || character.is_control())
+        .map(|word| word.replace(is_dropped, ""))
+        .filter(|word| word.contains(|character| !hidden_character(character)))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn start_of(content: &[u8]) -> Option<&str> {
-    if content.len() <= READ_BYTES {
-        return std::str::from_utf8(content).ok();
-    }
-    let whole_lines = memchr::memrchr(b'\n', &content[..READ_BYTES])?;
-    let start = std::str::from_utf8(&content[..whole_lines]).ok()?;
-    (!ends_in_front_matter(start)).then_some(start)
+    let cut = content.len() > READ_BYTES;
+    let read = if cut {
+        &content[..memchr::memrchr(b'\n', &content[..READ_BYTES])?]
+    } else {
+        content
+    };
+    let text = std::str::from_utf8(read).ok()?;
+    after_front_matter(text.strip_prefix('\u{feff}').unwrap_or(text), cut)
 }
 
-fn ends_in_front_matter(start: &str) -> bool {
-    let mut lines = start.lines().map(str::trim_end);
-    match lines.next() {
-        Some("---") => !lines.any(|line| matches!(line, "---" | "...")),
-        Some("+++") => !lines.any(|line| line == "+++"),
-        _ => false,
+fn after_front_matter(text: &str, cut: bool) -> Option<&str> {
+    let mut lines = text.split_inclusive('\n');
+    let opened = lines.next().unwrap_or_default();
+    let ends: &[&str] = match opened.trim_end() {
+        "---" => &["---", "..."],
+        "+++" => &["+++"],
+        _ => return Some(text),
+    };
+    let mut read = opened.len();
+    for line in lines {
+        if read == opened.len() && line.trim().is_empty() {
+            return Some(text);
+        }
+        read += line.len();
+        if ends.contains(&line.trim_end()) {
+            return Some(&text[read..]);
+        }
     }
+    (!cut).then_some(text)
 }
 
 #[cfg(test)]
@@ -144,6 +165,19 @@ mod tests {
             ),
             ("# R&amp;D \\*now\\*", Some("R&D *now*")),
             ("Two\nlines\n---\n", Some("Two lines")),
+            ("# a<br>b<BR/>c<b>d</b>", Some("a b cd")),
+            (
+                "Intro.\n\n---\n# Title\n\ntext\n\n---\n\n## Second",
+                Some("Title"),
+            ),
+            ("Intro\n\n+++\n## A\ntext\n+++\n## B", Some("A")),
+            (
+                "---\n\n# After a rule\n\n---\n# Second",
+                Some("After a rule"),
+            ),
+            ("---\r\na: b\r\n---\r\n# Shown\r\n", Some("Shown")),
+            ("\u{feff}# Marked", Some("Marked")),
+            ("\u{feff}---\na: b\n---\n# Shown", Some("Shown")),
             ("# Setup\n\n1. Run\n   ```sh\n- then this\n", Some("Setup")),
             ("1. ```\n- x\n\n# After", Some("After")),
             ("---\ntitle: hidden\n---\n\n# Shown", Some("Shown")),
@@ -184,6 +218,26 @@ mod tests {
     }
 
     #[test]
+    fn a_kept_heading_reads_back_as_itself() {
+        for joiner in ["\u{200c}", "\u{200d}", "\u{fe0f}"] {
+            for joiners in [1, 84, 85, 86, 300] {
+                let run = joiner.repeat(joiners);
+                for text in [
+                    format!("{run}a"),
+                    format!("a {run}b"),
+                    format!("a{run}b {run}"),
+                    format!("{} {run}c", "é".repeat(100)),
+                ] {
+                    let found = title(&format!("# {text}"));
+                    let kept = found.as_deref().and_then(Heading::new).map(|again| again.0);
+                    assert_eq!(kept, found, "{joiners} {text:?}");
+                }
+            }
+            assert_eq!(title(&format!("# {}a", joiner.repeat(86))), None);
+        }
+    }
+
+    #[test]
     fn a_heading_is_read_only_near_the_start_and_only_whole() {
         let filler = "word\n".repeat(READ_BYTES / 5 - 2);
         let near = format!("{filler}\n# Cut {}\n", "x".repeat(100));
@@ -197,6 +251,8 @@ mod tests {
             let cut = format!("{fence}\n# comment\n{long}{fence}\n# First\n");
             assert_eq!(title(&cut), None);
         }
+        let ruled = format!("---\n\n# First\n{long}");
+        assert_eq!(title(&ruled).as_deref(), Some("First"));
         let wide = format!("# First\n\n{}", "é\n".repeat(READ_BYTES));
         assert_eq!(title(&wide).as_deref(), Some("First"));
     }
