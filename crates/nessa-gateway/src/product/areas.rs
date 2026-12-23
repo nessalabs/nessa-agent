@@ -47,6 +47,11 @@ answered_by_areas! {
     GroupDelete
     GroupAddMember
     GroupRemoveMember
+    FolderList
+    FolderCreate
+    FolderRename
+    FolderMove
+    FolderDelete
 }
 
 pub(super) use answered_by_an_area;

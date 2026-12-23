@@ -1,10 +1,13 @@
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use nessa_auth::application::group_admin::OwnerWorkStores;
 use nessa_gateway::live_docs::DocHub;
-use nessa_gateway::product::ProductRouteState;
-use nessa_gateway_frame::Routes;
+use nessa_gateway::product::{ProductRouteState, WhoseLibrary};
+use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_people::{GroupsArea, WhoReaches};
+use nessa_gateway_work::folders::{FoldersArea, LibraryDoor, ServiceLibrary};
+use nessa_product_values::SharedRefusal;
 
 pub(super) fn people(product: &ProductRouteState, owned_work: OwnerWorkStores) -> Option<Routes> {
     let area = GroupsArea {
@@ -15,6 +18,23 @@ pub(super) fn people(product: &ProductRouteState, owned_work: OwnerWorkStores) -
         reaches: Arc::new(LiveDocuments(product.live_docs.clone())),
     };
     Some(area.routes())
+}
+
+pub(super) fn work(product: &ProductRouteState) -> Option<Routes> {
+    let area = FoldersArea {
+        door: Arc::new(OwnLibrary(WhoseLibrary::new(product.clone()))),
+        library: Arc::new(ServiceLibrary(product.conversation.service.clone()?)),
+    };
+    Some(area.routes())
+}
+
+struct OwnLibrary(WhoseLibrary);
+
+#[async_trait]
+impl LibraryDoor for OwnLibrary {
+    async fn open(&self, caller: &Caller) -> Result<(), SharedRefusal> {
+        self.0.open(caller.session()).await
+    }
 }
 
 struct LiveDocuments(Option<DocHub>);

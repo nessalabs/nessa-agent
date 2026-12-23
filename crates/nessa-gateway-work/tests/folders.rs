@@ -135,7 +135,7 @@ fn real() -> (Gateway, Faults<RecordsFault>) {
 }
 
 fn over(service: ConversationService) -> Gateway {
-    Gateway::over(Arc::new(ServiceLibrary(service)))
+    Gateway::over(Arc::new(ServiceLibrary(Arc::new(service))))
 }
 
 type ListAsk = (Option<ChannelId>, u64, usize);

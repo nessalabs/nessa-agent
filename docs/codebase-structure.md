@@ -3183,9 +3183,9 @@ and `Settings › Connections › Webhooks`.
 
 The app contract for Library items, live docs, pages, copies, the account key
 and usage ([feature file](../design/features/gateway/nessa-cloud-app-contract.md))
-has one handler file per area in `product/`: `artifacts.rs`, `folders.rs`,
-`docs.rs`, `publish.rs`, `page_people.rs`, `page_builds.rs`, `copies.rs`,
-`account_key.rs` and `cloud_usage.rs`. Until an area is built its file answers
+has one handler file per area in `product/`: `artifacts.rs`, `docs.rs`,
+`publish.rs`, `page_people.rs`, `page_builds.rs`, `copies.rs`,
+`account_key.rs` and `cloud_usage.rs`; `folder.*` is in `nessa-gateway-work`. Until an area is built its file answers
 through `not_available.rs`; `tests/product/socket/not_available.rs` holds one
 row per method.
 
