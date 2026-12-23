@@ -188,16 +188,12 @@ export class NessaAnswerShapeError extends TypeError {
   }
 }
 
-/** The error for an answer that breaks its contract, said once where the running app's checks read it. */
 export function brokenAnswer(
   answerOf: string,
   detail: string,
   cause?: unknown,
 ): NessaAnswerShapeError {
   const error = new NessaAnswerShapeError(answerOf, detail, cause)
-  // A gateway answer the schema does not describe is a broken contract, not a
-  // refusal: say it where every check of the running app reads it. It names
-  // where the answer differs, never what it holds.
   console.error(error.message)
   return error
 }

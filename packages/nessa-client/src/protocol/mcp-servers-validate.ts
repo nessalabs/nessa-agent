@@ -14,8 +14,7 @@ import { fitsProductShape } from "./product-shape.js"
 import type { ProductShapeName } from "../generated/product-shapes.js"
 
 /**
- * The answers of `mcpServers.list`, `.save`, `.remove` and `.inspect`, and
- * the details of their refusals. An answer's shape is checked against the
+ * The answers of `mcpServers.list` and `.inspect`, and the details of their refusals. An answer's shape is checked against the
  * product schema where it arrives; what is left here are the rules between
  * its fields. What a server may be called, run or given is the gateway's
  * rule, and is not checked again here.

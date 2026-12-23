@@ -1283,7 +1283,7 @@ function conversationNote(item: Record<string, unknown>) {
   agentSourceKey(author.agent, "note agent")
 }
 
-/** Confirm a note's receipt answers the request that left it. */
+/** Confirm a note's receipt agrees with itself. */
 export function conversationMessageReceipt(value: unknown): ConversationMessageReceipt {
   const item = record(value)
   noteAccepted(item)
@@ -1291,7 +1291,7 @@ export function conversationMessageReceipt(value: unknown): ConversationMessageR
   return item as unknown as ConversationMessageReceipt
 }
 
-/** Confirm a note's status answers the request looked up: a found note
+/** Confirm a note's status agrees with itself: a found note
  * carries its name, time and state; one not found carries none of them. */
 export function conversationMessageStatus(
   value: unknown,

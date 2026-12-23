@@ -77,7 +77,7 @@ Sources:
   Required scenarios: groups-over-the-connection, class-and-groups-share, a-program-runs-a-chat
 - **GROUPS-006**: A plugin's page has exactly the calls whose method a plugin may ask for, under the same names as everywhere. Another call does not compile there and is not there at run time.
   Required scenarios: exactly-the-plugin-list, wrong-plugin-call
-- **GROUPS-007**: An answer that contradicts itself, or answers something else than what was asked, never reaches the caller. The call ends as an answer that cannot be read, and it is reported once by method and field, never with what it held.
+- **GROUPS-007**: An answer that breaks its method's rule, or names a request id other than the one sent, never reaches the caller. A method's rule says which fields must agree with each other and which must be the ones asked for; a method without a rule is held to its schema and request id alone. The call ends as an answer that cannot be read, and it is reported once by method and what is wrong, never with what it held. A reader that turns an answer into bytes reads it through the same rule function, so the rule still has one owner.
   Required scenarios: answer-as-sent, fields-that-disagree, another-request, every-rule-shown, as-it-was-sent, class-and-groups-share
 
 ## Plan

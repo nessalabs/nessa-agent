@@ -985,6 +985,18 @@ describe("answers to what was asked", () => {
     },
   )
 
+  it("[GROUPS-007|test|another-request] keeps a request id the call never sent one for", () => {
+    const answer = {
+      scope,
+      position: "0",
+      resetRequired: true,
+      requestId: "11111111-1111-4111-8111-111111111111",
+    }
+    expect(
+      checkedAnswer("conversation.webhook.cursor", answer, { conversationId: chat }),
+    ).toEqual(answer)
+  })
+
   it("[GROUPS-007|test|every-rule-shown] shows every rule refusing something", () => {
     const shown = everyCase.map(([method]) => method)
     expect([...shown, ...shownByTheirReaders].sort()).toEqual(
