@@ -74,7 +74,7 @@ type Action = (typeof ACTIONS)[number]
 type Step = (world: World, action: Action) => World | undefined
 
 const NOWHERE: Place = { scope: 0, bound: 0, last: 0, starting: false }
-const MAX_CHANGE = 4
+const MAX_CHANGE = 3
 const headOf = (rows: Rows) => Math.max(...rows)
 const read = (place: string | undefined): Place =>
   place === undefined ? NOWHERE : (JSON.parse(place) as Place)
@@ -458,6 +458,14 @@ describe("the state it tells", () => {
     expect(told(last)).toBe("opening")
     expect(told(taking(last))).toBe("live")
     expect(told(receiving(first, { place: "2" }))).toBe("live")
+  })
+
+  it("replaces what waits with a later start", () => {
+    const changed = receiving(following("a"), placed(1), placed(2))
+    expect(take(receiving(changed, wholeOf(3)))?.taken).toEqual({
+      start: true,
+      changes: [3],
+    })
   })
 
   it("gives a long later start in order", () => {
