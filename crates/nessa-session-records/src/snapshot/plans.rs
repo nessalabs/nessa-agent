@@ -10,7 +10,7 @@
 //! without a plan writes none.
 use super::tools::corrupt;
 use nessa_agent_domain::agent_execution::executions::ExecutionId;
-use nessa_agent_engine::agent_execution::sessions::{PlanRecord, PlanSteps, StorageError};
+use nessa_agent_ports::agent_execution::sessions::{PlanRecord, PlanSteps, StorageError};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
@@ -52,7 +52,7 @@ mod tests {
         decode::preflight_checkpoint,
         semantic::{decode_batch, encode_batch},
     };
-    use nessa_agent_engine::agent_execution::sessions::{
+    use nessa_agent_ports::agent_execution::sessions::{
         ProviderContext, SessionChange, SessionSnapshot,
     };
 
@@ -184,7 +184,7 @@ mod tests {
 
     mod folding {
         use super::*;
-        use nessa_agent_engine::agent_execution::sessions::plans::{
+        use nessa_agent_ports::agent_execution::sessions::plans::{
             admit_saved, fold, next, unfold, validate_saved,
         };
         use std::collections::HashMap;

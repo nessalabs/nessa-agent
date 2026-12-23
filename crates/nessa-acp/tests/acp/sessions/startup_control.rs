@@ -1,6 +1,6 @@
 //! Startup stop selection stays deterministic when provider readiness races it.
 use super::*;
-use nessa_agent_engine::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
 
 #[tokio::test]
 async fn an_already_published_stop_wins_over_an_already_ready_generation() {

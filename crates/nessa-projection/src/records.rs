@@ -5,7 +5,7 @@ use nessa_agent_domain::agent_execution::{
     permissions::PermissionEffect,
     prompts::{ImageReference, LinkedFile, MessageSender, UploadedFileReference, UserMessage},
 };
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     providers::{
         CompactionReportingCapability, ElicitationForwardingCapability,
         IncomingElicitationCapability, ModelSwitchReportingCapability,

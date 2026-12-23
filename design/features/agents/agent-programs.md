@@ -22,7 +22,7 @@ Sources:
 flowchart LR
   server["nessa-server puts it together"] --> gateway["nessa-gateway"]
   server --> acp["nessa-acp"]
-  gateway -- "asks AgentProgram to bind" --> ports["ports in the engine"]
+  gateway -- "asks AgentProgram to bind" --> ports["nessa-agent-ports"]
   gateway -- "asks LocalPrograms to start" --> own["the gateway's own port"]
   acp -- "implements AgentProgram" --> ports
 ```
@@ -74,7 +74,7 @@ flowchart LR
 | PROGRAM-001 | `spec_program_001_bound_with_this_start` in `crates/nessa-acp/tests/acp/contracts/programs.rs`; the gateway's side is `spec_program_001_*` in `crates/nessa-gateway/tests/agents/launched_provider.rs` |
 | PROGRAM-002 | `scripts/architecture/agent-programs.test.mjs` |
 | PROGRAM-003 | `scripts/architecture/agent-programs.test.mjs`; `spec_agent_001_registries_match_descriptors` holds the list to the descriptors |
-| PROGRAM-004 | `agent_program_contract` in `crates/nessa-agent-engine/src/agent_execution/providers/contract_tests.rs`, run on the stand-in in `crates/nessa-agent-engine/tests/application/agent_execution/providers/stand_in.rs` and on every program in `crates/nessa-acp/tests/acp/contracts/programs.rs` |
+| PROGRAM-004 | `agent_program_contract` in `crates/nessa-agent-ports/src/agent_execution/providers/contract_tests.rs`, run on the stand-in in `crates/nessa-agent-engine/tests/application/agent_execution/providers/stand_in.rs` and on every program in `crates/nessa-acp/tests/acp/contracts/programs.rs` |
 | PROGRAM-005 | `spec_program_005_own_logins_match_descriptors` in `crates/nessa-acp/tests/acp/vendors.rs` |
 | PROGRAM-006 | `local_programs_contract` in `crates/nessa-gateway/src/core/local_programs/contract_tests.rs`, run on the stand-in there and on the real one in `crates/nessa-server/src/infrastructure/local_programs.rs` |
 | PROGRAM-007 | `spec_program_007_*` in `crates/nessa-agent-engine/tests/application/agent_execution/providers/stand_in.rs` |

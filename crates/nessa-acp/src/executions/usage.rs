@@ -4,7 +4,7 @@
 //! not model input and output. Input and output tokens are recorded only from
 //! fields a prompt result or update actually has.
 
-use nessa_agent_engine::agent_execution::{providers::PromptUsage, traces::ReportedUsage};
+use nessa_agent_ports::agent_execution::{providers::PromptUsage, traces::ReportedUsage};
 use serde_json::Value;
 
 /// The tokens prompt `prompt_id`'s result reported at `at_ms`, for its

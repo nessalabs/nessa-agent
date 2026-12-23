@@ -24,7 +24,7 @@ use nessa_agent_domain::{
     },
     common::value_objects::{MediaType, Sha256Digest},
 };
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     CurrentLease, EnvironmentFetchRefusal, EnvironmentPath, FetchOutcome, FetchRefusalReason,
     LeaseRecord, PublishedFile, StorageError,
 };
@@ -1080,7 +1080,7 @@ mod tests {
         decode::preflight_checkpoint,
         semantic::{decode_batch, encode_batch},
     };
-    use nessa_agent_engine::agent_execution::{
+    use nessa_agent_ports::agent_execution::{
         permissions::ActionContext,
         sessions::{ProviderContext, SessionChange, SessionSnapshot},
     };

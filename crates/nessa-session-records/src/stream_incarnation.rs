@@ -1,5 +1,5 @@
 //! How a sync incarnation reads in the engine's words.
-use nessa_agent_engine::agent_execution::sessions::StreamIncarnation;
+use nessa_agent_ports::agent_execution::sessions::StreamIncarnation;
 use nessa_sync::replication::domain::Id;
 
 /// The engine's name for the incarnation `id` names.

@@ -1,7 +1,7 @@
 use crate::world::{agent, all_agree, person, World, CAP};
 use nessa_agent_domain::common::value_objects::MediaType;
-use nessa_agent_engine::agent_execution::permissions::ActionContext;
-use nessa_agent_engine::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource};
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactName, ArtifactSource};
 use nessa_artifacts::application::{
     ArtifactBytes, ArtifactOwner, ArtifactRecords, ArtifactStore, ArtifactWrite, CommentWrite,
     VersionAsk, VersionDraft, WriteTarget,

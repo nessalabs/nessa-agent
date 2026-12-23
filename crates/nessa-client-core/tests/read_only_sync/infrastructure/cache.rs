@@ -4,7 +4,7 @@ use crate::read_only_sync::{
     application::{CacheError, CachePolicy},
     domain::CacheReset,
 };
-use nessa_agent_engine::agent_execution::sessions::{CommittedViewState, StorageError};
+use nessa_agent_ports::agent_execution::sessions::{CommittedViewState, StorageError};
 use nessa_local_database::rusqlite::params;
 use nessa_session_records::{
     physical_record_schema, TranscriptError, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,

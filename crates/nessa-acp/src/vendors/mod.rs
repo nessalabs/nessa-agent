@@ -24,9 +24,9 @@ use nessa_agent_domain::common::value_objects::TokenLimits;
 use nessa_agent_domain::model_metadata::{
     entities::ModelMetadata, value_objects::ImageInputLimits, MetadataError,
 };
-use nessa_agent_engine::agent_execution::agents::AgentError;
-use nessa_agent_engine::agent_execution::executions::ExecutionAudit;
-use nessa_agent_engine::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::executions::ExecutionAudit;
+use nessa_agent_ports::agent_execution::providers::{
     AgentProgram, ApprovalMode, ApprovalModeChoice, BoundProgram, CredentialEnvironment,
     NativeHooksSwitch, ProcessAdmission,
 };

@@ -5,10 +5,10 @@ use super::vendor;
 use crate::json_rpc::{encode, request, Reader, RpcId};
 use crate::process::{probe_process, ProcessScope};
 use crate::sessions::AcpConfig;
-use nessa_agent_engine::agent_execution::agents::AgentError;
-use nessa_agent_engine::agent_execution::providers::ExecutableUseSnapshot;
-use nessa_agent_engine::dto::{KnowledgeCutoffDto, ModalitiesDto, ModelMetadataDto};
-use nessa_agent_engine::model_catalog::ModelChoices;
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::providers::ExecutableUseSnapshot;
+use nessa_agent_ports::dto::{KnowledgeCutoffDto, ModalitiesDto, ModelMetadataDto};
+use nessa_agent_ports::model_catalog::ModelChoices;
 use nessa_types::agents::{
     launch::{LaunchIdentity, OpeningGate, OpeningPurpose},
     AgentId,
