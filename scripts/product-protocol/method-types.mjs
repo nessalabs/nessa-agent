@@ -73,55 +73,68 @@ impl ErrorCode for UnlistedCode {
     }
 }
 ${used.map((name) => `impl ErrorCode for ${errorPath(name)} { fn code(&self) -> &'static str { self.as_str() } }`).join("\n")}
-${unions}${listed.map((method) => methodErrorType(`${methodTypeName(method)}Error`, facts[method].errors, errorDetails)).join("\n")}${markers.join("")}`
+${unions}${listed.map((method) => methodErrorType(`${methodTypeName(method)}Error`, facts[method].errors, detailsOf(facts[method].errors, enums[method], errorDetails))).join("\n")}${markers.join("")}`
 }
 
 const variantName = (code) => methodTypeName(code.replaceAll("_", "."))
 
 export function ownErrorDetails(details, defs, enums) {
+  const given = [...new Set(Object.values(enums).flat())]
   const codes = new Set(
-    [...new Set(Object.values(enums).flat())].flatMap((name) => defs[name].enum),
+    given.flatMap((name) => defs[name].enum.flatMap((code) => [code, `${name}.${code}`])),
   )
-  for (const [code, fields] of Object.entries(details)) {
+  for (const [code, said] of Object.entries(details)) {
     if (!codes.has(code)) throw new Error(`Details name ${code}, which no method gives`)
-    if (!Array.isArray(fields) || fields.length === 0)
-      throw new Error(`Details of ${code} say nothing`)
-    for (const field of fields)
-      if (typeof field !== "string" || !/^[a-z]+$/.test(field))
-        throw new Error(`Details of ${code}: ${field} must be one lowercase word`)
+    const { shape, always, ...rest } = said
+    if (typeof always !== "boolean" || Object.keys(rest).length > 0)
+      throw new Error(`Details of ${code} must be { shape, always }`)
+    if (!Object.hasOwn(defs, shape) || !defs[shape].properties)
+      throw new Error(`Details of ${code}: ${shape} is not a shape of the schema`)
+    if (defs[shape]["x-rust-type"])
+      throw new Error(`Details of ${code}: ${shape} is written by hand in Rust`)
   }
   return details
+}
+
+export function errorDetailShapes(details) {
+  return new Set(Object.values(details).map(({ shape }) => shape))
+}
+
+function detailsOf(codes, enums, details) {
+  return new Map(
+    codes.flatMap((code) => {
+      const keys = [...enums.map((name) => `${name}.${code}`), code]
+      const key = keys.find((name) => Object.hasOwn(details, name))
+      return key === undefined ? [] : [[code, details[key]]]
+    }),
+  )
 }
 
 function methodErrorType(name, codes, details) {
   if (new Set(codes.map(variantName)).size !== codes.length)
     throw new Error(`Two codes of ${name} have the same Rust name`)
-  const fieldsOf = (code) => (Object.hasOwn(details, code) ? details[code] : [])
   const variant = (code) => {
-    const fields = fieldsOf(code).map((field) => `${field}: &'static str`)
-    return `${variantName(code)}${fields.length ? ` { ${fields.join(",")} }` : ""}`
+    if (!details.has(code)) return variantName(code)
+    const { shape, always } = details.get(code)
+    return `${variantName(code)}(${always ? `dto::${shape}` : `Option<dto::${shape}>`})`
   }
   const arms = codes.map(
     (code) =>
-      `Self::${variantName(code)}${fieldsOf(code).length ? " { .. }" : ""} => ${JSON.stringify(code)}`,
+      `Self::${variantName(code)}${details.has(code) ? "(_)" : ""} => ${JSON.stringify(code)}`,
   )
-  const said = codes
-    .filter((code) => fieldsOf(code).length)
-    .map(
-      (code) =>
-        `Self::${variantName(code)} { ${fieldsOf(code).join(",")} } => Some(json!({ ${fieldsOf(
-          code,
-        )
-          .map((field) => `"${field}": ${field}`)
-          .join(",")} }))`,
-    )
+  const said = [...details].map(
+    ([code, { always }]) =>
+      `Self::${variantName(code)}(details) => ${always ? "Some(json!(details))" : "details.as_ref().map(|details| json!(details))"}`,
+  )
+  if (said.length > 0 && said.length < codes.length) said.push("_ => None")
+  const self = said.length ? "self" : "*self"
   const detailed = said.length
     ? `
-fn details(&self) -> Option<Value> { match *self { ${[...said, ...(said.length < codes.length ? ["_ => None"] : [])].join(",")} } }`
+fn details(&self) -> Option<Value> { match self { ${said.join(",")} } }`
     : ""
-  return `#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+  return `#[derive(Debug, Clone, ${said.length ? "" : "Copy, "}PartialEq, Eq)]
 pub enum ${name} { ${codes.map(variant).join(",")} }
-impl ErrorCode for ${name} { fn code(&self) -> &'static str { match *self { ${arms.join(",")} } }${detailed} }
+impl ErrorCode for ${name} { fn code(&self) -> &'static str { match ${self} { ${arms.join(",")} } }${detailed} }
 `
 }
 
