@@ -1,3 +1,4 @@
+use crate::conversation::application::{applied, ConversationError};
 use nessa_gateway_frame::{happened, Does, Failed, Happened, Said};
 use nessa_product_values::Applied;
 use nessa_protocol::product::generated::ProductMethod;
@@ -6,6 +7,19 @@ use nessa_protocol::protocol::{OutgoingMessage, ResponseFrame};
 pub(super) fn nothing_done(request_id: &str, code: &str) -> OutgoingMessage {
     let applied = on_the_wire(happened(Does::Changes, Failed::BeforeTheHandler));
     OutgoingMessage::Response(ResponseFrame::failure(request_id, code, code).applied(applied))
+}
+
+pub(super) fn chat_refused(
+    method: &str,
+    error: &ConversationError,
+    response: OutgoingMessage,
+) -> OutgoingMessage {
+    match (ProductMethod::parse(method), response) {
+        (Some(method), OutgoingMessage::Response(frame)) => {
+            OutgoingMessage::Response(frame.applied(applied(method, error)))
+        }
+        (_, response) => response,
+    }
 }
 
 pub(super) fn from_handler(method: &str, response: OutgoingMessage) -> OutgoingMessage {

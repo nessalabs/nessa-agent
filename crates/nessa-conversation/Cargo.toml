@@ -34,6 +34,7 @@ nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-projection = { path = "../nessa-projection" }
 nessa-projection-core = { path = "../nessa-projection-core" }
+nessa-product-values = { path = "../nessa-product-values" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-publish-core = { path = "../nessa-publish-core" }
 nessa-sdk = { path = "../nessa-sdk" }

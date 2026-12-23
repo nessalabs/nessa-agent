@@ -1,5 +1,6 @@
 use super::{
     conversation::{caller, conversation_id},
+    refusals::{chat_refused, nothing_done},
     socket::{failure, failure_with_details, success},
     state::ProductRouteState,
 };
@@ -34,7 +35,7 @@ pub(super) async fn dispatch(
     frame: RequestFrame,
 ) -> OutgoingMessage {
     let Some(service) = state.conversation.service.as_ref() else {
-        return failure(
+        return nothing_done(
             &frame.id,
             ConversationErrorCode::ConversationsNotConfigured.as_str(),
         );
@@ -201,7 +202,11 @@ pub(super) async fn dispatch(
                 serde_json::to_value(details).expect("generated error details serialize"),
             )
         }
-        Err(error) => failure(&frame.id, error_code(&error).as_str()),
+        Err(error) => chat_refused(
+            &frame.method,
+            &error,
+            failure(&frame.id, error_code(&error).as_str()),
+        ),
     }
 }
 

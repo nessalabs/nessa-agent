@@ -183,6 +183,7 @@ pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};
 mod catalogue_read;
 mod changes_audit;
 pub use changes_audit::{ChangesAudit, ChangesAuditRecord};
+mod applied;
 mod drive_tools;
 mod environment;
 mod error;
@@ -282,6 +283,7 @@ pub use workspace_windows::{
     WindowFocusHold, WindowPublished, WindowSlot, WorkspaceWindows, MAX_WINDOW_COMMANDS,
 };
 // Input resolution holds a lease on every host, independently of composition.
+pub use applied::applied;
 pub use environment::LeaseHold;
 pub use environment::{
     EnvironmentDeclaration, EnvironmentLease, GrantedTerms, LeaseRelease, LeaseScope,

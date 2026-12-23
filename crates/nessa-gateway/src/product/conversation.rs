@@ -1,5 +1,6 @@
 //! Authenticated wire commands translate into the server-owned conversation service.
 //! The socket has already checked current access and the conversation action grant.
+use super::refusals::{chat_refused, nothing_done};
 use super::{
     read_access::CatalogueReader,
     socket::{failure, failure_with_details, success},
@@ -128,7 +129,11 @@ pub async fn dispatch_from(
         Ok(response) => response,
         Err(error) => {
             trace_refusal_causes(&method, &error);
-            conversation_failure(&request_id, error)
+            chat_refused(
+                &method,
+                &error,
+                conversation_failure(&request_id, error.clone()),
+            )
         }
     }
 }
@@ -193,7 +198,7 @@ async fn answer(
     ) {
         match super::read_access::admit_list(state, session).await {
             Ok(scope) => Some(scope),
-            Err(code) => return Ok(failure(&frame.id, code)),
+            Err(code) => return Ok(nothing_done(&frame.id, code)),
         }
     } else {
         None
@@ -206,7 +211,7 @@ async fn answer(
         // Not `agent_not_configured`: this gateway runs no conversations at
         // all, and telling a user with a working agent to go configure one
         // sends them to change something that was never the problem.
-        return Ok(failure(
+        return Ok(nothing_done(
             &frame.id,
             ConversationErrorCode::ConversationsNotConfigured.as_str(),
         ));
@@ -239,7 +244,7 @@ async fn answer(
             if let Err(code) =
                 super::read_access::admit_command_target(state, session, &$id, $when_deleted).await
             {
-                return Ok(failure(&frame.id, code));
+                return Ok(nothing_done(&frame.id, code));
             }
             // A granted chat is read from the peer cache. A command that
             // would change it is refused here and is not sent to the grantor.
@@ -332,7 +337,7 @@ async fn answer(
                 )
                 .await
                 {
-                    return Ok(failure(&frame.id, code));
+                    return Ok(nothing_done(&frame.id, code));
                 }
                 let store = service.commands().ok_or(ConversationError::Unavailable)?;
                 service
@@ -356,7 +361,7 @@ async fn answer(
                 let id = conversation_id(&params.conversation_id)?;
                 if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
                 {
-                    return Ok(failure(&frame.id, code));
+                    return Ok(nothing_done(&frame.id, code));
                 }
                 let mut identity = service
                     .whoami(&id, &session_caller(frame.id.clone()))
@@ -405,7 +410,7 @@ async fn answer(
                 let id = conversation_id(&raw)?;
                 if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
                 {
-                    return Ok(failure(&frame.id, code));
+                    return Ok(nothing_done(&frame.id, code));
                 }
                 let page = service
                     .read_transcript(
@@ -424,7 +429,7 @@ async fn answer(
                 let id = conversation_id(&params.conversation_id)?;
                 if let Err(code) = super::read_access::peer_artifact_read(state, session, &id).await
                 {
-                    return Ok(failure(&frame.id, code));
+                    return Ok(nothing_done(&frame.id, code));
                 }
                 let bytes = service
                     .read_attachment(
@@ -441,7 +446,7 @@ async fn answer(
                 let id = conversation_id(&params.conversation_id)?;
                 if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
                 {
-                    return Ok(failure(&frame.id, code));
+                    return Ok(nothing_done(&frame.id, code));
                 }
                 let execution = service
                     .active_execution(id, caller(frame.id.clone()))
@@ -459,7 +464,7 @@ async fn answer(
                 let id = conversation_id(&params.conversation_id)?;
                 if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
                 {
-                    return Ok(failure(&frame.id, code));
+                    return Ok(nothing_done(&frame.id, code));
                 }
                 let (before, after) = earlier_bounds(params)?;
                 if let Some(page) =
@@ -478,7 +483,7 @@ async fn answer(
                 let id = conversation_id(&params.conversation_id)?;
                 if let Err(code) = super::read_access::admit_conversation(state, session, &id).await
                 {
-                    return Ok(failure(&frame.id, code));
+                    return Ok(nothing_done(&frame.id, code));
                 }
                 // Deferred history is fetched inside the service, after this
                 // caller is admitted. The route grant is not that check.
@@ -558,7 +563,7 @@ async fn answer(
                     Err(error) if error.is_momentary() => {
                         return Err(ConversationError::Unavailable);
                     }
-                    Err(_) => return Ok(failure(&frame.id, "forbidden")),
+                    Err(_) => return Ok(nothing_done(&frame.id, "forbidden")),
                 };
                 let facts = usage_limit_preference_facts(&snapshot, &state.gateway);
                 match service
@@ -576,7 +581,7 @@ async fn answer(
                             enabled,
                         },
                     )),
-                    PreferenceUpdate::Refused { .. } => Ok(failure(&frame.id, "forbidden")),
+                    PreferenceUpdate::Refused { .. } => Ok(nothing_done(&frame.id, "forbidden")),
                     PreferenceUpdate::Pending => Ok(failure(&frame.id, "unavailable")),
                 }
             }
@@ -618,7 +623,7 @@ async fn answer(
                 if let Err(code) =
                     super::read_access::admit_conversation(state, session, &source).await
                 {
-                    return Ok(failure(&frame.id, code));
+                    return Ok(nothing_done(&frame.id, code));
                 }
                 let title = params
                     .title
@@ -785,7 +790,7 @@ async fn answer(
                     super::owner_phone::admit_submission_input(state, session, params.files.len())
                         .await
                 {
-                    return Ok(failure(&frame.id, code));
+                    return Ok(nothing_done(&frame.id, code));
                 }
                 let mode = if frame.method == "conversation.steer" {
                     SubmissionMode::Steer
@@ -844,9 +849,13 @@ async fn answer(
                 let receipt = match submitted.delivery {
                     Some(receipt) => receipt,
                     None => {
-                        service
+                        match service
                             .current_submission(id.clone(), access, execution_id)
-                            .await?
+                            .await
+                        {
+                            Ok(receipt) => receipt,
+                            Err(error) => return Ok(conversation_failure(&frame.id, error)),
+                        }
                     }
                 };
                 Ok(success(&frame.id, &receipt))
@@ -1096,7 +1105,7 @@ async fn answer(
                 // not ask it, so a failed membership read still answers once.
                 if is_remember_option(&params.option_id) {
                     if let Err(code) = super::owner_phone::admit_remember(state, session).await {
-                        return Ok(failure(&frame.id, code));
+                        return Ok(nothing_done(&frame.id, code));
                     }
                 }
                 // Only a remember choice reads the membership. An ordinary
@@ -1110,7 +1119,7 @@ async fn answer(
                     },
                 ) {
                     Ok(caller) => caller,
-                    Err(code) => return Ok(failure(&frame.id, code)),
+                    Err(code) => return Ok(nothing_done(&frame.id, code)),
                 };
                 // Cedar admits or refuses the caller who is answering. A grant
                 // is not rewritten as the owner, and a refusal writes nothing.
@@ -1119,7 +1128,7 @@ async fn answer(
                         if let Err(error) =
                             rules.authorize(rule_principal(permission_caller), RuleChange::Grant)
                         {
-                            return Ok(failure(&frame.id, catalog_code(error)));
+                            return Ok(nothing_done(&frame.id, catalog_code(error)));
                         }
                     }
                 }
