@@ -1,6 +1,6 @@
 //! A chat shared with a person (phase 8A): they read it as a follower, so
 //! the read never opens its agent, and every command stays the owner's.
-use super::shared_use::SharedToolCall;
+use super::sharing::shared_use::SharedToolCall;
 use super::*;
 use crate::application::{
     ConversationFuture, ReceivedCursor, RequestShape, RequestedConversation, ResourceShare,

@@ -234,3 +234,17 @@ async fn an_ordinary_issue_waits_for_a_delivery_in_flight_instead_of_failing() {
     assert!(matches!(issued, Ok(IssueCredentialOutcome::Issued { .. })));
     runtime.shutdown().await.unwrap();
 }
+
+#[test]
+fn an_issued_credential_whose_webhook_is_not_set_up_may_have_happened() {
+    for error in [OutboxError::Conflict, OutboxError::Capacity] {
+        assert_eq!(
+            registration_error(RegistrationFailure::Store(error)),
+            store_error(error)
+        );
+        assert_eq!(
+            registration_error(RegistrationFailure::NotInstalled(error)),
+            CredentialAdminError::Unavailable
+        );
+    }
+}

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
+import { join } from "node:path"
 import {
   gateway,
   mock,
@@ -39,6 +40,7 @@ export default story(
       {
         executable: gatewayExecutable(undefined, process.env, repoRoot),
         instance: `eval-shared-chats-grantor-${seed}`,
+        configPath: join(world.gateway.namespace, "config.json"),
       },
       abort,
     )

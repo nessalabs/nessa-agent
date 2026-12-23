@@ -65,7 +65,7 @@ message still carries its captured `expectedSelection`
 ```mermaid
 sequenceDiagram
     participant W as Window
-    participant G as Gateway (service/handoffs.rs)
+    participant G as Gateway (service/moving/handoffs.rs)
     participant J as agent_switches (metadata)
     participant L as Usage-limit schedule store
     participant A as Agent being left

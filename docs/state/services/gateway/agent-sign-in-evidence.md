@@ -15,7 +15,7 @@ sources:
   - crates/nessa-gateway/src/agents/application/sign_in_evidence.rs
   - crates/nessa-gateway/src/agents/application/readiness_cache.rs
   - crates/nessa-gateway/src/agents/infrastructure/local.rs
-  - crates/nessa-conversation/src/application/service/resumption.rs
+  - crates/nessa-conversation/src/application/service/sending/resumption.rs
 model:
   spec: tla/services/gateway/AgentSignInEvidence.tla
   config: tla/services/gateway/AgentSignInEvidence.cfg
