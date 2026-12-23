@@ -15,8 +15,8 @@ use serde::{de::DeserializeOwned, Serialize};
 use zeroize::Zeroizing;
 
 use super::{
-    client::{read_answer, Then},
-    CloudClient, DeviceKey, KeyUnavailable, SignIn,
+    client::{read_answer, Then, Told},
+    CloudClient, DeviceKey, KeyUnavailable, Outgoing, SignIn, SignedSocket,
 };
 use crate::domain::{
     Applied, CallError, CallProblem, CloudRequest, DeviceToken, Method, Patience, RequestProblem,
@@ -40,7 +40,7 @@ struct Shared {
     is_told: AtomicBool,
 }
 
-struct Ended;
+pub(crate) struct Ended;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Caller<'a> {
@@ -57,7 +57,10 @@ impl Caller<'_> {
                 .is_for_the_same_sign_in(self.began_with)
     }
 
-    async fn while_it_counts<Work: Future>(&self, work: Work) -> Result<Work::Output, Ended> {
+    pub(crate) async fn while_it_counts<Work: Future>(
+        &self,
+        work: Work,
+    ) -> Result<Work::Output, Ended> {
         if !self.still_counts() {
             return Err(Ended);
         }
@@ -102,6 +105,20 @@ impl CloudClient {
         caller: Caller<'_>,
         patience: Patience,
     ) -> Result<Vec<u8>, CallError> {
+        let one_try = |outgoing| self.try_once(outgoing);
+        self.ask_signed(request, caller, patience, one_try).await
+    }
+
+    pub(crate) async fn ask_signed<Answer, Try>(
+        &self,
+        request: &CloudRequest,
+        caller: Caller<'_>,
+        patience: Patience,
+        one_try: impl Fn(Outgoing) -> Try,
+    ) -> Result<Answer, CallError>
+    where
+        Try: Future<Output = Told<Answer>>,
+    {
         let mut trying = self.begin(patience);
         loop {
             let token = caller.sign_in.token();
@@ -128,11 +145,11 @@ impl CloudClient {
             ));
             outgoing.token = Some(Zeroizing::new(token.as_str().to_owned()));
             let told = caller
-                .while_it_counts(self.try_once(outgoing))
+                .while_it_counts(one_try(outgoing))
                 .await
                 .map_err(|Ended| CallError::new(CallProblem::SignInEnded, Applied::Unknown))?;
             match trying.after(told) {
-                Then::Answered(body) => return Ok(body),
+                Then::Answered(answer) => return Ok(answer),
                 Then::Again { after } => caller
                     .while_it_counts(self.inner.clock.sleep(after))
                     .await
@@ -192,6 +209,29 @@ impl SignedInClient {
         read_answer(&self.send(&request).await?)
     }
 
+    pub async fn open_socket(
+        &self,
+        target: Target,
+        most_message_bytes: usize,
+    ) -> Result<SignedSocket, CallError> {
+        let began_with = self.token();
+        self.renew_if_old(&began_with).await?;
+        let request = CloudRequest::get(target).answered_by_at_most(most_message_bytes);
+        let opened = self.cloud.ask_signed(
+            &request,
+            self.caller(&began_with),
+            self.cloud.inner.patience,
+            |outgoing| self.cloud.open_once(outgoing),
+        );
+        let line = self.tells_its_owner(opened.await)?;
+        Ok(SignedSocket::new(
+            self.cloud.clone(),
+            Arc::clone(&self.sign_in),
+            began_with,
+            line,
+        ))
+    }
+
     async fn call(
         &self,
         request: &CloudRequest,
@@ -199,7 +239,13 @@ impl SignedInClient {
         patience: Patience,
     ) -> Result<Vec<u8>, CallError> {
         let caller = self.caller(began_with);
-        let answered = self.cloud.call_signed(request, caller, patience).await;
+        self.tells_its_owner(self.cloud.call_signed(request, caller, patience).await)
+    }
+
+    fn tells_its_owner<Answer>(
+        &self,
+        answered: Result<Answer, CallError>,
+    ) -> Result<Answer, CallError> {
         if let Err(error) = &answered {
             let is_over = *error.problem() == CallProblem::SignInRequired;
             if is_over && !self.shared.is_told.swap(true, Ordering::Relaxed) {
