@@ -1,13 +1,26 @@
 //! Current mode intent, terminal and retirement publication through public service APIs.
 use super::*;
+use crate::application::ConversationModeApplication;
+use crate::application::ConversationModeAuditPhase;
+use crate::application::SubmittedMessage;
 use crate::conversation_test_support::{
     fixture, mode_agents, mode_fixture, mode_fixture_with_summaries, MemoryRepository,
     MemorySummaries, ModeReadbackFault, ModeRecordChange, ModeTerminalFault, ProviderFactory,
 };
 use crate::domain::Creation;
+use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
+use nessa_agent_ports::agent_execution::permissions::ApprovalBasis;
+use nessa_agent_ports::agent_execution::permissions::PermissionAnswer;
+use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
+use nessa_agent_ports::agent_execution::providers::CloseOutcome;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_session_view::domain::ConversationModelId;
+use nessa_session_view::view::ConversationApprovalModeChangeStatus;
+use nessa_session_view::view::ConversationView;
 use std::time::Duration;
 use tokio::sync::oneshot;
+use uuid::Uuid;
 
 fn caller() -> ConversationCaller {
     ConversationCaller {

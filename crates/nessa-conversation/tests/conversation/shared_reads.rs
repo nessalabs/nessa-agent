@@ -2,6 +2,7 @@
 //! the read never opens its agent, and every command stays the owner's.
 use super::sharing::shared_use::SharedToolCall;
 use super::*;
+use crate::application::RevisionHold;
 use crate::application::{
     ConversationFuture, ReceivedCursor, RequestShape, RequestedConversation, ResourceShare,
     ResourceShareChange, ResourceShareReceipt, ResourceShareTransition, ResourceShares,

@@ -3,6 +3,7 @@
 //! docs/design/conversation-admission.md.
 use super::*;
 use crate::application::lease_tests::{FailingRecords, RecordsLease};
+use crate::application::AttachmentRelease;
 use crate::application::{AttachmentReleaseCause, SubmittedMessage};
 use crate::conversation_test_support::{
     mode_agents, AcceptingCreationAudit, AcceptingDeletionAudit, AcceptingModeAudit,
@@ -19,10 +20,12 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_session_store::InMemoryStorage;
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::ConversationMessageStatus;
+use nessa_session_view::view::SubmissionReceipt;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 use tokio::sync::oneshot;
+use uuid::Uuid;
 
 /// Long enough for anything here that is not waiting on purpose.
 const BOUND: Duration = Duration::from_secs(5);

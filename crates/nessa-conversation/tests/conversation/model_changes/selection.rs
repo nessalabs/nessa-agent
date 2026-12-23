@@ -4,6 +4,7 @@ use crate::application::service::{
     sharing::team_profiles::ChangedBy, stop_release_tests::OpeningLog,
 };
 use crate::application::Environment;
+use crate::application::SubmittedMessage;
 use crate::application::{
     ConversationAgentSwitchState, ConversationModelApplication, ConversationModelRequest,
     ConversationModelSelection, ModelRecovery, SwitchAuditPhase, SwitchOrigin,
@@ -11,12 +12,16 @@ use crate::application::{
 use crate::conversation_test_support::{MemoryRepository, ProviderFactory, RecordingModeAudit};
 use async_trait::async_trait;
 use nessa_agent_domain::agent_execution::leases::{LeaseId, LeasePhase};
+use nessa_agent_ports::agent_execution::agents::OwnedLifetime;
 use nessa_agent_ports::agent_execution::providers::ApprovalMode;
 use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
 use nessa_agent_ports::agent_execution::sessions::{CurrentLease, LeaseRecord};
 use nessa_conversation_core::selection::Cause;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_session_view::domain::ConversationModelId;
+use nessa_session_view::view::ConversationView;
 use std::sync::Mutex as StdMutex;
+use uuid::Uuid;
 
 struct Case {
     service: ConversationService,

@@ -2,6 +2,7 @@
 //! metadata store and record storage (issue #1080,
 //! `docs/design/conversation-handoffs.md`).
 use super::*;
+use crate::application::SwitchAuditPhase;
 use crate::application::{
     ConversationAgentSwitch, ConversationAgentSwitchState, FailureBackoff, HistoryGeneration,
     PlanToken, RequestedConversation, ScheduleActor, ScheduleSettlement, ScheduledMessageStore,
@@ -14,23 +15,31 @@ use crate::conversation_test_support::{
     TestClock, DELETION_BUDGETS,
 };
 use crate::infrastructure::{LocalConversationStore, LocalScheduledMessages};
+use nessa_agent_domain::agent_execution::prompts::PromptText;
+use nessa_agent_domain::agent_execution::prompts::UserMessage;
 use nessa_agent_domain::agent_execution::tools::{McpTool, ToolCallId};
 use nessa_agent_ports::agent_execution::agents::{UsageLimit, UsageLimitKind, UsageLimitProvider};
 use nessa_agent_ports::agent_execution::commands::{
     CreationFailure, CreationStorage, MutationOutcome,
 };
+use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
 use nessa_agent_ports::agent_execution::providers::{
     ExecutionReport, ObservationFailure, ObservationFailureCause, ProviderExecutionReply,
     ProviderSessionState,
 };
 use nessa_agent_ports::agent_execution::sessions::HandoffKind;
 use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::sessions::StorageError;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::rusqlite::Connection;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_session_store::RecordStorage;
+use nessa_session_view::domain::ConversationModelId;
+use nessa_session_view::domain::ConversationTitle;
+use nessa_session_view::nudge;
 use nessa_session_view::view::{ConversationHandoffKind, ConversationMessageStatus};
+use uuid::Uuid;
 
 const BOUND: Duration = Duration::from_secs(10);
 /// How long a wait in these tests rests between two looks. A wait that only
