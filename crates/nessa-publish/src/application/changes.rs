@@ -22,6 +22,12 @@ pub struct ChangeAsk {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Restore {
+    pub release: String,
+    pub from_draft: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SetAccess {
     pub ask: ChangeAsk,
     pub access: PageAccess,
@@ -106,16 +112,16 @@ impl Pages {
         &self,
         caller: &Caller,
         ask: &ChangeAsk,
-        release: &str,
+        back: &Restore,
     ) -> Result<PageView, PageProblem> {
         let session = self.session_to_change().await?;
         let (_turn, _) = self.turn_of_page(&session, &ask.page).await?;
         let act = PageAct::Restore {
-            release: release.to_owned(),
+            release: back.release.clone(),
         };
         let acting = ask.acting(caller, &session, &act);
         let acting = self.asked(acting).await?;
-        let ended = self.restore_in_turn(&session, ask, release).await;
+        let ended = self.restore_in_turn(&session, ask, back).await;
         let page = self.page_ended(&acting, ended).await?;
         self.after(caller, &session, &page.page).await
     }
@@ -124,9 +130,10 @@ impl Pages {
         &self,
         session: &Session,
         ask: &ChangeAsk,
-        release: &str,
+        back: &Restore,
     ) -> Result<Page, PageProblem> {
-        let fresh = ask.fresh(session, "restore", release);
+        let release = back.release.as_str();
+        let fresh = ask.fresh(session, "restore", (release, back.from_draft));
         let held = self.held(&ask.request, &fresh).await?;
         match held.as_ref().map(|held| (&held.state, held)) {
             Some((Request::Switching(switch), held)) => {
@@ -148,28 +155,35 @@ impl Pages {
                 self.elsewhere(session, &ask.page).await?,
             ));
         }
-        let switch = SwitchCall {
+        let is_draft = page
+            .draft
+            .as_ref()
+            .is_some_and(|draft| draft.release == release);
+        let switch = |from_draft| SwitchCall {
             page: ask.page.clone(),
             revision: ask.change,
             release: release.to_owned(),
+            from_draft,
         };
         if matches!(&page.standing, PageStanding::Live { release: live, .. } if live == release) {
             let kept = RequestRecord {
-                state: Request::Published(switch),
+                state: Request::Published(switch(back.from_draft)),
                 ..self.claim(&ask.request, fresh).await?
             };
             self.world.ledger.save_request(&ask.request, &kept).await?;
             return Ok(page);
         }
+        if back.from_draft && !is_draft {
+            return Err(PageProblem::Stale(
+                self.elsewhere(session, &ask.page).await?,
+            ));
+        }
         let found = self
             .find_release(session, &ask.page, release)
             .await?
             .ok_or(PageProblem::ReleaseNotFound)?;
-        let is_draft = page
-            .draft
-            .as_ref()
-            .is_some_and(|draft| draft.release == release);
-        if found.last_live_at_ms.is_none() && !is_draft {
+        let was_live = found.last_live_at_ms.is_some();
+        if !was_live && !is_draft {
             return Err(PageProblem::ReleaseNotFound);
         }
         if !self
@@ -187,6 +201,7 @@ impl Pages {
             live_before: found.last_live_at_ms,
             ..claimed
         };
+        let switch = switch(back.from_draft || !was_live);
         let record = self.save_switch(&ask.request, &record, &switch).await?;
         self.send_switch(session, &ask.request, &record, &switch, false)
             .await

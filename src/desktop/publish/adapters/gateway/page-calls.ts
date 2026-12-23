@@ -108,9 +108,14 @@ export async function pageCall(
         pages.publish({ requestId, artifactId, version, pageId, expectedChange })
     }
     case "make_live": {
-      const { releaseId: release, over: expectedChange } = change
-      return (pages, requestId) =>
-        pages.restore({ requestId, pageId, expectedChange, release })
+      const { releaseId: release, over: expectedChange, fromDraft } = change
+      const back = {
+        pageId,
+        expectedChange,
+        release,
+        ...(fromDraft ? { fromDraft } : {}),
+      }
+      return (pages, requestId) => pages.restore({ requestId, ...back })
     }
     case "make_public": {
       const { name, over: expectedChange } = change

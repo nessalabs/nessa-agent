@@ -84,7 +84,6 @@ pub struct ProductRouteState {
     /// Admission counts and the cold-read budget. `admission` is built from
     /// it; a socket reads its slot sizes from it too.
     pub limits: OperationalLimits,
-    /// Begins the run of each request.
     pub(crate) runs: Runs,
     pub gateway: Resource,
     pub audience: AudienceId,
@@ -618,7 +617,6 @@ impl ProductRouteState {
         self
     }
 
-    /// Tell what requests go through to whoever these runs tell.
     pub fn with_runs(mut self, runs: Runs) -> Self {
         self.runs = runs;
         self

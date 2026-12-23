@@ -18,7 +18,7 @@ use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_publish::{
     application::{
         Caller, ChangeAsk, LiveSettings, PageView, Pages, Publish, PublishFirst, ReleaseView,
-        SetAccess, VisitDay, Want,
+        Restore, SetAccess, VisitDay, Want,
     },
     domain::{Elsewhere, PageProblem},
 };
@@ -164,9 +164,11 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: ProductParams)
         }
         ProductParams::PageRestore(params) => {
             let ask = ask(params.request_id, params.page_id, params.expected_change)?;
-            let done = pages
-                .restore(caller, &ask, release_id(&params.release)?)
-                .await?;
+            let back = Restore {
+                release: release_id(&params.release)?.to_owned(),
+                from_draft: params.from_draft.unwrap_or(false),
+            };
+            let done = pages.restore(caller, &ask, &back).await?;
             changed(id, ask.request, &done)
         }
         ProductParams::PageSetAccess(params) => {

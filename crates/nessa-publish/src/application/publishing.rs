@@ -438,6 +438,7 @@ impl Pages {
             page,
             revision,
             release,
+            from_draft: false,
         };
         publish.still_wanted()?;
         let record = self.save_switch(&publish.request, record, &switch).await?;
@@ -544,6 +545,7 @@ fn lent(switch: &SwitchCall) -> Switch<&str, &str> {
         page: &switch.page,
         revision: switch.revision,
         release: &switch.release,
+        from_draft: switch.from_draft,
     }
 }
 
@@ -561,6 +563,7 @@ fn owned(switch: Switch<&str, &str>) -> SwitchCall {
         page: switch.page.to_owned(),
         revision: switch.revision,
         release: switch.release.to_owned(),
+        from_draft: switch.from_draft,
     }
 }
 

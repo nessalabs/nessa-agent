@@ -36,10 +36,9 @@ The orders of steps are on two state pages:
   on the gateway that published.
 - An answer can be lost after the change was made. `temporarily_unavailable`
   says no more than that.
-- Nessa pages checks the change number when it puts a release live, and closing or
-  replacing a draft doesn't move it. So a draft closed between this gateway's
-  check and the switch, or while an unanswered switch is sent again, still goes
-  live. Nobody's published work is lost that way.
+- Closing or replacing a draft doesn't move the page's change number. So the
+  switch says that it puts the draft live, and Nessa pages refuses it when that
+  draft is over ([PAGEPUB-021](page-publishing.md)).
 - An artifact that a stop left without its page is the person's own. When
   somebody else takes the page in first, or the person publishes it elsewhere, it
   stays in their library.
@@ -97,8 +96,8 @@ The orders of steps are on two state pages:
 - **PAGEBUILD-005** [model]: With builders publishing, editing and taking the live version in, in any order and with stops between any two steps, every edit that was ever live is in the live release, and nobody is told they are behind their own work.
   Required scenarios: nobody-is-overwritten
   Model rules: gateway-page-builders#NobodyOverwritten, gateway-page-builders#HasIsTrue, gateway-page-builders#NothingHidden, gateway-page-builders#MineIsKnown
-- **PAGEBUILD-006** [model]: A draft is replaced or closed only by someone who named it, and goes live only over the live release it has in it.
-  Model rules: gateway-page-draft#DraftSeen, gateway-page-draft#NothingLost, gateway-page-draft#OverIsTrue
+- **PAGEBUILD-006** [model]: A draft is replaced or closed only by someone who named it, and goes live only while it is the draft and over the live release it has in it.
+  Model rules: gateway-page-draft#DraftSeen, gateway-page-draft#NothingLost, gateway-page-draft#OnlyTheDraft, gateway-page-draft#OverIsTrue
 - **PAGEBUILD-007**: Of two builders who publish at once, the second is refused, nothing of theirs goes live, and the answer names who published, the release and when. It is also refused after a refresh, until the live version is in theirs.
   Required scenarios: two-builders-publish-at-once, a-refreshed-window-is-still-behind, publishes-after-taking-it-in, a-name-that-cannot-be-read, an-agent-behind-another-builder-publishes-nothing
 - **PAGEBUILD-008**: A release is written down before the switch. After a stop or a lost answer the gateway knows its own release when it is live, and asking again publishes no second time.

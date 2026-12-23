@@ -25,6 +25,7 @@ CREATE TABLE requests (
     page TEXT,
     revision INTEGER,
     release TEXT,
+    from_draft INTEGER NOT NULL DEFAULT 0 CHECK (from_draft IN (0, 1)),
     version INTEGER,
     live_before INTEGER,
     moved INTEGER,

@@ -11445,6 +11445,8 @@ export interface PageRestoreParams {
   expectedChange: number
   /** The release to show. */
   release: CloudReleaseId
+  /** The release goes live because it is the page's draft. When someone closed or replaced that draft, the call is refused stale_change and changes nothing. */
+  fromDraft?: boolean
 }
 /** Make a page public or private and publish its live release again for the new access. Its list of people stays and earlier releases go. Its address changes: a private page gets a new random one, and a public one the name given. Private closes it at once for everyone who is not on the list. Remove anyone who should not keep it before calling this. Until it is up again only the owner can open it. */
 export interface PageSetAccessParams {

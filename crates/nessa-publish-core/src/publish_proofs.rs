@@ -5,6 +5,7 @@ fn switch() -> Switch<u8, u8> {
         page: kani::any(),
         revision: kani::any(),
         release: kani::any(),
+        from_draft: kani::any(),
     }
 }
 

@@ -12825,6 +12825,8 @@ pub struct PageRestoreParams {
     pub page_id: CloudPageId,
     pub expected_change: u64,
     pub release: CloudReleaseId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_draft: Option<bool>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

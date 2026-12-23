@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use nessa_cloud_contract::{KeyRef, PageAccess, PageOptions};
+use nessa_cloud_contract::{KeyRef, PageAccess, PageOptions, PageStanding};
 use nessa_cloud_sealing::{ArtifactSecret, Entropy, SealingProblem};
 use nessa_publish::{
     application::*,
@@ -331,5 +331,19 @@ pub fn ask(request: &str, view: &PageView) -> ChangeAsk {
         request: request.to_owned(),
         page: view.page.page.clone(),
         change: view.page.revision,
+    }
+}
+
+pub fn earlier(release: &str) -> Restore {
+    Restore {
+        release: release.to_owned(),
+        from_draft: false,
+    }
+}
+
+pub fn live(view: &PageView) -> String {
+    match &view.page.standing {
+        PageStanding::Live { release, .. } => release.clone(),
+        other => panic!("not live: {other:?}"),
     }
 }

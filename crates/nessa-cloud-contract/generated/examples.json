@@ -7711,7 +7711,8 @@
         "body": {
           "requestId": "request_22222222222222222222222222222222",
           "revision": 1,
-          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "fromDraft": false
         }
       },
       "answer": {
@@ -7749,7 +7750,8 @@
         "body": {
           "requestId": "request_22222222222222222222222222222222",
           "revision": 1,
-          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "fromDraft": false
         }
       },
       "answer": {
@@ -7772,7 +7774,8 @@
         "body": {
           "requestId": "request_22222222222222222222222222222222",
           "revision": 1,
-          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "fromDraft": false
         }
       },
       "answer": {
@@ -7795,7 +7798,8 @@
         "body": {
           "requestId": "request_22222222222222222222222222222222",
           "revision": 1,
-          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "fromDraft": false
         }
       },
       "answer": {
@@ -7819,7 +7823,8 @@
         "body": {
           "requestId": "request_22222222222222222222222222222222",
           "revision": 1,
-          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "fromDraft": false
         }
       },
       "answer": {
@@ -7842,7 +7847,8 @@
         "body": {
           "requestId": "request_22222222222222222222222222222222",
           "revision": 1,
-          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "fromDraft": false
         }
       },
       "answer": {
@@ -7865,7 +7871,8 @@
         "body": {
           "requestId": "request_22222222222222222222222222222222",
           "revision": 1,
-          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "fromDraft": false
         }
       },
       "answer": {
@@ -7890,7 +7897,8 @@
         "body": {
           "requestId": "request_22222222222222222222222222222222",
           "revision": 1,
-          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "fromDraft": false
         }
       },
       "answer": {
@@ -7913,7 +7921,8 @@
         "body": {
           "requestId": "request_22222222222222222222222222222222",
           "revision": 1,
-          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "fromDraft": false
         }
       },
       "answer": {
@@ -7931,6 +7940,31 @@
     },
     {
       "operation": "switchPage",
+      "name": "the draft was closed meanwhile",
+      "request": {
+        "path": {
+          "page": "page_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "body": {
+          "requestId": "request_22222222222222222222222222222222",
+          "revision": 1,
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "fromDraft": true
+        }
+      },
+      "answer": {
+        "status": 409,
+        "body": {
+          "error": {
+            "code": "draft_changed",
+            "message": "Shown in logs only",
+            "current": null
+          }
+        }
+      }
+    },
+    {
+      "operation": "switchPage",
       "name": "going back to an older version",
       "request": {
         "path": {
@@ -7939,7 +7973,8 @@
         "body": {
           "requestId": "request_33333333333333333333333333333333",
           "revision": 3,
-          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          "release": "release_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "fromDraft": false
         }
       },
       "answer": {

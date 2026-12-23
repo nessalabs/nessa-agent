@@ -43,19 +43,13 @@ pub const MAX_BUILT_IN_LINE_BYTES: usize =
 /// Most tool calls one connection runs at once.
 pub const MAX_BUILT_IN_CALLS: usize = 8;
 
-/// A server the gateway answers itself, as one SDK session has it.
 pub(super) struct Served {
     pub(super) server: Arc<dyn BuiltInServer>,
     pub(super) session: SessionId,
-    /// Asked before each tool call. A refusal is the call's answer, the server
-    /// never called.
     pub(super) gate: Option<Arc<dyn CallGate>>,
-    /// Begins the run of each tool call.
     pub(super) runs: Runs,
 }
 
-/// Serve `served` to the stand-in of its session's open, whose grant `token`
-/// names, until the stand-in goes or the grant is revoked.
 pub(super) async fn serve(
     served: Served,
     token: String,
