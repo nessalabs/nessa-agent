@@ -26,6 +26,8 @@ use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
 
+mod way_in;
+
 const PROVE_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub struct VisitorRuntime {
@@ -513,17 +515,17 @@ pub(super) async fn shared_answer(
     frame: RequestFrame,
 ) -> OutgoingMessage {
     let method = frame.method.clone();
-    let answer = match method.as_str() {
-        "share.received" | "share.chats" => super::shares::dispatch(state, identity, frame).await,
-        "artifact.read" if super::artifacts::names_no_chat(&frame) => {
-            nothing_done(&frame.id, "invalid_request")
-        }
-        "artifact.read" => super::attachment::dispatch_read(state, identity, frame).await,
-        _ => match super::read_access::shared_standing(state, identity, &frame).await {
-            Ok(initiation) => {
-                super::conversation::dispatch_from(state, identity, frame, initiation, None).await
+    if state.areas.routes().answers(&method) {
+        return way_in::answer(state, identity, frame).await;
+    }
+    let answer = match way_in::standing(state, identity, &frame).await {
+        Err(code) => nothing_done(&frame.id, code),
+        Ok(initiation) => match method.as_str() {
+            "share.received" | "share.chats" => {
+                super::shares::dispatch(state, identity, frame).await
             }
-            Err(code) => nothing_done(&frame.id, code),
+            "artifact.read" => super::attachment::dispatch_read(state, identity, frame).await,
+            _ => super::conversation::dispatch_from(state, identity, frame, initiation, None).await,
         },
     };
     from_handler(&method, answer)

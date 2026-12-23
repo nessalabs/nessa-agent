@@ -23,14 +23,20 @@ use nessa_types::app_rights::{AppMethodRight, AppRightAccess, AppRightGroup, App
 use serde_json::Value;
 use tokio::time::MissedTickBehavior;
 
-use super::app_tabs::{self, TAB_OPEN};
+use super::app_tabs;
 use super::refusals::{from_handler, nothing_done};
+use super::request_runs::refusal;
 use super::session_journal::SocketJournal;
-use super::socket::{bounded, bounded_success, close_reason, close_session, refused_with, send};
+use super::socket::{bounded, bounded_success, close_reason, close_session, send};
 use super::state::ProductRouteState;
 use super::wire::ready_frame;
 use nessa_installed_apps::application::{AppCredentialAuthority, AppsError, InstalledApps};
 use nessa_product_values::shapes::SessionCloseReason;
+
+mod way_in;
+
+pub(super) use self::way_in::AppCall;
+use self::way_in::{Asking, Stopped};
 
 pub(super) fn right_of(method: &str) -> Option<AppMethodRight> {
     ProductMethod::parse(method).and_then(ProductMethod::right)
@@ -309,43 +315,30 @@ pub(super) async fn serve<S>(
             continue;
         }
         let response = if let Some(right) = right_of(&frame.method) {
-            let project = own_project(&state, &session).await;
-            let project = project.as_deref();
-            let opens_tab = frame.method == TAB_OPEN;
-            let asked = if opens_tab {
-                app_tabs::asked(&state, &session, &frame, right, project).await
+            let asking = Asking::read(&state, &session, &mut frame, right).await;
+            let method = frame.method.clone();
+            let answered = if state.areas.routes().answers(&method) {
+                way_in::answer(&state, &session, &journal, frame, &asking).await
             } else {
-                asked(&mut frame, right, project)
+                match asking.admit(&state, &session, &method).await {
+                    Ok(()) => {
+                        let project = asking.project.as_deref();
+                        Ok(answer(&state, &session, &journal, frame, &client, project).await)
+                    }
+                    Err(Stopped::Refused(code)) => Ok(nothing_done(&frame.id, code)),
+                    Err(Stopped::Denied(code)) => {
+                        journal.denied_to_app(&session, &method, target(&frame));
+                        Ok(nothing_done(&frame.id, code))
+                    }
+                    Err(Stopped::SessionEnds(error)) => Err(error),
+                }
             };
-            match asked {
-                Err(code) => nothing_done(&frame.id, code),
-                Ok(Asked { reach, asks }) => match admit(
-                    &state,
-                    &session,
-                    AppCallFacts {
-                        method: &frame.method,
-                        right,
-                        reach,
-                        asks: &asks,
-                    },
-                )
-                .await
-                {
-                    Ok(true) => answer(&state, &session, &journal, frame, &client, project).await,
-                    Ok(false) => {
-                        journal.denied_to_app(&session, &frame.method, target(&frame));
-                        let code = if opens_tab {
-                            app_tabs::refusal(&state, &session, &asks).await
-                        } else {
-                            "forbidden"
-                        };
-                        nothing_done(&frame.id, code)
-                    }
-                    Err(error) => {
-                        refused(&journal, &session, &frame.method, error);
-                        break Some(close_reason(error));
-                    }
-                },
+            match answered {
+                Ok(response) => response,
+                Err(error) => {
+                    refused(&journal, &session, &method, error);
+                    break Some(close_reason(error));
+                }
             }
         } else {
             journal.denied_to_app(&session, &frame.method, target(&frame));
@@ -391,7 +384,7 @@ pub(super) async fn answer(
             dispatch(state, session, journal, frame, client, own_project).await,
         ),
     );
-    if refused_with(&response, "forbidden") || refused_a_change(&method, &response) {
+    if refusal(&response).is_some_and(|code| is_journaled(&method, code)) {
         journal.denied_to_app(session, &method, target);
     }
     response
@@ -435,7 +428,11 @@ fn target(frame: &RequestFrame) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
+fn is_journaled(method: &str, refused: &str) -> bool {
+    refused == "forbidden" || refuses_a_change(method, refused)
+}
+
+fn refuses_a_change(method: &str, refused: &str) -> bool {
     let codes: &[&str] = match right_of(method) {
         Some(AppMethodRight {
             group: AppRightGroup::Chats | AppRightGroup::Artifacts,
@@ -494,7 +491,7 @@ fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
         ],
         _ => &[],
     };
-    codes.iter().any(|code| refused_with(response, code))
+    codes.contains(&refused)
 }
 
 async fn dispatch(

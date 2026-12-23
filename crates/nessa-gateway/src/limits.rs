@@ -345,25 +345,25 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "conversation.notes",
             tier: "fixed",
-            owner: "NoteRecord::MAX_PER_CONVERSATION in crates/nessa-agent-engine/src/agent_execution/sessions/notes.rs",
+            owner: "NoteRecord::MAX_PER_CONVERSATION in crates/nessa-agent-ports/src/agent_execution/sessions/notes.rs",
             meaning: "the notes one conversation keeps, every author's together; one more conversation.message is refused message_quota_exceeded and nothing is saved",
         },
         Limit {
             id: "conversation.note_rate",
             tier: "fixed",
-            owner: "NoteRecord::MAX_PER_AUTHOR_IN_WINDOW and RATE_WINDOW_MS in crates/nessa-agent-engine/src/agent_execution/sessions/notes.rs",
+            owner: "NoteRecord::MAX_PER_AUTHOR_IN_WINDOW and RATE_WINDOW_MS in crates/nessa-agent-ports/src/agent_execution/sessions/notes.rs",
             meaning: "the notes one author, a principal under one authority, leaves in one conversation in any 60 seconds on the gateway's wall clock; one more is refused message_quota_exceeded, and a clock set back makes no room",
         },
         Limit {
             id: "conversation.pending_notes",
             tier: "fixed",
-            owner: "NoteRecord::MAX_PENDING in crates/nessa-agent-engine/src/agent_execution/sessions/notes.rs",
+            owner: "NoteRecord::MAX_PENDING in crates/nessa-agent-ports/src/agent_execution/sessions/notes.rs",
             meaning: "the next_turn notes one conversation keeps waiting for a turn, not counting one past its lifetime; one more next_turn note is refused message_quota_exceeded and nothing is saved",
         },
         Limit {
             id: "conversation.note_lifetime",
             tier: "fixed",
-            owner: "NoteRecord::PENDING_LIFETIME_MS in crates/nessa-agent-engine/src/agent_execution/sessions/notes.rs",
+            owner: "NoteRecord::PENDING_LIFETIME_MS in crates/nessa-agent-ports/src/agent_execution/sessions/notes.rs",
             meaning: "how long a next_turn note waits for a turn, from when it was accepted, on the gateway's wall clock; the first turn admitted after that retires it expired",
         },
         Limit {
@@ -375,7 +375,7 @@ fn catalogue() -> &'static [Limit] {
         Limit {
             id: "conversation.note_bytes",
             tier: "fixed",
-            owner: "NoteText::MAX_BYTES in crates/nessa-agent-engine/src/agent_execution/sessions/notes.rs, the schema's ConversationMessageParams",
+            owner: "NoteText::MAX_BYTES in crates/nessa-agent-ports/src/agent_execution/sessions/notes.rs, the schema's ConversationMessageParams",
             meaning: "the longest note's text, in UTF-8 bytes; a longer or all-blank one is refused invalid_request",
         },
         Limit {

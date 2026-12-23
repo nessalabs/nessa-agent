@@ -9,7 +9,7 @@
 #![deny(missing_docs)]
 
 use nessa_agent_domain::agent_execution::sessions::SessionId;
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     committed_changes::{CommittedChangeRegistration, CommittedChangeSignal},
     ChangeWatchError, CommittedChangeWatch,
 };
@@ -176,7 +176,7 @@ impl Drop for Registry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_agent_engine::agent_execution::sessions::ChangeWatchState;
+    use nessa_agent_ports::agent_execution::sessions::ChangeWatchState;
     use std::{
         future::Future,
         sync::atomic::{AtomicBool, Ordering},

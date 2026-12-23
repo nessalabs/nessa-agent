@@ -288,11 +288,6 @@ export class GatewayClient {
     this.appRelay = createAppRelayApi(wire)
   }
 
-  /** @internal A client over a session an entrance made. */
-  static overSession(session: ClientSession, host: ClientHost): GatewayClient {
-    return new GatewayClient(session, host)
-  }
-
   /**
    * Create a thread using the authenticated owner's gateway defaults, or reopen
    * its original identity. The returned conversationId is the thread ID used by

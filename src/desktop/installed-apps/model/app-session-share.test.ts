@@ -44,6 +44,7 @@ function events(world: World): readonly ShareEvent[] {
       { type: "opened" as const, epoch },
       { type: "refused" as const, epoch, ended: false },
       { type: "refused" as const, epoch, ended: true },
+      { type: "dropped" as const, epoch },
       { type: "closed" as const, epoch },
     ]),
   ]
@@ -60,11 +61,12 @@ function advance(step: Step) {
     if (event.type === "release") views[event.holder] = "none"
     for (const effect of effects) {
       if (effect.kind !== "tell") continue
-      views[effect.holder] = effect.news.type === "sessionOpened" ? "open" : "none"
+      const { type } = effect.news
+      views[effect.holder] =
+        type === "sessionOpened" ? "open" : type === "sessionDropped" ? "waiting" : "none"
     }
     const stale =
-      (event.type === "opened" || event.type === "refused" || event.type === "closed") &&
-      event.epoch !== before.epoch
+      event.type !== "want" && event.type !== "release" && event.epoch !== before.epoch
     return {
       share,
       views,
@@ -83,7 +85,7 @@ function advance(step: Step) {
 function told(world: World, holder: string): View {
   const { share } = world
   if (!share.holders.includes(holder)) return "none"
-  return share.phase === "open" ? "open" : share.phase === "opening" ? "waiting" : "none"
+  return share.phase === "open" ? "open" : share.phase === "none" ? "none" : "waiting"
 }
 
 const invariants = [
@@ -91,7 +93,9 @@ const invariants = [
   {
     name: "OpenOnlyWhileHeld",
     check: (world: World) =>
-      world.share.phase !== "open" || world.share.holders.length > 0,
+      world.share.phase === "none" ||
+      world.share.phase === "opening" ||
+      world.share.holders.length > 0,
   },
   {
     name: "EveryHolderKnowsItsSession",
@@ -151,6 +155,22 @@ describe("one app session per app in a window (PLUGIN-003, PLUGIN-015)", () => {
         event.type === "release"
           ? [{ ...state, holders: state.holders.filter((h) => h !== event.holder) }, []]
           : shareStep(state, event),
+    ],
+    [
+      "the last frame leaves a session that is reconnecting",
+      "OpenOnlyWhileHeld",
+      (state, event) =>
+        event.type === "release" && state.phase === "reconnecting"
+          ? [{ ...state, holders: state.holders.filter((h) => h !== event.holder) }, []]
+          : shareStep(state, event),
+    ],
+    [
+      "a frame is not told that its session dropped",
+      "EveryHolderKnowsItsSession",
+      (state, event) => {
+        const [next, effects] = shareStep(state, event)
+        return [next, event.type === "dropped" ? [] : effects]
+      },
     ],
     [
       "a frame that asks of an open session is never told",

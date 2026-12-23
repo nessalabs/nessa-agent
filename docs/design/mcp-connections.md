@@ -98,7 +98,7 @@ handshake, `tools/list` with each tool's `_meta.ui`, `resources/read` of an
 MCP App resource, forwarding a stand-in's traffic, and each session's
 process. Its callers hold ports (`McpOpener`, `McpServerSet`,
 `McpSessionCalls` and the others in
-`crates/nessa-agent-engine/src/agent_execution/mcp_servers/ports.rs`); only
+`crates/nessa-agent-ports/src/agent_execution/mcp_servers/ports.rs`); only
 `nessa-server` names the client. `nessa-conversation`
 (`crates/nessa-conversation/src/mcp_servers/`) owns the
 socket, the `mcp-relay` command, and the lookup the conversation view asks.
@@ -541,7 +541,7 @@ Each row above has at least one test, named after it:
 - The ports: what the fake, the client on a real process and the client on a
   loopback HTTP server answer alike (`crates/nessa-mcp-client/tests/mcp/port.rs`),
   and a grant's own rules with no client
-  (`crates/nessa-agent-engine/tests/application/agent_execution/mcp_servers/owner.rs`).
+  (`crates/nessa-agent-ports/tests/application/agent_execution/mcp_servers/owner.rs`).
 
 - SDK, in-process fixture servers over in-memory pipes and a manual clock
   (`crates/nessa-mcp-client/tests/mcp/`): the handshake and declared

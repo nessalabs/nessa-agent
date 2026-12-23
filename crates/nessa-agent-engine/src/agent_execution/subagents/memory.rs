@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 
-use super::ports::{OwnershipStore, PortFailure};
+use super::{OwnershipStore, PortFailure};
 use nessa_agent_domain::agent_execution::subagents::OwnershipSnapshot;
 
 /// Stores one snapshot in the process. A failure flag lets tests refuse or lose a write.
@@ -52,7 +52,7 @@ impl LiveCapacity {
     }
 }
 
-impl super::ports::LiveRoom for LiveCapacity {
+impl super::LiveRoom for LiveCapacity {
     fn try_reserve(&self) -> bool {
         let mut remaining = self.remaining.lock().expect("live capacity");
         if *remaining == 0 {

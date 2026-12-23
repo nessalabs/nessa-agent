@@ -56,14 +56,8 @@ link SQLite, and RECORDS-001 is about the crate alone, as a phone uses it.
   nessa-postgres shows.
 - The recorded database of RECORDS-008 has only small records. Records split
   into pieces are written and read by the same build in the other tests.
-- nessa-client-core names nessa-agent-engine too, for the same types. That is a
-  debt in `crate-layers.json`, of piece S.
 - The contract asks that a save is refused, not with which of `Corrupt` and
   `IdentityMismatch`. The stores differ there today, and the port does not say.
-- The engine's own tests use another small store in memory, which does not run
-  the contract.
-- nessa-session-records still names nessa-agent-engine, for the types of a
-  session fact. `crate-layers.json` lists it as a debt of piece S of issue 2634.
 - An edit to the store still rebuilds nessa-conversation and what stands on it,
   because `record_read`, `change_watch` and `record_scope` there name the store
   through nessa-sdk. Piece V moves them.

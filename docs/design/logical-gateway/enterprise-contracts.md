@@ -258,7 +258,7 @@ Deleted from the plans: `BudgetKey`, `BudgetScope::{Shared, TeamLimit}`, `Outcom
 // crates/nessa-agent-domain/src/agent_execution/executions/value_objects/host_turn_facts.rs (new)
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct HostTurnFacts(Box<[u8]>);        // opaque to the SDK; written once at admission; retries and successors carry it unchanged
-// InvocationRecord (crates/nessa-agent-engine/src/agent_execution/sessions/storage.rs:745) gains:
+// InvocationRecord (crates/nessa-agent-ports/src/agent_execution/sessions/storage.rs:745) gains:
 //     pub host_facts: Option<HostTurnFacts>,
 
 // crates/nessa-conversation/src/application/team_turn.rs (new); ProfileId in src/domain/profile_id.rs

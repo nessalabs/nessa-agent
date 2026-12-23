@@ -40,11 +40,9 @@ Sources:
 - Following a thing and signing the connection in are in no group. Following
   gets its own form ([following](../gateway/following.md)), and the entrance
   signs in.
-- A plugin's page has the groups at `nessa.calls`, made from the table of the
-  methods a plugin may ask for. That is a place for now, beside today's
-  `nessa.client`, so that Experiments keeps working. In the switch the groups
-  become `nessa.client`, the name in [the names](../gateway/product-names.md), and
-  every plugin moves once, in that step.
+- A plugin's page has the groups at `nessa.client`, the name in
+  [the names](../gateway/product-names.md), made from the table of the methods a
+  plugin may ask for. The page has no other client.
 - Four methods declare no result in the manifest, `server.health` among them, so
   their answers are `unknown` here. Naming the results is the contract's part.
 - How long a method may take comes from the contract's table
@@ -81,6 +79,23 @@ Sources:
   Required scenarios: exactly-the-plugin-list, wrong-plugin-call
 - **GROUPS-007**: An answer that breaks its method's rule, or names a request id other than the one sent, never reaches the caller. A method's rule says which fields must agree with each other and which must be the ones asked for; a method without a rule is held to its schema and request id alone. The call ends as an answer that cannot be read, and it is reported once by method and what is wrong, never with what it held. A reader that turns an answer into bytes reads it through the same rule function, so the rule still has one owner.
   Required scenarios: answer-as-sent, fields-that-disagree, another-request, every-rule-shown, as-it-was-sent, class-and-groups-share
+- **GROUPS-008**: A test's client sends, checks, reads and refuses as the real one does on a connection that comes back at once. It takes no answer the contract does not allow, and says which call it was not told to answer. Only tests import it (CALL-010).
+  Required scenarios: as-the-real-one, answers-the-contract
+
+## How a screen uses the calls
+
+- A feature's adapter asks for the groups it uses and no more, such as
+  `Pick<ClientGroups, "sharing">`. Composition hands it `calls` of the connected
+  client (`callsOf` in `src/desktop/dependencies.ts`).
+- The adapter turns answers and refusals into the feature's own words, in
+  `model/**`. A view knows those words and no error class of the client. `src/desktop/shares/model/share-refusal.ts`
+  is the example.
+- Connection state and events stay on today's class until following moves.
+- A test of an adapter answers methods with `answeringClient` from
+  `@nessa/client/testing`.
+- What a call does when the connection drops is in [calls](calls.md): a read that
+  was in flight can now answer up to its time limit later, so a view that reads
+  again and again takes answers in the order it asked.
 
 ## Plan
 
@@ -88,13 +103,13 @@ Sources:
 - [x] `groups` The calls, their types and their waits.
 - [x] `connect` `connect` in both entrances, and `calls` on today's class.
 - [x] `answers` (piece D) The rules for answers, in one table for both.
-- [x] `plugins` A plugin's page and its type get the calls a plugin may make, at
-  `nessa.calls`.
+- [x] `plugins` A plugin's page and its type get the calls a plugin may make.
 - [x] `examples` The programs outside Nessa use only the groups.
-- [ ] `switch` The groups become `nessa.client` and the plugins move to them. The
+- [x] `switch` The groups become `nessa.client` and the plugins move to them. The
   Experiments app is built in another repository against today's page client, so
   it is rebuilt in the same step.
-- [ ] `screens` (piece D) Our own screens move, and the class goes.
+- [ ] `screens` (piece D) Our own screens move, and the class goes. Moved:
+  shares, devices.
 
 ## Verification
 

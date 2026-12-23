@@ -3,7 +3,7 @@
 //! exact boundaries and payload digest without retaining semantic bodies.
 
 use event_stream::StreamKey;
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     records::{FactKey, FactKind},
     SessionSaveBackend, SessionSaveGeneration, StorageError,
 };

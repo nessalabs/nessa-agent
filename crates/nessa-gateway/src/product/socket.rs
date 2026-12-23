@@ -2708,6 +2708,10 @@ mod tests {
     mod cloud_usage_tests {
         include!("../../tests/product/socket/cloud_usage.rs");
     }
+    mod sessions_area {
+        include!("../../tests/product/socket/sessions_area.rs");
+    }
+
     mod installed_apps_tests {
         include!("../../tests/product/socket/installed_apps.rs");
     }

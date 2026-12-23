@@ -19,12 +19,12 @@ use nessa_agent_domain::agent_execution::{
         MAX_STRUCTURED_RESULT_BYTES, MAX_TOOL_INPUT_BYTES,
     },
 };
-use nessa_agent_engine::agent_execution::agents::{DiagnosticTreeLimits, ProviderDiagnostic};
-use nessa_agent_engine::agent_execution::executions::{
+use nessa_agent_ports::agent_execution::agents::{DiagnosticTreeLimits, ProviderDiagnostic};
+use nessa_agent_ports::agent_execution::executions::{
     limits::{MAX_MESSAGE_CHUNK_BYTES, MAX_RETAINED_OUTPUT_EVENTS},
     ExecutionRequest,
 };
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     ArtifactId, CurrentLease, HandoffId, HandoffRecord, HostMark, HostTurnOutcome,
     LeaseRecord as SavedLeaseRecord, NoteId, NoteRecord, NoteText, PlanSteps,
 };
@@ -374,7 +374,7 @@ impl Shape {
             (Decline, "reason" | "delivery" | "outcome") => Text(32),
             (Decline, "rule") => StoppingRule,
             (StoppingRule, "rule_id" | "revision") => Text(
-                nessa_agent_engine::agent_execution::permissions::ActionContext::MAX_IDENTITY_BYTES,
+                nessa_agent_ports::agent_execution::permissions::ActionContext::MAX_IDENTITY_BYTES,
             ),
             (StoppingRule, "granted_by") => Actor,
             (Error, "BeforeInvocationHook") => Generic,
@@ -501,7 +501,7 @@ impl Shape {
     /// the conversation for as long as it goes on, so decoding them allocates
     /// in proportion to the record's own bytes, and validation checks the
     /// queue facts against the turns they follow
-    /// ([`QueueHistoryRecord::maximum_entries`](nessa_agent_engine::agent_execution::sessions::QueueHistoryRecord::maximum_entries)).
+    /// ([`QueueHistoryRecord::maximum_entries`](nessa_agent_ports::agent_execution::sessions::QueueHistoryRecord::maximum_entries)).
     pub(super) fn array_limit(self) -> usize {
         match self {
             Self::FixedBytes(length) => length,

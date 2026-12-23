@@ -9,7 +9,7 @@ summary: "One retained erase operation identity and incarnation; physical reset
 parent: sdk
 sources:
   - crates/nessa-session-store/src/record.rs
-  - crates/nessa-agent-engine/src/agent_execution/sessions/storage.rs
+  - crates/nessa-agent-ports/src/agent_execution/sessions/storage.rs
 model:
   spec: tla/services/sdk/HistoryErasure.tla
   config: tla/services/sdk/HistoryErasure.cfg

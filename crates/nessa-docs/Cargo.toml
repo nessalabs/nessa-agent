@@ -11,7 +11,7 @@ nessa-artifacts = { path = "../nessa-artifacts" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-docs-core = { path = "../nessa-docs-core" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
-nessa-agent-engine = { path = "../nessa-agent-engine" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-sync = { workspace = true, features = ["yrs"] }
 nessa-timer = { path = "../nessa-timer" }

@@ -27,6 +27,7 @@ const DEFAULT_FILTER: &str = concat!(
     "nessa_agent_credentials=off,",
     "nessa_agent_domain=warn,",
     "nessa_agent_engine=warn,",
+    "nessa_agent_ports=warn,",
     "nessa_app_package=off,",
     "nessa_apps_core=off,",
     "nessa_auth=off,",

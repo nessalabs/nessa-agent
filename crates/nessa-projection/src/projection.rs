@@ -5,20 +5,20 @@ use nessa_agent_domain::agent_execution::leases::{
     EnvironmentRef, LeaseCleanup, LeaseEndCause, LeasePhase, LeaseRefusal, LeaseRevision,
     SandboxProfile,
 };
-use nessa_agent_engine::agent_execution::permissions::{
+use nessa_agent_launch::protocol::{
+    BudgetPeriodKind, BudgetScopeKind, PayerKind, TurnFactsRecord, TurnOutcomeRecord,
+};
+use nessa_agent_ports::agent_execution::permissions::{
     is_remember_option, ApprovalRuleReference, CancellationOrigin, DeclinedReview,
     PermissionCancellation,
 };
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     agents::{resumable_turn_ids, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
     executions::{ExecutionEvent, ExecutionUpdate, SubmissionMode},
     sessions::{
         CommittedSession, CommittedStatus, CurrentLease, CurrentLeaseState, InvocationRecord,
         LeaseRecord, PlanRecord, SessionSnapshot,
     },
-};
-use nessa_agent_launch::protocol::{
-    BudgetPeriodKind, BudgetScopeKind, PayerKind, TurnFactsRecord, TurnOutcomeRecord,
 };
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, LATEST_TIME_MS};
@@ -82,7 +82,7 @@ pub const MAX_VIEW_ARTIFACTS: usize = 64;
 pub const MAX_VIEW_NOTES: usize = 64;
 /// Most handoffs the view lists: as many as a conversation keeps.
 pub const MAX_VIEW_HANDOFFS: usize =
-    nessa_agent_engine::agent_execution::sessions::HandoffRecord::MAX_PER_CONVERSATION;
+    nessa_agent_ports::agent_execution::sessions::HandoffRecord::MAX_PER_CONVERSATION;
 pub use nessa_contract_sessions::limits::{MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_TOOL_NAME_BYTES};
 pub use nessa_session_view::view::MAX_VIEW_BYTES;
 /// The most one review entry takes of a view, encoded, with the comma that
@@ -953,13 +953,13 @@ fn selection_of_snapshot(snapshot: &SessionSnapshot) -> Option<ConversationSelec
         .as_ref()
         .and_then(|configuration| configuration.after().approval_mode())
         .map(|mode| match mode {
-            nessa_agent_engine::agent_execution::providers::ApprovalMode::Ask => {
+            nessa_agent_ports::agent_execution::providers::ApprovalMode::Ask => {
                 ConversationApprovalMode::Ask
             }
-            nessa_agent_engine::agent_execution::providers::ApprovalMode::Auto => {
+            nessa_agent_ports::agent_execution::providers::ApprovalMode::Auto => {
                 ConversationApprovalMode::Auto
             }
-            nessa_agent_engine::agent_execution::providers::ApprovalMode::Full => {
+            nessa_agent_ports::agent_execution::providers::ApprovalMode::Full => {
                 ConversationApprovalMode::Full
             }
         })

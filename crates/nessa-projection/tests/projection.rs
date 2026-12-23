@@ -34,25 +34,25 @@ use nessa_agent_domain::agent_execution::tools::{
     ToolObservation, ToolStatus,
 };
 use nessa_agent_domain::runner;
-use nessa_agent_engine::agent_execution::agents::{
+use nessa_agent_ports::agent_execution::agents::{
     AgentError, ProviderDiagnostic, UsageLimitKind, UsageLimitProvider,
 };
-use nessa_agent_engine::agent_execution::executions::{
+use nessa_agent_ports::agent_execution::executions::{
     ExecutionController, ExecutionEvent, ExecutionRequest, ExecutionUpdate, PlanProgress,
     SubmissionMode as InvocationSubmissionMode,
 };
-use nessa_agent_engine::agent_execution::permissions::{
+use nessa_agent_ports::agent_execution::permissions::{
     ActionContext, ApprovalRuleReference, CancellationOrigin, DeclinedReview,
 };
-use nessa_agent_engine::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::providers::{
     ExecutionReport, OperationCapabilities, ProviderIdentity, ProviderSessionState,
 };
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus, InvocationRecord,
     InvocationSchedulingEvent, QueueHistoryRecord, SessionSnapshot, StorageError,
     SubmissionAcknowledgement,
 };
-use nessa_agent_engine::agent_execution::tools::ToolReviewInput;
+use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId, LATEST_TIME_MS};
 use nessa_session_view::view::{
@@ -2609,7 +2609,7 @@ fn authentication_recovery_keeps_independent_required_work_failure() {
 
 #[test]
 fn a_usage_limit_is_published_without_the_provider_failure_sentence() {
-    let limit = nessa_agent_engine::agent_execution::agents::UsageLimit::timed_reset(
+    let limit = nessa_agent_ports::agent_execution::agents::UsageLimit::timed_reset(
         UsageLimitProvider::of(nessa_types::agents::AgentId::CLAUDE),
         UsageLimitKind::FiveHour,
         1_800_000_000_000,
@@ -2728,8 +2728,8 @@ fn a_usage_limit_in_a_later_aggregate_error_is_published_without_a_provider_repo
     assert_eq!(message.required_work_failed, Some(true));
 }
 
-fn weekly_limit() -> nessa_agent_engine::agent_execution::agents::UsageLimit {
-    nessa_agent_engine::agent_execution::agents::UsageLimit::unknown(
+fn weekly_limit() -> nessa_agent_ports::agent_execution::agents::UsageLimit {
+    nessa_agent_ports::agent_execution::agents::UsageLimit::unknown(
         UsageLimitProvider::of(nessa_types::agents::AgentId::CLAUDE),
         UsageLimitKind::Unspecified,
         Some(ProviderDiagnostic::new("You've hit your weekly limit")),
@@ -3733,7 +3733,7 @@ mod notes {
     use super::*;
     use crate::projection::MAX_VIEW_NOTES;
     use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiator};
-    use nessa_agent_engine::agent_execution::sessions::{
+    use nessa_agent_ports::agent_execution::sessions::{
         NoteDelivery, NoteId, NoteRecord, NoteRetirement, NoteRetirementReason, NoteText,
     };
 
@@ -4475,11 +4475,11 @@ fn a_cut_off_turn_the_host_stops_resuming_stays_cancelled() {
 
 #[test]
 fn spec_ttoken_012_a_refused_team_turn_shows_budget_exhausted_in_place_of_its_own_failure() {
-    use nessa_agent_engine::agent_execution::sessions::{
-        HostTurnOutcome, TurnOutcomeRecord as SavedOutcome,
-    };
     use nessa_agent_launch::protocol::{
         BudgetExhaustedOutcome, BudgetPeriodKind, BudgetScopeKind, TurnOutcomeRecord,
+    };
+    use nessa_agent_ports::agent_execution::sessions::{
+        HostTurnOutcome, TurnOutcomeRecord as SavedOutcome,
     };
     use nessa_session_view::view::{
         ConversationBudgetExhausted, ConversationBudgetPeriod, ConversationBudgetScope,

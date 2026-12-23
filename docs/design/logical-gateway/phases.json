@@ -202,7 +202,7 @@
         "crates/nessa-conversation-stores/src/infrastructure/permission_rules/store.rs",
         "crates/nessa-conversation-stores/src/infrastructure/trusted_apps.rs",
         "crates/nessa-conversation/src/application/ports.rs",
-        "crates/nessa-agent-engine/src/agent_execution/subagents/ports.rs",
+        "crates/nessa-agent-ports/src/agent_execution/subagents/ports.rs",
         "crates/nessa-session-store/src/ownership.rs",
         "crates/nessa-issues/src/application/ports.rs",
         "crates/nessa-issues/src/application/source_ports.rs",

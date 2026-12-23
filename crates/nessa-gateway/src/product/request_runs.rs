@@ -73,7 +73,7 @@ pub(super) fn refused(runs: &Runs, frame: &RequestFrame, code: &'static str) {
     run.raise_failed(Failure::of_request(method, code), Some(run.age()));
 }
 
-fn refusal(response: &OutgoingMessage) -> Option<&str> {
+pub(super) fn refusal(response: &OutgoingMessage) -> Option<&str> {
     let OutgoingMessage::Response(ResponseFrame {
         ok: false,
         error: Some(error),

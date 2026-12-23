@@ -14,7 +14,7 @@
 //! An expired deadline records which of those waits is still active.
 
 use nessa_agent_domain::agent_execution::sessions::SessionId;
-use nessa_agent_engine::agent_execution::sessions::SessionStorage;
+use nessa_agent_ports::agent_execution::sessions::SessionStorage;
 use nessa_session_store::RecordStorage;
 use nessa_sync::replication::domain::Id;
 use rusqlite::Connection;

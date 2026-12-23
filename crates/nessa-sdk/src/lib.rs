@@ -1,8 +1,9 @@
 //! Reusable agent contracts: model metadata, capability validation, execution domain objects, and injected ports.
 //!
 //! ```text
-//! nessa-sdk ──▶ nessa-acp, nessa-mcp-client, nessa-session-store ──▶ nessa-agent-engine ──▶ nessa-agent-domain
-//!     └───────▶ nessa-session-records, which nessa-session-store uses too ──▶ nessa-agent-engine
+//! nessa-sdk ──▶ nessa-agent-engine ───────────────────────────────┐
+//!     └───────▶ nessa-acp, nessa-mcp-client, nessa-session-store ──┴──▶ nessa-agent-ports ──▶ nessa-agent-domain
+//!     └───────▶ nessa-session-records, which nessa-session-store uses too ──▶ nessa-agent-ports
 //!                    nessa-mcp-client ──▶ nessa-mcp-protocol ──▶ nessa-agent-domain
 //! ```
 //!
@@ -26,6 +27,14 @@ pub mod domain {
 }
 
 /// The use cases, and the ports the adapters implement.
+///
+/// What states that the engine did something is not here:
+/// ```compile_fail
+/// use nessa_sdk::application::runner;
+/// ```
+/// ```compile_fail
+/// use nessa_sdk::application::agent_execution::providers::ProviderSessionControls;
+/// ```
 pub mod application {
     pub use nessa_agent_engine::{agent_execution, dto, model_catalog};
 }
