@@ -118,8 +118,8 @@ fn revoked_credentials_are_inventoried_without_secrets() {
     };
     let file = serde_json::json!({
         "credentials": [
-            {"metadata": metadata("device-1", "user:one", "server.read", true), "verifier": verifier},
-            {"metadata": metadata("peer-1", "gateway:peer", "conversation.read", true), "verifier": verifier},
+            {"metadata": metadata("device-1", "user:one", "machines.read", true), "verifier": verifier},
+            {"metadata": metadata("peer-1", "gateway:peer", "sessions.history", true), "verifier": verifier},
             {"metadata": metadata("env-1", "user:env", "environment.serve", true), "verifier": verifier},
             {"metadata": "not-a-credential", "verifier": "OTHER-SECRET"}
         ]
@@ -342,7 +342,7 @@ async fn a_skipped_credential_row_does_not_commit_fences() {
                 "issuedAt": 1,
                 "expiresAt": null,
                 "revokedAt": 9,
-                "grants": [{"action": "server.read", "resource": {"organizationId": "org", "id": "gateway"}}]
+                "grants": [{"action": "machines.read", "resource": {"organizationId": "org", "id": "gateway"}}]
             }, "verifier": "SECRET-VERIFIER"},
             {"metadata": "not-a-credential"}
         ]

@@ -1,11 +1,10 @@
 use super::wire_values::{DEVICE_KEY_BYTES, IDENTITY_BYTES};
 use crate::domain::lower_hex;
 use crate::domain::{
-    models::{CONVERSATION_READ, ENVIRONMENT_SERVE},
-    Action, AudienceId, Grant, Initiator, MembershipId, OrganizationId, Principal, PrincipalId,
-    PrincipalKind, Resource,
+    models::ENVIRONMENT_SERVE, Action, AudienceId, Grant, Initiator, MembershipId, OrganizationId,
+    Principal, PrincipalId, PrincipalKind, Resource,
 };
-use nessa_types::permissions::OWNER_PHONE;
+use nessa_types::permissions::{OWNER_PHONE, PAIRED_READER};
 use std::{error::Error, fmt};
 
 const MAX_ATTEMPTS: u8 = 5;
@@ -130,11 +129,6 @@ pub enum ConsentClass {
     /// approves for the exact key.
     OwnerPhoneReadWrite,
 }
-/// What an owner's phone was given before each kind of work had its own
-/// permission. A pairing made then still reads back and can be revoked; the
-/// phone is paired again to do any work.
-const RETIRED_OWNER_PHONE: [&str; 3] = ["conversation.read", "conversation.write", "server.read"];
-
 impl ConsentClass {
     pub(crate) fn validate_same_person(self, same_person: bool) -> Result<(), PairingError> {
         if same_person && !self.is_peer() {
@@ -187,9 +181,13 @@ impl ConsentClass {
     /// The primary action of a credential issued under this class
     /// holds. This is the one place that decides it.
     pub fn grant_action(self) -> &'static str {
+        self.actions()[0]
+    }
+    fn actions(self) -> &'static [&'static str] {
         match self {
-            Self::DeviceRead | Self::PeerRead | Self::OwnerPhoneReadWrite => CONVERSATION_READ,
-            Self::PeerEnvironment => ENVIRONMENT_SERVE,
+            Self::DeviceRead | Self::PeerRead => &PAIRED_READER,
+            Self::OwnerPhoneReadWrite => &OWNER_PHONE,
+            Self::PeerEnvironment => &[ENVIRONMENT_SERVE],
         }
     }
     /// Whether that grant is one the owner hands on from their own, so the
@@ -220,42 +218,15 @@ impl ConsentClass {
     /// Complete canonical ordered capabilities. Owner-phone method/resource
     /// admission remains separate from these coarse Cedar actions.
     pub fn grants(self, resource: Resource) -> Result<Vec<Grant>, PairingError> {
-        if self != Self::OwnerPhoneReadWrite {
-            return Ok(vec![self.grant(resource)?]);
-        }
-        grants_of(&OWNER_PHONE, &resource)
+        self.actions()
+            .iter()
+            .map(|action| {
+                Action::new(*action)
+                    .map(|action| Grant::new(action, resource.clone()))
+                    .map_err(|_| PairingError::Invalid)
+            })
+            .collect()
     }
-
-    /// The owner phone's grants as [`RETIRED_OWNER_PHONE`] gave them.
-    pub(super) fn retired_phone_grants(resource: &Resource) -> Result<Vec<Grant>, PairingError> {
-        grants_of(&RETIRED_OWNER_PHONE, resource)
-    }
-
-    /// Whether `actions` are what a pairing of this class gives, or gave when
-    /// it was made, in the order they were issued. For reading a recorded
-    /// pairing back; a new one is always given [`Self::grants`].
-    pub fn recorded<'a>(
-        self,
-        resource: Resource,
-        actions: impl Iterator<Item = &'a str> + Clone,
-    ) -> Result<bool, PairingError> {
-        let today = self.grants(resource)?;
-        Ok(actions
-            .clone()
-            .eq(today.iter().map(|grant| grant.action().as_str()))
-            || (self == Self::OwnerPhoneReadWrite && actions.eq(RETIRED_OWNER_PHONE)))
-    }
-}
-
-fn grants_of(actions: &[&str], resource: &Resource) -> Result<Vec<Grant>, PairingError> {
-    actions
-        .iter()
-        .map(|action| {
-            Action::new(*action)
-                .map(|action| Grant::new(action, resource.clone()))
-                .map_err(|_| PairingError::Invalid)
-        })
-        .collect()
 }
 
 /// The id of the gateway principal a peer key enrolls as: the fixed prefix and

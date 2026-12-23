@@ -1,6 +1,6 @@
 use super::*;
 use nessa_auth::application::{
-    credential_admin::{CredentialAdmin, RevokeCredentialOutcome},
+    credential_admin::{CredentialAdmin, CredentialListing, RevokeCredentialOutcome},
     dto::{CredentialMetadataDto, CredentialTransitionDto, IssuanceCauseDto, TransitionCauseDto},
     ports::{AccessAdmission, AccessError, AccessHold, PortFuture},
 };
@@ -39,7 +39,7 @@ impl CredentialAdmin for ChangedIssue<'_> {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         self.auth.list(request)
     }
     fn revoke<'a>(
@@ -186,7 +186,7 @@ impl CredentialAdmin for FailedIssue<'_> {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError> {
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError> {
         self.auth.list(request)
     }
     fn revoke<'a>(
@@ -448,7 +448,8 @@ async fn substituted_reservation_is_rejected_before_auth_and_installation() {
                     organization_id: "org".into(),
                 })
                 .await
-                .unwrap();
+                .unwrap()
+                .credentials;
             assert_eq!(current.len(), 1, "no auth issuance for {field}");
             assert_eq!(current[0].id, "owner-key");
         }

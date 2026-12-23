@@ -140,7 +140,7 @@ async fn raw_event_filters_use_the_published_cardinality_and_uniqueness_contract
     let mut unavailable = fixture.state.clone();
     unavailable.conversation.service = None;
     // Invalid params must not reach even the missing-service/admission branch.
-    grants(&fixture.authority, &["server.read"]);
+    grants(&fixture.authority, &["machines.read", "agents.read"]);
     let mut client = connect(unavailable, &fixture.session);
     for options in [
         json!({"kinds": []}),
@@ -165,7 +165,7 @@ async fn raw_event_filters_use_the_published_cardinality_and_uniqueness_contract
     // No failed raw request retained a source watch or touched an Agent.
     assert_eq!(fixture.storage.committed_watches(), held);
     assert!(fixture.provider.executions.lock().unwrap().is_empty());
-    grants(&fixture.authority, &nessa_types::permissions::work_and(&["server.read"]));
+    grants(&fixture.authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
     for options in [
         json!({}),
         json!({"kinds": [ConversationEventKind::TurnEnded.as_str()]}),
@@ -186,7 +186,7 @@ async fn revoked_event_subscription_ends_before_new_events() {
     let mut client = fixture.connect();
     let id = subscribe(&mut client, &fixture.id, json!({})).await;
     client.next().await;
-    grants(&fixture.authority, &["server.read"]);
+    grants(&fixture.authority, &["machines.read", "agents.read"]);
     fixture
         .service
         .submit(
@@ -273,7 +273,7 @@ async fn capacity_wait_rechecks_event_admission() {
     );
     tokio::pin!(read);
     assert!(futures_util::poll!(&mut read).is_pending());
-    grants(&fixture.authority, &["server.read"]);
+    grants(&fixture.authority, &["machines.read", "agents.read"]);
     drop(held);
     assert!(matches!(read.await, Err(code) if code == "forbidden"));
     assert_eq!(reads.load(Ordering::SeqCst), 0);
@@ -316,7 +316,7 @@ async fn event_read_reauthorizes_page_and_idle_before_publication() {
                 let fixture = fixture.with_devices(this_device(true));
                 grants(
                     &fixture.authority,
-                    &nessa_types::permissions::work_and(&["conversation.read", "server.read"]),
+                    &nessa_types::permissions::person_and(&[]),
                 );
                 fixture
                     .grant_to(ShareGrantTransition::Grant(ShareAccess::read()))
@@ -395,7 +395,7 @@ async fn event_read_reauthorizes_page_and_idle_before_publication() {
                     Some("conversation_not_found")
                 }
                 "credential" => {
-                    grants(&fixture.authority, &["server.read"]);
+                    grants(&fixture.authority, &["machines.read", "agents.read"]);
                     Some("forbidden")
                 }
                 "owner-delete" | "paired-delete" => {
@@ -461,7 +461,7 @@ async fn paired_read_grant_follows_events_only_on_shared_conversations() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
-    grants(&fixture.authority, &["conversation.read", "server.read"]);
+    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
     let mut client = fixture.connect();
     client.send(
         "missing",
@@ -529,7 +529,7 @@ async fn paired_read_credential_peeks_then_stops_only_a_current_drive_target() {
     .await
     .unwrap();
     let fixture = fixture.with_devices(this_device(true));
-    grants(&fixture.authority, &["conversation.read", "server.read"]);
+    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
     let mut client = fixture.connect();
     for (name, access) in [
         ("unshared", None),
@@ -614,7 +614,7 @@ async fn paired_read_credential_peeks_then_stops_only_a_current_drive_target() {
 #[tokio::test]
 async fn unpaired_read_credential_keeps_manifest_peek_admission() {
     let fixture = SubscriptionFixture::new().await;
-    grants(&fixture.authority, &["conversation.read", "server.read"]);
+    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
     let mut client = fixture.connect();
     client.send(
         "peek",
@@ -713,11 +713,11 @@ async fn event_reader_capacity_retries_are_bounded_cancelable_and_reauthorized()
             fixture.state.admission.requests().available_permits(),
             fixture.state.limits.requests()
         );
-        grants(&fixture.authority, &["server.read"]);
+        grants(&fixture.authority, &["machines.read", "agents.read"]);
         assert!(matches!(read.await, Err(code) if code == "forbidden"));
     }
     assert_eq!(reader.reads.load(Ordering::SeqCst), 1);
-    grants(&fixture.authority, &nessa_types::permissions::work_and(&["server.read"]));
+    grants(&fixture.authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
     let mut reader = Busy {
         reads: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         succeeds: true,

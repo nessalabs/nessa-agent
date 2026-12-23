@@ -60,7 +60,7 @@ async fn the_gateway_may_record_a_committed_fence() {
     let root = namespace.path();
     write_registry(
         root,
-        vec![credential("device-1", "user:one", "server.read")],
+        vec![credential("device-1", "user:one", "machines.read")],
     );
     let inventory = open_inventory(root);
     FenceCapture::capture(&inventory).await.unwrap();
@@ -177,7 +177,7 @@ async fn a_denied_capture_does_not_write() {
     let root = namespace.path();
     write_registry(
         root,
-        vec![credential("device-1", "user:one", "server.read")],
+        vec![credential("device-1", "user:one", "machines.read")],
     );
     let inventory = open_inventory(root);
     FenceCapture::capture(&inventory).await.unwrap();
@@ -237,7 +237,7 @@ async fn a_failed_decision_audit_does_not_write() {
     let root = namespace.path();
     write_registry(
         root,
-        vec![credential("device-1", "user:one", "server.read")],
+        vec![credential("device-1", "user:one", "machines.read")],
     );
     let inventory = open_inventory(root);
     std::fs::create_dir(root.join("backup/inventory-decisions.jsonl")).unwrap();
@@ -253,8 +253,8 @@ async fn a_revoked_worker_credential_is_inventoried() {
     write_registry(
         root,
         vec![
-            credential("device-1", "user:one", "server.read"),
-            credential("peer-1", "gateway:peer", "conversation.read"),
+            credential("device-1", "user:one", "machines.read"),
+            credential("peer-1", "gateway:peer", "sessions.history"),
             credential("env-1", "user:env", "environment.serve"),
             credential("worker-1", "user:worker", "environment.serve"),
         ],
@@ -278,7 +278,7 @@ async fn a_damaged_worker_enrollment_does_not_commit_fences() {
     let root = namespace.path();
     write_registry(
         root,
-        vec![credential("device-1", "user:one", "server.read")],
+        vec![credential("device-1", "user:one", "machines.read")],
     );
     write_worker_bytes(
         root,
@@ -295,7 +295,7 @@ async fn a_damaged_worker_enrollment_does_not_commit_fences() {
     let root = blocked.path();
     write_registry(
         root,
-        vec![credential("device-1", "user:one", "server.read")],
+        vec![credential("device-1", "user:one", "machines.read")],
     );
     std::fs::write(root.join("workers"), b"not-a-directory").unwrap();
     let inventory = open_inventory(root);
@@ -534,7 +534,7 @@ impl AccessReader for ShareTarget {
                     1,
                     100,
                     vec![Grant::new(
-                        Action::new("conversation.read").unwrap(),
+                        Action::new("sessions.history").unwrap(),
                         resource(),
                     )],
                 )
@@ -945,7 +945,7 @@ async fn spec_devrun_010_the_list_of_what_was_deleted_tells_whether_it_was_kept(
     let root = namespace.path();
     write_registry(
         root,
-        vec![credential("device-1", "user:one", "server.read")],
+        vec![credential("device-1", "user:one", "machines.read")],
     );
     let inventory = open_inventory(root);
     let told = told_lines_in(async {

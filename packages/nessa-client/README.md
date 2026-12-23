@@ -21,7 +21,7 @@ Read `connectionState` and subscribe to state changes to reflect recovery in a U
 The authentication types describe relationships: a `ProductPrincipal` acts through
 a `ProductMembership` in an organization. A credential authenticates that principal
 for a gateway audience. Each `ProductGrant` limits an action to a `ProductResource`.
-For example, `server.read` is the policy action checked for `server.health`; it is
+For example, `machines.read` is the policy action checked for `server.health`; it is
 not itself an RPC method. Grants and session snapshots do not replace the server's
 per-command check of current membership, credential validity, and policy.
 

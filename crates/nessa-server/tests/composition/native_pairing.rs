@@ -82,7 +82,7 @@ impl Namespace {
                 credential_id: "credential".into(),
                 issued_at: SystemClock.unix_seconds() - 1,
                 expires_at: None,
-                grants: ["credential.manage", "conversation.read"]
+                grants: ["credential.manage", "sessions.history", "artifacts.read"]
                     .into_iter()
                     .map(|action| CredentialGrantDto {
                         action: action.into(),

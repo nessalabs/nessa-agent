@@ -261,7 +261,7 @@ async fn a_paired_device_calls_only_about_a_chat_that_exists() {
 }
 
 #[tokio::test]
-async fn a_decision_read_needs_conversation_read_and_a_live_grant() {
+async fn a_decision_read_needs_voice_read_and_a_live_grant() {
     let (calls, _, kept) = voice();
     let (state, authority) = fixture(MembershipRole::Member);
     let state = with_calls(&with_chat(state), calls);
@@ -284,7 +284,7 @@ async fn a_decision_read_needs_conversation_read_and_a_live_grant() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["conversation.read"],
+        &["voice.read"],
     );
     for (id, params) in [
         ("2", json!({ "grantId": "x", "tool": "read_file", "arguments": {} })),
@@ -355,7 +355,7 @@ async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_no
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["conversation.read"],
+        &["voice.read"],
     );
     let session = authenticate(&state).await;
     let context = session.context();
@@ -411,7 +411,7 @@ async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_no
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &nessa_types::permissions::work_and(&["conversation.read"]),
+        &nessa_types::permissions::person_and(&[]),
     );
     let renewed = payload(
         dispatch(
