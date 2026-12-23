@@ -456,7 +456,7 @@ async fn a_credential_of_another_gateway_is_not_ours_to_revoke() {
     let mut world = world();
     world.area.audience = AudienceId::new("elsewhere").unwrap();
     assert_eq!(world.revoke("r-1", "first").await, nothing("forbidden"));
-    let elsewhere = owner(person("kai", "other"));
+    let elsewhere = support::caller();
     let params = json!({ "requestId": "r-1", "credentialId": "first" });
     let refused = ask::<CredentialRevoke>(&world.area, &elsewhere, params).await;
     assert_eq!(refused, nothing("forbidden"));
