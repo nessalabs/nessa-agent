@@ -35,6 +35,8 @@ export type LibraryPlaceEvent =
       readonly type: "openAt"
       readonly tab?: LibraryTab
       readonly where?: LibraryWhere
+      readonly project?: string | null
+      readonly folder?: FolderRef | null
     }
 
 export const libraryStart: LibraryPlace = {
@@ -105,6 +107,8 @@ export function stepLibraryPlace(
         ...libraryStart,
         tab: event.tab ?? "artifacts",
         where: event.where ?? "any",
+        project: event.project ?? null,
+        folder: event.folder ?? null,
       }
   }
 }

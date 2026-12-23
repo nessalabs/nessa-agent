@@ -1,7 +1,9 @@
+use super::slow_line::time_to_carry;
 use futures_util::{SinkExt, StreamExt};
 use nessa_cloud_contract::{LiveMessage, LiveMessageRequest};
 use nessa_timer::clock;
 use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 use tokio_tungstenite::{tungstenite::Message, MaybeTlsStream, WebSocketStream};
@@ -11,10 +13,13 @@ pub(super) type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 pub(super) const MOST_MESSAGE_BYTES: usize = 8 * 1024 * 1024;
 const PING_EVERY: Duration = Duration::from_secs(30);
 const QUIET_FOR: Duration = Duration::from_secs(75);
-const SENDING_FOR: Duration = Duration::from_secs(20);
+const CLOSING_FOR: Duration = Duration::from_secs(20);
 
-async fn send(socket: &mut Socket, text: String) -> bool {
-    let sent = clock::timeout(SENDING_FOR, socket.send(Message::text(text))).await;
+async fn send<Io: AsyncRead + AsyncWrite + Unpin>(
+    socket: &mut WebSocketStream<Io>,
+    text: String,
+) -> bool {
+    let sent = clock::timeout(time_to_carry(text.len()), socket.send(Message::text(text))).await;
     matches!(sent, Ok(Ok(())))
 }
 
@@ -26,13 +31,14 @@ fn read(text: &str) -> Option<LiveMessage> {
         .ok()
 }
 
-pub(super) async fn run(
-    mut socket: Socket,
+pub(super) async fn run<Io: AsyncRead + AsyncWrite + Unpin>(
+    mut socket: WebSocketStream<Io>,
     mut to_send: mpsc::Receiver<LiveMessageRequest>,
     heard: mpsc::Sender<LiveMessage>,
 ) {
     let mut last_heard = clock::now();
     let mut next_ping = last_heard + PING_EVERY;
+    let mut waiting: Option<LiveMessage> = None;
     loop {
         tokio::select! {
             message = to_send.recv() => {
@@ -44,15 +50,20 @@ pub(super) async fn run(
                     break;
                 }
             }
-            message = socket.next() => {
+            room = heard.reserve(), if waiting.is_some() => {
+                let (Ok(room), Some(message)) = (room, waiting.take()) else {
+                    break;
+                };
+                room.send(message);
+                last_heard = clock::now();
+            }
+            message = socket.next(), if waiting.is_none() => {
                 last_heard = clock::now();
                 match message {
                     Some(Ok(Message::Text(text))) if text.as_str() == "pong" => {}
                     Some(Ok(Message::Text(text))) => {
-                        let Some(message) = read(text.as_str()) else {
-                            break;
-                        };
-                        if heard.send(message).await.is_err() {
+                        waiting = read(text.as_str());
+                        if waiting.is_none() {
                             break;
                         }
                     }
@@ -62,7 +73,7 @@ pub(super) async fn run(
             }
             () = clock::sleep_until(next_ping) => {
                 let now = clock::now();
-                if now.duration_since(last_heard) > QUIET_FOR
+                if (waiting.is_none() && now.duration_since(last_heard) > QUIET_FOR)
                     || !send(&mut socket, "ping".to_owned()).await
                 {
                     break;
@@ -71,5 +82,8 @@ pub(super) async fn run(
             }
         }
     }
-    let _closed = clock::timeout(SENDING_FOR, socket.close(None)).await;
+    let _closed = clock::timeout(CLOSING_FOR, socket.close(None)).await;
 }
+
+#[cfg(test)]
+mod tests;

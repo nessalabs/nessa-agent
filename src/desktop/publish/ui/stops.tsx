@@ -19,12 +19,14 @@ const support = "mailto:support@nessalabs.com"
 
 export function Stop({
   source,
+  gatewayId,
   stop,
   name,
   onClose,
   onDelete,
 }: {
   source: PublishSource
+  gatewayId: string
   stop: PublishStop
   name: string
   onClose: () => void
@@ -35,7 +37,10 @@ export function Stop({
       return <Paused onClose={onClose} />
     case "limit_reached":
       return stop.limit === "published_pages" ? (
-        <AtTheLimit {...{ source, name, onClose, onDelete }} most={stop.most} />
+        <AtTheLimit
+          {...{ source, gatewayId, name, onClose, onDelete }}
+          most={stop.most}
+        />
       ) : (
         <ShareFrame
           title={`${name} can’t be published now`}
@@ -47,15 +52,23 @@ export function Stop({
       )
     case "signed_out":
     case "username_needed":
-      return <AccountNeeded signedOut={stop.kind === "signed_out"} onClose={onClose} />
+      return (
+        <AccountNeeded
+          signedOut={stop.kind === "signed_out"}
+          gatewayId={gatewayId}
+          onClose={onClose}
+        />
+      )
   }
 }
 
 function AccountNeeded({
   signedOut,
+  gatewayId,
   onClose,
 }: {
   signedOut: boolean
+  gatewayId: string
   onClose: () => void
 }) {
   return (
@@ -70,7 +83,7 @@ function AccountNeeded({
             size="30"
             onClick={() => {
               onClose()
-              openSettings("accounts")
+              openSettings("accounts", gatewayId)
             }}
           >
             {signedOut ? "Sign in with Nessa" : "Open Accounts"}
@@ -107,22 +120,24 @@ function Paused({ onClose }: { onClose: () => void }) {
 
 function AtTheLimit({
   source,
+  gatewayId,
   name,
   most,
   onClose,
   onDelete,
 }: {
   source: PublishSource
+  gatewayId: string
   name: string
   most: number | undefined
   onClose: () => void
   onDelete: (pageId: string) => void
 }) {
   const now = useNow(60_000)
-  const { read } = useHeld<readonly PageSummary[]>("published-pages", {
+  const { read } = useHeld<readonly PageSummary[]>(`published-pages:${gatewayId}`, {
     read: () =>
       everyRow(async (after) => {
-        const { pages, next } = await source.pages(after)
+        const { pages, next } = await source.pages(gatewayId, after)
         return { rows: pages, next }
       }),
     follow: (changed) => source.follow(changed),

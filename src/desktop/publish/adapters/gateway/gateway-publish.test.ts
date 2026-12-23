@@ -7,6 +7,7 @@ import {
 import { standInWorld, testNow } from "../../../cloud/testing/stand-in-world"
 import { artifactRefKey } from "../../../cloud/model/artifact-ref"
 import { refusalOf } from "../../../cloud/model/refusal"
+import { parseQualifiedId } from "../../../workspace/model/gateway-id"
 import { tripArtifacts } from "../../../workspace/sample"
 import { readSharing } from "../../application/sharing"
 import {
@@ -332,6 +333,24 @@ describe("what only a gateway can answer", () => {
     expect([...(await source.publishedAmong([here, box])).keys()]).toEqual([
       artifactRefKey(here),
     ])
+  })
+
+  it("[CLOUDUI-012|test|pages-of-one-computer] lists the pages of the computer asked for, under its own ids", async () => {
+    const { gateway } = gatewayWorld()
+    const away = gatewayWorld("limits-reached")
+    const source = gatewayPublish({
+      clientOf: async (gatewayId) =>
+        gatewayId === "local" ? gateway.client : away.gateway.client,
+      chats: gateway.chats,
+      now: () => testNow,
+      changes: [],
+    })
+    const namesOn = async (gatewayId: string) =>
+      (await source.pages(gatewayId)).pages.map(({ name }) => name)
+    expect(await namesOn("local")).not.toContain("Quiz night")
+    expect(await namesOn("box")).toContain("Quiz night")
+    const [page] = (await source.pages("box")).pages
+    expect(parseQualifiedId(page?.pageId ?? "").gatewayId).toBe("box")
   })
 
   it("[CLOUDUI-012|test|no-client] a gateway that cannot be reached or has no pages says which", async () => {

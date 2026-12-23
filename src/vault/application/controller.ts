@@ -80,7 +80,13 @@ export class VaultController {
       if (!this.active || this.pending !== pending || revision !== this.readRevision)
         return
       const kind = standing.state === "unconfigured" ? "setup" : "unlock"
-      this.publish(formFor(standing, this.source.biometrics ? { biometric } : {}))
+      const failure = this.view.kind === kind ? lasting(this.view.failure) : undefined
+      this.publish(
+        formFor(standing, {
+          ...(this.source.biometrics ? { biometric } : {}),
+          ...(failure ? { failure } : {}),
+        }),
+      )
       // Asked once on its own per request: a dismissed prompt leaves the
       // form, and the window regaining focus from the prompt must not reopen it.
       const asks =
@@ -90,6 +96,7 @@ export class VaultController {
         void this.useBiometric()
       }
     } catch (cause) {
+      if (isOpen(this.view)) return
       if (this.active && this.pending === pending && revision === this.readRevision)
         this.publish({ kind: "unavailable", failure: reason(cause) })
     }
@@ -251,6 +258,15 @@ function refused(
     failure === "vault_device_key_missing" ||
     (tried.kind === "unlock" && tried.way === "code")
   return byCode ? { ...form, way: "code" } : form
+}
+const passing: ReadonlySet<VaultFailure> = new Set([
+  "vault_unavailable",
+  "vault_busy",
+  "vault_session_closed",
+  "vault_session_owned",
+])
+function lasting(failure: VaultFailure | undefined): VaultFailure | undefined {
+  return failure && !passing.has(failure) ? failure : undefined
 }
 function reason(cause: unknown): VaultFailure {
   return cause instanceof VaultRefusal ? cause.code : "vault_unavailable"

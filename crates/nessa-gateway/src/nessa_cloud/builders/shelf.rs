@@ -27,7 +27,7 @@ use nessa_sdk::{
 
 use super::{not_done, person};
 use crate::conversation::application::{
-    ConversationCaller, ConversationError, ConversationService,
+    ArtifactAdmission, ConversationCaller, ConversationError, ConversationService,
 };
 
 const MOST_FIRST_VERSIONS: usize = 16;
@@ -232,14 +232,14 @@ impl ArtifactShelf {
         &self,
         writer: &Writer,
         request: &str,
-        artifact: &Artifact,
+        (artifact, admitted): (&Artifact, &ArtifactAdmission),
         over: u32,
         file: NewFile,
     ) -> Result<Added, BuildersProblem> {
         let once = asked_once(request.to_owned())?;
         let saved = self
             .conversations
-            .replace_document(&writer.caller, artifact, &once, over, file.bytes)
+            .replace_document(&writer.caller, artifact, admitted, &once, over, file.bytes)
             .await;
         match saved {
             Ok(version) => Ok(Added::Filed(Filed {
@@ -497,6 +497,7 @@ impl Shelf for ArtifactShelf {
         self.conversations
             .editable_artifact(&writer.caller, id_of(artifact)?)
             .await
+            .map(drop)
             .map_err(not_read)?;
         let linked = self
             .link(caller, request, page, artifact, None, access)
@@ -517,7 +518,7 @@ impl Shelf for ArtifactShelf {
         file: NewFile,
     ) -> Result<Added, BuildersProblem> {
         let writer = self.writer(caller, request)?;
-        let artifact = self
+        let (artifact, admitted) = self
             .conversations
             .editable_artifact(&writer.caller, id_of(artifact)?)
             .await
@@ -532,7 +533,7 @@ impl Shelf for ArtifactShelf {
         }
         if is_live_document(artifact.newest.file.media_type().as_str()) {
             return self
-                .add_to_document(&writer, request, &artifact, over, file)
+                .add_to_document(&writer, request, (&artifact, &admitted), over, file)
                 .await;
         }
         let replaced = ArtifactReplacement::between(&self.whole(&artifact).await?, &file.bytes);
@@ -549,7 +550,9 @@ impl Shelf for ArtifactShelf {
             asked_once(request.to_owned())?,
             file.media_type,
         )?;
-        match self.store()?.write(file.bytes, write).await {
+        let written = self.store()?.write(file.bytes, write).await;
+        drop(admitted);
+        match written {
             Ok(written) => {
                 self.conversations.artifacts_changed(written.id).await;
                 Ok(Added::Filed(filed(&written)))

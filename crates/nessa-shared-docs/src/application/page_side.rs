@@ -8,6 +8,7 @@ use nessa_cloud_contract::{
     UploadedContent,
 };
 use nessa_shared_docs_core::switch::{next_step, Page as SwitchPage, Step};
+use std::future::Future;
 
 const MOST_KEYS_KEPT: usize = 8;
 
@@ -132,18 +133,19 @@ impl PageSide {
         Ok(changed)
     }
 
-    pub(super) async fn upload(
+    pub(super) fn upload(
         &self,
         room: &str,
         key: Option<&KeySecret>,
         request: &str,
         plain: &[u8],
-    ) -> Kept<UploadedContent> {
+    ) -> Kept<impl Future<Output = Kept<UploadedContent>> + Send + use<>> {
         let cover = Cover::Saved { room, request };
         let bytes = cover.seal_bytes(&*self.ports.entropy, key, plain);
         let bytes = bytes.map_err(|_| Then::AGAIN)?;
-        let digest = digest_of(&bytes);
-        Ok(self.ports.live.upload(room, &digest, bytes).await?)
+        let live = self.ports.live.clone();
+        let room = room.to_owned();
+        Ok(async move { Ok(live.upload(&room, &digest_of(&bytes), bytes).await?) })
     }
 
     pub(super) async fn fill(
@@ -155,7 +157,7 @@ impl PageSide {
         let key = self.room_key(&page.room, page.key.as_ref()).await?;
         let request = self.request()?;
         let content = self
-            .upload(&page.room, key.as_ref(), &request, plain)
+            .upload(&page.room, key.as_ref(), &request, plain)?
             .await?;
         let content = NewContent {
             request,

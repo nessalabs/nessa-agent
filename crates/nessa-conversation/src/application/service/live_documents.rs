@@ -1,3 +1,4 @@
+use super::artifact_readers::ArtifactAdmission;
 use super::artifacts::store_error;
 use super::{ConversationCaller, ConversationService};
 use crate::application::{AgentToolSource, ConversationError};
@@ -149,6 +150,7 @@ impl ConversationService {
         &self,
         caller: &ConversationCaller,
         artifact: &Artifact,
+        _admitted: &ArtifactAdmission,
         request: &WriteRequest,
         base: u32,
         content: Vec<u8>,
@@ -162,7 +164,6 @@ impl ConversationService {
             },
             thread: None,
         };
-        self.may_edit_artifacts_of(caller, &artifact.owner)?;
         let saved = self.docs()?.save(&doc_id(artifact.id), &save).await;
         Ok(saved.map_err(SaveError::from)?)
     }

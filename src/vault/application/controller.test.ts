@@ -26,6 +26,9 @@ function source(state: VaultState): VaultSource {
     changePassphrase: vi.fn(async (): Promise<VaultState> => "locked"),
   }
 }
+async function settle() {
+  for (let i = 0; i < 12; i += 1) await Promise.resolve()
+}
 describe("one reusable vault dialog", () => {
   it("coalesces concurrent requests and keeps passphrases out of its snapshot", async () => {
     const backend = source("unconfigured")
@@ -108,6 +111,55 @@ describe("one reusable vault dialog", () => {
     controller.cancel()
     expect(await pending).toBe(false)
   })
+  it("[VAULTSCREEN-010|test|refusal-stays-after-a-return] still says why the password was refused after the window is returned to", async () => {
+    const backend = source("locked")
+    const controller = new VaultController(backend)
+    void controller.ensure()
+    await settle()
+    vi.mocked(backend.unlock).mockRejectedValueOnce(
+      new VaultRefusal("vault_wrong_passphrase"),
+    )
+    await controller.submit("not the passphrase")
+    controller.refreshPending()
+    await settle()
+    expect(controller.snapshot()).toMatchObject({
+      kind: "unlock",
+      busy: false,
+      failure: "vault_wrong_passphrase",
+    })
+    controller.cancel()
+    void controller.ensure()
+    await settle()
+    expect(controller.snapshot()).not.toHaveProperty("failure")
+  })
+  it("[VAULTSCREEN-010|test|passing-refusal-goes] drops a refusal that was about the moment once the vault is read again", async () => {
+    const backend = source("locked")
+    const controller = new VaultController(backend)
+    void controller.ensure()
+    await settle()
+    vi.mocked(backend.unlock).mockRejectedValueOnce(
+      new VaultRefusal("vault_session_owned"),
+    )
+    await controller.submit("private test passphrase")
+    expect(controller.snapshot()).toMatchObject({ failure: "vault_session_owned" })
+    controller.refreshPending()
+    await settle()
+    expect(controller.snapshot()).toMatchObject({ kind: "unlock", busy: false })
+    expect(controller.snapshot()).not.toHaveProperty("failure")
+  })
+  it("[VAULTSCREEN-010|test|form-stays-after-a-return] keeps the form when the vault cannot be read on a return", async () => {
+    const backend = source("locked")
+    const controller = new VaultController(backend)
+    const pending = controller.ensure()
+    await settle()
+    const form = controller.snapshot()
+    vi.mocked(backend.status).mockRejectedValueOnce(new Error("offline"))
+    controller.refreshPending()
+    await settle()
+    expect(controller.snapshot()).toBe(form)
+    await controller.submit("private test passphrase")
+    expect(await pending).toBe(true)
+  })
   it("ignores a focus read that finishes during unlock", async () => {
     const backend = source("locked")
     const controller = new VaultController(backend)
@@ -174,9 +226,6 @@ describe("Touch ID in the unlock dialog", () => {
         kept = false
       },
     }
-  }
-  const settle = async () => {
-    for (let i = 0; i < 10; i += 1) await Promise.resolve()
   }
   it("offers to keep a typed passphrase and passes the choice on", async () => {
     const { backend, biometrics } = withTouchId(false)
@@ -264,9 +313,6 @@ describe("Touch ID in the unlock dialog", () => {
   })
 })
 describe("a short password and the recovery code", () => {
-  const settle = async () => {
-    for (let i = 0; i < 12; i += 1) await Promise.resolve()
-  }
   it("[VAULTSCREEN-003|test|short-setup] asks for the code where the gateway needs one, then sets up", async () => {
     const backend = source("unconfigured")
     const controller = new VaultController(backend)

@@ -17,7 +17,7 @@ import type { VisitDay, VisitSpan } from "../model/visits"
 export interface PublishSource extends CloudPart<PageChange> {
   standing(artifact: ArtifactRef): Promise<PublishStanding>
   publishedAmong(artifacts: readonly ArtifactRef[]): Promise<PublishedArtifacts>
-  pages(after?: string): Promise<PublishedPages>
+  pages(gatewayId: string, after?: string): Promise<PublishedPages>
   page(pageId: string): Promise<PublishedPage>
   releases(pageId: string, after?: string): Promise<PageReleases>
   people(pageId: string, after?: string): Promise<PagePeople>

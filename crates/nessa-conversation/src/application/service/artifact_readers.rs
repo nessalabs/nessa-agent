@@ -20,7 +20,7 @@ pub enum ArtifactReach {
 }
 
 #[must_use = "a change is admitted only while this is held"]
-pub(super) struct ArtifactAdmission {
+pub struct ArtifactAdmission {
     _steady: OwnersSteady,
 }
 
@@ -240,10 +240,12 @@ impl ConversationService {
         &self,
         caller: &ConversationCaller,
         id: ArtifactId,
-    ) -> Result<Artifact, ConversationError> {
-        let artifact = self.readable_artifact(caller, id).await?;
-        self.may_edit_artifacts_of(caller, &artifact.owner)?;
-        Ok(artifact)
+    ) -> Result<(Artifact, ArtifactAdmission), ConversationError> {
+        caller.actor()?;
+        let admitted = self
+            .admit_artifact_change(AccessAction::ArtifactEdit, caller, id)
+            .await?;
+        Ok((self.artifact_there(id).await?, admitted))
     }
 
     pub fn may_edit_artifacts_of(

@@ -1,4 +1,5 @@
 import type { CloudLimit, CloudRefusal } from "../../cloud/model/refusal"
+import type { UnseenEnd } from "../application/sharing-press"
 import type { PageChange } from "../model/page-change"
 
 const limits: Readonly<Record<CloudLimit, string>> = {
@@ -89,6 +90,35 @@ const lostThings: Readonly<Record<PageChange["kind"], string>> = {
   merge: "the merge",
 }
 
-export function lostWords({ kind }: PageChange): string {
+export function lostWords({ kind }: Pick<PageChange, "kind">): string {
   return `Nessa Cloud didn’t answer, so ${lostThings[kind]} may have gone through.`
+}
+
+const undone: Readonly<Record<PageChange["kind"], (name: string) => string>> = {
+  publish: (name) => `publish ${name}`,
+  update: (name) => `update ${name}`,
+  make_live: (name) => `change the version of ${name}`,
+  make_public: (name) => `make ${name} public`,
+  make_private: (name) => `make ${name} private`,
+  set_options: (name) => `change a rule of ${name}`,
+  set_together: (name) => `change a rule of ${name}`,
+  let_servers_read: (name) => `change a rule of ${name}`,
+  take_down: (name) => `take ${name} down`,
+  delete: (name) => `delete ${name}’s page`,
+  go_back_to_content: (name) => `go back to an earlier copy of ${name}`,
+  invite: (name) => `invite someone to ${name}`,
+  set_role: (name) => `change a role on ${name}`,
+  remove_person: (name) => `remove someone from ${name}`,
+  publish_draft: (name) => `publish a draft of ${name}`,
+  close_draft: (name) => `close the draft of ${name}`,
+  merge: (name) => `merge ${name}`,
+}
+
+export function unseenWords({ name = "the page", kind, refusal, isLost }: UnseenEnd): {
+  readonly title: string
+  readonly body: string
+} {
+  return isLost
+    ? { title: `Look at ${name} again`, body: lostWords({ kind }) }
+    : { title: `Couldn’t ${undone[kind](name)}`, body: refusalWords(refusal) }
 }

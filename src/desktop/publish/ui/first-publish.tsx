@@ -6,7 +6,7 @@ import { AccessRow, SwitchRow } from "./access-rows"
 import { AddressField, type AddressFault } from "./address-field"
 import { SharingNote, isBusy, isMoving } from "./change-note"
 import { FrameCancel, ShareFrame } from "./share-frame"
-import { useKeyFirst } from "./key-first"
+import { waitingForKey, useKeyFirst } from "./key-first"
 import type { Sharing } from "./use-sharing"
 
 type RefusedAddress = { readonly name: string; readonly fault: AddressFault }
@@ -71,7 +71,11 @@ export function FirstPublish({
             disabled={busy || (isPublic && !good)}
             onClick={isPublic ? publish : keyFirst.start}
           >
-            {isMoving(sharing) ? "Publishing…" : "Publish"}
+            {keyFirst.isAsking
+              ? waitingForKey
+              : isMoving(sharing)
+                ? "Publishing…"
+                : "Publish"}
           </Button>
         </>
       }

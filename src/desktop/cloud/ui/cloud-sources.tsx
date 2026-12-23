@@ -18,6 +18,7 @@ export interface CloudSources {
   readonly accountKey?: AccountKeySource
   readonly usage?: UsageSource
   readonly vaultHere?: () => boolean
+  readonly on?: (gatewayId: string) => CloudSources | undefined
 }
 
 interface CloudPorts {
@@ -62,7 +63,9 @@ export function useCloudSources(): CloudSources {
 }
 
 export type HeldControls<T, C> = HeldView<T, C> &
-  Pick<HeldSource<T, C>, "send" | "retry" | "dismiss" | "reread">
+  Pick<HeldSource<T, C>, "send" | "retry" | "dismiss" | "reread"> & {
+    readonly held: HeldSource<T, C>
+  }
 
 type OwnPorts<T, C> = Omit<HeldPorts<T, C>, "newId">
 
@@ -114,7 +117,7 @@ function useControls<T, C>(held: HeldSource<T, C>): HeldControls<T, C> {
   const view = useSyncExternalStore(held.subscribe, held.view)
   const { send, retry, dismiss, reread } = held
   return useMemo(
-    () => ({ ...view, send, retry, dismiss, reread }),
-    [view, send, retry, dismiss, reread],
+    () => ({ ...view, send, retry, dismiss, reread, held }),
+    [view, send, retry, dismiss, reread, held],
   )
 }

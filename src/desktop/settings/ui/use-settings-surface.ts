@@ -129,11 +129,13 @@ export function useSettingsSurface({
   hostKind,
   browserSurface,
   tab: openedOn,
+  environment: openedFor,
   onClose,
 }: {
   hostKind: HostKind
   browserSurface: boolean
   tab?: SettingsTabId
+  environment?: string | undefined
   onClose: () => void
 }): SettingsSurfaceModel {
   const [theme] = useThemePreference()
@@ -224,8 +226,9 @@ export function useSettingsSurface({
   const environments = useEnvironments()
   const reachesLocal = isLocalWorkspace || environments.length > 1
   const [visitingLocal, setVisitingLocal] = useState(false)
-  const [environmentChoice, setEnvironmentChoice] =
-    useState<EnvironmentChoice>(allEnvironments)
+  const [environmentChoice, setEnvironmentChoice] = useState<EnvironmentChoice>(
+    openedFor === undefined ? allEnvironments : { kind: "one", id: openedFor },
+  )
   const pickEnvironment = (choice: EnvironmentChoice) => {
     setVisitingLocal(false)
     setEnvironmentChoice(choice)

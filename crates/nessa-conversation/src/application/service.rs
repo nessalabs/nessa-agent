@@ -66,7 +66,7 @@ pub use project_rules::{
 };
 mod artifact_comments;
 mod artifact_readers;
-pub use artifact_readers::ArtifactReach;
+pub use artifact_readers::{ArtifactAdmission, ArtifactReach};
 mod artifact_reads;
 pub use artifact_reads::{ArtifactRow, ArtifactText, ArtifactsPage, ReadArtifactError};
 mod artifact_library;
