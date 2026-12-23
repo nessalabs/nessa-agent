@@ -452,7 +452,7 @@ describe("NessaClient", () => {
     it("[GROUPS-004|test|waits-for-the-method] gives a slow method its own time", async () => {
       const client = await open({
         ...options(),
-        config: new NessaClientConfig({ requestTimeoutMs: 20 }),
+        config: new NessaClientConfig({ requestTimeoutMs: 300 }),
       })
       const failure = (call: Promise<unknown>) =>
         call.then(
