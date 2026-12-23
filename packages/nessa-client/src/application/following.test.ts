@@ -390,7 +390,7 @@ describe("a connection that misbehaves", () => {
     setup.nothingLeft()
   })
 
-  it.each(["watch", "open", "stop"] as const)(
+  it.each(["watch", "open", "stop", "unwatch"] as const)(
     "[FOLLOW-013|test|throws] leaves nothing when %s throws",
     async (call) => {
       const setup = follow()
@@ -398,10 +398,10 @@ describe("a connection that misbehaves", () => {
       const broken = new Error("broken")
       gateway.breaks[call] = broken
       const first = loop.next()
-      if (call === "stop") {
+      if (call === "stop" || call === "unwatch") {
         await loop.return()
         expect(await first).toEqual({ done: true, value: undefined })
-        gateway.served.clear()
+        if (call === "stop") gateway.served.clear()
       } else {
         await expect(first).rejects.toBe(broken)
       }
@@ -409,6 +409,26 @@ describe("a connection that misbehaves", () => {
       setup.nothingLeft()
     },
   )
+
+  it("[FOLLOW-013|test|clock-throws] throws what the clock threw, and leaves", async () => {
+    const setup = follow()
+    const first = setup.loop.next()
+    setup.timing.broken = new Error("no timers")
+    setup.gateway.end({ again: true })
+    await expect(first).rejects.toThrow("no timers")
+    expect(await setup.loop.next()).toEqual({ done: true, value: undefined })
+    setup.nothingLeft()
+  })
+
+  it("[FOLLOW-013|test|refused-unwatch-throws] throws the refusal, not what unwatch threw", async () => {
+    const setup = follow()
+    setup.gateway.breaks.unwatch = new Error("broken")
+    const first = setup.loop.next()
+    setup.gateway.end({ again: false, refusal: { code: "deleted" } })
+    await expect(first).rejects.toEqual({ code: "deleted" })
+    expect(await setup.loop.next()).toEqual({ done: true, value: undefined })
+    setup.nothingLeft()
+  })
 
   it("[FOLLOW-013|test|lost-by-stopping] keeps what a stop tells it", async () => {
     const { gateway, loop, states } = follow({ after: "0" })

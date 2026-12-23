@@ -93,7 +93,7 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
   never thrown.
 - **What the loop needs of a connection** is in `ports/follow-link.ts`: it tells at once
   whether it is up, and later each change. It may call back before `open` returns.
-  `onState` is synchronous.
+  `onState` is synchronous. It is not called for an ending, which the loop throws.
 - **An open is answered at once, before any read.** It only says that the open is well
   formed and within the limit. It takes no request slot, and neither does a stop, so many
   follows can open together after a lost connection. Their reads
@@ -267,7 +267,7 @@ retires the page and its model, or cuts them down to what is left.
   Required scenarios: seeded-orders
   Tier: pr
 - **FOLLOW-013**: The loop leaves nothing and never hangs when the connection misbehaves: an open that ends before it returns, a call that throws, a stop that brings other news, late frames of an earlier open, or a connection that is gone for good, whose reason is thrown after what waited.
-  Required scenarios: ends-at-once, gone-for-good, throws, lost-by-stopping, stop-leaves-again, late-frames
+  Required scenarios: ends-at-once, gone-for-good, throws, clock-throws, refused-unwatch-throws, lost-by-stopping, stop-leaves-again, late-frames
   Tier: pr
 
 The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.

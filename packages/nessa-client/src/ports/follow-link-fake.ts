@@ -10,7 +10,7 @@ export class FakeFollowGateway implements FollowLink<number, FakeRefusal> {
   listeners = 0
   whenOpened: (() => void) | undefined
   whenStopped: (() => void) | undefined
-  breaks: { [call in "watch" | "open" | "stop"]?: Error } = {}
+  breaks: { [call in "watch" | "open" | "stop" | "unwatch"]?: Error } = {}
   private heard: LinkHeard<FakeRefusal> | undefined
 
   constructor(private connected = true) {}
@@ -23,6 +23,7 @@ export class FakeFollowGateway implements FollowLink<number, FakeRefusal> {
     return () => {
       this.listeners -= 1
       this.heard = undefined
+      if (this.breaks.unwatch) throw this.breaks.unwatch
     }
   }
 
@@ -85,12 +86,14 @@ export class FakeFollowGateway implements FollowLink<number, FakeRefusal> {
 }
 
 export class FakeFollowTiming implements FollowTiming {
+  broken: Error | undefined
   private now = 0
   private readonly timers = new Set<{ readonly at: number; readonly run: () => void }>()
 
   constructor(readonly chance: () => number = () => 1) {}
 
   after(ms: number, run: () => void): () => void {
+    if (this.broken) throw this.broken
     const timer = { at: this.now + ms, run }
     this.timers.add(timer)
     return () => this.timers.delete(timer)

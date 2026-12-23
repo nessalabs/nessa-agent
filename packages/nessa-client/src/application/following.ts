@@ -115,7 +115,7 @@ class Loop<Change, Refusal> {
     this.options.signal?.removeEventListener("abort", this.leave)
     const unwatch = this.unwatch
     this.unwatch = undefined
-    unwatch?.()
+    if (unwatch) this.attempt(unwatch)
   }
 
   private become(next: {
@@ -147,7 +147,7 @@ class Loop<Change, Refusal> {
     this.settling = true
     while (this.give() || this.reopen() || this.tell());
     this.settling = false
-    this.time()
+    this.attempt(() => this.time())
   }
 
   private give(): boolean {
@@ -203,8 +203,9 @@ class Loop<Change, Refusal> {
     const { phase } = this.follow
     const rests = phase.at === "between" && phase.resting !== undefined
     if (!rests) {
-      this.endPause?.()
+      const endPause = this.endPause
       this.endPause = undefined
+      endPause?.()
     } else {
       this.endPause ??= this.timing.after(
         pauseMs(this.follow, this.timing.chance()),
@@ -215,8 +216,9 @@ class Loop<Change, Refusal> {
       )
     }
     if (stateOf(this.follow)?.state !== "live") {
-      this.endSteady?.()
+      const endSteady = this.endSteady
       this.endSteady = undefined
+      endSteady?.()
     } else {
       this.endSteady ??= this.timing.after(FOLLOW_STEADY_MS, () => {
         this.become({ follow: steady(this.follow, this.follow.open) })
