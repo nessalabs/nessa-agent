@@ -359,7 +359,7 @@ nessa-server composition/host_command.rs   (one `nessa host` command)
    |        LaptopRegistry in host_registry.rs makes the remote.* calls
    v
 nessa-gateway-desk host_client
-   entrypoint     arguments -> HostInvocation
+   (the gateway's cli/entrypoint/host.rs reads the arguments -> HostInvocation)
    application    install / host_status / remove_host / open_host, ports only
    domain         Operation (this chart), Cause, Platform, GatewayId
    infrastructure SshHostLink (sh -s steps, nonces, uploads, discard),
