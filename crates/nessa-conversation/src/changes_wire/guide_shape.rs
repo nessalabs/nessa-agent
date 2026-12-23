@@ -1,5 +1,5 @@
-use crate::application::GuideShape;
-use crate::domain::GuideOutline;
+use nessa_changes::application::GuideShape;
+use nessa_changes::domain::GuideOutline;
 use serde_json::{json, Value};
 
 const SCHEMA_JSON: &str = include_str!("../../../../protocol/product/v1.json");
@@ -124,5 +124,5 @@ fn utf8_max_bytes<'a>(
 }
 
 #[cfg(test)]
-#[path = "../../tests/infrastructure/guide_shape.rs"]
+#[path = "../../tests/changes_wire/guide_shape.rs"]
 mod tests;

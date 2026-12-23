@@ -1,4 +1,4 @@
-use crate::domain::{GuideOutline, GuideRef, SequenceOutline};
+use nessa_changes::domain::{GuideOutline, GuideRef, SequenceOutline};
 use nessa_protocol::product::generated::{ChangeGuide, FileRef, Sequence};
 use serde_json::Value;
 

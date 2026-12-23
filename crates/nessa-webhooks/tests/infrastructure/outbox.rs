@@ -6,8 +6,8 @@ use crate::application::{
 use crate::domain::{Destination, Observation, Outcome};
 use crate::infrastructure::outbox::stop::SavedStop;
 use nessa_auth::domain::{CredentialId, Initiator, OrganizationId, PrincipalId, RevocationCause};
+use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{Error, ErrorCode};
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sync::replication::domain::{Id, Scope};
 use serde_json::{json, Value};
 use std::future::Future;

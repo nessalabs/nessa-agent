@@ -6,7 +6,26 @@ rust-version = "1.89"
 publish = false
 description = "The gateway's handlers for sessions and the projects they are in"
 
+[features]
+contract-tests = ["dep:nessa-auth"]
+
 [dependencies]
+nessa-artifacts = { path = "../nessa-artifacts" }
+nessa-auth = { path = "../nessa-auth", optional = true }
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-protocol = { path = "../nessa-protocol" }
+async-trait = "0.1"
+
+[dev-dependencies]
+nessa-auth = { path = "../nessa-auth" }
+nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+nessa-gateway-sessions = { path = ".", features = ["contract-tests"] }
+nessa-types = { path = "../nessa-types" }
+tokio = { version = "1", features = ["macros", "rt"] }
+uuid = { version = "1", features = ["v4"] }
 
 [lints]
 workspace = true

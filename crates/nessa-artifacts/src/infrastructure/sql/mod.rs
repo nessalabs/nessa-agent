@@ -32,7 +32,7 @@ use nessa_auth::{
     application::{group_admin::GroupResources, ports::AccessError},
     domain::{GroupRefusal, Owner},
 };
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sql::{params, SqlError, SqlStore, Tx};
 use rows::{Head, Kept};
 use std::{
