@@ -1196,7 +1196,8 @@ its chart and model are [Carry one request through the gateway](state/services/g
 | `crates/nessa-gateway-people` | Handlers for groups, people, credentials, organizations and shares |
 | `crates/nessa-gateway-machines` | Handlers for devices, cloud boxes, agent accounts, model keys, budgets and usage |
 | `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice |
-| `crates/nessa-gateway-work` | Handlers for artifacts, issues, providers, webhooks and plugins |
+| `crates/nessa-gateway-work` | Handlers for artifacts, issues, providers and plugins, and the store and audit of plugins |
+| `crates/nessa-installed-apps` | What installing, updating, setting up and removing a plugin does, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews |
 
 ```text

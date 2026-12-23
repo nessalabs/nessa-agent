@@ -22,9 +22,9 @@ model:
   config: tla/services/gateway/AppPackageTransfer.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-02T08:21:53.095Z
+  date: 2026-12-23T13:05:43.079Z
   config: tla/services/gateway/AppPackageTransfer.cfg
-  modelDigest: ba2e5188ff0ec4b6756ad88e65c1e5f22dcef08510165fee6e43d2890f581271
+  modelDigest: 93f8b1d9f393fae9c4da4496c14159ab95041d617fbed2e95f519974ec02a386
   states: 288
   held:
     - TypeOK

@@ -24,9 +24,9 @@ model:
 modelCheck:
   sourceRevision: "6ea46a19561d983d851c25789af5f97483a8c439"
   checker: tlc-1.7.4
-  date: 2026-12-20T18:36:00.460Z
+  date: 2026-12-23T13:05:43.932Z
   config: tla/services/gateway/AppPrincipalTeardown.cfg
-  modelDigest: ce670e73063cbab56d4869c4521574d2320214d3e95cf584f09f26281dedfee3
+  modelDigest: 4376ed071f00a5a540940be35f1b007724592d5f71e8aa48cffdad4b95fe5f3d
   states: 327
   held:
     - TypeOK
