@@ -15,7 +15,7 @@ sources:
   - crates/nessa-acp/src/executions/worker.rs
   - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
   - crates/nessa-agent-ports/src/agent_execution/sessions/handoffs.rs
-  - crates/nessa-conversation/src/application/service/handoffs.rs
+  - crates/nessa-conversation/src/application/service/moving/handoffs.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/StartFresh.tla

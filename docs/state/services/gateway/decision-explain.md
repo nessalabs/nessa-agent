@@ -11,7 +11,7 @@ summary: After a person settles an ask, only that settler may attach or replace
 sources:
   - docs/state/tla/services/gateway/DecisionExplain.tla
   - crates/nessa-conversation-core/src/decision_explain.rs
-  - crates/nessa-conversation/src/application/service/decision_log.rs
+  - crates/nessa-conversation/src/application/service/reviewing/decision_log.rs
   - crates/nessa-conversation/src/application/access_policy.rs
   - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/decisions.cedar
   - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar

@@ -13,8 +13,8 @@ sources:
   - src/desktop/workspace/model/project-place.ts
   - src/desktop/workspace/model/project-place.test.ts
   - src/desktop/workspace/adapters/store/place-commands.ts
-  - crates/nessa-conversation/src/application/service/channels.rs
-  - crates/nessa-conversation/src/application/service/folder_copies.rs
+  - crates/nessa-conversation/src/application/service/moving/channels.rs
+  - crates/nessa-conversation/src/application/service/moving/folder_copies.rs
   - crates/nessa-conversation-stores/src/infrastructure/folder_copies.rs
   - crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes.rs
 diagramLinks: {}

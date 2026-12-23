@@ -75,7 +75,7 @@ export const TENANT_GLOBALS = {
       "an environment process's own tunnel secret; nothing in a gateway or a cell calls install_tunnel_secret",
     ),
   },
-  "crates/nessa-conversation/src/application/service/handoffs.rs": {
+  "crates/nessa-conversation/src/application/service/moving/handoffs.rs": {
     NEXT_SEED: numbers(
       "AtomicU64",
       "tells one fork seeding from another of the same request",

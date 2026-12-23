@@ -12,7 +12,7 @@ provider session.
 ## When an agent is parked
 
 The gateway looks at every live conversation every few seconds
-(`service/parking.rs`). It parks one when all of these hold:
+(`service/ending/parking.rs`). It parks one when all of these hold:
 
 - `limits.agentIdleSeconds` is not 0, and that long has passed since the
   conversation was last touched: opened, read or sent a message, or seen busy, watched

@@ -1,7 +1,7 @@
 //! Source-bound admission shares the real mutation-command fixture and provider.
-use super::super::super::{
-    thread_report_admission::source_chain_is_unstopped, AgentEnd, LeaseEndCause, McpAppInitiator,
-    StopBy,
+use super::super::super::super::{
+    sending::thread_report_admission::source_chain_is_unstopped, AgentEnd, LeaseEndCause,
+    McpAppInitiator, StopBy,
 };
 use super::*;
 use crate::application::{
