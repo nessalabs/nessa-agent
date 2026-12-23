@@ -334,7 +334,7 @@ it.each([
   "invalid_request",
   "conversation_not_found",
 ] as const)("reports %s as refused before anything reached the server", async (code) => {
-  const cause = new NessaRpcError(code, "mcp_timed_out")
+  const cause = new NessaRpcError(code, "mcp_timed_out", undefined, undefined, "no")
   const error = await failure(
     api(() => Promise.reject(cause)).callTool(conversationId, app, "charts", "list"),
   )
@@ -575,12 +575,11 @@ it.each([
 
 it("reports a resource that is not an app's HTML as refused before anything changed", async () => {
   const error = await failure(
-    api(() => Promise.reject(new NessaRpcError("mcp_app_unknown", "x"))).readResource(
-      conversationId,
-      app,
-      "charts",
-      "ui://charts/data.json",
-    ),
+    api(() =>
+      Promise.reject(
+        new NessaRpcError("mcp_app_unknown", "x", undefined, undefined, "no"),
+      ),
+    ).readResource(conversationId, app, "charts", "ui://charts/data.json"),
   )
   expect(error).toMatchObject({ code: "mcp_app_unknown", uncertain: false })
 })
@@ -804,7 +803,9 @@ it.each([
 it("reports a refused release as certain and a lost one as uncertain", async () => {
   const refused = await failure(
     api(() =>
-      Promise.reject(new NessaRpcError("conversation_not_found", "x")),
+      Promise.reject(
+        new NessaRpcError("conversation_not_found", "x", undefined, undefined, "no"),
+      ),
     ).releaseApp(conversationId, app),
   )
   expect(refused).toBeInstanceOf(NessaConversationControlError)
@@ -1333,7 +1334,7 @@ describe("an app speaking in its conversation (#390)", () => {
   )
 
   it("K9: is certain a message refused while a turn runs became no turn", async () => {
-    const cause = new NessaRpcError("turn_running", "busy")
+    const cause = new NessaRpcError("turn_running", "busy", undefined, undefined, "no")
     const error = await failure(
       api(() => Promise.reject(cause)).sendMessage(conversationId, app, "charts", "hi"),
     )
@@ -1361,7 +1362,13 @@ describe("an app speaking in its conversation (#390)", () => {
         mcpApps.updateModelContext(conversationId, app, "charts", { text: "x" }),
     ]) {
       const error = await failure(
-        ask(api(() => Promise.reject(new NessaRpcError(code, "refused")))),
+        ask(
+          api(() =>
+            Promise.reject(
+              new NessaRpcError(code, "refused", undefined, undefined, "no"),
+            ),
+          ),
+        ),
       )
       expect(error).toBeInstanceOf(NessaMcpAppError)
       expect(error).toMatchObject({ code, uncertain: false })

@@ -164,17 +164,17 @@ export default story(
               const { executionId, text, expectedAskId } = frame.params
               if (expectedAskId) {
                 answers.push({ executionId, expectedAskId, text })
-                const refuse = (code: string) =>
+                const refuse = (code: string, applied: "no" | "unknown") =>
                   socket.send(
                     JSON.stringify({
                       type: "res",
                       id: frame.id,
                       ok: false,
-                      error: { code, message: code },
+                      error: { code, message: code, applied },
                     }),
                   )
-                if (answers.length === 1) refuse("invalid_request")
-                else loseAnswer = () => refuse("submission_unresolved")
+                if (answers.length === 1) refuse("invalid_request", "no")
+                else loseAnswer = () => refuse("submission_unresolved", "unknown")
                 return
               }
               sent.push(frame.params.expectedSelection)
@@ -185,7 +185,11 @@ export default story(
                   type: "res",
                   id: frame.id,
                   ok: false,
-                  error: { code: "selection_changed", message: "Selection changed" },
+                  error: {
+                    code: "selection_changed",
+                    message: "Selection changed",
+                    applied: "no",
+                  },
                 }),
               )
             } else server.send(raw)

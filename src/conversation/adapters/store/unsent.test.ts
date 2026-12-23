@@ -68,7 +68,7 @@ function refusingCreation(code: string) {
             "00000000-0000-4000-8000-000000000001",
             "action",
             undefined,
-            new NessaRpcError(code, "agent_startup_deadline"),
+            new NessaRpcError(code, "agent_startup_deadline", undefined, undefined, "no"),
             async () => undefined,
           ),
         ),
@@ -463,6 +463,9 @@ it("retains the default agent actually requested and the original diagnostic for
     new NessaRpcError(
       ConversationErrorCode.AgentNotConfigured,
       "provider launch diagnostic",
+      undefined,
+      undefined,
+      "no",
     ),
     async () => undefined,
   )
