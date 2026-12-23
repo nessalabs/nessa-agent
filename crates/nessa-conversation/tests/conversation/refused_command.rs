@@ -1,45 +1,29 @@
-use super::applied;
+use super::{applied, ChatCommand};
 use crate::application::ConversationError;
 use nessa_agent_ports::agent_execution::{
     agents::AgentError, permissions::PermissionSelectionState, sessions::StorageError,
 };
-use nessa_product_values::Applied;
-use nessa_gateway::product::method_list::ProductMethod;
 use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::Applied;
 
-const CHAT_CHANGES: [ProductMethod; 21] = [
-    ProductMethod::ConversationCreate,
-    ProductMethod::ConversationFork,
-    ProductMethod::ConversationSend,
-    ProductMethod::ConversationSteer,
-    ProductMethod::ConversationMessage,
-    ProductMethod::ConversationSetModel,
-    ProductMethod::ConversationSwitchAgent,
-    ProductMethod::ConversationSetApprovalMode,
-    ProductMethod::ConversationStartFresh,
-    ProductMethod::ConversationReorder,
-    ProductMethod::ConversationRemove,
-    ProductMethod::ConversationAnswer,
-    ProductMethod::ConversationAnswerQuestion,
-    ProductMethod::ConversationCancel,
-    ProductMethod::ConversationStop,
-    ProductMethod::ConversationClose,
-    ProductMethod::ConversationRename,
-    ProductMethod::ConversationArchive,
-    ProductMethod::ConversationUnarchive,
-    ProductMethod::ConversationShare,
-    ProductMethod::ConversationDelete,
+const CHAT_COMMANDS: [ChatCommand; 6] = [
+    ChatCommand::Answer,
+    ChatCommand::ChooseAgentOrModel,
+    ChatCommand::Close,
+    ChatCommand::Delete,
+    ChatCommand::Submit,
+    ChatCommand::Other,
 ];
 
-fn certain(error: &ConversationError) -> Vec<ProductMethod> {
-    CHAT_CHANGES
+fn certain(error: &ConversationError) -> Vec<ChatCommand> {
+    CHAT_COMMANDS
         .into_iter()
         .filter(|command| applied(*command, error) == Applied::No)
         .collect()
 }
 
-fn all_but(left_out: &[ProductMethod]) -> Vec<ProductMethod> {
-    CHAT_CHANGES
+fn all_but(left_out: &[ChatCommand]) -> Vec<ChatCommand> {
+    CHAT_COMMANDS
         .into_iter()
         .filter(|command| !left_out.contains(command))
         .collect()
@@ -47,7 +31,7 @@ fn all_but(left_out: &[ProductMethod]) -> Vec<ProductMethod> {
 
 #[test]
 fn spec_sessarea_016_refused_before_the_work() {
-    let not_those = all_but(&[ProductMethod::ConversationDelete]);
+    let not_those = all_but(&[ChatCommand::Delete]);
     for error in [
         ConversationError::AgentNotConfigured,
         ConversationError::AgentUnavailable,
@@ -58,9 +42,9 @@ fn spec_sessarea_016_refused_before_the_work() {
     }
     assert_eq!(
         certain(&ConversationError::InvalidInput),
-        all_but(&[ProductMethod::ConversationDelete])
+        all_but(&[ChatCommand::Delete])
     );
-    assert_eq!(certain(&ConversationError::NotFound), CHAT_CHANGES);
+    assert_eq!(certain(&ConversationError::NotFound), CHAT_COMMANDS);
 }
 
 #[test]
@@ -92,8 +76,8 @@ fn spec_sessarea_016_same_words_after_the_work() {
     }
     let gone = ConversationError::Agent(AgentError::AgentUnavailable);
     for (command, expected) in [
-        (ProductMethod::ConversationSend, Applied::No),
-        (ProductMethod::ConversationClose, Applied::Unknown),
+        (ChatCommand::Submit, Applied::No),
+        (ChatCommand::Close, Applied::Unknown),
     ] {
         assert_eq!(applied(command, &gone), expected, "{command:?}");
     }
@@ -101,10 +85,7 @@ fn spec_sessarea_016_same_words_after_the_work() {
         agent: Box::new(ConversationError::AgentUnavailable),
         release: Box::new(ConversationError::Unavailable),
     };
-    assert_eq!(
-        applied(ProductMethod::ConversationClose, &close),
-        Applied::Unknown
-    );
+    assert_eq!(applied(ChatCommand::Close, &close), Applied::Unknown);
 }
 
 #[test]
@@ -112,12 +93,7 @@ fn spec_sessarea_016_said_by_the_work_itself() {
     let kept = ConversationError::SelectionNotApplied {
         code: ConversationErrorCode::TemporarilyUnavailable,
     };
-    for command in [
-        ProductMethod::ConversationSetModel,
-        ProductMethod::ConversationSwitchAgent,
-    ] {
-        assert_eq!(applied(command, &kept), Applied::No);
-    }
+    assert_eq!(applied(ChatCommand::ChooseAgentOrModel, &kept), Applied::No);
     for (selection, expected) in [
         (PermissionSelectionState::Pending, Applied::No),
         (PermissionSelectionState::Consumed, Applied::Unknown),
@@ -127,27 +103,10 @@ fn spec_sessarea_016_said_by_the_work_itself() {
             error: AgentError::AgentUnavailable,
             selection,
         };
-        assert_eq!(
-            applied(ProductMethod::ConversationAnswer, &answered),
-            expected
-        );
+        assert_eq!(applied(ChatCommand::Answer, &answered), expected);
     }
     assert_eq!(
-        applied(
-            ProductMethod::ConversationSend,
-            &ConversationError::AskChanged
-        ),
+        applied(ChatCommand::Submit, &ConversationError::AskChanged),
         Applied::No
-    );
-}
-
-#[test]
-fn spec_sessarea_016_a_method_that_is_not_listed_cannot_tell() {
-    assert_eq!(
-        applied(
-            ProductMethod::ConversationResetSandbox,
-            &ConversationError::NotFound
-        ),
-        Applied::Unknown
     );
 }

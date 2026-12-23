@@ -88,6 +88,8 @@ use nessa_auth::{
     domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
 };
 #[cfg(unix)]
+use nessa_contract_machines::shapes::{AgentModelOption, AgentOption, AgentsListResult};
+#[cfg(unix)]
 use nessa_conversation_stores::infrastructure::NessaRecordWatches;
 #[cfg(unix)]
 use nessa_conversation_stores::infrastructure::{
@@ -104,12 +106,12 @@ use nessa_conversation_stores::infrastructure::{
 };
 use nessa_gateway::nessa_cloud::{builders::PageKeysNotReady, publish::Approvers};
 use nessa_local_database::OpenError;
+use nessa_product_values::shapes::{
+    ApprovalMode as WireApprovalMode, ApprovalModeChoice as WireApprovalModeChoice,
+};
 #[cfg(unix)]
 use nessa_projection::{McpToolUis, NoMcpToolUis};
 use nessa_protocol::clock::Clock as ServerClock;
-#[cfg(unix)]
-use nessa_contract_machines::shapes::{AgentModelOption, AgentOption, AgentsListResult};
-use nessa_product_values::shapes::{ApprovalMode as WireApprovalMode, ApprovalModeChoice as WireApprovalModeChoice};
 #[cfg(unix)]
 use nessa_sdk::clock::RuntimeClock;
 #[cfg(unix)]
