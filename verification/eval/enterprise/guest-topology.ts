@@ -28,6 +28,13 @@ import { waitFor } from "../src/wait.ts"
 
 const STOP_KILL_MS = 5_000
 
+async function healthyInTime(url: string, abort: AbortSignal): Promise<void> {
+  const late = AbortSignal.timeout(60_000)
+  await waitHealthy(url, AbortSignal.any([abort, late]))
+  abort.throwIfAborted()
+  if (late.aborted) throw new Error(`the gateway at ${url} did not start within 60 s`)
+}
+
 export type OrgKeys = {
   readonly organizationId: string
   readonly organizationName: string
@@ -250,7 +257,7 @@ export async function startPersonalGateway(
         tag: `eval-personal-${options.instance}-${port}`,
       })
       child = started
-      await waitHealthy(url, AbortSignal.any([signal, AbortSignal.timeout(60_000)]))
+      await healthyInTime(url, signal)
     }
 
     const connectOwner = async (): Promise<PersonClient> => {
@@ -385,7 +392,7 @@ export async function startHostedOrgGateway(
       env,
       tag: `eval-hosted-org-${options.instance}-${port}`,
     })
-    await waitHealthy(url, AbortSignal.any([abort, AbortSignal.timeout(60_000)]))
+    await healthyInTime(url, abort)
 
     const heldIdp = idp
     const heldChild = child
