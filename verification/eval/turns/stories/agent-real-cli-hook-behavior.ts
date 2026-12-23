@@ -7,7 +7,7 @@ import { replyText } from "../turns.ts"
 
 const HOOK_CMD = join(
   repoRoot,
-  "crates/nessa-sdk/tests/infrastructure/acp/contracts/hook_cmd.py",
+  "crates/nessa-acp/tests/acp/contracts/hook_cmd.py",
 )
 
 function readHookEvents(logPath: string): readonly Record<string, unknown>[] {

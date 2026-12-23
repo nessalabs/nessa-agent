@@ -398,7 +398,7 @@ fn anthropic_model() -> ModelMetadata {
         image: false,
         audio: false,
     };
-    ModelMetadata::from_dto(
+    ModelMetadataDto::into_metadata(
         ModelMetadataDto {
             provider: "anthropic".into(),
             model_id: "exact-fixture-model".into(),
@@ -437,8 +437,8 @@ async fn a_tools_disabled_agent_opens_and_deletes_with_a_server_saved() {
         ..runtime()
     };
     let workspace = tempfile::tempdir().unwrap();
-    let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../nessa-sdk/tests/infrastructure/acp/contracts/fixtures");
+    let fixtures =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../nessa-acp/tests/acp/contracts/fixtures");
     // Composed before anything is saved, as the gateway composes it.
     let composed = |handler: &str, arguments: &[&str]| {
         let mut acp = launch_configuration(

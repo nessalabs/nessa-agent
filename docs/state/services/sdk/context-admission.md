@@ -10,12 +10,12 @@ summary: "One manager opening captures a terminal prefix before waiting; later
 parent: sdk
 sourceRevision: "719dfce93892e09dcb95e86a060b6d2f42c8f3cc"
 sources:
-  - crates/nessa-sdk/src/application/agent_execution/sessions/manager.rs
-  - crates/nessa-sdk/src/application/agent_execution/providers/ports.rs
-  - crates/nessa-sdk/src/domain/agent_execution/sessions/value_objects/attachment.rs
-  - crates/nessa-sdk/src/infrastructure/acp/vendors/claude/sessions/binding.rs
+  - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs
+  - crates/nessa-agent-engine/src/agent_execution/providers/ports.rs
+  - crates/nessa-agent-domain/src/agent_execution/sessions/value_objects/attachment.rs
+  - crates/nessa-acp/src/vendors/claude/sessions/binding.rs
   - crates/nessa-gateway/src/agents/infrastructure/vendors/claude/credentialed.rs
-  - crates/nessa-sdk/tests/infrastructure/acp/contracts/current_context.rs
+  - crates/nessa-acp/tests/acp/contracts/current_context.rs
   - docs/design/durable-sessions-resume.md
 model:
   spec: tla/services/sdk/ContextAdmission.tla

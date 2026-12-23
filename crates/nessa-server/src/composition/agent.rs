@@ -629,13 +629,11 @@ fn model_by_id(
     } else {
         catalog.models()
     };
-    let model = ModelMetadata::from_dto(
-        models
-            .select(catalog_provider(agent, catalog), model_id)
-            .map_err(|e| RunError::Agent(e.to_string()))?,
-        catalog.agents(),
-    )
-    .map_err(|e| RunError::Agent(e.to_string()))?;
+    let model = models
+        .select(catalog_provider(agent, catalog), model_id)
+        .map_err(|e| RunError::Agent(e.to_string()))?
+        .into_metadata(catalog.agents())
+        .map_err(|e| RunError::Agent(e.to_string()))?;
     nessa_sdk::infrastructure::acp::vendors::with_image_defaults(agent, model)
         .map_err(|e| RunError::Agent(e.to_string()))
 }

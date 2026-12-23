@@ -30,7 +30,7 @@ constructed by the host after authorization. A `Submitter` pairs it with the
 turn's `Initiation`: `Submitter::owner` for the conversation's owner. Every turn's
 tools run unchecked for now; the record says so. The SDK does not guess token counts
 or treat a caller-supplied principal string as authenticated identity. See the
-[complete queued interaction](../../src/application/agent_execution/agents/agent.rs)
+[complete queued interaction](../../../nessa-agent-engine/src/agent_execution/agents/agent.rs)
 and the [executable provider composition example](../../examples/claude_acp.rs) for composition.
 
 Omit the local key with `SessionManager::open(None, storage, clock)` to create a fresh
@@ -546,9 +546,9 @@ audit failure alone does not keep a background cleanup loop alive.
 
 The existing UI echo flow is still separate; wiring its authenticated commands to
 Agent remains gateway integration work. Test providers live in tests. The
-[Agent application tests](../../tests/application/agent_execution/agents.rs),
-[storage tests](../../tests/infrastructure/session_storage.rs), and
-[ACP Agent integration](../../tests/infrastructure/acp/contracts/agents.rs) exercise
+[Agent application tests](../../../nessa-agent-engine/tests/application/agent_execution/agents.rs),
+[storage tests](../../../nessa-session-store/tests/session_storage/mod.rs), and
+[ACP Agent integration](../../../nessa-acp/tests/acp/contracts/agents.rs) exercise
 persistence, failures, reconstruction, close/resume, and hook behavior without
 calling a model.
 

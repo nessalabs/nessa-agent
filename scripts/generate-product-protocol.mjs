@@ -204,17 +204,17 @@ const mcpServerRules = {}
 {
   const rules = schema["x-mcpServerRules"]
   const owners = {
-    maxServers: ["acp/sessions/config.rs", "MAX_MCP_SERVERS"],
-    nameMaxBytes: ["acp/sessions/config.rs", "MAX_MCP_SERVER_NAME_BYTES"],
-    maxArgs: ["acp/sessions/config.rs", "MAX_MCP_SERVER_ARGS"],
-    argMaxBytes: ["acp/sessions/config.rs", "MAX_MCP_SERVER_ARG_BYTES"],
-    environmentNameMaxBytes: ["mcp/servers.rs", "MAX_MCP_ENVIRONMENT_NAME_BYTES"],
+    maxServers: ["nessa-agent-engine/src/agent_execution/mcp_servers/server.rs", "MAX_MCP_SERVERS"],
+    nameMaxBytes: ["nessa-agent-engine/src/agent_execution/mcp_servers/server.rs", "MAX_MCP_SERVER_NAME_BYTES"],
+    maxArgs: ["nessa-agent-engine/src/agent_execution/mcp_servers/server.rs", "MAX_MCP_SERVER_ARGS"],
+    argMaxBytes: ["nessa-agent-engine/src/agent_execution/mcp_servers/server.rs", "MAX_MCP_SERVER_ARG_BYTES"],
+    environmentNameMaxBytes: ["nessa-mcp-client/src/servers.rs", "MAX_MCP_ENVIRONMENT_NAME_BYTES"],
   }
   if (!rules || Object.keys(rules).length !== Object.keys(owners).length)
     throw new Error("MCP server rules must name exactly the SDK's bounds")
   for (const [name, [file, constant]] of Object.entries(owners)) {
     const source = readFileSync(
-      resolve(root, `crates/nessa-sdk/src/infrastructure/${file}`),
+      resolve(root, `crates/${file}`),
       "utf8",
     )
     const owned = Number(
@@ -299,11 +299,11 @@ const nessaRelay = schema["x-nessaRelay"]
 }
 
 const sdkFrames = readFileSync(
-  resolve(root, "crates/nessa-sdk/src/infrastructure/session_storage/stream_fact.rs"),
+  resolve(root, "crates/nessa-session-store/src/stream_fact.rs"),
   "utf8",
 )
 const sdkSource = readFileSync(
-  resolve(root, "crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs"),
+  resolve(root, "crates/nessa-session-store/src/record_source.rs"),
   "utf8",
 )
 const maxOrdinaryResponseBytes = schema["x-frameBytes"]?.maxPayloadBytes
@@ -651,7 +651,7 @@ if (!Number.isSafeInteger(schema.$defs.ConversationSharesResult["x-maxGrants"]))
 const reviewLimits = readFileSync(
   resolve(
     root,
-    "crates/nessa-sdk/src/domain/agent_execution/permissions/value_objects/review_limits.rs",
+    "crates/nessa-agent-domain/src/agent_execution/permissions/value_objects/review_limits.rs",
   ),
   "utf8",
 )
@@ -680,7 +680,7 @@ if (
 const questionLimits = readFileSync(
   resolve(
     root,
-    "crates/nessa-sdk/src/domain/agent_execution/questions/value_objects/question.rs",
+    "crates/nessa-agent-domain/src/agent_execution/questions/value_objects/question.rs",
   ),
   "utf8",
 )
@@ -720,7 +720,7 @@ const planSteps = (() => {
     readFileSync(
       resolve(
         root,
-        "crates/nessa-sdk/src/application/agent_execution/executions/events.rs",
+        "crates/nessa-agent-engine/src/agent_execution/executions/events.rs",
       ),
       "utf8",
     )
@@ -748,7 +748,7 @@ const ownedConstant = (path, name, type) => {
 }
 const artifactVersions = (() => {
   const owned = ownedConstant(
-    "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs",
+    "crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/artifact_ask.rs",
     "MAX_VERSIONS",
     "u32",
   )
@@ -763,7 +763,7 @@ const artifactVersions = (() => {
 })()
 {
   const quote = ownedConstant(
-    "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs",
+    "crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/artifact_ask.rs",
     "MAX_QUOTE_BYTES",
     "usize",
   )

@@ -22,7 +22,7 @@ const STARTUP_STDERR_BYTES: u64 = 4096;
 const PYTHON: &str = "NESSA_MCP_EVENTS_TEST_PYTHON";
 const FIXTURE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../nessa-sdk/tests/infrastructure/mcp/fixtures/events_beta/server.py"
+    "/../nessa-mcp-client/tests/mcp/fixtures/events_beta/server.py"
 );
 
 #[derive(Deserialize)]

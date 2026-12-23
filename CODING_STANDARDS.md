@@ -933,7 +933,7 @@ bound to a variable first is held by review.
 
 ## SDK API documentation
 
-Treat `crates/nessa-sdk` as a library consumed without access to this repository's
+Treat `crates/nessa-sdk`, and the crates it re-exports, as a library consumed without access to this repository's
 review conversations. New and changed public APIs require Rustdoc on modules,
 types/traits, enum variants, public fields, constructors, and methods. Describe
 purpose and responsibility rather than restating the identifier.

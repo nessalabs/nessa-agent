@@ -65,18 +65,18 @@ function fixture(run) {
       "scripts/generate-product-protocol.mjs",
       "prettier.config.js",
       "package.json",
-      "crates/nessa-sdk/src/infrastructure/session_storage/stream_fact.rs",
-      "crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs",
-      "crates/nessa-sdk/src/infrastructure/acp/sessions/config.rs",
+      "crates/nessa-session-store/src/stream_fact.rs",
+      "crates/nessa-session-store/src/record_source.rs",
+      "crates/nessa-agent-engine/src/agent_execution/mcp_servers/server.rs",
       "crates/nessa-gateway/src/product/app_tabs.rs",
-      "crates/nessa-sdk/src/infrastructure/mcp/servers.rs",
+      "crates/nessa-mcp-client/src/servers.rs",
       "crates/nessa-conversation/src/domain/value_objects/channel.rs",
       "crates/nessa-conversation/src/domain/value_objects/vm_lifetime.rs",
-      "crates/nessa-sdk/src/domain/agent_execution/permissions/value_objects/review_limits.rs",
-      "crates/nessa-sdk/src/application/agent_execution/executions/events.rs",
-      "crates/nessa-sdk/src/domain/agent_execution/prompts/value_objects/artifact_ask.rs",
+      "crates/nessa-agent-domain/src/agent_execution/permissions/value_objects/review_limits.rs",
+      "crates/nessa-agent-engine/src/agent_execution/executions/events.rs",
+      "crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/artifact_ask.rs",
       "crates/nessa-artifacts/src/domain/comments.rs",
-      "crates/nessa-sdk/src/domain/agent_execution/questions/value_objects/question.rs",
+      "crates/nessa-agent-domain/src/agent_execution/questions/value_objects/question.rs",
       "crates/nessa-protocol/src/protocol/encode.rs",
       "crates/nessa-protocol/src/relay.rs",
       "crates/nessa-auth/src/domain/pairing/value_objects/wire-values.json",
@@ -358,15 +358,15 @@ test("MCP server rules publish the SDK's bounds to the client", () =>
 // Changed where it is owned, in the SDK, or retyped in the schema: either
 // way the two disagree, and nothing is published.
 for (const [rule, file, constant] of [
-  ["maxServers", "acp/sessions/config.rs", "MAX_MCP_SERVERS"],
-  ["nameMaxBytes", "acp/sessions/config.rs", "MAX_MCP_SERVER_NAME_BYTES"],
-  ["maxArgs", "acp/sessions/config.rs", "MAX_MCP_SERVER_ARGS"],
-  ["argMaxBytes", "acp/sessions/config.rs", "MAX_MCP_SERVER_ARG_BYTES"],
-  ["environmentNameMaxBytes", "mcp/servers.rs", "MAX_MCP_ENVIRONMENT_NAME_BYTES"],
+  ["maxServers", "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs", "MAX_MCP_SERVERS"],
+  ["nameMaxBytes", "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs", "MAX_MCP_SERVER_NAME_BYTES"],
+  ["maxArgs", "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs", "MAX_MCP_SERVER_ARGS"],
+  ["argMaxBytes", "nessa-agent-engine/src/agent_execution/mcp_servers/server.rs", "MAX_MCP_SERVER_ARG_BYTES"],
+  ["environmentNameMaxBytes", "nessa-mcp-client/src/servers.rs", "MAX_MCP_ENVIRONMENT_NAME_BYTES"],
 ]) {
   test(`MCP server rule ${rule} changed in the SDK alone refuses to publish`, () =>
     fixture((path) => {
-      const source = join(path, `crates/nessa-sdk/src/infrastructure/${file}`)
+      const source = join(path, `crates/${file}`)
       const before = readFileSync(source, "utf8")
       const after = before.replace(
         new RegExp(`(pub const ${constant}: usize = )([0-9_]+);`),

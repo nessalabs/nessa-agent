@@ -3966,10 +3966,76 @@ name = "nessa-account-key-core"
 version = "0.1.0"
 
 [[package]]
+name = "nessa-acp"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "event-stream",
+ "libc",
+ "markdown",
+ "nessa-agent-domain",
+ "nessa-agent-engine",
+ "nessa-agent-launch",
+ "nessa-session-store",
+ "nessa-timer",
+ "nessa-types",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "nessa-agent-credentials"
 version = "0.1.0"
 dependencies = [
  "nessa-types",
+]
+
+[[package]]
+name = "nessa-agent-domain"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "nessa-types",
+ "sha2 0.10.9",
+ "shepherd",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "nessa-agent-engine"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "data-encoding",
+ "libc",
+ "nessa-agent-domain",
+ "nessa-local-storage",
+ "nessa-session-store",
+ "nessa-sync",
+ "nessa-timer",
+ "nessa-types",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "shepherd",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
@@ -4984,6 +5050,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-mcp-client"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "libc",
+ "nessa-agent-domain",
+ "nessa-agent-engine",
+ "nessa-timer",
+ "nessa-types",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "nessa-model-egress"
 version = "0.1.0"
 dependencies = [
@@ -5238,32 +5324,18 @@ dependencies = [
 name = "nessa-sdk"
 version = "0.1.0"
 dependencies = [
- "async-trait",
- "base64 0.22.1",
- "chrono",
- "data-encoding",
- "event-stream",
- "libc",
- "markdown",
+ "nessa-acp",
+ "nessa-agent-domain",
+ "nessa-agent-engine",
  "nessa-agent-launch",
- "nessa-local-database",
- "nessa-local-storage",
- "nessa-sync",
- "nessa-timer",
+ "nessa-mcp-client",
+ "nessa-session-store",
  "nessa-types",
- "percent-encoding",
- "rusqlite",
- "serde",
  "serde_json",
- "sha2 0.10.9",
- "shepherd",
  "tempfile",
  "tokio",
  "tracing",
  "tracing-subscriber",
- "url",
- "uuid",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5363,6 +5435,30 @@ dependencies = [
  "uuid",
  "workspace_sdk",
  "zeroize",
+]
+
+[[package]]
+name = "nessa-session-store"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "data-encoding",
+ "event-stream",
+ "nessa-agent-domain",
+ "nessa-agent-engine",
+ "nessa-local-database",
+ "nessa-local-storage",
+ "nessa-sync",
+ "nessa-timer",
+ "nessa-types",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

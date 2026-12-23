@@ -93,7 +93,7 @@ harness passes each `mcpServers` entry's `env` to the stand-in it starts:
 Claude's and Codex's do (observed live; a stand-in without the token is
 refused, so one that did not would show no MCP servers at all); OpenCode's
 has not been run. The SDK
-(`crates/nessa-sdk/src/infrastructure/mcp/`) owns the protocol: the
+(`crates/nessa-mcp-client/src/`) owns the protocol: the
 handshake, `tools/list` with each tool's `_meta.ui`, `resources/read` of an
 MCP App resource, forwarding a stand-in's traffic, and each session's
 process. The gateway (`crates/nessa-gateway/src/mcp_servers/`) owns the
@@ -533,7 +533,7 @@ them. Results stay (A16).
 Each row above has at least one test, named after it:
 
 - SDK, in-process fixture servers over in-memory pipes and a manual clock
-  (`crates/nessa-sdk/tests/infrastructure/mcp/`): the handshake and declared
+  (`crates/nessa-mcp-client/tests/mcp/`): the handshake and declared
   extension, version refusal, list with pages and `_meta.ui`, a tool without
   UI, unreadable `_meta.ui`, a `_meta.ui` that is not an object
   (`a_meta_ui_that_is_not_an_object_is_no_ones`), a name listed twice
@@ -1047,7 +1047,7 @@ answer is only ever one a bound cut.
 This section is the one statement of what the restoration identity means for
 MCP servers; other documents link here. The SDK's restoration fingerprint does
 not hash the MCP servers. Its inputs are listed once, on `fingerprint` in
-[`acp/sessions/identity.rs`](../../crates/nessa-sdk/src/infrastructure/acp/sessions/identity.rs)
+[`acp/sessions/identity.rs`](../../crates/nessa-acp/src/sessions/identity.rs)
 (#391, [ADR 344](../adr/done/344-mcp-ui.md)).
 
 - **A per-open attachment.** The server list — for the gateway, its stand-ins
@@ -1101,4 +1101,4 @@ not hash the MCP servers. Its inputs are listed once, on `fingerprint` in
   release. That move is the warm-up's launch fingerprint, not the
   restoration identity, so the saved native session is resumed. Every
   other argument is hashed; the list is on `fingerprint` in
-  `crates/nessa-sdk/src/infrastructure/acp/sessions/identity.rs`.
+  `crates/nessa-acp/src/sessions/identity.rs`.

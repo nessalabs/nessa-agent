@@ -184,15 +184,29 @@ automatic session storage, hooks, invocation, and UI integration.
 
 ## DDD layers
 
-- `domain/model_metadata/`: one feature boundary, organized by DDD role:
+Each layer is its own crate, and `nessa-sdk` is the front they are used through:
+it re-exports them under one set of paths and holds no code of its own.
+
+```text
+nessa-sdk ──▶ nessa-acp ───────────┐
+    ├───────▶ nessa-mcp-client ────┤
+    ├───────▶ nessa-session-store ─┼──▶ nessa-agent-engine ──▶ nessa-agent-domain
+    └──────────────────────────────┘
+```
+
+Arrows mean "depends on". No adapter depends on another. What two of them need
+sits in the engine: the clock, MCP server settings, forwarded results, and the
+bounded JSON and provider field checks.
+
+- `nessa-agent-domain/src/model_metadata/`: one feature boundary, organized by DDD role:
   `value_objects/` groups immutable identity, capability, and description values;
   `entities/` contains the model entity; `aggregates/` contains `Catalog`, which
   protects unique identities across its model entities. Private fields and
   constructors protect valid state. These types have no serde, application, or
   infrastructure dependencies.
-- `domain/effective_capabilities/value_objects/`: immutable binding restrictions,
+- `nessa-agent-domain/src/effective_capabilities/value_objects/`: immutable binding restrictions,
   capability snapshot, typed requirements, and local validation errors.
-- `domain/agent_execution/`: feature modules `sessions`, `executions`, `tools`,
+- `nessa-agent-domain/src/agent_execution/`: feature modules `sessions`, `executions`, `tools`,
   `permissions`, `prompts`, and `subagents`, with DDD roles beneath each feature.
   Sessions own live aggregate state; tools own immutable patches/snapshots and
   identity-bearing observations; permissions own once-only decisions/cancellations;
@@ -202,7 +216,7 @@ automatic session storage, hooks, invocation, and UI integration.
   Observation acknowledgement and Completion are separate domain decisions.
   It does not run a model loop. Public imports name the feature
   explicitly.
-- `application/agent_execution/`: `agents` exposes `Agent` and its errors,
+- `nessa-agent-engine/src/agent_execution/`: `agents` exposes `Agent` and its errors,
   `subagents` the ownership coordinator that reserves, prepares, and closes
   ordinary child agents. Its private `publication` module projects audit-eligible
   identities/progress plus live safety facts; `root` owns admissions through
@@ -251,22 +265,22 @@ automatic session storage, hooks, invocation, and UI integration.
   pairs input with accepted requests, bounds retention, and projects domain state.
   No provider JSON or process handles enter this layer. See the
   [execution guides](docs/agent_execution/README.md) for the current contracts.
-- `application/`: catalog import/list/select use cases, capability projections, DTOs, and explicit
+- `nessa-agent-engine/src/`: catalog import/list/select use cases, capability projections, DTOs, and explicit
   mappings to/from domain types. Import calls domain constructors; query results
   are projections. Application errors add entry context and setup guidance.
-- `infrastructure/acp/vendors/claude/`: Claude settings, model limits, system-prompt extension, and tool schemas.
-- `infrastructure/acp/vendors/codex/`: Codex's harness identity, its approval preset, and the
+- `nessa-acp/src/vendors/claude/`: Claude settings, model limits, system-prompt extension, and tool schemas.
+- `nessa-acp/src/vendors/codex/`: Codex's harness identity, its approval preset, and the
   content normalization that keeps its terminal and resource-link updates inside the
   shared vocabulary.
-- `infrastructure/acp/vendors/opencode/`: Opencode's recorded profile, the permission policy
+- `nessa-acp/src/vendors/opencode/`: Opencode's recorded profile, the permission policy
   its launch pins, and the kind-only naming its tool wire records a review under.
   A fourth agent gets a fourth sibling here, not a branch inside one of these three.
   Shared ACP exchange, JSON-RPC framing, and process supervision live in
-  `infrastructure/acp`, `infrastructure/json_rpc`, and `infrastructure/process.rs`,
+  `nessa-acp/src`, `nessa-acp/src/json_rpc`, and `nessa-acp/src/process.rs`,
   and so does verification more than one provider needs — ordered session
   configuration moved up from `codex_acp/` to `acp/sessions/configuration.rs` when
   Opencode turned out to need the same two options.
-- `infrastructure/session_storage/`: in-memory test snapshots, private SQLite semantic records,
+- `nessa-session-store/src/`: in-memory test snapshots, private SQLite semantic records,
   and one ownership snapshot file (`ownership.sqlite3`) for the subagent graph,
   exclusive leases, bounded physical framing, unpublished units and save completion
   lineage in `save_group.rs`, explicit JSON evidence mapping,
@@ -274,7 +288,7 @@ automatic session storage, hooks, invocation, and UI integration.
   sixteen-entry process framing/hash cache used by `NessaRecordSource::bounded_head`
   and `bounded_page`; [`RecordReadStatus::Preparing`](../../docs/design/bounded-terminal-discovery.md)
   reports unfinished bounded validation. Its real SQLite tests live in
-  `tests/infrastructure/session_storage/terminal_discovery.rs`. The shared physical
+  `nessa-session-store/tests/session_storage/terminal_discovery.rs`. The shared physical
   framing validator lives in `stream_fact.rs`; request admissibility is asked of
   sync-engine before stream metadata I/O, while the SDK owns physical identity,
   retention and terminal relationships. Sync identifiers are constructed from
@@ -282,8 +296,8 @@ automatic session storage, hooks, invocation, and UI integration.
   the public physical transcript receiver and chunked checkpoints, shared
   read/write admission and full shutdown, and the Tokio streaming commit clock adapter.
   Semantic committed state and lifecycle validation live inward in
-  `application/agent_execution/sessions/`.
-- `infrastructure/`: JSON parsing into application input DTOs, including required
+  `nessa-agent-engine/src/agent_execution/sessions/`.
+- `nessa-agent-engine/src/model_metadata_json.rs`: JSON parsing into application input DTOs, including required
   fields, unknown fields, and read errors. The host owns filesystem selection and
   injects the loaded catalog at composition.
 
@@ -300,7 +314,7 @@ boundary. Domain session, shared transport, and provider substitution tests run 
 a live provider; live checks are recorded separately in the binding guide.
 
 ```text
-domain/
+nessa-agent-domain/src/
   common/
     value_objects/
       date.rs           Date, DateError
@@ -402,14 +416,14 @@ Tests cover all 2,401 independent nonempty model/binding input/output modality
 combinations, boolean feature restrictions, configuration and input budget
 boundaries, error diagnostics, and snapshot isolation.
 
-Shared ACP execution infrastructure lives in `infrastructure/acp`, with provider
+Shared ACP execution infrastructure lives in `nessa-acp/src`, with provider
 profiles injected by `infrastructure::acp::vendors::claude::sessions::AcpBinding<Claude>`,
 `infrastructure::acp::vendors::codex::sessions::AcpBinding<Codex>` and
 `infrastructure::acp::vendors::opencode::sessions::AcpBinding<Opencode>`.
 `infrastructure::acp::sessions::AcpConfig` supplies
 common launch and runtime limits, and the `infrastructure::clock::Clock` they
 are measured on. JSON-RPC framing reuses the pinned event-stream
-codec; process ownership lives in `infrastructure/process.rs`. See the
+codec; process ownership lives in `nessa-acp/src/process.rs`. See the
 [session and boundary guide](docs/agent_execution/lifecycle.md).
 
 Every provider's `new` requires an injected `ExecutionAudit`. The
@@ -476,7 +490,7 @@ first frame event. A deadline or close while awaiting a frame retains the
 successful write result and finishes the phase with an error. These orderings and
 payload exclusion are checked by
 `startup_timing_logs_success_error_and_deadline_without_request_payloads` in
-`tests/infrastructure/acp/executions/worker/timing.rs`. The same module checks
+`nessa-acp/tests/acp/executions/worker/timing.rs`. The same module checks
 nonzero write duration with a full pipe in
 `startup_write_duration_reports_blocked_pipe_until_deadline`, and separate
 first-frame and complete-exchange durations in

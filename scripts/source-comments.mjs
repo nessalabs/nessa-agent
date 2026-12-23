@@ -701,11 +701,20 @@ function rustModuleChain(normalized) {
   })
 }
 
+const sdkCrates = [
+  "nessa-agent-domain",
+  "nessa-agent-engine",
+  "nessa-session-store",
+  "nessa-mcp-client",
+  "nessa-acp",
+  "nessa-sdk",
+]
+
 export const documentedByGate = ["packages/nessa-client/src/presentation/nessa-client.ts"]
 
 export function keepsDocumentation(path, text, read = readCached) {
   const normalized = path.replaceAll("\\", "/")
-  if (normalized.startsWith("crates/nessa-sdk/")) return true
+  if (sdkCrates.some((name) => normalized.startsWith(`crates/${name}/`))) return true
   if (documentedByGate.includes(normalized)) return true
   if (!normalized.endsWith(".rs")) return false
   if (moduleDeniesMissingDocs(text)) return true
@@ -783,7 +792,7 @@ function main(argv) {
     }
     if (failures.length) {
       console.error(
-        `Remove these source comments (CODING_STANDARDS.md, Source comments). Put the rationale in the owning documentation and the invariant in a test. A \`///\`, \`//!\`, or \`/**\` comment is kept only in crates/nessa-sdk or where a module denies missing_docs; a shell, Packer, or Cedar comment is not:\n${failures.join("\n")}`,
+        `Remove these source comments (CODING_STANDARDS.md, Source comments). Put the rationale in the owning documentation and the invariant in a test. A \`///\`, \`//!\`, or \`/**\` comment is kept only in crates/nessa-sdk and the crates it re-exports, or where a module denies missing_docs; a shell, Packer, or Cedar comment is not:\n${failures.join("\n")}`,
       )
       process.exitCode = 1
     }

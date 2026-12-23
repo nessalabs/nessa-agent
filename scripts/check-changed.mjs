@@ -92,7 +92,17 @@ const GROUPS = [
     prefixes: ["crates/nessa-local-storage/", "crates/nessa-auth/"],
     commands: ["auth:fmt:check", "auth:clippy", "auth:test"],
   },
-  { prefixes: ["crates/nessa-sdk/"], commands: ["sdk:check"] },
+  {
+    prefixes: [
+      "crates/nessa-agent-domain/",
+      "crates/nessa-agent-engine/",
+      "crates/nessa-session-store/",
+      "crates/nessa-mcp-client/",
+      "crates/nessa-acp/",
+      "crates/nessa-sdk/",
+    ],
+    commands: ["sdk:check"],
+  },
   { prefixes: ["crates/nessa-mcp/"], commands: ["mcp:check"] },
   { prefixes: ["crates/nessa-local-database/"], commands: ["database:check"] },
   { prefixes: ["crates/nessa-images/"], commands: ["images:check"] },

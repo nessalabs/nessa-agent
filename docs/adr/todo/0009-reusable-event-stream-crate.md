@@ -38,17 +38,17 @@ Merged integration:
   one SQLite runtime. Server composition opens it before listening and
   `ConversationService::shutdown` closes it after conversation owners retire.
   The writer is generic over `EventRuntime`
-  ([record_writer.rs](../../../crates/nessa-sdk/src/infrastructure/session_storage/record_writer.rs)).
+  ([record_writer.rs](../../../crates/nessa-session-store/src/record_writer.rs)).
   JSONL history is refused without import; an old lock file alone is not history.
 - [#293](https://github.com/nessalabs/nessa-agent/pull/293) (closed #276):
   `NessaRecordSource` serves bounded committed head/page reads from the same
   runtime to sync-engine's `RecordSource`, without a writer lease
-  ([record_source.rs](../../../crates/nessa-sdk/src/infrastructure/session_storage/record_source.rs)).
+  ([record_source.rs](../../../crates/nessa-session-store/src/record_source.rs)).
 - [#299](https://github.com/nessalabs/nessa-agent/pull/299) (closed #294):
   streaming messages commit within 100 ms, 16 KiB or 64 messages.
 - [#319](https://github.com/nessalabs/nessa-agent/pull/319) (closed #315):
   bounded terminal discovery keyed by exact stream incarnation
-  ([terminal_discovery.rs](../../../crates/nessa-sdk/src/infrastructure/session_storage/terminal_discovery.rs)).
+  ([terminal_discovery.rs](../../../crates/nessa-session-store/src/terminal_discovery.rs)).
 
 [#702](https://github.com/nessalabs/nessa-agent/issues/702) adds
 `conversation.subscribe` and `conversation.subscribeList`: replay then live from
