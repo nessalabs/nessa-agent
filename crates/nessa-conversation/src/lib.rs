@@ -46,8 +46,6 @@ pub mod limit_log;
 pub mod mcp_servers;
 pub mod settings;
 pub mod timer;
-#[cfg(unix)]
-pub mod workspaces;
 
 #[allow(unexpected_cfgs)]
 #[cfg(test)]

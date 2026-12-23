@@ -88,7 +88,7 @@ records. A fact may be lost and never stops anything.
 | DEVRUN-007 | Nothing leaves this computer. The records never slow or stop the work: a full queue or a full disk loses them. | `a_full_queue_drops_and_counts`, `a_run_log_keeps_no_spans`, composition tests |
 | DEVRUN-008 | An outage, of our cloud or of the gateway, told in the share box, a page's settings, the toast of either, the account key's dialogs and rows, the syncing switch, the usage, the sign-in, the webhooks page and the toasts of the Library has its run as a code, `7K2M-Q4RT-9XWB`, which a button copies. A sign-in that ends after the browser opened keeps the run that started it, as `runId` of its status, when this computer could not save it or its record. A refusal, a connection that dropped and an answer that can't be read have none. | `[DEVRUN-008]`, `spec_devrun_008_*`, the stories `share-box-error-code`, `nessa-cloud-usage` and `nessa-cloud-webhooks` |
 | DEVRUN-009 | An error the window did not handle is one line in `host.log`: its name, the files and lines it came from and where it was drawn, never its words. Each kind is told once per window, and at most 50. | `[DEVRUN-009]` |
-| DEVRUN-010 | A change of a page, the sign-in, the account key, the vault, GitHub, voice, an app, an agent, a remote gateway, a conversation, its turns, a setting, the copies in our cloud, a shared page, an attachment, who builds a page, a linked device or gateway, rented machines or a tool's sign-in is a fact of the run that made it, told once its audit record is kept. A shared page has no such record: it is told once it is so. A request that is carried out again is told again, in its own run, except a choice about copies, which is kept once. Its name says what happened, and it says why. It never says who, which app, a path, or the name of what is in the vault. | `spec_devrun_010_*`, the story `run-log-lost-answer` |
+| DEVRUN-010 | A change of a page, the sign-in, the account key, the vault, GitHub, voice, an app, an agent, a remote gateway, a conversation, its turns, a setting, the copies in our cloud, a shared page, an attachment, who builds a page, a linked device or gateway, rented machines, a tool's sign-in, or what an agent uses and asks in a conversation is a fact of the run that made it, told once its audit record is kept. A shared page has no such record: it is told once it is so. A request that is carried out again is told again, in its own run, except a choice about copies, which is kept once. Its name says what happened, and it says why. It never says who, which app, connector or website, a path, a file's name, what was asked or answered in words, or the name of what is in the vault. | `spec_devrun_010_*`, the stories `run-log-lost-answer`, `conversation-lifecycle-and-attachments` and `ask-card-always-allow-then-no-card` |
 
 ## Events
 
@@ -125,7 +125,26 @@ name is not a valid record, and `fact` in the other audits.
 | `conversation.agent_switch_requested`, `agent_switch_step_reached`, `agent_switched`, `agent_switch_failed` | a conversation goes on with another agent or model | `conversation`, `from`, `to`, `step`, `cause`, `failure`, `request` |
 | `conversation.access_change_taken`, `access_change_deferred`, `access_change_refused`, `access_change_unconfirmed`, `access_change_undone`, `access_change_recovered` | what an agent may do without asking changes. `taken`: the agent took it, and it is saved next. `deferred`: the agent gets it when it starts. `undone` and `recovered`: how a change that wasn't finished ended | `conversation`, `from`, `to`, `request` |
 | `turn.requested` | somebody sends a message to an agent, in the run of that request. `origin`: a person, another agent, an app and so on | `conversation`, `turn`, `origin`, `request` |
-| `turn.admitted`, `finished`, `failed`, `stopped`, `cancelled`, `joined_running_one`, `resumed`, `left_ended` | the agent's queue takes the message, and what became of it. `cancelled`: it never started. `stopped`: it was cut short on purpose or because nobody was there for it any more. `joined_running_one`: the agent took it into the turn that was running | `conversation`, `turn`, `mode`, `outcome`, `cause`, `reason`, `running`, `next` |
+| `turn.admitted`, `dispatched`, `finished`, `failed`, `stopped`, `cancelled`, `joined_running_one`, `resumed`, `left_ended` | the agent's queue takes the message, and what became of it. `dispatched`: a message that waited is sent to the agent. `cancelled`: it never started. `stopped`: it was cut short on purpose or because nobody was there for it any more. `joined_running_one`: the agent took it into the turn that was running | `conversation`, `turn`, `mode`, `outcome`, `cause`, `reason`, `running`, `next` |
+| `turn.result_came_late` | the agent's program reports the end of a turn that Nessa had ended already | `conversation`, `turn`, `outcome` |
+| `ask.answered`, `answer_given`, `answer_not_given`, `withdrawn`, `not_shown`, `refusal_given`, `refusal_not_given` | an agent asks whether it may do something. `answered`: it is decided, by a person, the conversation's access, a rule, the time limit or a hook (`by`). `given` or `not_given`: whether the agent's program got it. `not_shown`: Nessa refused before anybody was asked | `conversation`, `turn`, `ask`, `answer`, `by`, `cause` |
+| `question.ended`, `end_given`, `end_not_given`, `not_shown`, `refusal_given`, `refusal_not_given` | an agent asks a question with choices. `outcome`: it was answered, declined or withdrawn. One that was withdrawn has no `ended`, only whether the agent's program got it | `conversation`, `turn`, `question`, `outcome`, `cause` |
+| `conversation.agent_closed` | an agent's session ends. Its record names only the session, so `conversation` and `turn` are told only when it ends during a turn | `conversation`, `turn`, `cause` |
+| `conversation.queue_reorder_requested` | somebody puts waiting messages in another order. It comes before the change, which can still fail | `conversation`, `request` |
+| `conversation.files_named` | a message points at files on this computer. It comes before the message is taken, which can still be refused | `conversation`, `turn`, `files` (how many) |
+| `conversation.file_reminder_decided` | an agent named a file, and Nessa decides whether to remind it to show it | `conversation`, `turn`, `outcome` |
+| `conversation.model_change_requested`, `model_change_taken`, `model_changed`, `model_change_refused`, `model_change_failed` | the running agent is asked to go on with another of its models. `taken`: its program took it. When it can't, `agent_switch_*` follows | `conversation`, `request` |
+| `agent.launching`, `launching_untested_version` | the program of Claude or Codex was started, with its own hooks on or off, and Nessa opens a session with it next; any agent's program answered with a newer version than Nessa was tested with | `agent`, `hooks`, `cause`, `conversation` |
+| `message_file.submitted`, `delivery_requested`, `delivered`, `delivery_failed`, `delivery_cancelled`, `delivery_unconfirmed` | a file in a message is put where the agent can read it. `submitted` comes before the message is taken, which can still be refused. `delivery`: one attempt with one file, not told with `submitted` | `conversation`, `turn`, `delivery`, `failure` |
+| `agent_tool.allowed`, `agent_tool.refused` | an agent calls one of Nessa's own tools. The event is the decision, before the tool runs. `target`: the conversation it acts on | `conversation`, `turn`, `tool`, `target`, `cause` |
+| `guest_tool.allowed`, `guest_tool.refused` | a tool is called in a turn that somebody started who was given access (`by`: a grant or a share) | `conversation`, `turn`, `by` |
+| `connector.use_refused`, `use_not_decided` | an agent may not use a team's connector, or Nessa could not look up whether it may, which stops it too. An allowed use is not told | `conversation`, `turn` |
+| `changes.guide_write_allowed`, `guide_write_refused`, `read_refused` | an agent or a person writes the guide to a conversation's changes. An allowed read is not told | `conversation`, `cause` |
+| `browser.use_requested`, `asking_person`, `person_answered`, `ask_ended`, `ask_not_shown`, `use_allowed`, `not_started`, `answered_as_before`, `used`, `use_refused`, `use_unconfirmed` | an agent uses a tab of Nessa's browser. `asking_person` comes before the card opens. `ask_ended`: nobody answered it in time, or it was withdrawn. `ask_not_shown`: the card never opened. `answered_as_before`: the same call again, answered from the record | `conversation`, `turn`, `tool`, `answer`, `sites` (how many), `cause`, `failure` |
+| `window.change_requested`, `changed`, `unchanged`, `change_refused`, `change_unconfirmed` | an agent, an app or a command line changes what a window shows | `act`, `by`, `conversation`, `turn`, `failure` |
+| `app_call.refused`, `admitted`, `person_asked`, `approved`, `app_trusted`, `app_trust_not_kept`, `denied`, `nobody_answered`, `withdrawn`, `answered`, `failed` | an app shown in a conversation asks for something (`act`), and what became of it | `conversation`, `call`, `act`, `outcome`, `cause`, `failure` |
+| `app_call.resource_ready`, `resource_fetched`, `resource_let_go`, `message_sent`, `message_not_sent`, `message_unconfirmed`, `context_held`, `context_cleared`, `context_dropped` | what such an app reads, says to the agent, or adds to the next message. `message_sent` with a `failure`: the agent has it, but its record failed | `conversation`, `turn`, `call`, `act`, `cause`, `failure` |
+| `helper.requested`, `prepared`, `agent_started`, `ready`, `task_given`, `unconfirmed`, `stopping`, `ended_without_task`, `start_failed` | an agent starts a helper, and what became of it. `parent` and `helper` name one opening of each agent, not the conversations | `helper`, `parent` |
 | `settings.change_requested`, `changed`, `unchanged`, `change_failed` | somebody changes something in Settings, or an app changes a project. `channel_folder_copied`: a project's folder was packed to be copied | `setting`, `channel`, `request` |
 | `copies.starting`, `started`, `stopping`, `stopped`, `change_refused`, `step_failed` | sending copies to our cloud is turned on or off, by a person, a sign-out or another device. `step_failed`: starting or stopping didn't work, told once until something changes | `asked`, `artifact`, `cause` |
 | `copies.artifact_left_out`, `artifact_included`, `copy_saved`, `copy_failed`, `copy_no_room`, `copy_removed`, `copy_remove_failed` | a person chooses whether an artifact is copied, or its copy changes. `change`: the count of its changes that was copied | `artifact`, `change`, `cause` |
@@ -151,8 +170,15 @@ that comes much later. `turn` is the same in the request that sent it. A `turn` 
 `request` of more than 40 characters is told as `long-` and the start of its SHA-256,
 the same each time. After a restart of Nessa, or past 4,096 turns, that run is forgotten:
 then the end has a run of its own, and a turn that `finished`, `failed` or `stopped`
-is told without its conversation. So is one whose id two conversations used at once.
+is told without its conversation. So is one whose id two conversations used at once. An ask in it is told without its
+conversation also when another conversation used the id among the latest 256 ended turns.
 A `cancelled` turn is told again when it could not be noted at first.
+
+What an agent asks, and what became of it, is in the run of its turn, also when it
+is told just after the turn's end: the latest 256 ended turns are remembered for
+that. A tool call has a run of its own,
+`agent tool`, with what the browser, a window or a guide did for it; `turn` joins it
+to the turn. An `allowed` says what was decided, not that the tool worked.
 
 A change to what already was is told too: `app.mounted` says that the app is in the
 sidebar now, not that it wasn't before. An app installed again while it is there is
@@ -197,6 +223,10 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
   be looked up, it isn't yet: that answer is a refusal too.
 - A panic while records are read is told in a run of its own, beside the failure of
   the read.
-- The start of an agent is told in a run of its own: `nessa-sdk` starts it in a
-  task that doesn't carry the run.
-- Facts for what agents use in a conversation (tools, the browser, apps, files, the window) and how it was answered.
+- The start of an agent, another model for a running one and a new order of its queue
+  are told in runs of their own, one for each step: `nessa-sdk` does them in tasks that
+  don't carry the run. `request` or `conversation` joins them. The same goes for the
+  delivery of a file to an agent, which `delivery` joins.
+- Who sees a review, and an allowed use of a connector or read of the changes, are not
+  told: one comes with every refresh or request, and nothing changes by it. Their
+  audit records have them.
