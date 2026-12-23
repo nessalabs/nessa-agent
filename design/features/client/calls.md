@@ -36,8 +36,8 @@ Sources:
 - "Same request ID" is `params.requestId`. The ID on the wire is the run ID in
   the logs, and is new for every send.
 - A call is sent at most three times (`MAX_SENDS` in the pure step).
-- The older groups keep calling the way they do now until the new groups
-  replace them.
+- The older API objects keep calling the way they do now until
+  [the groups](groups.md) replace them.
 
 ## Observations and assumptions
 
@@ -83,10 +83,9 @@ Sources:
 - [x] `repeat` Repeats by the contract's `repeat`, with a check that only one file
   outside the wire session sends. The rules come from
   the generated `product-method-rules.ts`.
-- [ ] `groups` (piece K) The API objects use typed requests. With each group,
-  update what says nothing is ever repeated: the commands state page, the client
-  README, `options.ts`, `gateway-client.ts`, and the state page on authenticating and
-  reconnecting a surface session.
+- [x] `groups` (piece K) [The groups](groups.md) use typed requests. The README
+  and `options.ts` say what is repeated. The state pages follow the screens as
+  they move (piece D), because they describe what a screen calls.
 - [x] `entrances` `@nessa/client`, `/node` and `/page`, and the size check.
 - [ ] `internal` What only our own apps may use goes behind `/internal`, once the
   groups say what a plugin may reach (pieces K and N). It leaves the page too, and

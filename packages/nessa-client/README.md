@@ -14,7 +14,8 @@ connection; each method sends a typed request and validates its response.
 
 `NessaClientConfig` holds immutable timeout and retry settings. The managed session
 handles transport replacement after eligible failures. API objects and subscriptions
-survive recovery, but in-flight requests fail and are never automatically replayed.
+survive recovery, but in-flight requests of these API objects fail and are never
+automatically replayed. The groups below repeat a call where that is safe.
 Read `connectionState` and subscribe to state changes to reflect recovery in a UI.
 
 The authentication types describe relationships: a `ProductPrincipal` acts through
@@ -31,9 +32,52 @@ when retrying an uncertain mutation. `NessaMutationError` retains it on failure.
 
 The generated symbol pages below explain the current methods and individual fields.
 
+## Calls by topic
+
+New code starts with `connect`. It answers with every call of the gateway, by
+topic:
+
+```ts
+import { connect, isRefusal } from "@nessa/client"
+
+const client = await connect(options)
+const { channels } = await client.projects.list({})
+try {
+  await client.sessions.rename(
+    { conversationId, title: "Release notes" },
+    { requestId, signal, timeoutMs: 10_000 },
+  )
+} catch (error) {
+  if (isRefusal(error, "conversation.rename")) console.log(error.code, error.applied)
+  else throw error
+}
+client.close()
+```
+
+- A call takes one object of parameters, then its options. `requestId` is an
+  option only where the gateway remembers requests.
+- A refusal is a `Refusal` with the gateway's code. A call that got no answer is a
+  `CallFailed` with a reason. Both say in `applied` whether the change may have
+  happened: `"no"` or `"unknown"`.
+- When the connection is lost, a call that is safe to repeat is repeated by
+  itself, with the same request ID. Others fail and say `"unknown"`.
+- A call waits for the connection's `requestTimeoutMs`, or longer when its method
+  needs it. `timeoutMs` replaces both. Pass
+  `timeoutMs: conversationWorkspaceTimeoutMs` to `sessions.send` when the session's
+  workspace may have to start first.
+- `client.connectionState`, `onConnectionStateChange`, `onClose` and `close` are
+  about the connection.
+- The parameters and answers still have the gateway's names of today, such as
+  `conversationId`.
+
+`NessaClient` is the older form of the same client, described in the rest of this
+page. It has the groups at `client.calls`, on the same connection, and goes once
+our own screens use them. The full rules are in
+[The client's groups](../../design/features/client/groups.md).
+
 ## Threads
 
-The same client provides four entry points for integrations. Authority comes from
+`NessaClient` provides four entry points for integrations. Authority comes from
 the authenticated session; the gateway checks ownership and grants for each action.
 There is no separate plugin SDK.
 

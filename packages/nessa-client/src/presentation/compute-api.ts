@@ -22,9 +22,6 @@ import {
 } from "../generated/product.js"
 import { checkedRequests } from "./checked-requests.js"
 
-const CALL_MS = 150_000
-const START_MS = 45 * 60_000
-
 export type ComputeApi = {
   accounts(): Promise<ComputeAccounts>
   connect(params: ComputeConnectParams): Promise<ComputeAccounts>
@@ -43,13 +40,9 @@ export type ComputeApi = {
 
 export function createComputeApi(port: RpcRequester): ComputeApi {
   const session = checkedRequests(port)
-  async function call<T>(
-    method: string,
-    params: object = {},
-    atLeastMs = CALL_MS,
-  ): Promise<T> {
+  async function call<T>(method: string, params: object = {}): Promise<T> {
     try {
-      return (await session.request(method, { ...params }, { atLeastMs })) as T
+      return (await session.request(method, { ...params })) as T
     } catch (cause) {
       throw new NessaComputeError(method, cause)
     }
@@ -61,11 +54,10 @@ export function createComputeApi(port: RpcRequester): ComputeApi {
     offers: (params) => call(ProductMethod.ComputeOffers, params),
     groups: (params) => call(ProductMethod.ComputeGroups, params),
     group: (params) => call(ProductMethod.ComputeGroup, params),
-    start: (params) => call(ProductMethod.ComputeStart, params, START_MS),
+    start: (params) => call(ProductMethod.ComputeStart, params),
     stop: (params) => call(ProductMethod.ComputeStop, params),
-    addresses: (params) => call(ProductMethod.ComputeAddresses, params, START_MS),
-    run: (params) =>
-      call(ProductMethod.ComputeRun, params, params.seconds * 1000 + CALL_MS),
+    addresses: (params) => call(ProductMethod.ComputeAddresses, params),
+    run: (params) => call(ProductMethod.ComputeRun, params),
     startJob: async (params) => {
       await call(ProductMethod.ComputeStartJob, params)
     },

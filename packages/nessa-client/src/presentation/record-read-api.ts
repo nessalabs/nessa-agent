@@ -1,6 +1,6 @@
 import { validPositiveReadEpoch } from "../protocol/passive-read-validate.js"
 import type { RpcRequester } from "../ports/session-port.js"
-import { passiveReadTiming, ProductMethod } from "../generated/product.js"
+import { ProductMethod } from "../generated/product.js"
 import type {
   ConversationRecordsHeadResult,
   RecordPageRequest,
@@ -44,11 +44,11 @@ export function createRecordReadApi(port: RpcRequester): RecordReadApi {
       const id = checkedConversationId(conversation)
       if (!validPositiveReadEpoch(accessEpoch) || !validRecordReceiverId(receiverId))
         throw new TypeError("Invalid record scope or binding epoch")
-      const response = await session.request(
-        ProductMethod.ConversationRecordsHead,
-        { conversationId: id, accessEpoch, receiverId },
-        { atLeastMs: passiveReadTiming.minRequestTimeoutMs },
-      )
+      const response = await session.request(ProductMethod.ConversationRecordsHead, {
+        conversationId: id,
+        accessEpoch,
+        receiverId,
+      })
       return recordHead(response)
     },
     page: async (conversation, accessEpoch, request) => {
@@ -56,11 +56,11 @@ export function createRecordReadApi(port: RpcRequester): RecordReadApi {
       if (!validPositiveReadEpoch(accessEpoch) || !validRecordPageRequest(request)) {
         throw new TypeError("Invalid record page request")
       }
-      const response = await session.request(
-        ProductMethod.ConversationRecordsPage,
-        { conversationId: id, accessEpoch, request },
-        { atLeastMs: passiveReadTiming.minRequestTimeoutMs },
-      )
+      const response = await session.request(ProductMethod.ConversationRecordsPage, {
+        conversationId: id,
+        accessEpoch,
+        request,
+      })
       return recordPage(response)
     },
   }

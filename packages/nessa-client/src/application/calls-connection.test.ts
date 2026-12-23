@@ -59,6 +59,7 @@ function fixture(
     rules: { "group.rename": { changes: true, repeat: "remembered", requestId: true } },
     sharedRefusals: [],
     timeoutMs: 30_000,
+    longestWait: () => undefined,
     readAnswer: (_method, payload) => payload,
   })
   const settle = async () => {
