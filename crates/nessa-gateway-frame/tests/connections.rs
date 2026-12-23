@@ -133,7 +133,7 @@ fn an_older_keeper_does_not_take_what_replaced_it() {
 #[test]
 fn spec_connwork_007_facts_only() {
     let notes = Notes::default();
-    let connection = StandInConnection::with_room_for(1);
+    let connection = StandInConnection::with_room_for(1, &ConnectionIds::default());
     let _until_it_ends = notes.opened(connection.opened("ana", "acme"));
     assert_eq!(
         *notes.heard.lock().unwrap(),
@@ -144,7 +144,7 @@ fn spec_connwork_007_facts_only() {
 #[test]
 fn spec_connwork_009_all_areas() {
     let (first, second) = (Arc::new(Notes::default()), Arc::new(Notes::default()));
-    let connection = StandInConnection::with_room_for(1);
+    let connection = StandInConnection::with_room_for(1, &ConnectionIds::default());
     let areas = OnConnections::new(vec![first.clone(), second.clone()]);
     let until_it_ends = areas.opened(connection.opened("ana", "acme"));
     for area in [&first, &second] {
@@ -159,7 +159,7 @@ fn spec_connwork_009_all_areas() {
 #[test]
 fn spec_connwork_009_one_breaks_at_the_start() {
     let notes = Arc::new(Notes::default());
-    let connection = StandInConnection::with_room_for(1);
+    let connection = StandInConnection::with_room_for(1, &ConnectionIds::default());
     let breaks = Arc::new(Breaks { at_the_start: true });
     let _until_it_ends =
         OnConnections::new(vec![breaks, notes.clone()]).opened(connection.opened("ana", "acme"));
@@ -169,7 +169,7 @@ fn spec_connwork_009_one_breaks_at_the_start() {
 #[test]
 fn spec_connwork_009_one_breaks_at_the_end() {
     let notes = Arc::new(Notes::default());
-    let connection = StandInConnection::with_room_for(1);
+    let connection = StandInConnection::with_room_for(1, &ConnectionIds::default());
     let breaks = || {
         Arc::new(Breaks {
             at_the_start: false,
@@ -183,23 +183,34 @@ fn spec_connwork_009_one_breaks_at_the_end() {
 
 #[tokio::test(start_paused = true)]
 async fn spec_connwork_004_a_full_connection_makes_its_area_wait() {
-    tell_contract::a_full_connection_makes_its_area_wait(&StandInConnection::with_room_for(3))
-        .await;
+    tell_contract::a_full_connection_makes_its_area_wait(&StandInConnection::with_room_for(
+        3,
+        &ConnectionIds::default(),
+    ))
+    .await;
 }
 
 #[tokio::test(start_paused = true)]
 async fn spec_connwork_008_ends_while_waiting_for_room() {
-    tell_contract::ends_while_waiting_for_room(&StandInConnection::with_room_for(1)).await;
+    tell_contract::ends_while_waiting_for_room(&StandInConnection::with_room_for(
+        1,
+        &ConnectionIds::default(),
+    ))
+    .await;
 }
 
 #[tokio::test]
 async fn spec_connwork_008_told_after_the_end() {
-    tell_contract::told_after_the_end(&StandInConnection::with_room_for(1)).await;
+    tell_contract::told_after_the_end(&StandInConnection::with_room_for(
+        1,
+        &ConnectionIds::default(),
+    ))
+    .await;
 }
 
 #[tokio::test]
 async fn a_dropped_stand_in_has_ended() {
-    let connection = StandInConnection::with_room_for(1);
+    let connection = StandInConnection::with_room_for(1, &ConnectionIds::default());
     let tell = connection.opened("ana", "acme").tell;
     drop(connection);
     let said = Event {

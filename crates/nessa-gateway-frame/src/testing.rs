@@ -1,5 +1,5 @@
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use futures_util::FutureExt;
@@ -254,10 +254,9 @@ struct Line {
 }
 
 impl StandInConnection {
-    pub fn with_room_for(events: usize) -> Self {
-        static IDS: OnceLock<ConnectionIds> = OnceLock::new();
+    pub fn with_room_for(events: usize, ids: &ConnectionIds) -> Self {
         Self {
-            id: IDS.get_or_init(ConnectionIds::default).next(),
+            id: ids.next(),
             line: Arc::new(Line {
                 room: Semaphore::new(events),
                 told: Mutex::default(),
