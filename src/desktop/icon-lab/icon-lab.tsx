@@ -13,9 +13,9 @@ export const greyFolders = look === "mono" || look === "mix"
 const isDark = () => document.documentElement.classList.contains("dark")
 
 const sheet =
-  "M6.4 1.5h5.05c.6 0 1.17.24 1.6.66l2.8 2.8c.42.43.65 1 .65 1.6v9.04a2.9 2.9 0 0 1-2.9 2.9H6.4a2.9 2.9 0 0 1-2.9-2.9V4.4a2.9 2.9 0 0 1 2.9-2.9Z"
+  "M5.4 1.5h7.05c.6 0 1.17.24 1.6.66l2.8 2.8c.42.43.65 1 .65 1.6v9.04a2.9 2.9 0 0 1-2.9 2.9H5.4a2.9 2.9 0 0 1-2.9-2.9V4.4a2.9 2.9 0 0 1 2.9-2.9Z"
 const fold =
-  "M11.6 1.52c.54.04 1.06.27 1.45.65l2.8 2.8c.37.37.6.85.64 1.37h-2.94A1.95 1.95 0 0 1 11.6 4.4Z"
+  "M12.6 1.52c.54.04 1.06.27 1.45.65l2.8 2.8c.37.37.6.85.64 1.37h-2.94A1.95 1.95 0 0 1 12.6 4.4Z"
 
 const line = (d: string, w = 1.5) => (
   <path
@@ -172,7 +172,7 @@ export function FileGlyph({
       <path d={fold} className="lab-fold" />
       <g
         className="lab-ink"
-        transform="translate(10 10.5) scale(.8) translate(-10 -12.35)"
+        transform="translate(10 10.5) scale(.88) translate(-10 -12.35)"
       >
         {k.ink}
       </g>
