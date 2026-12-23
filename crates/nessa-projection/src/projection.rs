@@ -13,7 +13,7 @@ use nessa_agent_ports::agent_execution::permissions::{
     PermissionCancellation,
 };
 use nessa_agent_ports::agent_execution::{
-    agents::{resumable_turn_ids, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
+    agents::{ended_turns, resumed_request, AgentError, UsageLimit, UsageLimitRecovery},
     executions::{ExecutionEvent, ExecutionUpdate, SubmissionMode},
     sessions::{
         CommittedSession, CommittedStatus, CurrentLease, CurrentLeaseState, InvocationRecord,
@@ -1155,20 +1155,28 @@ impl Projection {
             projection.leave(&strays);
         }
         if let Some(snapshot) = snapshot {
-            projection.mark_owed_retries(snapshot);
+            projection.mark_ended_turns(snapshot);
         }
         projection.bump();
         projection
     }
 
-    fn mark_owed_retries(&mut self, snapshot: &SessionSnapshot) {
-        let owed: HashSet<String> = resumable_turn_ids(snapshot)
-            .into_iter()
+    fn mark_ended_turns(&mut self, snapshot: &SessionSnapshot) {
+        let ended = ended_turns(snapshot);
+        let owed: HashSet<&str> = ended
+            .resumable
+            .iter()
             .filter(|id| Resumption::of(id).successor().is_some())
-            .map(|id| id.as_str().to_owned())
+            .map(ExecutionId::as_str)
             .collect();
+        let unsent: HashSet<&str> = ended.unsent.iter().map(ExecutionId::as_str).collect();
         for message in &mut self.view.messages {
-            message.retry_owed = (owed.contains(&message.execution_id)
+            let id = message.execution_id.as_str();
+            message.not_sent = (unsent.contains(id)
+                && message.error.is_none()
+                && message.status == ConversationMessageStatus::Cancelled)
+                .then_some(true);
+            message.retry_owed = (owed.contains(id)
                 && message.usage_limit.is_none()
                 && message.authentication_required.is_none()
                 && matches!(
@@ -1543,6 +1551,7 @@ impl Projection {
             resumed_from: None,
             resume_attempt: None,
             retry_owed: None,
+            not_sent: None,
             retry_at_ms: None,
             attachments: Vec::new(),
             files: Vec::new(),

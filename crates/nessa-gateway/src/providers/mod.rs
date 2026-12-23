@@ -11,10 +11,10 @@ use self::infrastructure::Local;
 use crate::conversation::domain::ChannelId;
 use crate::core::local_programs::LocalPrograms;
 use jsonschema::{Registry, Resource, Validator};
+use nessa_agent_ports::agent_execution::providers::{HarnessControl, HarnessProcess};
 use nessa_auth::application::{ports::Clock, session::AuthenticatedSession};
 use nessa_issues::domain::ProjectId;
 use nessa_protocol::protocol::unique_value;
-use nessa_sdk::application::agent_execution::providers::{HarnessControl, HarnessProcess};
 use nessa_timer::clock::timeout;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -49,8 +49,8 @@ pub struct Probe {
 
 #[derive(Clone)]
 pub struct McpConnections {
-    pub over: Arc<dyn nessa_sdk::application::agent_execution::mcp_servers::McpOverStreams>,
-    pub clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+    pub over: Arc<dyn nessa_agent_ports::agent_execution::mcp_servers::McpOverStreams>,
+    pub clock: Arc<dyn nessa_agent_ports::clock::Clock>,
 }
 
 pub(crate) struct McpSource {

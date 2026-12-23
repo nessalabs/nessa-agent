@@ -19,10 +19,10 @@ use crate::application::environment::{
 };
 use crate::conversation_test_support::{Provider, ProviderFactory, TestClock, DELETION_BUDGETS};
 use crate::infrastructure::in_process_environment;
-use nessa_sdk::application::agent_execution::{agents::AgentError, providers::AgentProvider};
-use nessa_sdk::domain::agent_execution::leases::{
+use nessa_agent_domain::agent_execution::leases::{
     AgentWork, LeaseCleanup, LeaseEndCause, SandboxProfile, SandboxProfiles,
 };
+use nessa_agent_ports::agent_execution::{agents::AgentError, providers::AgentProvider};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct ReleaseFault {

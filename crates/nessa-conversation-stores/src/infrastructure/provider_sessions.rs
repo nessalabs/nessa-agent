@@ -7,9 +7,9 @@ use crate::{
     application::{ConversationError, ConversationFuture, ProviderSessionEraser},
     domain::ProviderSessionErasure,
 };
-use nessa_sdk::{
-    application::agent_execution::providers::{ProviderSessionDeleter, ProviderSessionDeletion},
-    domain::agent_execution::sessions::ExecutionSessionId,
+use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
+use nessa_agent_ports::agent_execution::providers::{
+    ProviderSessionDeleter, ProviderSessionDeletion,
 };
 use std::{future::Future, pin::Pin, sync::Arc};
 

@@ -1,6 +1,6 @@
 use crate::agents::domain::runtime_resolution::Fit;
+use nessa_agent_ports::agent_execution::providers::{ReportedVersion, VersionFit};
 use nessa_catalog::domain::{Band, CliVersion, Detection};
-use nessa_sdk::application::agent_execution::providers::{ReportedVersion, VersionFit};
 use nessa_types::agents::runtimes::RuntimeRefusal;
 use nessa_types::agents::AgentId;
 

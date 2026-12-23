@@ -81,10 +81,14 @@ requests, the device flow's steps, the app's public facts, the ports
 the provider in. It does no I/O and names none of our crates.
 `crates/nessa-github-https/` answers both ports over HTTPS; only nessa-server and
 tests name it. `crates/nessa-keychain/` keeps one named secret in this computer's
-credential store, with a missing entry distinct from a failure of the store. The
-gateway still owns the person's sign-in and the ports of its store, vault access and
-audit (`crates/nessa-gateway/src/github/`), and its `github` module also gives its
-callers the shared names they use with it. The provider names none of the gateway.
+credential store, with a missing entry distinct from a failure of the store.
+`crates/nessa-github-access/` owns the person's sign-in in the gateway, the team's
+GitHub App with its installation tokens, and the ports they need.
+`crates/nessa-gateway-work/src/github/` answers the ports of the person's store, vault
+access and audit, of the app's signature and of background work. nessa-server answers
+the app's registry from its secrets, and the app's audit is nessa-mcp-authorization's.
+The gateway's own `github` module only passes these
+names on to `github_relay`. The provider names none of the gateway.
 
 ## Today
 
@@ -1237,6 +1241,7 @@ calls of one connection.
 | `crates/nessa-gateway-machines` | `devices` (this computer, as `devices.list` tells it), `workspaces` (cloud accounts and Cloud Boxes: rules, ports and the clouds), `cloud_boxes` (what a Cloud Box needs of conversations and sockets) and `agent_warm_up` (an agent's first launch). Its handlers are still in `nessa-gateway/src/product`; they come here one file at a time, with agent accounts, model keys, budgets and usage |
 | `crates/nessa-gateway-sessions` | Handlers for sessions and projects: turns, attachments, reviews, decisions and voice. `area.rs` puts the area together; `door.rs` asks who may touch a chat, which `product/chat_access.rs` in the gateway answers; `conversation_service` is the only folder that knows the service, `stand_ins` and `contract_tests` are behind `contract-tests` ([rules](../design/features/gateway/sessions-area.md)) |
 | `crates/nessa-gateway-work` | The handlers for the Library's folders, and the store and the audit of plugins. Its handlers for artifacts, issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
+| `crates/nessa-github-access` | What connecting, keeping and ending a GitHub sign-in does, for a person and for a team's app, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-installed-apps` | What installing, updating, setting up and removing a plugin does, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews. `terminal_methods/` answers the `terminal.` methods. `terminal/` is the person's terminals ([terminals](design/terminals.md)); its engine runs in `nessa-terminal-helper`, which names this crate and not the gateway. `host_client/` is `nessa host`, which sets a gateway up on another machine over SSH. The gateway still names this crate, to ask whether a terminal is open before the server stops, and for `nessa host` |
 | `crates/nessa-host-release` | Which Nessa build another machine may install: the signed manifest of a release, checked against the updater's key. `nessa host` and Cloud Boxes both ask it, and it reads no network |
@@ -1293,7 +1298,9 @@ the decision under the submission lock. It also owns
 crates that store files, artifacts and webhook deliveries by conversation name it
 without the wire contract.
 
-`nessa-changes` answers in its own types. What the wire says about a change, and the
+`nessa-changes` answers in its own types and reads a repository only through its port
+`RepositoryReader`. `nessa-changes-git` is that port over the `git` program and plain
+file reads; only nessa-server names it. What the wire says about a change, and the
 published shape a guide must fit, are in nessa-conversation's `changes_wire`, which the
 gateway and the agent tools both use. Its `SchemaGuideShape` is the port `GuideShape`.
 The guides themselves are kept in nessa-conversation-stores' channels store, so backups
@@ -3133,7 +3140,7 @@ presses the ordinary Stop button.
 
 `nessa-server/src/composition/github_tools.rs` serves fixed repository, issue
 and pull request GETs as a separate built-in MCP server. It uses the same live
-source-turn admission before `github/application/connections.rs` reads the
+source-turn admission before `nessa-github-access/src/connections.rs` reads the
 current sign-in. `nessa-github/src/domain/repository.rs` owns validated path segments
 and operations; `nessa-github-https/src/api.rs` fixes the GitHub host, request
 deadline, redirect policy and body bound. Provider opens and managed shell
@@ -3168,7 +3175,7 @@ vocabulary: domain identities/order, application catch-up and ports, and
 infrastructure adapters for the existing `GithubConnections` token owner,
 HTTPS/WebSocket and encrypted SQLite. `application/catch_up.rs` obtains the
 existing zeroizing credential for each page request; `transport.rs` owns bounded
-success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `github/infrastructure/token_vault.rs` uses a separate vault entry for sign-in. `nessa-keychain` holds this computer's vault key and is the legacy import adapter. `nessa-local-database::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
+success/refusal bodies and protocol-sized WebSocket frames/messages. `infrastructure/vault.rs` obtains the inbox key through the injected `VaultSecret` of `nessa-vault`; `nessa-gateway-work/src/github/token_vault.rs` uses a separate vault entry for sign-in. `nessa-keychain` holds this computer's vault key and is the legacy import adapter. `nessa-local-database::encryption` owns SQLCipher and the atomic plaintext upgrade. `application/live_events.rs` coordinates opt-in
 and `infrastructure/selection.rs` commits selection changes and cleanup evidence.
 `product/github.rs` serializes enable/disable with sign-out;
 `settings/ui/github-row.tsx` presents that state. Composition

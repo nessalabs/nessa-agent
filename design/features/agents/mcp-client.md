@@ -58,9 +58,8 @@ and its ordering tables are in
 - What our own MCP servers say (which protocol revision to answer with, and the
   skills methods) is in `nessa-mcp-protocol`, which is pure. They are servers and
   don't need a client for it.
-- `nessa-conversation` and `nessa-gateway` still take the engine's names through
-  `nessa-sdk`, which depends on the client, so an edit to the client builds them
-  again until piece S has them name the engine itself.
+- `nessa-conversation` builds the client only for its `test-support` fixtures, so
+  an edit to the client doesn't rebuild it or `nessa-gateway` outside tests.
 - The bearer a remote server gets is given by the authorization owner through
   `RemoteAuthorization`. The adapters that join the two are in `nessa-server`.
 

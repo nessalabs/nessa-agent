@@ -1,15 +1,16 @@
 use super::{ConversationCaller, ConversationError, ConversationService, Inner, LiveConversation};
-use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::{
-    agents::{finished_turn_ids, owed_turn_ids, resumed_turn_id, AgentError},
-    executions::ExecutionUpdate,
-    hooks::{HookError, InvocationContext, InvocationHook},
-    sessions::{InvocationRecord, SessionSnapshot},
-};
-use nessa_sdk::domain::agent_execution::executions::{
+use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, ExecutionOutcome, InvocationStage, MessageKind, Resumption, SchedulingCause,
 };
-use nessa_sdk::domain::agent_execution::leases::LeaseId;
+use nessa_agent_domain::agent_execution::leases::LeaseId;
+use nessa_agent_engine::agent_execution::hooks::{InvocationContext, InvocationHook};
+use nessa_agent_ports::agent_execution::{
+    agents::{finished_turn_ids, owed_turn_ids, resumed_turn_id, AgentError},
+    executions::ExecutionUpdate,
+    hooks::HookError,
+    sessions::{InvocationRecord, SessionSnapshot},
+};
+use nessa_conversation_core::ConversationId;
 use std::{
     collections::HashSet,
     ops::Deref,

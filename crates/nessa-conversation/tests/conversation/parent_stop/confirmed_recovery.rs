@@ -2,15 +2,15 @@
 use super::*;
 use crate::application::service::faulty_storage::{Fault, FaultyStorage};
 use crate::application::{FailureBackoff, UnfinishedTurns};
-use nessa_sdk::application::agent_execution::providers::{
+use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, SchedulingCause};
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::providers::{
     ExecutionReport, ProviderExecutionReply, ProviderSessionState,
 };
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionStorageLease, StorageFuture,
 };
-use nessa_sdk::domain::agent_execution::executions::{ExecutionOutcome, SchedulingCause};
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
 
 /// Refuse only the exact parent's final decline, independently of whether
 /// the real SQLite owner committed before its acknowledgement was lost.
@@ -598,8 +598,8 @@ async fn confirmed_stop_keeps_its_mark_until_retained_history_is_acknowledged() 
 
 #[tokio::test]
 async fn direct_root_close_declines_preexisting_owed_history_and_its_unfinished_mark() {
-    use nessa_sdk::application::agent_execution::subagents::CloseCommand;
-    use nessa_sdk::domain::agent_execution::subagents::{HostActor, Initiator, LifetimeCause};
+    use nessa_agent_domain::agent_execution::subagents::{HostActor, Initiator, LifetimeCause};
+    use nessa_agent_engine::agent_execution::subagents::CloseCommand;
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
     let target = id();
@@ -722,14 +722,14 @@ struct DeclineAuditFault {
     durable: Arc<crate::infrastructure::DurableExecutionAudit>,
     commit_lost_ack: bool,
     reject: AtomicBool,
-    attempts: Mutex<Vec<nessa_sdk::application::agent_execution::executions::TurnResumptionRecord>>,
+    attempts: Mutex<Vec<nessa_agent_ports::agent_execution::executions::TurnResumptionRecord>>,
 }
-impl nessa_sdk::application::agent_execution::executions::ExecutionAudit for DeclineAuditFault {
+impl nessa_agent_ports::agent_execution::executions::ExecutionAudit for DeclineAuditFault {
     fn record(
         &self,
-        record: nessa_sdk::application::agent_execution::executions::ExecutionAuditRecord,
-    ) -> nessa_sdk::application::agent_execution::agents::AgentFuture<'_, ()> {
-        use nessa_sdk::application::agent_execution::executions::{
+        record: nessa_agent_ports::agent_execution::executions::ExecutionAuditRecord,
+    ) -> nessa_agent_ports::agent_execution::agents::AgentFuture<'_, ()> {
+        use nessa_agent_ports::agent_execution::executions::{
             ExecutionAuditRecord, TurnResumption,
         };
         Box::pin(async move {
@@ -920,8 +920,9 @@ impl Environment for LostEndAckEnvironment {
 impl crate::application::LeaseHold for LostEndAckHold {
     fn ends(
         &self,
-    ) -> Option<EnvironmentFuture<'static, nessa_sdk::domain::agent_execution::leases::LeaseEndCause>>
-    {
+    ) -> Option<
+        EnvironmentFuture<'static, nessa_agent_domain::agent_execution::leases::LeaseEndCause>,
+    > {
         self.0.ends()
     }
     fn model_provider(
@@ -932,7 +933,7 @@ impl crate::application::LeaseHold for LostEndAckHold {
     }
     fn end(
         &self,
-        cause: nessa_sdk::domain::agent_execution::leases::LeaseEndCause,
+        cause: nessa_agent_domain::agent_execution::leases::LeaseEndCause,
     ) -> EnvironmentFuture<'_, crate::application::LeaseRelease> {
         Box::pin(async move {
             let _actual_reply = self.0.end(cause).await;
@@ -1041,7 +1042,7 @@ fn historical_decline_crash_child() {
 async fn original_decline_preparation_and_audit_receipt_survive_actual_process_loss() {
     let _trace =
         tracing::subscriber::set_default(tracing_subscriber::fmt().with_test_writer().finish());
-    use nessa_sdk::domain::agent_execution::subagents::AgentLifetimeId;
+    use nessa_agent_domain::agent_execution::subagents::AgentLifetimeId;
     for (stage, physical) in [
         ("prepared", "confirmed"),
         ("audit-rejected", "confirmed"),

@@ -31,17 +31,15 @@ use crate::{
     },
 };
 use async_trait::async_trait;
-use nessa_auth::application::owner_moves::OwnerMoving;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::permissions::PermissionCaller;
-use nessa_sdk::application::agent_execution::sessions::{
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::permissions::PermissionCaller;
+use nessa_agent_ports::agent_execution::sessions::StorageFuture;
+use nessa_agent_ports::agent_execution::sessions::{
     SessionLoad, SessionLoadState, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit,
 };
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::{
-    application::agent_execution::sessions::StorageFuture,
-    infrastructure::session_storage::{InMemoryStorage, RecordStorage},
-};
+use nessa_auth::application::owner_moves::OwnerMoving;
+use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_session_store::{InMemoryStorage, RecordStorage};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_session_view::fence_capture::{FenceCapture, FenceCaptureError};
 use nessa_session_view::view::ConversationMessageStatus;
@@ -212,7 +210,7 @@ fn service_admitted_by(
             provider_sessions,
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -966,7 +964,7 @@ fn service_with(
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -1670,7 +1668,7 @@ async fn a_history_that_cannot_be_opened_at_all_is_left_not_carried_on() {
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -2443,7 +2441,7 @@ async fn a_create_racing_a_delete_cannot_republish_it() {
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -2554,7 +2552,7 @@ async fn deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit
                 reserved_output_tokens: 4096,
                 readiness: None,
                 sandbox:
-                    nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                    nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )]),
         AgentId::CLAUDE,
@@ -2598,7 +2596,7 @@ async fn deleting_on_the_local_stores_erases_what_it_owns_and_leaves_every_audit
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock,
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3303,7 +3301,7 @@ async fn a_history_that_names_another_session_is_refused_and_nothing_is_erased()
             provider_sessions,
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3457,7 +3455,7 @@ async fn deleting_a_conversation_that_never_opened_creates_no_history_lock() {
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock,
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3513,11 +3511,11 @@ async fn deleting_a_conversation_that_never_opened_creates_no_history_lock() {
 async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
     use crate::application::error_code::error_code;
     use crate::application::{ShareGrantChange, ShareGrantTransition, ShareGrants};
-    use nessa_protocol::product_contract::generated::ConversationErrorCode;
-    use nessa_sdk::application::agent_execution::sessions::{
+    use nessa_agent_ports::agent_execution::sessions::{
         ChangeWatchState, CommittedChangeWatch, StorageError,
     };
-    use nessa_sdk::infrastructure::session_storage::UNMARKED_SESSION_BATCH;
+    use nessa_protocol::product_contract::generated::ConversationErrorCode;
+    use nessa_session_records::UNMARKED_SESSION_BATCH;
     use std::task::{Context, Poll, Waker};
 
     fn notice(watch: &mut CommittedChangeWatch) -> ChangeWatchState {
@@ -3565,7 +3563,7 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -3726,9 +3724,9 @@ async fn an_unmarked_chat_cannot_be_read_and_can_be_deleted() {
 #[tokio::test]
 async fn a_turn_saved_with_its_grants_role_closes_only_its_own_chat() {
     use crate::application::error_code::error_code;
+    use nessa_agent_ports::agent_execution::sessions::StorageError;
     use nessa_protocol::product_contract::generated::ConversationErrorCode;
-    use nessa_sdk::application::agent_execution::sessions::StorageError;
-    use nessa_sdk::infrastructure::session_storage::ROLE_COPYING_SESSION_BATCH;
+    use nessa_session_records::ROLE_COPYING_SESSION_BATCH;
     use std::path::Path;
 
     async fn open(root: &Path) -> (Arc<RecordStorage>, ConversationService) {
@@ -3759,7 +3757,7 @@ async fn a_turn_saved_with_its_grants_role_closes_only_its_own_chat() {
                 provider_sessions: claude_erasers(),
                 deletion_budgets: DELETION_BUDGETS,
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
                 ),
                 clock: Arc::new(TestClock),
                 environment: crate::infrastructure::in_process_environment().into(),
@@ -3827,8 +3825,8 @@ async fn a_turn_saved_with_its_grants_role_closes_only_its_own_chat() {
 /// a retry that records the deletion then discards it.
 #[tokio::test]
 async fn an_unreadable_chat_stays_until_its_deletion_is_recorded() {
-    use nessa_sdk::application::agent_execution::sessions::StorageError;
-    use nessa_sdk::infrastructure::session_storage::UNMARKED_SESSION_BATCH;
+    use nessa_agent_ports::agent_execution::sessions::StorageError;
+    use nessa_session_records::UNMARKED_SESSION_BATCH;
     use std::sync::atomic::Ordering;
 
     let root = tempfile::tempdir().unwrap();
@@ -3862,7 +3860,7 @@ async fn an_unreadable_chat_stays_until_its_deletion_is_recorded() {
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4295,7 +4293,7 @@ async fn a_reopen_racing_a_delete_is_not_recorded_after_the_deletion() {
             provider_sessions: claude_erasers(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4449,7 +4447,7 @@ async fn a_delete_spends_the_stop_and_lease_budgets_it_is_given() {
             provider_sessions: claude_erasers(),
             deletion_budgets: short,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -4529,7 +4527,7 @@ fn over_with(
             provider_sessions,
             deletion_budgets: budgets,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -5877,7 +5875,7 @@ async fn an_outstanding_deletion_counts_as_holding_resources() {
     impl ProviderSessionEraser for Outstanding {
         fn erase(
             &self,
-            _: nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId,
+            _: nessa_agent_domain::agent_execution::sessions::ExecutionSessionId,
         ) -> ConversationFuture<'_, ProviderSessionErasure> {
             Box::pin(async { Ok(ProviderSessionErasure::NotSupported) })
         }

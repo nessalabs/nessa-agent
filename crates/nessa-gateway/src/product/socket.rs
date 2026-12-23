@@ -2455,7 +2455,18 @@ mod tests {
 
     use base64::engine::general_purpose::STANDARD;
     use base64::Engine;
-    use conversation_support::MemoryRepository;
+    use conversation_support::{MemoryRepository, RecordStorage};
+    use nessa_agent_domain::agent_execution::executions::ExecutionId;
+    use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, PermissionId};
+    use nessa_agent_domain::agent_execution::sessions::SessionId;
+    use nessa_agent_ports::agent_execution::permissions::{
+        ActionContext, PermissionCaller, PermissionRules, RememberRequest, ReviewNotice,
+        ReviewNotices,
+    };
+    use nessa_agent_ports::agent_execution::providers::ProviderIdentity;
+    use nessa_agent_ports::agent_execution::sessions::{
+        ProviderContext, SessionChange, SessionSaveUnit, SessionSnapshot, SessionStorage,
+    };
     use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
     use nessa_auth::adapters::offer_policy::cedar::CedarOfferPolicyEvaluator;
     use nessa_auth::application::credential_admin::CredentialAdmin;
@@ -2474,20 +2485,7 @@ mod tests {
         MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
     };
     use nessa_protocol::product::passive_read::encode_response;
-    use nessa_sdk::application::agent_execution::permissions::{
-        ActionContext, PermissionCaller, PermissionRules, RememberRequest, ReviewNotice,
-        ReviewNotices,
-    };
-    use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
-    use nessa_sdk::application::agent_execution::sessions::{
-        ProviderContext, SessionChange, SessionSaveUnit, SessionSnapshot, SessionStorage,
-    };
-    use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-    use nessa_sdk::domain::agent_execution::permissions::{PermissionEffect, PermissionId};
-    use nessa_sdk::domain::agent_execution::sessions::SessionId;
-    use nessa_sdk::infrastructure::session_storage::{
-        RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES as SDK_MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-    };
+    use nessa_session_records::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES as SDK_MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
     use nessa_session_view::domain::ConversationId;
     use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
     use nessa_session_view::read_scope::{ReadRefusal, ReceiverReadScope};
@@ -5377,7 +5375,7 @@ mod tests {
             config, entry, inspected_over, LeapingClock, MemoryFiles, RecordingAudit,
             ScriptedInspector,
         };
-        use nessa_sdk::domain::mcp_apps::{UiCsp, UiPermissions};
+        use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions};
         let inspector = Arc::new(ScriptedInspector::default());
         let (settings, _) = inspected_over(
             MemoryFiles::holding(config(vec![entry("a")])),
@@ -5519,7 +5517,7 @@ mod tests {
     #[tokio::test]
     async fn i5_an_answer_past_the_frame_bound_drops_tools_until_it_fits() {
         use crate::mcp_servers::application::{InspectCut, InspectedTool, InspectedUi, Inspection};
-        use nessa_sdk::domain::mcp_apps::{UiCsp, UiPermissions};
+        use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions};
         let source = |n: usize| format!("https://{}.example.com", "d".repeat(400 + n % 7));
         let tool = |n: usize| InspectedTool {
             name: format!("tool_{n}"),

@@ -2,12 +2,13 @@ use super::{
     github::GithubRoutes,
     socket::{failure, success},
 };
-use crate::github::application::{GithubReadError, GithubReadFailure};
-use crate::github::domain::{
+use futures_util::stream::{self, StreamExt};
+use nessa_github::application::GithubReadFailure;
+use nessa_github::domain::{
     parse_rfc3339, CommitSha, GithubReadKind, GithubRepository, GithubStatus, GithubUserRead,
     GithubWriteKind,
 };
-use futures_util::stream::{self, StreamExt};
+use nessa_github_access::GithubReadError;
 use nessa_protocol::product::generated::{
     GithubAddCommentParams, GithubAddCommentResult, GithubCommentsParams, GithubCommentsResult,
     GithubErrorCode, GithubFeedCheckRun, GithubFeedComment, GithubFeedIssue, GithubFeedParams,

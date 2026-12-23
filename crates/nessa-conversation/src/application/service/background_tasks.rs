@@ -16,13 +16,11 @@ use crate::domain::{
 };
 use crate::timer::Timer;
 use futures_util::FutureExt;
+use nessa_agent_domain::agent_execution::tools::{ToolObservation, ToolStatus};
+use nessa_agent_domain::common::value_objects::Sha256Digest;
+use nessa_agent_ports::agent_execution::executions::ExecutionUpdate;
 use nessa_conversation_core::ConversationId;
 use nessa_projection::bound_view;
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
-use nessa_sdk::{
-    application::agent_execution::executions::ExecutionUpdate,
-    domain::agent_execution::tools::{ToolObservation, ToolStatus},
-};
 use nessa_session_view::view::ConversationView;
 use sha2::{Digest, Sha256};
 use std::{
@@ -631,7 +629,7 @@ impl ConversationService {
                 }) {
                     if matches!(
                         existing.request.user_message.sender(),
-                        nessa_sdk::domain::agent_execution::prompts::MessageSender::Internal
+                        nessa_agent_domain::agent_execution::prompts::MessageSender::Internal
                     ) {
                         break TaskDelivery::Delivered;
                     }
@@ -800,7 +798,7 @@ impl ConversationService {
     pub(super) async fn stop_conversation_commands(
         &self,
         conversation: &ConversationId,
-        actor: &nessa_sdk::application::agent_execution::permissions::ActionContext,
+        actor: &nessa_agent_ports::agent_execution::permissions::ActionContext,
     ) -> Result<(), BackgroundTaskError> {
         self.stop_background_tasks(CommandStop::Stopped(conversation), actor)
             .await
@@ -809,7 +807,7 @@ impl ConversationService {
     pub(super) async fn stop_background_tasks(
         &self,
         scope: CommandStop<'_>,
-        actor: &nessa_sdk::application::agent_execution::permissions::ActionContext,
+        actor: &nessa_agent_ports::agent_execution::permissions::ActionContext,
     ) -> Result<(), BackgroundTaskError> {
         let Some(tasks) = self.inner.background_tasks.get() else {
             return Ok(());
@@ -999,7 +997,7 @@ fn completion_text(record: &BackgroundRecord, limit: usize) -> String {
 }
 
 fn task_initiator(
-    actor: &nessa_sdk::application::agent_execution::permissions::ActionContext,
+    actor: &nessa_agent_ports::agent_execution::permissions::ActionContext,
 ) -> Result<TaskInitiator, BackgroundTaskError> {
     TaskInitiator::new(
         actor.principal_id().into(),

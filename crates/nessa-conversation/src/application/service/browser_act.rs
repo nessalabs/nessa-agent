@@ -1,6 +1,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use nessa_agent_domain::agent_execution::executions::Initiator;
+use nessa_agent_ports::agent_execution::permissions::PermissionRules;
 use nessa_auth::domain::PrincipalId;
 use nessa_browser_contracts::bridge::{
     accept_navigate, accept_policy, accept_view, act_request, navigate_request, policy_request,
@@ -14,8 +16,6 @@ use nessa_browser_contracts::identity::{
 use nessa_browser_contracts::lifecycle::TabResidency;
 use nessa_browser_contracts::page::{PageUrl, PublishedSite};
 use nessa_browser_contracts::AgentAccessMode;
-use nessa_sdk::application::agent_execution::permissions::PermissionRules;
-use nessa_sdk::domain::agent_execution::executions::Initiator;
 use nessa_session_view::view::ConversationBrowserAsk;
 use serde_json::{json, Value};
 use tokio::sync::{broadcast, watch};
@@ -1378,15 +1378,15 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
-    use nessa_browser_contracts::bridge::PageFault;
-    use nessa_browser_contracts::identity::{DocumentToken, RequestId, TabId};
-    use nessa_browser_contracts::page::PageUrl;
-    use nessa_sdk::application::agent_execution::permissions::{
+    use nessa_agent_domain::agent_execution::executions::ExecutionId;
+    use nessa_agent_domain::agent_execution::permissions::PermissionEffect;
+    use nessa_agent_ports::agent_execution::permissions::{
         ActionContext, ApprovalRuleReference, IdlePermissionRules, PermissionCaller,
         PermissionRules, RememberError, RememberRequest, SettledRule,
     };
-    use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-    use nessa_sdk::domain::agent_execution::permissions::PermissionEffect;
+    use nessa_browser_contracts::bridge::PageFault;
+    use nessa_browser_contracts::identity::{DocumentToken, RequestId, TabId};
+    use nessa_browser_contracts::page::PageUrl;
     use nessa_timer::Moment;
     use tokio::sync::watch;
 

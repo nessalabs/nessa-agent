@@ -14,6 +14,7 @@ const CRATES = [
   "nessa-gateway-people",
   "nessa-gateway-sessions",
   "nessa-gateway-work",
+  "nessa-github-access",
   "nessa-installed-apps",
   "nessa-machine-keys",
   "nessa-mcp-authorization",
