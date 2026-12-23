@@ -101,7 +101,7 @@ describe("the folders stand-in", () => {
     expect(part.folderOf(x)).toBe("f")
   })
 
-  it("[LIBACT-010|test|new-artifact-where-it-was-made] makes one artifact for one press, in the folder and its project", async () => {
+  it("[LIBACT-012|test|new-artifact-where-it-was-made] makes one artifact for one press, in the folder and its project", async () => {
     const part = inMemoryFolders(
       { folders: [{ ...f, name: "F", channelId: "p", reach: "own" }], holds: [] },
       standInWorld().ports,
@@ -114,7 +114,7 @@ describe("the folders stand-in", () => {
     expect(part.folderOf({ gatewayId: "a", artifactId: "n" })).toBe("f")
   })
 
-  it("[LIBACT-010|test|renamed-since] refuses a new name for an artifact another window renamed", async () => {
+  it("[LIBACT-012|test|renamed-since] refuses a new name for an artifact another window renamed", async () => {
     const part = folders()
     const change = { kind: "renameArtifact", artifact: x, name: "b.md" } as const
     await part.change("press-1", { ...change, from: "a.md" })

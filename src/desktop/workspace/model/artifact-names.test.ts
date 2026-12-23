@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 import { artifactNamed, artifactNameParts } from "./artifacts"
 
-it("[LIBACT-010|test|names-that-fit] a new name keeps the ending, and one that no file can have is not offered", () => {
+it("[LIBACT-012|test|names-that-fit] a new name keeps the ending, and one that no file can have is not offered", () => {
   expect(artifactNameParts("plan.md")).toEqual({ stem: "plan", extension: ".md" })
   expect(artifactNameParts("sales.dashboard.json")).toEqual({
     stem: "sales",

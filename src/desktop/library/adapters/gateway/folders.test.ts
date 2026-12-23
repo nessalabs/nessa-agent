@@ -292,7 +292,7 @@ describe("the gateway's folders", () => {
     expect(await refusalFrom(part.move("four", away))).toEqual({ kind: "not_allowed" })
   })
 
-  it("[LIBACT-010|test|new-artifact-where-it-was-made] makes one artifact for one press and gives what opening it needs", async () => {
+  it("[LIBACT-012|test|new-artifact-where-it-was-made] makes one artifact for one press and gives what opening it needs", async () => {
     const gateway = scriptedGateway()
     const part = foldersOf(gateway)
     const wanted = { gatewayId: "local", folderId: id(1), name: "Untitled.md" }
@@ -310,7 +310,7 @@ describe("the gateway's folders", () => {
     expect(gateway.artifacts.size).toBe(2)
   })
 
-  it("[LIBACT-010|test|renamed-since] names an artifact only as the person saw it", async () => {
+  it("[LIBACT-012|test|renamed-since] names an artifact only as the person saw it", async () => {
     const gateway = scriptedGateway()
     const part = foldersOf(gateway)
     const change = {

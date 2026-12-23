@@ -107,7 +107,7 @@ describe("where the Library is", () => {
     )
   })
 
-  it("[LIBACT-010|test|moved-while-naming] keeps the dialog and the name it was opened on when the folders are read again", () => {
+  it("[LIBACT-012|test|moved-while-naming] keeps the dialog and the name it was opened on when the folders are read again", () => {
     const naming = stepLibraryPlace(libraryStart, {
       type: "renameArtifact",
       artifact: plan,

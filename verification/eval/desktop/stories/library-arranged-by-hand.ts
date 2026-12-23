@@ -15,7 +15,7 @@ import { publish, writeFile } from "../steps/artifacts.ts"
 
 export default story(
   {
-    rule: "LIBACT-010",
+    rule: "LIBACT-012",
     scenario: "arranged-on-a-gateway",
     needs: [
       "world.local",
