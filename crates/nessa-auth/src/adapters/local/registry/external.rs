@@ -20,7 +20,7 @@ use crate::application::identity_verifier::{
     MembershipSource,
 };
 use crate::domain::{NormalizedEmail, PersonName};
-use nessa_types::permissions::work_and;
+use nessa_types::permissions::person_and;
 use sha2::{Digest, Sha256};
 
 /// Clock difference allowed between this gateway and the provider when a
@@ -28,7 +28,7 @@ use sha2::{Digest, Sha256};
 const RESYNC_SKEW_SECONDS: u64 = 60;
 /// How many standing changes the registry keeps, newest last.
 pub const KEPT_EXTERNAL_TRANSITIONS: usize = 4096;
-const EXTERNAL_ACTIONS: [&str; 3] = ["server.read", "conversation.read", "credential.manage"];
+const EXTERNAL_ACTIONS: [&str; 1] = ["credential.manage"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -716,7 +716,7 @@ impl LocalCredentialStore {
             issued_at: identity.issued_at,
             expires_at: None,
             revoked_at: None,
-            grants: work_and(&EXTERNAL_ACTIONS)
+            grants: person_and(&EXTERNAL_ACTIONS)
                 .into_iter()
                 .map(|action| CredentialGrantDto {
                     action: action.to_owned(),

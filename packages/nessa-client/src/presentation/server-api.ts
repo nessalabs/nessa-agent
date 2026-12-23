@@ -10,7 +10,6 @@ import { checkedRequests } from "./checked-requests.js"
 
 /** Typed `server.*` RPC namespace on a connected client. */
 export type ServerApi = {
-  /** Read gateway health. Product sessions require current server.read authorization. */
   health: () => Promise<HealthResult>
   reach(): Promise<ServerReachResult>
   activity(): Promise<ServerActivityResult>

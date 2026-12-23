@@ -256,7 +256,7 @@ mod tests {
             100,
             None,
             vec![Grant::new(
-                Action::new("server.read").unwrap(),
+                Action::new("machines.read").unwrap(),
                 Resource::new(
                     OrganizationId::new("organization-1").unwrap(),
                     ResourceId::new("gateway").unwrap(),

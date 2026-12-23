@@ -1,5 +1,8 @@
 import {
   credentialBounds,
+  gatewayReaderPermissions,
+  readPermissions,
+  workPermissions,
   type AuthApi,
   type CredentialApi,
 } from "@nessa/client/internal"
@@ -9,7 +12,13 @@ import {
   outsidePrincipal,
   type OutsideKey,
   type OutsideScope,
+  type ScopeActions,
 } from "../model/outside-keys"
+
+export const scopeActions: ScopeActions = {
+  health: gatewayReaderPermissions,
+  chats: [...readPermissions, ...workPermissions],
+}
 
 export interface OutsideKeysClient {
   readonly auth: Pick<AuthApi, "session">
@@ -34,7 +43,8 @@ export function outsideKeysGateway(
   return {
     async list() {
       const client = await connected()
-      return outsideKeysOf((await client.credentials.list()).credentials)
+      const listed = await client.credentials.list()
+      return outsideKeysOf(listed.credentials, listed.outdated, scopeActions)
     },
     async make(name, scope, requestId) {
       const client = await connected()
@@ -55,7 +65,7 @@ export function outsideKeysGateway(
           state: "active",
         },
         expiresAt: null,
-        grants: grantsFor(scope, session.organizationId, session.gatewayId),
+        grants: grantsFor(scopeActions[scope], session.organizationId, session.gatewayId),
       })
       return {
         credentialId: result.credential.id,

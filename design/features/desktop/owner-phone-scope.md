@@ -130,7 +130,7 @@ Saurav's sign-off.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D1 | the owner's phone | `channel.list` | the owner's gateway | `projects.read` | nothing | allowed (`owner-phone.channel-list`) | the policy's comment only | no |
 | D2 | the owner's phone | `channel.create` | the owner's gateway | its published action | nothing | refused: a project names a folder on the owner's computer | the policy's comment only | no |
-| D3 | the owner's phone | `server.health`, `server.reach`, `agents.follow` | the owner's gateway | `server.read` | nothing | allowed (`owner-phone.configured-runtimes`) | the policy only | no |
+| D3 | the owner's phone | `server.health`, `server.reach`, `agents.follow` | the owner's gateway | `machines.read` for the first two, `agents.read` for the last | nothing | allowed (`owner-phone.configured-runtimes`) | the policy only | no |
 
 ## Plan
 

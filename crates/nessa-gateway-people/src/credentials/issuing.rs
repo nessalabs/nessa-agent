@@ -3,7 +3,7 @@ use nessa_auth::application::credential_admin::{
     CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest, IssueWindowRequest,
     ListCredentialsRequest,
 };
-use nessa_auth::application::dto::{MembershipStateDto, PrincipalKindDto};
+use nessa_auth::application::dto::{CredentialMetadataDto, MembershipStateDto, PrincipalKindDto};
 use nessa_auth::domain::CredentialId;
 use nessa_gateway_frame::{page, Caller, Handle, Refused};
 use nessa_host_core::client::{host_client_credential_prefix, valid_client_key};
@@ -17,6 +17,7 @@ use nessa_protocol::product::methods::{
     CredentialIssueWindowError, CredentialList, CredentialListError,
 };
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
+use serde::Serialize;
 use uuid::Uuid;
 
 use super::refusals::FromCredentials;
@@ -116,6 +117,14 @@ fn delivered<E: FromCredentials>(
     })
 }
 
+#[derive(Serialize)]
+struct Row {
+    #[serde(flatten)]
+    credential: CredentialMetadataDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    outdated: Option<String>,
+}
+
 #[async_trait]
 impl Handle<CredentialList> for CredentialsArea {
     async fn handle(
@@ -133,9 +142,29 @@ impl Handle<CredentialList> for CredentialsArea {
         };
         let kept = admin.list(request).await;
         let kept = kept.map_err(CredentialListError::asked)?;
-        let rows = kept.into_iter().map(|row| (row.id.clone(), row)).collect();
-        let page = page(rows, after, MAX_LISTED_CREDENTIALS, LISTED_ROOM_BYTES);
-        let (credentials, next) = page.ok_or(Refused::Shared(SharedRefusal::TooLarge))?;
-        Ok(CredentialListResult { credentials, next })
+        let rows = kept.credentials.into_iter().map(|credential| {
+            let id = credential.id.clone();
+            let outdated = kept.outdated.contains(&id).then(|| id.clone());
+            (
+                id,
+                Row {
+                    credential,
+                    outdated,
+                },
+            )
+        });
+        let page = page(
+            rows.collect(),
+            after,
+            MAX_LISTED_CREDENTIALS,
+            LISTED_ROOM_BYTES,
+        );
+        let (rows, next) = page.ok_or(Refused::Shared(SharedRefusal::TooLarge))?;
+        let outdated: Vec<_> = rows.iter().filter_map(|row| row.outdated.clone()).collect();
+        Ok(CredentialListResult {
+            credentials: rows.into_iter().map(|row| row.credential).collect(),
+            outdated: (!outdated.is_empty()).then_some(outdated),
+            next,
+        })
     }
 }
