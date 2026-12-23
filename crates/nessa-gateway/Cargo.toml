@@ -131,9 +131,6 @@ ruzstd = "0.9"
 # Parsing a pinned archive URL, rather than matching on its spelling.
 url = "2"
 
-# Already built for cedar-policy. The example client refuses an acknowledged
-# watch identity outside the schema-published pattern; tests match minted
-# identities against the same pattern.
 jsonschema = { version = "0.60.2", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
@@ -158,7 +155,6 @@ nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
 nessa-artifacts = { path = "../nessa-artifacts", features = ["test-support"] }
 nessa-compute = { path = "../nessa-compute", features = ["contract-tests"] }
-nessa-policy-table = { path = "../nessa-policy-table" }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["contract-tests", "test-support"] }
 nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }

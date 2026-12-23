@@ -361,7 +361,7 @@ impl ServedOrigin {
 Every reader takes it from `ProductRouteState.browser.served` / `WebApp::served`, which composition sets once from `Environment::public_origin()`:
 - `PageOrigin::of` -> `served.page_origin`;
 - `loopback_host` -> `served.page_host`;
-- `server/entrypoint/origin.rs` and the private copy in `agents/entrypoint/http.rs` -> `served.bearer`;
+- `server/entrypoint/origin.rs` and the private copy in `server/entrypoint/agents.rs` -> `served.bearer`;
 - `BrowserSessionVerifier` -> `admits_session_origin`;
 - `Page::content_policy` -> `socket_source`.
 

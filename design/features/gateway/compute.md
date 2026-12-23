@@ -211,7 +211,7 @@ live run, which costs money and needs Saurav's keys, has to check:
   scripts in a real shell.
 - `crates/nessa-compute/tests/fixtures/modal-calls.json` is what the gateway and
   the Modal client say to each other; both sides are tested against it.
-- `cargo test -p nessa-gateway --lib compute`: accounts, the sweep and every
+- `cargo test -p nessa-gateway -p nessa-gateway-machines --lib compute`: accounts, the sweep and every
   method over a provider in memory.
 - `verification/eval/desktop/stories/compute-rent-and-return.ts`: a running
   gateway with an encrypted vault, against an HTTP stand-in for Lambda named by

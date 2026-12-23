@@ -1190,7 +1190,7 @@ command store and deterministic SDK execution. See [external events](design/exte
 
 The `nessa-gateway` crate (`crates/nessa-gateway/src/`) is the gateway's request
 path: the product socket and its routes (`product`), admission, the HTTP server
-(`server`), the gateway's features (agents, webhooks, voice and
+(`server`), the gateway's features (webhooks, voice and
 the rest), and process infrastructure (`core`: logging, launch, shutdown).
 nessa-server is composition: `composition/` reads configuration, wires the
 gateway to its stores and features and starts it, `bootstrap.rs` runs the
@@ -2124,8 +2124,9 @@ reading it could not obtain with 503 rather than an invented readiness.
 Composition injects `LocalAgentProbe` through `ProductDependencies`, and the
 handler receives the shared reader over it alone via `FromRef`. Tests under
 `tests/agents/` split domain rules, application orchestration, the shared
-reader's bounds, the HTTP boundary, the local probe's failure modes, what makes
-a file a sign-in, and each agent's own conventions.
+reader's bounds, the local probe's failure modes, what makes
+a file a sign-in, and each agent's own conventions; the gateway's
+`tests/server/agents.rs` holds the HTTP boundary.
 
 OpenCode readiness and cold opening instead share `composition/current_agent.rs`.
 Each managed call reads one exact managed launch and one scoped credential
@@ -2459,7 +2460,7 @@ publishes numbered snapshots and the launch admission guard.
 `<namespace>/catalog/prices/<digest>.json` before a team turn is stamped with
 that digest, and is the egress's `PriceSource`: the in-process egress and
 `nessa egress serve` both price a turn's requests with the table its digest
-names. In nessa-gateway,
+names. In nessa-gateway-machines,
 `agents/application/host_runtimes.rs` is the port for which installed program
 each agent runs and `agents/application/local_host_runtimes.rs` implements it:
 `agents/domain/runtime_resolution.rs` decides over the probed candidates, and
