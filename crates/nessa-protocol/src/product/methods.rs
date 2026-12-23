@@ -112,6 +112,11 @@ impl ErrorCode for dto::GuestErrorCode {
         self.as_str()
     }
 }
+impl ErrorCode for dto::IssueErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 impl ErrorCode for dto::LibraryErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
@@ -2991,7 +2996,7 @@ impl Method for IssueCreate {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueCreateParams;
     type Answer = dto::IssueCreateResult;
-    type Error = UnlistedCode;
+    type Error = dto::IssueErrorCode;
 }
 pub struct IssueList;
 impl Method for IssueList {
@@ -3001,7 +3006,7 @@ impl Method for IssueList {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueListParams;
     type Answer = dto::IssueListResult;
-    type Error = UnlistedCode;
+    type Error = dto::IssueErrorCode;
 }
 pub struct IssueRead;
 impl Method for IssueRead {
@@ -3011,7 +3016,7 @@ impl Method for IssueRead {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueReadParams;
     type Answer = dto::IssueReadResult;
-    type Error = UnlistedCode;
+    type Error = dto::IssueErrorCode;
 }
 pub struct IssueSlot;
 impl Method for IssueSlot {
@@ -3021,7 +3026,7 @@ impl Method for IssueSlot {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueSlotParams;
     type Answer = dto::IssueSlotResult;
-    type Error = UnlistedCode;
+    type Error = dto::IssueErrorCode;
 }
 pub struct IssueSlotCall;
 impl Method for IssueSlotCall {
@@ -3031,7 +3036,7 @@ impl Method for IssueSlotCall {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueSlotCallParams;
     type Answer = dto::IssueSlotCallResult;
-    type Error = UnlistedCode;
+    type Error = dto::IssueErrorCode;
 }
 pub struct IssueSlotClose;
 impl Method for IssueSlotClose {
@@ -3041,7 +3046,7 @@ impl Method for IssueSlotClose {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueSlotCloseParams;
     type Answer = dto::EmptyResult;
-    type Error = UnlistedCode;
+    type Error = dto::IssueErrorCode;
 }
 pub struct IssueReadText;
 impl Method for IssueReadText {
@@ -3051,7 +3056,7 @@ impl Method for IssueReadText {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueReadTextParams;
     type Answer = dto::IssueReadTextResult;
-    type Error = UnlistedCode;
+    type Error = dto::IssueErrorCode;
 }
 pub struct IssueUpdate;
 impl Method for IssueUpdate {
@@ -3061,7 +3066,7 @@ impl Method for IssueUpdate {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueUpdateParams;
     type Answer = dto::IssueUpdateResult;
-    type Error = UnlistedCode;
+    type Error = dto::IssueErrorCode;
 }
 pub struct IssueSetStatus;
 impl Method for IssueSetStatus {
@@ -3071,7 +3076,7 @@ impl Method for IssueSetStatus {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueSetStatusParams;
     type Answer = dto::IssueSetStatusResult;
-    type Error = UnlistedCode;
+    type Error = dto::IssueErrorCode;
 }
 pub struct IssueHandOff;
 impl Method for IssueHandOff {
@@ -3081,7 +3086,7 @@ impl Method for IssueHandOff {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueHandOffParams;
     type Answer = dto::IssueHandOffResult;
-    type Error = UnlistedCode;
+    type Error = dto::IssueErrorCode;
 }
 pub struct IssueSetHelper;
 impl Method for IssueSetHelper {
@@ -3091,7 +3096,7 @@ impl Method for IssueSetHelper {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueSetHelperParams;
     type Answer = dto::IssueSetHelperResult;
-    type Error = UnlistedCode;
+    type Error = dto::IssueErrorCode;
 }
 pub struct IssueComment;
 impl Method for IssueComment {
@@ -3101,7 +3106,7 @@ impl Method for IssueComment {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueCommentParams;
     type Answer = dto::IssueCommentResult;
-    type Error = UnlistedCode;
+    type Error = dto::IssueErrorCode;
 }
 pub struct IssueLinkExternal;
 impl Method for IssueLinkExternal {
@@ -3111,7 +3116,7 @@ impl Method for IssueLinkExternal {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueLinkExternalParams;
     type Answer = dto::IssueLinkExternalResult;
-    type Error = UnlistedCode;
+    type Error = dto::IssueErrorCode;
 }
 pub struct ChangesRead;
 impl Method for ChangesRead {
@@ -3161,7 +3166,7 @@ impl Method for IssueReadSource {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueReadSourceParams;
     type Answer = dto::IssueSourceResult;
-    type Error = UnlistedCode;
+    type Error = dto::IssueErrorCode;
 }
 pub struct IssueSetSource;
 impl Method for IssueSetSource {
@@ -3171,7 +3176,7 @@ impl Method for IssueSetSource {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueSetSourceParams;
     type Answer = dto::IssueSourceResult;
-    type Error = UnlistedCode;
+    type Error = dto::IssueErrorCode;
 }
 pub struct IssueSync;
 impl Method for IssueSync {
@@ -3181,7 +3186,7 @@ impl Method for IssueSync {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueSyncParams;
     type Answer = dto::IssueSyncResult;
-    type Error = UnlistedCode;
+    type Error = dto::IssueErrorCode;
 }
 pub struct IssueReadGithub;
 impl Method for IssueReadGithub {
@@ -3191,7 +3196,7 @@ impl Method for IssueReadGithub {
     const GRANT: Option<&'static str> = Some("conversation.write");
     type Params = dto::IssueReadGithubParams;
     type Answer = dto::IssueReadGithubResult;
-    type Error = UnlistedCode;
+    type Error = dto::IssueErrorCode;
 }
 pub struct IssueSubscribe;
 impl Method for IssueSubscribe {

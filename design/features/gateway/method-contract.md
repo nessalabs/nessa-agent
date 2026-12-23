@@ -19,15 +19,17 @@ of the wire, and the compiler should tell them when they disagree.
   generated from those two and `surface-hints.json`.
 - Nothing on the wire changes. A shared refusal has its new name in code and is
   spelled as today's answers spell it, so `busy` and `unavailable` are still one
-  code on the wire. Handlers spell three of them in more ways than one: a reused
-  request id is also `invalid_request`, `idempotency_conflict` or
-  `request_conflict`, a full lane also `server_busy`, and a request too large for
-  one frame closes the socket. A handler that spells a refusal otherwise keeps
+  code on the wire. Handlers spell some of them in other ways: a reused
+  request id is, for example, also `invalid_request`, `idempotency_conflict`,
+  `request_conflict` or `channel_request_conflict`, and a moved revision also
+  `stale_change` or `mcp_servers_revision_conflict`. A request too large for one
+  frame closes the socket. A handler that spells a refusal otherwise keeps
   its own code until it goes through the shared frame.
-- The manifest does not list each method's own errors yet. A method whose
-  handler answers from one error enum has that enum. Such an enum can name codes
-  the method never gives, and a handler can still give a shared code outside it.
-  Every other method has `UnlistedCode`. No error carries its typed details yet:
+- The manifest does not list each method's own errors yet. A method
+  listed in `scripts/product-protocol/method-errors.mjs` has the enum its handler
+  answers from. Such an enum can name codes the method never gives, and a handler
+  can still give a code outside it, such as a shared one or
+  `conversations_not_configured`. A method not listed there has `UnlistedCode`. No error carries its typed details yet:
   `ErrorCode::details` answers nothing until the manifest lists each method's
   errors with them.
 - Four handlers decode through `decode_params` today. The others decode by hand

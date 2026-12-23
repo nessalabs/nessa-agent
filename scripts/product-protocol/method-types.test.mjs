@@ -145,6 +145,8 @@ test("[CONTRACT-008|test|the-closest-entry-wins] the most specific entry names t
   assert.equal(expected["group.rename"], "GroupErrorCode")
   assert.equal(expected["org.policy.set"], "OrgPolicyErrorCode")
   assert.equal(expected["apps.install"], "AppsErrorCode")
+  assert.equal(expected["issue.create"], "IssueErrorCode")
+  assert.equal(expected["issue.page"], null)
   assert.equal(expected["apps.trusted"], null)
   assert.equal(expected["boat.save"], null)
 })
