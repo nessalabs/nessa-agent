@@ -1053,7 +1053,7 @@ pub(super) async fn dispatch_share(
 /// A share that landed can change which waiting reviews a socket may see.
 /// The board's generation does not move, so the publishers are asked directly.
 fn recheck_review_visibility(state: &ProductRouteState) {
-    if let Some(board) = state.conversation.review_board.as_ref() {
+    if let Some(board) = state.conversation.permission_rules.as_ref() {
         board.recheck_visibility();
     }
 }

@@ -1,7 +1,7 @@
 # Shared port tests
 
 A port has a fake and at least one real adapter. One set of tests runs against
-all of them, so the fake can't promise what the real one doesn't keep. Six
+all of them, so the fake can't promise what the real one doesn't keep. Several
 crates already do this. Copy them; there is no helper crate to depend on.
 
 ```text
@@ -75,5 +75,5 @@ decides whether the next call breaks, and how. These two are worth copying:
 Let a slow call wait on `nessa_timer::clock` or on a gate the test holds, so the
 test takes no real time.
 
-Neither of these two fakes runs a shared contract yet. The six crates above have
+Neither of these two fakes runs a shared contract yet. The crates above have
 the contract and simpler fakes. A new port has both.

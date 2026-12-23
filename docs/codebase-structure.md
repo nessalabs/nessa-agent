@@ -1069,7 +1069,7 @@ versions cannot validate an audited candidate.
 Review admission and retained visibility have separate owners. Cedar owns each
 filter decision. `PermissionMemory` owns board generation and the shared
 visibility generation for share/unshare changes; the gateway holds it only as
-the `ReviewBoard` and `PermissionRuleCatalog` ports in
+the `ReviewBoard` and `PermissionRuleCatalog` ports, as one `RememberedRules`, in
 `crates/nessa-conversation/src/application/permission_rules.rs`, and
 `application/contract_tests.rs` runs the same cases on it and on the stand-in
 the gateway's tests use. Each authenticated connection

@@ -27,19 +27,13 @@ use tokio::sync::watch;
 use crate::application::{
     rule_principal, ListedPermissionRule, PermissionRuleCatalog, PermissionRulePolicyEvaluator,
     PublishedReview, ReviewBoard, RuleCatalogError, RuleChange, RulePrincipal, RuleSettlement,
-    RuleSubject, StoredPermissionRule,
+    RuleSubject, StoredPermissionRule, MAX_WAITING_REVIEWS,
 };
 
 use super::cedar::CedarPermissionRuleEvaluator;
 use super::store::{LoadError, RememberWrite, RuleStore, WriteError};
 
 const MAX_ARMS: usize = 1024;
-const MAX_NOTICES: usize = 128;
-/// How many waiting reviews one notice carries. The board keeps the same
-/// number, so a replacement snapshot is every review still waiting. One
-/// execution admits at most 128 pending permissions, and the wire schema
-/// states the same bound.
-const PUBLISHED_REVIEWS: usize = MAX_NOTICES;
 /// How many rules `conversation.permissionRules` may return. The wire schema
 /// states the same bound. A new key past it is not stored; replacing a key is.
 const MAX_RULES: usize = 256;
@@ -138,11 +132,7 @@ impl ReviewBoard for PermissionMemory {
     /// The generation and the waiting reviews a notice should carry.
     fn current(&self) -> (u64, Vec<PublishedReview>) {
         let waiting = lock(&self.waiting);
-        let skip = waiting.notices.len().saturating_sub(PUBLISHED_REVIEWS);
-        (
-            waiting.generation,
-            waiting.notices.iter().skip(skip).cloned().collect(),
-        )
+        (waiting.generation, waiting.notices.clone())
     }
 
     /// Whether both shared versions still match a filtered candidate, without
@@ -391,7 +381,7 @@ impl ReviewNotices for PermissionMemory {
                 permission_id,
                 tool: notice.tool.clone(),
             });
-            while waiting.notices.len() > MAX_NOTICES {
+            while waiting.notices.len() > MAX_WAITING_REVIEWS {
                 waiting.notices.remove(0);
             }
         }
@@ -800,12 +790,15 @@ mod tests {
     #[test]
     fn the_live_rules_keep_the_rule_catalog_contract() {
         let (_directory, memory) = open();
-        let stored = remember(&memory, "Bash", PermissionEffect::Allow)
-            .unwrap()
-            .reference()
-            .rule_id()
-            .to_owned();
-        crate::application::contract_tests::permission_rule_catalog_contract(&memory, &stored);
+        let stored = ["Bash", "Write", "Read"].map(|tool| {
+            let settled = remember(&memory, tool, PermissionEffect::Allow).unwrap();
+            settled.reference().rule_id().to_owned()
+        });
+        let [first, second, third] = &stored;
+        crate::application::contract_tests::permission_rule_catalog_contract(
+            &memory,
+            [first, second, third],
+        );
     }
 
     #[test]

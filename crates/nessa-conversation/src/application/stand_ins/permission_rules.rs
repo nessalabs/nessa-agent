@@ -10,7 +10,7 @@ use tokio::sync::Notify;
 
 use crate::application::{
     ListedPermissionRule, PermissionRuleCatalog, PublishedReview, ReviewBoard, RuleCatalogError,
-    RuleChange, RulePrincipal,
+    RuleChange, RulePrincipal, MAX_WAITING_REVIEWS,
 };
 
 #[derive(Default)]
@@ -141,6 +141,9 @@ impl ReviewNotices for StandInPermissionRules {
                 Some(place) => reviews[place] = published,
                 None => reviews.push(published),
             }
+            if reviews.len() > MAX_WAITING_REVIEWS {
+                reviews.remove(0);
+            }
         });
     }
 
@@ -164,7 +167,10 @@ impl ReviewBoard for StandInPermissionRules {
 
     fn is_current(&self, generation: u64, visibility: u64) -> bool {
         let held = self.held();
-        held.generation == generation && held.visibility == visibility
+        generation != u64::MAX
+            && visibility != u64::MAX
+            && held.generation == generation
+            && held.visibility == visibility
     }
 
     async fn wait_after(&self, seen: u64) {
@@ -199,7 +205,9 @@ mod tests {
 
     #[test]
     fn the_stand_in_keeps_the_rule_catalog_contract() {
-        let rules = StandInPermissionRules::holding(vec![StandInPermissionRules::rule("kept")]);
-        permission_rule_catalog_contract(&rules, "kept");
+        let stored = ["first", "second", "third"];
+        let rules =
+            StandInPermissionRules::holding(stored.map(StandInPermissionRules::rule).to_vec());
+        permission_rule_catalog_contract(&rules, stored);
     }
 }

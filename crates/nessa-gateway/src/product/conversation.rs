@@ -1790,6 +1790,7 @@ fn remembered_rules<'a>(
         .conversation
         .permission_rules
         .as_deref()
+        .map(|rules| rules as &dyn PermissionRuleCatalog)
         .ok_or_else(|| {
             Box::new(failure(
                 request_id,

@@ -7,8 +7,8 @@ use crate::attachments::http::UploadRoute;
 use crate::conversation::application::{
     CatalogueReadSource, ConversationAccessPolicyEvaluator, ConversationMetadataReader,
     ConversationRepository, ConversationService, McpAppAudit, OwnerPhonePolicyEvaluator,
-    OwnerPhoneReceiverAuthority, PermissionRuleCatalog, ReceiverAuthority, RecordReadSource,
-    ReviewBoard, ReviewNoticeAuditor, ShareGrants, WatchCatalogue, WatchRecords,
+    OwnerPhoneReceiverAuthority, ReceiverAuthority, RecordReadSource, RememberedRules,
+    ReviewNoticeAuditor, ShareGrants, WatchCatalogue, WatchRecords,
 };
 pub use crate::core::limit_log::note_limit;
 use crate::mcp_servers::{
@@ -171,8 +171,8 @@ pub struct OwnerPhoneRoutes {
 #[derive(Clone, Default)]
 pub struct ConversationRoutes {
     pub service: Option<Arc<ConversationService>>,
-    pub permission_rules: Option<Arc<dyn PermissionRuleCatalog>>,
-    pub review_board: Option<Arc<dyn ReviewBoard>>,
+    /// Remembered permission rules, and the board a waiting review notifies.
+    pub permission_rules: Option<Arc<dyn RememberedRules>>,
     /// Reconciles the deletion inventory after `conversation.unshare`.
     /// Absent, the grant is still revoked.
     pub fence_capture: Option<Arc<dyn FenceCapture>>,
@@ -1076,12 +1076,8 @@ impl ProductRouteState {
     }
 
     /// Bind the remembered permission rules and the waiting-review notices.
-    pub fn with_permission_rules<M>(mut self, rules: Arc<M>) -> Self
-    where
-        M: PermissionRuleCatalog + ReviewBoard + 'static,
-    {
-        self.conversation.permission_rules = Some(rules.clone());
-        self.conversation.review_board = Some(rules);
+    pub fn with_permission_rules(mut self, rules: Arc<dyn RememberedRules>) -> Self {
+        self.conversation.permission_rules = Some(rules);
         self
     }
 

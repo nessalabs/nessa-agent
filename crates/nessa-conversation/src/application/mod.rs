@@ -335,8 +335,9 @@ pub use nessa_conversation_core::decision_voice_lease;
 pub use nessa_conversation_core::selection::Cause as SwitchFailureCause;
 pub use permission_rules::{
     rule_principal, ListedPermissionRule, PermissionRuleCatalog, PermissionRulePolicyEvaluator,
-    PermissionRuleUnavailable, PublishedReview, ReviewBoard, RuleCatalogError, RuleChange,
-    RulePrincipal, RuleSettlement, RuleSubject, StoredPermissionRule,
+    PermissionRuleUnavailable, PublishedReview, RememberedRules, ReviewBoard, RuleCatalogError,
+    RuleChange, RulePrincipal, RuleSettlement, RuleSubject, StoredPermissionRule,
+    MAX_WAITING_REVIEWS,
 };
 pub use ports::{
     can_show_anyway, AnswerAttempt, AttachmentRelease, AttachmentReleaseCause, ChangeCursor,

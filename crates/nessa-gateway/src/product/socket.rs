@@ -1350,7 +1350,7 @@ async fn serve_authenticated<S>(
     // finishes only when every sender is gone.
     let mut notice_task = state
         .conversation
-        .review_board
+        .permission_rules
         .clone()
         .filter(|_| !is_guest(&session))
         .map(|board| {
@@ -5254,7 +5254,7 @@ mod tests {
     }
 
     async fn notice_snapshot(
-        board: Arc<crate::conversation::infrastructure::PermissionMemory>,
+        board: Arc<dyn ReviewBoard>,
         state: ProductRouteState,
         session: AuthenticatedSession,
     ) -> nessa_protocol::product::generated::PermissionReviewWaiting {

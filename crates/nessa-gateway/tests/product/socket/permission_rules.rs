@@ -27,7 +27,12 @@ async fn a_rule_store_that_breaks_answers_try_again_and_keeps_the_rule() {
     let rules = Arc::new(StandInPermissionRules::holding(vec![
         StandInPermissionRules::rule("kept"),
     ]));
-    let (state, _authority) = fixture(MembershipRole::Admin);
+    let (state, authority) = fixture(MembershipRole::Admin);
+    *authority.snapshot.lock().unwrap() = snapshot_with(
+        MembershipRole::Admin,
+        MembershipStatus::Active,
+        &["conversation.write"],
+    );
     let state = state.with_permission_rules(rules.clone());
     let session = authenticate(&state).await;
 
@@ -48,18 +53,27 @@ async fn a_rule_store_that_breaks_answers_try_again_and_keeps_the_rule() {
 }
 
 #[tokio::test]
-async fn the_state_hands_out_one_board_for_rules_and_reviews() {
+async fn a_review_waiting_on_the_board_the_state_was_given_reaches_the_owner() {
+    let conversation = "00000000-0000-4000-8000-00000000000a";
     let rules = Arc::new(StandInPermissionRules::default());
     let (state, _authority) = fixture(MembershipRole::Admin);
-    let state = state.with_permission_rules(rules.clone());
-    let board = state.conversation.review_board.clone().expect("a board");
-    let (generation, _) = board.current();
+    let state = state
+        .with_permission_rules(rules.clone())
+        .with_passive_read(
+            Arc::new(UnpairedBinding),
+            repository_of(vec![owned_conversation(conversation, "owner")]),
+            Arc::new(GrantedConversation(conversation.into())),
+            crate::conversation_test_support::access_policy(),
+        );
+    let session = authenticate(&state).await;
     rules.waiting(&ReviewNotice {
-        conversation_id: "conversation".into(),
+        conversation_id: conversation.into(),
         execution_id: ExecutionId::new("turn").unwrap(),
         permission_id: PermissionId::new("review").unwrap(),
         tool: "Bash".into(),
     });
-    assert!(!board.is_current(generation, board.visibility()));
-    assert_eq!(board.current().1[0].tool, "Bash");
+    let board = state.conversation.permission_rules.clone().expect("rules");
+    let sent = notice_snapshot(board, state, session).await;
+    assert_eq!(sent.reviews.len(), 1);
+    assert_eq!(sent.reviews[0].tool, "Bash");
 }

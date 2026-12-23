@@ -94,8 +94,6 @@ mod usage_limit_policy;
 pub use usage_limit_policy::CedarUsageLimitPreferencePolicy;
 mod change_watch;
 pub use change_watch::NessaRecordWatches;
-// Composed only by the Unix gateway (`composition/local_auth.rs`), as
-// `LaunchedDeletions` below is; the conversation tests build it on every host.
 #[cfg(any(unix, test, feature = "test-support"))]
 mod environment;
 mod sandbox_environment;

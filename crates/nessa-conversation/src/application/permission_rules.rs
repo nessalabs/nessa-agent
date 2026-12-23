@@ -178,3 +178,9 @@ pub trait ReviewBoard: Send + Sync {
     fn recheck_visibility(&self);
     async fn wait_for_visibility(&self, seen: u64);
 }
+
+pub trait RememberedRules: PermissionRuleCatalog + ReviewBoard {}
+
+impl<M: PermissionRuleCatalog + ReviewBoard> RememberedRules for M {}
+
+pub const MAX_WAITING_REVIEWS: usize = 128;
