@@ -93,7 +93,9 @@ describe("GatewaysTab", () => {
     expect(sleepCloudBox).toHaveBeenCalledTimes(1)
     expect(host.textContent).not.toContain("Still at work")
     await sleep()
-    expect(host.textContent).toContain("Not now")
+    expect(host.querySelector('[data-gateway-row="box"]')?.textContent).toContain(
+      "Not now",
+    )
   })
 
   it("places Connect at the top, opens a modal dialog, and submits a remote gateway", async () => {
@@ -321,6 +323,21 @@ describe("GatewaysTab", () => {
     await press("delete")
     await click('[data-row-action="confirm"]')
     expect(port.delete).toHaveBeenCalledWith(studio.boxId)
+  })
+
+  it("shows that a box is being worked on until the cloud answered", async () => {
+    let answer = () => {}
+    await show(
+      { boxes: [studio] },
+      { tryAgain: () => new Promise<void>((resolve) => (answer = resolve)) },
+    )
+    const working = () =>
+      host.querySelector('[data-cloud-box] [role="status"][aria-label="Working"]')
+    await press("tryAgain")
+    expect(working()).not.toBeNull()
+    await act(async () => answer())
+    await settle()
+    expect(working()).toBeNull()
   })
 
   it("shows a box this window has no connection to, and tries it again", async () => {

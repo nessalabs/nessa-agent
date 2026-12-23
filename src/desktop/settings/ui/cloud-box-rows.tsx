@@ -106,10 +106,9 @@ export function deleteChoice(
   box: CloudBox | undefined,
   run: () => void,
 ): RowChoice {
-  const empty = box?.state === "failed"
   return {
     id: "delete",
-    label: empty ? "Delete box" : "Delete VM",
+    label: "Delete box",
     icon: "delete",
     run,
     ask: {

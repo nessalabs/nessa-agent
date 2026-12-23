@@ -8,6 +8,7 @@ import {
   MenuItem,
   MenuSeparator,
 } from "../../ui/menu"
+import { Working } from "../../ui/working"
 import { Question } from "./question"
 import { RowAction } from "./settings-controls"
 
@@ -50,9 +51,11 @@ export function RowActions({
     if (choice.ask) setAsking(choice)
     else if ("run" in choice) choice.run()
   }
+  if (choices.length === 0) return null
   const only = choices.length === 1 ? choices[0] : undefined
   return (
-    <>
+    <div className="settings-row-actions">
+      {disabled ? <Working /> : null}
       {only && "run" in only ? (
         <RowAction
           disabled={disabled}
@@ -61,7 +64,7 @@ export function RowActions({
         >
           {only.ask ? `${only.label}…` : only.label}
         </RowAction>
-      ) : choices.length > 0 ? (
+      ) : (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <IconButton
@@ -97,7 +100,7 @@ export function RowActions({
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-      ) : null}
+      )}
       {asking?.ask && "run" in asking ? (
         <Question
           name="row"
@@ -112,6 +115,6 @@ export function RowActions({
           }}
         />
       ) : null}
-    </>
+    </div>
   )
 }
