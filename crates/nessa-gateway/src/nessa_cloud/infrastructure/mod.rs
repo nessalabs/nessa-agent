@@ -1,5 +1,3 @@
-//! Infrastructure adapters for Nessa Cloud configuration, a phone's
-//! introduction, vault persistence, loopback callback, and audit.
 mod audit;
 mod callback;
 mod config;
