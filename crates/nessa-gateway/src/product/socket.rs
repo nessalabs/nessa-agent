@@ -4866,10 +4866,11 @@ mod tests {
                 "not_available_yet",
             ];
             let perhaps_not_built = code == "invalid_request"
-                && (matches!(method, crate::product::areas::answered_by_an_area!())
-                    || ["page.", "doc."]
-                        .iter()
-                        .any(|kind| method.as_str().starts_with(kind)));
+                && ["page.", "doc."]
+                    .iter()
+                    .any(|kind| method.as_str().starts_with(kind));
+            let refused_by_its_area = code == "invalid_request"
+                && matches!(method, crate::product::areas::answered_by_an_area!());
             let only_for_apps = matches!(
                 method,
                 ProductMethod::ArtifactSave
@@ -4879,7 +4880,11 @@ mod tests {
                     | ProductMethod::ReferenceOpen
                     | ProductMethod::ProvidersCloseIssue
             );
-            if !method.changes() || only_for_apps || stopped_before.contains(&code.as_str()) {
+            if !method.changes()
+                || only_for_apps
+                || refused_by_its_area
+                || stopped_before.contains(&code.as_str())
+            {
                 reads += 1;
                 assert_eq!(applied, Applied::No, "{} {code}", method.as_str());
             } else if code != "forbidden" && !perhaps_not_built {

@@ -431,6 +431,18 @@ async fn spec_sessarea_017_not_started_not_paused() {
 }
 
 #[tokio::test]
+async fn spec_sessarea_017_a_grant_not_recorded() {
+    let setup = open();
+    *setup.audit.room_for.lock().unwrap() = Some(2);
+    assert_eq!(
+        over_decisions(&setup).await,
+        Err(Refused::Unknown(VoiceStartCallError::VoiceAuditUnavailable))
+    );
+    assert_eq!(setup.provider.told.lock().unwrap().len(), 1);
+    assert!(setup.decisions.paused().is_empty());
+}
+
+#[tokio::test]
 async fn spec_sessarea_018_answered_and_recorded() {
     let setup = open();
     asks(&setup, CHAT, 'a');

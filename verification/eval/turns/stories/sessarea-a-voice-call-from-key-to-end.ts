@@ -140,7 +140,11 @@ export default story(
       )
       assert.ok(ask)
 
+      const paused = async () =>
+        (await chats.decisions(conversationId)).decisions[0]?.autoPickPaused === true
+      assert.equal(await paused(), false)
       const call = await voice.startDecisionsCall()
+      assert.equal(await paused(), true)
       const grantId = call.grantId
       assert.ok(grantId)
       const brief = realtime.briefs.at(-1)
@@ -158,6 +162,7 @@ export default story(
       )
       assert.ok((await voice.renewCall(grantId)).expiresAt > 0)
       await voice.endCall(grantId)
+      assert.equal(await paused(), false)
       await assert.rejects(voice.renewCall(grantId), refusedAs("voice_grant_unknown"))
       assert.equal((await voice.forgetKey()).keySaved, false)
     } finally {

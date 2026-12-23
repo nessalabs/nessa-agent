@@ -4905,7 +4905,6 @@ dependencies = [
  "nessa-github-https",
  "nessa-host-core",
  "nessa-hpke",
- "nessa-https-archives",
  "nessa-images",
  "nessa-installed-apps",
  "nessa-issues",

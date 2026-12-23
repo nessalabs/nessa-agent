@@ -36,7 +36,7 @@ use a temporary folder where the real store needs one.
 - The answer's `applied` says whether this request changed something. The
   refusal's `applied` says whether a failed one may have. They are two facts.
 - A person's own app reaches these methods. An installed app, a guest and a
-  visitor from another gateway are refused all eight before any handler.
+  visitor from another gateway are refused each of them before any handler.
 
 ## Requirements
 
@@ -74,15 +74,15 @@ use a temporary folder where the real store needs one.
 
 - **SESSAREA-016**: A voice call about a chat starts only after the door lets the caller in. Until then nothing is asked of the provider and nothing recorded, and the refusal says that nothing happened. A request names either one chat or the waiting decisions.
   Required scenarios: let-in, shut, one-thing-to-talk-about
-- **SESSAREA-017**: A call about the waiting decisions is told only the decisions of chats the caller may read. The automatic pick is paused once the call has started, and not before.
-  Required scenarios: only-readable-chats, paused-once-started, not-started-not-paused
+- **SESSAREA-017**: A call about the waiting decisions is told only the decisions of chats the caller may read. The automatic pick is paused once the call has started, and not before; from then until it ends, the conversation service itself knows that a call is live.
+  Required scenarios: only-readable-chats, paused-once-started, not-started-not-paused, a-grant-not-recorded, the-service-knows-the-call
 - **SESSAREA-018**: A read during a call needs the caller's own live grant, a decision that waits, and a chat they may read. Every read with a well-formed grant and decision is recorded with what it named and how it ended. One that can't be recorded isn't answered.
   Required scenarios: answered-and-recorded, each-tool-reads-what-it-names, no-live-grant, nothing-to-read, a-chat-not-theirs-to-read, not-recorded-not-answered, a-read-that-makes-no-sense
 - **SESSAREA-019**: Only the person who began a call renews or ends it. The end of their last call ends the pause. An end that isn't written down is unknown and is left for the sweeper, and so is one that isn't recorded.
   Required scenarios: only-who-began-it, the-last-call-ends-the-pause, a-lost-stamp-is-left-for-the-sweeper, an-end-that-is-not-recorded
-- **SESSAREA-020**: A refused voice key or call says that nothing happened only when that is certain: the vault is locked, there is no key, or the provider refused it. A provider, a vault or a record that did not answer is unknown once a change was tried.
+- **SESSAREA-020**: A refused voice key or call says that nothing happened only when that is certain: the vault is locked, there is no key, the key could not be read for a call, or the provider refused it. Saving or forgetting a key that the vault or the record did not answer is unknown, also when only the first read failed, and so is a call that the provider or the record did not answer.
   Required scenarios: the-key-is-kept-and-forgotten, locked, storage-gone, a-change-not-recorded, a-call-that-may-have-been-made
-- **SESSAREA-021**: Waiting decisions do the same through the stand-in and through the conversation service: one waits for the person it was asked of, one not shown yet isn't told, a read needs the decision to wait in that chat, and the end of a pause never moves back.
+- **SESSAREA-021**: Waiting decisions do the same through the stand-in and through the conversation service: one waits for the person it was asked of and for nobody else, one not shown yet and a request for more access aren't told, a read needs the decision to wait in that chat, and the end of a pause never moves back.
   Required scenarios: contract-on-the-stand-in, contract-on-the-service
 - **SESSAREA-022**: Through a running gateway, a person's app saves a voice key, talks about a chat and about a waiting decision, reads for it, and ends the call.
   Required scenarios: a-voice-call-from-key-to-end
@@ -129,6 +129,10 @@ use a temporary folder where the real store needs one.
 
 - A gateway without conversations refuses a malformed request as such, before it
   says that it has none.
+- A gateway without voice does the same: a malformed voice request is refused as
+  such before it says that there is no voice. `voice.status` and
+  `voice.forgetKey` take params left out or null as none, like every method that
+  has none.
 - What the way in changes for every method is in
   [its own list](gateway-call.md#what-changes-for-a-person).
 - Everything else answers as before, with the same codes. A reply style sent
@@ -149,7 +153,7 @@ use a temporary folder where the real store needs one.
 | SESSAREA-013 | `tests/upkeep_contract.rs` |
 | SESSAREA-015 | `tests/deletion_deadline.rs`, against `protocol/defaults/agent-startup-budgets.json` |
 | SESSAREA-014 | `verification/eval/turns/stories/sessarea-a-chat-from-name-to-deletion.ts` |
-| SESSAREA-016 to 020 | `tests/voice.rs`; the door behind them in `crates/nessa-gateway/tests/product/socket/voice.rs` |
+| SESSAREA-016 to 020 | `tests/voice.rs`, `tests/voice_pause.rs`; the door behind them in `crates/nessa-gateway/tests/product/socket/voice.rs` |
 | SESSAREA-021 | `tests/decisions_contract.rs` |
 | SESSAREA-022 | `verification/eval/turns/stories/sessarea-a-voice-call-from-key-to-end.ts` |
 

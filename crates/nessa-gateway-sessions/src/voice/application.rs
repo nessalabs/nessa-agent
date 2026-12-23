@@ -155,7 +155,6 @@ pub trait VoiceAudit: Send + Sync {
 pub enum VoiceError {
     VaultLocked,
     KeyMissing,
-    DecisionNotWaiting,
     GrantUnknown,
     KeyRejected,
     Unreachable,

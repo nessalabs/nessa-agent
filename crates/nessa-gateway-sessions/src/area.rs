@@ -61,6 +61,9 @@ impl SessionsArea {
         let (decisions, pause): (Arc<dyn WaitingDecisions>, Arc<dyn AutoPickPause>) =
             match &self.service {
                 Some(service) => {
+                    if let Some(calls) = &self.calls {
+                        service.bind_voice_lease_authority(calls.clone());
+                    }
                     let decisions = Arc::new(ServiceDecisions(service.clone()));
                     (decisions.clone(), decisions)
                 }

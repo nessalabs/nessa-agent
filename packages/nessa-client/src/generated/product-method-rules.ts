@@ -384,7 +384,6 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
       "conversations_not_configured",
       "conversation_not_found",
       "conversation_deleted",
-      "decision_not_waiting",
       "vault_locked",
       "voice_key_missing",
       "voice_key_rejected",

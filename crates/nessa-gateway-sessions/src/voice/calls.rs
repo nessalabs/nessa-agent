@@ -49,9 +49,8 @@ fn shut_out(shut: Shut) -> NotStarted {
 fn no_decisions(unread: DecisionsUnread) -> NotStarted {
     let known = match unread {
         DecisionsUnread::NotConfigured => VoiceStartCallError::ConversationsNotConfigured,
-        DecisionsUnread::NotWaiting => VoiceStartCallError::DecisionNotWaiting,
         DecisionsUnread::NotFound => VoiceStartCallError::ConversationNotFound,
-        DecisionsUnread::Unavailable => return UNAVAILABLE,
+        DecisionsUnread::NotWaiting | DecisionsUnread::Unavailable => return UNAVAILABLE,
     };
     Refused::Because(known)
 }
@@ -67,7 +66,7 @@ fn not_started(error: VoiceError) -> NotStarted {
         VoiceError::AuditUnavailable => {
             Refused::Unknown(VoiceStartCallError::VoiceAuditUnavailable)
         }
-        VoiceError::Unreachable | VoiceError::GrantUnknown | VoiceError::DecisionNotWaiting => {
+        VoiceError::Unreachable | VoiceError::GrantUnknown => {
             Refused::Unknown(VoiceStartCallError::VoiceUnreachable)
         }
     }

@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use nessa_conversation::application::{ConversationCaller, VoiceRead};
 use nessa_session_view::domain::ConversationId;
-use nessa_session_view::view::OwnerAsk;
+use nessa_session_view::view::{OwnerAsk, RaisedAccess};
 
 use crate::voice::application::AutoPickPause;
 use crate::voice::{DecisionsUnread, WaitingDecisions};
@@ -36,7 +36,9 @@ pub fn an_ask(owner: &ConversationCaller, key: char, shown: bool) -> OwnerAsk {
 
 pub async fn decisions_contract(harness: &dyn DecisionsHarness) {
     a_decision_waits_for_the_person_it_was_asked_of(harness).await;
+    a_decision_asked_of_somebody_else_is_not_told(harness).await;
     a_decision_not_shown_yet_is_not_told(harness).await;
+    a_request_for_more_access_is_not_told(harness).await;
     a_read_needs_the_decision_to_be_waiting_in_that_chat(harness).await;
     the_end_of_a_pause_never_moves_back(harness).await;
 }
@@ -72,20 +74,53 @@ async fn a_decision_waits_for_the_person_it_was_asked_of(harness: &dyn Decisions
     );
 }
 
-async fn a_decision_not_shown_yet_is_not_told(harness: &dyn DecisionsHarness) {
-    let owner = harness.person("unshown", "unshown");
+async fn a_decision_asked_of_somebody_else_is_not_told(harness: &dyn DecisionsHarness) {
+    let owner = harness.person("ada", "asked-of-bob");
+    let bob = harness.person("bob", "asked-of-bob");
     let decisions = harness.decisions();
-    let ask = an_ask(&owner, 'b', false);
+    let ask = an_ask(&bob, '9', true);
     let chat = harness.put(&owner, ask.clone()).await;
     let what = VoiceRead::Chat { skip: 0 };
 
-    assert!(chats(harness, &owner).await.is_empty());
+    for person in [&owner, &bob] {
+        assert!(chats(harness, person).await.is_empty());
+        assert_eq!(
+            decisions.chat_of(person, &ask.ask_id).await,
+            Err(DecisionsUnread::NotWaiting)
+        );
+    }
     assert_eq!(
-        decisions.chat_of(&owner, &ask.ask_id).await,
+        decisions.read(&owner, &chat, &ask.ask_id, what).await,
+        Err(DecisionsUnread::NotWaiting)
+    );
+}
+
+async fn a_decision_not_shown_yet_is_not_told(harness: &dyn DecisionsHarness) {
+    let owner = harness.person("unshown", "unshown");
+    not_told(harness, &owner, an_ask(&owner, 'b', false)).await;
+}
+
+async fn a_request_for_more_access_is_not_told(harness: &dyn DecisionsHarness) {
+    let owner = harness.person("raised", "raised");
+    let ask = OwnerAsk {
+        access: Some(RaisedAccess::Full),
+        ..an_ask(&owner, '8', true)
+    };
+    not_told(harness, &owner, ask).await;
+}
+
+async fn not_told(harness: &dyn DecisionsHarness, owner: &ConversationCaller, ask: OwnerAsk) {
+    let decisions = harness.decisions();
+    let chat = harness.put(owner, ask.clone()).await;
+    let what = VoiceRead::Chat { skip: 0 };
+
+    assert!(chats(harness, owner).await.is_empty());
+    assert_eq!(
+        decisions.chat_of(owner, &ask.ask_id).await,
         Err(DecisionsUnread::NotWaiting)
     );
     assert_eq!(
-        decisions.read(&owner, &chat, &ask.ask_id, what).await,
+        decisions.read(owner, &chat, &ask.ask_id, what).await,
         Err(DecisionsUnread::NotWaiting)
     );
 }

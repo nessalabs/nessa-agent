@@ -11,9 +11,6 @@ use nessa_session_view::domain::ConversationId;
 
 pub(super) fn sessions(product: &ProductRouteState, calls: Option<Arc<VoiceCalls>>) -> Routes {
     let conversation = &product.conversation;
-    if let (Some(service), Some(calls)) = (&conversation.service, &calls) {
-        service.bind_voice_lease_authority(calls.clone());
-    }
     let door = Arc::new(Door(ChatAccess::over(product.clone())));
     SessionsArea {
         door: door.clone(),

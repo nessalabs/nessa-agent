@@ -255,9 +255,8 @@ async fn a_paired_device_calls_only_about_a_chat_that_exists() {
         "voice.startCall",
         json!({ "conversationId": "00000000-0000-4000-8000-0000000000ff" }),
     );
-    // `code_of` holds that the answer is a refusal.
     let refused = code_of(dispatch(&state, &session, missing).await);
-    assert!(!refused.is_empty());
+    assert_eq!(refused, "conversation_not_found");
     assert_eq!(kept.0.lock().unwrap().len(), records);
 }
 

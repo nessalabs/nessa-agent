@@ -127,8 +127,12 @@ impl KeptDecisions {
 
     fn shown_to(&self, by: &ConversationCaller) -> Vec<DecisionForCall> {
         let mut waiting = self.of(by);
-        waiting
-            .retain(|decision| decision.ask.shown_at_ms.is_some() && decision.ask.access.is_none());
+        waiting.retain(|decision| {
+            let asked_of = decision.ask.asked_of.as_deref();
+            decision.ask.shown_at_ms.is_some()
+                && decision.ask.access.is_none()
+                && asked_of.is_none_or(|person| person == by.principal_id.as_str())
+        });
         waiting
     }
 }
