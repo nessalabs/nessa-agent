@@ -1,6 +1,3 @@
-//! Before writing any request bytes, match the connected peer's exact TCP
-//! tuple to a socket descriptor held by the harness process group. A port
-//! number alone could have been rebound between discovery and connect.
 use super::connections::{ConnectedPeer, PreviewConnections};
 use async_trait::async_trait;
 use std::{
@@ -10,12 +7,10 @@ use std::{
 };
 use tokio::net::TcpStream;
 
-/// The gateway host's TCP and procfs adapter. Ownership lookup fails closed
-/// when the connected descriptor cannot be inspected.
-pub struct GatewayPreviewConnections;
+pub struct LoopbackConnections;
 
 #[async_trait]
-impl PreviewConnections for GatewayPreviewConnections {
+impl PreviewConnections for LoopbackConnections {
     async fn connect(&self, target: SocketAddr) -> io::Result<ConnectedPeer> {
         let stream = TcpStream::connect(target).await?;
         Ok(ConnectedPeer {
@@ -34,7 +29,6 @@ impl PreviewConnections for GatewayPreviewConnections {
     }
 }
 
-// procfs prints each native-endian 32-bit word separately, even for IPv6.
 fn address(ip: IpAddr, port: u16) -> String {
     let words = match ip {
         IpAddr::V4(ip) => format!("{:08X}", u32::from_ne_bytes(ip.octets())),
@@ -59,7 +53,6 @@ pub(super) fn held(group: u32, service: SocketAddr, client: SocketAddr) -> io::R
         )? {
             return Ok(true);
         }
-        // A dual-stack listener accepts an IPv4 client as IPv4-mapped IPv6.
         return table_holds(
             group,
             "/proc/net/tcp6",
@@ -94,7 +87,6 @@ fn table_holds(group: u32, table: &str, service: String, client: String) -> io::
         let Ok(stat) = fs::read_to_string(path.join("stat")) else {
             continue;
         };
-        // A comm field may contain spaces and closing parentheses.
         let pgrp = stat
             .rsplit_once(')')
             .and_then(|(_, rest)| rest.split_whitespace().nth(2))

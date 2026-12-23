@@ -1,0 +1,51 @@
+use std::num::NonZeroU16;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
+use nessa_product_values::SharedRefusal;
+use nessa_protocol::product::generated::PreviewOpenParams;
+use nessa_protocol::product::methods::{PreviewOpen, PreviewOpenError};
+use nessa_session_view::domain::ConversationId;
+use serde_json::{json, Value};
+
+use super::{NoPreview, Previews};
+
+pub struct PreviewArea(Arc<Previews>);
+
+impl PreviewArea {
+    pub fn new(previews: Arc<Previews>) -> Arc<Self> {
+        Arc::new(Self(previews))
+    }
+
+    pub fn routes(self: &Arc<Self>) -> Routes {
+        Routes::new().on::<PreviewOpen, _>(self)
+    }
+}
+
+#[async_trait]
+impl Handle<PreviewOpen> for PreviewArea {
+    async fn handle(
+        &self,
+        caller: &Caller,
+        params: PreviewOpenParams,
+    ) -> Result<Value, Refused<PreviewOpenError>> {
+        let port = u16::try_from(params.port).ok().and_then(NonZeroU16::new);
+        let conversation = ConversationId::new(&params.conversation_id).ok();
+        let (Some(conversation), Some(port)) = (conversation, port) else {
+            return Err(Refused::Shared(SharedRefusal::InvalidRequest));
+        };
+        let ticket = self
+            .0
+            .open(caller.session(), conversation, port)
+            .await
+            .map_err(|why| {
+                Refused::Because(match why {
+                    NoPreview::NoWorker => PreviewOpenError::PreviewUnavailable,
+                    NoPreview::NoService => PreviewOpenError::PreviewServiceUnavailable,
+                    NoPreview::TooMany => PreviewOpenError::PreviewLimit,
+                })
+            })?;
+        Ok(json!({ "ticket": ticket.to_string() }))
+    }
+}

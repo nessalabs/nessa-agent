@@ -1,5 +1,3 @@
-//! Substitute only the two OS operations. The gateway's real ownership and
-//! lifetime decisions still run against the same connected pair of addresses.
 use super::*;
 use tokio::sync::{mpsc, oneshot};
 
@@ -143,7 +141,6 @@ async fn worker_replacement_invalidates_a_delayed_ownership_result() {
     let mut fixture = Fixture::start();
     let answer = fixture.ownership().await;
     fixture.worker.send_replace(44);
-    // The substituted inspector and the lifetime can both be ready together.
     let _ = answer.send(Ok(true));
     assert!(fixture.opening.await.unwrap().is_none());
 }

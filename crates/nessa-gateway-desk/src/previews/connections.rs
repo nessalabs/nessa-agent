@@ -1,5 +1,3 @@
-//! A connected pair's addresses identify the exact accepted socket whose
-//! ownership must be proved before any browser bytes reach the service.
 use async_trait::async_trait;
 use std::{
     io,
@@ -11,18 +9,15 @@ use tokio::{
     sync::watch,
 };
 
-/// The verified stream passed to the HTTP probe or the upgraded data channel.
 pub trait PreviewStream: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> PreviewStream for T {}
 
-/// Endpoints observed on the connected stream, in server/client order.
 pub struct ConnectedPeer {
     pub stream: Box<dyn PreviewStream>,
     pub service: SocketAddr,
     pub client: SocketAddr,
 }
 
-/// Host-supplied transport and descriptor lookup for conversation-scoped previews.
 #[async_trait]
 pub trait PreviewConnections: Send + Sync {
     async fn connect(&self, target: SocketAddr) -> io::Result<ConnectedPeer>;
@@ -49,7 +44,6 @@ pub(super) async fn connect_owned(
             let Ok(peer) = connections.connect(SocketAddr::new(ip, port)).await else {
                 continue;
             };
-            // accept(2) may not yet have installed the worker's descriptor.
             for attempt in 1..=8 {
                 match connections.held_by(group, peer.service, peer.client).await {
                     Ok(true) => return Some(peer.stream),
@@ -62,8 +56,6 @@ pub(super) async fn connect_owned(
         }
         None
     };
-    // Replacing or dropping this worker invalidates even an in-flight dial or
-    // ownership check. Recheck before handing off a stream ready on the same poll.
     tokio::select! {
         biased;
         _ = scope.changed() => None,
