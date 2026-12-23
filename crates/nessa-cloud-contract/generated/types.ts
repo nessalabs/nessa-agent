@@ -21,7 +21,7 @@ export type Account = {
 export type AccountDeletion = {
   readonly account: AccountId
   readonly askedAtMs: TimeMs
-  readonly left: readonly (ServicePart)[]
+  readonly left: readonly ServicePart[]
   readonly finishedAtMs: TimeMs | null
 }
 
@@ -39,8 +39,8 @@ export type AccountKey = {
   readonly publicKey: AccountPublicKey
   readonly revision: Revision
   readonly serverAccess: ServerAccess
-  readonly earlier: readonly (EarlierSecret)[]
-  readonly locks: readonly (AccountKeyLock)[]
+  readonly earlier: readonly EarlierSecret[]
+  readonly locks: readonly AccountKeyLock[]
   readonly signature: Signature
 }
 
@@ -82,7 +82,7 @@ export type AccountPerson = {
 export type AccountProfile = {
   readonly account: AccountId
   readonly name: string | null
-  readonly verifiedEmails: readonly (EmailAddress)[]
+  readonly verifiedEmails: readonly EmailAddress[]
   readonly username: Username | null
 }
 
@@ -146,7 +146,7 @@ export type AddressTaken = {
 
 export type AllowTaskRequest = {
   readonly proof: Digest
-  readonly copies: readonly (OwnCopyName)[]
+  readonly copies: readonly OwnCopyName[]
   readonly expiresAtMs: TimeMs
   readonly signature: Signature
 }
@@ -173,7 +173,8 @@ export type AnswerApprovalRequest = {
 
 export type AnyoneMay = "view" | "comment" | "edit"
 
-export type Approval = ApprovalAsked | ApprovalAnswered | ApprovalComplete | ApprovalClosed
+export type Approval =
+  ApprovalAsked | ApprovalAnswered | ApprovalComplete | ApprovalClosed
 
 export type ApprovalAnswer = {
   readonly by: DeviceId
@@ -220,7 +221,7 @@ export type ApprovalComplete = {
 export type ApprovalId = `approval_${string}`
 
 export type ApprovalPage = {
-  readonly items: readonly (Approval)[]
+  readonly items: readonly Approval[]
   readonly next: Cursor | null
 }
 
@@ -237,7 +238,7 @@ export type ArtifactKey = {
   readonly use: KeyUse
   readonly key: KeyRef
   readonly revision: Revision
-  readonly holders: readonly (LockedKey)[]
+  readonly holders: readonly LockedKey[]
   readonly signature: Signature
 }
 
@@ -276,7 +277,7 @@ export type BeginSignInRequest = {
   readonly answerSealing: Bytes32
   readonly state: string
   readonly assertion: SignInAssertion
-  readonly remove?: readonly (SignInId)[]
+  readonly remove?: readonly SignInId[]
 }
 
 export type BeingDeleted = {
@@ -296,7 +297,7 @@ export type CannotOpen = {
 export type ChangeArtifactKeyRequest = {
   readonly requestId: RequestId
   readonly revision: Revision
-  readonly holders: readonly (LockedKey)[]
+  readonly holders: readonly LockedKey[]
   readonly signature: Signature
 }
 
@@ -440,7 +441,7 @@ export type Copy = {
   readonly accountKeyVersion: AccountKeyVersion
   readonly signature: Signature
   readonly savedAtMs: TimeMs
-  readonly parts: readonly (CopyPart)[]
+  readonly parts: readonly CopyPart[]
 }
 
 export type CopyAttempt = number
@@ -449,7 +450,7 @@ export type CopyDetails = {
   readonly change: number
   readonly conversationId?: string
   readonly chatTitle?: string
-  readonly files: readonly (CopyFile)[]
+  readonly files: readonly CopyFile[]
 }
 
 export type CopyEntry = {
@@ -491,7 +492,7 @@ export type CopyFile = {
 export type CopyFileKind = "content" | "comments"
 
 export type CopyPage = {
-  readonly items: readonly (CopyEntry)[]
+  readonly items: readonly CopyEntry[]
   readonly next: Cursor | null
 }
 
@@ -510,11 +511,12 @@ export type CopyShelf = {
 }
 
 export type CopyShelfPage = {
-  readonly items: readonly (CopyShelf)[]
+  readonly items: readonly CopyShelf[]
   readonly next: Cursor | null
 }
 
-export type CountedLimit = "published_pages" | "publishes_per_day" | "live_seconds_per_month" | "copy_bytes"
+export type CountedLimit =
+  "published_pages" | "publishes_per_day" | "live_seconds_per_month" | "copy_bytes"
 
 export type CreatePageRequest = {
   readonly requestId: RequestId
@@ -572,7 +574,7 @@ export type DeviceHolder = {
   readonly device: DeviceId
   readonly sealing: Bytes32
   readonly signing: Bytes32
-  readonly introductions: readonly (DeviceIntroduction)[]
+  readonly introductions: readonly DeviceIntroduction[]
 }
 
 export type DeviceId = `device_${string}`
@@ -591,7 +593,7 @@ export type DeviceKind = "computer" | "phone" | "browser"
 
 export type DeviceList = {
   readonly account: AccountId
-  readonly devices: readonly (Device)[]
+  readonly devices: readonly Device[]
 }
 
 export type DeviceName = string
@@ -622,7 +624,7 @@ export type DevicesFull = {
   readonly code: "devices_full"
   readonly message: string
   readonly allowed: number
-  readonly devices: readonly (Device)[]
+  readonly devices: readonly Device[]
 }
 
 export type Digest = string
@@ -650,7 +652,16 @@ export type EarlierSecret = {
 
 export type EmailAddress = string
 
-export type EndReason = "removed" | "stopped" | "updated" | "moved" | "paused" | "signed_out" | "replaced" | "behind" | "restarting"
+export type EndReason =
+  | "removed"
+  | "stopped"
+  | "updated"
+  | "moved"
+  | "paused"
+  | "signed_out"
+  | "replaced"
+  | "behind"
+  | "restarting"
 
 export type EndSignInRequest = {
   readonly forGood: boolean
@@ -760,7 +771,7 @@ export type Hook = {
 export type HookId = `hook_${string}`
 
 export type HookPage = {
-  readonly items: readonly (Hook)[]
+  readonly items: readonly Hook[]
   readonly next: Cursor | null
 }
 
@@ -818,7 +829,7 @@ export type JoinedMessage = {
   readonly startOver: boolean
   readonly after: Order
   readonly head: Order
-  readonly people: readonly (LivePerson)[]
+  readonly people: readonly LivePerson[]
   readonly host: LiveHost | null
   readonly limits: LiveLimits
 }
@@ -836,7 +847,7 @@ export type KeyHolder = AccountHolder | ServerHolder
 export type KeyHolders = {
   readonly key: KeyRef
   readonly revision: Revision
-  readonly holders: readonly (LockedKey)[]
+  readonly holders: readonly LockedKey[]
 }
 
 export type KeyId = `key_${string}`
@@ -864,7 +875,7 @@ export type KeyVersion = number
 export type LimitChange = SharedLimitChange | PersonalLimitChange
 
 export type LimitChangePage = {
-  readonly items: readonly (LimitChange)[]
+  readonly items: readonly LimitChange[]
   readonly next: Cursor | null
 }
 
@@ -873,7 +884,13 @@ export type LimitLifetimes = {
   readonly usableForSeconds: number
 }
 
-export type LimitName = "published_pages" | "publishes_per_day" | "people_at_once" | "live_seconds_per_month" | "live_bytes" | "copy_bytes"
+export type LimitName =
+  | "published_pages"
+  | "publishes_per_day"
+  | "people_at_once"
+  | "live_seconds_per_month"
+  | "live_bytes"
+  | "copy_bytes"
 
 export type LimitReached = {
   readonly code: "limit_reached"
@@ -896,7 +913,16 @@ export type LimitValues = {
   readonly requestsPerMinute: Allowed
 }
 
-export type LimitedUse = "stored_bytes" | "pages" | "live_bytes" | "people_at_once" | "publishes_per_day" | "page_opens_per_day" | "live_seconds_per_month" | "devices" | "webhook_addresses"
+export type LimitedUse =
+  | "stored_bytes"
+  | "pages"
+  | "live_bytes"
+  | "people_at_once"
+  | "publishes_per_day"
+  | "page_opens_per_day"
+  | "live_seconds_per_month"
+  | "devices"
+  | "webhook_addresses"
 
 export type LinkSecret = string
 
@@ -924,9 +950,22 @@ export type LiveLimits = {
   readonly signalsPerSecond: number
 }
 
-export type LiveMessage = JoinedMessage | ChangeMessage | PlacedMessage | SavedMessage | RefusedMessage | SignalMessage | PersonHereMessage | PersonGoneMessage | HostMessage | RoomKeyMessage | SaveWantedMessage | EndedMessage
+export type LiveMessage =
+  | JoinedMessage
+  | ChangeMessage
+  | PlacedMessage
+  | SavedMessage
+  | RefusedMessage
+  | SignalMessage
+  | PersonHereMessage
+  | PersonGoneMessage
+  | HostMessage
+  | RoomKeyMessage
+  | SaveWantedMessage
+  | EndedMessage
 
-export type LiveMessageRequest = JoinMessageRequest | ChangeMessageRequest | SignalMessageRequest | SaveMessageRequest
+export type LiveMessageRequest =
+  JoinMessageRequest | ChangeMessageRequest | SignalMessageRequest | SaveMessageRequest
 
 export type LivePage = {
   readonly page: PageId
@@ -939,7 +978,7 @@ export type LivePage = {
   readonly generation: Generation
   readonly role: PageRole | null
   readonly liveRole: PageRole | null
-  readonly keysNeeded?: readonly (KeyRef)[]
+  readonly keysNeeded?: readonly KeyRef[]
   readonly movedFrom?: RoomId
   readonly waitsForContent?: boolean
   readonly hasContent?: boolean
@@ -953,7 +992,22 @@ export type LivePerson = {
   readonly role: PageRole
 }
 
-export type LiveRefusal = InvalidRequest | SignInRequired | Forbidden | NotFound | RequestReused | TooLarge | LimitReached | SlowDown | TemporarilyUnavailable | AlreadySaved | KeyReplaced | HostChanged | ContentMissing | TooManyOpen | Paused
+export type LiveRefusal =
+  | InvalidRequest
+  | SignInRequired
+  | Forbidden
+  | NotFound
+  | RequestReused
+  | TooLarge
+  | LimitReached
+  | SlowDown
+  | TemporarilyUnavailable
+  | AlreadySaved
+  | KeyReplaced
+  | HostChanged
+  | ContentMissing
+  | TooManyOpen
+  | Paused
 
 export type LiveSettingsRequest = {
   readonly requestId: RequestId
@@ -994,7 +1048,7 @@ export type MakeArtifactKeyRequest = {
   readonly key: KeyRef
   readonly use: KeyUse
   readonly previousRevision?: Revision
-  readonly holders: readonly (LockedKey)[]
+  readonly holders: readonly LockedKey[]
   readonly signature: Signature
 }
 
@@ -1023,7 +1077,7 @@ export type Member = {
 export type MemberId = `member_${string}`
 
 export type MemberPage = {
-  readonly items: readonly (Member)[]
+  readonly items: readonly Member[]
   readonly next: Cursor | null
 }
 
@@ -1087,7 +1141,7 @@ export type OpenedCopy = {
   readonly artifact: ArtifactId
   readonly revision: Revision
   readonly details: CopyDetails
-  readonly parts: readonly (CopyPart)[]
+  readonly parts: readonly CopyPart[]
 }
 
 export type OpenedPage = {
@@ -1098,7 +1152,7 @@ export type OpenedPage = {
   readonly release: ReleaseId
   readonly key: KeyRef
   readonly index: Digest
-  readonly files: readonly (StoredFile)[]
+  readonly files: readonly StoredFile[]
 }
 
 export type Order = number
@@ -1135,7 +1189,7 @@ export type OwnCopy = {
   readonly release: ReleaseId | null
   readonly pageRevision: Revision
   readonly generation: Generation
-  readonly changes: readonly (OwnChange)[]
+  readonly changes: readonly OwnChange[]
   readonly addingAs: AccountId | null
 }
 
@@ -1187,7 +1241,7 @@ export type OwnedKey = {
 }
 
 export type OwnedKeyPage = {
-  readonly items: readonly (OwnedKey)[]
+  readonly items: readonly OwnedKey[]
   readonly next: Cursor | null
 }
 
@@ -1236,7 +1290,7 @@ export type PageOptions = {
 export type PageOrigin = string
 
 export type PagePage = {
-  readonly items: readonly (Page)[]
+  readonly items: readonly Page[]
   readonly next: Cursor | null
 }
 
@@ -1269,7 +1323,7 @@ export type PageReport = {
 }
 
 export type PageReportPage = {
-  readonly items: readonly (PageReport)[]
+  readonly items: readonly PageReport[]
   readonly next: Cursor | null
 }
 
@@ -1283,7 +1337,7 @@ export type PageRoom = {
   readonly generation: Generation
   readonly role: PageRole | null
   readonly liveRole: PageRole | null
-  readonly keysNeeded?: readonly (KeyRef)[]
+  readonly keysNeeded?: readonly KeyRef[]
   readonly movedFrom?: RoomId
   readonly waitsForContent?: boolean
   readonly hasContent?: boolean
@@ -1324,7 +1378,7 @@ export type PageVisitDay = {
 
 export type PageVisits = {
   readonly page: PageId
-  readonly days: readonly (PageVisitDay)[]
+  readonly days: readonly PageVisitDay[]
   readonly peopleThisWeek: number
   readonly peopleThisMonth: number
   readonly readAtMs: TimeMs
@@ -1333,7 +1387,7 @@ export type PageVisits = {
 export type PartsMissing = {
   readonly code: "parts_missing"
   readonly message: string
-  readonly parts: readonly (Digest)[]
+  readonly parts: readonly Digest[]
 }
 
 export type PasswordHolder = {
@@ -1420,11 +1474,11 @@ export type PrivateContent = {
   readonly mode: "private"
   readonly key: KeyRef
   readonly index: Digest
-  readonly files: readonly (StoredFile)[]
+  readonly files: readonly StoredFile[]
 }
 
 export type PrivateIndex = {
-  readonly files: readonly (PublicFile)[]
+  readonly files: readonly PublicFile[]
 }
 
 export type ProofRefused = {
@@ -1437,7 +1491,7 @@ export type ProvenPerson = {
   readonly subject: string
   readonly provedAtMs: TimeMs
   readonly name: string | null
-  readonly verifiedEmails: readonly (EmailAddress)[]
+  readonly verifiedEmails: readonly EmailAddress[]
 }
 
 export type PublicAccess = {
@@ -1447,7 +1501,7 @@ export type PublicAccess = {
 
 export type PublicContent = {
   readonly mode: "public"
-  readonly files: readonly (PublicFile)[]
+  readonly files: readonly PublicFile[]
 }
 
 export type PublicFile = {
@@ -1479,7 +1533,7 @@ export type Release = {
   readonly createdAtMs: TimeMs
   readonly lastLiveAtMs: TimeMs | null
   readonly content: ReleaseContent
-  readonly missing: readonly (Digest)[]
+  readonly missing: readonly Digest[]
 }
 
 export type ReleaseContent = PublicContent | PrivateContent
@@ -1494,7 +1548,7 @@ export type ReleaseId = `release_${string}`
 export type ReleaseIncomplete = {
   readonly code: "release_incomplete"
   readonly message: string
-  readonly missing: readonly (Digest)[]
+  readonly missing: readonly Digest[]
 }
 
 export type ReleaseSummary = {
@@ -1505,7 +1559,7 @@ export type ReleaseSummary = {
 }
 
 export type ReleaseSummaryPage = {
-  readonly items: readonly (ReleaseSummary)[]
+  readonly items: readonly ReleaseSummary[]
   readonly next: Cursor | null
 }
 
@@ -1567,16 +1621,16 @@ export type ReportCase = {
   readonly state: ReportCaseState
   readonly revision: Revision
   readonly reports: number
-  readonly reasons: readonly (ReasonCount)[]
+  readonly reasons: readonly ReasonCount[]
   readonly firstAtMs: TimeMs
   readonly lastAtMs: TimeMs
   readonly liveRelease: ReleaseId | null
-  readonly waitingReleases: readonly (ReleaseId)[]
-  readonly keptReleases: readonly (ReleaseId)[]
+  readonly waitingReleases: readonly ReleaseId[]
+  readonly keptReleases: readonly ReleaseId[]
 }
 
 export type ReportCasePage = {
-  readonly items: readonly (ReportCase)[]
+  readonly items: readonly ReportCase[]
   readonly next: Cursor | null
 }
 
@@ -1593,7 +1647,15 @@ export type ReportPageRequest = {
   readonly email?: EmailAddress
 }
 
-export type ReportReason = "deceives" | "harmful_software" | "child_safety" | "violence_or_hate" | "sexual" | "private_information" | "copyright" | "something_else"
+export type ReportReason =
+  | "deceives"
+  | "harmful_software"
+  | "child_safety"
+  | "violence_or_hate"
+  | "sexual"
+  | "private_information"
+  | "copyright"
+  | "something_else"
 
 export type ReportReceived = {
   readonly receivedAtMs: TimeMs
@@ -1644,8 +1706,8 @@ export type SaveAccountKeyRequest = {
   readonly revision?: Revision
   readonly publicKey: AccountPublicKey
   readonly serverAccess: ServerAccess
-  readonly earlier: readonly (EarlierSecret)[]
-  readonly locks: readonly (AccountKeyLock)[]
+  readonly earlier: readonly EarlierSecret[]
+  readonly locks: readonly AccountKeyLock[]
   readonly signature: Signature
 }
 
@@ -1658,7 +1720,7 @@ export type SaveCopyRequest = {
   readonly details: Base64Url
   readonly accountKeyVersion: AccountKeyVersion
   readonly signature: Signature
-  readonly parts: readonly (CopyPart)[]
+  readonly parts: readonly CopyPart[]
 }
 
 export type SaveId = `save_${string}`
@@ -1673,7 +1735,7 @@ export type SaveMessageRequest = {
 }
 
 export type SavePage = {
-  readonly items: readonly (Save)[]
+  readonly items: readonly Save[]
   readonly next: Cursor | null
 }
 
@@ -1722,7 +1784,19 @@ export type ServiceFeature = "publishing" | "live" | "copies" | "webhooks"
 
 export type ServiceName = string
 
-export type ServicePart = "devices" | "pages" | "live" | "copies" | "keys" | "webhooks" | "reports" | "unlocks" | "profile" | "settings" | "boards" | "sign_in_service"
+export type ServicePart =
+  | "devices"
+  | "pages"
+  | "live"
+  | "copies"
+  | "keys"
+  | "webhooks"
+  | "reports"
+  | "unlocks"
+  | "profile"
+  | "settings"
+  | "boards"
+  | "sign_in_service"
 
 export type ServiceSettingChange = {
   readonly kind: "service"
@@ -1771,7 +1845,7 @@ export type SetDraftRequest = {
 export type SettingChange = AccountSettingChange | ServiceSettingChange
 
 export type SettingChangePage = {
-  readonly items: readonly (SettingChange)[]
+  readonly items: readonly SettingChange[]
   readonly next: Cursor | null
 }
 
@@ -1823,7 +1897,7 @@ export type SignInCode = string
 
 export type SignInEnded = {
   readonly signIn: SignInId
-  readonly left: readonly (EndedPart)[]
+  readonly left: readonly EndedPart[]
 }
 
 export type SignInId = string
@@ -1855,8 +1929,8 @@ export type Signature = string
 
 export type SignedLocks = {
   readonly serverAccess: ServerAccess
-  readonly earlier: readonly (EarlierSecret)[]
-  readonly locks: readonly (AccountKeyLock)[]
+  readonly earlier: readonly EarlierSecret[]
+  readonly locks: readonly AccountKeyLock[]
   readonly signature: Signature
 }
 
@@ -1935,7 +2009,7 @@ export type TakenDown = {
 
 export type TaskAccess = {
   readonly task: TaskId
-  readonly copies: readonly (OwnCopyName)[]
+  readonly copies: readonly OwnCopyName[]
   readonly expiresAtMs: TimeMs
   readonly endedAtMs?: TimeMs
 }
@@ -2006,10 +2080,16 @@ export type Unlock = {
 
 export type UnlockId = `unlock_${string}`
 
-export type UnlockOutcome = "started" | "opened" | "not_in_task" | "servers_not_allowed" | "cannot_open" | "key_service_failed"
+export type UnlockOutcome =
+  | "started"
+  | "opened"
+  | "not_in_task"
+  | "servers_not_allowed"
+  | "cannot_open"
+  | "key_service_failed"
 
 export type UnlockPage = {
-  readonly items: readonly (Unlock)[]
+  readonly items: readonly Unlock[]
   readonly next: Cursor | null
 }
 
@@ -2079,14 +2159,14 @@ export type VisitorTokenClaims = {
 
 export type WaitingWebhooks = {
   readonly inbox: InboxId
-  readonly webhooks: readonly (LockedWebhook)[]
+  readonly webhooks: readonly LockedWebhook[]
   readonly last: InboxOrder
   readonly lostThrough: InboxOrder
 }
 
 export type WebhookContent = {
   readonly query: string
-  readonly headers: readonly (WebhookHeader)[]
+  readonly headers: readonly WebhookHeader[]
   readonly body: Base64Url
 }
 
@@ -2531,490 +2611,891 @@ export type Operations = {
     readonly query: null
     readonly body: null
     readonly answer: Account
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | ClockOff | SlowDown | TemporarilyUnavailable
   }
   deleteAccount: {
     readonly path: null
     readonly query: null
     readonly body: DeleteAccountRequest
     readonly answer: AccountDeletion
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | SignInAgain | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | SignInAgain
+      | SlowDown
+      | TemporarilyUnavailable
   }
   personIsGone: {
     readonly path: null
     readonly query: null
     readonly body: PersonIsGoneRequest
     readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | Forbidden | SlowDown | TemporarilyUnavailable
   }
   listSettingChanges: {
     readonly path: null
     readonly query: ListSettingChangesQuery
     readonly body: null
     readonly answer: SettingChangePage
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | CursorExpired | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | CursorExpired
+      | SlowDown
+      | TemporarilyUnavailable
   }
   readServiceSettings: {
     readonly path: null
     readonly query: null
     readonly body: null
     readonly answer: ServiceSettingsRecord
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | SlowDown
+      | TemporarilyUnavailable
   }
   changeServiceSettings: {
     readonly path: null
     readonly query: null
     readonly body: ChangeServiceSettingsRequest
     readonly answer: ServiceSettingsRecord
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | Changed
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   readAccountDeletion: {
     readonly path: ReadAccountDeletionPath
     readonly query: null
     readonly body: null
     readonly answer: AccountDeletion
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | NotFound
+      | SlowDown
+      | TemporarilyUnavailable
   }
   readOwnSettings: {
     readonly path: ReadOwnSettingsPath
     readonly query: null
     readonly body: null
     readonly answer: OwnSettingsRecord
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | NotFound
+      | SlowDown
+      | TemporarilyUnavailable
   }
   changeOwnSettings: {
     readonly path: ChangeOwnSettingsPath
     readonly query: null
     readonly body: ChangeOwnSettingsRequest
     readonly answer: OwnSettingsRecord
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | NotFound
+      | Changed
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   listCopies: {
     readonly path: null
     readonly query: ListCopiesQuery
     readonly body: null
     readonly answer: CopyPage
-    readonly refusal: InvalidRequest | SignInRequired | CursorExpired | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | CursorExpired | SlowDown | TemporarilyUnavailable
   }
   forgetAccount: {
     readonly path: ForgetAccountPath
     readonly query: null
     readonly body: null
     readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | Forbidden | SlowDown | TemporarilyUnavailable
   }
   listCopyShelves: {
     readonly path: null
     readonly query: ListCopyShelvesQuery
     readonly body: null
     readonly answer: CopyShelfPage
-    readonly refusal: InvalidRequest | SignInRequired | CursorExpired | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | CursorExpired | SlowDown | TemporarilyUnavailable
   }
   startCopies: {
     readonly path: StartCopiesPath
     readonly query: null
     readonly body: StartCopiesRequest
     readonly answer: CopyShelf
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   stopCopies: {
     readonly path: StopCopiesPath
     readonly query: null
     readonly body: StopCopiesRequest
     readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | NotFound
+      | Changed
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   getCopy: {
     readonly path: GetCopyPath
     readonly query: null
     readonly body: null
     readonly answer: Copy
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
   }
   saveCopy: {
     readonly path: SaveCopyPath
     readonly query: null
     readonly body: SaveCopyRequest
     readonly answer: Copy
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | ProofRefused | LimitReached | Paused | NotFound | Changed | RequestReused | CopiesStopped | AttemptReplaced | KeyReplaced | AccountKeyReplaced | PartsMissing | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | ProofRefused
+      | LimitReached
+      | Paused
+      | NotFound
+      | Changed
+      | RequestReused
+      | CopiesStopped
+      | AttemptReplaced
+      | KeyReplaced
+      | AccountKeyReplaced
+      | PartsMissing
+      | SlowDown
+      | TemporarilyUnavailable
   }
   putCopyPart: {
     readonly path: PutCopyPartPath
     readonly query: PutCopyPartQuery
     readonly body: Bytes
     readonly answer: CopyPart
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | LimitReached | Paused | NotFound | CopiesStopped | AttemptReplaced | TooLarge | WrongDigest | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | LimitReached
+      | Paused
+      | NotFound
+      | CopiesStopped
+      | AttemptReplaced
+      | TooLarge
+      | WrongDigest
+      | SlowDown
+      | TemporarilyUnavailable
   }
   getCopyPart: {
     readonly path: GetCopyPartPath
     readonly query: null
     readonly body: null
     readonly answer: Bytes
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
   }
   removeCopy: {
     readonly path: RemoveCopyPath
     readonly query: null
     readonly body: RemoveCopyRequest
     readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | NotFound
+      | Changed
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   startCopy: {
     readonly path: StartCopyPath
     readonly query: null
     readonly body: StartCopyRequest
     readonly answer: StartedCopy
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | RequestReused | CopiesStopped | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | RequestReused
+      | CopiesStopped
+      | SlowDown
+      | TemporarilyUnavailable
   }
   readDevices: {
     readonly path: null
     readonly query: null
     readonly body: null
     readonly answer: DeviceList
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | ClockOff | SlowDown | TemporarilyUnavailable
   }
   checkRequest: {
     readonly path: null
     readonly query: null
     readonly body: CheckRequestRequest
     readonly answer: CheckedRequest
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | NotFound
+      | SlowDown
+      | TemporarilyUnavailable
   }
   describeDevice: {
     readonly path: null
     readonly query: null
     readonly body: DescribeDeviceRequest
     readonly answer: Device
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Changed
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   renewToken: {
     readonly path: null
     readonly query: null
     readonly body: RenewTokenRequest
     readonly answer: RenewedToken
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   finishSignIn: {
     readonly path: null
     readonly query: null
     readonly body: FinishSignInRequest
     readonly answer: DeviceSignedIn
-    readonly refusal: InvalidRequest | OverLimit | NotFound | DeviceHasOtherKeys | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | OverLimit
+      | NotFound
+      | DeviceHasOtherKeys
+      | SlowDown
+      | TemporarilyUnavailable
   }
   beginSignIn: {
     readonly path: null
     readonly query: null
     readonly body: BeginSignInRequest
     readonly answer: SignInBegun
-    readonly refusal: InvalidRequest | SignInRequired | SignInAgain | BeingDeleted | NotLetIn | DevicesFull | DeviceHasOtherKeys | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | SignInAgain
+      | BeingDeleted
+      | NotLetIn
+      | DevicesFull
+      | DeviceHasOtherKeys
+      | SlowDown
+      | TemporarilyUnavailable
   }
   endSignIn: {
     readonly path: EndSignInPath
     readonly query: null
     readonly body: EndSignInRequest
     readonly answer: SignInEnded
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | ClockOff | SlowDown | TemporarilyUnavailable
   }
   readAccountProfile: {
     readonly path: ReadAccountProfilePath
     readonly query: null
     readonly body: null
     readonly answer: AccountProfile
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | SlowDown
+      | TemporarilyUnavailable
   }
   askToOpenPage: {
     readonly path: null
     readonly query: null
     readonly body: AskToOpenPageRequest
     readonly answer: AskedToOpenPage
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | NotFound
+      | SlowDown
+      | TemporarilyUnavailable
   }
   swapPageCode: {
     readonly path: null
     readonly query: null
     readonly body: SwapPageCodeRequest
     readonly answer: VisitorSignedIn
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | SlowDown
+      | TemporarilyUnavailable
   }
   renewVisitor: {
     readonly path: null
     readonly query: null
     readonly body: RenewVisitorRequest
     readonly answer: VisitorSignedIn
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | SlowDown
+      | TemporarilyUnavailable
   }
   getAccountKey: {
     readonly path: null
     readonly query: null
     readonly body: null
     readonly answer: AccountKey
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
   }
   saveAccountKey: {
     readonly path: null
     readonly query: null
     readonly body: SaveAccountKeyRequest
     readonly answer: AccountKey
-    readonly refusal: InvalidRequest | SignInRequired | ProofRefused | NotFound | Changed | RequestReused | KeyInUse | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ProofRefused
+      | NotFound
+      | Changed
+      | RequestReused
+      | KeyInUse
+      | SlowDown
+      | TemporarilyUnavailable
   }
   getApprovedAccountKey: {
     readonly path: null
     readonly query: null
     readonly body: null
     readonly answer: AccountKey
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
   }
   listApprovals: {
     readonly path: null
     readonly query: ListApprovalsQuery
     readonly body: null
     readonly answer: ApprovalPage
-    readonly refusal: InvalidRequest | SignInRequired | CursorExpired | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | CursorExpired | SlowDown | TemporarilyUnavailable
   }
   askForApproval: {
     readonly path: null
     readonly query: null
     readonly body: AskForApprovalRequest
     readonly answer: ApprovalAsked
-    readonly refusal: InvalidRequest | SignInRequired | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | RequestReused | SlowDown | TemporarilyUnavailable
   }
   getApproval: {
     readonly path: GetApprovalPath
     readonly query: null
     readonly body: null
     readonly answer: Approval
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
   }
   answerApproval: {
     readonly path: AnswerApprovalPath
     readonly query: null
     readonly body: AnswerApprovalRequest
     readonly answer: ApprovalAnswered
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | Changed
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   closeApproval: {
     readonly path: CloseApprovalPath
     readonly query: null
     readonly body: CloseApprovalRequest
     readonly answer: ApprovalClosed
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | NotFound
+      | Changed
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   showApproval: {
     readonly path: ShowApprovalPath
     readonly query: null
     readonly body: ShowApprovalRequest
     readonly answer: ApprovalComplete
-    readonly refusal: InvalidRequest | SignInRequired | ProofRefused | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ProofRefused
+      | NotFound
+      | Changed
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   listArtifactKeys: {
     readonly path: null
     readonly query: ListArtifactKeysQuery
     readonly body: null
     readonly answer: OwnedKeyPage
-    readonly refusal: InvalidRequest | SignInRequired | CursorExpired | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | CursorExpired | SlowDown | TemporarilyUnavailable
   }
   makeArtifactKey: {
     readonly path: null
     readonly query: null
     readonly body: MakeArtifactKeyRequest
     readonly answer: ArtifactKey
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | ProofRefused | NotFound | Changed | RequestReused | AccountKeyReplaced | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | ProofRefused
+      | NotFound
+      | Changed
+      | RequestReused
+      | AccountKeyReplaced
+      | SlowDown
+      | TemporarilyUnavailable
   }
   getArtifactKey: {
     readonly path: GetArtifactKeyPath
     readonly query: GetArtifactKeyQuery
     readonly body: null
     readonly answer: ArtifactKey
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
   }
   changeArtifactKey: {
     readonly path: ChangeArtifactKeyPath
     readonly query: null
     readonly body: ChangeArtifactKeyRequest
     readonly answer: ArtifactKey
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | ProofRefused | NotFound | Changed | RequestReused | AccountKeyReplaced | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | ProofRefused
+      | NotFound
+      | Changed
+      | RequestReused
+      | AccountKeyReplaced
+      | SlowDown
+      | TemporarilyUnavailable
   }
   removeArtifactKey: {
     readonly path: RemoveArtifactKeyPath
     readonly query: null
     readonly body: RemoveArtifactKeyRequest
     readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | KeyInUse | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | Changed
+      | RequestReused
+      | KeyInUse
+      | SlowDown
+      | TemporarilyUnavailable
   }
   getAccountPublicKey: {
     readonly path: GetAccountPublicKeyPath
     readonly query: GetAccountPublicKeyQuery
     readonly body: null
     readonly answer: AccountPublicKey
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
   }
   lockForServers: {
     readonly path: null
     readonly query: null
     readonly body: LockForServersRequest
     readonly answer: ServerLock
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | ClockOff | SlowDown | TemporarilyUnavailable
   }
   readAccountLimits: {
     readonly path: ReadAccountLimitsPath
     readonly query: null
     readonly body: null
     readonly answer: AccountLimits
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | SlowDown
+      | TemporarilyUnavailable
   }
   readPersonalLimits: {
     readonly path: ReadPersonalLimitsPath
     readonly query: null
     readonly body: null
     readonly answer: PersonalSettings
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | SlowDown
+      | TemporarilyUnavailable
   }
   changePersonalLimits: {
     readonly path: ChangePersonalLimitsPath
     readonly query: null
     readonly body: ChangePersonalLimitsRequest
     readonly answer: PersonalSettings
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | Changed
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   reportUsage: {
     readonly path: ReportUsagePath
     readonly query: null
     readonly body: UsageReportRequest
     readonly answer: UsageReported
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | SlowDown
+      | TemporarilyUnavailable
   }
   listLimitChanges: {
     readonly path: null
     readonly query: ListLimitChangesQuery
     readonly body: null
     readonly answer: LimitChangePage
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | CursorExpired | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | CursorExpired
+      | SlowDown
+      | TemporarilyUnavailable
   }
   readSharedLimits: {
     readonly path: null
     readonly query: null
     readonly body: null
     readonly answer: SharedLimits
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | Forbidden | SlowDown | TemporarilyUnavailable
   }
   changeSharedLimits: {
     readonly path: null
     readonly query: null
     readonly body: ChangeSharedLimitsRequest
     readonly answer: SharedLimits
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | Changed
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   readUsage: {
     readonly path: null
     readonly query: null
     readonly body: null
     readonly answer: AccountUsage
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
   }
   livePageAt: {
     readonly path: LivePageAtPath
     readonly query: null
     readonly body: null
     readonly answer: LivePage
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | SlowDown
+      | TemporarilyUnavailable
   }
   livePageHere: {
     readonly path: null
     readonly query: null
     readonly body: null
     readonly answer: LivePage
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | SlowDown
+      | TemporarilyUnavailable
   }
   livePage: {
     readonly path: LivePagePath
     readonly query: null
     readonly body: null
     readonly answer: LivePage
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | SlowDown
+      | TemporarilyUnavailable
   }
   listMembers: {
     readonly path: ListMembersPath
     readonly query: ListMembersQuery
     readonly body: null
     readonly answer: MemberPage
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | CursorExpired | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | CursorExpired
+      | SlowDown
+      | TemporarilyUnavailable
   }
   inviteMember: {
     readonly path: InviteMemberPath
     readonly query: null
     readonly body: InviteRequest
     readonly answer: Member
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | AlreadyInvited | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | AlreadyInvited
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   removeMember: {
     readonly path: RemoveMemberPath
     readonly query: null
     readonly body: RemoveMemberRequest
     readonly answer: RemovedMember
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | Changed
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   setMemberRole: {
     readonly path: SetMemberRolePath
     readonly query: null
     readonly body: MemberRoleRequest
     readonly answer: Member
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | Changed
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   changeLiveSettings: {
     readonly path: ChangeLiveSettingsPath
     readonly query: null
     readonly body: LiveSettingsRequest
     readonly answer: LivePage
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | Changed
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   uploadContent: {
     readonly path: UploadContentPath
     readonly query: null
     readonly body: Bytes
     readonly answer: UploadedContent
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | LimitReached | Paused | NotFound | TooLarge | WrongDigest | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | LimitReached
+      | Paused
+      | NotFound
+      | TooLarge
+      | WrongDigest
+      | SlowDown
+      | TemporarilyUnavailable
   }
   readContent: {
     readonly path: ReadContentPath
     readonly query: null
     readonly body: null
     readonly answer: Bytes
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | SlowDown
+      | TemporarilyUnavailable
   }
   replaceRoomKey: {
     readonly path: ReplaceRoomKeyPath
     readonly query: null
     readonly body: RoomKeyRequest
     readonly answer: LivePage
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | Changed
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   replaceContent: {
     readonly path: ReplaceContentPath
     readonly query: null
     readonly body: ReplaceContentRequest
     readonly answer: ReplacedContent
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | LimitReached | Paused | NotFound | Changed | RequestReused | ContentMissing | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | LimitReached
+      | Paused
+      | NotFound
+      | Changed
+      | RequestReused
+      | ContentMissing
+      | SlowDown
+      | TemporarilyUnavailable
   }
   listSaves: {
     readonly path: ListSavesPath
     readonly query: ListSavesQuery
     readonly body: null
     readonly answer: SavePage
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | CursorExpired | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | CursorExpired
+      | SlowDown
+      | TemporarilyUnavailable
   }
   deleteSave: {
     readonly path: DeleteSavePath
     readonly query: null
     readonly body: DeleteSaveRequest
     readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   restoreSave: {
     readonly path: RestoreSavePath
     readonly query: null
     readonly body: RestoreSaveRequest
     readonly answer: ReplacedContent
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | LimitReached | Paused | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | LimitReached
+      | Paused
+      | NotFound
+      | Changed
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   openSocket: {
     readonly path: OpenSocketPath
@@ -3028,154 +3509,326 @@ export type Operations = {
     readonly query: null
     readonly body: CreatePageRequest
     readonly answer: Page
-    readonly refusal: InvalidRequest | SignInRequired | LimitReached | OverLimit | Paused | FeaturePaused | RequestReused | UsernameNeeded | AddressTaken | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | LimitReached
+      | OverLimit
+      | Paused
+      | FeaturePaused
+      | RequestReused
+      | UsernameNeeded
+      | AddressTaken
+      | SlowDown
+      | TemporarilyUnavailable
   }
   listPages: {
     readonly path: null
     readonly query: ListPagesQuery
     readonly body: null
     readonly answer: PagePage
-    readonly refusal: InvalidRequest | SignInRequired | CursorExpired | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | CursorExpired | SlowDown | TemporarilyUnavailable
   }
   readPageToCopy: {
     readonly path: ReadPageToCopyPath
     readonly query: null
     readonly body: null
     readonly answer: PageToCopy
-    readonly refusal: InvalidRequest | SignInRequired | CopiesOff | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | CopiesOff
+      | NotFound
+      | SlowDown
+      | TemporarilyUnavailable
   }
   downloadFileToCopy: {
     readonly path: DownloadFileToCopyPath
     readonly query: null
     readonly body: null
     readonly answer: Bytes
-    readonly refusal: InvalidRequest | SignInRequired | CopiesOff | NotFound | ReleaseGone | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | CopiesOff
+      | NotFound
+      | ReleaseGone
+      | SlowDown
+      | TemporarilyUnavailable
   }
   forgetPages: {
     readonly path: ForgetPagesPath
     readonly query: null
     readonly body: null
     readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | Forbidden | SlowDown | TemporarilyUnavailable
   }
   readPage: {
     readonly path: ReadPagePath
     readonly query: null
     readonly body: null
     readonly answer: Page
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
   }
   deletePage: {
     readonly path: DeletePagePath
     readonly query: null
     readonly body: DeletePageRequest
     readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | Changed
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   setDraft: {
     readonly path: SetDraftPath
     readonly query: null
     readonly body: SetDraftRequest
     readonly answer: Page
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | Paused | FeaturePaused | PageStopped | NotFound | RequestReused | DraftChanged | ReleaseIncomplete | ReleaseGone | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | Paused
+      | FeaturePaused
+      | PageStopped
+      | NotFound
+      | RequestReused
+      | DraftChanged
+      | ReleaseIncomplete
+      | ReleaseGone
+      | SlowDown
+      | TemporarilyUnavailable
   }
   closeDraft: {
     readonly path: CloseDraftPath
     readonly query: null
     readonly body: CloseDraftRequest
     readonly answer: Page
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   readPageLink: {
     readonly path: ReadPageLinkPath
     readonly query: null
     readonly body: null
     readonly answer: PageLink
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | NotLinkOnly | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | NotFound
+      | NotLinkOnly
+      | SlowDown
+      | TemporarilyUnavailable
   }
   replacePageLink: {
     readonly path: ReplacePageLinkPath
     readonly query: null
     readonly body: ReplaceLinkRequest
     readonly answer: PageLink
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | Changed | RequestReused | NotLinkOnly | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | NotFound
+      | Changed
+      | RequestReused
+      | NotLinkOnly
+      | SlowDown
+      | TemporarilyUnavailable
   }
   changePageMode: {
     readonly path: ChangePageModePath
     readonly query: null
     readonly body: ChangePageModeRequest
     readonly answer: Page
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | UsernameNeeded | AddressTaken | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | Changed
+      | RequestReused
+      | UsernameNeeded
+      | AddressTaken
+      | SlowDown
+      | TemporarilyUnavailable
   }
   changePageOptions: {
     readonly path: ChangePageOptionsPath
     readonly query: null
     readonly body: ChangePageOptionsRequest
     readonly answer: Page
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | WrongMode | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | Changed
+      | RequestReused
+      | WrongMode
+      | SlowDown
+      | TemporarilyUnavailable
   }
   changePageReach: {
     readonly path: ChangePageReachPath
     readonly query: null
     readonly body: ChangePageReachRequest
     readonly answer: PageRecord
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | Changed | RequestReused | UsernameNeeded | AddressTaken | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | NotFound
+      | Changed
+      | RequestReused
+      | UsernameNeeded
+      | AddressTaken
+      | SlowDown
+      | TemporarilyUnavailable
   }
   startRelease: {
     readonly path: StartReleasePath
     readonly query: null
     readonly body: StartReleaseRequest
     readonly answer: Release
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | LimitReached | OverLimit | Paused | FeaturePaused | PageStopped | NotFound | RequestReused | WrongMode | TooLarge | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | LimitReached
+      | OverLimit
+      | Paused
+      | FeaturePaused
+      | PageStopped
+      | NotFound
+      | RequestReused
+      | WrongMode
+      | TooLarge
+      | SlowDown
+      | TemporarilyUnavailable
   }
   listReleases: {
     readonly path: ListReleasesPath
     readonly query: ListReleasesQuery
     readonly body: null
     readonly answer: ReleaseSummaryPage
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | CursorExpired | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | CursorExpired
+      | SlowDown
+      | TemporarilyUnavailable
   }
   readRelease: {
     readonly path: ReadReleasePath
     readonly query: null
     readonly body: null
     readonly answer: Release
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | ReleaseGone | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | ReleaseGone
+      | SlowDown
+      | TemporarilyUnavailable
   }
   uploadFile: {
     readonly path: UploadFilePath
     readonly query: null
     readonly body: Bytes
     readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | Paused | FeaturePaused | PageStopped | NotFound | ReleaseGone | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | Paused
+      | FeaturePaused
+      | PageStopped
+      | NotFound
+      | ReleaseGone
+      | SlowDown
+      | TemporarilyUnavailable
   }
   downloadFile: {
     readonly path: DownloadFilePath
     readonly query: null
     readonly body: null
     readonly answer: Bytes
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | ReleaseGone | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | ReleaseGone
+      | SlowDown
+      | TemporarilyUnavailable
   }
   switchPage: {
     readonly path: SwitchPagePath
     readonly query: null
     readonly body: SwitchPageRequest
     readonly answer: Page
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | Paused | FeaturePaused | PageStopped | NotFound | Changed | RequestReused | ReleaseIncomplete | DraftChanged | ReleaseGone | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | Paused
+      | FeaturePaused
+      | PageStopped
+      | NotFound
+      | Changed
+      | RequestReused
+      | ReleaseIncomplete
+      | DraftChanged
+      | ReleaseGone
+      | SlowDown
+      | TemporarilyUnavailable
   }
   takeDownPage: {
     readonly path: TakeDownPagePath
     readonly query: null
     readonly body: TakeDownPageRequest
     readonly answer: Page
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | NotFound | Changed | RequestReused | NotLive | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | NotFound
+      | Changed
+      | RequestReused
+      | NotLive
+      | SlowDown
+      | TemporarilyUnavailable
   }
   readPageVisits: {
     readonly path: ReadPageVisitsPath
     readonly query: null
     readonly body: null
     readonly answer: PageVisits
-    readonly refusal: InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | NotFound | SlowDown | TemporarilyUnavailable
   }
   reportPage: {
     readonly path: null
@@ -3189,112 +3842,220 @@ export type Operations = {
     readonly query: ListReportCasesQuery
     readonly body: null
     readonly answer: ReportCasePage
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | CursorExpired | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | CursorExpired
+      | SlowDown
+      | TemporarilyUnavailable
   }
   judgeReports: {
     readonly path: JudgeReportsPath
     readonly query: null
     readonly body: JudgeReportsRequest
     readonly answer: ReportCase
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | Changed | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | NotFound
+      | Changed
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   listPageReports: {
     readonly path: ListPageReportsPath
     readonly query: ListPageReportsQuery
     readonly body: null
     readonly answer: PageReportPage
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | CursorExpired | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | NotFound
+      | CursorExpired
+      | SlowDown
+      | TemporarilyUnavailable
   }
   listUnlocks: {
     readonly path: null
     readonly query: ListUnlocksQuery
     readonly body: null
     readonly answer: UnlockPage
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | CursorExpired | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | CursorExpired
+      | SlowDown
+      | TemporarilyUnavailable
   }
   forgetUnlocks: {
     readonly path: ForgetUnlocksPath
     readonly query: null
     readonly body: null
     readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      InvalidRequest | SignInRequired | Forbidden | SlowDown | TemporarilyUnavailable
   }
   openCopy: {
     readonly path: OpenCopyPath
     readonly query: null
     readonly body: OpenForTaskRequest
     readonly answer: OpenedCopy
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | TaskEnded | ServersNotAllowed | NotFound | CannotOpen | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | TaskEnded
+      | ServersNotAllowed
+      | NotFound
+      | CannotOpen
+      | SlowDown
+      | TemporarilyUnavailable
   }
   openCopyPart: {
     readonly path: OpenCopyPartPath
     readonly query: null
     readonly body: OpenForTaskRequest
     readonly answer: Bytes
-    readonly refusal: InvalidRequest | SignInRequired | Forbidden | TaskEnded | ServersNotAllowed | NotFound | CannotOpen | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | Forbidden
+      | TaskEnded
+      | ServersNotAllowed
+      | NotFound
+      | CannotOpen
+      | SlowDown
+      | TemporarilyUnavailable
   }
   allowTask: {
     readonly path: AllowTaskPath
     readonly query: null
     readonly body: AllowTaskRequest
     readonly answer: TaskAccess
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   endTask: {
     readonly path: EndTaskPath
     readonly query: null
     readonly body: null
     readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | NotFound
+      | SlowDown
+      | TemporarilyUnavailable
   }
   listHooks: {
     readonly path: null
     readonly query: ListHooksQuery
     readonly body: null
     readonly answer: HookPage
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | CursorExpired | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | CursorExpired
+      | SlowDown
+      | TemporarilyUnavailable
   }
   makeHook: {
     readonly path: null
     readonly query: null
     readonly body: MakeHookRequest
     readonly answer: Hook
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | OverLimit | FeaturePaused | RequestReused | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | OverLimit
+      | FeaturePaused
+      | RequestReused
+      | SlowDown
+      | TemporarilyUnavailable
   }
   removeHook: {
     readonly path: RemoveHookPath
     readonly query: null
     readonly body: null
     readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | NotFound | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | NotFound
+      | SlowDown
+      | TemporarilyUnavailable
   }
   confirmWebhooks: {
     readonly path: null
     readonly query: null
     readonly body: ConfirmWebhooksRequest
     readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | SlowDown
+      | TemporarilyUnavailable
   }
   receiveWebhook: {
     readonly path: ReceiveWebhookPath
     readonly query: null
     readonly body: Bytes
     readonly answer: null
-    readonly refusal: InvalidRequest | FeaturePaused | NotFound | TooLarge | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | FeaturePaused
+      | NotFound
+      | TooLarge
+      | SlowDown
+      | TemporarilyUnavailable
   }
   openInboxSocket: {
     readonly path: null
     readonly query: null
     readonly body: null
     readonly answer: null
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | SlowDown
+      | TemporarilyUnavailable
   }
   takeWebhooks: {
     readonly path: null
     readonly query: TakeWebhooksQuery
     readonly body: null
     readonly answer: WaitingWebhooks
-    readonly refusal: InvalidRequest | SignInRequired | ClockOff | Forbidden | SlowDown | TemporarilyUnavailable
+    readonly refusal:
+      | InvalidRequest
+      | SignInRequired
+      | ClockOff
+      | Forbidden
+      | SlowDown
+      | TemporarilyUnavailable
   }
   enterPage: {
     readonly path: null
@@ -3334,626 +4095,625 @@ export type Operations = {
 }
 
 export const routes = {
-  "readAccount": {
-    "method": "GET",
-    "path": "/_api/v1/accounts/me",
-    "status": 200
-  },
-  "deleteAccount": {
-    "method": "POST",
-    "path": "/_api/v1/accounts/me/delete",
-    "status": 200
-  },
-  "personIsGone": {
-    "method": "POST",
-    "path": "/_api/v1/accounts/people/gone",
-    "status": 204
-  },
-  "listSettingChanges": {
-    "method": "GET",
-    "path": "/_api/v1/accounts/setting-changes",
-    "status": 200
-  },
-  "readServiceSettings": {
-    "method": "GET",
-    "path": "/_api/v1/accounts/settings",
-    "status": 200
-  },
-  "changeServiceSettings": {
-    "method": "PUT",
-    "path": "/_api/v1/accounts/settings",
-    "status": 200
-  },
-  "readAccountDeletion": {
-    "method": "GET",
-    "path": "/_api/v1/accounts/{account}/deletion",
-    "status": 200
-  },
-  "readOwnSettings": {
-    "method": "GET",
-    "path": "/_api/v1/accounts/{account}/settings",
-    "status": 200
-  },
-  "changeOwnSettings": {
-    "method": "PUT",
-    "path": "/_api/v1/accounts/{account}/settings",
-    "status": 200
-  },
-  "listCopies": {
-    "method": "GET",
-    "path": "/_api/v1/copies",
-    "status": 200
-  },
-  "forgetAccount": {
-    "method": "POST",
-    "path": "/_api/v1/copies/accounts/{account}/forget",
-    "status": 204
-  },
-  "listCopyShelves": {
-    "method": "GET",
-    "path": "/_api/v1/copies/shelves",
-    "status": 200
-  },
-  "startCopies": {
-    "method": "POST",
-    "path": "/_api/v1/copies/shelves/{gateway}/start",
-    "status": 200
-  },
-  "stopCopies": {
-    "method": "POST",
-    "path": "/_api/v1/copies/shelves/{gateway}/stop",
-    "status": 204
-  },
-  "getCopy": {
-    "method": "GET",
-    "path": "/_api/v1/copies/{owner}/{gateway}/{artifact}",
-    "status": 200
-  },
-  "saveCopy": {
-    "method": "POST",
-    "path": "/_api/v1/copies/{owner}/{gateway}/{artifact}",
-    "status": 200
-  },
-  "putCopyPart": {
-    "method": "PUT",
-    "path": "/_api/v1/copies/{owner}/{gateway}/{artifact}/parts/{digest}",
-    "status": 200
-  },
-  "getCopyPart": {
-    "method": "GET",
-    "path": "/_api/v1/copies/{owner}/{gateway}/{artifact}/parts/{digest}",
-    "status": 200
-  },
-  "removeCopy": {
-    "method": "POST",
-    "path": "/_api/v1/copies/{owner}/{gateway}/{artifact}/remove",
-    "status": 204
-  },
-  "startCopy": {
-    "method": "POST",
-    "path": "/_api/v1/copies/{owner}/{gateway}/{artifact}/start",
-    "status": 200
-  },
-  "readDevices": {
-    "method": "GET",
-    "path": "/_api/v1/devices",
-    "status": 200
-  },
-  "checkRequest": {
-    "method": "POST",
-    "path": "/_api/v1/devices/check",
-    "status": 200
-  },
-  "describeDevice": {
-    "method": "PUT",
-    "path": "/_api/v1/devices/me",
-    "status": 200
-  },
-  "renewToken": {
-    "method": "POST",
-    "path": "/_api/v1/devices/me/token",
-    "status": 200
-  },
-  "finishSignIn": {
-    "method": "POST",
-    "path": "/_api/v1/devices/sign-ins",
-    "status": 200
-  },
-  "beginSignIn": {
-    "method": "POST",
-    "path": "/_api/v1/devices/sign-ins/begin",
-    "status": 200
-  },
-  "endSignIn": {
-    "method": "POST",
-    "path": "/_api/v1/devices/sign-ins/{signIn}/end",
-    "status": 200
-  },
-  "readAccountProfile": {
-    "method": "GET",
-    "path": "/_api/v1/identity/accounts/{account}",
-    "status": 200
-  },
-  "askToOpenPage": {
-    "method": "POST",
-    "path": "/_api/v1/identity/page-codes",
-    "status": 200
-  },
-  "swapPageCode": {
-    "method": "POST",
-    "path": "/_api/v1/identity/page-codes/swap",
-    "status": 200
-  },
-  "renewVisitor": {
-    "method": "POST",
-    "path": "/_api/v1/identity/visitors/renew",
-    "status": 200
-  },
-  "getAccountKey": {
-    "method": "GET",
-    "path": "/_api/v1/keys/account",
-    "status": 200
-  },
-  "saveAccountKey": {
-    "method": "POST",
-    "path": "/_api/v1/keys/account",
-    "status": 200
-  },
-  "getApprovedAccountKey": {
-    "method": "GET",
-    "path": "/_api/v1/keys/account/approved",
-    "status": 200
-  },
-  "listApprovals": {
-    "method": "GET",
-    "path": "/_api/v1/keys/approvals",
-    "status": 200
-  },
-  "askForApproval": {
-    "method": "POST",
-    "path": "/_api/v1/keys/approvals",
-    "status": 200
-  },
-  "getApproval": {
-    "method": "GET",
-    "path": "/_api/v1/keys/approvals/{approval}",
-    "status": 200
-  },
-  "answerApproval": {
-    "method": "POST",
-    "path": "/_api/v1/keys/approvals/{approval}/answer",
-    "status": 200
-  },
-  "closeApproval": {
-    "method": "POST",
-    "path": "/_api/v1/keys/approvals/{approval}/close",
-    "status": 200
-  },
-  "showApproval": {
-    "method": "POST",
-    "path": "/_api/v1/keys/approvals/{approval}/show",
-    "status": 200
-  },
-  "listArtifactKeys": {
-    "method": "GET",
-    "path": "/_api/v1/keys/artifacts",
-    "status": 200
-  },
-  "makeArtifactKey": {
-    "method": "POST",
-    "path": "/_api/v1/keys/artifacts",
-    "status": 200
-  },
-  "getArtifactKey": {
-    "method": "GET",
-    "path": "/_api/v1/keys/artifacts/{key}",
-    "status": 200
-  },
-  "changeArtifactKey": {
-    "method": "POST",
-    "path": "/_api/v1/keys/artifacts/{key}/{version}",
-    "status": 200
-  },
-  "removeArtifactKey": {
-    "method": "POST",
-    "path": "/_api/v1/keys/artifacts/{key}/{version}/remove",
-    "status": 204
-  },
-  "getAccountPublicKey": {
-    "method": "GET",
-    "path": "/_api/v1/keys/people/{account}",
-    "status": 200
-  },
-  "lockForServers": {
-    "method": "POST",
-    "path": "/_api/v1/keys/server-locks",
-    "status": 200
-  },
-  "readAccountLimits": {
-    "method": "GET",
-    "path": "/_api/v1/limits/accounts/{account}",
-    "status": 200
-  },
-  "readPersonalLimits": {
-    "method": "GET",
-    "path": "/_api/v1/limits/accounts/{account}/settings",
-    "status": 200
-  },
-  "changePersonalLimits": {
-    "method": "PUT",
-    "path": "/_api/v1/limits/accounts/{account}/settings",
-    "status": 200
-  },
-  "reportUsage": {
-    "method": "PUT",
-    "path": "/_api/v1/limits/accounts/{account}/usage/{limit}",
-    "status": 200
-  },
-  "listLimitChanges": {
-    "method": "GET",
-    "path": "/_api/v1/limits/changes",
-    "status": 200
-  },
-  "readSharedLimits": {
-    "method": "GET",
-    "path": "/_api/v1/limits/shared",
-    "status": 200
-  },
-  "changeSharedLimits": {
-    "method": "PUT",
-    "path": "/_api/v1/limits/shared",
-    "status": 200
-  },
-  "readUsage": {
-    "method": "GET",
-    "path": "/_api/v1/limits/usage",
-    "status": 200
-  },
-  "livePageAt": {
-    "method": "GET",
-    "path": "/_api/v1/live/at/{address}",
-    "status": 200
-  },
-  "livePageHere": {
-    "method": "GET",
-    "path": "/_api/v1/live/here",
-    "status": 200
-  },
-  "livePage": {
-    "method": "GET",
-    "path": "/_api/v1/live/pages/{page}",
-    "status": 200
-  },
-  "listMembers": {
-    "method": "GET",
-    "path": "/_api/v1/live/pages/{page}/people",
-    "status": 200
-  },
-  "inviteMember": {
-    "method": "POST",
-    "path": "/_api/v1/live/pages/{page}/people",
-    "status": 200
-  },
-  "removeMember": {
-    "method": "POST",
-    "path": "/_api/v1/live/pages/{page}/people/{member}/remove",
-    "status": 200
-  },
-  "setMemberRole": {
-    "method": "POST",
-    "path": "/_api/v1/live/pages/{page}/people/{member}/role",
-    "status": 200
-  },
-  "changeLiveSettings": {
-    "method": "POST",
-    "path": "/_api/v1/live/pages/{page}/settings",
-    "status": 200
-  },
-  "uploadContent": {
-    "method": "PUT",
-    "path": "/_api/v1/live/rooms/{room}/content/{digest}",
-    "status": 200
-  },
-  "readContent": {
-    "method": "GET",
-    "path": "/_api/v1/live/rooms/{room}/content/{digest}",
-    "status": 200
-  },
-  "replaceRoomKey": {
-    "method": "POST",
-    "path": "/_api/v1/live/rooms/{room}/key",
-    "status": 200
-  },
-  "replaceContent": {
-    "method": "POST",
-    "path": "/_api/v1/live/rooms/{room}/replace",
-    "status": 200
-  },
-  "listSaves": {
-    "method": "GET",
-    "path": "/_api/v1/live/rooms/{room}/saves",
-    "status": 200
-  },
-  "deleteSave": {
-    "method": "POST",
-    "path": "/_api/v1/live/rooms/{room}/saves/{save}/delete",
-    "status": 204
-  },
-  "restoreSave": {
-    "method": "POST",
-    "path": "/_api/v1/live/rooms/{room}/saves/{save}/restore",
-    "status": 200
-  },
-  "openSocket": {
-    "method": "GET",
-    "path": "/_api/v1/live/rooms/{room}/socket",
-    "status": 101
-  },
-  "createPage": {
-    "method": "POST",
-    "path": "/_api/v1/pages",
-    "status": 200
-  },
-  "listPages": {
-    "method": "GET",
-    "path": "/_api/v1/pages",
-    "status": 200
-  },
-  "readPageToCopy": {
-    "method": "GET",
-    "path": "/_api/v1/pages-to-copy/{address}",
-    "status": 200
-  },
-  "downloadFileToCopy": {
-    "method": "GET",
-    "path": "/_api/v1/pages-to-copy/{address}/releases/{release}/files/{digest}",
-    "status": 200
-  },
-  "forgetPages": {
-    "method": "POST",
-    "path": "/_api/v1/pages/accounts/{account}/forget",
-    "status": 204
-  },
-  "readPage": {
-    "method": "GET",
-    "path": "/_api/v1/pages/{page}",
-    "status": 200
-  },
-  "deletePage": {
-    "method": "POST",
-    "path": "/_api/v1/pages/{page}/delete",
-    "status": 204
-  },
-  "setDraft": {
-    "method": "POST",
-    "path": "/_api/v1/pages/{page}/draft",
-    "status": 200
-  },
-  "closeDraft": {
-    "method": "POST",
-    "path": "/_api/v1/pages/{page}/draft/close",
-    "status": 200
-  },
-  "readPageLink": {
-    "method": "GET",
-    "path": "/_api/v1/pages/{page}/link",
-    "status": 200
-  },
-  "replacePageLink": {
-    "method": "POST",
-    "path": "/_api/v1/pages/{page}/link/replace",
-    "status": 200
-  },
-  "changePageMode": {
-    "method": "POST",
-    "path": "/_api/v1/pages/{page}/mode",
-    "status": 200
-  },
-  "changePageOptions": {
-    "method": "POST",
-    "path": "/_api/v1/pages/{page}/options",
-    "status": 200
-  },
-  "changePageReach": {
-    "method": "POST",
-    "path": "/_api/v1/pages/{page}/reach",
-    "status": 200
-  },
-  "startRelease": {
-    "method": "POST",
-    "path": "/_api/v1/pages/{page}/releases",
-    "status": 200
-  },
-  "listReleases": {
-    "method": "GET",
-    "path": "/_api/v1/pages/{page}/releases",
-    "status": 200
-  },
-  "readRelease": {
-    "method": "GET",
-    "path": "/_api/v1/pages/{page}/releases/{release}",
-    "status": 200
-  },
-  "uploadFile": {
-    "method": "PUT",
-    "path": "/_api/v1/pages/{page}/releases/{release}/files/{digest}",
-    "status": 204
-  },
-  "downloadFile": {
-    "method": "GET",
-    "path": "/_api/v1/pages/{page}/releases/{release}/files/{digest}",
-    "status": 200
-  },
-  "switchPage": {
-    "method": "POST",
-    "path": "/_api/v1/pages/{page}/switch",
-    "status": 200
-  },
-  "takeDownPage": {
-    "method": "POST",
-    "path": "/_api/v1/pages/{page}/take-down",
-    "status": 200
-  },
-  "readPageVisits": {
-    "method": "GET",
-    "path": "/_api/v1/pages/{page}/visits",
-    "status": 200
-  },
-  "reportPage": {
-    "method": "POST",
-    "path": "/_api/v1/reports",
-    "status": 200
-  },
-  "listReportCases": {
-    "method": "GET",
-    "path": "/_api/v1/reports/cases",
-    "status": 200
-  },
-  "judgeReports": {
-    "method": "POST",
-    "path": "/_api/v1/reports/cases/{page}/judge",
-    "status": 200
-  },
-  "listPageReports": {
-    "method": "GET",
-    "path": "/_api/v1/reports/cases/{page}/reports",
-    "status": 200
-  },
-  "listUnlocks": {
-    "method": "GET",
-    "path": "/_api/v1/unlocks",
-    "status": 200
-  },
-  "forgetUnlocks": {
-    "method": "POST",
-    "path": "/_api/v1/unlocks/accounts/{account}/forget",
-    "status": 204
-  },
-  "openCopy": {
-    "method": "POST",
-    "path": "/_api/v1/unlocks/copies/{gateway}/{artifact}/open",
-    "status": 200
-  },
-  "openCopyPart": {
-    "method": "POST",
-    "path": "/_api/v1/unlocks/copies/{gateway}/{artifact}/parts/{digest}/open",
-    "status": 200
-  },
-  "allowTask": {
-    "method": "POST",
-    "path": "/_api/v1/unlocks/tasks/{task}",
-    "status": 200
-  },
-  "endTask": {
-    "method": "POST",
-    "path": "/_api/v1/unlocks/tasks/{task}/end",
-    "status": 204
-  },
-  "listHooks": {
-    "method": "GET",
-    "path": "/_api/v1/webhooks/addresses",
-    "status": 200
-  },
-  "makeHook": {
-    "method": "POST",
-    "path": "/_api/v1/webhooks/addresses",
-    "status": 200
-  },
-  "removeHook": {
-    "method": "POST",
-    "path": "/_api/v1/webhooks/addresses/{hook}/remove",
-    "status": 204
-  },
-  "confirmWebhooks": {
-    "method": "POST",
-    "path": "/_api/v1/webhooks/confirm",
-    "status": 204
-  },
-  "receiveWebhook": {
-    "method": "POST",
-    "path": "/_api/v1/webhooks/in/{secret}",
-    "status": 202
-  },
-  "openInboxSocket": {
-    "method": "GET",
-    "path": "/_api/v1/webhooks/socket",
-    "status": 101
-  },
-  "takeWebhooks": {
-    "method": "GET",
-    "path": "/_api/v1/webhooks/waiting",
-    "status": 200
-  },
-  "enterPage": {
-    "method": "POST",
-    "path": "/_nessa/enter",
-    "status": 204
-  },
-  "openPageLink": {
-    "method": "GET",
-    "path": "/_nessa/link/{secret}",
-    "status": 303
-  },
-  "readOpenedPage": {
-    "method": "GET",
-    "path": "/_nessa/page",
-    "status": 200
-  },
-  "downloadOpenedFile": {
-    "method": "GET",
-    "path": "/_nessa/releases/{release}/files/{digest}",
-    "status": 200
-  },
-  "renewVisit": {
-    "method": "POST",
-    "path": "/_nessa/renew",
-    "status": 204
-  }
+  readAccount: {
+    method: "GET",
+    path: "/_api/v1/accounts/me",
+    status: 200,
+  },
+  deleteAccount: {
+    method: "POST",
+    path: "/_api/v1/accounts/me/delete",
+    status: 200,
+  },
+  personIsGone: {
+    method: "POST",
+    path: "/_api/v1/accounts/people/gone",
+    status: 204,
+  },
+  listSettingChanges: {
+    method: "GET",
+    path: "/_api/v1/accounts/setting-changes",
+    status: 200,
+  },
+  readServiceSettings: {
+    method: "GET",
+    path: "/_api/v1/accounts/settings",
+    status: 200,
+  },
+  changeServiceSettings: {
+    method: "PUT",
+    path: "/_api/v1/accounts/settings",
+    status: 200,
+  },
+  readAccountDeletion: {
+    method: "GET",
+    path: "/_api/v1/accounts/{account}/deletion",
+    status: 200,
+  },
+  readOwnSettings: {
+    method: "GET",
+    path: "/_api/v1/accounts/{account}/settings",
+    status: 200,
+  },
+  changeOwnSettings: {
+    method: "PUT",
+    path: "/_api/v1/accounts/{account}/settings",
+    status: 200,
+  },
+  listCopies: {
+    method: "GET",
+    path: "/_api/v1/copies",
+    status: 200,
+  },
+  forgetAccount: {
+    method: "POST",
+    path: "/_api/v1/copies/accounts/{account}/forget",
+    status: 204,
+  },
+  listCopyShelves: {
+    method: "GET",
+    path: "/_api/v1/copies/shelves",
+    status: 200,
+  },
+  startCopies: {
+    method: "POST",
+    path: "/_api/v1/copies/shelves/{gateway}/start",
+    status: 200,
+  },
+  stopCopies: {
+    method: "POST",
+    path: "/_api/v1/copies/shelves/{gateway}/stop",
+    status: 204,
+  },
+  getCopy: {
+    method: "GET",
+    path: "/_api/v1/copies/{owner}/{gateway}/{artifact}",
+    status: 200,
+  },
+  saveCopy: {
+    method: "POST",
+    path: "/_api/v1/copies/{owner}/{gateway}/{artifact}",
+    status: 200,
+  },
+  putCopyPart: {
+    method: "PUT",
+    path: "/_api/v1/copies/{owner}/{gateway}/{artifact}/parts/{digest}",
+    status: 200,
+  },
+  getCopyPart: {
+    method: "GET",
+    path: "/_api/v1/copies/{owner}/{gateway}/{artifact}/parts/{digest}",
+    status: 200,
+  },
+  removeCopy: {
+    method: "POST",
+    path: "/_api/v1/copies/{owner}/{gateway}/{artifact}/remove",
+    status: 204,
+  },
+  startCopy: {
+    method: "POST",
+    path: "/_api/v1/copies/{owner}/{gateway}/{artifact}/start",
+    status: 200,
+  },
+  readDevices: {
+    method: "GET",
+    path: "/_api/v1/devices",
+    status: 200,
+  },
+  checkRequest: {
+    method: "POST",
+    path: "/_api/v1/devices/check",
+    status: 200,
+  },
+  describeDevice: {
+    method: "PUT",
+    path: "/_api/v1/devices/me",
+    status: 200,
+  },
+  renewToken: {
+    method: "POST",
+    path: "/_api/v1/devices/me/token",
+    status: 200,
+  },
+  finishSignIn: {
+    method: "POST",
+    path: "/_api/v1/devices/sign-ins",
+    status: 200,
+  },
+  beginSignIn: {
+    method: "POST",
+    path: "/_api/v1/devices/sign-ins/begin",
+    status: 200,
+  },
+  endSignIn: {
+    method: "POST",
+    path: "/_api/v1/devices/sign-ins/{signIn}/end",
+    status: 200,
+  },
+  readAccountProfile: {
+    method: "GET",
+    path: "/_api/v1/identity/accounts/{account}",
+    status: 200,
+  },
+  askToOpenPage: {
+    method: "POST",
+    path: "/_api/v1/identity/page-codes",
+    status: 200,
+  },
+  swapPageCode: {
+    method: "POST",
+    path: "/_api/v1/identity/page-codes/swap",
+    status: 200,
+  },
+  renewVisitor: {
+    method: "POST",
+    path: "/_api/v1/identity/visitors/renew",
+    status: 200,
+  },
+  getAccountKey: {
+    method: "GET",
+    path: "/_api/v1/keys/account",
+    status: 200,
+  },
+  saveAccountKey: {
+    method: "POST",
+    path: "/_api/v1/keys/account",
+    status: 200,
+  },
+  getApprovedAccountKey: {
+    method: "GET",
+    path: "/_api/v1/keys/account/approved",
+    status: 200,
+  },
+  listApprovals: {
+    method: "GET",
+    path: "/_api/v1/keys/approvals",
+    status: 200,
+  },
+  askForApproval: {
+    method: "POST",
+    path: "/_api/v1/keys/approvals",
+    status: 200,
+  },
+  getApproval: {
+    method: "GET",
+    path: "/_api/v1/keys/approvals/{approval}",
+    status: 200,
+  },
+  answerApproval: {
+    method: "POST",
+    path: "/_api/v1/keys/approvals/{approval}/answer",
+    status: 200,
+  },
+  closeApproval: {
+    method: "POST",
+    path: "/_api/v1/keys/approvals/{approval}/close",
+    status: 200,
+  },
+  showApproval: {
+    method: "POST",
+    path: "/_api/v1/keys/approvals/{approval}/show",
+    status: 200,
+  },
+  listArtifactKeys: {
+    method: "GET",
+    path: "/_api/v1/keys/artifacts",
+    status: 200,
+  },
+  makeArtifactKey: {
+    method: "POST",
+    path: "/_api/v1/keys/artifacts",
+    status: 200,
+  },
+  getArtifactKey: {
+    method: "GET",
+    path: "/_api/v1/keys/artifacts/{key}",
+    status: 200,
+  },
+  changeArtifactKey: {
+    method: "POST",
+    path: "/_api/v1/keys/artifacts/{key}/{version}",
+    status: 200,
+  },
+  removeArtifactKey: {
+    method: "POST",
+    path: "/_api/v1/keys/artifacts/{key}/{version}/remove",
+    status: 204,
+  },
+  getAccountPublicKey: {
+    method: "GET",
+    path: "/_api/v1/keys/people/{account}",
+    status: 200,
+  },
+  lockForServers: {
+    method: "POST",
+    path: "/_api/v1/keys/server-locks",
+    status: 200,
+  },
+  readAccountLimits: {
+    method: "GET",
+    path: "/_api/v1/limits/accounts/{account}",
+    status: 200,
+  },
+  readPersonalLimits: {
+    method: "GET",
+    path: "/_api/v1/limits/accounts/{account}/settings",
+    status: 200,
+  },
+  changePersonalLimits: {
+    method: "PUT",
+    path: "/_api/v1/limits/accounts/{account}/settings",
+    status: 200,
+  },
+  reportUsage: {
+    method: "PUT",
+    path: "/_api/v1/limits/accounts/{account}/usage/{limit}",
+    status: 200,
+  },
+  listLimitChanges: {
+    method: "GET",
+    path: "/_api/v1/limits/changes",
+    status: 200,
+  },
+  readSharedLimits: {
+    method: "GET",
+    path: "/_api/v1/limits/shared",
+    status: 200,
+  },
+  changeSharedLimits: {
+    method: "PUT",
+    path: "/_api/v1/limits/shared",
+    status: 200,
+  },
+  readUsage: {
+    method: "GET",
+    path: "/_api/v1/limits/usage",
+    status: 200,
+  },
+  livePageAt: {
+    method: "GET",
+    path: "/_api/v1/live/at/{address}",
+    status: 200,
+  },
+  livePageHere: {
+    method: "GET",
+    path: "/_api/v1/live/here",
+    status: 200,
+  },
+  livePage: {
+    method: "GET",
+    path: "/_api/v1/live/pages/{page}",
+    status: 200,
+  },
+  listMembers: {
+    method: "GET",
+    path: "/_api/v1/live/pages/{page}/people",
+    status: 200,
+  },
+  inviteMember: {
+    method: "POST",
+    path: "/_api/v1/live/pages/{page}/people",
+    status: 200,
+  },
+  removeMember: {
+    method: "POST",
+    path: "/_api/v1/live/pages/{page}/people/{member}/remove",
+    status: 200,
+  },
+  setMemberRole: {
+    method: "POST",
+    path: "/_api/v1/live/pages/{page}/people/{member}/role",
+    status: 200,
+  },
+  changeLiveSettings: {
+    method: "POST",
+    path: "/_api/v1/live/pages/{page}/settings",
+    status: 200,
+  },
+  uploadContent: {
+    method: "PUT",
+    path: "/_api/v1/live/rooms/{room}/content/{digest}",
+    status: 200,
+  },
+  readContent: {
+    method: "GET",
+    path: "/_api/v1/live/rooms/{room}/content/{digest}",
+    status: 200,
+  },
+  replaceRoomKey: {
+    method: "POST",
+    path: "/_api/v1/live/rooms/{room}/key",
+    status: 200,
+  },
+  replaceContent: {
+    method: "POST",
+    path: "/_api/v1/live/rooms/{room}/replace",
+    status: 200,
+  },
+  listSaves: {
+    method: "GET",
+    path: "/_api/v1/live/rooms/{room}/saves",
+    status: 200,
+  },
+  deleteSave: {
+    method: "POST",
+    path: "/_api/v1/live/rooms/{room}/saves/{save}/delete",
+    status: 204,
+  },
+  restoreSave: {
+    method: "POST",
+    path: "/_api/v1/live/rooms/{room}/saves/{save}/restore",
+    status: 200,
+  },
+  openSocket: {
+    method: "GET",
+    path: "/_api/v1/live/rooms/{room}/socket",
+    status: 101,
+  },
+  createPage: {
+    method: "POST",
+    path: "/_api/v1/pages",
+    status: 200,
+  },
+  listPages: {
+    method: "GET",
+    path: "/_api/v1/pages",
+    status: 200,
+  },
+  readPageToCopy: {
+    method: "GET",
+    path: "/_api/v1/pages-to-copy/{address}",
+    status: 200,
+  },
+  downloadFileToCopy: {
+    method: "GET",
+    path: "/_api/v1/pages-to-copy/{address}/releases/{release}/files/{digest}",
+    status: 200,
+  },
+  forgetPages: {
+    method: "POST",
+    path: "/_api/v1/pages/accounts/{account}/forget",
+    status: 204,
+  },
+  readPage: {
+    method: "GET",
+    path: "/_api/v1/pages/{page}",
+    status: 200,
+  },
+  deletePage: {
+    method: "POST",
+    path: "/_api/v1/pages/{page}/delete",
+    status: 204,
+  },
+  setDraft: {
+    method: "POST",
+    path: "/_api/v1/pages/{page}/draft",
+    status: 200,
+  },
+  closeDraft: {
+    method: "POST",
+    path: "/_api/v1/pages/{page}/draft/close",
+    status: 200,
+  },
+  readPageLink: {
+    method: "GET",
+    path: "/_api/v1/pages/{page}/link",
+    status: 200,
+  },
+  replacePageLink: {
+    method: "POST",
+    path: "/_api/v1/pages/{page}/link/replace",
+    status: 200,
+  },
+  changePageMode: {
+    method: "POST",
+    path: "/_api/v1/pages/{page}/mode",
+    status: 200,
+  },
+  changePageOptions: {
+    method: "POST",
+    path: "/_api/v1/pages/{page}/options",
+    status: 200,
+  },
+  changePageReach: {
+    method: "POST",
+    path: "/_api/v1/pages/{page}/reach",
+    status: 200,
+  },
+  startRelease: {
+    method: "POST",
+    path: "/_api/v1/pages/{page}/releases",
+    status: 200,
+  },
+  listReleases: {
+    method: "GET",
+    path: "/_api/v1/pages/{page}/releases",
+    status: 200,
+  },
+  readRelease: {
+    method: "GET",
+    path: "/_api/v1/pages/{page}/releases/{release}",
+    status: 200,
+  },
+  uploadFile: {
+    method: "PUT",
+    path: "/_api/v1/pages/{page}/releases/{release}/files/{digest}",
+    status: 204,
+  },
+  downloadFile: {
+    method: "GET",
+    path: "/_api/v1/pages/{page}/releases/{release}/files/{digest}",
+    status: 200,
+  },
+  switchPage: {
+    method: "POST",
+    path: "/_api/v1/pages/{page}/switch",
+    status: 200,
+  },
+  takeDownPage: {
+    method: "POST",
+    path: "/_api/v1/pages/{page}/take-down",
+    status: 200,
+  },
+  readPageVisits: {
+    method: "GET",
+    path: "/_api/v1/pages/{page}/visits",
+    status: 200,
+  },
+  reportPage: {
+    method: "POST",
+    path: "/_api/v1/reports",
+    status: 200,
+  },
+  listReportCases: {
+    method: "GET",
+    path: "/_api/v1/reports/cases",
+    status: 200,
+  },
+  judgeReports: {
+    method: "POST",
+    path: "/_api/v1/reports/cases/{page}/judge",
+    status: 200,
+  },
+  listPageReports: {
+    method: "GET",
+    path: "/_api/v1/reports/cases/{page}/reports",
+    status: 200,
+  },
+  listUnlocks: {
+    method: "GET",
+    path: "/_api/v1/unlocks",
+    status: 200,
+  },
+  forgetUnlocks: {
+    method: "POST",
+    path: "/_api/v1/unlocks/accounts/{account}/forget",
+    status: 204,
+  },
+  openCopy: {
+    method: "POST",
+    path: "/_api/v1/unlocks/copies/{gateway}/{artifact}/open",
+    status: 200,
+  },
+  openCopyPart: {
+    method: "POST",
+    path: "/_api/v1/unlocks/copies/{gateway}/{artifact}/parts/{digest}/open",
+    status: 200,
+  },
+  allowTask: {
+    method: "POST",
+    path: "/_api/v1/unlocks/tasks/{task}",
+    status: 200,
+  },
+  endTask: {
+    method: "POST",
+    path: "/_api/v1/unlocks/tasks/{task}/end",
+    status: 204,
+  },
+  listHooks: {
+    method: "GET",
+    path: "/_api/v1/webhooks/addresses",
+    status: 200,
+  },
+  makeHook: {
+    method: "POST",
+    path: "/_api/v1/webhooks/addresses",
+    status: 200,
+  },
+  removeHook: {
+    method: "POST",
+    path: "/_api/v1/webhooks/addresses/{hook}/remove",
+    status: 204,
+  },
+  confirmWebhooks: {
+    method: "POST",
+    path: "/_api/v1/webhooks/confirm",
+    status: 204,
+  },
+  receiveWebhook: {
+    method: "POST",
+    path: "/_api/v1/webhooks/in/{secret}",
+    status: 202,
+  },
+  openInboxSocket: {
+    method: "GET",
+    path: "/_api/v1/webhooks/socket",
+    status: 101,
+  },
+  takeWebhooks: {
+    method: "GET",
+    path: "/_api/v1/webhooks/waiting",
+    status: 200,
+  },
+  enterPage: {
+    method: "POST",
+    path: "/_nessa/enter",
+    status: 204,
+  },
+  openPageLink: {
+    method: "GET",
+    path: "/_nessa/link/{secret}",
+    status: 303,
+  },
+  readOpenedPage: {
+    method: "GET",
+    path: "/_nessa/page",
+    status: 200,
+  },
+  downloadOpenedFile: {
+    method: "GET",
+    path: "/_nessa/releases/{release}/files/{digest}",
+    status: 200,
+  },
+  renewVisit: {
+    method: "POST",
+    path: "/_nessa/renew",
+    status: 204,
+  },
 } as const
 
 export const refusalStatus = {
-  "invalid_request": 400,
-  "sign_in_required": 401,
-  "clock_off": 401,
-  "slow_down": 429,
-  "temporarily_unavailable": 503,
-  "sign_in_again": 401,
-  "forbidden": 403,
-  "cursor_expired": 410,
-  "changed": 409,
-  "request_reused": 409,
-  "not_found": 404,
-  "proof_refused": 403,
-  "limit_reached": 403,
-  "paused": 403,
-  "copies_stopped": 409,
-  "attempt_replaced": 409,
-  "key_replaced": 409,
-  "account_key_replaced": 409,
-  "parts_missing": 409,
-  "too_large": 413,
-  "wrong_digest": 422,
-  "over_limit": 403,
-  "device_has_other_keys": 409,
-  "being_deleted": 403,
-  "not_let_in": 403,
-  "devices_full": 403,
-  "key_in_use": 409,
-  "already_invited": 409,
-  "content_missing": 409,
-  "feature_paused": 403,
-  "username_needed": 409,
-  "address_taken": 409,
-  "copies_off": 403,
-  "release_gone": 410,
-  "page_stopped": 403,
-  "draft_changed": 409,
-  "release_incomplete": 409,
-  "not_link_only": 409,
-  "wrong_mode": 409,
-  "not_live": 409,
-  "task_ended": 403,
-  "servers_not_allowed": 403,
-  "cannot_open": 422
+  invalid_request: 400,
+  sign_in_required: 401,
+  clock_off: 401,
+  slow_down: 429,
+  temporarily_unavailable: 503,
+  sign_in_again: 401,
+  forbidden: 403,
+  cursor_expired: 410,
+  changed: 409,
+  request_reused: 409,
+  not_found: 404,
+  proof_refused: 403,
+  limit_reached: 403,
+  paused: 403,
+  copies_stopped: 409,
+  attempt_replaced: 409,
+  key_replaced: 409,
+  account_key_replaced: 409,
+  parts_missing: 409,
+  too_large: 413,
+  wrong_digest: 422,
+  over_limit: 403,
+  device_has_other_keys: 409,
+  being_deleted: 403,
+  not_let_in: 403,
+  devices_full: 403,
+  key_in_use: 409,
+  already_invited: 409,
+  content_missing: 409,
+  feature_paused: 403,
+  username_needed: 409,
+  address_taken: 409,
+  copies_off: 403,
+  release_gone: 410,
+  page_stopped: 403,
+  draft_changed: 409,
+  release_incomplete: 409,
+  not_link_only: 409,
+  wrong_mode: 409,
+  not_live: 409,
+  task_ended: 403,
+  servers_not_allowed: 403,
+  cannot_open: 422,
 } as const
-

@@ -321,16 +321,12 @@ describe("plan and usage in Accounts", () => {
     await part.tell()
     await part.reads[1]?.refuse({ kind: "signed_out" })
     expect(dialog()).not.toBeNull()
-    await press(
-      document.querySelector<HTMLElement>('[data-nessa-cloud="continue"]'),
-    )
+    await press(document.querySelector<HTMLElement>('[data-nessa-cloud="continue"]'))
     expect(gateway.open).toHaveBeenCalledWith("https://nessa.example/sign-in")
     expect(document.querySelector('[data-nessa-cloud="waiting"]')).not.toBeNull()
     await press(button("Cancel")[0])
     expect(dialog()).not.toBeNull()
-    await press(
-      document.querySelector<HTMLElement>('[data-nessa-cloud="continue"]'),
-    )
+    await press(document.querySelector<HTMLElement>('[data-nessa-cloud="continue"]'))
     status = {
       state: "connected",
       account: { account: "sam", name: "sam" },

@@ -321,9 +321,7 @@ async function offerOf(
   }
 }
 
-function stopFor(
-  usage: NessaCloudUsage | undefined,
-): PublishStop | undefined {
+function stopFor(usage: NessaCloudUsage | undefined): PublishStop | undefined {
   if (!usage) return undefined
   if (usage.needsUsername) return { kind: "username_needed" }
   return usage.publishing === "paused" ? { kind: "paused" } : firstPublishLimit(usage)

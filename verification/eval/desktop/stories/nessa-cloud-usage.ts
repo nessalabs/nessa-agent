@@ -37,7 +37,14 @@ export default story(
   },
   async ({ world, people, abort }) => {
     let answer = outage
-    const cloud = await startStandInCloud({ usage: () => answer })
+    let named = false
+    const cloud = await startStandInCloud({
+      usage: () => {
+        const isNaming = !named
+        named = true
+        return isNaming ? read : answer
+      },
+    })
     try {
       const configPath = cloud.writeConfig(world.server.directory)
       await world.server.restart({ env: { NESSA_CLOUD_APP: configPath } })

@@ -49,9 +49,11 @@ export function NessaCloudSignInDialog({
 
         {waiting ? (
           <div className="nessa-cloud-waiting" data-nessa-cloud="waiting">
-            <p className="nessa-cloud-waiting-title">{waiting.url === undefined
+            <p className="nessa-cloud-waiting-title">
+              {waiting.url === undefined
                 ? nessaCloudSignInElsewhere
-                : "Finish signing in in your browser"}</p>
+                : "Finish signing in in your browser"}
+            </p>
             <p className="nessa-cloud-waiting-copy">
               {waiting.url === undefined
                 ? "It ends in the browser where it began. Cancel it to sign in here."
