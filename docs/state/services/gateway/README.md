@@ -117,6 +117,8 @@ models link back to the source that owns those decisions.
 - [When the gateway works on the account key](account-key-upkeep.md) (proposed)
 - [Move an artifact with its chat to a new owner](artifact-owner.md) (proposed)
 - [Link and unlink by hand](artifact-link-requests.md) (proposed)
+- [Folders in the Library](library-folders.md) (proposed)
+- [Two windows move one artifact](library-placement.md) (proposed)
 - [Repeat deletions after a restore](artifact-restore.md) (proposed)
 - [Order the Library by when each artifact was last opened or published](artifact-recents.md)
 - [Settle a model change before an agent opens](model-change-settle.md)

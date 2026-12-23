@@ -16,6 +16,13 @@ const beside = [
 const outOfList = (active: Element | null) =>
   active === null || active.tagName === "BODY" || active.closest('[role="menu"]') !== null
 
+export function focusBeside(page: Element | null | undefined) {
+  beside
+    .flatMap((each) => [...(page?.querySelectorAll<HTMLElement>(each) ?? [])])
+    .find((each) => each.getClientRects().length > 0)
+    ?.focus()
+}
+
 export function useFocusKept(keys: readonly string[]) {
   const list = useRef<HTMLUListElement>(null)
   const last = useRef<Held | null>(null)
@@ -26,12 +33,9 @@ export function useFocusKept(keys: readonly string[]) {
     if (!outOfList(document.activeElement)) return
     const items = list.current?.children ?? []
     const next = items[Math.min(held.at, items.length - 1)]
-    const button =
-      next?.querySelector<HTMLElement>("button") ??
-      beside
-        .flatMap((each) => [...(held.page?.querySelectorAll<HTMLElement>(each) ?? [])])
-        .find((each) => each.getClientRects().length > 0)
-    button?.focus()
+    const button = next?.querySelector<HTMLElement>("button")
+    if (button) button.focus()
+    else focusBeside(held.page)
   }, [keys])
   return {
     ref: list,

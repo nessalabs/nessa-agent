@@ -1,4 +1,5 @@
 use super::ArtifactOwner;
+use crate::domain::{FolderId, Place, ProjectId};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{
     ArtifactId, ArtifactName, ArtifactSource, PublishedFile,
@@ -37,7 +38,9 @@ pub struct ListedArtifact {
     pub source: ArtifactSource,
     pub recorded_at_ms: u64,
     pub opened_at_ms: Option<u64>,
-    pub place: LibraryPlace,
+    pub at: LibraryPlace,
+    pub place: Place,
+    pub project: Option<ProjectId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,6 +61,8 @@ pub struct LibraryFacet {
     pub conversation: Option<ConversationId>,
     pub media_type: String,
     pub app: Option<ExtensionAppId>,
+    pub folder: Option<FolderId>,
+    pub project: Option<ProjectId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

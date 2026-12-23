@@ -220,6 +220,7 @@ impl CedarConversationAccessPolicy {
             AccessResource::Conversation { owner, .. }
             | AccessResource::Catalogue { owner, .. }
             | AccessResource::Artifact { owner, .. }
+            | AccessResource::Library { owner, .. }
             | AccessResource::Channel { owner, .. } => {
                 matches!(owner.subject(), OwnerRef::Group(_))
                     && owner.organization() == organization
@@ -674,6 +675,16 @@ fn resource(resource: &AccessResource<'_>) -> Result<Entity, Unavailable> {
         } => entity(
             "NessaConversation::Artifact",
             "artifact",
+            owned(owner)?
+                .into_iter()
+                .chain([("appNamespace", string(app_namespace.as_str()))]),
+        ),
+        AccessResource::Library {
+            owner,
+            app_namespace,
+        } => entity(
+            "NessaConversation::Library",
+            "library",
             owned(owner)?
                 .into_iter()
                 .chain([("appNamespace", string(app_namespace.as_str()))]),

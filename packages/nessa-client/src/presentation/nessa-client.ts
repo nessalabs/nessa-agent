@@ -17,6 +17,7 @@ import { createDevicesApi, type DevicesApi } from "./devices-api.js"
 import { createReplyStyleApi, type ReplyStyleApi } from "./reply-style-api.js"
 import { createChangesApi, type ChangesApi } from "./changes-api.js"
 import { createArtifactsApi, type ArtifactsApi } from "./artifacts-api.js"
+import { createLibraryApi, type LibraryApi } from "./library-api.js"
 import { createSubscriptionApi, type SubscriptionApi } from "./subscription-api.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import type { ManagedSession, ConnectionState } from "../application/managed-session.js"
@@ -146,6 +147,8 @@ export class NessaClient {
   readonly changes: ChangesApi
   /** A chat's artifacts: their newest version, versions, a person's new version, and comments; and the Library of every chat's artifacts the caller may read. */
   readonly artifacts: ArtifactsApi
+  /** Folders of the Library, and making, naming and placing artifacts in it. */
+  readonly library: LibraryApi
   /** Authorized gateway health. */
   readonly server: ServerApi
   /** Gateways on SSH hosts this Mac added with `nessa host add`, and their credentials. */
@@ -248,6 +251,7 @@ export class NessaClient {
     this.replyStyle = createReplyStyleApi(wire)
     this.changes = createChangesApi(wire)
     this.artifacts = createArtifactsApi(wire)
+    this.library = createLibraryApi(wire)
     this.conversation = createConversationApi(wire, newRequestId)
     this.threadCommands = createThreadCommands(this.conversation, newRequestId, wire)
     this.records = createRecordReadApi(wire)

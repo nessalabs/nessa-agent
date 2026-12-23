@@ -11,7 +11,7 @@
 //! agent ids — only names, typed reasons and numbers.
 
 use crate::conversation::application::{
-    ConversationError, DeletionFailures, McpAppError, StopFailure,
+    ConversationError, DeletionFailures, LibraryRefusal, McpAppError, StopFailure,
 };
 use nessa_sdk::application::agent_execution::{
     agents::AgentError,
@@ -60,6 +60,7 @@ impl<'a> Group<'a> {
 
 fn conversation(out: &mut String, error: &ConversationError) {
     use ConversationError as E;
+    use LibraryRefusal as L;
     let name = match error {
         E::InvalidInput => "invalid-input",
         E::ImagesUnsupported => "images-unsupported",
@@ -74,6 +75,11 @@ fn conversation(out: &mut String, error: &ConversationError) {
         E::VersionCap => "version-cap",
         E::Quota => "quota",
         E::OutputsFull => "outputs-full",
+        E::Library(L::FolderNotFound) => "folder-not-found",
+        E::Library(L::FolderLoop) => "folder-loop",
+        E::Library(L::Full) => "folders-full",
+        E::Library(L::OtherOwner) => "other-owner",
+        E::Library(L::KindChanged) => "kind-changed",
         E::CommentTargetGone => "comment-target-gone",
         E::CommentsFull => "comments-full",
         E::CommentRateLimited => "comment-rate-limited",

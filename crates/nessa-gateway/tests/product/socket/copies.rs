@@ -68,6 +68,7 @@ impl Computer {
             },
             name: ArtifactName::new(name).unwrap(),
             fresh: ArtifactId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
+            project: None,
         };
         self.stores(target, VersionAsk::Publish, person, text).await
     }

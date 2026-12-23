@@ -81,6 +81,11 @@ pub enum Refusal {
     Quota,
     OwnerFull,
     LinksFull,
+    FolderGone,
+    FolderLoop,
+    FoldersFull,
+    OtherOwner,
+    KindChanged,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -6,7 +6,7 @@ use nessa_artifacts::{
         RequestScope, UnlinkBy, VersionAsk, WriteRequest, WriteTarget,
     },
     domain::{
-        BlobName, Refusal, RoomLeft, WholeWriter, MAX_CHAT_LINKS, MAX_RECEIPTS, MAX_VERSIONS,
+        BlobName, Place, Refusal, RoomLeft, WholeWriter, MAX_CHAT_LINKS, MAX_RECEIPTS, MAX_VERSIONS,
     },
     infrastructure::{ArtifactFiles, BytesFault, Gate, RecordsFault, SqlArtifactRecords},
 };
@@ -1181,14 +1181,16 @@ async fn spec_artstore_003_an_answer_is_found_where_it_was_asked() {
                 owner: ann(),
                 name: name("trip.html"),
                 fresh: fresh(),
+                place: Place::Top,
             },
             ..asked(publish(1, "unused"), "r1")
         };
         let request = unlinked.request.clone().unwrap();
+        let maker = unlinked.version.author.principal_id().to_owned();
         let made = world.store.write(b"one".to_vec(), unlinked).await.unwrap();
         for (scope, found) in [
-            (RequestScope::Owner(ann()), true),
-            (RequestScope::Owner(team()), false),
+            (RequestScope::Maker(maker.clone()), true),
+            (RequestScope::Maker("someone else".into()), false),
             (RequestScope::Artifact(made.id), false),
             (RequestScope::Chat(chat(1)), false),
         ] {
@@ -1209,6 +1211,7 @@ async fn spec_artstore_015_owner_bytes_full() {
                 owner,
                 name: name("big.txt"),
                 fresh: fresh(),
+                place: Place::Top,
             },
             ..publish(1, "unused")
         };
@@ -1246,6 +1249,7 @@ async fn spec_artstore_015_every_app_of_an_owner_counts() {
                 owner: notes.clone(),
                 name: name(&format!("{number}.txt")),
                 fresh: fresh(),
+                place: Place::Top,
             };
             world.records.write(
                 ArtifactWrite {

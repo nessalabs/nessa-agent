@@ -83,7 +83,12 @@ fn not_kept(error: ArtifactStoreError) -> BuildersProblem {
             | Refusal::Stale
             | Refusal::Moved
             | Refusal::ChatGone
-            | Refusal::CommentGone => BuildersProblem::StorageUnavailable,
+            | Refusal::CommentGone
+            | Refusal::FolderGone
+            | Refusal::FolderLoop
+            | Refusal::FoldersFull
+            | Refusal::OtherOwner
+            | Refusal::KindChanged => BuildersProblem::StorageUnavailable,
         },
         ArtifactStoreError::Records(_) | ArtifactStoreError::Bytes(_) => {
             BuildersProblem::StorageUnavailable
@@ -268,6 +273,7 @@ impl ArtifactShelf {
             owner: writer.owner.clone(),
             name: ArtifactName::new(file.name).map_err(storage)?,
             fresh: ArtifactId::from_bytes(fresh),
+            place: nessa_artifacts::domain::Place::Top,
         };
         let write = writer.write(target, VersionAsk::Publish, request, file.media_type)?;
         self.store()?
@@ -391,7 +397,7 @@ impl Shelf for ArtifactShelf {
                 let answered = self
                     .store()?
                     .answered(
-                        RequestScope::Owner(writer.owner),
+                        RequestScope::Maker(writer.author.principal_id().to_owned()),
                         writer.author,
                         asked_once(request.to_owned())?,
                     )

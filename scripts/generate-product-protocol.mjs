@@ -999,6 +999,10 @@ const bounds = {
     schema.$defs.IssueUpdateParams.properties.description["x-utf8MaxBytes"],
     schema.$defs.IssueCommentParams.properties.body["x-utf8MaxBytes"],
   ]),
+  maxArtifactNameBytes: agreeing("artifact name bytes", [
+    schema.$defs.ArtifactCreateParams.properties.name["x-utf8MaxBytes"],
+    schema.$defs.ArtifactRenameParams.properties.name["x-utf8MaxBytes"],
+  ]),
   maxArtifactQuoteBytes: agreeing("artifact quote bytes", [
     schema.$defs.ArtifactAnchor.properties.quote["x-utf8MaxBytes"],
     schema.$defs.ConversationArtifactReference.properties.quote["x-utf8MaxBytes"],

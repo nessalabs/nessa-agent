@@ -1,11 +1,12 @@
 use crate::application::{
-    Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry, Changed, ChatArtifacts,
-    ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound, LibraryFacet, LibraryWalk,
-    Linked, LinkedArtifact, ListedArtifact, Marked, OpenedMark, Released, RemovedArtifact,
-    RepliesRead, RequestScope, UnlinkBy, WriteRequest, Written,
+    ArrangeAsk, Arranged, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditEntry,
+    Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead, FacetsBound,
+    Folder, FolderAuditEntry, FolderWalk, LibraryFacet, LibraryWalk, Linked, LinkedArtifact,
+    ListedArtifact, ListedFolder, Marked, OpenedMark, Released, RemovedArtifact, RepliesRead,
+    RequestScope, UnlinkBy, WriteRequest, Written,
 };
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
-use crate::domain::{BlobName, CommentId, FoldedName, RoomLeft};
+use crate::domain::{BlobName, CommentId, FoldedName, FolderId, ProjectId, RoomLeft};
 use async_trait::async_trait;
 use nessa_auth::domain::Owner;
 use nessa_protocol::conversation::domain::ConversationId;
@@ -211,6 +212,36 @@ impl ArtifactRecords for FaultyRecords {
     ) -> Result<Vec<Changed>, RecordsError> {
         self.through(self.inner.move_owner(conversation, to, by, at_ms))
             .await
+    }
+
+    async fn arrange(&self, ask: ArrangeAsk) -> Result<Arranged, RecordsError> {
+        self.through(self.inner.arrange(ask)).await
+    }
+
+    async fn arranged(&self, ask: ArrangeAsk) -> Result<Option<Arranged>, RecordsError> {
+        self.through(self.inner.arranged(ask)).await
+    }
+
+    async fn leave_project(
+        &self,
+        project: ProjectId,
+        by: ActionContext,
+        at_ms: u64,
+    ) -> Result<(), RecordsError> {
+        self.through(self.inner.leave_project(project, by, at_ms))
+            .await
+    }
+
+    async fn folder(&self, id: FolderId) -> Result<Option<Folder>, RecordsError> {
+        self.through(self.inner.folder(id)).await
+    }
+
+    async fn folders(&self, walk: FolderWalk) -> Result<Vec<ListedFolder>, RecordsError> {
+        self.through(self.inner.folders(walk)).await
+    }
+
+    async fn folder_audit(&self, id: FolderId) -> Result<Vec<FolderAuditEntry>, RecordsError> {
+        self.through(self.inner.folder_audit(id)).await
     }
 
     async fn owned(

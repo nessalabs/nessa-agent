@@ -38,6 +38,7 @@ import type { CloudSources } from "./cloud"
 import type { LiveDocs } from "./live-docs"
 import { sampleDocs, sampleDocScene } from "./live-docs/adapters/in-memory/sample-docs"
 import type { FolderSource } from "./library"
+import type { InMemoryFolders } from "./library/adapters/in-memory/in-memory-folders"
 import { sampleFolders } from "./library/adapters/in-memory/sample-folders"
 import { sampleCloud, sampleCloudScene } from "./cloud/adapters/in-memory/sample-cloud"
 import type { InstalledAppsGateway } from "./installed-apps/adapters/installed-apps-gateway"
@@ -99,16 +100,16 @@ function sampleParts(
   learnFixtureAgents()
   answerOutsideApp(sampleBrowserJournal(now))
   const trips = scene ? sampleTrips(scene.tripVersions) : undefined
-  const folders = scene
-    ? sampleFolders({ now, after, weather: () => scene.weather })
-    : undefined
-  const source = inMemorySource({ now, after }, sampleWorkspaceIndex(now(), trips))
   const artifacts = inMemoryArtifacts({
     seeds: [...(trips?.artifacts ?? []), ...sampleArtifactSeeds],
     now,
     digestOf: sampleArtifactDigest,
-    ...(folders ? { folderOf: folders.folderOf } : {}),
+    folderOf: (artifact) => folders?.folderOf(artifact),
   })
+  const folders: InMemoryFolders | undefined = scene
+    ? sampleFolders({ now, after, weather: () => scene.weather }, artifacts)
+    : undefined
+  const source = inMemorySource({ now, after }, sampleWorkspaceIndex(now(), trips))
   return {
     source,
     subagents: joinSubagentSources(

@@ -1299,6 +1299,7 @@ impl ConversationService {
             if helper_made_since {
                 continue;
             }
+            self.empty_project(&caller, id).await?;
             let removed = store.remove(id).await?;
             drop(creating);
             drop(moving);

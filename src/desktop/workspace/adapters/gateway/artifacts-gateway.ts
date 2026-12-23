@@ -246,10 +246,11 @@ export function artifactsGateway(
         if (ask.sort === "recent" && page.rows.some((row) => row.recentAt === undefined))
           throw new LibraryRefused("failed")
         return {
-          rows: page.rows.map((row) => ({
+          rows: page.rows.map(({ place, ...row }) => ({
             ...row,
             kind: libraryKindOf(row.kind),
             channelId: channelIdFrom(row.channelId),
+            ...(place?.folderId === undefined ? {} : { folderId: place.folderId }),
           })),
           ...(page.next ? { next: page.next } : {}),
           whole: page.whole,

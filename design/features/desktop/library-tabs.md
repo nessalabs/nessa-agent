@@ -23,10 +23,6 @@ Space with the tab strip projects already have.
   is a fact about it that can go away.
 - A chat missing from the list may be archived, not loaded yet, or deleted. Only
   its computer knows which, so the window asks it. No answer says nothing.
-- Today a gateway deletes a chat's artifacts with the chat, so a tab open on one
-  learns that the artifact went too. A new chat for an artifact whose chat was
-  deleted is reached once artifacts outlive their chats; until then only sample
-  data and the tests reach it.
 
 ## State and events
 
@@ -74,12 +70,6 @@ Required scenarios:
 - LIBTAB-005, LIBTAB-006, LIBTAB-007: `library-new-tab-by-keyboard`, the same way.
 - LIBTAB-001 to LIBTAB-004: every reachable state, in `library-tabs.test.ts`.
 - LIBTAB-003, LIBTAB-007, LIBTAB-009, LIBTAB-011, LIBTAB-012: a deleted chat, an archived one, a refused first message, focus, a split, the Recents row and an opening from elsewhere, in `library-tabs.test.tsx`.
-
-## Not here
-
-- **New artifact** in the Library's menu needs a way to make an artifact with no
-  chat. The folders piece (G6) adds it on the store that keeps artifacts apart
-  from chats, and opens it as a tab here. Until then the menu offers New folder.
 
 ## Cost
 

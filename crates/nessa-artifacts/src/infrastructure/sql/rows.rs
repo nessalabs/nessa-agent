@@ -1,9 +1,10 @@
+use super::folders;
 use crate::application::{
     Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction, AuditEntry, ChatLink,
     LinkedArtifact,
 };
 use crate::application::{Changed, RecordsError, StoredFile};
-use crate::domain::BlobName;
+use crate::domain::{BlobName, Place};
 use nessa_auth::domain::{AppNamespace, OrganizationId, Owner, OwnerRef};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::{
@@ -19,7 +20,8 @@ use nessa_types::app_identity::ExtensionAppId;
 use std::collections::HashMap;
 
 pub(super) const HEAD: &str =
-    "id, organization, owner_kind, owner, app, name, made_in, created_at, change, newest, held";
+    "id, organization, owner_kind, owner, app, name, made_in, created_at, change, newest, held,
+    folder, project";
 
 pub(super) struct Head {
     pub id: ArtifactId,
@@ -30,6 +32,7 @@ pub(super) struct Head {
     pub change: u64,
     pub newest: u32,
     pub held: u64,
+    pub place: Place,
 }
 
 impl Head {
@@ -63,11 +66,11 @@ pub(super) fn conversation(text: &str) -> Result<ConversationId, RecordsError> {
     ConversationId::new(text).map_err(|_| corrupt("a conversation id"))
 }
 
-fn name(text: String) -> Result<ArtifactName, RecordsError> {
+pub(super) fn name(text: String) -> Result<ArtifactName, RecordsError> {
     ArtifactName::new(text).map_err(|_| corrupt("an artifact name"))
 }
 
-fn person(row: &Row, first: usize) -> Result<ActionContext, RecordsError> {
+pub(super) fn person(row: &Row, first: usize) -> Result<ActionContext, RecordsError> {
     ActionContext::new(
         row.get::<String>(first)?,
         row.get::<String>(first + 1)?,
@@ -76,7 +79,7 @@ fn person(row: &Row, first: usize) -> Result<ActionContext, RecordsError> {
     .map_err(|_| corrupt("who acted"))
 }
 
-pub(super) fn owner(row: &Row, first: usize) -> Result<ArtifactOwner, RecordsError> {
+pub(super) fn owned_by(row: &Row, first: usize) -> Result<Owner, RecordsError> {
     let organization =
         OrganizationId::new(row.get::<String>(first)?).map_err(|_| corrupt("an organization"))?;
     let subject = OwnerRef::parse(
@@ -84,8 +87,12 @@ pub(super) fn owner(row: &Row, first: usize) -> Result<ArtifactOwner, RecordsErr
         &row.get::<String>(first + 2)?,
     )
     .ok_or_else(|| corrupt("an owner"))?;
+    Ok(Owner::new(organization, subject))
+}
+
+pub(super) fn owner(row: &Row, first: usize) -> Result<ArtifactOwner, RecordsError> {
     Ok(ArtifactOwner {
-        owner: Owner::new(organization, subject),
+        owner: owned_by(row, first)?,
         app: AppNamespace::parse(&row.get::<String>(first + 3)?)
             .map_err(|_| corrupt("the app an artifact belongs to"))?,
     })
@@ -104,6 +111,7 @@ pub(super) fn head(row: &Row) -> Result<Head, RecordsError> {
         change: row.get(8)?,
         newest: row.get(9)?,
         held: row.get(10)?,
+        place: folders::place(row.get(11)?, row.get(12)?)?,
     })
 }
 
@@ -296,6 +304,7 @@ fn shown(head: Head, newest: ArtifactVersion) -> Artifact {
         id: head.id,
         owner: head.owner,
         name: head.name,
+        place: head.place,
         made_in: head.made_in,
         created_at_ms: head.created_at_ms,
         change: head.change,
@@ -348,7 +357,8 @@ pub(super) fn in_chat(
     tx.query(
         "SELECT artifacts.id, artifacts.organization, artifacts.owner_kind, artifacts.owner, artifacts.app,
                 artifacts.name, artifacts.made_in, artifacts.created_at, artifacts.change,
-                artifacts.newest, artifacts.held, versions.number, versions.blob,
+                artifacts.newest, artifacts.held, artifacts.folder,
+                artifacts.project, versions.number, versions.blob,
                 versions.digest, versions.media_type, versions.size, versions.source,
                 versions.lease, versions.turn, versions.app, versions.recorded_at,
                 versions.replaced, versions.comment, links.name, links.linked_at
@@ -361,12 +371,12 @@ pub(super) fn in_chat(
     .map(|row| {
         let head = head(row)?;
         let who = people.remove(&head.id.to_string()).unwrap_or_default();
-        let (newest, _) = version(row, 11, who)?;
+        let (newest, _) = version(row, 13, who)?;
         Ok(LinkedArtifact {
             link: ChatLink {
                 conversation: conversation.clone(),
-                name: row.get::<Option<String>>(23)?.map(name).transpose()?,
-                linked_at_ms: row.get(24)?,
+                name: row.get::<Option<String>>(25)?.map(name).transpose()?,
+                linked_at_ms: row.get(26)?,
             },
             artifact: shown(head, newest),
         })
