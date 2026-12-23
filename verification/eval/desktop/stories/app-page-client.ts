@@ -1,9 +1,6 @@
 import assert from "node:assert/strict"
-import { createHash, randomUUID } from "node:crypto"
 import { story, waitFor } from "../../src/index.ts"
-import { AGENT, appWorld } from "../apps.ts"
-
-const APP = "client-notes"
+import { AGENT, appWorld, openPagePlugin } from "../apps.ts"
 
 const html = `<!doctype html><html><body>
 <output id="project"></output>
@@ -40,29 +37,6 @@ async function open(left) {
 press("open", () => open(50))
 </script></body></html>`
 
-function clientNotes() {
-  const manifest = {
-    schemaVersion: 1,
-    appId: APP,
-    packageVersion: "1.0.0",
-    entrypoint: "index.html",
-    icon: null,
-    requestedCapabilities: ["chats.change", "workspace.change", "records.change"],
-    views: [{ id: "home", title: "Client notes", places: ["sidebar"] }],
-    assets: [
-      {
-        path: "index.html",
-        sizeBytes: Buffer.byteLength(html),
-        sha256: createHash("sha256").update(html).digest("hex"),
-      },
-    ],
-  }
-  return {
-    manifest: Buffer.from(JSON.stringify(manifest)).toString("base64"),
-    assets: [{ path: "index.html", bytes: Buffer.from(html).toString("base64") }],
-  }
-}
-
 export default story(
   {
     rule: "PAGECLIENT-001",
@@ -72,17 +46,14 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.app()
-    const pkg = clientNotes()
-    const review = await owner.apps.review(pkg)
-    await owner.apps.install(pkg, review.digest, randomUUID())
-    await owner.apps.setMounted(APP, true, randomUUID())
-
     const opened = await people.owner.window("chromium", { host: "desktop" })
     const { page } = opened
-    await page.locator(".sidebar-mounted-app").filter({ hasText: "Client notes" }).click()
-    const app = page
-      .frameLocator(`iframe[data-mounted-app-frame="${APP}"]`)
-      .frameLocator("iframe")
+    const app = await openPagePlugin(owner, page, {
+      appId: "client-notes",
+      title: "Client notes",
+      html,
+      rights: ["chats.change", "workspace.change", "records.change"],
+    })
     const reads = (id: string, wanted: RegExp, what: string) =>
       waitFor(
         () => app.locator(`#${id}`).textContent(),

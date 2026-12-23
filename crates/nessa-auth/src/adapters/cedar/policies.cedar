@@ -352,6 +352,8 @@ unless {
     !resource.appAsks.containsAny(["environment", "linkedFiles"]) &&
     (!resource.appAsks.contains("fullAccess") ||
         resource.appRights.contains({ group: "chats", access: "change", reach: "everywhere" })) &&
+    (!resource.appAsks.contains("startChat") ||
+        resource.appRights.contains({ group: "chats", access: "change", reach: "everywhere" })) &&
     (!resource.appAsks.contains("startLead") ||
         (resource has appReach && resource.appReach == "own" &&
             resource.appRights.containsAny([

@@ -152,7 +152,12 @@ forbid (
     action in [
         NessaConversation::Action::"conversation.locate",
         NessaConversation::Action::"conversation.act",
-        NessaConversation::Action::"conversation.read"
+        NessaConversation::Action::"conversation.read",
+        NessaConversation::Action::"artifact.read",
+        NessaConversation::Action::"artifact.revise",
+        NessaConversation::Action::"artifact.unpublish",
+        NessaConversation::Action::"artifact.comment",
+        NessaConversation::Action::"attachment.keep"
     ],
     resource is NessaConversation::Conversation
 )
@@ -171,6 +176,89 @@ permit (
 when {
     principal has app &&
     principal.app.rights.containsAny(["chats.read.everywhere", "chats.change.everywhere"]) &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("app.own_artifacts_read")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"artifact.read",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny([
+        "artifacts.read",
+        "artifacts.change",
+        "artifacts.read.everywhere",
+        "artifacts.change.everywhere"
+    ]) &&
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    !resource.deleted
+};
+
+@id("app.person_artifacts_read")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"artifact.read",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny([
+        "artifacts.read.everywhere",
+        "artifacts.change.everywhere"
+    ]) &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("app.own_artifacts_change")
+permit (
+    principal is NessaConversation::Person,
+    action in [
+        NessaConversation::Action::"artifact.revise",
+        NessaConversation::Action::"artifact.unpublish",
+        NessaConversation::Action::"artifact.comment",
+        NessaConversation::Action::"attachment.keep"
+    ],
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny([
+        "artifacts.change",
+        "artifacts.change.everywhere"
+    ]) &&
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    !resource.deleted
+};
+
+@id("app.person_artifacts_change")
+permit (
+    principal is NessaConversation::Person,
+    action in [
+        NessaConversation::Action::"artifact.revise",
+        NessaConversation::Action::"artifact.unpublish",
+        NessaConversation::Action::"artifact.comment",
+        NessaConversation::Action::"attachment.keep"
+    ],
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.contains("artifacts.change.everywhere") &&
     resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization &&
     principal.appNamespace == resource.appNamespace &&
@@ -306,6 +394,19 @@ when {
 permit (
     principal is NessaConversation::Person,
     action == NessaConversation::Action::"artifact.revise",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal in resource.owner &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("owner.attachment_keep")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"attachment.keep",
     resource is NessaConversation::Conversation
 )
 when {

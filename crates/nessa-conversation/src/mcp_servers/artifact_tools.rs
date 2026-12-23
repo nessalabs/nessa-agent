@@ -4,8 +4,8 @@ use crate::application::{
     READ_ARTIFACT_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
 };
 use crate::domain::{
-    ArtifactCommentLimits, ArtifactEdit, ArtifactEdits, CommentAuthorKind, CommentId, CommentReply,
-    CommentText,
+    ArtifactCommentLimits, ArtifactEdit, ArtifactEdits, CommentAuthor, CommentAuthorKind,
+    CommentId, CommentReply, CommentText,
 };
 use crate::mcp_servers::owner_ask::{parse, supplied};
 use nessa_protocol::conversation::domain::ConversationId;
@@ -339,8 +339,9 @@ async fn read_artifact(
     super::conversation_tools::read_page_into(&text.text, read.offset.unwrap_or(0), &base)
 }
 
-fn author(kind: CommentAuthorKind) -> &'static str {
-    match kind {
+fn author(author: &CommentAuthor) -> &'static str {
+    match author.kind {
+        CommentAuthorKind::Person if author.app().is_some() => "plugin",
         CommentAuthorKind::Person => "person",
         CommentAuthorKind::Agent => "agent",
     }
@@ -349,7 +350,7 @@ fn author(kind: CommentAuthorKind) -> &'static str {
 fn reply_value(reply: &CommentReply) -> Value {
     json!({
         "commentId": reply.id.to_string(),
-        "by": author(reply.author.kind),
+        "by": author(&reply.author),
         "text": reply.text.as_str(),
     })
 }
@@ -359,7 +360,7 @@ fn thread_value(shown: &ShownThread, replies: &[CommentReply], earlier: Option<u
     let mut value = json!({
         "commentId": thread.id.to_string(),
         "version": thread.version,
-        "by": author(thread.author.kind),
+        "by": author(&thread.author),
         "text": thread.text.as_str(),
         "resolved": thread.resolved,
         "replyCount": thread.reply_count,

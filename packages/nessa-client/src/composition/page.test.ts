@@ -119,6 +119,76 @@ describe("a call from a plugin's page", () => {
     await expect(read).rejects.toBeInstanceOf(NessaAnswerShapeError)
   })
 
+  const ticket = "a".repeat(64)
+  const held = { digest: `sha256:${"b".repeat(64)}`, mimeType: "text/markdown" }
+
+  it("[PAGECLIENT-007|test|uploads-in-pieces] sends an upload over its session, one piece after another", async () => {
+    const { nessa, said, answer } = page()
+    const bytes = new Uint8Array(32_768 + 3).fill(7)
+    const kept = nessa.client.attachments.upload(ticket, {
+      mimeType: held.mimeType,
+      bytes: new Blob([bytes]),
+    })
+    await vi.waitFor(() => expect(said).toHaveLength(1))
+    expect(said[0]?.params).toMatchObject({
+      method: "attachment.write",
+      params: { ticket, offset: 0, last: false },
+    })
+    answer(0, { received: 32_768, digest: null, mimeType: null, size: null })
+    await vi.waitFor(() => expect(said).toHaveLength(2))
+    expect(said[1]?.params?.params).toEqual({
+      ticket,
+      offset: 32_768,
+      data: "BwcH",
+      last: true,
+    })
+    answer(1, { received: bytes.length, ...held, size: bytes.length })
+    await expect(kept).resolves.toEqual({ ...held, size: bytes.length })
+  })
+
+  it("[PAGECLIENT-007|test|uploads-in-pieces] stops when a piece was not taken whole", async () => {
+    const { nessa, said, answer } = page()
+    const upload = nessa.client.attachments.upload(ticket, {
+      mimeType: held.mimeType,
+      bytes: new Blob([new Uint8Array(40_000)]),
+    })
+    await vi.waitFor(() => expect(said).toHaveLength(1))
+    answer(0, { received: 5, digest: null, mimeType: null, size: null })
+    await expect(upload).rejects.toMatchObject({ code: "unexpected_response" })
+    expect(said).toHaveLength(1)
+  })
+
+  it.each([
+    ["upload_ticket_invalid", "ticket_invalid"],
+    ["upload_failed", "upload_unresolved"],
+    ["attachment_storage_unavailable", "storage_unavailable"],
+    ["temporarily_unavailable", "temporarily_unavailable"],
+  ])("[PAGECLIENT-007|test|upload-refusal-named] names %s as %s", async (sent, named) => {
+    const { nessa, said, refuse } = page()
+    const upload = nessa.client.attachments.upload(ticket, {
+      mimeType: held.mimeType,
+      bytes: new Blob(["x"]),
+    })
+    await vi.waitFor(() => expect(said).toHaveLength(1))
+    refuse(0, { code: sent })
+    await expect(upload).rejects.toMatchObject({ code: named })
+  })
+
+  it.each(["forbidden", "app_session_closed", "too_many_requests"])(
+    "[PAGECLIENT-007|test|upload-refusal-named] keeps the window's own %s readable",
+    async (code) => {
+      const { nessa, said, refuse } = page()
+      const upload = nessa.client.attachments.upload(ticket, {
+        mimeType: held.mimeType,
+        bytes: new Blob(["x"]),
+      })
+      await vi.waitFor(() => expect(said).toHaveLength(1))
+      refuse(0, { code })
+      const cause = await upload.catch((error: unknown) => error)
+      expect(nessa.refusal(cause)).toBe(code)
+    },
+  )
+
   it("[PAGECLIENT-003|test|refusal-keeps-code-and-details] rejects with the gateway's code, message and details", async () => {
     const { nessa, refuse } = page()
     const write = nessa.client.appRecords.write({ key: "a", json: "1", ifRevision: 1 })

@@ -18,7 +18,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 25);
+    assert_eq!(open.len(), 38);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -203,9 +203,12 @@ fn spec_plugin_003_a_save_asks_for_the_project_it_names() {
     let mut inside = frame("artifact.save", save("ch_aaaaaaaaaa"));
     assert_eq!(asked(&mut inside, Some("ch_aaaaaaaaaa")), own(&[]));
     let mut other = frame("artifact.save", save("ch_bbbbbbbbbb"));
-    assert_eq!(asked(&mut other, Some("ch_aaaaaaaaaa")), everywhere(&[]));
+    assert_eq!(
+        asked(&mut other, Some("ch_aaaaaaaaaa")),
+        everywhere(&[AppCallAsk::StartChat])
+    );
     let mut none = frame("artifact.save", save("ch_aaaaaaaaaa"));
-    assert_eq!(asked(&mut none, None), everywhere(&[]));
+    assert_eq!(asked(&mut none, None), everywhere(&[AppCallAsk::StartChat]));
 }
 
 #[test]
@@ -249,10 +252,16 @@ fn spec_appchats_005_a_change_refused_as_not_there_is_a_refusal_and_a_read_is_no
             "conversation.stop",
             "conversation.send",
             "conversation.steer",
+            "artifact.revise",
+            "artifact.unpublish",
+            "artifact.comment",
+            "artifact.reply",
+            "artifact.resolve",
+            "attachment.begin",
         ] {
             assert!(refused_a_change(method, &response), "{method} {code}");
         }
-        for method in ["conversation.read", "conversation.list"] {
+        for method in ["conversation.read", "conversation.list", "artifact.read"] {
             assert!(!refused_a_change(method, &response), "{method} {code}");
         }
     }

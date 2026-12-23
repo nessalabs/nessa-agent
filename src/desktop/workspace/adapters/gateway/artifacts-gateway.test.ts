@@ -191,6 +191,41 @@ describe("an artifact's newest version through the gateway adapter", () => {
     expect(agent.version.author.app).toBeUndefined()
   })
 
+  it("[APPRIGHT-009|test|named-with-its-person] reads an app's comment and reply as the person with the app beside them", async () => {
+    const author = { kind: "person", person: "p", surface: "app:notes", app: "notes" }
+    const written = { author, text: "Say more.", createdAt: 1 }
+    const source = artifactsGateway(
+      () =>
+        Promise.resolve({
+          artifacts: {
+            comments: () =>
+              Promise.resolve({
+                artifactId: "a1",
+                comments: [
+                  {
+                    commentId: "c1",
+                    artifactId: "a1",
+                    version: 1,
+                    outdated: false,
+                    replies: [{ replyId: "r1", ...written }],
+                    replyCount: 1,
+                    resolved: false,
+                    ...written,
+                  },
+                ],
+                change: 1,
+              }),
+          },
+          attachments: {},
+        } as unknown as ArtifactsClient),
+      () => Promise.resolve(),
+    )
+    const { comments } = await source.comments(key)
+    const shown = { kind: "person", person: "p", app: "notes" }
+    expect(comments[0]?.author).toEqual(shown)
+    expect(comments[0]?.replies[0]?.author).toEqual(shown)
+  })
+
   it("[ARTIFACT-018] keeps the thread on the newest version when it was made for one", async () => {
     const answer = await reading([record(1, "c".repeat(32))]).newest(key)
     expect(answer.version.commentId).toBe("c".repeat(32))

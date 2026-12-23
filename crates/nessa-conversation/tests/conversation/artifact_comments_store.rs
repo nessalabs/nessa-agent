@@ -304,6 +304,33 @@ async fn an_author_is_held_to_the_rate_window(store: &SqlArtifactComments) {
         .unwrap();
 }
 
+async fn an_apps_window_is_its_own(store: &SqlArtifactComments) {
+    let of = |app: &str| Writer {
+        author: CommentAuthor::for_app(
+            "ann",
+            &nessa_types::app_identity::ExtensionAppId::new(app).unwrap(),
+        ),
+        ..Writer::new("ann")
+    };
+    let notes = of("notes");
+    for n in 0..ArtifactCommentLimits::WRITES_PER_WINDOW as u16 {
+        store
+            .write(notes.ask(&format!("r{n}"), thread_change(n)))
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        store.write(notes.ask("over", thread_change(900))).await,
+        Err(CommentStoreError::Refused(CommentRefusal::RateLimited))
+    );
+    for (n, writer) in [(901, Writer::new("ann")), (902, of("tasks"))] {
+        store
+            .write(writer.ask(&format!("own{n}"), thread_change(n)))
+            .await
+            .unwrap();
+    }
+}
+
 async fn threads_and_replies_stop_at_their_caps(store: &SqlArtifactComments) {
     let mut writer = Writer::new("ann");
     for n in 0..ArtifactCommentLimits::MAX_THREADS as u16 {
@@ -440,6 +467,7 @@ macro_rules! suite {
         a_retried_request_writes_nothing_more(&$open()).await;
         a_reply_to_a_missing_thread_is_refused(&$open()).await;
         an_author_is_held_to_the_rate_window(&$open()).await;
+        an_apps_window_is_its_own(&$open()).await;
         threads_and_replies_stop_at_their_caps(&$open()).await;
         removing_an_artifact_keeps_its_change_count(&$open()).await;
         an_erased_chat_refuses_every_later_write(&$open()).await;

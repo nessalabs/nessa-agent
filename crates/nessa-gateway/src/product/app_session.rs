@@ -403,6 +403,12 @@ fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
         "conversation.stop",
         "conversation.send",
         "conversation.steer",
+        "artifact.revise",
+        "artifact.unpublish",
+        "artifact.comment",
+        "artifact.reply",
+        "artifact.resolve",
+        "attachment.begin",
     ]
     .contains(&method)
         && [
@@ -427,6 +433,19 @@ async fn dispatch(
 ) -> OutgoingMessage {
     if frame.method == "artifact.save" {
         return super::app_artifacts::save(state, session, frame).await;
+    }
+    match frame.method.as_str() {
+        "artifact.read" => {
+            return super::attachment::dispatch_read(state, session.app_identity(), frame).await
+        }
+        "artifact.library" => {
+            return super::artifact_library::dispatch(state, session.app_identity(), frame).await
+        }
+        "attachment.begin" => {
+            return super::attachment::dispatch(state, session.app_identity(), frame).await
+        }
+        "attachment.write" => return super::attachment::dispatch_write(state, frame).await,
+        _ => {}
     }
     if frame.method == "reference.open" {
         return super::app_references::open(state, session, frame).await;
@@ -516,6 +535,9 @@ fn asked(
             };
             if frame.method == "issue.create" && frame.params.get("startLead").is_some() {
                 asked.asks.push(AppCallAsk::StartLead);
+            }
+            if frame.method == "artifact.save" && asked.reach == AppRightReach::Everywhere {
+                asked.asks.push(AppCallAsk::StartChat);
             }
         }
         "conversation.send" | "conversation.steer" => {
