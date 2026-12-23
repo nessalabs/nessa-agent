@@ -4345,6 +4345,10 @@ export interface AppRecordDeleteResult {
   /** Whether this call deleted a record. False when the key held none. */
   deleted: boolean
 }
+/** Why nothing is opened. not_found: no such chat, or not one the app may read. */
+export const ReferenceErrorCode = { NotFound: "not_found" } as const
+export type ReferenceErrorCode =
+  (typeof ReferenceErrorCode)[keyof typeof ReferenceErrorCode]
 /** What an app's reference may name. chat: a conversation, by conversationId. */
 export const ReferenceKind = { Chat: "chat" } as const
 export type ReferenceKind = (typeof ReferenceKind)[keyof typeof ReferenceKind]
@@ -8808,6 +8812,21 @@ export interface TerminalSavedProgram {
   /** Whether its terminal is running now. */
   open: boolean
 }
+/** Why the gateway did not get a window to change, or cannot say it did: the change could not be written down; the conversation is gone or not the person's to read; no such window is open; the window still owes too many answers; or it did not answer in time. */
+export const WindowErrorCode = {
+  ConversationNotFound: "conversation_not_found",
+  WindowUnavailable: "window_unavailable",
+  WindowBusy: "window_busy",
+  WindowNotAnswering: "window_not_answering",
+  AuditUnavailable: "audit_unavailable",
+} as const
+export type WindowErrorCode = (typeof WindowErrorCode)[keyof typeof WindowErrorCode]
+export const PreviewErrorCode = {
+  PreviewUnavailable: "preview_unavailable",
+  PreviewServiceUnavailable: "preview_service_unavailable",
+  PreviewLimit: "preview_limit",
+} as const
+export type PreviewErrorCode = (typeof PreviewErrorCode)[keyof typeof PreviewErrorCode]
 /** Why the gateway refused a terminal method. invalid_request: a size, title, origin or view the method does not take. terminal_unavailable: this gateway runs no terminals, its terminal helper did not answer, or it is stopping. terminal_not_found: the caller has no such terminal, or this connection no such view of it; a terminal that ended takes no input. channel_not_found and conversation_not_found: the place the terminal was to open in. terminal_folder_missing: that place's folder is not on this machine. terminal_limit: the caller holds as many terminals, or the terminal as many views, as it may. terminal_start_failed: the program did not start, or the helper did not say in time that it did. terminal_closing: a close of this terminal waits for its answer. terminal_resume_storage_unavailable: the programs that come back could not be read or saved. terminal_resume_rules_limit: too many rules. terminal_resume_rule_invalid: a rule names no program, folder or arguments it could match (details: TerminalResumeRuleDetails). */
 export const TerminalErrorCode = {
   InvalidRequest: "invalid_request",
@@ -8824,6 +8843,19 @@ export const TerminalErrorCode = {
   TerminalResumeRuleInvalid: "terminal_resume_rule_invalid",
 } as const
 export type TerminalErrorCode = (typeof TerminalErrorCode)[keyof typeof TerminalErrorCode]
+/** Attached to a refusal coded terminal_resume_rule_invalid. */
+export interface TerminalResumeRuleDetails {
+  /** The part of the rule that was refused. */
+  field: TerminalResumeRulePart
+}
+/** A part of a resume rule. */
+export const TerminalResumeRulePart = {
+  Program: "program",
+  Folder: "folder",
+  Args: "args",
+} as const
+export type TerminalResumeRulePart =
+  (typeof TerminalResumeRulePart)[keyof typeof TerminalResumeRulePart]
 /** The person's terminal resume settings and the programs kept under them. */
 export interface TerminalResumeState {
   /** The settings as kept. */

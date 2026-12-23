@@ -35,7 +35,6 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
             "/onboarding/described",
             get(agents_handler::handle_http_described),
         )
-        .route("/preview/{channel}", get(crate::product::preview::upgrade))
         .route("/session", get(product_upgrade))
         .route("/guest/{key}/session", get(guest_upgrade))
         .route(
@@ -182,7 +181,7 @@ async fn browser_upgrade(
     let session = match (&state.browser.sessions, page.cookie(&headers)) {
         (Some(store), Some(id)) => match nessa_timer::clock::timeout(
             state.settings.handshake_timeout(),
-            crate::browser_session::application::ReadBrowserSession {
+            nessa_browser_sessions::application::ReadBrowserSession {
                 store: store.as_ref(),
             }
             .execute(id, state.clock.unix_seconds()),

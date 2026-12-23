@@ -67,10 +67,13 @@ async fn typing_resize_and_two_views_cross_the_helper() {
     let dir = tempfile::tempdir().unwrap();
     let (engine, _) = helper(dir.path());
     let hub = TerminalHub::new(Some(engine), Arc::new(SystemTerminalClock));
-    let (link, mut signals) = hub.connect(TerminalOwner {
-        organization: "org".into(),
-        principal: "ada".into(),
-    });
+    let (link, mut signals) = hub.connect(
+        TerminalOwner {
+            organization: "org".into(),
+            principal: "ada".into(),
+        },
+        1,
+    );
     let entry = link
         .open(request(dir.path(), "one"), PathBuf::from("/bin/sh"))
         .unwrap();
@@ -118,10 +121,13 @@ async fn a_dropped_socket_reattaches_the_open_view() {
         Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
         Arc::new(SystemTerminalClock),
     );
-    let (link, mut signals) = hub.connect(TerminalOwner {
-        organization: "org".into(),
-        principal: "ada".into(),
-    });
+    let (link, mut signals) = hub.connect(
+        TerminalOwner {
+            organization: "org".into(),
+            principal: "ada".into(),
+        },
+        2,
+    );
     let entry = link
         .open(request(dir.path(), "stay"), PathBuf::from("/bin/sh"))
         .unwrap();
@@ -173,10 +179,13 @@ async fn a_killed_helper_ends_the_view_and_reaps_its_shell() {
         Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
         Arc::new(SystemTerminalClock),
     );
-    let (link, mut signals) = hub.connect(TerminalOwner {
-        organization: "org".into(),
-        principal: "ada".into(),
-    });
+    let (link, mut signals) = hub.connect(
+        TerminalOwner {
+            organization: "org".into(),
+            principal: "ada".into(),
+        },
+        3,
+    );
     let mut shells = Vec::new();
     for (name, view) in [("crash", "pane"), ("other", "split")] {
         let entry = link
@@ -236,10 +245,13 @@ async fn an_open_that_never_answers_does_not_leave_the_shell() {
         Some(engine as Arc<dyn TerminalEngine>),
         Arc::new(SystemTerminalClock),
     );
-    let (link, _) = hub.connect(TerminalOwner {
-        organization: "org".into(),
-        principal: "ada".into(),
-    });
+    let (link, _) = hub.connect(
+        TerminalOwner {
+            organization: "org".into(),
+            principal: "ada".into(),
+        },
+        4,
+    );
     let watched = dir.path().to_path_buf();
     let watcher = tokio::task::spawn_blocking(move || {
         let deadline = Instant::now() + Duration::from_secs(8);
@@ -285,10 +297,13 @@ async fn a_restarted_gateway_adopts_the_helper_and_its_shells() {
         Some(Arc::clone(&engine) as Arc<dyn TerminalEngine>),
         Arc::new(SystemTerminalClock),
     );
-    let (link, signals) = hub.connect(TerminalOwner {
-        organization: "org".into(),
-        principal: "ada".into(),
-    });
+    let (link, signals) = hub.connect(
+        TerminalOwner {
+            organization: "org".into(),
+            principal: "ada".into(),
+        },
+        5,
+    );
     let mut shells = Vec::new();
     for name in ["kept", "other"] {
         let entry = link
@@ -317,10 +332,13 @@ async fn a_restarted_gateway_adopts_the_helper_and_its_shells() {
     );
     assert!(hub.restore_when_ready(Duration::from_secs(120)));
     assert_eq!(engine.helper_process_id(), Some(helper_pid));
-    let (link, mut signals) = hub.connect(TerminalOwner {
-        organization: "org".into(),
-        principal: "ada".into(),
-    });
+    let (link, mut signals) = hub.connect(
+        TerminalOwner {
+            organization: "org".into(),
+            principal: "ada".into(),
+        },
+        6,
+    );
     let listed = link.list().unwrap();
     for (id, shell) in &shells {
         assert!(listed
@@ -377,7 +395,7 @@ fn a_restart_finishes_an_unknown_close_after_resume_is_disabled() {
     };
     let engine = SupervisedEngine::spawn_kept(socket.clone(), program.clone());
     let hub = make_hub(engine.clone(), store.clone());
-    let (link, signals) = hub.connect(owner.clone());
+    let (link, signals) = hub.connect(owner.clone(), 7);
     let closing = link
         .open(request(dir.path(), "closing"), "/bin/sh".into())
         .unwrap();
@@ -427,7 +445,7 @@ fn a_restart_finishes_an_unknown_close_after_resume_is_disabled() {
     assert!(!process_exists(closing_pid));
     assert_eq!(shell_pid(&kept.id), kept_pid);
     assert!(process_exists(kept_pid));
-    let (link, _signals) = hub.connect(owner);
+    let (link, _signals) = hub.connect(owner, 8);
     assert!(link.list().unwrap().iter().all(|row| row.id != closing.id));
     let log = std::fs::read_to_string(store_path.join("audit.jsonl")).unwrap();
     let closes: Vec<ResumeAudit> = log
@@ -456,7 +474,7 @@ async fn a_restart_adopts_the_size_and_title_the_helper_recorded() {
         organization: "org".into(),
         principal: "ada".into(),
     };
-    let (link, mut signals) = hub.connect(owner.clone());
+    let (link, mut signals) = hub.connect(owner.clone(), 9);
     let entry = link
         .open(request(dir.path(), "named"), PathBuf::from("/bin/sh"))
         .unwrap();
@@ -486,7 +504,7 @@ async fn a_restart_adopts_the_size_and_title_the_helper_recorded() {
         Arc::new(SystemTerminalClock),
     );
     assert!(hub.restore_when_ready(Duration::from_secs(120)));
-    let (link, _signals) = hub.connect(owner.clone());
+    let (link, _signals) = hub.connect(owner.clone(), 10);
     let listed = link.list().unwrap();
     let row = listed.iter().find(|row| row.id == id).unwrap();
     assert_eq!(row.title, "logs");
@@ -507,10 +525,13 @@ async fn closing_a_shell_reaps_it_and_drops_the_row() {
     let dir = tempfile::tempdir().unwrap();
     let (engine, socket) = helper(dir.path());
     let hub = TerminalHub::new(Some(engine), Arc::new(SystemTerminalClock));
-    let (link, _signals) = hub.connect(TerminalOwner {
-        organization: "org".into(),
-        principal: "ada".into(),
-    });
+    let (link, _signals) = hub.connect(
+        TerminalOwner {
+            organization: "org".into(),
+            principal: "ada".into(),
+        },
+        11,
+    );
     let entry = link
         .open(request(dir.path(), "closed"), PathBuf::from("/bin/sh"))
         .unwrap();
@@ -716,7 +737,7 @@ while True:
     open.kind = TerminalKind::Run {
         command: "python3 ./report.py; :".into(),
     };
-    let (link, signals) = hub.connect(owner.clone());
+    let (link, signals) = hub.connect(owner.clone(), 12);
     let entry = link.open(open, "/bin/sh".into()).unwrap();
     std::fs::write(dir.path().join("save"), b"").unwrap();
     wait_until(
@@ -752,7 +773,7 @@ while True:
     let hub = make_hub(engine.clone());
     assert!(hub.restore_when_ready(Duration::from_secs(30)));
     assert_eq!(engine.helper_process_id(), Some(helper_pid));
-    let (link, signals) = hub.connect(owner.clone());
+    let (link, signals) = hub.connect(owner.clone(), 13);
     assert!(link
         .list()
         .unwrap()

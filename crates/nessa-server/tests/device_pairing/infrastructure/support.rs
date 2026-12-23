@@ -23,6 +23,7 @@ use nessa_auth::{
         AudienceId, CredentialId, OrganizationId, Resource, ResourceId,
     },
 };
+use nessa_contract_desk::shapes::WebhookStatus;
 use nessa_conversation_stores::infrastructure::LocalReceiverAuthority;
 use nessa_device_pairing::{
     application::PairingReceivers,
@@ -32,6 +33,9 @@ use nessa_device_pairing::{
         TcpEnrollmentAccept,
     },
 };
+use nessa_gateway_desk::terminal::{SystemTerminalClock, TerminalHub};
+use nessa_gateway_desk::{AboutThisGateway, ChatWork, GatewayArea, RunningChats};
+use nessa_gateway_frame::Routes;
 use nessa_server::app::dependencies::RuntimeDependencies;
 use nessa_server::composition::conversation_receivers::ConversationReceivers;
 use std::{
@@ -629,4 +633,42 @@ impl PairingStore for FaultyStore {
         self.call();
         self.inner.finish_cleanup(id, outcome, clock)
     }
+}
+
+struct JustThis;
+
+impl AboutThisGateway for JustThis {
+    fn up_for_ms(&self) -> u64 {
+        1
+    }
+
+    fn webhooks(&self) -> Option<WebhookStatus> {
+        None
+    }
+
+    fn tunnel(&self) -> Option<String> {
+        None
+    }
+
+    fn relay(&self) -> Option<String> {
+        None
+    }
+}
+
+#[async_trait::async_trait]
+impl RunningChats for JustThis {
+    async fn work(&self) -> ChatWork {
+        ChatWork::default()
+    }
+
+    async fn close_if_idle(&self, _: Duration) -> bool {
+        true
+    }
+
+    fn reopen(&self) {}
+}
+
+pub fn this_gateway() -> Routes {
+    let terminals = TerminalHub::new(None, Arc::new(SystemTerminalClock));
+    GatewayArea::new(Arc::new(JustThis), Arc::new(JustThis), terminals).routes()
 }

@@ -152,6 +152,10 @@
     "nessa-types": {
       "layer": "domain"
     },
+    "nessa-workspace-windows": {
+      "layer": "domain",
+      "only": ["nessa-conversation-core", "nessa-types"]
+    },
     "nessa-vault-core": {
       "layer": "domain"
     },
@@ -454,6 +458,20 @@
         "nessa-types"
       ]
     },
+    "nessa-browser-sessions": {
+      "layer": "use cases",
+      "only": ["nessa-auth", "nessa-types"]
+    },
+    "nessa-browser-session-store": {
+      "layer": "adapters",
+      "only": [
+        "nessa-auth",
+        "nessa-browser-sessions",
+        "nessa-local-storage",
+        "nessa-sql",
+        "nessa-telemetry"
+      ]
+    },
     "nessa-cloud-box-core": {
       "layer": "domain",
       "only": []
@@ -478,6 +496,7 @@
       "layer": "adapters",
       "only": [
         "nessa-auth",
+        "nessa-browser-sessions",
         "nessa-contract-cloud",
         "nessa-contract-desk",
         "nessa-contract-machines",
@@ -754,11 +773,6 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-enterprise",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-gateway-desk",
       "piece": "P"
     },
     {

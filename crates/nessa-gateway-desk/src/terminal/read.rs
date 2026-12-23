@@ -191,7 +191,7 @@ pub async fn read(
     start: Option<u64>,
     count: usize,
 ) -> Result<TerminalText, TerminalError> {
-    let (link, signals) = hub.connect(owner);
+    let (link, signals) = hub.connect_as(owner.clone(), owner);
     link.look(id, VIEW)?;
     let mut reading = Reading {
         link,

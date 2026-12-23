@@ -461,7 +461,7 @@ authorizes by, so it is never handed to that one.
 - APPRIGHT-014: `spec_appright_014_*` in
   `crates/nessa-conversation/tests/conversation/app_chats.rs` (every right, and
   another person's window: only-its-persons-window) and
-  `crates/nessa-gateway/tests/product/workspace.rs` (window-read-back,
+  `crates/nessa-gateway-desk/tests/window_methods.rs` (window-read-back,
   list-cut-short), and eval
   story `verification/eval/desktop/stories/app-right-window.ts`
   (plugin-arranges-window).

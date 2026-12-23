@@ -6749,7 +6749,16 @@
       "app_tab_not_its_own": "plugin_tab_not_its_own",
       "forbidden": "not_allowed",
       "temporarily_unavailable": "busy"
-    }
+    },
+    "TerminalErrorCode": {
+      "terminal_unavailable": "unavailable",
+      "channel_not_found": "project_not_found",
+      "conversation_not_found": "session_not_found",
+      "terminal_limit": "terminal_limit_reached",
+      "terminal_resume_rules_limit": "terminal_resume_rule_limit_reached",
+      "terminal_resume_storage_unavailable": "terminal_resume_unavailable"
+    },
+    "WindowErrorCode": { "conversation_not_found": "session_not_found" }
   },
   "mergedErrors": {
     "follow_limit_reached": ["follow_limit_reached", "subscription_capacity"],

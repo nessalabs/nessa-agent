@@ -138,6 +138,7 @@ mod team_relay;
 pub(crate) mod telemetry;
 
 mod agent;
+mod browser_sessions;
 mod catalog;
 
 // Where its consumers are: the provider's agent budgets and the conversation
@@ -148,6 +149,7 @@ mod agent_budgets;
 mod artifacts;
 #[cfg(unix)]
 mod attachments;
+mod auto_continue;
 #[cfg(unix)]
 mod live_docs;
 #[cfg(unix)]
@@ -162,7 +164,9 @@ mod mcp_servers;
 #[cfg(unix)]
 mod mcp_transport_authorization;
 
+mod previews;
 mod provisioning;
+mod references;
 
 #[cfg(unix)]
 mod warm_up;
@@ -190,5 +194,7 @@ mod webhooks;
 pub(crate) use root::cleanup_product;
 mod vault;
 
+mod desk_area;
 mod vault_session;
+mod windows;
 mod work_area;

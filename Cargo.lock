@@ -4373,6 +4373,34 @@ name = "nessa-browser-policy-core"
 version = "0.1.0"
 
 [[package]]
+name = "nessa-browser-session-store"
+version = "0.1.0"
+dependencies = [
+ "nessa-auth",
+ "nessa-browser-session-store",
+ "nessa-browser-sessions",
+ "nessa-local-storage",
+ "nessa-sql",
+ "nessa-telemetry",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "nessa-browser-sessions"
+version = "0.1.0"
+dependencies = [
+ "nessa-auth",
+ "nessa-types",
+ "sha2 0.10.9",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "nessa-builders"
 version = "0.1.0"
 dependencies = [
@@ -4701,6 +4729,7 @@ dependencies = [
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
+ "nessa-workspace-windows",
  "regex",
  "serde",
  "serde_json",
@@ -4786,6 +4815,7 @@ dependencies = [
  "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
+ "nessa-workspace-windows",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5038,6 +5068,8 @@ dependencies = [
  "nessa-auth",
  "nessa-backup",
  "nessa-browser-contracts",
+ "nessa-browser-session-store",
+ "nessa-browser-sessions",
  "nessa-builders",
  "nessa-catalog",
  "nessa-changes",
@@ -5061,7 +5093,6 @@ dependencies = [
  "nessa-docs",
  "nessa-docs-core",
  "nessa-enterprise",
- "nessa-gateway-desk",
  "nessa-gateway-endpoint",
  "nessa-gateway-follows",
  "nessa-gateway-frame",
@@ -5103,6 +5134,7 @@ dependencies = [
  "nessa-types",
  "nessa-vault",
  "nessa-webhooks",
+ "nessa-workspace-windows",
  "rcgen",
  "reqwest 0.13.4",
  "ring",
@@ -5136,18 +5168,28 @@ name = "nessa-gateway-desk"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "base64 0.22.1",
  "fs2",
+ "futures-util",
  "hex",
  "libc",
+ "nessa-auth",
  "nessa-client-core",
+ "nessa-contract-desk",
+ "nessa-gateway-frame",
  "nessa-host-core",
  "nessa-host-release",
  "nessa-login-shell",
  "nessa-processes",
+ "nessa-product-values",
+ "nessa-protocol",
+ "nessa-session-view",
  "nessa-ssh-forward",
+ "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
+ "nessa-workspace-windows",
  "pty-runtime",
  "pty-runtime-infrastructure",
  "reqwest 0.13.4",
@@ -5210,6 +5252,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -6088,6 +6131,8 @@ dependencies = [
  "nessa-aws",
  "nessa-aws-setup",
  "nessa-backup",
+ "nessa-browser-session-store",
+ "nessa-browser-sessions",
  "nessa-builders",
  "nessa-catalog",
  "nessa-changes",
@@ -6159,6 +6204,7 @@ dependencies = [
  "nessa-types",
  "nessa-vault",
  "nessa-webhooks",
+ "nessa-workspace-windows",
  "reqwest 0.13.4",
  "rustls",
  "serde",
@@ -6406,6 +6452,14 @@ dependencies = [
  "tokio",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "nessa-workspace-windows"
+version = "0.1.0"
+dependencies = [
+ "nessa-conversation-core",
+ "nessa-types",
 ]
 
 [[package]]

@@ -21,6 +21,7 @@ use crate::{
 #[cfg(unix)]
 use nessa_conversation_stores::infrastructure::{LocalChannelStore, ShepherdBackgroundTasks};
 use nessa_gateway::providers::Probe;
+use nessa_gateway_frame::OnConnections;
 
 #[cfg(unix)]
 use super::current_agent::{CurrentAgentResolver, CurrentAgentResolverInput};
@@ -53,7 +54,6 @@ use crate::{
         application::{AgentCredentialKind, AgentCredentialSource, AgentProbe},
         infrastructure::{LaunchedAgentCredentials, LocalAgentCredentials, LocalAgentProbe},
     },
-    browser_session::adapters::PersistentSessions,
     composition::backup::CommittedInventory,
     conversation::application::{
         AgentBilling, AgentBillings, ConversationAccessPolicyEvaluator, ConversationService,
@@ -88,6 +88,7 @@ use nessa_auth::{
     },
     domain::{AudienceId, OrganizationId, Owner, OwnerRef, Resource, ResourceId},
 };
+use nessa_browser_session_store::PersistentSessions;
 #[cfg(unix)]
 use nessa_contract_machines::shapes::{AgentModelOption, AgentOption, AgentsListResult};
 #[cfg(unix)]
@@ -164,6 +165,7 @@ pub(super) struct LocalProduct {
     pub(super) compute: Arc<nessa_gateway_machines::compute::application::ComputeDesk>,
     pub(super) devices: Arc<nessa_gateway_machines::devices::application::Devices>,
     pub(super) routes: ProductRouteState,
+    pub(super) desk: super::desk_area::DeskAtWork,
     /// Prepared only; the root starts delivery after fallible startup settles.
     pub(super) webhook_delivery: Option<DeliveryDependencies>,
     pub(super) record_reader: Option<Arc<NessaRecordReadSource>>,
@@ -969,9 +971,6 @@ pub(super) async fn product_state(
             agent_probe: agent_probe.0,
         },
     )
-    .with_preview_connections(Arc::new(
-        nessa_gateway::product::preview::GatewayPreviewConnections,
-    ))
     .with_vault(vault)
     .with_windows(admin.clone())
     .with_admin(admin)
@@ -986,7 +985,7 @@ pub(super) async fn product_state(
             .sql(&super::leader::BROWSER_SESSIONS)
             .ok_or_else(|| RunError::Authentication("set NESSA_DATA_DIR or HOME".into()))?;
         PersistentSessions::open(journal.store, SystemClock.unix_seconds())
-            .map_err(|cause| RunError::opening_browser_sessions(&journal.place, cause))?
+            .map_err(|cause| super::browser_sessions::not_opened(&journal.place, cause))?
     }));
     product = product.with_store_incarnation(leader.store_incarnation());
     if let Some(owner) = catalogue_owner {
@@ -1100,9 +1099,8 @@ pub(super) async fn product_state(
                 .ok()
                 .map(|path| path.with_file_name("nessa-terminal-helper"))
         });
-    if let Some((hub, host)) = prepare_terminal_runtime(namespace, helper) {
-        product = product.with_terminals(hub, host);
-    }
+    let terminal_host = Arc::new(crate::terminal::SystemTerminalHost);
+    let terminals = prepare_terminal_runtime(namespace, helper, &terminal_host);
     let mirrors = issues.as_ref().map(|issues| {
         (
             issues.store.clone() as Arc<dyn nessa_issues::application::MirrorStore>,
@@ -1602,6 +1600,12 @@ pub(super) async fn product_state(
     product = product.with_areas(programs);
     let work = super::work_area::work(&product, github_answered);
     product = product.with_areas(work);
+    let desk = super::desk_area::desk(&product, terminals, terminal_host);
+    product = product.with_areas(desk.routes).with_connection_work(
+        OnConnections::default()
+            .and("terminals", desk.terminals)
+            .and("windows", desk.windows),
+    );
     // The auth directory's parent is the stage namespace. Timings sit in its
     // logs folder, the same place `nessa doctor` reads, and stay on this machine.
     if let Some(namespace) = directory.parent() {
@@ -1617,6 +1621,7 @@ pub(super) async fn product_state(
         routes: product,
         compute,
         devices,
+        desk: desk.at_work,
         webhook_delivery,
         record_reader,
         catalogue_reader,
@@ -3452,10 +3457,8 @@ fn agent_accounts(
 fn prepare_terminal_runtime(
     namespace: &Path,
     helper: Option<PathBuf>,
-) -> Option<(
-    Arc<crate::terminal::TerminalHub>,
-    Arc<crate::terminal::SystemTerminalHost>,
-)> {
+    host: &Arc<crate::terminal::SystemTerminalHost>,
+) -> Option<Arc<crate::terminal::TerminalHub>> {
     match crate::terminal::prepared_engine(namespace, helper) {
         Ok(engine) => {
             let hub = crate::terminal::TerminalHub::with_resume(
@@ -3468,39 +3471,29 @@ fn prepare_terminal_runtime(
                     processes: Arc::new(crate::terminal::SystemProcesses),
                 }),
             );
-            let host = Arc::new(crate::terminal::SystemTerminalHost);
             if hub.restore_when_ready(std::time::Duration::from_secs(2)) {
                 let resumed = hub.resume_saved(host.as_ref());
                 if resumed > 0 {
-                    tracing::info!(
-                        target: "nessa::terminal",
-                        resumed,
-                        "terminal programs resumed after restart"
-                    );
+                    tracing::info!(resumed, "terminal programs resumed after restart");
                 }
             } else {
                 let later = Arc::clone(&hub);
-                let later_host = Arc::clone(&host);
+                let later_host = Arc::clone(host);
                 let _ = std::thread::Builder::new()
                     .name("terminal-restore".into())
                     .spawn(move || {
                         if later.restore_when_ready(std::time::Duration::from_secs(24 * 60 * 60)) {
                             let resumed = later.resume_saved(later_host.as_ref());
                             if resumed > 0 {
-                                tracing::info!(
-                                    target: "nessa::terminal",
-                                    resumed,
-                                    "terminal programs resumed after restart"
-                                );
+                                tracing::info!(resumed, "terminal programs resumed after restart");
                             }
                         }
                     });
             }
-            Some((hub, host))
+            Some(hub)
         }
         Err(unavailable) => {
             tracing::warn!(
-                target: "nessa::terminal",
                 reason = unavailable.reason(),
                 detail = %unavailable,
                 "terminals unavailable at startup"

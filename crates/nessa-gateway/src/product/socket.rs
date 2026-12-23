@@ -6,7 +6,7 @@ use super::refusals::{from_handler, nothing_done};
 use super::request_runs::refused;
 use super::session_journal::SocketJournal;
 use super::state::{note_limit, ProductRouteState};
-use crate::conversation::application::{RecordReadLease, WindowSlot};
+use crate::conversation::application::RecordReadLease;
 #[cfg(any(test, feature = "test-support"))]
 use crate::conversation_test_support as conversation_support;
 use crate::product::method_list::ProductMethod;
@@ -19,7 +19,7 @@ use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(test)]
 use nessa_auth::application::session::SessionKind;
-use nessa_contract_desk::shapes::{GatewayRuntimeStatus, ServerHealthResult};
+use nessa_gateway_frame::ConnectionId;
 use nessa_product_values::limits::PRODUCT_HANDSHAKE_METHOD;
 #[cfg(test)]
 use nessa_product_values::shapes::wire_shape_product_session_ready;
@@ -38,6 +38,7 @@ use tokio::time::MissedTickBehavior;
 use uuid::Uuid;
 
 mod app_mounts;
+pub(in crate::product) mod connection_work;
 mod forwarding;
 mod passive_reads;
 mod sign_in;
@@ -47,7 +48,7 @@ mod writer;
 use self::app_mounts::{reserve_app_mount, MountCap};
 use self::forwarding::{
     forward_browser_agent, forward_doc_signals, forward_pairing_waiting, forward_review_notices,
-    forward_rule_changes, forward_terminal_signals, forward_window_commands,
+    forward_rule_changes,
 };
 use self::passive_reads::dispatch_passive_read;
 use self::sign_in::record_authenticated_surface;
@@ -143,13 +144,10 @@ pub const REFUSAL_LANE: usize = 1;
 /// `a_release_is_admitted_while_an_app_refusal_waits`.
 const HELD_INPUT_WHILE_APP_REFUSAL: usize = 16;
 
-/// What a request on one connection may act through: its window's place
-/// and its place among the person's terminals, and the client it says it is.
 #[derive(Clone, Copy, Default)]
 struct Places<'a> {
     close: Option<(&'a std::sync::Weak<()>, u64)>,
-    window: Option<&'a WindowSlot>,
-    terminals: Option<&'a crate::terminal::TerminalLink>,
+    connection: Option<ConnectionId>,
     docs: Option<&'a crate::live_docs::DocDesk>,
     /// The client id its handshake named (`nessa-browser`, `nessa-cli`, …):
     /// claimed, never proof, and kept with each send it makes.
@@ -218,18 +216,14 @@ async fn serve_authenticated<S>(
     // The socket's one event numbering, continued by its subscription frames
     // and its review notices in the order the writer sends them.
     let sequence = Arc::new(EventSequence::default());
-    let (window, window_commands) = match state.conversation.service.as_ref() {
-        Some(conversations) => {
-            let (slot, commands) = conversations.workspace_windows().open(
-                session.context().organization_id().clone(),
-                session.context().principal_id().clone(),
-            );
-            (Some(slot), Some(commands))
-        }
-        None => (None, None),
-    };
-    let window = Arc::new(window);
-    let focus = window.as_ref().as_ref().map(WindowSlot::focus);
+    let connection_id = state.connection_work.next();
+    let focus = state.conversation.service.as_ref().map(|conversations| {
+        conversations.workspace_windows().focus(
+            session.context().organization_id().clone(),
+            session.context().principal_id().clone(),
+            connection_id.number(),
+        )
+    });
     let mut live = LiveReads::new(state.follow_name.clone(), sequence.clone(), focus);
     let limits = state.limits;
     let (control_send, control_receive) = mpsc::channel(limits.control_lane());
@@ -279,15 +273,6 @@ async fn serve_authenticated<S>(
                 authority_updates,
             ))
         });
-    // Changes asked of this connection's window (`workspace.command`), sent
-    // on the ordinary lane like a review notice, and aborted with it.
-    let command_task = window_commands.map(|commands| {
-        tokio::spawn(forward_window_commands(
-            commands,
-            ordinary_send.clone(),
-            Arc::clone(&ordinary_slots),
-        ))
-    });
     let agent_tab_task = state.conversation.service.as_ref().and_then(|service| {
         service.subscribe_browser_agent().map(|feed| {
             tokio::spawn(forward_browser_agent(
@@ -327,28 +312,12 @@ async fn serve_authenticated<S>(
                 session.clone(),
             ))
         });
-    // This connection's place among the person's terminals (`terminal.*`),
-    // and what its views are sent. Dropped with the socket, it takes every
-    // view of this connection with it.
-    let (terminals, terminal_task) = match state.terminals.hub.as_ref() {
-        Some(hub) => {
-            let owner = crate::terminal::TerminalOwner {
-                organization: session.context().organization_id().as_str().to_owned(),
-                principal: session.context().principal_id().as_str().to_owned(),
-            };
-            let (link, signals) = hub.connect(owner.clone());
-            let task = tokio::spawn(forward_terminal_signals(
-                signals,
-                Arc::clone(hub),
-                owner,
-                ordinary_send.clone(),
-                Arc::clone(&ordinary_slots),
-            ));
-            (Some(link), Some(task))
-        }
-        None => (None, None),
-    };
-    let terminals = Arc::new(terminals);
+    let area_work = state.connection_work.open(
+        connection_id,
+        &session,
+        ordinary_send.downgrade(),
+        Arc::clone(&ordinary_slots),
+    );
     let docs = state.live_docs.as_ref().filter(|_| !is_guest(&session));
     let docs = docs.map(|hub| {
         let (desk, signals) = hub.connect(super::docs::owner(&session));
@@ -748,8 +717,6 @@ async fn serve_authenticated<S>(
         let request_state = state.clone();
         let request_session = session.clone();
         let request_connected = Arc::downgrade(&connected);
-        let request_window = std::sync::Arc::downgrade(&window);
-        let request_terminals = std::sync::Arc::downgrade(&terminals);
         let request_docs = docs.clone();
         let request_client = client.clone();
         let request_journal = journal.clone();
@@ -771,10 +738,6 @@ async fn serve_authenticated<S>(
                 .await;
                 Ok((message, class, slot, record_work, mount_guard))
             } else {
-                // Weak: a request still running when the socket goes does not
-                // keep its window published.
-                let window = request_window.upgrade();
-                let terminals = request_terminals.upgrade();
                 let frame = admitted.request().frame();
                 let close =
                     if frame.method == nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE {
@@ -806,8 +769,7 @@ async fn serve_authenticated<S>(
                     admitted,
                     Places {
                         close: close.as_ref().map(|s| (&request_connected, s.revision)),
-                        window: window.as_deref().and_then(Option::as_ref),
-                        terminals: terminals.as_deref().and_then(Option::as_ref),
+                        connection: Some(connection_id),
                         docs: request_docs.as_deref(),
                         client: Some(&request_client),
                         journal: Some(&request_journal),
@@ -860,10 +822,6 @@ async fn serve_authenticated<S>(
         task.abort();
         let _ = task.await;
     }
-    if let Some(task) = command_task {
-        task.abort();
-        let _ = task.await;
-    }
     if let Some(task) = agent_tab_task {
         task.abort();
         let _ = task.await;
@@ -876,11 +834,7 @@ async fn serve_authenticated<S>(
         task.abort();
         let _ = task.await;
     }
-    if let Some(task) = terminal_task {
-        task.abort();
-        let _ = task.await;
-    }
-    drop(terminals);
+    drop(area_work);
     if let Some(task) = docs_task {
         task.abort();
         let _ = task.await;
@@ -926,8 +880,6 @@ pub(super) async fn dispatch(
     .await
 }
 
-/// [`dispatch`] of an admitted request on a connection that holds `window`,
-/// its place to publish its window in.
 async fn dispatch_on(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -938,7 +890,13 @@ async fn dispatch_on(
     let journal = places.journal;
     let run = super::request_runs::begin(&state.runs, admitted.request().frame());
     if state.areas.routes().answers(&method) {
-        return super::areas::answer(state, session, admitted, journal.cloned(), run).await;
+        let connected = state.connection_work.connected(
+            session,
+            places.connection,
+            places.client,
+            super::areas::standing_of(state),
+        );
+        return super::areas::answer(state, connected, admitted, journal.cloned(), run).await;
     }
     let answering = answer_request(state, session, admitted, places);
     let answered =
@@ -1001,118 +959,6 @@ async fn answer_request(
     }
 }
 
-pub(super) async fn server_facts(
-    state: &ProductRouteState,
-    method: ProductMethod,
-    frame: RequestFrame,
-) -> OutgoingMessage {
-    if frame.params != json!({}) {
-        return failure(&frame.id, "invalid_request");
-    }
-    match method {
-        ProductMethod::ServerHealth => {
-            let webhooks = state.accounts.webhooks.as_ref();
-            let health = ServerHealthResult {
-                ok: true,
-                runtime_status: GatewayRuntimeStatus::Ready,
-                uptime_ms: state.uptime_clock.elapsed_ms(),
-                webhook: webhooks.map(|runtime| runtime.status()),
-            };
-            success(&frame.id, &health)
-        }
-        ProductMethod::ServerReach => {
-            let tunnel = state
-                .linking
-                .tunnel
-                .as_ref()
-                .and_then(|tunnel| tunnel.address());
-            success(
-                &frame.id,
-                &nessa_contract_desk::shapes::ServerReachResult {
-                    tunnel: tunnel.map(String::from),
-                    relay: served_relay(state),
-                },
-            )
-        }
-        ProductMethod::ServerActivity => success(&frame.id, &server_activity(state).await),
-        _ => failure(&frame.id, "unknown_method"),
-    }
-}
-
-/// What runs on this gateway now, whoever started it (`server.activity`).
-/// A gateway that keeps no conversations, or serves no terminals, has none
-/// of them running.
-async fn server_activity(
-    state: &ProductRouteState,
-) -> nessa_contract_desk::shapes::ServerActivityResult {
-    let conversations = match state.conversation.service.as_ref() {
-        Some(service) => service.activity().await,
-        None => crate::conversation::application::GatewayActivity {
-            running_conversations: 0,
-            background_commands: 0,
-            app_calls: 0,
-        },
-    };
-    let open_terminals = state
-        .terminals
-        .hub
-        .as_ref()
-        .map_or(0, |hub| hub.open_count());
-    nessa_contract_desk::shapes::ServerActivityResult {
-        busy: conversations.busy() || open_terminals > 0,
-        running_conversations: conversations.running_conversations as u64,
-        background_commands: conversations.background_commands as u64,
-        app_calls: conversations.app_calls as u64,
-        open_terminals: open_terminals as u64,
-    }
-}
-
-/// How long a drain waits for admitted commands to finish before it
-/// answers busy.
-const DRAIN_ADMISSION_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
-
-/// Close the whole gateway to new work if nothing runs (`server.drain`), so
-/// a cloud box can be stopped under nothing
-/// (docs/state/services/gateway/cloud-box-sleep.md). Conversations close
-/// first and terminals second, each in the same step that counts it; a
-/// terminal open after conversations closed reopens them.
-async fn server_drain(state: &ProductRouteState) -> nessa_contract_desk::shapes::ServerDrainResult {
-    use crate::conversation::application::Drain;
-    let _drains = state.drains.lock().await;
-    let service = state.conversation.service.as_ref();
-    let conversations = match service {
-        Some(service) => service.drain(DRAIN_ADMISSION_WAIT).await,
-        None => Drain::Drained,
-    };
-    let terminals_closed = matches!(conversations, Drain::Drained)
-        && state
-            .terminals
-            .hub
-            .as_ref()
-            .is_none_or(|hub| hub.close_if_idle());
-    if matches!(conversations, Drain::Drained) && !terminals_closed {
-        if let Some(service) = service {
-            service.reopen();
-        }
-    }
-    nessa_contract_desk::shapes::ServerDrainResult {
-        drained: terminals_closed,
-        activity: server_activity(state).await,
-    }
-}
-
-/// Admit work again after a drain (`server.reopen`). Open already, it
-/// changes nothing. A drain still under way finishes first, then is undone.
-async fn server_reopen(state: &ProductRouteState) {
-    let _drains = state.drains.lock().await;
-    if let Some(hub) = state.terminals.hub.as_ref() {
-        hub.reopen();
-    }
-    if let Some(service) = state.conversation.service.as_ref() {
-        service.reopen();
-    }
-}
-
 fn dispatch_authorized<'a>(
     state: &'a ProductRouteState,
     session: &'a AuthenticatedSession,
@@ -1121,42 +967,7 @@ fn dispatch_authorized<'a>(
 ) -> Pin<Box<dyn Future<Output = OutgoingMessage> + Send + 'a>> {
     let method = authorized.method();
     let (frame, initiation) = authorized.into_parts();
-    let window = places.window;
     match method {
-        ProductMethod::PreviewOpen => {
-            Box::pin(async move { super::preview::open(state, session, frame).await })
-        }
-        ProductMethod::TerminalOpen
-        | ProductMethod::TerminalList
-        | ProductMethod::TerminalAttach
-        | ProductMethod::TerminalFocus
-        | ProductMethod::TerminalFit
-        | ProductMethod::TerminalDetach
-        | ProductMethod::TerminalInput
-        | ProductMethod::TerminalHistory
-        | ProductMethod::TerminalRead
-        | ProductMethod::TerminalClose
-        | ProductMethod::TerminalRename
-        | ProductMethod::TerminalResumeSettings
-        | ProductMethod::TerminalSetResumeSettings
-        | ProductMethod::TerminalForgetSaved => {
-            let terminals = places.terminals;
-            Box::pin(
-                async move { super::terminal::dispatch(state, session, frame, terminals).await },
-            )
-        }
-        ProductMethod::WorkspacePublish => {
-            Box::pin(std::future::ready(super::workspace::publish(window, frame)))
-        }
-        ProductMethod::WorkspaceAnswer => {
-            Box::pin(std::future::ready(super::workspace::answer(window, frame)))
-        }
-        ProductMethod::WorkspaceArrange | ProductMethod::WorkspaceClosePane => {
-            Box::pin(async move { super::workspace::control(state, session, None, frame).await })
-        }
-        ProductMethod::WorkspaceRead => {
-            Box::pin(async move { super::workspace::read(state, session, None, frame).await })
-        }
         ProductMethod::ConversationWebhookCursor | ProductMethod::ConversationWebhookReset => {
             Box::pin(async move { super::webhook_reset::dispatch(state, session, frame).await })
         }
@@ -1235,7 +1046,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ConversationQuestionReview
         | ProductMethod::ConversationAnswerQuestion
         | ProductMethod::ConversationCancel
-        | ProductMethod::ConversationSetUsageLimitAutoContinue
         | ProductMethod::ConversationCatalogueHead
         | ProductMethod::ConversationCatalogueManifest
         | ProductMethod::ConversationCatalogueResolve
@@ -1254,9 +1064,7 @@ fn dispatch_authorized<'a>(
                 super::conversation::dispatch_from(state, session, frame, initiation, client).await
             })
         }
-        ProductMethod::TabOpen | ProductMethod::ReferenceOpen => {
-            Box::pin(async move { nothing_done(&frame.id, "forbidden") })
-        }
+        ProductMethod::TabOpen => Box::pin(async move { nothing_done(&frame.id, "forbidden") }),
         ProductMethod::AttachmentWrite => {
             Box::pin(async move { super::attachment::dispatch_write(state, frame).await })
         }
@@ -1425,24 +1233,6 @@ fn dispatch_authorized<'a>(
         ProductMethod::ProvidersProbe => {
             Box::pin(async move { super::provider_probe::dispatch(state, session, frame).await })
         }
-        method @ (ProductMethod::ServerHealth
-        | ProductMethod::ServerReach
-        | ProductMethod::ServerActivity) => {
-            Box::pin(async move { server_facts(state, method, frame).await })
-        }
-        ProductMethod::ServerDrain => Box::pin(async move {
-            if frame.params != json!({}) {
-                return failure(&frame.id, "invalid_request");
-            }
-            success(&frame.id, &server_drain(state).await)
-        }),
-        ProductMethod::ServerReopen => Box::pin(async move {
-            if frame.params != json!({}) {
-                return failure(&frame.id, "invalid_request");
-            }
-            server_reopen(state).await;
-            success(&frame.id, &json!({}))
-        }),
         ProductMethod::IssueCreate
         | ProductMethod::IssueList
         | ProductMethod::IssueRead
@@ -1561,7 +1351,6 @@ mod tests {
     use super::standing::current_session_now;
     use super::writer::{send_queued, send_record_queued};
     use super::*;
-    use crate::browser_session::domain::value_objects::RemovalReason;
     use crate::conversation::application::ReviewBoard;
     use crate::conversation::application::ReviewNoticeAuditFailure;
     use crate::conversation::domain::Creation;
@@ -1577,6 +1366,7 @@ mod tests {
     use nessa_auth::application::ports::{CredentialEvidence, Decision};
     use nessa_auth::application::session::{AuthenticateSession, ResumeSession};
     use nessa_auth::domain::Action;
+    use nessa_browser_sessions::domain::value_objects::RemovalReason;
     use nessa_contract_sessions::shapes::{PermissionReviewNotice, PermissionReviewWaiting};
     use nessa_gateway_people::{
         BrowserLoginCodes, CredentialsArea, MintedCode, NotMinted, Withdrawn,
@@ -1597,10 +1387,6 @@ mod tests {
         oneshot::channel().1
     }
 
-    use crate::browser_session::application::SessionStore;
-    use crate::browser_session::domain::value_objects::{
-        BrowserSessionOrigin, BrowserSessionState,
-    };
     use crate::conversation::application::{
         AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessSubject, CatalogueReadFuture,
         CatalogueReadOperation, CatalogueReadSource, ConversationAccessPolicyEvaluator,
@@ -1611,6 +1397,10 @@ mod tests {
         ShareGrantReceipt, ShareGrants,
     };
     use crate::conversation::domain::{Capabilities, Conversation, ToolPolicy};
+    use nessa_browser_sessions::application::SessionStore;
+    use nessa_browser_sessions::domain::value_objects::{
+        BrowserSessionOrigin, BrowserSessionState,
+    };
     use nessa_conversation_stores::infrastructure::{
         LocalConversationStore, MonotonicReviewNoticeClock, NessaRecordReadSource,
     };
@@ -1793,6 +1583,9 @@ mod tests {
     mod review_notice_audit {
         include!("../../tests/product/socket/review_notice_audit.rs");
     }
+    mod connection_work_tests {
+        include!("../../tests/product/socket/connection_work.rs");
+    }
     mod vault_tests {
         include!("../../tests/product/socket/vault.rs");
     }
@@ -1858,10 +1651,7 @@ mod tests {
         include!("../../tests/product/socket/rule_changes.rs");
     }
     mod browser_sessions {
-        include!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/src/browser_session/tests.rs"
-        ));
+        include!("../../tests/browser_session/infrastructure/entrypoint.rs");
     }
 
     #[test]
@@ -3631,81 +3421,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reach_names_the_tunnel_only_while_it_is_ready() {
-        use nessa_device_pairing::tunnel::application::TunnelView;
-        use nessa_device_pairing::tunnel::application::{TunnelFailure, TunnelStatus};
-        let (state, _authority) = fixture(MembershipRole::Member);
-        let session = authenticate(&state).await;
-        let reach = |state: &ProductRouteState| {
-            let state = state.clone();
-            let session = session.clone();
-            async move {
-                let OutgoingMessage::Response(answer) =
-                    dispatch(&state, &session, request("1", "server.reach")).await
-                else {
-                    panic!("response expected")
-                };
-                assert!(answer.ok);
-                answer.payload.unwrap()
-            }
-        };
-        assert_eq!(reach(&state).await, json!({ "tunnel": null }));
-        let (status, watching) = watch::channel(TunnelStatus::Starting);
-        let state = state.with_tunnel(TunnelView { status: watching });
-        assert_eq!(reach(&state).await, json!({ "tunnel": null }));
-        let address = nessa_protocol::tunnel::TunnelAddress::try_from(
-            "https://a-b.trycloudflare.com".to_owned(),
-        )
-        .unwrap();
-        status.send_replace(TunnelStatus::Ready(address));
-        assert_eq!(
-            reach(&state).await,
-            json!({ "tunnel": "https://a-b.trycloudflare.com" })
-        );
-        status.send_replace(TunnelStatus::Failed(TunnelFailure::NotReady));
-        assert_eq!(reach(&state).await, json!({ "tunnel": null }));
-    }
-
-    #[tokio::test]
-    async fn reach_names_the_served_relay_only_when_the_run_serves_one() {
-        let (state, _authority) = fixture(MembershipRole::Member);
-        let session = authenticate(&state).await;
-        let reach = |state: &ProductRouteState| {
-            let state = state.clone();
-            let session = session.clone();
-            async move {
-                let OutgoingMessage::Response(answer) =
-                    dispatch(&state, &session, request("1", "server.reach")).await
-                else {
-                    panic!("response expected")
-                };
-                assert!(answer.ok);
-                answer.payload.unwrap()
-            }
-        };
-        assert_eq!(reach(&state).await, json!({ "tunnel": null }));
-        let relay = |address: &str| {
-            nessa_protocol::relay::RelayAddress::try_from(address.to_owned()).unwrap()
-        };
-        let hosted = state
-            .clone()
-            .with_served_relay(Some(relay(nessa_protocol::relay::DEFAULT_NATIVE_RELAY)));
-        assert_eq!(
-            reach(&hosted).await,
-            json!({ "tunnel": null, "relay": nessa_protocol::relay::DEFAULT_NATIVE_RELAY })
-        );
-        let custom = state.with_served_relay(Some(relay("relay.example:7444")));
-        assert_eq!(
-            reach(&custom).await,
-            json!({ "tunnel": null, "relay": "relay.example:7444" })
-        );
-    }
-
-    /// `server.drain` and `server.reopen` close and open the whole gateway,
-    /// so they are the administrator's alone. A gateway with nothing running
-    /// drains, drains again the same, and reopens.
-    #[tokio::test]
-    async fn drain_and_reopen_are_the_administrators_and_close_an_idle_gateway() {
+    async fn drain_and_reopen_are_the_administrators_alone() {
         for method in ["server.drain", "server.reopen"] {
             assert_eq!(action_for_method(method), Some("machines.manage"));
         }
@@ -3753,18 +3469,6 @@ mod tests {
         let (ok, answer) = mcp_servers_call(&state, &session, "server.reopen", json!({})).await;
         assert!(ok, "{answer}");
         assert_eq!(answer, json!({}));
-        // A reopen sent while a drain is still under way waits for it, so
-        // that drain can never close admission after the reopen.
-        let under_way = state.drains.clone().lock_owned().await;
-        let reopen = mcp_servers_call(&state, &session, "server.reopen", json!({}));
-        tokio::pin!(reopen);
-        assert!(
-            nessa_timer::clock::timeout(std::time::Duration::from_millis(50), &mut reopen)
-                .await
-                .is_err()
-        );
-        drop(under_way);
-        assert!(reopen.await.0);
         let (ok, answer) =
             mcp_servers_call(&state, &session, "server.drain", json!({"all": true})).await;
         assert!(!ok);
@@ -3862,7 +3566,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn activity_is_the_administrators_and_counts_the_whole_gateway() {
+    async fn activity_is_the_administrators_alone() {
         assert_eq!(
             action_for_method("server.activity"),
             Some("machines.manage")
@@ -3971,7 +3675,6 @@ mod tests {
                     | ProductMethod::TabOpen
                     | ProductMethod::RecordWrite
                     | ProductMethod::RecordDelete
-                    | ProductMethod::ReferenceOpen
                     | ProductMethod::ProvidersCloseIssue
             );
             let no_chats_here = code == "conversations_not_configured"
@@ -4738,7 +4441,7 @@ mod tests {
         ] {
             let (mut state, authority) = fixture(MembershipRole::Member);
             let session = authenticate(&state).await;
-            state.uptime_clock = Arc::new(MustNotRun);
+            state = state.with_only_area(about_this_gateway(Arc::new(MustNotRun)));
             match attack {
                 "revoked" => authority
                     .snapshot
@@ -4786,7 +4489,7 @@ mod tests {
     async fn health_rejects_caller_supplied_identity_and_invalid_envelopes() {
         let (mut state, _) = fixture(MembershipRole::Member);
         let session = authenticate(&state).await;
-        state.uptime_clock = Arc::new(MustNotRun);
+        state = state.with_only_area(about_this_gateway(Arc::new(MustNotRun)));
         let mut forged = request("forged", "server.health");
         forged.params = json!({"principalId": "owner", "role": "admin"});
         for frame in [
@@ -6602,7 +6305,7 @@ mod tests {
             present,
             policy: CedarPolicyEvaluator::new().unwrap(),
         });
-        state.uptime_clock = Arc::new(MustNotRun);
+        state = state.with_only_area(about_this_gateway(Arc::new(MustNotRun)));
 
         let OutgoingMessage::Response(response) =
             dispatch(&state, &session, request("logout-race", "server.health")).await
@@ -6610,6 +6313,30 @@ mod tests {
             panic!("response expected")
         };
         assert_eq!(response.error.unwrap().code, "unauthorized");
+    }
+
+    #[tokio::test]
+    async fn spec_deskarea_008_a_person_who_signed_out_in_the_browser_stands_no_more() {
+        let (mut state, _) = fixture(MembershipRole::Admin);
+        let session = authenticate(&state).await;
+        let present = Arc::new(AtomicBool::new(true));
+        let origin = "https://127.0.0.1:1443".to_owned();
+        let store = Arc::new(PresenceStore {
+            present: present.clone(),
+            session: BrowserSessionState::new(
+                session.context().credential_id().clone(),
+                BrowserSessionOrigin::new(origin.clone()).unwrap(),
+                100,
+            )
+            .unwrap(),
+        });
+        state = state.with_browser_sessions(store);
+        state.browser.session_id = Some("a".repeat(64));
+        state.browser.session_origin = Some(origin);
+        let standing = crate::product::areas::standing_of(&state);
+        assert!(standing.may_call(&session, "server.drain").await);
+        present.store(false, Ordering::SeqCst);
+        assert!(!standing.may_call(&session, "server.drain").await);
     }
 
     #[tokio::test]

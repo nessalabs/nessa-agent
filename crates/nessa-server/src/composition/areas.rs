@@ -7,13 +7,13 @@ use nessa_auth::application::org_publication::OrganizationRegistry;
 use nessa_auth::application::ports::{AccessError, Clock, PortFuture};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{CredentialId, PrincipalId};
+use nessa_browser_sessions::application::{LoginCodeRefusal, LoginCodes};
+use nessa_browser_sessions::domain::value_objects::LoginGrant;
 use nessa_contract_people::shapes::ShareChatsResult;
 use nessa_conversation::application::{
     ConversationCaller, ConversationError, ConversationService, GrantedShare, ReviewBoard,
 };
 use nessa_device_pairing::tunnel::application::{DeviceTunnelSecrets, SecretRevocation};
-use nessa_gateway::browser_session::application::{LoginCodeRefusal, LoginCodes};
-use nessa_gateway::browser_session::domain::value_objects::LoginGrant;
 use nessa_gateway::browser_session::entrypoint::new_login_code;
 use nessa_gateway::guest_bridge::application::{DialRefusal, GuestBridges};
 use nessa_gateway::live_docs::DocHub;

@@ -11,7 +11,7 @@ use nessa_conversation::application::{
     ConversationCaller, McpAppCall, McpAppContextUpdate, McpAppMessage, McpAppRead, McpAppRef,
     McpAppResource, MAX_RESOURCE_META_BYTES,
 };
-use nessa_gateway_frame::testing::{person, KeptEnds, StandInGate, StandInWire, Told};
+use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{LaneSizes, Lanes, NotAdmitted, Refusal, WayIn};
 use nessa_gateway_frame_core::Happened;
 use nessa_gateway_work::chat_refusals::ChatFailed;
@@ -175,7 +175,7 @@ async fn asked(
     params: Value,
 ) -> Told {
     let areas = WayIn::new(McpAppsArea { calls }.routes(), StandInWire::default());
-    let who = person("ann", "org");
+    let who = connected(person("ann", "org"));
     let request = areas
         .request(
             method,

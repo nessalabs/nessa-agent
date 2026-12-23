@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 #[derive(Default)]
 struct Recorded(
     Mutex<Vec<String>>,
-    Mutex<Vec<tokio::sync::mpsc::Sender<TerminalSignal>>>,
+    Mutex<Vec<ViewSender>>,
     std::sync::atomic::AtomicUsize,
 );
 
@@ -212,6 +212,13 @@ impl TerminalClock for Fixed {
     }
 }
 
+static CONNECTIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+fn connect(hub: &TerminalHub, owner: TerminalOwner) -> (TerminalLink, TerminalSignals) {
+    let connection = CONNECTIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    hub.connect(owner, connection)
+}
+
 fn owner(name: &str) -> TerminalOwner {
     TerminalOwner {
         organization: "org".into(),
@@ -253,7 +260,7 @@ fn a_close_the_helper_does_not_record_leaves_the_row() {
     engine
         .refuse_close
         .store(true, std::sync::atomic::Ordering::SeqCst);
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     let id = link
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
         .unwrap()
@@ -266,7 +273,7 @@ fn a_close_the_helper_does_not_record_leaves_the_row() {
 #[test]
 fn a_build_without_an_engine_refuses_every_open() {
     let hub = TerminalHub::new(None, Arc::new(Fixed));
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     assert_eq!(
         link.open(request(&owner("p"), "r1"), "/bin/sh".into()),
         Err(TerminalError::Unavailable)
@@ -278,7 +285,7 @@ fn a_build_without_an_engine_refuses_every_open() {
 #[test]
 fn a_hub_closes_only_when_idle_and_opens_nothing_until_reopened() {
     let (hub, _engine) = setup();
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     let id = link
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
         .unwrap()
@@ -300,7 +307,7 @@ fn a_hub_closes_only_when_idle_and_opens_nothing_until_reopened() {
 #[test]
 fn a_retried_open_answers_the_first_terminal() {
     let (hub, _engine) = setup();
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     let first = link
         .open(request(&owner("p"), "r1"), "/bin/zsh".into())
         .unwrap();
@@ -315,7 +322,7 @@ fn a_retried_open_answers_the_first_terminal() {
 #[test]
 fn the_focused_view_sets_the_size_and_an_unowned_terminal_is_taken_by_the_next_view() {
     let (hub, engine) = setup();
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     let id = link
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
         .unwrap()
@@ -359,7 +366,7 @@ fn the_focused_view_sets_the_size_and_an_unowned_terminal_is_taken_by_the_next_v
 #[test]
 fn a_rejected_resize_is_sent_again_for_the_same_fit() {
     let (hub, engine) = setup();
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     let id = link
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
         .unwrap()
@@ -379,8 +386,8 @@ fn a_rejected_resize_is_sent_again_for_the_same_fit() {
 #[test]
 fn a_closed_connection_takes_its_views_and_its_ownership() {
     let (hub, engine) = setup();
-    let (first, _a) = hub.connect(owner("p"));
-    let (second, _b) = hub.connect(owner("p"));
+    let (first, _a) = connect(&hub, owner("p"));
+    let (second, _b) = connect(&hub, owner("p"));
     let id = first
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
         .unwrap()
@@ -397,8 +404,8 @@ fn a_closed_connection_takes_its_views_and_its_ownership() {
 #[test]
 fn another_person_cannot_reach_a_terminal() {
     let (hub, engine) = setup();
-    let (mine, _a) = hub.connect(owner("p"));
-    let (theirs, _b) = hub.connect(owner("q"));
+    let (mine, _a) = connect(&hub, owner("p"));
+    let (theirs, _b) = connect(&hub, owner("q"));
     let id = mine
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
         .unwrap()
@@ -420,7 +427,7 @@ fn another_person_cannot_reach_a_terminal() {
 #[test]
 fn an_ended_program_is_listed_and_refuses_input() {
     let (hub, engine) = setup();
-    let (link, mut out) = hub.connect(owner("p"));
+    let (link, mut out) = connect(&hub, owner("p"));
     link.list().unwrap();
     let id = link
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
@@ -460,7 +467,7 @@ fn a_grid_outside_what_the_runtime_takes_is_refused() {
 #[test]
 fn a_terminal_takes_the_name_its_person_gives_it() {
     let (hub, _engine) = setup();
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     let id = link
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
         .unwrap()
@@ -468,7 +475,7 @@ fn a_terminal_takes_the_name_its_person_gives_it() {
     link.rename(&id, "build watcher".into()).unwrap();
     assert_eq!(hub.list(&owner("p"))[0].title, "build watcher");
     // Another person cannot name it.
-    let (other, _o) = hub.connect(owner("q"));
+    let (other, _o) = connect(&hub, owner("q"));
     assert!(other.rename(&id, "mine".into()).is_err());
     assert_eq!(hub.list(&owner("p"))[0].title, "build watcher");
     // A name is trimmed, 1 to 80 characters, with no control characters.
@@ -518,6 +525,42 @@ impl TerminalEngine for OrderedRename {
             token: token as u64,
             title: title.to_owned(),
         }))
+    }
+}
+
+#[test]
+fn a_kept_program_stays_kept_when_the_helper_went_away_as_it_started() {
+    for (error, kept) in [
+        (TerminalError::Unavailable, true),
+        (TerminalError::Unknown, true),
+        (TerminalError::Spawn("no such shell".into()), false),
+        (TerminalError::StartUnsure("no answer".into()), true),
+    ] {
+        let store = Arc::new(MemoryResumeStore::default());
+        store
+            .save_settings(&ResumeSettings {
+                enabled: true,
+                rules: vec![ResumeRule {
+                    program: "nvim".into(),
+                    folder: None,
+                    args: Vec::new(),
+                    action: RuleAction::Allow,
+                }],
+            })
+            .unwrap();
+        store.save(&kept_nvim()).unwrap();
+        let engine = Arc::new(FakeEngine::default());
+        *engine.next_error.lock().unwrap() = Some(error.clone());
+        let hub = TerminalHub::with_resume(
+            Some(engine),
+            Arc::new(Fixed),
+            Some(ResumeParts {
+                store: store.clone(),
+                processes: Arc::new(OneAccount),
+            }),
+        );
+        assert_eq!(hub.resume_saved(&Here), 0);
+        assert_eq!(store.saved().len(), usize::from(kept), "{error:?}");
     }
 }
 
@@ -577,7 +620,7 @@ fn a_second_rename_runs_only_after_the_first_commits() {
 #[test]
 fn a_retry_while_the_first_starts_answers_it_and_starts_nothing() {
     let (hub, engine) = setup();
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     let retry = Arc::clone(&hub);
     let answered = Arc::new(Mutex::new(None));
     let seen = Arc::clone(&answered);
@@ -596,7 +639,7 @@ fn a_retry_while_the_first_starts_answers_it_and_starts_nothing() {
 #[test]
 fn a_terminal_still_starting_counts_toward_the_limit() {
     let (hub, engine) = setup();
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     for n in 1..MAX_TERMINALS_PER_OWNER {
         link.open(request(&owner("p"), &format!("r{n}")), "/bin/sh".into())
             .unwrap();
@@ -623,7 +666,7 @@ fn a_terminal_still_starting_counts_toward_the_limit() {
 #[test]
 fn an_exit_while_starting_is_kept() {
     let (hub, engine) = setup();
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     *engine.during_start.lock().unwrap() = Some(Box::new(|id, events| {
         events.exited(id, Some(0), None);
     }));
@@ -641,7 +684,7 @@ fn an_exit_while_starting_is_kept() {
 #[test]
 fn a_full_output_queue_never_loses_a_list_change() {
     let (hub, engine) = setup();
-    let (link, mut out) = hub.connect(owner("p"));
+    let (link, mut out) = connect(&hub, owner("p"));
     link.list().unwrap();
     let id = link
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
@@ -671,7 +714,7 @@ fn a_full_output_queue_never_loses_a_list_change() {
 #[test]
 fn a_start_that_panics_releases_its_reservation() {
     let (hub, engine) = setup();
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     *engine.during_start.lock().unwrap() = Some(Box::new(|_, _| panic!("start failed")));
     let opened = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         link.open(request(&owner("p"), "r1"), "/bin/sh".into())
@@ -688,7 +731,7 @@ fn a_start_that_panics_releases_its_reservation() {
 #[test]
 fn a_terminal_closed_while_starting_is_not_answered() {
     let (hub, engine) = setup();
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     let closer = Arc::clone(&hub);
     *engine.during_start.lock().unwrap() = Some(Box::new(move |id, _| {
         closer.close(&owner("p"), id).unwrap();
@@ -705,7 +748,7 @@ fn a_terminal_closed_while_starting_is_not_answered() {
 #[test]
 fn a_close_during_start_waits_until_the_open_commits() {
     let (hub, engine) = setup();
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     let release = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
     let started = Arc::new((Mutex::new(None), std::sync::Condvar::new()));
     let release_for_start = Arc::clone(&release);
@@ -754,7 +797,7 @@ fn a_close_during_start_waits_until_the_open_commits() {
 #[test]
 fn program_status_updates_entry_and_announces_list() {
     let (hub, engine) = setup();
-    let (link, mut out) = hub.connect(owner("p"));
+    let (link, mut out) = connect(&hub, owner("p"));
     let entry = link
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
         .unwrap();
@@ -1273,7 +1316,7 @@ fn a_missing_terminal_does_not_keep_a_transaction_gate() {
 #[test]
 fn a_closed_terminal_does_not_keep_a_transaction_gate() {
     let (hub, _engine) = setup();
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     let id = link
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
         .unwrap()
@@ -1775,7 +1818,7 @@ fn an_accepted_rename_updates_an_exited_terminal_that_is_still_listed() {
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, engine) = resuming(store);
     let person = owner("ana");
-    let (link, _out) = hub.connect(person.clone());
+    let (link, _out) = connect(&hub, person.clone());
     let opened = link
         .open(request(&person, "r-live"), "/bin/sh".into())
         .unwrap();
@@ -1985,7 +2028,7 @@ fn an_accepted_rename_does_not_recreate_a_file_cleared_while_waiting() {
 fn a_refused_live_rename_leaves_the_title_and_a_retry_asks_again() {
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, engine) = resuming(store);
-    let (link, _out) = hub.connect(owner("ana"));
+    let (link, _out) = connect(&hub, owner("ana"));
     let opened = link
         .open(request(&owner("ana"), "r-live"), "/bin/sh".into())
         .unwrap();
@@ -2468,7 +2511,7 @@ fn a_disable_forgets_a_committed_save_and_not_a_failed_one() {
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, engine) = resuming(store.clone());
     assert_eq!(hub.resume_saved(&Here), 1);
-    let (link, _out) = hub.connect(owner("ana"));
+    let (link, _out) = connect(&hub, owner("ana"));
     let id = link
         .open(request(&owner("ana"), "r_new"), "/bin/sh".into())
         .unwrap()
@@ -2844,7 +2887,7 @@ fn a_disable_clears_a_helper_save_the_file_commit_missed() {
 #[test]
 fn a_close_whose_outcome_is_unknown_leaves_the_row() {
     let (hub, engine) = setup();
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     let id = link
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
         .unwrap()
@@ -2859,7 +2902,7 @@ fn a_close_whose_outcome_is_unknown_leaves_the_row() {
 #[test]
 fn a_refused_close_leaves_the_row() {
     let (hub, engine) = setup();
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     let id = link
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
         .unwrap()
@@ -2874,7 +2917,7 @@ fn a_refused_close_leaves_the_row() {
 #[test]
 fn two_fits_leave_the_size_of_the_later_commit() {
     let (hub, engine) = setup();
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     let id = link
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
         .unwrap()
@@ -2904,7 +2947,7 @@ fn two_fits_leave_the_size_of_the_later_commit() {
 #[test]
 fn two_attaches_both_commit() {
     let (hub, engine) = setup();
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     let id = link
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
         .unwrap()
@@ -3858,7 +3901,7 @@ fn two_views_that_overflow_each_get_a_redraw() {
 
 struct Printed {
     lines: Vec<String>,
-    screen: Mutex<Option<(String, tokio::sync::mpsc::Sender<TerminalSignal>)>>,
+    screen: Mutex<Option<(String, super::ViewSender)>>,
     asked: Mutex<Vec<String>>,
     lose: std::sync::atomic::AtomicBool,
 }
@@ -3947,7 +3990,7 @@ fn printed(lines: Vec<String>) -> (Arc<TerminalHub>, Arc<Printed>, String) {
     });
     let engine = Arc::new(PrintedEngine(printed.clone()));
     let hub = TerminalHub::new(Some(engine), Arc::new(Fixed));
-    let (link, _out) = hub.connect(owner("p"));
+    let (link, _out) = connect(&hub, owner("p"));
     let id = link
         .open(request(&owner("p"), "r1"), "/bin/sh".into())
         .unwrap()

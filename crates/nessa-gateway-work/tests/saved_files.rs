@@ -11,7 +11,7 @@ use nessa_auth::domain::PrincipalId;
 use nessa_contract_work::shapes::ArtifactSaveParams;
 use nessa_conversation::application::{ConversationError, MAX_APP_ARTIFACT_BYTES};
 use nessa_conversation::domain::Conversation;
-use nessa_gateway_frame::testing::{person, KeptEnds, StandInGate, StandInWire, Told};
+use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{AdmittedAs, LaneSizes, Lanes, Refusal, WayIn};
 use nessa_gateway_frame_core::Happened;
 use nessa_gateway_work::artifacts::{AppSaves, SavedArea, SavedFile};
@@ -75,7 +75,7 @@ async fn asked(
             "artifact.save",
             "frame".into(),
             params,
-            person(who.0, who.1),
+            connected(person(who.0, who.1)),
             Arc::new(KeptEnds::default()),
         )
         .expect("the area has the method");

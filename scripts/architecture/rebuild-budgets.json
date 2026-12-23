@@ -80,16 +80,6 @@
     }
   },
   {
-    "edit": "a desk handler",
-    "crate": "nessa-gateway-desk",
-    "most": 233000,
-    "goal": {
-      "crate": "nessa-gateway-desk",
-      "most": 70000,
-      "piece": "P"
-    }
-  },
-  {
     "edit": "a people method in the contract",
     "crate": "nessa-contract-people",
     "most": 277000,
@@ -237,6 +227,26 @@
       "crate": "nessa-contract-sessions",
       "most": 170000,
       "piece": "C"
+    }
+  },
+  {
+    "edit": "a people handler",
+    "crate": "nessa-gateway-people",
+    "most": 47100,
+    "goal": {
+      "crate": "nessa-gateway-people",
+      "most": 70000,
+      "piece": "P"
+    }
+  },
+  {
+    "edit": "a desk handler",
+    "crate": "nessa-gateway-desk",
+    "most": 69100,
+    "goal": {
+      "crate": "nessa-gateway-desk",
+      "most": 70000,
+      "piece": "P"
     }
   }
 ]

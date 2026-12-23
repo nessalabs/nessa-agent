@@ -28,7 +28,6 @@
 mod acting;
 mod admission;
 mod app_conversations;
-mod app_references;
 mod app_session;
 mod app_tabs;
 mod areas;
@@ -55,7 +54,6 @@ pub mod turn_timing;
 pub mod visitor;
 mod webhook_reset;
 pub mod wire;
-mod workspace;
 
 pub use artifact_access::ArtifactAccess;
 pub use chat_access::ChatAccess;
@@ -114,13 +112,11 @@ mod org_link;
 mod pairing;
 mod pairing_waiting;
 mod peers;
-pub mod preview;
 mod provider_board;
 mod provider_probe;
 mod provider_slots;
 mod remote;
 mod second_right;
-mod terminal;
 
 pub use native::{DeviceCredentials, NativeSessions};
 

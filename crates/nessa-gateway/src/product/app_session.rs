@@ -634,40 +634,14 @@ async fn dispatch(
             ProductMethod::RemoteList | ProductMethod::RemoteRemove => {
                 super::remote::dispatch(state, app, frame)
             }
-            ProductMethod::ServerHealth
-            | ProductMethod::ServerReach
-            | ProductMethod::ServerActivity => {
-                super::socket::server_facts(state, method, frame).await
-            }
             _ => super::cloud_boxes::dispatch(state, app, frame).await,
         },
         AppRightGroup::Workspace if method == ProductMethod::TabOpen => {
             app_tabs::answer(state, session, &frame.id).await
         }
-        AppRightGroup::Terminals => {
-            let link = state.terminals.hub.as_ref().map(|hub| {
-                let as_principal = |principal: &str| crate::terminal::TerminalOwner {
-                    organization: app.context().organization_id().as_str().to_owned(),
-                    principal: principal.to_owned(),
-                };
-                let owner = as_principal(session.binding().person().as_str());
-                hub.connect_as(owner, as_principal(app.context().principal_id().as_str()))
-                    .0
-            });
-            super::terminal::dispatch(state, app, frame, link.as_ref()).await
-        }
-        AppRightGroup::Workspace if method == ProductMethod::ReferenceOpen => {
-            super::app_references::open(state, session, frame).await
-        }
-        AppRightGroup::Workspace if method == ProductMethod::WorkspaceRead => {
-            let person = session.binding().person();
-            super::workspace::read(state, app, Some(person), frame).await
-        }
-        AppRightGroup::Workspace => {
-            let person = session.binding().person();
-            super::workspace::control(state, app, Some(person), frame).await
-        }
-        AppRightGroup::Compute
+        AppRightGroup::Terminals
+        | AppRightGroup::Workspace
+        | AppRightGroup::Compute
         | AppRightGroup::Records
         | AppRightGroup::Sharing
         | AppRightGroup::Voice => nothing_done(&frame.id, "forbidden"),

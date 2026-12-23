@@ -474,7 +474,7 @@ mod tests {
 
     #[test]
     fn spec_authz_008_holds_all_work() {
-        let browser = nessa_gateway::browser_session::domain::value_objects::browser_actions();
+        let browser = nessa_browser_sessions::domain::value_objects::browser_actions();
         for (who, held) in [
             ("the owner and the window", owner()),
             ("nessa mcp", person_and(&[])),

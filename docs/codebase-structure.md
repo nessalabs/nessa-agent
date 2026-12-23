@@ -180,7 +180,7 @@ These additional Nessa-specific invariants must stay true:
    are not read from outside the process and have nothing to substitute.
 3. The panel frame is reapplied on every show. Nothing caches a frame across
    shows — that is the bug the design exists to prevent.
-4. The right sidebar’s browser tabs use the workspace chat-panel model. Their address bar and native view placement live in `src/desktop/browser/`. The native child webview is owned by `src-tauri/src/preview_pane.rs`. Enterprise allowlists are `browser-policy.json` in the profile directory, enforced by `EnforcementGate` in `crates/nessa-browser-policy`. The same file is published into the agent read desk and the effect bridge, and a profile wipe reloads it. Any component can mount `BrowserView` and supply an optional stable `BrowserForwardSource`. The Linux gateway checks conversation access and socket ownership in `crates/nessa-gateway/src/product/preview/`. The desktop owns the laptop listener in `src-tauri/src/preview_forward.rs`. A link pop-up is the same view in a dialog: `browser/model/link-click.ts` decides what a click does, `browser/model/link-preview.ts` holds the one open pop-up, and `browser/live-pages.ts` hands its live page to the tab that keeps it (`browser/model/page-handover.ts`). Each arrangement says where a kept page lands through `LinkLanding`: the project view in `issues/adapters/store/link-landing.ts`, the three-pane view in `workspace/adapters/store/link-commands.ts`. In the project view a browser tab is drawn by the panes (`workspace/ui/panes/browser-pane.tsx`), and `browser/page-slot.tsx` moves its one mounted view between them. Native host calls go through `src/host/window.ts`. The per-view failure screen lives in `browser-failure.tsx`. The native host observes each renderer’s termination in `preview_pane/content_process.rs`. Enterprise TLS challenges and the passkey fallback are decided in `preview_pane/enterprise.rs`.
+4. The right sidebar’s browser tabs use the workspace chat-panel model. Their address bar and native view placement live in `src/desktop/browser/`. The native child webview is owned by `src-tauri/src/preview_pane.rs`. Enterprise allowlists are `browser-policy.json` in the profile directory, enforced by `EnforcementGate` in `crates/nessa-browser-policy`. The same file is published into the agent read desk and the effect bridge, and a profile wipe reloads it. Any component can mount `BrowserView` and supply an optional stable `BrowserForwardSource`. The Linux gateway checks conversation access and socket ownership in `crates/nessa-gateway-desk/src/previews/`. The desktop owns the laptop listener in `src-tauri/src/preview_forward.rs`. A link pop-up is the same view in a dialog: `browser/model/link-click.ts` decides what a click does, `browser/model/link-preview.ts` holds the one open pop-up, and `browser/live-pages.ts` hands its live page to the tab that keeps it (`browser/model/page-handover.ts`). Each arrangement says where a kept page lands through `LinkLanding`: the project view in `issues/adapters/store/link-landing.ts`, the three-pane view in `workspace/adapters/store/link-commands.ts`. In the project view a browser tab is drawn by the panes (`workspace/ui/panes/browser-pane.tsx`), and `browser/page-slot.tsx` moves its one mounted view between them. Native host calls go through `src/host/window.ts`. The per-view failure screen lives in `browser-failure.tsx`. The native host observes each renderer’s termination in `preview_pane/content_process.rs`. Enterprise TLS challenges and the passkey fallback are decided in `preview_pane/enterprise.rs`.
 5. A settings file missing keys still launches; every new key has a default.
 6. Edge failures — blur, sizing, tray, viewport — are reported and survivable,
    never fatal. The panel opening unblurred, or without a tray, beats the panel
@@ -1235,6 +1235,8 @@ connection and passes its requests on. Beside it in `product/socket/`,
 `sign_in.rs` proves who connects, `standing.rs` asks again what that session may
 do now, `writer.rs` puts messages on the wire in their order and in time,
 `forwarding.rs` sends what the gateway wants to say on its own,
+`connection_work.rs` tells the areas that a connection opened, takes their events
+for it and tells them it ended,
 `passive_reads.rs` answers record reads and `app_mounts.rs` limits the app
 calls of one connection.
 
@@ -1248,7 +1250,7 @@ calls of one connection.
 | `crates/nessa-gateway-work` | The handlers for the Library's artifacts and folders, for MCP servers, for what a plugin's window asks, for GitHub and for a plugin's records, and the store and the audit of plugins. Its handlers for what is inside an artifact, for issues, providers and plugins move here one by one ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-github-access` | What connecting, keeping and ending a GitHub sign-in does, for a person and for a team's app, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
 | `crates/nessa-installed-apps` | What installing, updating, setting up and removing a plugin does, and the ports it needs ([work area](../design/features/gateway/work-area.md)) |
-| `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews. `terminal/` is the person's terminals ([terminals](design/terminals.md)); its engine runs in `nessa-terminal-helper`, which names this crate and not the gateway. `host_client/` is `nessa host`, which sets a gateway up on another machine over SSH. The gateway still names this crate, until its socket reaches terminals through the way in |
+| `crates/nessa-gateway-desk` | Handlers for sign-in, the server itself, the browser, terminals and previews. `terminal_methods/` answers the `terminal.` methods, `gateway_methods/` the `server.` ones, `window_methods/` the `workspace.` ones, and `references.rs` a chat an app asks to have opened ([desk area](../design/features/gateway/desk-area.md)). `terminal/` is the person's terminals ([terminals](design/terminals.md)); its engine runs in `nessa-terminal-helper`, which names this crate and not the gateway. `host_client/` is `nessa host`, which sets a gateway up on another machine over SSH. Its arguments are read by the gateway's command line. The gateway does not name this crate: `nessa-server` hands it the area's routes and the `/preview/{channel}` WebSocket |
 | `crates/nessa-host-release` | Which Nessa build another machine may install: the signed manifest of a release, checked against the updater's key. `nessa host` and Cloud Boxes both ask it, and it reads no network |
 | `crates/nessa-processes` | What the operating system says about a process: its parent, start, account and folder |
 
@@ -2126,14 +2128,15 @@ does not supply permission or open a listener.
 
 ## Browser sessions
 
-`crates/nessa-gateway/src/browser_session/` owns browser sign-in: `application/`
-coordinates current-origin admission and its asynchronous storage port,
-`domain/value_objects/` owns immutable authoritative session state, the exact
-structurally validated HTTP(S) origin, and the rolling idle lifetime used to
-validate every stored session, and `adapters/`
-implements the bounded session journal with filesystem work on the blocking pool
-(and memory test adapter), and `entrypoint/http.rs` translates cookies and requests.
-Tests under `tests/browser_session/` cover lifetime, persistence, and HTTP boundaries. Its module map
+Browser sign-in lives in three places. `crates/nessa-browser-sessions` is the use case:
+`application/` signs a browser in, reads and ends its session through the port
+`SessionStore`, asks the port `TrustedOrigins` whether an origin may hold one, and keeps
+the waiting login codes; `domain/value_objects/` owns the session state, its exact
+HTTP(S) origin and its rolling idle lifetime. `crates/nessa-browser-session-store` keeps
+the sessions and why each one changed in a bounded SQL journal, and in memory for tests.
+`crates/nessa-gateway/src/browser_session/entrypoint/http.rs` translates cookies and
+requests. `nessa-server` opens the journal, and
+`composition/browser_sessions.rs` says which refusals stop the gateway for good. The entrypoint's module map
 exports handlers and origin checks. Composition enables plain browser HTTP only
 for a dev/CI gateway bound to numeric loopback. Server
 composition chooses storage. The product socket retains mandatory authentication
@@ -3140,14 +3143,14 @@ admission evidence and its audit port; `infrastructure/agent_tool_audit.rs`
 persists it. The built-in collection in relay composition keeps these tools
 independent of optional environment commands. See the [ordering and ownership
 contract](design/agent-thread-tools.md). `read_window` reads the
-windows `product/workspace.rs` holds for each connection — panes and the
+windows `nessa-gateway-desk/src/window_methods/` keeps for each connection — panes and the
 focused chat's right panel — in
 `application/workspace_windows.rs` (domain shape in
-`domain/value_objects/workspace_window.rs`), through
+`nessa-workspace-windows/src/window.rs`), through
 `service/tools/workspace_windows.rs`. The window tools (`arrange_window`,
 `show_panel_tab`, `open_thread`, `focus_pane`, `close_pane`) call
 `control_window` there, which sends a `WindowAction`
-(`domain/value_objects/window_action.rs`) to the window and records it with
+(`nessa-workspace-windows/src/action.rs`) to the window and records it with
 `application/window_control_audit.rs` (`infrastructure/window_control_audit.rs`
 persists it); see [the window an agent
 shares](design/agent-window.md).

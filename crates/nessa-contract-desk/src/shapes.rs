@@ -2,6 +2,23 @@
 use nessa_product_values::shapes::{FollowId, FollowPlace, ReferenceKind};
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ReferenceErrorCode {
+    #[serde(rename = "not_found")]
+    NotFound,
+}
+impl ReferenceErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotFound => "not_found",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for ReferenceErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReferenceOpenParams {
@@ -499,6 +516,11 @@ impl WorkspaceCommandRefusal {
         }
     }
 }
+impl nessa_product_values::ErrorCode for WorkspaceCommandRefusal {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkspaceAnswerParams {
@@ -713,6 +735,58 @@ pub struct TerminalSavedProgram {
     pub open: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WindowErrorCode {
+    #[serde(rename = "conversation_not_found")]
+    ConversationNotFound,
+    #[serde(rename = "window_unavailable")]
+    WindowUnavailable,
+    #[serde(rename = "window_busy")]
+    WindowBusy,
+    #[serde(rename = "window_not_answering")]
+    WindowNotAnswering,
+    #[serde(rename = "audit_unavailable")]
+    AuditUnavailable,
+}
+impl WindowErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::WindowUnavailable => "window_unavailable",
+            Self::WindowBusy => "window_busy",
+            Self::WindowNotAnswering => "window_not_answering",
+            Self::AuditUnavailable => "audit_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for WindowErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum PreviewErrorCode {
+    #[serde(rename = "preview_unavailable")]
+    PreviewUnavailable,
+    #[serde(rename = "preview_service_unavailable")]
+    PreviewServiceUnavailable,
+    #[serde(rename = "preview_limit")]
+    PreviewLimit,
+}
+impl PreviewErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PreviewUnavailable => "preview_unavailable",
+            Self::PreviewServiceUnavailable => "preview_service_unavailable",
+            Self::PreviewLimit => "preview_limit",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for PreviewErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum TerminalErrorCode {
     #[serde(rename = "invalid_request")]
     InvalidRequest,
@@ -760,6 +834,29 @@ impl TerminalErrorCode {
 impl nessa_product_values::ErrorCode for TerminalErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
+    }
+}
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalResumeRuleDetails {
+    pub field: TerminalResumeRulePart,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum TerminalResumeRulePart {
+    #[serde(rename = "program")]
+    Program,
+    #[serde(rename = "folder")]
+    Folder,
+    #[serde(rename = "args")]
+    Args,
+}
+impl TerminalResumeRulePart {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Program => "program",
+            Self::Folder => "folder",
+            Self::Args => "args",
+        }
     }
 }
 #[derive(Deserialize, Serialize)]

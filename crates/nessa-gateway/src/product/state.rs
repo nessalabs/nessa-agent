@@ -72,11 +72,6 @@ pub struct ProductRouteState {
     /// then closes `temporary_unavailable`, so a client reconnects after the
     /// restart instead of reading from a gateway that is stopping.
     pub closing: Arc<tokio::sync::watch::Sender<bool>>,
-    /// Held through each `server.drain` and `server.reopen`, so a reopen
-    /// sent after a drain whose answer was lost waits for that drain and
-    /// then undoes it, instead of finding nothing to release and letting
-    /// the drain close admission after it.
-    pub(crate) drains: Arc<tokio::sync::Mutex<()>>,
     pub settings: SessionSettings,
     /// Admission counts and the cold-read budget. `admission` is built from
     /// it; a socket reads its slot sizes from it too.
@@ -112,7 +107,7 @@ pub struct ProductRouteState {
     pub linking: LinkingRoutes,
     pub machines: MachineRoutes,
     pub accounts: AccountRoutes,
-    pub terminals: TerminalRoutes,
+    pub(crate) connection_work: Arc<super::socket::connection_work::ConnectionWork>,
     pub live_docs: Option<crate::live_docs::DocHub>,
     pub(crate) provider_probe: Option<Arc<Probe>>,
     pub(crate) github_provider: Option<Arc<crate::providers::github_host::BuiltInGithub>>,
@@ -122,25 +117,14 @@ pub struct ProductRouteState {
     /// Issues (`issue.*`, nessa-agent#1540). Without it every method answers
     /// `issues_unavailable`.
     pub issues: Option<Arc<nessa_issues::application::IssuesService>>,
-    pub(crate) preview_connections: Option<Arc<dyn super::preview::PreviewConnections>>,
-    pub(crate) previews: super::preview::Previews,
-}
-
-/// The person's terminals (`terminal.*`). Without a hub every method answers
-/// `terminal_unavailable`.
-#[derive(Clone, Default)]
-pub struct TerminalRoutes {
-    pub hub: Option<Arc<crate::terminal::TerminalHub>>,
-    /// The machine's folders and login shell, read before a terminal starts.
-    pub host: Option<Arc<dyn crate::terminal::TerminalHost>>,
 }
 
 /// The browser sign-in a socket or HTTP request arrived with, and the
 /// store that remembers browser sessions.
 #[derive(Clone, Default)]
 pub struct BrowserRoutes {
-    pub sessions: Option<Arc<dyn crate::browser_session::application::SessionStore>>,
-    pub login_codes: Arc<crate::browser_session::application::LoginCodes>,
+    pub sessions: Option<Arc<dyn nessa_browser_sessions::application::SessionStore>>,
+    pub login_codes: Arc<nessa_browser_sessions::application::LoginCodes>,
     pub session_id: Option<String>,
     pub session_origin: Option<String>,
     /// On a hosted organization gateway, which identity provider signs
@@ -420,7 +404,6 @@ impl ProductRouteState {
             admission: Admission::new(limits),
             follow_name: Arc::new(name_of(uuid::Uuid::new_v4())),
             closing: Arc::new(tokio::sync::watch::Sender::new(false)),
-            drains: Arc::new(tokio::sync::Mutex::new(())),
             gateway: Resource::new(gateway_organization_id, gateway_id),
             audience,
             verifier: dependencies.verifier,
@@ -442,7 +425,7 @@ impl ProductRouteState {
             linking: LinkingRoutes::default(),
             machines: MachineRoutes::default(),
             accounts: AccountRoutes::default(),
-            terminals: TerminalRoutes::default(),
+            connection_work: Arc::default(),
             live_docs: None,
             issues: None,
             provider_probe: None,
@@ -450,21 +433,10 @@ impl ProductRouteState {
             #[cfg(test)]
             provider_slots: None,
             slot_pages: None,
-            preview_connections: None,
-            previews: Default::default(),
             uptime_clock: dependencies.uptime_clock,
             view_clock: Arc::new(ProcessTimeline),
             agent_readiness: Arc::new(AgentReadinessCache::new(dependencies.agent_probe)),
         }
-    }
-
-    /// Supply the gateway's loopback dialer and the worker socket ownership authority.
-    pub fn with_preview_connections(
-        mut self,
-        connections: Arc<dyn super::preview::PreviewConnections>,
-    ) -> Self {
-        self.preview_connections = Some(connections);
-        self
     }
 
     pub fn with_github_provider(
@@ -504,14 +476,8 @@ impl ProductRouteState {
         self
     }
 
-    /// Serve `terminal.*` from `hub`, starting terminals on `host`.
-    pub fn with_terminals(
-        mut self,
-        hub: Arc<crate::terminal::TerminalHub>,
-        host: Arc<dyn crate::terminal::TerminalHost>,
-    ) -> Self {
-        self.terminals.hub = Some(hub);
-        self.terminals.host = Some(host);
+    pub fn with_connection_work(mut self, areas: nessa_gateway_frame::OnConnections) -> Self {
+        self.connection_work = Arc::new(super::socket::connection_work::ConnectionWork::of(areas));
         self
     }
 
@@ -531,7 +497,7 @@ impl ProductRouteState {
 
     pub fn with_browser_sessions(
         mut self,
-        store: Arc<dyn crate::browser_session::application::SessionStore>,
+        store: Arc<dyn nessa_browser_sessions::application::SessionStore>,
     ) -> Self {
         self.browser.sessions = Some(store);
         self

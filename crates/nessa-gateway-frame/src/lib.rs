@@ -9,10 +9,11 @@ mod handle;
 mod lanes;
 mod ports;
 mod routes;
+mod standing;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
 
-pub use caller::{AdmittedAs, Caller};
+pub use caller::{AdmittedAs, Caller, Connected};
 pub use connection::{
     ConnectionGone, ConnectionId, ConnectionIds, Event, OnConnection, OnConnections, Opened,
     PerConnection, Tell, UntilItEnds,
@@ -25,3 +26,4 @@ pub use lanes::{LaneFull, LaneSizes, Lanes, Place};
 pub use nessa_gateway_frame_core::{happened, Does, Failed, Happened, Said};
 pub use ports::{Allowed, Ends, Gate, NotAdmitted, Refusal, Wire};
 pub use routes::Routes;
+pub use standing::{AskAgain, Standing};

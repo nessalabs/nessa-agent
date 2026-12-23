@@ -683,13 +683,29 @@ export interface ProductMethods {
   }
   "auth.session": { params: Record<string, never>; result: ProductSessionReady }
   "session.refresh": { params: SessionRefreshParams; result: ProductSessionReady }
-  "server.health": { params: Record<string, never>; result: ServerHealthResult }
-  "server.reach": { params: Record<string, never>; result: ServerReachResult }
+  "server.health": {
+    params: Record<string, never>
+    result: ServerHealthResult
+    errors: never
+  }
+  "server.reach": {
+    params: Record<string, never>
+    result: ServerReachResult
+    errors: never
+  }
   "providers.closeIssue": { params: ProviderCloseParams; result: ProviderCloseResult }
   "providers.probe": { params: ProviderProbeParams; result: ProviderProbeResult }
-  "server.activity": { params: Record<string, never>; result: ServerActivityResult }
-  "server.drain": { params: Record<string, never>; result: ServerDrainResult }
-  "server.reopen": { params: Record<string, never>; result: EmptyResult }
+  "server.activity": {
+    params: Record<string, never>
+    result: ServerActivityResult
+    errors: never
+  }
+  "server.drain": {
+    params: Record<string, never>
+    result: ServerDrainResult
+    errors: never
+  }
+  "server.reopen": { params: Record<string, never>; result: EmptyResult; errors: never }
   "credential.issue": {
     params: Omit<CredentialIssueParams, "requestId">
     result: IssuedCredentialResult | ExistingCredentialResult
@@ -1212,7 +1228,11 @@ export interface ProductMethods {
       | "apps_audit_unavailable"
       | "apps_storage_unavailable"
   }
-  "reference.open": { params: ReferenceOpenParams; result: ReferenceOpenResult }
+  "reference.open": {
+    params: ReferenceOpenParams
+    result: ReferenceOpenResult
+    errors: "not_found"
+  }
   "artifact.comments": {
     params: ArtifactCommentsParams
     result: ArtifactCommentsResult
@@ -1437,6 +1457,7 @@ export interface ProductMethods {
     params: Omit<ConversationSetUsageLimitAutoContinueParams, "requestId">
     result: ConversationSetUsageLimitAutoContinueResult
     requestId: true
+    errors: never
   }
   "conversation.catalogueHead": {
     params: ConversationCatalogueHeadParams
@@ -1998,13 +2019,54 @@ export interface ProductMethods {
     result: ConversationRevokePermissionRuleResult
     requestId: true
   }
-  "workspace.publish": { params: WorkspacePublishParams; result: WorkspacePublishResult }
-  "workspace.answer": { params: WorkspaceAnswerParams; result: WorkspaceAnswerResult }
-  "workspace.read": { params: Record<string, never>; result: WorkspaceReadResult }
-  "workspace.arrange": { params: WorkspaceArrangeParams; result: WorkspaceControlResult }
+  "workspace.publish": {
+    params: WorkspacePublishParams
+    result: WorkspacePublishResult
+    errors: never
+  }
+  "workspace.answer": {
+    params: WorkspaceAnswerParams
+    result: WorkspaceAnswerResult
+    errors: never
+  }
+  "workspace.read": {
+    params: Record<string, never>
+    result: WorkspaceReadResult
+    errors: never
+  }
+  "workspace.arrange": {
+    params: WorkspaceArrangeParams
+    result: WorkspaceControlResult
+    errors:
+      | "conversation_not_found"
+      | "window_unavailable"
+      | "window_busy"
+      | "window_not_answering"
+      | "audit_unavailable"
+      | "conversation_not_listed"
+      | "not_on_screen"
+      | "tab_not_found"
+      | "no_session_list"
+      | "no_chat_focused"
+      | "no_room"
+      | "covered"
+  }
   "workspace.closePane": {
     params: WorkspaceClosePaneParams
     result: WorkspaceControlResult
+    errors:
+      | "conversation_not_found"
+      | "window_unavailable"
+      | "window_busy"
+      | "window_not_answering"
+      | "audit_unavailable"
+      | "conversation_not_listed"
+      | "not_on_screen"
+      | "tab_not_found"
+      | "no_session_list"
+      | "no_chat_focused"
+      | "no_room"
+      | "covered"
   }
   "channel.create": {
     params: Omit<ChannelCreateParams, "requestId">
@@ -2278,7 +2340,11 @@ export interface ProductMethods {
     result: CloudChoice
     errors: "vault_locked" | "cloud_not_configured" | "cloud_storage_unavailable"
   }
-  "preview.open": { params: PreviewOpenParams; result: PreviewOpenResult }
+  "preview.open": {
+    params: PreviewOpenParams
+    result: PreviewOpenResult
+    errors: "preview_unavailable" | "preview_service_unavailable" | "preview_limit"
+  }
   "cloud.aws.profiles": {
     params: Record<string, never>
     result: AwsProfilesResult
@@ -2456,32 +2522,93 @@ export interface ProductMethods {
     params: Omit<TerminalOpenParams, "requestId">
     result: TerminalOpenResult
     requestId: true
+    errors:
+      | "terminal_unavailable"
+      | "channel_not_found"
+      | "conversation_not_found"
+      | "terminal_folder_missing"
+      | "terminal_limit"
+      | "terminal_start_failed"
+      | "terminal_not_found"
   }
-  "terminal.list": { params: Record<string, never>; result: TerminalListResult }
-  "terminal.attach": { params: TerminalViewParams; result: EmptyResult }
-  "terminal.focus": { params: TerminalViewParams; result: EmptyResult }
-  "terminal.fit": { params: TerminalViewParams; result: EmptyResult }
-  "terminal.detach": { params: TerminalDetachParams; result: EmptyResult }
-  "terminal.input": { params: TerminalInputParams; result: EmptyResult }
-  "terminal.history": { params: TerminalHistoryParams; result: EmptyResult }
+  "terminal.list": {
+    params: Record<string, never>
+    result: TerminalListResult
+    errors: "terminal_unavailable"
+  }
+  "terminal.attach": {
+    params: TerminalViewParams
+    result: EmptyResult
+    errors: "terminal_unavailable" | "terminal_not_found" | "terminal_limit"
+  }
+  "terminal.focus": {
+    params: TerminalViewParams
+    result: EmptyResult
+    errors: "terminal_unavailable" | "terminal_not_found"
+  }
+  "terminal.fit": {
+    params: TerminalViewParams
+    result: EmptyResult
+    errors: "terminal_unavailable" | "terminal_not_found"
+  }
+  "terminal.detach": {
+    params: TerminalDetachParams
+    result: EmptyResult
+    errors: "terminal_unavailable" | "terminal_not_found"
+  }
+  "terminal.input": {
+    params: TerminalInputParams
+    result: EmptyResult
+    errors: "terminal_unavailable" | "terminal_not_found"
+  }
+  "terminal.history": {
+    params: TerminalHistoryParams
+    result: EmptyResult
+    errors: "terminal_unavailable" | "terminal_not_found"
+  }
   "terminal.read": {
     params: TerminalReadParams
     result: TerminalReadResult
     errors: "terminal_unavailable" | "terminal_not_found" | "terminal_limit"
   }
-  "terminal.close": { params: TerminalCloseParams; result: EmptyResult }
-  "terminal.rename": { params: TerminalRenameParams; result: EmptyResult }
+  "terminal.close": {
+    params: TerminalCloseParams
+    result: EmptyResult
+    errors:
+      | "terminal_unavailable"
+      | "terminal_not_found"
+      | "terminal_resume_storage_unavailable"
+  }
+  "terminal.rename": {
+    params: TerminalRenameParams
+    result: EmptyResult
+    errors:
+      | "terminal_unavailable"
+      | "terminal_not_found"
+      | "terminal_closing"
+      | "terminal_resume_storage_unavailable"
+  }
   "terminal.resumeSettings": {
     params: Record<string, never>
     result: TerminalResumeState
+    errors: "terminal_unavailable"
   }
   "terminal.setResumeSettings": {
     params: TerminalResumeSettings
     result: TerminalResumeState
+    errors:
+      | "terminal_unavailable"
+      | "terminal_resume_storage_unavailable"
+      | "terminal_resume_rules_limit"
+      | "terminal_resume_rule_invalid"
   }
   "terminal.forgetSaved": {
     params: TerminalForgetSavedParams
     result: TerminalResumeState
+    errors:
+      | "terminal_unavailable"
+      | "terminal_not_found"
+      | "terminal_resume_storage_unavailable"
   }
   "issue.create": { params: IssueCreateParams; result: IssueCreateResult }
   "issue.list": { params: IssueListParams; result: IssueListResult }

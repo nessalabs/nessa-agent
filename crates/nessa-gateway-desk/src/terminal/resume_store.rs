@@ -527,7 +527,7 @@ fn optional_file<T>(result: io::Result<T>) -> Result<Option<T>, String> {
 }
 
 fn log_recovery_failure(error: &String) {
-    tracing::error!(target: "nessa::terminal", %error, "terminal resume transaction recovery failed");
+    tracing::error!(%error, "terminal resume transaction recovery failed");
 }
 
 impl FileResumeStore {

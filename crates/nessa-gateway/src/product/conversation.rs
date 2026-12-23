@@ -10,10 +10,10 @@ use super::{
 use crate::conversation::application::{
     agent_exit, error_code, rule_principal, trace_refusal_causes, CatalogueHead,
     ConversationCaller, ConversationError, ConversationService, FailureRetry,
-    GrantedConversationRead, ObservationPage, PreferenceUpdate, QuestionChoiceInput, ReadOpening,
-    Reader, RequestedAgent, RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal,
-    SentFrom, SubmissionMode, SubmittedArtifact, SubmittedFile, SubmittedImage, SubmittedMessage,
-    SubmittedUpload, UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
+    GrantedConversationRead, ObservationPage, QuestionChoiceInput, ReadOpening, Reader,
+    RequestedAgent, RequestedConversation, RuleCatalogError, RuleChange, RulePrincipal, SentFrom,
+    SubmissionMode, SubmittedArtifact, SubmittedFile, SubmittedImage, SubmittedMessage,
+    SubmittedUpload,
 };
 use base64::Engine as _;
 use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator};
@@ -27,12 +27,8 @@ use nessa_agent_ports::agent_execution::{
     permissions::{is_remember_option, PermissionCaller, PermissionSelectionState},
     sessions::{NoteDelivery, NoteRetirementReason, NoteState},
 };
-use nessa_auth::application::ports::AccessSnapshot;
-use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
-use nessa_auth::domain::{GroupId, MembershipRole, OwnerRef, PrincipalId, Resource};
-use nessa_contract_desk::shapes::{
-    ConversationSetUsageLimitAutoContinueParams, ConversationSetUsageLimitAutoContinueResult,
-};
+use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::domain::{GroupId, OwnerRef, PrincipalId};
 use nessa_contract_sessions::shapes::{
     ConversationLive, ConversationMessageDelivery, ConversationMessageParams,
     ConversationMessageReceipt, ConversationMessageRetiredReason, ConversationMessageState,
@@ -431,41 +427,6 @@ async fn answer(
                 .await?;
                 let view = read.view;
                 Ok(success(&frame.id, &view))
-            }
-            "conversation.setUsageLimitAutoContinue" => {
-                let params = params!(ConversationSetUsageLimitAutoContinueParams);
-                let snapshot = match (ReadCurrentSession {
-                    access: state.access.as_ref(),
-                    clock: state.clock.as_ref(),
-                })
-                .execute(session)
-                .await
-                {
-                    Ok(snapshot) => snapshot,
-                    Err(error) if error.is_momentary() => {
-                        return Err(ConversationError::Unavailable);
-                    }
-                    Err(_) => return Ok(nothing_done(&frame.id, "forbidden")),
-                };
-                let facts = usage_limit_preference_facts(&snapshot, &state.gateway);
-                match service
-                    .set_usage_limit_auto_continue(
-                        params.enabled,
-                        caller(params.request_id.clone()),
-                        facts,
-                    )
-                    .await?
-                {
-                    PreferenceUpdate::Stored(enabled) => Ok(success(
-                        &frame.id,
-                        &ConversationSetUsageLimitAutoContinueResult {
-                            request_id: params.request_id,
-                            enabled,
-                        },
-                    )),
-                    PreferenceUpdate::Refused { .. } => Ok(nothing_done(&frame.id, "forbidden")),
-                    PreferenceUpdate::Pending => Ok(failure(&frame.id, "unavailable")),
-                }
             }
             "conversation.fork" => {
                 let params = target_params!(ConversationForkParams);
@@ -1402,34 +1363,6 @@ async fn append_shared(
             *page.complete = false;
             Ok(None)
         }
-    }
-}
-
-fn usage_limit_preference_facts(
-    snapshot: &AccessSnapshot,
-    gateway: &Resource,
-) -> UsageLimitPreferenceFacts {
-    UsageLimitPreferenceFacts {
-        principal_id: snapshot.credential.principal_id().as_str().to_owned(),
-        organization_id: snapshot.membership.organization_id().as_str().to_owned(),
-        role: match snapshot.membership.role() {
-            MembershipRole::Admin => "admin",
-            MembershipRole::Member => "member",
-        }
-        .to_owned(),
-        active: snapshot.membership.is_active(),
-        grants: snapshot
-            .credential
-            .grants()
-            .iter()
-            .map(|grant| UsageLimitPreferenceGrant {
-                action: grant.action().as_str().to_owned(),
-                resource_id: grant.resource().id().as_str().to_owned(),
-                organization_id: grant.resource().organization_id().as_str().to_owned(),
-            })
-            .collect(),
-        gateway_id: gateway.id().as_str().to_owned(),
-        gateway_organization: gateway.organization_id().as_str().to_owned(),
     }
 }
 

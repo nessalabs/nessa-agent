@@ -1414,10 +1414,10 @@ impl crate::application::WindowControlAudit for WindowChanges {
 
 #[tokio::test]
 async fn spec_appright_014_an_app_sees_and_arranges_its_persons_window_only_with_that_right() {
-    use crate::application::{WindowAnswer, WindowControlVia, WindowTarget};
-    use crate::domain::{
-        PaneContent, WindowAction, WindowArrangement, WindowColumn, WindowPane, WindowPanel,
-        WindowShowing, WindowSide, WorkspaceWindow,
+    use crate::application::{WindowControlVia, WindowTarget};
+    use nessa_workspace_windows::{
+        PaneContent, WindowAction, WindowAnswer, WindowArrangement, WindowColumn, WindowPane,
+        WindowPanel, WindowShowing, WindowSide, WorkspaceWindow,
     };
 
     const WINDOW: &str = "7d9f2a4e-1b3c-4d5e-8f60-718293a4b5c6";
@@ -1428,9 +1428,10 @@ async fn spec_appright_014_an_app_sees_and_arranges_its_persons_window_only_with
     let app = caller(APP, "window");
     let person = PrincipalId::new("person").unwrap();
     let other = PrincipalId::new("other").unwrap();
-    let (slot, mut commands) = service
-        .workspace_windows()
-        .open(app.organization_id.clone(), person.clone());
+    let (slot, mut commands) =
+        service
+            .workspace_windows()
+            .open(app.organization_id.clone(), person.clone(), 1);
     let pane = WindowPane::new(100, true, PaneContent::Draft).unwrap();
     let window = WorkspaceWindow::new(
         WindowArrangement::Columns,

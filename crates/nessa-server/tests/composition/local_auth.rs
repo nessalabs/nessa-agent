@@ -1429,7 +1429,11 @@ fn startup_logs_the_reason_when_terminals_are_unavailable() {
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("nessa-terminal-helper");
     let runtime = tracing::subscriber::with_default(subscriber, || {
-        prepare_terminal_runtime(dir.path(), Some(missing.clone()))
+        prepare_terminal_runtime(
+            dir.path(),
+            Some(missing.clone()),
+            &Arc::new(crate::terminal::SystemTerminalHost),
+        )
     });
     assert!(runtime.is_none());
     let output = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();

@@ -8,9 +8,9 @@ so we can maximally test everything as well".
 
 Some things a person does belong to the window they do it in. A terminal's
 output goes to the window that shows it and to no other, and stops when that
-window goes. Today the socket itself keeps a field for each such feature, so a
-new one means editing the socket, and testing one means opening a socket. After
-this, an area hears that a connection opened, keeps what it needs for it, and is
+window goes. The socket used to keep a field for each such feature, so a
+new one meant editing the socket, and testing one meant opening a socket. Now
+an area hears that a connection opened, keeps what it needs for it, and is
 told when it ends. It is tested with a stand-in connection.
 
 The [state page](../../../docs/state/services/gateway/connection-work.md) owns
@@ -36,7 +36,9 @@ how this moves and its TLA+ model. How one request is allowed and answered is
 - **CONNWORK-008**: Telling a connection that ended says so. Its end wakes an area that waits for room, and a handler that still runs doesn't keep the socket from closing.
   Required scenarios: told-after-the-end, ends-while-waiting-for-room, closes-while-a-handler-holds
 - **CONNWORK-009**: Every area is told of every connection before its first request, and one area that breaks at the start or the end of a connection keeps neither the others nor the socket from theirs.
-  Required scenarios: all-areas, one-breaks-at-the-start, one-breaks-at-the-end
+  Required scenarios: all-areas, one-breaks-at-the-start, one-breaks-at-the-end, the-id-it-heard-of
+- **CONNWORK-010**: An area is told of every signed-in connection, a guest's too. What a guest may ask is decided for each request, so an area gives a guest nothing by keeping something for them.
+  Required scenarios: a-guest-connects
 
 ## Plan
 
@@ -53,15 +55,11 @@ how this moves and its TLA+ model. How one request is allowed and answered is
   today. A view's output is safe, because the client makes room for it before it
   asks. An area that needs the
   other order puts the news in its answer.
-- This first part is the ports, the keeper and a stand-in connection. The socket's
-  `Tell` comes with the terminals. Until then the tests for CONNWORK-004 and
-  CONNWORK-008 prove only the stand-in, and two things are not checked: that a
-  handler doesn't keep the socket from closing (`closes-while-a-handler-holds`),
-  and that areas are told before the first request. The socket will run the same
-  tests as the stand-in (`testing::tell_contract`).
+- The socket and the stand-in connection run the same tests
+  (`testing::tell_contract`).
 - An area keeps one thing for each connection. Keeping a second replaces the
   first, and the first one's end leaves the second alone.
-- Terminals move first. Live documents and windows can follow.
+- Terminals moved first. Live documents and windows can follow.
 
 - `Caller::connection()` gives a handler its connection's id. The socket sets it.
   One `ConnectionIds` for each gateway gives them out, and the terminals' own
@@ -70,8 +68,7 @@ how this moves and its TLA+ model. How one request is allowed and answered is
   guards are dropped, so neither an area nor a late handler keeps the writer
   alive.
 - A client that asks for a list and hears of a newer one before the answer keeps
-  the newer one. Today the terminals' screen takes the older answer until the
-  next change. The move of the terminal methods corrects this.
+  the newer one.
 
 ## Adversarial review
 

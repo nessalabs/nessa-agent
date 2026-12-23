@@ -15,8 +15,8 @@ use nessa_timer::clock;
 use pty_runtime::{
     ports::{ITerminal, ITerminalFactory, ProcessOperation},
     terminal::{TerminalConfig, TerminalPalette},
-    AttachPosition, CommandSpec, EnvironmentPolicy, ExitStatus, OutputEvent, ReplayPage, Runtime,
-    SessionId, SessionOptions, TerminalSize, WriteOutcome,
+    AttachPosition, CommandSpec, EnvironmentPolicy, ExitStatus, OutputEvent, ProcessError,
+    ReplayPage, Runtime, RuntimeError, SessionId, SessionOptions, TerminalSize, WriteOutcome,
 };
 use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
@@ -110,6 +110,26 @@ impl SessionPump {
     }
 }
 
+fn start_failure(error: RuntimeError) -> TerminalError {
+    let may_have_run = match error {
+        RuntimeError::Process(reason) => !matches!(
+            reason,
+            ProcessError::NotFound
+                | ProcessError::PermissionDenied
+                | ProcessError::OutsideRoots
+                | ProcessError::InvalidCommand
+                | ProcessError::Unsupported
+        ),
+        other => other == RuntimeError::Internal,
+    };
+    let reason = format!("{error:?}");
+    if may_have_run {
+        TerminalError::StartUnsure(reason)
+    } else {
+        TerminalError::Spawn(reason)
+    }
+}
+
 impl GhosttyEngine {
     pub(crate) fn spawn_session(
         &self,
@@ -128,12 +148,12 @@ impl GhosttyEngine {
         let session = self
             .runtime
             .spawn(session_id.clone(), &command, options)
-            .map_err(|error| TerminalError::Spawn(format!("{error:?}")))?;
+            .map_err(start_failure)?;
         let observer = match session.attach(AttachPosition::Oldest) {
             Ok(observer) => observer,
             Err(error) => {
                 let _ = session.cancel();
-                return Err(TerminalError::Spawn(format!("{error:?}")));
+                return Err(TerminalError::StartUnsure(format!("{error:?}")));
             }
         };
         // The terminal's first process, under which every program that may
@@ -152,12 +172,13 @@ impl GhosttyEngine {
             Ok(terminal) => terminal,
             Err(error) => {
                 let _ = session.cancel();
-                return Err(TerminalError::Spawn(format!("{error:?}")));
+                return Err(TerminalError::StartUnsure(format!("{error:?}")));
             }
         };
         let (sender, commands) = std_mpsc::channel();
         let runtime = Arc::clone(&self.runtime);
         let terminal_id = id.to_owned();
+        let unattended = session.clone();
         std::thread::Builder::new()
             .name(format!("terminal-{id}"))
             .spawn(move || {
@@ -193,7 +214,10 @@ impl GhosttyEngine {
                     end.returned = true;
                 }
             })
-            .map_err(|error| TerminalError::Spawn(error.to_string()))?;
+            .map_err(|error| {
+                let _ = unattended.cancel();
+                TerminalError::StartUnsure(error.to_string())
+            })?;
         Ok(SessionPump {
             commands: Mutex::new(sender),
         })
@@ -232,11 +256,7 @@ impl RunningTerminal for DirectTerminal {
     }
 }
 
-fn bridge_slot(
-    id: &str,
-    key: &ViewKey,
-    out: tokio::sync::mpsc::Sender<TerminalSignal>,
-) -> Arc<BatchSlot> {
+fn bridge_slot(id: &str, key: &ViewKey, out: super::ViewSender) -> Arc<BatchSlot> {
     let slot = BatchSlot::new();
     let queued = Arc::downgrade(&slot);
     let id = id.to_owned();
@@ -343,7 +363,6 @@ impl LocalPtyTransport {
         }
         if let Err(pty_runtime::RuntimeError::NotFinished) = self.runtime.forget(&self.session_id) {
             tracing::warn!(
-                target: "nessa::terminal",
                 terminal = %self.terminal_id,
                 "session not forgotten; the child had not finished"
             );
@@ -892,13 +911,44 @@ fn run_script(shell: &std::path::Path) -> &'static str {
 mod tests {
     use super::clock;
     use crate::terminal::{
-        GridSize, OpenRequest, SystemTerminalClock, TerminalHub, TerminalKind, TerminalLink,
-        TerminalOwner, TerminalSignal, TerminalSignals,
+        GridSize, OpenRequest, SystemTerminalClock, TerminalError, TerminalHub, TerminalKind,
+        TerminalLink, TerminalOwner, TerminalSignal, TerminalSignals,
     };
-    use pty_runtime::{Runtime, RuntimeOptions, SessionId};
+    use pty_runtime::{ProcessError, Runtime, RuntimeError, RuntimeOptions, SessionId};
     use std::path::Path;
     use std::sync::Arc;
     use std::time::Duration;
+
+    #[test]
+    fn a_failed_start_is_certain_only_when_the_program_never_ran() {
+        for error in [
+            RuntimeError::ExistingSession,
+            RuntimeError::Capacity,
+            RuntimeError::Closed,
+            RuntimeError::Process(ProcessError::NotFound),
+            RuntimeError::Process(ProcessError::PermissionDenied),
+            RuntimeError::Process(ProcessError::OutsideRoots),
+            RuntimeError::Process(ProcessError::InvalidCommand),
+        ] {
+            assert!(matches!(
+                super::start_failure(error),
+                TerminalError::Spawn(_)
+            ));
+        }
+        for error in [
+            RuntimeError::Internal,
+            RuntimeError::Process(ProcessError::Timeout),
+            RuntimeError::Process(ProcessError::Io),
+            RuntimeError::Process(ProcessError::Internal),
+            RuntimeError::Process(ProcessError::Capacity),
+            RuntimeError::Process(ProcessError::Closed),
+        ] {
+            assert!(matches!(
+                super::start_failure(error),
+                TerminalError::StartUnsure(_)
+            ));
+        }
+    }
 
     fn exists(pid: u32) -> bool {
         let Ok(raw) = libc::pid_t::try_from(pid) else {
@@ -986,7 +1036,7 @@ mod tests {
             organization: "org".into(),
             principal: "p".into(),
         };
-        let (link, signals) = hub.connect(person.clone());
+        let (link, signals) = hub.connect(person.clone(), 1);
         let opened = link
             .open(
                 OpenRequest {

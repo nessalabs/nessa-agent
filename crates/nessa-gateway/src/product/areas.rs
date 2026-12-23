@@ -5,7 +5,8 @@ use futures_util::future::BoxFuture;
 use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_frame::{
-    AdmittedAs, Allowed, End, Ends, Gate, How, NotAdmitted, Refusal, Routes, WayIn, Wire,
+    AdmittedAs, Allowed, AskAgain, Connected, End, Ends, Gate, How, NotAdmitted, Refusal, Routes,
+    WayIn, Wire,
 };
 use nessa_product_values::{ErrorCode, SharedRefusal};
 
@@ -26,6 +27,7 @@ use super::socket::{
 use super::state::{note_limit, ProductRouteState};
 
 mod methods {
+    pub use nessa_contract_desk::methods::*;
     pub use nessa_contract_machines::methods::*;
     pub use nessa_contract_people::methods::*;
     pub use nessa_contract_sessions::methods::*;
@@ -138,6 +140,33 @@ answered_by_areas! {
     PersonRemove
     PersonRestore
     PersonSetRole
+    ConversationSetUsageLimitAutoContinue
+    PreviewOpen
+    ServerHealth
+    ReferenceOpen
+    WorkspacePublish
+    WorkspaceAnswer
+    WorkspaceArrange
+    WorkspaceClosePane
+    WorkspaceRead
+    ServerReach
+    ServerActivity
+    ServerDrain
+    ServerReopen
+    TerminalOpen
+    TerminalList
+    TerminalAttach
+    TerminalFocus
+    TerminalFit
+    TerminalDetach
+    TerminalInput
+    TerminalHistory
+    TerminalRead
+    TerminalClose
+    TerminalRename
+    TerminalResumeSettings
+    TerminalSetResumeSettings
+    TerminalForgetSaved
     EnterpriseStatus
     EnterpriseLeave
     EnterpriseInspectInvite
@@ -293,7 +322,7 @@ pub(super) fn set_up(areas: &Areas, routes: Routes) -> Areas {
 
 pub(super) async fn answer(
     state: &ProductRouteState,
-    session: &AuthenticatedSession,
+    connected: Connected,
     admitted: Admitted,
     journal: Option<Arc<SocketJournal>>,
     run: Run,
@@ -312,7 +341,7 @@ pub(super) async fn answer(
         id, method, params, ..
     } = frame;
     let areas = &state.areas;
-    let Some(request) = areas.request(&method, id.clone(), params, session.clone(), ends) else {
+    let Some(request) = areas.request(&method, id.clone(), params, connected, ends) else {
         return nothing_done(&id, "unknown_method");
     };
     request_runs::carried(&run, areas.answer(request.holding(place), &gate)).await
@@ -333,6 +362,9 @@ pub(super) async fn answer_in_a_lane(
     let RequestFrame {
         id, method, params, ..
     } = frame;
+    let connected = state
+        .connection_work
+        .connected(&connected, None, None, standing_of(state));
     let areas = &state.areas;
     let Some(request) = areas.request(&method, id.clone(), params, connected, ends) else {
         return nothing_done(&id, "unknown_method");
@@ -397,6 +429,21 @@ impl Wire for SocketWire {
             other => other,
         }
     }
+}
+
+struct AsTheyStandNow(ProductRouteState);
+
+#[async_trait]
+impl AskAgain for AsTheyStandNow {
+    async fn may_call(&self, session: &AuthenticatedSession, method: &'static str) -> bool {
+        super::socket::admit_now(&self.0, session, method)
+            .await
+            .is_ok()
+    }
+}
+
+pub(super) fn standing_of(state: &ProductRouteState) -> Arc<dyn AskAgain> {
+    Arc::new(AsTheyStandNow(state.clone()))
 }
 
 struct SocketGate<'a> {

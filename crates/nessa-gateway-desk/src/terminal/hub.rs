@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::watch;
 
 mod apply;
 mod resume;
@@ -375,11 +375,9 @@ pub enum ResumeSettingsError {
     Unavailable,
     Invalid(RuleError),
     Storage(String),
-    /// The helper refused the change. The stored settings are unchanged.
-    Rejected,
-    /// The helper went away. The stored settings are unchanged, and retention is reconciled on the next inventory.
-    Unknown,
 }
+
+const FIRST_OWN_LINK: u64 = 1 << 63;
 
 /// The person's terminals on this gateway.
 pub struct TerminalHub {
@@ -387,9 +385,9 @@ pub struct TerminalHub {
     clock: Arc<dyn TerminalClock>,
     resume: Option<Resume>,
     hub: Mutex<Hub>,
-    next_connection: AtomicU64,
     /// Ticks whenever any list changes, for tests and diagnostics.
     changes: watch::Sender<u64>,
+    own_links: AtomicU64,
     snapshot_applied: AtomicBool,
     /// Inventory adoption. Held for the whole adopt, which does not wait on the helper.
     adopt_tx: Mutex<()>,
@@ -537,8 +535,8 @@ impl TerminalHub {
             clock,
             resume,
             hub: Mutex::new(Hub::default()),
-            next_connection: AtomicU64::new(1),
             changes: watch::channel(0).0,
+            own_links: AtomicU64::new(FIRST_OWN_LINK),
             snapshot_applied: AtomicBool::new(false),
             adopt_tx: Mutex::new(()),
             terminal_gates: Mutex::new(HashMap::new()),
@@ -746,9 +744,13 @@ impl TerminalHub {
     }
 
     /// A place for one connection: what its views are sent through.
-    pub fn connect(&self, owner: TerminalOwner) -> (TerminalLink, TerminalSignals) {
+    pub fn connect(
+        &self,
+        owner: TerminalOwner,
+        connection: u64,
+    ) -> (TerminalLink, TerminalSignals) {
         let by = owner.clone();
-        self.connect_as(owner, by)
+        self.link(owner, by, connection)
     }
 
     pub fn connect_as(
@@ -756,11 +758,21 @@ impl TerminalHub {
         owner: TerminalOwner,
         by: TerminalOwner,
     ) -> (TerminalLink, TerminalSignals) {
-        let (out, output) = mpsc::channel(CONNECTION_QUEUE);
+        let connection = self.own_links.fetch_add(1, Ordering::Relaxed);
+        self.link(owner, by, connection)
+    }
+
+    fn link(
+        &self,
+        owner: TerminalOwner,
+        by: TerminalOwner,
+        connection: u64,
+    ) -> (TerminalLink, TerminalSignals) {
+        let (out, output) = super::view_queue(CONNECTION_QUEUE);
         let (listed, list_changes) = watch::channel(0);
         let link = TerminalLink {
             hub: self.me.clone(),
-            connection: self.next_connection.fetch_add(1, Ordering::Relaxed),
+            connection,
             owner,
             by,
             out,
@@ -1483,7 +1495,7 @@ impl TerminalHub {
     ) -> Result<(), TerminalError> {
         let key = link.key(view);
         self.with_terminal(&link.owner, id, |live| {
-            Self::show(live, link, &key, fit)?;
+            Self::show(live, link, id, view, fit)?;
             // Nobody sizes it (its owner closed, or it was never focused):
             // this view does, so a pane that comes back after its old view
             // went is not left showing a grid sized for a box that is gone.
@@ -1497,26 +1509,32 @@ impl TerminalHub {
     fn show(
         live: &mut Live,
         link: &TerminalLink,
-        key: &ViewKey,
+        id: &str,
+        view: &str,
         fit: GridSize,
     ) -> Result<(), TerminalError> {
-        if !live.views.contains_key(key) && live.views.len() >= MAX_VIEWS_PER_TERMINAL {
+        let key = link.key(view);
+        if !live.views.contains_key(&key) && live.views.len() >= MAX_VIEWS_PER_TERMINAL {
             return Err(TerminalError::Limit);
         }
-        live.running.send(EngineCommand::Attach {
+        let unheard = link.out.shows_again(id, view);
+        let attached = live.running.send(EngineCommand::Attach {
             key: key.clone(),
             out: link.out.clone(),
-        })?;
-        live.views.insert(key.clone(), fit);
+        });
+        if let Err(refused) = attached {
+            link.out.end(unheard);
+            return Err(refused);
+        }
+        live.views.insert(key, fit);
         Ok(())
     }
 
     fn look(&self, link: &TerminalLink, id: &str, view: &str) -> Result<(), TerminalError> {
         self.with_terminal_tx(id, || {
-            let key = link.key(view);
             self.with_terminal(&link.owner, id, |live| {
                 let size = live.size;
-                Self::show(live, link, &key, size)
+                Self::show(live, link, id, view, size)
             })
         })
     }
@@ -1795,7 +1813,7 @@ impl TerminalHub {
         let _hold = self.resume.as_ref().map(|resume| resume.hold());
         if let Err(error) = self.apply_record(id, event) {
             let deferred = self.apply_record(id, super::record::RecordEvent::DeferTermination);
-            tracing::warn!(target: "nessa::terminal", terminal = id, ?error,
+            tracing::warn!(terminal = id, ?error,
                 recovery_error = ?deferred.err(), "terminal termination commit failed");
         }
     }
@@ -2077,7 +2095,7 @@ impl TerminalHub {
         view: &str,
     ) -> Result<(), TerminalError> {
         self.with_terminal_tx(id, || {
-            let (out, _output) = mpsc::channel(1);
+            let (out, _output) = super::view_queue(1);
             self.with_terminal(owner, id, |live| {
                 let key = ViewKey {
                     connection: 1,
@@ -2107,7 +2125,7 @@ pub struct TerminalLink {
     connection: u64,
     owner: TerminalOwner,
     by: TerminalOwner,
-    out: mpsc::Sender<TerminalSignal>,
+    out: super::ViewSender,
     listed: Arc<watch::Sender<u64>>,
     listening: AtomicBool,
 }
@@ -2219,7 +2237,7 @@ impl Drop for Reservation<'_> {
 /// What one connection is sent: its views' output, in order, and word that
 /// the owner's list changed. Several changes while nobody reads are one.
 pub struct TerminalSignals {
-    output: mpsc::Receiver<TerminalSignal>,
+    output: super::ViewReceiver,
     /// `None` once the link went.
     listed: Option<watch::Receiver<u64>>,
 }
@@ -2250,6 +2268,6 @@ impl TerminalSignals {
                 return Some(TerminalSignal::Listed);
             }
         }
-        self.output.try_recv().ok()
+        self.output.try_recv()
     }
 }

@@ -1,5 +1,6 @@
 #![allow(clippy::enum_variant_names)]
 use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, TimeLimit, UnlistedCode};
+use serde_json::{json, Value};
 
 use crate::shapes;
 
@@ -73,10 +74,300 @@ pub mod names {
     ];
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerHealthError {}
+impl ErrorCode for ServerHealthError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerReachError {}
+impl ErrorCode for ServerReachError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerActivityError {}
+impl ErrorCode for ServerActivityError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerDrainError {}
+impl ErrorCode for ServerDrainError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerReopenError {}
+impl ErrorCode for ServerReopenError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReferenceOpenError {
+    NotFound,
+}
+impl ErrorCode for ReferenceOpenError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotFound => "not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FollowsStopError {}
 impl ErrorCode for FollowsStopError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationSetUsageLimitAutoContinueError {}
+impl ErrorCode for ConversationSetUsageLimitAutoContinueError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspacePublishError {}
+impl ErrorCode for WorkspacePublishError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceAnswerError {}
+impl ErrorCode for WorkspaceAnswerError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceReadError {}
+impl ErrorCode for WorkspaceReadError {
+    fn code(&self) -> &'static str {
+        match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceArrangeError {
+    ConversationNotFound,
+    WindowUnavailable,
+    WindowBusy,
+    WindowNotAnswering,
+    AuditUnavailable,
+    ConversationNotListed,
+    NotOnScreen,
+    TabNotFound,
+    NoSessionList,
+    NoChatFocused,
+    NoRoom,
+    Covered,
+}
+impl ErrorCode for WorkspaceArrangeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::WindowUnavailable => "window_unavailable",
+            Self::WindowBusy => "window_busy",
+            Self::WindowNotAnswering => "window_not_answering",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::ConversationNotListed => "conversation_not_listed",
+            Self::NotOnScreen => "not_on_screen",
+            Self::TabNotFound => "tab_not_found",
+            Self::NoSessionList => "no_session_list",
+            Self::NoChatFocused => "no_chat_focused",
+            Self::NoRoom => "no_room",
+            Self::Covered => "covered",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceClosePaneError {
+    ConversationNotFound,
+    WindowUnavailable,
+    WindowBusy,
+    WindowNotAnswering,
+    AuditUnavailable,
+    ConversationNotListed,
+    NotOnScreen,
+    TabNotFound,
+    NoSessionList,
+    NoChatFocused,
+    NoRoom,
+    Covered,
+}
+impl ErrorCode for WorkspaceClosePaneError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::WindowUnavailable => "window_unavailable",
+            Self::WindowBusy => "window_busy",
+            Self::WindowNotAnswering => "window_not_answering",
+            Self::AuditUnavailable => "audit_unavailable",
+            Self::ConversationNotListed => "conversation_not_listed",
+            Self::NotOnScreen => "not_on_screen",
+            Self::TabNotFound => "tab_not_found",
+            Self::NoSessionList => "no_session_list",
+            Self::NoChatFocused => "no_chat_focused",
+            Self::NoRoom => "no_room",
+            Self::Covered => "covered",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PreviewOpenError {
+    PreviewUnavailable,
+    PreviewServiceUnavailable,
+    PreviewLimit,
+}
+impl ErrorCode for PreviewOpenError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::PreviewUnavailable => "preview_unavailable",
+            Self::PreviewServiceUnavailable => "preview_service_unavailable",
+            Self::PreviewLimit => "preview_limit",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalOpenError {
+    TerminalUnavailable,
+    ChannelNotFound,
+    ConversationNotFound,
+    TerminalFolderMissing,
+    TerminalLimit,
+    TerminalStartFailed,
+    TerminalNotFound,
+}
+impl ErrorCode for TerminalOpenError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::ChannelNotFound => "channel_not_found",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::TerminalFolderMissing => "terminal_folder_missing",
+            Self::TerminalLimit => "terminal_limit",
+            Self::TerminalStartFailed => "terminal_start_failed",
+            Self::TerminalNotFound => "terminal_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalListError {
+    TerminalUnavailable,
+}
+impl ErrorCode for TerminalListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalAttachError {
+    TerminalUnavailable,
+    TerminalNotFound,
+    TerminalLimit,
+}
+impl ErrorCode for TerminalAttachError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+            Self::TerminalLimit => "terminal_limit",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalFocusError {
+    TerminalUnavailable,
+    TerminalNotFound,
+}
+impl ErrorCode for TerminalFocusError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalFitError {
+    TerminalUnavailable,
+    TerminalNotFound,
+}
+impl ErrorCode for TerminalFitError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalDetachError {
+    TerminalUnavailable,
+    TerminalNotFound,
+}
+impl ErrorCode for TerminalDetachError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalInputError {
+    TerminalUnavailable,
+    TerminalNotFound,
+}
+impl ErrorCode for TerminalInputError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalHistoryError {
+    TerminalUnavailable,
+    TerminalNotFound,
+}
+impl ErrorCode for TerminalHistoryError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+        }
     }
 }
 
@@ -92,6 +383,92 @@ impl ErrorCode for TerminalReadError {
             Self::TerminalUnavailable => "terminal_unavailable",
             Self::TerminalNotFound => "terminal_not_found",
             Self::TerminalLimit => "terminal_limit",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalCloseError {
+    TerminalUnavailable,
+    TerminalNotFound,
+    TerminalResumeStorageUnavailable,
+}
+impl ErrorCode for TerminalCloseError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+            Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalRenameError {
+    TerminalUnavailable,
+    TerminalNotFound,
+    TerminalClosing,
+    TerminalResumeStorageUnavailable,
+}
+impl ErrorCode for TerminalRenameError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+            Self::TerminalClosing => "terminal_closing",
+            Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalResumeSettingsError {
+    TerminalUnavailable,
+}
+impl ErrorCode for TerminalResumeSettingsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TerminalSetResumeSettingsError {
+    TerminalUnavailable,
+    TerminalResumeStorageUnavailable,
+    TerminalResumeRulesLimit,
+    TerminalResumeRuleInvalid(shapes::TerminalResumeRuleDetails),
+}
+impl ErrorCode for TerminalSetResumeSettingsError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
+            Self::TerminalResumeRulesLimit => "terminal_resume_rules_limit",
+            Self::TerminalResumeRuleInvalid(_) => "terminal_resume_rule_invalid",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::TerminalResumeRuleInvalid(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalForgetSavedError {
+    TerminalUnavailable,
+    TerminalNotFound,
+    TerminalResumeStorageUnavailable,
+}
+impl ErrorCode for TerminalForgetSavedError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::TerminalUnavailable => "terminal_unavailable",
+            Self::TerminalNotFound => "terminal_not_found",
+            Self::TerminalResumeStorageUnavailable => "terminal_resume_storage_unavailable",
         }
     }
 }
@@ -137,7 +514,7 @@ impl Method for ServerHealth {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::ServerHealthResult;
-    type Error = UnlistedCode;
+    type Error = ServerHealthError;
 }
 pub struct ServerReach;
 impl Method for ServerReach {
@@ -148,7 +525,7 @@ impl Method for ServerReach {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::ServerReachResult;
-    type Error = UnlistedCode;
+    type Error = ServerReachError;
 }
 pub struct ServerActivity;
 impl Method for ServerActivity {
@@ -159,7 +536,7 @@ impl Method for ServerActivity {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::ServerActivityResult;
-    type Error = UnlistedCode;
+    type Error = ServerActivityError;
 }
 pub struct ServerDrain;
 impl Method for ServerDrain {
@@ -170,7 +547,7 @@ impl Method for ServerDrain {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::ServerDrainResult;
-    type Error = UnlistedCode;
+    type Error = ServerDrainError;
 }
 pub struct ServerReopen;
 impl Method for ServerReopen {
@@ -181,7 +558,7 @@ impl Method for ServerReopen {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = UnlistedCode;
+    type Error = ServerReopenError;
 }
 pub struct TabOpen;
 impl Method for TabOpen {
@@ -203,7 +580,7 @@ impl Method for ReferenceOpen {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ReferenceOpenParams;
     type Answer = shapes::ReferenceOpenResult;
-    type Error = UnlistedCode;
+    type Error = ReferenceOpenError;
 }
 pub struct FollowsStop;
 impl Method for FollowsStop {
@@ -225,7 +602,7 @@ impl Method for ConversationSetUsageLimitAutoContinue {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationSetUsageLimitAutoContinueParams;
     type Answer = shapes::ConversationSetUsageLimitAutoContinueResult;
-    type Error = UnlistedCode;
+    type Error = ConversationSetUsageLimitAutoContinueError;
 }
 pub struct WorkspacePublish;
 impl Method for WorkspacePublish {
@@ -236,7 +613,7 @@ impl Method for WorkspacePublish {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::WorkspacePublishParams;
     type Answer = shapes::WorkspacePublishResult;
-    type Error = UnlistedCode;
+    type Error = WorkspacePublishError;
 }
 pub struct WorkspaceAnswer;
 impl Method for WorkspaceAnswer {
@@ -247,7 +624,7 @@ impl Method for WorkspaceAnswer {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::WorkspaceAnswerParams;
     type Answer = shapes::WorkspaceAnswerResult;
-    type Error = UnlistedCode;
+    type Error = WorkspaceAnswerError;
 }
 pub struct WorkspaceRead;
 impl Method for WorkspaceRead {
@@ -258,7 +635,7 @@ impl Method for WorkspaceRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::WorkspaceReadResult;
-    type Error = UnlistedCode;
+    type Error = WorkspaceReadError;
 }
 pub struct WorkspaceArrange;
 impl Method for WorkspaceArrange {
@@ -269,7 +646,7 @@ impl Method for WorkspaceArrange {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::WorkspaceArrangeParams;
     type Answer = shapes::WorkspaceControlResult;
-    type Error = UnlistedCode;
+    type Error = WorkspaceArrangeError;
 }
 pub struct WorkspaceClosePane;
 impl Method for WorkspaceClosePane {
@@ -280,7 +657,7 @@ impl Method for WorkspaceClosePane {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::WorkspaceClosePaneParams;
     type Answer = shapes::WorkspaceControlResult;
-    type Error = UnlistedCode;
+    type Error = WorkspaceClosePaneError;
 }
 pub struct PreviewOpen;
 impl Method for PreviewOpen {
@@ -291,7 +668,7 @@ impl Method for PreviewOpen {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PreviewOpenParams;
     type Answer = shapes::PreviewOpenResult;
-    type Error = UnlistedCode;
+    type Error = PreviewOpenError;
 }
 pub struct TerminalOpen;
 impl Method for TerminalOpen {
@@ -302,7 +679,7 @@ impl Method for TerminalOpen {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalOpenParams;
     type Answer = shapes::TerminalOpenResult;
-    type Error = shapes::TerminalErrorCode;
+    type Error = TerminalOpenError;
 }
 pub struct TerminalList;
 impl Method for TerminalList {
@@ -313,7 +690,7 @@ impl Method for TerminalList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::TerminalListResult;
-    type Error = shapes::TerminalErrorCode;
+    type Error = TerminalListError;
 }
 pub struct TerminalAttach;
 impl Method for TerminalAttach {
@@ -324,7 +701,7 @@ impl Method for TerminalAttach {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalViewParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = shapes::TerminalErrorCode;
+    type Error = TerminalAttachError;
 }
 pub struct TerminalFocus;
 impl Method for TerminalFocus {
@@ -335,7 +712,7 @@ impl Method for TerminalFocus {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalViewParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = shapes::TerminalErrorCode;
+    type Error = TerminalFocusError;
 }
 pub struct TerminalFit;
 impl Method for TerminalFit {
@@ -346,7 +723,7 @@ impl Method for TerminalFit {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalViewParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = shapes::TerminalErrorCode;
+    type Error = TerminalFitError;
 }
 pub struct TerminalDetach;
 impl Method for TerminalDetach {
@@ -357,7 +734,7 @@ impl Method for TerminalDetach {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalDetachParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = shapes::TerminalErrorCode;
+    type Error = TerminalDetachError;
 }
 pub struct TerminalInput;
 impl Method for TerminalInput {
@@ -368,7 +745,7 @@ impl Method for TerminalInput {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalInputParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = shapes::TerminalErrorCode;
+    type Error = TerminalInputError;
 }
 pub struct TerminalHistory;
 impl Method for TerminalHistory {
@@ -379,7 +756,7 @@ impl Method for TerminalHistory {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalHistoryParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = shapes::TerminalErrorCode;
+    type Error = TerminalHistoryError;
 }
 pub struct TerminalRead;
 impl Method for TerminalRead {
@@ -401,7 +778,7 @@ impl Method for TerminalClose {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalCloseParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = shapes::TerminalErrorCode;
+    type Error = TerminalCloseError;
 }
 pub struct TerminalRename;
 impl Method for TerminalRename {
@@ -412,7 +789,7 @@ impl Method for TerminalRename {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalRenameParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
-    type Error = shapes::TerminalErrorCode;
+    type Error = TerminalRenameError;
 }
 pub struct TerminalResumeSettings;
 impl Method for TerminalResumeSettings {
@@ -423,7 +800,7 @@ impl Method for TerminalResumeSettings {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::TerminalResumeState;
-    type Error = shapes::TerminalErrorCode;
+    type Error = TerminalResumeSettingsError;
 }
 pub struct TerminalSetResumeSettings;
 impl Method for TerminalSetResumeSettings {
@@ -434,7 +811,7 @@ impl Method for TerminalSetResumeSettings {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalResumeSettings;
     type Answer = shapes::TerminalResumeState;
-    type Error = shapes::TerminalErrorCode;
+    type Error = TerminalSetResumeSettingsError;
 }
 pub struct TerminalForgetSaved;
 impl Method for TerminalForgetSaved {
@@ -445,5 +822,5 @@ impl Method for TerminalForgetSaved {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::TerminalForgetSavedParams;
     type Answer = shapes::TerminalResumeState;
-    type Error = shapes::TerminalErrorCode;
+    type Error = TerminalForgetSavedError;
 }

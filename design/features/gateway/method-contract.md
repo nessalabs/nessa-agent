@@ -35,7 +35,7 @@ of the wire, and the compiler should tell them when they disagree.
   refusals, found by reading its handler and the use case behind it. That a
   method gives exactly these is checked by the compiler only once its handler
   answers with the type. The group,
-  person, owner, enterprise and organization rule methods have theirs, and so do
+  person, owner, enterprise, organization rule and terminal methods have theirs, and so do
   `directory.search`, `directory.teams`, `org.keys`, `org.attest*`, `share.offer*`,
   `org.link*`, `org.unlink`, `org.gatewayProof`, `guest.key`, `guest.dial`,
   `guest.hangUp`, `credential.*`, `browser.loginCode`, the rest of `share.*`,

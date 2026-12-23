@@ -47,6 +47,10 @@
       "shape": "McpRemoteErrorDetails",
       "always": false
     },
+    "terminal_resume_rule_invalid": {
+      "shape": "TerminalResumeRuleDetails",
+      "always": true
+    },
     "compute_account_refused": {
       "shape": "ComputeReasonDetails",
       "always": true
@@ -134,11 +138,13 @@
     },
     "server.health": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": []
     },
     "server.reach": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": []
     },
     "providers.closeIssue": {
       "changes": true,
@@ -150,15 +156,18 @@
     },
     "server.activity": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": []
     },
     "server.drain": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": []
     },
     "server.reopen": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": []
     },
     "credential.issue": {
       "changes": true,
@@ -676,7 +685,8 @@
     },
     "reference.open": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": ["not_found"]
     },
     "artifact.comments": {
       "changes": false,
@@ -895,7 +905,8 @@
     },
     "conversation.setUsageLimitAutoContinue": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": []
     },
     "conversation.catalogueHead": {
       "changes": false,
@@ -1583,19 +1594,49 @@
     },
     "workspace.publish": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": []
     },
     "workspace.answer": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": []
     },
     "workspace.arrange": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "conversation_not_found",
+        "window_unavailable",
+        "window_busy",
+        "window_not_answering",
+        "audit_unavailable",
+        "conversation_not_listed",
+        "not_on_screen",
+        "tab_not_found",
+        "no_session_list",
+        "no_chat_focused",
+        "no_room",
+        "covered"
+      ]
     },
     "workspace.closePane": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "conversation_not_found",
+        "window_unavailable",
+        "window_busy",
+        "window_not_answering",
+        "audit_unavailable",
+        "conversation_not_listed",
+        "not_on_screen",
+        "tab_not_found",
+        "no_session_list",
+        "no_chat_focused",
+        "no_room",
+        "covered"
+      ]
     },
     "channel.create": {
       "changes": true,
@@ -1856,7 +1897,8 @@
     },
     "preview.open": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": ["preview_unavailable", "preview_service_unavailable", "preview_limit"]
     },
     "cloud.aws.profiles": {
       "changes": false,
@@ -2070,35 +2112,51 @@
     },
     "terminal.open": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "terminal_unavailable",
+        "channel_not_found",
+        "conversation_not_found",
+        "terminal_folder_missing",
+        "terminal_limit",
+        "terminal_start_failed",
+        "terminal_not_found"
+      ]
     },
     "terminal.list": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["terminal_unavailable"]
     },
     "terminal.attach": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": ["terminal_unavailable", "terminal_not_found", "terminal_limit"]
     },
     "terminal.focus": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": ["terminal_unavailable", "terminal_not_found"]
     },
     "terminal.fit": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": ["terminal_unavailable", "terminal_not_found"]
     },
     "terminal.detach": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": ["terminal_unavailable", "terminal_not_found"]
     },
     "terminal.input": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": ["terminal_unavailable", "terminal_not_found"]
     },
     "terminal.history": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["terminal_unavailable", "terminal_not_found"]
     },
     "terminal.read": {
       "changes": false,
@@ -2108,23 +2166,46 @@
     "terminal.close": {
       "changes": true,
       "repeat": "safe",
-      "ends": "terminalId"
+      "ends": "terminalId",
+      "errors": [
+        "terminal_unavailable",
+        "terminal_not_found",
+        "terminal_resume_storage_unavailable"
+      ]
     },
     "terminal.rename": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "terminal_unavailable",
+        "terminal_not_found",
+        "terminal_closing",
+        "terminal_resume_storage_unavailable"
+      ]
     },
     "terminal.resumeSettings": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": ["terminal_unavailable"]
     },
     "terminal.setResumeSettings": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "terminal_unavailable",
+        "terminal_resume_storage_unavailable",
+        "terminal_resume_rules_limit",
+        "terminal_resume_rule_invalid"
+      ]
     },
     "terminal.forgetSaved": {
       "changes": true,
-      "repeat": "once"
+      "repeat": "once",
+      "errors": [
+        "terminal_unavailable",
+        "terminal_not_found",
+        "terminal_resume_storage_unavailable"
+      ]
     },
     "issue.create": {
       "changes": true,
@@ -3252,7 +3333,8 @@
     },
     "workspace.read": {
       "changes": false,
-      "repeat": "safe"
+      "repeat": "safe",
+      "errors": []
     },
     "compute.accounts": {
       "errors": ["compute_storage_unavailable", "vault_locked"],
