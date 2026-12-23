@@ -4125,6 +4125,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-compute"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "getrandom 0.3.4",
+ "nessa-compute",
+ "nessa-timer",
+ "nessa-types",
+ "reqwest 0.13.4",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "nessa-conversation"
 version = "0.1.0"
 dependencies = [

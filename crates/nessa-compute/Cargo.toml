@@ -1,0 +1,33 @@
+[package]
+name = "nessa-compute"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "GPU machines rented from Modal and Lambda: groups of machines with a time limit, commands and long jobs on them, and the two providers' clients (#2595)."
+
+[features]
+contract-tests = []
+
+[dependencies]
+async-trait = "0.1"
+base64 = "0.22"
+getrandom = "0.3"
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+nessa-types = { path = "../nessa-types" }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "json"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
+zeroize = { version = "=1.9.0", features = ["serde"] }
+
+[dev-dependencies]
+axum = "0.8"
+nessa-compute = { path = ".", features = ["contract-tests"] }
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
+
+[lints]
+workspace = true
