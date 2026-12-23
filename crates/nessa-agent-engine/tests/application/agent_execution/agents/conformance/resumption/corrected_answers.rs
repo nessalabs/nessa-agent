@@ -168,7 +168,7 @@ async fn spec_embed_018_a_turn_the_agent_finished_before_the_process_died_is_not
             let saved = MemoryStorage::default();
             let died = died_after_saving(last).await;
             assert_eq!(owed_turn_ids(&died).len(), 1, "{last:?}");
-            assert!(resumable_turn_ids(&died).is_empty(), "{last:?}");
+            assert!(ended_turns(&died).resumable.is_empty(), "{last:?}");
             saved.0.lock().unwrap().snapshot = Some(died);
             let (agent, backend, storage, _hold) = restore_holding(saved).await;
             let turn = agent.owed_turns().await.remove(0);
@@ -352,7 +352,7 @@ async fn spec_embed_017_a_steer_a_person_had_closed_when_the_process_died_is_onl
     let stop = prepared_stop(&saved.invocations[1], SchedulingCause::SessionClosed);
     saved.invocations[1].cancellation_delivery = Some(stop.clone());
     assert_eq!(owed_turn_ids(&saved).len(), 2);
-    assert_eq!(resumable_turn_ids(&saved).len(), 1);
+    assert_eq!(ended_turns(&saved).resumable.len(), 1);
     let (agent, backend, storage, _hold) = restore_holding(reopened(saved)).await;
     let steer = agent.owed_turns().await.remove(1);
     let resumed = bounded(agent.resume_turn(&steer, resumer())).await;
@@ -412,6 +412,38 @@ async fn spec_embed_017_a_waiting_steer_left_behind_by_a_later_message_is_only_e
     assert!(matches!(resumed, Ok(Resumed::NotOwed)));
     assert!(storage.snapshot().invocations[1].ending().is_some());
     assert_eq!(backend.executions.lock().unwrap().len(), ran);
+    bounded(agent.close(actor())).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_embed_019_the_history_names_the_messages_that_were_never_sent() {
+    let (agent, storage, _hold) = a_steer_waiting_in_the_queue().await;
+    let saved = storage.snapshot();
+    bounded(agent.suspend(actor())).await.unwrap();
+    let waiting = ended_turns(&storage.snapshot());
+    let steer = request("correction").execution_id;
+    assert_eq!(waiting.unsent, std::slice::from_ref(&steer));
+    assert!(waiting.resumable.contains(&steer));
+    let (agent, _backend, storage) = workflow_from_storage(reopened(saved)).await;
+    let later = bounded(Mode::Queued.start(agent.clone(), request("later"))).await;
+    assert_eq!(later.unwrap(), Ok(ExecutionOutcome::Completed));
+    let owed = agent.owed_turns().await.pop().unwrap();
+    bounded(agent.resume_turn(&owed, resumer())).await.unwrap();
+    let left_behind = ended_turns(&storage.snapshot());
+    assert_eq!(left_behind.unsent, [steer.clone()]);
+    assert!(!left_behind.resumable.contains(&steer));
+    bounded(agent.close(actor())).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_embed_019_a_message_sent_after_a_restart_is_no_longer_unsent() {
+    let (agent, storage, _hold) = a_steer_waiting_in_the_queue().await;
+    bounded(agent.suspend(actor())).await.unwrap();
+    let (agent, _backend, storage, _hold) = restore_holding(reopened(storage.snapshot())).await;
+    let owed = agent.owed_turns().await.pop().unwrap();
+    let resumed = bounded(agent.resume_turn(&owed, resumer())).await;
+    assert!(matches!(resumed, Ok(Resumed::Continued(_))));
+    assert!(ended_turns(&storage.snapshot()).unsent.is_empty());
     bounded(agent.close(actor())).await.unwrap();
 }
 

@@ -5206,6 +5206,10 @@
           "type": "boolean",
           "description": "True when this turn ended and the gateway's retry loop will send it again by itself: its history still owes the work, its chain has a try left, and the loop has not left it to the next opening. Absent otherwise."
         },
+        "notSent": {
+          "type": "boolean",
+          "description": "True when this turn was stopped by the host before the agent was given its words, no earlier try of its chain gave them either, and the history will not send it again, as when a later message went past it. Never with retryOwed. Absent otherwise."
+        },
         "retryAtMs": {
           "type": "integer",
           "minimum": 0,

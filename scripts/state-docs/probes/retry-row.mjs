@@ -7,8 +7,8 @@ export const probes = [
     expectedRules: ["NoFailureWhileOwed"],
     mutate: (spec) =>
       spec.replace(
-        'IF RetryOwed THEN "waiting"\n  ELSE IF Shown \\in {"passing", "final"} THEN "failed"',
-        'IF Shown \\in {"passing", "final"} THEN "failed"\n  ELSE IF RetryOwed THEN "waiting"',
+        'IF RetryOwed THEN "waiting"\n  ELSE IF NotSent THEN "unsent"\n  ELSE IF Shown \\in {"passing", "final"} THEN "failed"',
+        'IF Shown \\in {"passing", "final"} THEN "failed"\n  ELSE IF RetryOwed THEN "waiting"\n  ELSE IF NotSent THEN "unsent"',
       ),
   },
   {
@@ -28,7 +28,7 @@ export const probes = [
     mutate: (spec) =>
       spec.replace(
         "RetryOwed == HistoryOwed /\\ ~spent",
-        'RetryOwed == Latest = "passing" /\\ Len(tries) <= MaxResumes /\\ ~declined /\\ ~spent',
+        'RetryOwed == Latest \\in LeavesWork /\\ Len(tries) <= MaxResumes /\\ ~declined /\\ ~spent',
       ),
   },
   {
@@ -64,8 +64,25 @@ export const probes = [
     expectedRules: ["DeclinedIsEnded"],
     mutate: (spec) =>
       spec.replace(
-        '  /\\ Latest = "passing" /\\ Len(tries) = MaxResumes + 1\n  /\\ ~moved /\\ ~declined\n',
+        '  /\\ Latest \\in LeavesWork /\\ Len(tries) = MaxResumes + 1\n  /\\ ~moved /\\ ~declined\n',
         "  /\\ Len(tries) = MaxResumes + 1\n  /\\ ~moved /\\ ~declined\n",
       ),
+  },
+  {
+    document,
+    name: "Say a message was not sent though an earlier try reached the agent",
+    expectedRules: ["NotSentIsTrue"],
+    mutate: (spec) =>
+      spec.replace(
+        'NeverGiven == \\A i \\in 1..Len(tries) : tries[i] = "unsent"',
+        'NeverGiven == Latest = "unsent"',
+      ),
+  },
+  {
+    document,
+    name: "Say a message was not sent while the history still sends it",
+    expectedRules: ["NotSentIsTrue"],
+    mutate: (spec) =>
+      spec.replace("NotSent == NeverGiven /\\ ~HistoryOwed", "NotSent == NeverGiven"),
   },
 ]

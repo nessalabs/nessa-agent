@@ -288,6 +288,12 @@ pub struct ConversationMessage {
     /// carried on, moved past, declined, or when the chain is spent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retry_owed: Option<bool>,
+    /// The host stopped this turn before the agent was given its words, no
+    /// earlier try of its chain gave them either, and its history will not send
+    /// it again: a later message went past it, its chain is spent, or the host
+    /// declined it. Never set beside `retry_owed`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub not_sent: Option<bool>,
     /// When the gateway's next failure retry for this conversation is due, in
     /// Unix milliseconds. Set by the gateway when it publishes the view, on
     /// the message whose retry is owed; absent on the projection.

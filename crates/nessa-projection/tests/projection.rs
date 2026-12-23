@@ -2325,6 +2325,7 @@ fn a_bounded_view_keeps_every_question_and_review_it_lists() {
             resumed_from: None,
             resume_attempt: None,
             retry_owed: None,
+            not_sent: None,
             retry_at_ms: None,
             ..message.clone()
         })
@@ -4369,6 +4370,56 @@ fn a_failure_no_retry_follows_is_not_marked_owed() {
     answered.scheduling[2].cause = SchedulingCause::ExecutionSettled;
     let view = projected(vec![failed_turn(&id, overloaded()), answered]);
     assert_eq!(view.messages[0].retry_owed, None);
+}
+
+fn never_given(id: &ExecutionId, cause: SchedulingCause) -> InvocationRecord {
+    let mut record = failed_turn(id, overloaded());
+    record.result = None;
+    record.provider_report = None;
+    record.scheduling.truncate(1);
+    record.scheduling.push(InvocationSchedulingEvent {
+        before: Some(InvocationStage::Queued),
+        stage: InvocationStage::Cancelled,
+        cause,
+        ..record.scheduling[0].clone()
+    });
+    record
+}
+
+fn answered(id: &str) -> InvocationRecord {
+    let mut record = failed_turn(&ExecutionId::new(id).unwrap(), overloaded());
+    record.result = Some(Ok(ExecutionOutcome::Completed));
+    record.provider_report = None;
+    record.scheduling[2].cause = SchedulingCause::ExecutionSettled;
+    record
+}
+
+#[test]
+fn spec_embed_019_a_message_nothing_will_send_is_marked_not_sent() {
+    let id = ExecutionId::new("execution").unwrap();
+    let waiting = never_given(&id, SchedulingCause::RunnerStopped);
+    let owed = projected(vec![waiting.clone()]);
+    assert_eq!(owed.messages[0].retry_owed, Some(true));
+    assert_eq!(owed.messages[0].not_sent, None);
+    let passed = projected(vec![waiting, answered("later")]);
+    assert_eq!(
+        passed.messages[0].status,
+        ConversationMessageStatus::Cancelled
+    );
+    assert_eq!(passed.messages[0].retry_owed, None);
+    assert_eq!(passed.messages[0].not_sent, Some(true));
+    assert_eq!(passed.messages[1].not_sent, None);
+}
+
+#[test]
+fn spec_embed_019_a_message_a_person_stopped_or_that_ran_is_not_marked_not_sent() {
+    let id = ExecutionId::new("execution").unwrap();
+    for cause in [SchedulingCause::TurnStopped, SchedulingCause::SessionClosed] {
+        let view = projected(vec![never_given(&id, cause), answered("later")]);
+        assert_eq!(view.messages[0].not_sent, None, "{cause:?}");
+    }
+    let view = projected(vec![failed_turn(&id, overloaded()), answered("later")]);
+    assert_eq!(view.messages[0].not_sent, None);
 }
 
 #[test]

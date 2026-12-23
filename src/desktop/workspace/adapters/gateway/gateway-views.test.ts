@@ -657,6 +657,32 @@ describe("a conversation view as a transcript", () => {
     })
   })
 
+  it("says a message was not sent under it, once, with the words to send again", () => {
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [
+          turn({
+            executionId: "e1",
+            userText: "Use the other branch",
+            status: "cancelled",
+            notSent: true,
+          }),
+        ],
+      }),
+      1,
+      at,
+      GATEWAY_NOW_MS,
+    )
+    const [user] = transcript.messages as TurnMessage[]
+    expect(user?.retry).toEqual({
+      phase: "unsent",
+      tries: 1,
+      errors: [],
+      resend: "Use the other branch",
+    })
+    expect(user?.terminal?.onMessage).toBe(true)
+  })
+
   it("says a first try's failure under the message too, unless its own card says it", () => {
     const plain = transcriptFrom(
       view("c", {

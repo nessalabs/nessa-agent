@@ -22,7 +22,7 @@ use nessa_agent_core::{
 use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, ExecutionOutcome, InvocationStage, QueueMutation, SchedulingCause, SubmissionMode,
 };
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 /// Whether the provider had been given the turn as a turn of its own.
 pub(super) fn dispatched(record: &InvocationRecord) -> bool {
@@ -200,30 +200,48 @@ pub(super) fn owed(snapshot: &SessionSnapshot, live: impl Fn(&ExecutionId) -> bo
     owed_among(&snapshot.invocations, &queued(snapshot), live)
 }
 
+/// The owed turns of `snapshot` when no process holds one, and the newest turns
+/// of the messages the host stopped before the agent was given their words. A
+/// turn can be both: the first says it may still be sent.
+pub(super) fn left(snapshot: &SessionSnapshot) -> (Vec<Owed>, Vec<usize>) {
+    let read = read(&snapshot.invocations, &queued(snapshot));
+    (read.owed(|_| false), read.unsent.into_iter().collect())
+}
+
 fn owed_among(
     history: &[InvocationRecord],
     queued: &HashSet<&ExecutionId>,
     live: impl Fn(&ExecutionId) -> bool,
 ) -> Vec<Owed> {
-    let (messages, newest) = read(history, queued);
-    messages
-        .owed(|first| live(&history[newest[*first]].request.execution_id))
-        .into_iter()
-        .map(|owed| Owed {
-            index: newest[*owed.id],
-            owing: owed.owing,
-        })
-        .collect()
+    read(history, queued).owed(|index| live(&history[index].request.execution_id))
 }
 
-/// Every message that can still matter, by the place of its first turn, and
-/// for each such place the newest turn of that message. Messages that can
+struct Read {
+    messages: Messages<usize>,
+    newest: Vec<usize>,
+    unsent: BTreeSet<usize>,
+}
+
+impl Read {
+    fn owed(&self, live: impl Fn(usize) -> bool) -> Vec<Owed> {
+        self.messages
+            .owed(|first| live(self.newest[*first]))
+            .into_iter()
+            .map(|owed| Owed {
+                index: self.newest[*owed.id],
+                owing: owed.owing,
+            })
+            .collect()
+    }
+}
+
+/// Every message that can still matter, by the place of its first turn, for each
+/// such place the newest turn of that message, and the newest turns that were
+/// left unsent. Messages that can
 /// change nothing are let go each time the kept ones have doubled, so what is
 /// kept does not grow with the settled ones. Reading is linear in the history.
-fn read(
-    history: &[InvocationRecord],
-    queued: &HashSet<&ExecutionId>,
-) -> (Messages<usize>, Vec<usize>) {
+fn read(history: &[InvocationRecord], queued: &HashSet<&ExecutionId>) -> Read {
+    let mut unsent = BTreeSet::new();
     let mut messages = Messages::default();
     let mut first: Vec<_> = (0..history.len()).collect();
     let mut newest = first.clone();
@@ -253,13 +271,21 @@ fn read(
             .is_err()
         {
             let _already_ended = messages.step(&id, Step::Ended(Cause::Final), true);
+        } else if successors[index].is_none()
+            && messages.fate(&id).is_some_and(Fate::was_left_unsent)
+        {
+            unsent.insert(index);
         }
         if messages.kept() > enough {
             messages.release(|id| successors[newest[*id]].is_some());
             enough = 16 + 2 * messages.kept();
         }
     }
-    (messages, newest)
+    Read {
+        messages,
+        newest,
+        unsent,
+    }
 }
 
 fn fold(

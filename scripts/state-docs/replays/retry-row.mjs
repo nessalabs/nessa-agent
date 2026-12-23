@@ -29,22 +29,33 @@ const STATUS_MAP = new Map([
   ["passing", "failed"],
   ["final", "failed"],
   ["stopped", "cancelled"],
+  ["unsent", "cancelled"],
 ])
 
-function isRetryOwed(tla) {
+const leavesWork = new Set(["passing", "unsent"])
+
+function isHistoryOwed(tla) {
   const latest = tla.tries[tla.tries.length - 1]
   const declined = tla.edges.length > 1
   return (
-    latest === "passing" &&
+    leavesWork.has(latest) &&
     tla.tries.length <= MAX_RESUMES &&
     !tla.moved &&
-    !declined &&
-    !tla.spent
+    !declined
   )
+}
+
+function isRetryOwed(tla) {
+  return isHistoryOwed(tla) && !tla.spent
+}
+
+function isNotSent(tla) {
+  return tla.tries.every((status) => status === "unsent") && !isHistoryOwed(tla)
 }
 
 function buildTurns(tla) {
   const owed = isRetryOwed(tla)
+  const notSent = isNotSent(tla)
   return tla.tries.map((status, index) => {
     const mapped = STATUS_MAP.get(status)
     if (mapped === undefined) throw new Error(`Unknown RetryRow status ${status}`)
@@ -56,6 +67,7 @@ function buildTurns(tla) {
       status: mapped,
       ...(mapped === "failed" ? { error: "transient" } : {}),
       ...(isLatest && owed ? { retryOwed: true } : {}),
+      ...(isLatest && notSent ? { notSent: true } : {}),
     }
   })
 }
@@ -80,6 +92,7 @@ function expectedCaption(tla) {
   const endingStage = tla.edges.length === 0 ? "open" : tla.edges[0]
   const shown = endingStage === "cancelled" ? "stopped" : latest
   if (isRetryOwed(tla)) return "waiting"
+  if (isNotSent(tla)) return "unsent"
   if (shown === "passing" || shown === "final") return "failed"
   if (tla.tries.length === 1) return "none"
   if (shown === "running") return "running"

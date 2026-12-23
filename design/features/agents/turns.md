@@ -120,6 +120,9 @@ still works. The sources:
 - **TURN-017**: While the window can't yet say which agent runs a chat, as just after a restart, or a change of its model is on its way, Send is off and says the chat isn't connected yet, in the chat and in the Agents overview. The words stay in their box, and Send comes back by itself.
   Required scenarios: send-waits-for-the-agent
   Tier: pr
+- **TURN-018**: A message the agent was never given, and that nothing will send any more, reads "Not sent" under it, and Send again sends it.
+  Required scenarios: not-sent-can-be-sent-again
+  Tier: pr
 
 ## Plan
 

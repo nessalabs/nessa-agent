@@ -73,8 +73,8 @@ pub use initialization::AgentInitializationError;
 pub use lifetime::{lifetime_disposition, LifetimeDisposition, OwnedCleanupScope, OwnedLifetime};
 pub(crate) use resumption::validate_saved_resumption;
 pub use resumption::{
-    finished_turn_ids, owed_turn_ids, resumable_turn_ids, resumed_request, resumed_turn_id,
-    Declined, OwedTurn, Resumed,
+    ended_turns, finished_turn_ids, owed_turn_ids, resumed_request, resumed_turn_id, Declined,
+    EndedTurns, OwedTurn, Resumed,
 };
 pub(crate) use saved_turns::stopped_owed;
 pub use scheduling::{
