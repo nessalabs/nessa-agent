@@ -13,7 +13,7 @@ The trigger binding supplies an already authenticated Nessa session, a unique
 stable trigger identity, an existing conversation, a signing key, current access,
 Cedar, clock and command storage. Incoming JSON cannot choose an actor, target,
 permission mode, tool, file, or credential. Each event asks existing current-state
-`AuthorizeAction` for `conversation.write`; conversation admission and SDK tool
+`AuthorizeAction` for `sessions.change`; conversation admission and SDK tool
 permissions remain their existing owners. Composition must authenticate the
 binding through `AuthenticateSession`; a caller DTO is insufficient.
 

@@ -753,7 +753,7 @@ describe("Linked devices", () => {
           },
         ],
         devices: [
-          { credentialId: "device-1", issuedAt: 1_700_000_000, fullAccess: false },
+          { credentialId: "device-1", issuedAt: 1_700_000_000, access: "outdated" },
         ],
       },
     }))
@@ -762,6 +762,7 @@ describe("Linked devices", () => {
         <LinkedDevicesTab />
       </LinkedDevicesProvider>,
     )
+    expect(host.textContent).toContain("Your phone · pair it again")
     const enabled = (action: string) =>
       host.querySelector<HTMLButtonElement>(`[data-linked-action='${action}']`)?.disabled
     expect(enabled("approve")).toBe(false)
@@ -814,7 +815,7 @@ describe("Linked devices", () => {
         kind: "on",
         enrollments: [],
         devices: [
-          { credentialId: "device-1", issuedAt: 1_700_000_000, fullAccess: false },
+          { credentialId: "device-1", issuedAt: 1_700_000_000, access: "shared" },
         ],
       },
     }))

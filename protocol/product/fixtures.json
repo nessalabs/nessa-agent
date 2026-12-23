@@ -656,7 +656,42 @@
         }
       },
       {
-        "action": "conversation.write",
+        "action": "artifacts.change",
+        "resource": {
+          "organizationId": "organization",
+          "id": "gateway"
+        }
+      },
+      {
+        "action": "issues.change",
+        "resource": {
+          "organizationId": "organization",
+          "id": "gateway"
+        }
+      },
+      {
+        "action": "issues.read",
+        "resource": {
+          "organizationId": "organization",
+          "id": "gateway"
+        }
+      },
+      {
+        "action": "projects.read",
+        "resource": {
+          "organizationId": "organization",
+          "id": "gateway"
+        }
+      },
+      {
+        "action": "sessions.change",
+        "resource": {
+          "organizationId": "organization",
+          "id": "gateway"
+        }
+      },
+      {
+        "action": "sessions.read",
         "resource": {
           "organizationId": "organization",
           "id": "gateway"
@@ -696,7 +731,42 @@
           }
         },
         {
-          "action": "conversation.write",
+          "action": "artifacts.change",
+          "resource": {
+            "organizationId": "organization",
+            "id": "gateway"
+          }
+        },
+        {
+          "action": "issues.change",
+          "resource": {
+            "organizationId": "organization",
+            "id": "gateway"
+          }
+        },
+        {
+          "action": "issues.read",
+          "resource": {
+            "organizationId": "organization",
+            "id": "gateway"
+          }
+        },
+        {
+          "action": "projects.read",
+          "resource": {
+            "organizationId": "organization",
+            "id": "gateway"
+          }
+        },
+        {
+          "action": "sessions.change",
+          "resource": {
+            "organizationId": "organization",
+            "id": "gateway"
+          }
+        },
+        {
+          "action": "sessions.read",
           "resource": {
             "organizationId": "organization",
             "id": "gateway"
@@ -739,7 +809,42 @@
             }
           },
           {
-            "action": "conversation.write",
+            "action": "artifacts.change",
+            "resource": {
+              "organizationId": "organization",
+              "id": "gateway"
+            }
+          },
+          {
+            "action": "issues.change",
+            "resource": {
+              "organizationId": "organization",
+              "id": "gateway"
+            }
+          },
+          {
+            "action": "issues.read",
+            "resource": {
+              "organizationId": "organization",
+              "id": "gateway"
+            }
+          },
+          {
+            "action": "projects.read",
+            "resource": {
+              "organizationId": "organization",
+              "id": "gateway"
+            }
+          },
+          {
+            "action": "sessions.change",
+            "resource": {
+              "organizationId": "organization",
+              "id": "gateway"
+            }
+          },
+          {
+            "action": "sessions.read",
             "resource": {
               "organizationId": "organization",
               "id": "gateway"
@@ -788,7 +893,42 @@
               }
             },
             {
-              "action": "conversation.write",
+              "action": "artifacts.change",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "issues.change",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "issues.read",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "projects.read",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "sessions.change",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "sessions.read",
               "resource": {
                 "organizationId": "organization",
                 "id": "gateway"
@@ -850,7 +990,42 @@
               }
             },
             {
-              "action": "conversation.write",
+              "action": "artifacts.change",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "issues.change",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "issues.read",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "projects.read",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "sessions.change",
+              "resource": {
+                "organizationId": "organization",
+                "id": "gateway"
+              }
+            },
+            {
+              "action": "sessions.read",
               "resource": {
                 "organizationId": "organization",
                 "id": "gateway"

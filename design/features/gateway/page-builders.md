@@ -76,8 +76,8 @@ The orders of steps are on two state pages:
   private docs part, through a port. If taking the key back fails, the person is
   still off the list, because Nessa pages checks the list first.
 - **A copy is its own app.** It has no page, no saved content and no link back.
-- **Copying and taking in need the right to write chats too.** They make an
-  artifact, so the gateway asks for `conversation.write` beside the page's own
+- **Copying and taking in need the right to change artifacts too.** They make an
+  artifact, so the gateway asks for `artifacts.change` beside the page's own
   grant.
 - **Its own crate.** `nessa-builders-core` decides, `nessa-builders` holds the
   steps, the ports and their adapters. The gateway only maps requests.

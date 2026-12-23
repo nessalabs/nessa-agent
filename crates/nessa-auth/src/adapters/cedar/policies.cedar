@@ -253,16 +253,35 @@ when {
     principal.grants.contains({ action: "conversation.read", resourceId: resource.id, organizationId: resource.organizationId })
 };
 
-@id("conversation.write")
+@id("work.permission")
 permit (
     principal is Nessa::Actor,
-    action == Nessa::Action::"conversation.write",
+    action in [
+        Nessa::Action::"agents.change",
+        Nessa::Action::"artifacts.change",
+        Nessa::Action::"docs.change",
+        Nessa::Action::"issues.change",
+        Nessa::Action::"issues.read",
+        Nessa::Action::"organization.change",
+        Nessa::Action::"organization.read",
+        Nessa::Action::"plugins.change",
+        Nessa::Action::"projects.change",
+        Nessa::Action::"projects.read",
+        Nessa::Action::"records.change",
+        Nessa::Action::"sessions.change",
+        Nessa::Action::"sessions.read",
+        Nessa::Action::"sharing.change",
+        Nessa::Action::"sharing.read",
+        Nessa::Action::"voice.change",
+        Nessa::Action::"window.change",
+        Nessa::Action::"window.read"
+    ],
     resource is Nessa::Resource
 )
 when {
     principal.active &&
     (principal.role == "member" || principal.role == "admin") &&
-    principal.grants.contains({ action: "conversation.write", resourceId: resource.id, organizationId: resource.organizationId })
+    principal.grants.contains({ action: context.permission, resourceId: resource.id, organizationId: resource.organizationId })
 };
 
 @id("environment.serve")
@@ -291,7 +310,15 @@ permit (
 )
 when {
     ["human", "agent", "integration"].contains(principal.kind) &&
-    ["server.read", "credential.manage", "conversation.read", "conversation.write"].contains(context.action)
+    [
+        "server.read", "credential.manage", "conversation.read",
+        "agents.change", "artifacts.change", "docs.change",
+        "issues.change", "issues.read", "organization.change",
+        "organization.read", "plugins.change", "projects.change",
+        "projects.read", "records.change", "sessions.change",
+        "sessions.read", "sharing.change", "sharing.read",
+        "voice.change", "window.change", "window.read"
+    ].contains(context.action)
 };
 
 // Keep the recorded grant readable, including on revoked credentials. This
@@ -306,6 +333,18 @@ when {
     principal.kind == "integration" &&
     context.path == "stored" &&
     context.action == "app.author"
+};
+
+@id("hold.stored_retired")
+permit (
+    principal is Nessa::Holder,
+    action == Nessa::Action::"credential.hold",
+    resource is Nessa::Resource
+)
+when {
+    ["human", "agent", "integration"].contains(principal.kind) &&
+    context.path == "stored" &&
+    context.action == "conversation.write"
 };
 
 // An app marker records identity, not a callable request or a grant to a

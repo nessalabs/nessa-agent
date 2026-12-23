@@ -42,7 +42,7 @@ fn spec_ndev_013_introduce_refuses_wrong_lengths_and_unknown_fields() {
     let mut short_attempt = base.clone();
     short_attempt["attempt"] = json!(vec![1; 15]);
     let mut extra = base.clone();
-    extra["grant"] = json!("conversation.write");
+    extra["grant"] = json!("sessions.change");
     let mut missing = base;
     missing.as_object_mut().unwrap().remove("platform");
     for value in [short_signature, short_key, short_attempt, extra, missing] {

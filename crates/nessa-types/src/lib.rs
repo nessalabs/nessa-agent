@@ -25,6 +25,9 @@ pub mod app_rights;
 /// Which characters a shown name refuses because a person cannot see them.
 pub mod hidden_text;
 
+/// The permissions a person's own work asks for, as the names table lists them.
+pub mod permissions;
+
 /// Validated canonical `http://` and `https://` origin shared by gateway and adapter crates.
 pub mod http_origin;
 

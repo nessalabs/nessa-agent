@@ -54,7 +54,7 @@ in that area's feature file.
   without a chat.
 - **Bringing a page here (G8).** `page.copy` and `page.checkOut` are admitted as
   `page.publish` and also make an artifact, so their handler asks Cedar
-  `conversation.write` too.
+  `artifacts.change` too.
 - **A private page's name (G1, G8).** Nessa's servers never learn it. The page
   has a random address, and the gateway adds the title after `#` in
   `PageSummary.url`. G8's `page.copy` drops everything from `#` on before the

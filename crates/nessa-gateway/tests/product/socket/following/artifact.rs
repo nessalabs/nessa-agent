@@ -162,7 +162,7 @@ async fn spec_artstore_029_a_stranger_follows_nothing() {
 
 #[tokio::test]
 async fn spec_artstore_029_a_paired_device_and_another_person_follow_nothing() {
-    let allowed = ["conversation.read", "conversation.write", "server.read"];
+    let allowed = nessa_types::permissions::work_and(&["conversation.read", "server.read"]);
     for (principal, paired, refused) in [
         ("someone-else", false, "artifact_not_found"),
         ("principal", true, "forbidden"),

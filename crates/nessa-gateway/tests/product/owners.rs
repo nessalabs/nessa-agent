@@ -17,7 +17,7 @@ async fn session(
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Admin,
         MembershipStatus::Active,
-        &["server.read", "credential.manage", "conversation.write"],
+        &nessa_types::permissions::work_and(&["server.read", "credential.manage"]),
     );
     let mut state = state.with_groups(
         store.clone(),

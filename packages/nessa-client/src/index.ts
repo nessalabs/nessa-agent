@@ -373,6 +373,8 @@ export {
   AppsErrorCode,
   AppRight,
   appRightsIncluded,
+  ownerPhonePermissions,
+  workPermissions,
   type AppCatalogueEntry,
   type AppPackage,
   type AppPackageAsset,
