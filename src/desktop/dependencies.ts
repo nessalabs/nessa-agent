@@ -102,7 +102,12 @@ import {
 } from "./devices"
 import { openPlaceEvent } from "./workspace/adapters/open-place"
 import { gatewayVault, type VaultSource } from "../vault"
-import type { ClientGroups, RemoteApi, AppsApi } from "@nessa/client/internal"
+import type {
+  ClientFiles,
+  ClientGroups,
+  RemoteApi,
+  AppsApi,
+} from "@nessa/client/internal"
 /**
  * The desktop window's composition: every outside thing it talks to — the
  * workspace source, the clock, ids, the page's measure of the panes' room,
@@ -125,10 +130,6 @@ import type { ClientGroups, RemoteApi, AppsApi } from "@nessa/client/internal"
  * `widgets/app/adapters/gateway/`). The fixture app stays with the sample
  * workspace.
  *
- * The files a conversation holds are read back on the same client
- * (`client.attachments`, `heldFiles`), verified, through the conversation
- * vertical's reader, which the panel reads them through too.
- *
  * ```ts
  * const dependencies = createDesktopDependencies({ gateway: () => connect(), apps })
  * const store = makeDesktopStore(dependencies)
@@ -138,12 +139,7 @@ import {
   learnAgentsFrom,
   type ReadinessRefreshClient,
 } from "../onboarding/adapters/agents"
-import type {
-  AgentsApi,
-  ArtifactChanged,
-  AttachmentApi,
-  McpAppsApi,
-} from "@nessa/client/internal"
+import type { AgentsApi, ArtifactChanged, McpAppsApi } from "@nessa/client/internal"
 import {
   bindWaitingReviewNotices,
   browserReviewNotifier,
@@ -685,11 +681,11 @@ export function createDesktopDependencies(
   const sampleArtifacts = samples?.artifacts
   const heldFiles: HeldFileReader = source
     ? heldFilesGateway(async (gatewayId) => {
-        if (gatewayId === LOCAL_GATEWAY_ID) return (await source.connected()).attachments
+        if (gatewayId === LOCAL_GATEWAY_ID) return (await source.connected()).files
         const guest = reachedClient(gatewayId)
-        if (guest) return (await guest).attachments
+        if (guest) return (await guest).files
         if (!gatewayRegistry) throw new HeldFileReadError("unavailable")
-        return gatewayRegistry.remoteAttachmentApi(gatewayId)
+        return gatewayRegistry.remoteFiles(gatewayId)
       })
     : async (_holder, file) => {
         const text = sampleArtifacts?.bytes(file.digest)
@@ -1138,7 +1134,7 @@ type WindowGatewayClient = {
   TerminalClient & {
     readonly agents: AgentsApi
     readonly mcpApps: McpAppsApi
-    readonly attachments: AttachmentApi
+    readonly files: ClientFiles
   }
 
 /**

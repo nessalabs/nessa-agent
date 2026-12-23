@@ -1,9 +1,9 @@
 use super::*;
-use crate::agents::application::AgentProbeEvidence;
-use crate::agents::application::{AgentProbe, ProbeFailure};
-use crate::agents_test_support::{StubAgentProbe, WaitingAgentProbe};
 use axum::body::to_bytes;
 use axum::http::HeaderValue;
+use nessa_gateway_machines::agents::application::AgentProbeEvidence;
+use nessa_gateway_machines::agents::application::{AgentProbe, ProbeFailure};
+use nessa_gateway_machines::agents_test_support::{StubAgentProbe, WaitingAgentProbe};
 use serde_json::Value;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -48,7 +48,7 @@ impl AgentProbe for CountingProbe {
 async fn readiness_of(probe: StubAgentProbe) -> String {
     let response = handle_http_agents(
         host(probe),
-        State(crate::agents::application::GatewayCatalog::default()),
+        State(nessa_gateway_machines::agents::application::GatewayCatalog::default()),
         State(ServedOrigin::Loopback),
         from(None),
     )
@@ -103,7 +103,7 @@ async fn lets_the_app_read_the_answer() {
     // is cross-origin and needs the header to be released to the page.
     let response = handle_http_agents(
         host(StubAgentProbe::answering(true, true)),
-        State(crate::agents::application::GatewayCatalog::default()),
+        State(nessa_gateway_machines::agents::application::GatewayCatalog::default()),
         State(ServedOrigin::Loopback),
         from(Some("tauri://localhost")),
     )
@@ -123,7 +123,7 @@ async fn refuses_a_page_on_any_other_origin() {
     // Unauthenticated is not the same as open to every site you visit.
     let response = handle_http_agents(
         host(StubAgentProbe::answering(true, true)),
-        State(crate::agents::application::GatewayCatalog::default()),
+        State(nessa_gateway_machines::agents::application::GatewayCatalog::default()),
         State(ServedOrigin::Loopback),
         from(Some("https://evil.example")),
     )
@@ -142,7 +142,7 @@ async fn spec_hostrt_009_the_route_never_asks_the_machine_itself() {
     ] {
         let response = handle_http_agents(
             machine.clone(),
-            State(crate::agents::application::GatewayCatalog::default()),
+            State(nessa_gateway_machines::agents::application::GatewayCatalog::default()),
             State(ServedOrigin::Loopback),
             from(origin),
         )
@@ -155,7 +155,7 @@ async fn spec_hostrt_009_the_route_never_asks_the_machine_itself() {
             tokio::spawn(async move {
                 handle_http_agents(
                     machine,
-                    State(crate::agents::application::GatewayCatalog::default()),
+                    State(nessa_gateway_machines::agents::application::GatewayCatalog::default()),
                     State(ServedOrigin::Loopback),
                     from(None),
                 )
@@ -172,7 +172,7 @@ async fn spec_hostrt_009_the_route_never_asks_the_machine_itself() {
     let asked_once = {
         let response = handle_http_agents(
             machine.clone(),
-            State(crate::agents::application::GatewayCatalog::default()),
+            State(nessa_gateway_machines::agents::application::GatewayCatalog::default()),
             State(ServedOrigin::Loopback),
             from(None),
         )
@@ -183,7 +183,7 @@ async fn spec_hostrt_009_the_route_never_asks_the_machine_itself() {
     for _ in 0..4 {
         let response = handle_http_agents(
             machine.clone(),
-            State(crate::agents::application::GatewayCatalog::default()),
+            State(nessa_gateway_machines::agents::application::GatewayCatalog::default()),
             State(ServedOrigin::Loopback),
             from(None),
         )
@@ -206,7 +206,7 @@ async fn spec_hostrt_009_a_route_caller_waits_for_a_probe_already_running_withou
             tokio::spawn(async move {
                 handle_http_agents(
                     machine,
-                    State(crate::agents::application::GatewayCatalog::default()),
+                    State(nessa_gateway_machines::agents::application::GatewayCatalog::default()),
                     State(ServedOrigin::Loopback),
                     from(None),
                 )
@@ -238,7 +238,7 @@ async fn a_probe_that_came_apart_is_reported_as_this_server_failing() {
     machine.0.refresh();
     let response = handle_http_agents(
         machine,
-        State(crate::agents::application::GatewayCatalog::default()),
+        State(nessa_gateway_machines::agents::application::GatewayCatalog::default()),
         State(ServedOrigin::Loopback),
         from(None),
     )
@@ -253,7 +253,7 @@ async fn a_machine_that_will_not_answer_is_reported_as_no_answer_rather_than_as_
     machine.0.refresh();
     let response = handle_http_agents(
         machine,
-        State(crate::agents::application::GatewayCatalog::default()),
+        State(nessa_gateway_machines::agents::application::GatewayCatalog::default()),
         State(ServedOrigin::Loopback),
         from(Some("tauri://localhost")),
     )
@@ -273,7 +273,7 @@ async fn a_machine_that_will_not_answer_is_reported_as_no_answer_rather_than_as_
 async fn answers_a_caller_that_is_not_a_page_at_all() {
     let response = handle_http_agents(
         host(StubAgentProbe::answering(true, true)),
-        State(crate::agents::application::GatewayCatalog::default()),
+        State(nessa_gateway_machines::agents::application::GatewayCatalog::default()),
         State(ServedOrigin::Loopback),
         from(None),
     )

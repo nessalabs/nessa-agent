@@ -286,3 +286,4 @@ export type {
 } from "../generated/product.js"
 export { docPieceBytes, fromBase64, toBase64 } from "../presentation/transfers.js"
 export type { DocKeepResult } from "../generated/product.js"
+export { storedAttachment } from "../protocol/attachment-validate.js"

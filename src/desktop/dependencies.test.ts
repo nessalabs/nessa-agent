@@ -8,7 +8,7 @@
  */
 import type {
   AgentsApi,
-  AttachmentApi,
+  ClientFiles,
   AuthApi,
   GithubApi,
   VoiceApi,
@@ -59,7 +59,7 @@ const settingsParts = {
   replyStyle: {} as import("@nessa/client/internal").ReplyStyleApi,
   apps: {} as import("@nessa/client/internal").AppsApi,
   // Read back only for a file a view names; none here does.
-  attachments: {} as AttachmentApi,
+  files: {} as ClientFiles,
   agents: {
     list: () => Promise.resolve(fakeGateway().agentsCatalog),
   } as unknown as AgentsApi,
@@ -511,7 +511,7 @@ describe("the window's workspace", () => {
       connectRemote: async () => ({
         ...remote.client,
         productSession: { gatewayId: "cloud-1" },
-        attachments: { ...remote.client.attachments, fetch: async () => new Blob() },
+        files: { ...settingsParts.files, read: async () => new Blob() },
       }),
     })
     if (!gatewayRegistry || !decisions) throw new Error("missing decision source")
@@ -555,13 +555,13 @@ describe("the window's workspace", () => {
         ...local.client,
         ...settingsParts,
         mcpApps: {} as McpAppsApi,
-        attachments: { ...local.client.attachments, fetch: localFetch },
+        files: { ...settingsParts.files, read: localFetch },
       }),
       gatewayStore: { read: () => [], write: () => {} },
       connectRemote: async () => ({
         ...remote.client,
         productSession: { gatewayId: "cloud-1" },
-        attachments: { ...remote.client.attachments, fetch: remoteFetch },
+        files: { ...settingsParts.files, read: remoteFetch },
       }),
     })
     if (!gatewayRegistry) throw new Error("missing gateway registry")
@@ -574,10 +574,16 @@ describe("the window's workspace", () => {
     const file = { digest: `sha256:${"a".repeat(64)}`, mimeType: "image/png", size: 6 }
     const signal = new AbortController().signal
     await expect(heldFiles(remoteConversation, file, signal)).resolves.toBe(remoteBytes)
-    expect(remoteFetch).toHaveBeenCalledExactlyOnceWith(conversation, file, { signal })
+    expect(remoteFetch).toHaveBeenCalledExactlyOnceWith(
+      { conversationId: conversation, ...file },
+      { signal },
+    )
     expect(localFetch).not.toHaveBeenCalled()
     await expect(heldFiles(conversation, file, signal)).resolves.toBe(localBytes)
-    expect(localFetch).toHaveBeenCalledExactlyOnceWith(conversation, file, { signal })
+    expect(localFetch).toHaveBeenCalledExactlyOnceWith(
+      { conversationId: conversation, ...file },
+      { signal },
+    )
 
     remote.setState({ status: "closed", error: new Error("offline") })
     await expect(heldFiles(remoteConversation, file, signal)).rejects.toMatchObject({
