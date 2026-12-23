@@ -14,6 +14,7 @@
 use super::audit_mapping::{
     cancellation_reason, execution_outcome, invocation_stage, scheduling_cause, submission_mode,
 };
+use super::evidence_record::told_id;
 use crate::application::turn_telemetry::{turn_ended, turn_point, turn_resumed};
 use nessa_auth::application::ports::Clock;
 use nessa_sdk::{
@@ -30,7 +31,7 @@ use nessa_sdk::{
         sessions::AttachmentCause,
     },
 };
-use nessa_telemetry::{Event, Fact, Run, Telemetry, MOST_ID};
+use nessa_telemetry::{Event, Fact, Run, Telemetry};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
@@ -128,13 +129,18 @@ impl ObservedExecutionAudit {
         let Ok(mut admitted) = self.admitted.lock() else {
             return;
         };
+        let told_of_turn = !matches!(told, Told::OfNoTurn);
+        let otherwise = || match told_of_turn {
+            true => Run::of_work("turn"),
+            false => Run::here(),
+        };
         let (event, fact, run) = match told {
             Told::Admitted {
                 conversation,
                 execution,
                 event,
             } => {
-                let run = Run::current().unwrap_or_else(|| Run::of_work("turn"));
+                let run = Run::of_work("turn");
                 admitted.remember(&conversation, &execution, run.clone());
                 (Some(event), fact, Some(run))
             }
@@ -177,7 +183,7 @@ impl ObservedExecutionAudit {
             Told::OfNoTurn => (None, fact, None),
         };
         drop(admitted);
-        run.unwrap_or_else(Run::here).raise(fact);
+        run.unwrap_or_else(otherwise).raise(fact);
         if let Some(event) = event.filter(|_| self.telemetry.keeps_spans()) {
             self.telemetry.emit(event);
         }
@@ -227,7 +233,7 @@ fn told(record: &ExecutionAuditRecord, unix_ms: u64) -> Option<(Told, Fact)> {
     let turn = |name, conversation: &str, execution: &str| {
         Fact::new(name)
             .id("conversation", conversation)
-            .id("turn", turn_id(execution))
+            .id("turn", &told_id(execution))
     };
     match record {
         ExecutionAuditRecord::QueueAdmitted(record) => {
@@ -306,7 +312,7 @@ fn told(record: &ExecutionAuditRecord, unix_ms: u64) -> Option<(Told, Fact)> {
                 event: None,
             };
             let fact = turn("turn.joined_running_one", conversation, execution)
-                .id("running", turn_id(record.target().as_str()));
+                .id("running", &told_id(record.target().as_str()));
             Some((told, fact))
         }
         ExecutionAuditRecord::Finished(finish) => {
@@ -339,7 +345,7 @@ fn told(record: &ExecutionAuditRecord, unix_ms: u64) -> Option<(Told, Fact)> {
                 cause,
                 unix_ms,
             };
-            Some((told, fact.id("turn", turn_id(execution))))
+            Some((told, fact.id("turn", &told_id(execution))))
         }
         ExecutionAuditRecord::TurnResumed(record) => {
             let conversation = record.session_id().as_str();
@@ -355,7 +361,7 @@ fn told(record: &ExecutionAuditRecord, unix_ms: u64) -> Option<(Told, Fact)> {
                         unix_ms,
                     )),
                     turn("turn.resumed", conversation, execution)
-                        .id("next", turn_id(successor.as_str())),
+                        .id("next", &told_id(successor.as_str())),
                 ),
                 TurnResumption::Exhausted => (
                     None,
@@ -390,15 +396,6 @@ fn told(record: &ExecutionAuditRecord, unix_ms: u64) -> Option<(Told, Fact)> {
             ))
         }
         _ => None,
-    }
-}
-
-pub(super) fn turn_id(execution: &str) -> &str {
-    let made_here = ["resume-", "screen-"];
-    if made_here.iter().any(|start| execution.starts_with(start)) {
-        execution.get(..MOST_ID).unwrap_or(execution)
-    } else {
-        execution
     }
 }
 

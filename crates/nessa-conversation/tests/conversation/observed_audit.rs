@@ -204,132 +204,134 @@ fn admitted(turn: &str) -> ExecutionAuditRecord {
     ))
 }
 
-#[tokio::test]
-async fn spec_devrun_010_a_turn_ends_in_the_run_that_asked_for_it_without_telemetry_too() {
+async fn told_in_one_run(records: Vec<ExecutionAuditRecord>, part: &str) -> Vec<String> {
     let audit =
         ObservedExecutionAudit::new(Arc::new(Audit(true)), Telemetry::default(), Arc::new(Fixed));
-    let told = crate::told_facts::Told::new();
-    let (first, second, elsewhere) = (told.begin(), told.begin(), told.begin());
-    first.carry(audit.record(admitted("turn-1"))).await.unwrap();
-    second
-        .carry(audit.record(admitted("turn-2")))
-        .await
-        .unwrap();
-    let ends = [
-        finished(
-            "turn-2",
-            Err(PermissionCancellationReason::session_failed()),
-        ),
-        finished("turn-1", Ok(ExecutionOutcome::Completed)),
-        finished(
-            "turn-3",
-            Err(PermissionCancellationReason::session_closed()),
-        ),
-    ];
-    for end in ends {
-        elsewhere.carry(audit.record(end)).await.unwrap();
+    let told = crate::told_facts::Told::of_process();
+    let requested = told.begin();
+    for record in records {
+        requested.carry(audit.record(record)).await.unwrap();
     }
+    assert!(told.in_run(&requested).is_empty());
+    let lines = told.about(part);
+    assert!(lines.iter().all(|(run, _)| *run == lines[0].0));
+    lines.into_iter().map(|(_, line)| line).collect()
+}
 
-    let turn = |turn: &str| format!("conversation={CONVERSATION} turn={turn}");
+#[tokio::test]
+async fn spec_devrun_010_a_turn_has_one_run_of_its_own_to_its_end_without_telemetry_too() {
+    let failed = PermissionCancellationReason::session_failed();
+    let closed = PermissionCancellationReason::session_closed();
+    let ends = [
+        (
+            "own-1",
+            Ok(ExecutionOutcome::Completed),
+            "turn.finished outcome=completed",
+        ),
+        (
+            "own-2",
+            Ok(ExecutionOutcome::Cancelled),
+            "turn.stopped cause=cancelled",
+        ),
+        ("own-3", Err(failed), "turn.failed cause=session_failed"),
+        ("own-4", Err(closed), "turn.stopped cause=session_closed"),
+    ];
+    for (turn, result, ended) in ends {
+        let records = vec![admitted(turn), finished(turn, result)];
+        assert_eq!(
+            told_in_one_run(records, &format!("turn={turn}")).await,
+            [
+                format!("turn.admitted conversation={CONVERSATION} turn={turn} mode=queued"),
+                format!("{ended} turn={turn} conversation={CONVERSATION}"),
+            ]
+        );
+    }
     assert_eq!(
-        told.in_run(&first),
-        [
-            format!("turn.admitted {} mode=queued", turn("turn-1")),
-            format!("turn.finished outcome=completed turn=turn-1 conversation={CONVERSATION}"),
-        ]
-    );
-    assert_eq!(
-        told.in_run(&second),
-        [
-            format!("turn.admitted {} mode=queued", turn("turn-2")),
-            format!("turn.failed cause=session_failed turn=turn-2 conversation={CONVERSATION}"),
-        ]
-    );
-    assert_eq!(
-        told.in_run(&elsewhere),
-        ["turn.stopped cause=session_closed turn=turn-3"]
+        told_in_one_run(
+            vec![finished("own-5", Ok(ExecutionOutcome::Completed))],
+            "turn=own-5"
+        )
+        .await,
+        ["turn.finished outcome=completed turn=own-5"]
     );
 }
 
 #[tokio::test]
-async fn spec_devrun_010_a_turn_that_never_started_ends_in_its_run_and_one_that_joined_is_told() {
-    let (audit, ..) = observed(true);
-    let told = crate::told_facts::Told::new();
-    let (asked, elsewhere) = (told.begin(), told.begin());
+async fn spec_devrun_010_a_turn_that_never_started_or_joined_another_is_told() {
     let actor = ActionContext::new("owner", "credential", "request").unwrap();
     let conversation = SessionId::new(CONVERSATION).unwrap();
-    for turn in ["turn-1", "turn-2"] {
-        asked.carry(audit.record(admitted(turn))).await.unwrap();
-    }
-    let ends = [
-        ExecutionAuditRecord::QueueSettled(records().1),
-        ExecutionAuditRecord::QueueSettled(
-            QueueSettlementRecord::cancelled(
-                conversation.clone(),
-                ExecutionId::new("turn-2").unwrap(),
-                InvocationKind::Queued,
-                None,
-                SchedulingCause::SessionClosed,
-                actor.clone(),
-                Some(actor.clone()),
-            )
-            .unwrap(),
-        ),
-        ExecutionAuditRecord::SteeringAcknowledged(
-            SteeringAcknowledgementRecord::provider_acknowledged(
-                conversation,
-                ExecutionId::new("turn-3").unwrap(),
-                ExecutionId::new("turn-0").unwrap(),
-                actor,
-            ),
-        ),
-    ];
-    for end in ends {
-        elsewhere.carry(audit.record(end)).await.unwrap();
-    }
-
-    let of = format!("conversation={CONVERSATION}");
-    assert_eq!(
-        told.in_run(&asked)[2..],
-        [
-            format!("turn.failed {of} turn=turn-1 cause=dispatch_failed"),
-            format!("turn.cancelled {of} turn=turn-2 cause=session_closed"),
-        ]
+    let queued = |turn: &str| {
+        (
+            conversation.clone(),
+            ExecutionId::new(turn).unwrap(),
+            InvocationKind::Queued,
+        )
+    };
+    let (of, turn, kind) = queued("not-1");
+    let failed =
+        QueueSettlementRecord::automatic_attachment_failed(of, turn, kind, None, actor.clone());
+    let (of, turn, kind) = queued("not-2");
+    let cause = SchedulingCause::SessionClosed;
+    let by = Some(actor.clone());
+    let cancelled =
+        QueueSettlementRecord::cancelled(of, turn, kind, None, cause, actor.clone(), by);
+    let joined = SteeringAcknowledgementRecord::provider_acknowledged(
+        conversation,
+        ExecutionId::new("not-3").unwrap(),
+        ExecutionId::new("not-0").unwrap(),
+        actor,
     );
+    let of = format!("conversation={CONVERSATION}");
+    for (record, turn, line) in [
+        (
+            ExecutionAuditRecord::QueueSettled(failed.unwrap()),
+            "not-1",
+            format!("turn.failed {of} turn=not-1 cause=dispatch_failed"),
+        ),
+        (
+            ExecutionAuditRecord::QueueSettled(cancelled.unwrap()),
+            "not-2",
+            format!("turn.cancelled {of} turn=not-2 cause=session_closed"),
+        ),
+    ] {
+        assert_eq!(
+            told_in_one_run(vec![admitted(turn), record], &format!("turn={turn}")).await,
+            [format!("turn.admitted {of} turn={turn} mode=queued"), line]
+        );
+    }
     assert_eq!(
-        told.in_run(&elsewhere),
+        told_in_one_run(
+            vec![ExecutionAuditRecord::SteeringAcknowledged(joined)],
+            "turn=not-3"
+        )
+        .await,
         [format!(
-            "turn.joined_running_one {of} turn=turn-3 running=turn-0"
+            "turn.joined_running_one {of} turn=not-3 running=not-0"
         )]
     );
 }
 
 #[tokio::test]
-async fn spec_devrun_010_a_turn_a_person_stopped_did_not_finish_and_a_resumed_one_has_an_id() {
-    let (audit, ..) = observed(true);
+async fn spec_devrun_010_a_long_id_is_told_short_and_the_same_each_time() {
     let resumed = format!("resume-1-{}", "ab".repeat(32));
-    let told = crate::told_facts::told_in(async {
-        audit.record(admitted(&resumed)).await.unwrap();
-        let stopped = finished(&resumed, Ok(ExecutionOutcome::Cancelled));
-        audit.record(stopped).await.unwrap();
-    })
-    .await;
-    let turn = format!("turn=resume-1-{}a", "ab".repeat(15));
+    let short = crate::infrastructure::evidence_record::told_id(&resumed).into_owned();
+    assert_eq!(short.len(), "long-".len() + 16);
+    let records = vec![
+        admitted(&resumed),
+        finished(&resumed, Ok(ExecutionOutcome::Completed)),
+    ];
     assert_eq!(
-        told,
-        [
-            format!("turn.admitted conversation={CONVERSATION} {turn} mode=queued"),
-            format!("turn.stopped cause=cancelled {turn} conversation={CONVERSATION}"),
-        ]
+        told_in_one_run(records, &format!("turn={short}"))
+            .await
+            .len(),
+        2
     );
 }
 
 #[tokio::test]
 async fn spec_devrun_010_a_turn_whose_record_failed_is_not_told() {
     let (audit, ..) = observed(false);
-    let told = crate::told_facts::told_in(async {
-        audit.record(admitted("turn-1")).await.unwrap_err();
-    })
-    .await;
-    assert!(told.is_empty());
+    audit.record(admitted("unkept")).await.unwrap_err();
+    let told = crate::told_facts::Told::of_process();
+    assert!(told.about("turn=unkept").is_empty());
 }

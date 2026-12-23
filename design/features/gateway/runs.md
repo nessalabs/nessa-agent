@@ -121,11 +121,13 @@ name is not a valid record, and `fact` in the other audits.
 | `conversation.agent_switch_requested`, `agent_switch_step_reached`, `agent_switched`, `agent_switch_failed` | a conversation goes on with another agent or model | `conversation`, `from`, `to`, `step`, `cause`, `failure`, `request` |
 | `conversation.access_change_taken`, `access_change_deferred`, `access_change_refused`, `access_change_unconfirmed`, `access_change_undone`, `access_change_recovered` | what an agent may do without asking changes. `taken`: the agent took it, and it is saved next. `deferred`: the agent gets it when it starts. `undone` and `recovered`: how a change that wasn't finished ended | `conversation`, `from`, `to`, `request` |
 | `turn.requested` | somebody sends a message to an agent, in the run of that request. `origin`: a person, another agent, an app and so on | `conversation`, `turn`, `origin`, `request` |
-| `turn.admitted`, `finished`, `failed`, `stopped`, `cancelled`, `joined_running_one`, `resumed`, `left_ended` | the agent's queue takes the message, and what became of it. `cancelled`: it never started. `stopped`: it was cut short on purpose or because nobody was there for it any more. The id of a resumed turn is its first 40 characters. `joined_running_one`: the agent took it into the turn that was running | `conversation`, `turn`, `mode`, `outcome`, `cause`, `reason`, `running`, `next` |
+| `turn.admitted`, `finished`, `failed`, `stopped`, `cancelled`, `joined_running_one`, `resumed`, `left_ended` | the agent's queue takes the message, and what became of it. `cancelled`: it never started. `stopped`: it was cut short on purpose or because nobody was there for it any more. `joined_running_one`: the agent took it into the turn that was running | `conversation`, `turn`, `mode`, `outcome`, `cause`, `reason`, `running`, `next` |
 | `settings.change_requested`, `changed`, `unchanged`, `change_failed` | somebody changes something in Settings, or an app changes a project. `channel_folder_copied`: a project's folder was packed to be copied | `setting`, `channel`, `request` |
 
 A turn has a run of its own, called `turn`, from `admitted` to its end, also when
-that comes much later. `turn` is the same in the request that sent it. After a restart of Nessa, or past 4,096 turns, that run is forgotten:
+that comes much later. `turn` is the same in the request that sent it. A `turn` or
+`request` of more than 40 characters is told as `long-` and the start of its SHA-256,
+the same each time. After a restart of Nessa, or past 4,096 turns, that run is forgotten:
 then the end has a run of its own, and a turn that `finished`, `failed` or `stopped`
 is told without its conversation. So is one whose id two conversations used at once.
 A `cancelled` turn is told again when it could not be noted at first.
@@ -164,7 +166,8 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
   `background`.
 - A change whose audit record could not be kept at once is told in the run that
   keeps it later, often a background one: of the account key, or an app that was
-  removed. So is a sign-in to GitHub that ended because the vault locked. The facts
+  removed. So is a sign-in to GitHub that ended because the vault locked, and a
+  conversation whose deletion couldn't be finished at once. The facts
   of both runs carry the same `request`.
 - A read of records that answers `unverifiable` is told as a failure when the
   person's access could not be looked up. When what the read itself needs could not

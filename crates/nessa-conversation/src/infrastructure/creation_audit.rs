@@ -1,5 +1,6 @@
 //! Durable conversation-creation evidence, committed before creation is acknowledged.
 use super::audit_diagnostics::{observe_io, unavailable};
+use super::evidence_record::told_id;
 use crate::application::{
     ConversationCreationAudit, ConversationCreationAuditRecord, ConversationCreationCause,
     ConversationError, ConversationFuture, ConversationOwnershipState,
@@ -134,7 +135,7 @@ fn fact(record: &ConversationCreationAuditRecord) -> Fact {
     };
     Fact::new(name)
         .id("conversation", &record.conversation_id.to_string())
-        .id("request", &record.correlation_id)
+        .id("request", &told_id(&record.correlation_id))
 }
 
 fn ownership(value: ConversationOwnershipState) -> &'static str {

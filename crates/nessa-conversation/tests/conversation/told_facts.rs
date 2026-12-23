@@ -1,7 +1,7 @@
 use nessa_telemetry::{Event, Run, Runs, Shape, Sink, StartedBy, Telemetry, Value};
 use std::{
     future::Future,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
     time::Duration,
 };
 
@@ -27,10 +27,27 @@ impl Sink for Keeping {
     }
 }
 
+static PROCESS: OnceLock<Told> = OnceLock::new();
+
 impl Told {
+    pub(crate) fn of_process() -> &'static Self {
+        PROCESS.get_or_init(|| {
+            let told = Self::new();
+            Runs::new(told.telemetry.clone()).serve_process();
+            told
+        })
+    }
+
+    pub(crate) fn about(&self, part: &str) -> Vec<(String, String)> {
+        assert!(self.telemetry.flush(Duration::from_secs(10)));
+        let mut kept = self.kept.lock().unwrap().clone();
+        kept.retain(|(_, line)| line.contains(part));
+        kept
+    }
+
     pub(crate) fn new() -> Self {
         let kept = Arc::default();
-        let telemetry = Telemetry::new(vec![Box::new(Keeping(Arc::clone(&kept)))], 64).unwrap();
+        let telemetry = Telemetry::new(vec![Box::new(Keeping(Arc::clone(&kept)))], 4096).unwrap();
         Self { kept, telemetry }
     }
 

@@ -16,8 +16,7 @@
 //! record rather than contradicting one. The name is derived, never copied
 //! from input: the submission and request identities are whatever a caller
 //! sent.
-use super::evidence_record::{commit_new_evidence, digest_of};
-use super::observed_audit::turn_id;
+use super::evidence_record::{commit_new_evidence, digest_of, told_id};
 use crate::application::{
     ConversationError, ConversationFuture, ConversationTurnOriginAudit,
     ConversationTurnOriginAuditRecord, TurnOrigin,
@@ -61,12 +60,12 @@ impl ConversationTurnOriginAudit for DurableConversationTurnOriginAudit {
         let value = record_value(&id, &record);
         let fact = Fact::new("turn.requested")
             .id("conversation", &record.conversation_id.to_string())
-            .id("turn", turn_id(&record.execution_id))
+            .id("turn", &told_id(&record.execution_id))
             .word(
                 "origin",
                 record.origin.as_ref().map_or("unread", TurnOrigin::kind),
             )
-            .id("request", &record.request_id);
+            .id("request", &told_id(&record.request_id));
         let kept = commit_new_evidence(self.directory.clone(), id, value, MAX_RECORD_BYTES);
         Box::pin(async move {
             if kept.await? {
@@ -175,7 +174,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let audit = DurableConversationTurnOriginAudit::new(root.path().join("origins")).unwrap();
         let person = Some(TurnOrigin::Person {
-            device: Device::Desktop,
+            device: Device::Phone,
         });
         let told = crate::told_facts::told_in(async {
             audit.record(record(person.clone(), "one")).await.unwrap();

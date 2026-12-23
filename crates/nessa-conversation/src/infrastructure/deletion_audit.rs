@@ -12,6 +12,7 @@
 //! When the record was observed is this adapter's reading of its injected
 //! clock as it builds the record. It is not a claim about when anything was
 //! erased, which happens after the record is acknowledged.
+use super::evidence_record::told_id;
 use crate::{
     application::{
         ConversationDeletionAudit, ConversationDeletionAuditRecord, ConversationDeletionCause,
@@ -72,7 +73,7 @@ impl ConversationDeletionAudit for DurableConversationDeletionAudit {
         let fact = Fact::new("conversation.deleted")
             .id("conversation", &record.conversation_id.to_string())
             .word("agentSession", provider_erasure(record.provider_erasure))
-            .id("request", &record.correlation_id);
+            .id("request", &told_id(&record.correlation_id));
         Box::pin(async move {
             let new = nessa_telemetry::blocking(move || {
                 let destination = directory.join(format!("{id}.json"));

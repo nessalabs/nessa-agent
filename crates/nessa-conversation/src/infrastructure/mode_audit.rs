@@ -1,3 +1,4 @@
+use super::evidence_record::told_id;
 use crate::application::{
     ConversationAgentSwitch, ConversationError, ConversationFuture, ConversationModeApplication,
     ConversationModeAudit, ConversationModeAuditPhase, ConversationModeRequest, SwitchAuditPhase,
@@ -170,7 +171,7 @@ fn switch_fact(request: &ConversationAgentSwitch, phase: SwitchAuditPhase) -> Fa
         .id("from", request.prior_agent.name())
         .id("to", request.requested_agent.name())
         .word("cause", request.origin.as_str())
-        .id("request", &request.request_id)
+        .id("request", &told_id(&request.request_id))
 }
 
 fn mode_fact(request: &ConversationModeRequest, phase: ConversationModeAuditPhase) -> Fact {
@@ -195,7 +196,7 @@ fn mode_fact(request: &ConversationModeRequest, phase: ConversationModeAuditPhas
         .id("conversation", &request.conversation_id.to_string())
         .word("from", request.prior.as_str())
         .word("to", request.requested.as_str())
-        .id("request", &request.request_id)
+        .id("request", &told_id(&request.request_id))
 }
 
 pub(super) async fn write_telling(

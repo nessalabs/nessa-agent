@@ -127,10 +127,7 @@ export default story(
       assert.deepEqual(by("conversation.created"), ["conversation.create"])
       assert.deepEqual(by("conversation.deleted"), ["conversation.delete"])
       assert.deepEqual(by("turn.admitted"), ["turn", "turn"])
-      assert.deepEqual(by("turn.requested"), [
-        "conversation.submit",
-        "conversation.submit",
-      ])
+      assert.deepEqual(by("turn.requested"), ["conversation.send", "conversation.send"])
       const asked = told.filter(({ event }) => event === "turn.admitted")
       const done = told.filter(({ event }) => event === "turn.finished")
       assert.deepEqual(

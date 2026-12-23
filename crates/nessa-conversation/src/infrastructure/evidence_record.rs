@@ -9,9 +9,11 @@
 use crate::application::{ConversationError, ConversationFuture};
 use nessa_local_storage::{open, sync_directory, OpenMode, PrivateTempFile};
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_telemetry::MOST_ID;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
+    borrow::Cow,
     io::{self, ErrorKind, Read, Write},
     path::{Path, PathBuf},
 };
@@ -177,6 +179,13 @@ fn comparable(mut value: Value) -> Value {
         .as_object_mut()
         .and_then(|object| object.remove(MAY_DIFFER_BETWEEN_WRITERS));
     value
+}
+
+pub(super) fn told_id(id: &str) -> Cow<'_, str> {
+    if id.len() <= MOST_ID {
+        return Cow::Borrowed(id);
+    }
+    Cow::Owned(format!("long-{}", &digest_of(id.as_bytes())[..16]))
 }
 
 pub(super) fn digest_of(bytes: &[u8]) -> String {
