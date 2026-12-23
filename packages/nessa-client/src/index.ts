@@ -3,6 +3,7 @@ export type { ConnectedClient } from "./entrances/connected-client.js"
 export { FileMismatch } from "./application/client-files.js"
 export type {
   AppResourceParams,
+  ChatFiles,
   ClientFiles,
   FileOptions,
   FileUpload,

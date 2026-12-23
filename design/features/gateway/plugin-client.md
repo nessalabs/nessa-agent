@@ -21,8 +21,10 @@ Sources:
   the connection: `PageSession` sends each request to the window as `nessa/call`, in
   place of a WebSocket. So a method opened to plugins is in every page with nothing
   written for them.
-- `nessa.attachments` is beside it, because putting a file's bytes into a chat is
-  several calls and a check, and no method.
+- `nessa.client.files` is no topic of methods: putting a file's bytes into a chat,
+  and reading them back, is several calls and a check. It is the app's own
+  `client.files` ([GROUPS](../client/groups.md)), so both name a refusal alike.
+  Only the way the bytes travel is the page's.
 - The window relays as before ([PLUGIN-003](plugins.md)): on the app's own
   session, with Cedar's one decision at the gateway. The page's client keeps no
   list of methods and checks no right. What `nessa.client` leaves out comes from
@@ -97,10 +99,12 @@ Sources:
 - **PAGECLIENT-006**: Nessa's CSS tokens in the page follow its theme, and
   `nessa.theme` with them. `onTheme` hears a change of theme, not of tokens alone.
   Required scenarios: tokens-follow-theme
-- **PAGECLIENT-007**: `nessa.attachments.upload` works in a page. The bytes go over the
+- **PAGECLIENT-007**: `nessa.client.files` works in a page. An upload goes over the
   plugin's session, one piece after another, and the last answer is what the chat
-  keeps. A refusal has the code the same upload has elsewhere.
-  Required scenarios: uploads-in-pieces, upload-refusal-named, page-works-with-artifacts
+  keeps. A refusal has the code the same upload has elsewhere, and says whether
+  anything was stored when the gateway did. A file is read back in ranges, and
+  handed over only when it is the one named.
+  Required scenarios: uploads-in-pieces, upload-refusal-named, reads-back-checked, page-works-with-artifacts
 - **PAGECLIENT-008**: `nessa.client` has a plugin's calls by topic
   ([GROUPS-006](../client/groups.md)), and each keeps the rules of every call
   ([calls](../client/calls.md)) over the page's session. A refusal says whether the

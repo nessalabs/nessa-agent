@@ -61,8 +61,8 @@ Sources:
 - The upload route does not say whether anything was stored, so a refused upload
   says `applied: "unknown"` until it does. The one refusal that leaves the ticket
   unspent is `temporarily_unavailable`.
-- A plugin's page keeps its own `attachments`, which sends a file in pieces
-  because it has no network.
+- A plugin's page has `upload` and `read` of the same `files`. It sends a file in
+  pieces over its session, because it has no network.
 
 ## Observations and assumptions
 
