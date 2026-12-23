@@ -125,9 +125,9 @@ export function filesThatUse(sources, { from, modules }, crates) {
 
 function countFailures(sources, entry, crates, before) {
   const { from, to } = entry
-  if (!entry.modules)
+  if (!entry.modules || entry.files === undefined)
     return [
-      `${CRATE_INCLUDES}: ${includeKey(entry)} had "modules" and "files" on the base; keep them`,
+      `${CRATE_INCLUDES}: ${includeKey(entry)} needs both "modules" and "files", as a count or its base has them`,
     ]
   const modules = [...new Set([...entry.modules, ...(before?.modules ?? [])])]
   const files = filesThatUse(sources, { from, modules }, crates)
@@ -170,7 +170,7 @@ export function crateIncludeFailures(sources, table, crates, base = null) {
       const before = base?.includes.find(
         (other) => other.modules && includeKey(other) === includeKey(entry),
       )
-      if (entry.modules || before)
+      if (entry.modules || entry.files !== undefined || before)
         failures.push(...countFailures(sources, entry, crates, before))
     }
   }
