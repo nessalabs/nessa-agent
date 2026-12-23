@@ -1952,7 +1952,8 @@ queried workspace configuration. The check and its Cargo fixture run once in the
 platform-independent `gateway-contract` job with bare Node and Cargo.
 `scripts/architecture/database-free-crates.mjs`, run by the same check, asks
 Cargo about nessa-session-records alone and refuses a database, one of our I/O
-tools or an adapter anywhere below it.
+tools or an adapter anywhere below it. It also refuses the session store
+anywhere below nessa-client-core.
 
 ### New-context layout from day one
 
