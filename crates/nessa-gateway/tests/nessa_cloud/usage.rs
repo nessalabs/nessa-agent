@@ -148,12 +148,12 @@ enum Weather {
 }
 
 #[derive(Clone)]
-struct Cloud {
+struct Service {
     weather: Weather,
     asked: Arc<Mutex<Vec<(String, String)>>>,
 }
 
-async fn answer(State(cloud): State<Cloud>, uri: Uri, headers: HeaderMap) -> Response {
+async fn answer(State(cloud): State<Service>, uri: Uri, headers: HeaderMap) -> Response {
     cloud.asked.lock().unwrap().push((
         uri.to_string(),
         headers[header::AUTHORIZATION].to_str().unwrap().into(),
@@ -172,7 +172,7 @@ async fn answer(State(cloud): State<Cloud>, uri: Uri, headers: HeaderMap) -> Res
 }
 
 async fn asks(weather: Weather) -> (Result<AccountUsage, UsageRefusal>, Vec<(String, String)>) {
-    let cloud = Cloud {
+    let cloud = Service {
         weather,
         asked: Arc::default(),
     };

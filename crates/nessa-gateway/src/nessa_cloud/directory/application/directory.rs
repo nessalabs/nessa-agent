@@ -194,7 +194,9 @@ impl NessaCloudDirectory {
         let mut result = self.put(held, content, seq, now_ms).await;
         if let Err(DevicesError::StaleSeq { current }) = result {
             seq = current + 1;
-            result = self.put(held, content, seq, now_ms).await;
+            if held.holding.may_go_on().is_ok() {
+                result = self.put(held, content, seq, now_ms).await;
+            }
         }
         let event = match result {
             Ok(listed) => {

@@ -27,6 +27,7 @@ sha2 = "0.10"
 tokio = { version = "1", features = ["rt", "sync"] }
 tracing = "0.1"
 url = "2"
+zeroize = "=1.9.0"
 
 [dev-dependencies]
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }
@@ -35,7 +36,6 @@ nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-publish = { path = ".", features = ["stand-in"] }
 axum = "0.8"
 tempfile = "3"
-zeroize = "=1.9.0"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time"] }
 
 [lints]

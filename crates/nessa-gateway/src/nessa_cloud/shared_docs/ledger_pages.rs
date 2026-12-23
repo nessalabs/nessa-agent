@@ -64,7 +64,12 @@ impl SharedPages for LedgerPages {
     async fn shared(&self) -> Result<SharedNow, NotKnown> {
         let looked = self.signed_in.pass().await.map_err(|_| NotKnown)?;
         let Some(pass) = looked else {
-            return Ok(SharedNow::default());
+            let is_leaving = self.signed_in.is_ending();
+            return if is_leaving {
+                Err(NotKnown)
+            } else {
+                Ok(SharedNow::default())
+            };
         };
         let records = self.ledger.pages(&pass.session().account).await;
         let records = records.map_err(|_| NotKnown)?;

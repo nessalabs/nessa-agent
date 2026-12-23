@@ -38,7 +38,13 @@ fn not_signed_in(problem: AccountProblem) -> WireProblem {
     }
 }
 
-struct OneSignIn(Result<(HttpPages, String), WireProblem>);
+pub(in crate::nessa_cloud) struct OneSignIn(Result<(HttpPages, String), WireProblem>);
+
+impl OneSignIn {
+    pub fn of(service: HttpPages, account: String) -> Self {
+        Self(Ok((service, account)))
+    }
+}
 
 #[async_trait]
 impl PagesWire for SignedInWire {

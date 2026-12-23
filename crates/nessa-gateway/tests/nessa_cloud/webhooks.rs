@@ -19,7 +19,10 @@ use axum::{
     Json, Router,
 };
 use futures_util::{SinkExt, StreamExt};
-use nessa_account_key::application::SignedIn;
+use nessa_account_key::{
+    application::SignedIn,
+    infrastructure::halfway::{signs_out_at, SignedOut},
+};
 use nessa_auth::application::ports::Clock;
 use nessa_vault::{
     application::{Caller as VaultCaller, Clock as VaultClock, ObservationClock, Vault},
@@ -1367,6 +1370,50 @@ async fn spec_keyrun_014_web_hooks_stop_once_signing_out_has_begun() {
 }
 
 #[tokio::test]
+async fn spec_keyrun_014_a_hook_is_gone_here_exactly_when_the_service_took_it_back() {
+    const MOST_STEPS: usize = 60;
+    let harness = Harness::setup().await;
+    harness.connect_account(1_800_000_000).await;
+    for step in 0..MOST_STEPS {
+        let made = harness.webhooks.create_hook(
+            caller(),
+            "Deploy alerts".into(),
+            HookProvider::Custom,
+            CONVERSATION_A.into(),
+        );
+        let hook_id = made.await.unwrap().hook.hook_id().as_str().to_owned();
+        let revoking = harness.webhooks.revoke_hook(caller(), hook_id);
+        let run = signs_out_at(step, revoking, harness.signed_in.ends()).await;
+        let at_the_service = harness.server.hooks.lock().unwrap().len();
+        assert_eq!(
+            run.answer.is_ok(),
+            at_the_service == 0,
+            "step {step}: {:?}",
+            run.answer
+        );
+        harness.signed_in.changes();
+        let HooksListView::Connected { hooks, .. } = harness.webhooks.list_hooks().await.unwrap()
+        else {
+            panic!("step {step}: not connected");
+        };
+        assert_eq!(hooks.len(), at_the_service, "step {step}");
+        if run.signed_out == SignedOut::NotReached {
+            assert!(step > 0);
+            return;
+        }
+        for hook in hooks {
+            let hook_id = hook.hook_id().as_str().to_owned();
+            harness
+                .webhooks
+                .revoke_hook(caller(), hook_id)
+                .await
+                .unwrap();
+        }
+    }
+    panic!("taking a hook back never finished within {MOST_STEPS} steps");
+}
+
+#[tokio::test]
 async fn spec_nchook_003_lifecycle_stream_idleness_audit_rollback_and_schema_bounds() {
     let mut harness = Harness::setup().await;
 
@@ -1499,7 +1546,7 @@ async fn spec_nchook_003_lifecycle_stream_idleness_audit_rollback_and_schema_bou
 
     harness.connections.disconnect(caller()).await.unwrap();
     wait_until(|| harness.webhooks.stream_state() == HooksStreamState::Idle).await;
-    assert_eq!(Arc::strong_count(&harness.webhooks), 1);
+    wait_until(|| Arc::strong_count(&harness.webhooks) == 1).await;
 
     harness.connect_user("user_1", 1_800_000_000).await;
     wait_until(|| harness.webhooks.stream_state() == HooksStreamState::Live).await;

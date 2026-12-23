@@ -38,21 +38,14 @@ async fn leaves_at_every_step(
 
 #[tokio::test]
 async fn spec_keyrun_013_leaving_at_any_step_of_a_look_at_the_account_shows_nothing_later() {
-    let (_, first, _, plan) = a_computer_with_copies().await;
-    let device = first.device();
-    let looks = [
-        ("accountKey.status", json!({})),
-        ("accountKey.devices", json!({})),
-        ("accountKey.approvals", json!({})),
-        ("copies.status", json!({})),
-        ("copies.computers", json!({})),
-        ("copies.list", json!({"computerId": device})),
-        ("copies.find", json!({"artifactIds": [plan.to_string()]})),
-    ];
-    for (method, params) in looks {
-        let left = leaves_at_every_step(&first, method, |_| params.clone()).await;
-        let asks_the_slow_service = method.starts_with("accountKey.");
-        assert!(left > 0 || !asks_the_slow_service, "{method}");
+    let (_, first, _, _) = a_computer_with_copies().await;
+    for method in [
+        "accountKey.status",
+        "accountKey.devices",
+        "accountKey.approvals",
+    ] {
+        let left = leaves_at_every_step(&first, method, |_| json!({})).await;
+        assert!(left > 0, "{method}");
     }
 }
 

@@ -2,7 +2,7 @@ use std::sync::{Arc, OnceLock, Weak};
 
 use async_trait::async_trait;
 use nessa_builders::{
-    application::{Caller as BuildersCaller, PageBuilders},
+    application::{Caller as BuildersCaller, PageBuilders, Pages},
     domain::{BuildersProblem, PagesProblem},
 };
 use nessa_cloud_contract::Page;
@@ -21,10 +21,25 @@ impl BuildersGate {
         let _ = self.builders.set(Arc::downgrade(builders));
     }
 
-    async fn builders(&self) -> Result<PageBuilders, LedgerUnavailable> {
-        let builders = self.builders.get().and_then(Weak::upgrade);
+    #[must_use]
+    pub fn asking(&self, pages: Arc<dyn Pages>) -> Arc<dyn Builders> {
+        Arc::new(BuildersOfOneSignIn {
+            builders: self.builders.get().cloned(),
+            pages,
+        })
+    }
+}
+
+struct BuildersOfOneSignIn {
+    builders: Option<Weak<PageBuilders>>,
+    pages: Arc<dyn Pages>,
+}
+
+impl BuildersOfOneSignIn {
+    fn builders(&self) -> Result<PageBuilders, LedgerUnavailable> {
+        let builders = self.builders.as_ref().and_then(Weak::upgrade);
         let builders = builders.ok_or(LedgerUnavailable)?;
-        Ok(builders.for_one_sign_in().await)
+        Ok(builders.asking(self.pages.clone()))
     }
 }
 
@@ -65,9 +80,9 @@ fn unanswered(problem: BuildersProblem) -> PageProblem {
 }
 
 #[async_trait]
-impl Builders for BuildersGate {
+impl Builders for BuildersOfOneSignIn {
     async fn everyone(&self, page: &str) -> Vec<Builder> {
-        let Ok(builders) = self.builders().await else {
+        let Ok(builders) = self.builders() else {
             return Vec::new();
         };
         builders
@@ -94,8 +109,7 @@ impl Builders for BuildersGate {
         version: u32,
     ) -> Result<bool, PageProblem> {
         has_live(
-            self.builders()
-                .await?
+            self.builders()?
                 .may_go_live(&asking(caller), page, artifact, version)
                 .await,
         )
@@ -106,8 +120,7 @@ impl Builders for BuildersGate {
         page: &Page,
         release: &str,
     ) -> Result<bool, PageProblem> {
-        self.builders()
-            .await?
+        self.builders()?
             .draft_has_live(page, release)
             .await
             .map_err(unanswered)
@@ -120,24 +133,21 @@ impl Builders for BuildersGate {
         artifact: &str,
         release: &str,
     ) -> Result<Option<u32>, PageProblem> {
-        self.builders()
-            .await?
+        self.builders()?
             .version_with(&asking(caller), page, artifact, release)
             .await
             .map_err(unanswered)
     }
 
     async fn made(&self, page: &str, release: &str, digest: &str) -> Result<(), LedgerUnavailable> {
-        self.builders()
-            .await?
+        self.builders()?
             .made(page, release, digest)
             .await
             .map_err(|_| LedgerUnavailable)
     }
 
     async fn page_is_gone(&self, page: &str) -> Result<(), LedgerUnavailable> {
-        self.builders()
-            .await?
+        self.builders()?
             .forget_page(page)
             .await
             .map_err(|_| LedgerUnavailable)

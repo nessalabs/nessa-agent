@@ -12,6 +12,7 @@ use nessa_telemetry::{send_to, ServiceAnswer};
 use reqwest::{Method, StatusCode};
 use serde::{de::DeserializeOwned, Serialize};
 use url::Url;
+use zeroize::Zeroizing;
 
 use crate::application::{Holding, KeyDirectory, KeyServices};
 use crate::domain::KeyServiceProblem;

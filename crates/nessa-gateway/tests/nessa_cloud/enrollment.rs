@@ -316,7 +316,7 @@ fn mint_signed_bundle(
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&payload_bytes),
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(signature.as_ref()),
     );
-    let outer = outer_override.unwrap_or_else(|| {
+    let mut outer = outer_override.unwrap_or_else(|| {
         json!({
             "userId": user_id,
             "username": "nessa-dev",
@@ -328,6 +328,18 @@ fn mint_signed_bundle(
             "hooksAdmissionToken": token,
         })
     });
+    if outer.get("accountToken").is_none() {
+        outer["accountToken"] = json!(account_token(
+            issuer,
+            json!({
+                "kind": "account",
+                "account": user_id,
+                "device": gateway.device_id(),
+                "issuedAtMs": 1_750_000_000_000u64,
+                "expiresAtMs": 1_750_086_400_000u64,
+            }),
+        ));
+    }
     let mut outer_obj = outer;
     if let Some(map) = outer_obj.as_object_mut() {
         map.entry("hooksAdmissionToken")
@@ -585,15 +597,29 @@ fn spec_ncloud_004_account_token_is_kept_for_its_account_and_device_only() {
 }
 
 #[test]
-fn spec_ncloud_004_sign_in_without_an_account_token_still_connects() {
+fn spec_ncloud_004_sign_in_without_an_account_token_is_refused() {
     let (issuer, issuer_pk) = issuer_pair();
     let verifier = Ed25519CloudTokenVerifier::from_config(&test_config(issuer_pk));
     let gateway = GatewayPublicKey::from_bytes([0x11; 32]);
-    let bundle = mint_signed_bundle(&issuer, gateway, "user_1", "free", 1_800_000_000, None);
-    let connection = verifier
-        .verify_callback_bundle(&bundle, gateway, 1_750_000_000)
-        .unwrap();
-    assert_eq!(connection.account_access(), None);
+    let outer = json!({
+        "userId": "user_1",
+        "tier": "free",
+        "expiresAt": 1_800_000_000u64,
+        "hooksUrl": "https://eu1.hooks.nessalabs.ai",
+        "accountToken": null,
+    });
+    let bundle = mint_signed_bundle(
+        &issuer,
+        gateway,
+        "user_1",
+        "free",
+        1_800_000_000,
+        Some(outer),
+    );
+    assert_eq!(
+        verifier.verify_callback_bundle(&bundle, gateway, 1_750_000_000),
+        Err(BundleProblem::MalformedJson)
+    );
 }
 
 #[test]

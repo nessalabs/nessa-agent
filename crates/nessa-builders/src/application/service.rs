@@ -64,10 +64,16 @@ impl PageBuilders {
     }
 
     pub async fn for_one_sign_in(&self) -> Self {
-        let mut parts = self.parts.clone();
-        if let Some(pages) = parts.pages.for_one_sign_in().await {
-            parts.pages = pages;
-        }
+        let pages = self.parts.pages.for_one_sign_in().await;
+        self.asking(pages.unwrap_or_else(|| self.parts.pages.clone()))
+    }
+
+    #[must_use]
+    pub fn asking(&self, pages: Arc<dyn Pages>) -> Self {
+        let parts = BuildersParts {
+            pages,
+            ..self.parts.clone()
+        };
         Self { parts }
     }
 

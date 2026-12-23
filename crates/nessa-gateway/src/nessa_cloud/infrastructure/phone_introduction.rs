@@ -66,6 +66,7 @@ impl CloudIntroductionVerifier {
             .map_err(|_| IntroductionRefusal::Invalid)?;
         match self.signed_in.pass().await {
             Ok(Some(pass)) if pass.session().account == claims.user_id => {}
+            Ok(None) if self.signed_in.is_ending() => return Err(IntroductionRefusal::Unavailable),
             Ok(_) => return Err(IntroductionRefusal::NotThisAccount),
             Err(_) => return Err(IntroductionRefusal::Unavailable),
         }

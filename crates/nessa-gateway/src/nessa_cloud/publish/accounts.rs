@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_builders::infrastructure::WirePages;
 use nessa_publish::{
     application::{Account, AccountProblem, Accounts, Session},
     infrastructure::HttpPages,
@@ -9,6 +10,7 @@ use url::Url;
 
 use crate::nessa_cloud::{
     application::{CloudError, HeldConnections},
+    builders::{BuildersGate, OneSignIn},
     domain::CloudTier,
     infrastructure::{service_client, SERVICE_ANSWERS_WITHIN},
 };
@@ -50,11 +52,27 @@ impl SignedInAccounts {
     }
 }
 
+pub struct PublishingAccounts {
+    accounts: Arc<SignedInAccounts>,
+    builders: Arc<BuildersGate>,
+}
+
+impl PublishingAccounts {
+    pub fn new(accounts: Arc<SignedInAccounts>, builders: Arc<BuildersGate>) -> Self {
+        Self { accounts, builders }
+    }
+}
+
 #[async_trait]
-impl Accounts for SignedInAccounts {
+impl Accounts for PublishingAccounts {
     async fn session(&self) -> Result<Session, AccountProblem> {
-        let (pages, account) = self.service().await?;
+        let (pages, account) = self.accounts.service().await?;
+        let wire = OneSignIn::of(pages.clone(), account.id.clone());
+        let builders = self
+            .builders
+            .asking(Arc::new(WirePages::new(Arc::new(wire))));
         Ok(Session {
+            builders,
             pages: Arc::new(pages),
             account,
         })

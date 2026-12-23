@@ -66,7 +66,7 @@ pub fn order_by(keys: &AccountKeys, initiator: Initiator) -> Order {
 
 pub fn at_once<Value>(work: impl Future<Output = Value>) -> Value {
     let mut context = Context::from_waker(Waker::noop());
-    match pin!(work).poll(&mut context) {
+    match pin!(tokio::task::unconstrained(work)).poll(&mut context) {
         Poll::Ready(value) => value,
         Poll::Pending => panic!("a sign-in at hand was waited for"),
     }

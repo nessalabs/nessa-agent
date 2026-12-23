@@ -74,6 +74,7 @@ struct Entrance {
     sign_ins: Arc<dyn SignIns>,
     state: Mutex<State>,
     left: Notify,
+    shuts: Notify,
 }
 
 pub struct SignedIn {
@@ -216,6 +217,7 @@ impl SignedIn {
                 sign_ins,
                 state: Mutex::default(),
                 left: Notify::new(),
+                shuts: Notify::new(),
             }),
             changed: Notify::new(),
             known: watch::Sender::default(),
@@ -244,6 +246,7 @@ impl SignedIn {
             let held = state.held.as_ref();
             held.and_then(|held| held.opening.clone())
         };
+        self.entrance.shuts.notify_waiters();
         let Some(opening) = over else {
             return;
         };
@@ -280,6 +283,9 @@ impl SignedIn {
     pub async fn pass(&self) -> Result<Option<Pass>, StoreProblem> {
         for _ in 0..MOST_READS {
             let generation = self.generation().ok_or(StoreProblem::Locked)?;
+            let shuts = self.entrance.shuts.notified();
+            tokio::pin!(shuts);
+            shuts.as_mut().enable();
             let changes = {
                 let state = hold(&self.entrance.state);
                 if state.door.is_shut() {
@@ -292,7 +298,11 @@ impl SignedIn {
                     _ => state.changes,
                 }
             };
-            let read = self.entrance.sign_ins.read().await?;
+            let read = tokio::select! {
+                biased;
+                () = shuts => return Ok(None),
+                read = self.entrance.sign_ins.read() => read?,
+            };
             self.knows(changes, generation, read)?;
         }
         Err(StoreProblem::Unavailable)

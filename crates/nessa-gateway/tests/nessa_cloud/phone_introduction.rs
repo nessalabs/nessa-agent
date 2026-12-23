@@ -170,7 +170,7 @@ async fn spec_keyrun_014_no_phone_is_introduced_once_signing_out_has_begun() {
     cloud.signed_in.ends().await;
     assert_eq!(
         verify(&cloud, &wire, GATEWAY, DEVICE).await,
-        Err(IntroductionRefusal::NotThisAccount)
+        Err(IntroductionRefusal::Unavailable)
     );
     cloud.signed_in.changes();
     assert!(verify(&cloud, &wire, GATEWAY, DEVICE).await.is_ok());

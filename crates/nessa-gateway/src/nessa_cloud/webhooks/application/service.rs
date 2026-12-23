@@ -507,7 +507,7 @@ impl NessaCloudWebhooks {
             return Err(map_control_error(control_err));
         }
 
-        if let Err(err) = still_here(&held) {
+        if let Err(err) = may_finish(&held) {
             let cause = if err == WebhooksError::VaultLocked {
                 "vault_locked"
             } else {
@@ -572,7 +572,6 @@ impl NessaCloudWebhooks {
     pub async fn quota(&self) -> Result<QuotaSummary, WebhooksError> {
         let generation = self.access.generation().ok_or(WebhooksError::VaultLocked)?;
         let held = self.active_connection_in(generation).await?;
-        let owner = ActiveHooksOwner::of(&held);
         let result = self.control.fetch_quota(held.connection.hooks_url()).await;
         still_here(&held)?;
         match result {
@@ -1171,7 +1170,7 @@ impl NessaCloudWebhooks {
             }
         };
 
-        if still_here(&held).is_err() {
+        if may_finish(&held).is_err() {
             return DeliveryDisposition::TransientPause;
         }
 
@@ -1298,10 +1297,18 @@ impl CloudConnectionWatcher for NessaCloudWebhooks {
 }
 
 fn still_here(held: &HeldConnection) -> Result<(), WebhooksError> {
-    held.holding.may_go_on().map_err(|over| match over {
+    held.holding.may_go_on().map_err(no_longer)
+}
+
+fn may_finish(held: &HeldConnection) -> Result<(), WebhooksError> {
+    held.holding.still().map_err(no_longer)
+}
+
+fn no_longer(over: Over) -> WebhooksError {
+    match over {
         Over::VaultLocked => WebhooksError::VaultLocked,
         Over::SignedOut => WebhooksError::NotConnected,
-    })
+    }
 }
 
 enum DeliveryDisposition {

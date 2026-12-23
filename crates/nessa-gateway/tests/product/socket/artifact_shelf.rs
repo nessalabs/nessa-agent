@@ -81,7 +81,6 @@ impl Here {
             accounts: publishing.signed.clone(),
             artifacts: Arc::new(Held),
             keys: Arc::new(OneKey),
-            builders: Arc::new(JustMe::new("user_1")),
             shared: Arc::new(AppsStay),
             ledger: ledger.clone(),
             audit: publishing.audit.clone(),
@@ -294,6 +293,7 @@ async fn spec_pagebuild_022_a_stop_before_the_page_is_linked() {
             badge: true,
         },
         pages: here.publishing.cloud.clone(),
+        builders: Arc::new(JustMe::new("user_1")),
     });
     for _ in 0..4 {
         here.publishing
