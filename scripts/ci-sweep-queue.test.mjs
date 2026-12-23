@@ -4,7 +4,7 @@ import test from "node:test"
 
 import { mainRunPlan } from "./ci-main-run.mjs"
 import {
-  cannotBeCancelled,
+  answeredStatus,
   closedPullSweepPlan,
   GH_API_MAX_BUFFER,
   mainSweepPlan,
@@ -283,15 +283,17 @@ test("just before a cancel, a started main run and a branch with an open pull re
   assert.equal(asked.at(-1), "repos/acme/app/pulls?state=open&head=acme%3Aa%2Fb")
 })
 
-test("a run GitHub refuses to cancel does not fail the sweep, any other error does", () => {
-  const failed = (answer) => new Error(`Command failed: gh api\ngh: ${answer}`)
-  assert.ok(
-    cannotBeCancelled(
-      failed("Cannot cancel a workflow run that has not been queued yet. (HTTP 409)"),
-    ),
+test("a failed call is classified by the status in GitHub's answer, never by its text", () => {
+  const failed = (stdout) => Object.assign(new Error("HTTP 409"), { stdout })
+  assert.equal(
+    answeredStatus(failed('{"message":"Cannot cancel","status":"409"}')),
+    "409",
   )
-  assert.ok(!cannotBeCancelled(failed("Resource not accessible (HTTP 403)")))
-  assert.ok(!cannotBeCancelled(failed("Server Error (HTTP 502)")))
+  assert.equal(answeredStatus(failed('{"message":"HTTP 409","status":"403"}')), "403")
+  assert.equal(answeredStatus(failed('{"message":"HTTP 409"}')), null)
+  assert.equal(answeredStatus(failed("<html>502</html>")), null)
+  assert.equal(answeredStatus(failed("")), null)
+  assert.equal(answeredStatus(new Error("HTTP 409")), null)
 })
 
 test("gh api calls allocate at least 32 MiB of stdout buffer", () => {

@@ -61,7 +61,15 @@ function isNewer(run, other) {
 const stillSwept = (planned, status) =>
   (planned.closedBranch ? UNFINISHED_STATUSES : WAITING_STATUSES).includes(status)
 
-export const cannotBeCancelled = (error) => /\(HTTP 409\)/.test(error.message)
+const CONFLICT = "409"
+
+export function answeredStatus(failure) {
+  try {
+    return JSON.parse(failure.stdout).status ?? null
+  } catch {
+    return null
+  }
+}
 
 export const GH_API_MAX_BUFFER = 32 * 1024 * 1024
 
@@ -132,7 +140,7 @@ if (invoked) {
         }
         gh(["-X", "POST", `repos/${repository}/actions/runs/${run.id}/cancel`])
       } catch (error) {
-        if (cannotBeCancelled(error)) {
+        if (answeredStatus(error) === CONFLICT) {
           process.stderr.write(`GitHub will not cancel run ${run.id}, left alone\n`)
           skipped += 1
           continue
