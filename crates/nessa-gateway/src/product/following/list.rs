@@ -24,7 +24,7 @@ use nessa_protocol::product::generated::{
     ConversationListFollowed, ConversationLive, ConversationRow, ConversationsLive,
     ConversationsShared, FOLLOW_ASK_AGAIN_MS,
 };
-use nessa_session_view::domain::ConversationId;
+use nessa_session_view::{domain::ConversationId, view::ConversationListEntry};
 use nessa_timer::clock;
 use serde::Serialize;
 use serde_json::Value;
@@ -229,11 +229,15 @@ impl Followed for ConversationList {
         let at = after.and_then(|place| self.places.read(&reach, owners.len(), place));
         let since = at.as_ref();
         let found = patiently(|| reading.found(&owners, since)).await?;
-        let ids = row_ids(&found.told);
+        let live = patiently(|| reading.live()).await?;
+        let mut ids = row_ids(&found.told);
+        ids.extend(live.iter().map(|chat| chat.conversation_id.clone()));
         admit_index_rows(&state, session, ids.iter().map(String::as_str))
             .await
             .map_err(not_read)?;
-        let live = patiently(|| reading.live()).await?;
+        if found.start {
+            self.live.clear();
+        }
         let sees_shared = reading.sees_shared().await?;
         if self.shared_is_old || sees_shared != self.sees_shared {
             let (shared, complete) = reading.shared(sees_shared).await?;
@@ -443,17 +447,7 @@ impl Reading<'_> {
             .service
             .listed_rows(who, self.archived, &scope, &left)
             .await?;
-        let mut listed: HashMap<_, _> = listed
-            .into_iter()
-            .map(|entry| (entry.conversation_id.clone(), entry))
-            .collect();
-        for (_, told) in told {
-            if let Told::Left(id) = told {
-                if let Some(entry) = listed.remove(&id.to_string()) {
-                    *told = Told::Row(Box::new(wire_row(entry)));
-                }
-            }
-        }
+        say_where_they_are_now(told, listed);
         Ok(())
     }
 
@@ -523,6 +517,20 @@ fn ends<'a>(from: u64, cursors: impl Iterator<Item = Option<&'a ChangeCursor>>) 
         next = revision;
     }
     ends
+}
+
+fn say_where_they_are_now(told: &mut [(Vec<u64>, Told)], listed: Vec<ConversationListEntry>) {
+    let listed: HashMap<_, _> = listed
+        .into_iter()
+        .map(|entry| (entry.conversation_id.clone(), entry))
+        .collect();
+    for (_, told) in told {
+        if let Told::Left(id) = told {
+            if let Some(entry) = listed.get(&id.to_string()) {
+                *told = Told::Row(Box::new(wire_row(entry.clone())));
+            }
+        }
+    }
 }
 
 fn row_ids(told: &[(Vec<u64>, Told)]) -> Vec<String> {

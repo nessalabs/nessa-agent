@@ -304,6 +304,76 @@ describe("the index and the list subscription", () => {
     ])
   })
 
+  describe("[FOLLOW-032|test|one-read-is-one-step] one read of the list", () => {
+    const listed = async () => {
+      const it = started()
+      it.gateway.rows.set(conversationA, row(conversationA))
+      it.gateway.rows.set(conversationB, row(conversationB))
+      it.follow()
+      await it.source.index()
+      await flush()
+      it.updates.length = 0
+      const leftOut = () => it.updates.filter(({ kind }) => kind === "session-removed")
+      return { ...it, leftOut }
+    }
+    const nothingRuns = {
+      live: { part: 0, of: 1, serverNowMs: GATEWAY_NOW_MS, conversations: [] },
+    }
+
+    it("takes a chat forked here out of nothing before all of it is told", async () => {
+      const { gateway, source, leftOut } = await listed()
+      const forked = await source.fork(conversationA, "person")
+      gateway.tellList({ more: true, place: "2", change: nothingRuns })
+      await flush()
+      expect(leftOut()).toEqual([])
+      gateway.tellList({ place: "3", change: { rows: [row(forked)] } })
+      await flush()
+      expect(leftOut()).toEqual([])
+      expect((await source.index()).sessions.map(({ id }) => id)).toContain(forked)
+    })
+
+    it("does not bring back a chat archived here before all of it is told", async () => {
+      const { gateway, source, updates } = await listed()
+      await source.archive(conversationA, "person")
+      updates.length = 0
+      gateway.tellList({ more: true, place: "2", change: nothingRuns })
+      gateway.tellList({ place: "3", change: { removed: conversationA } })
+      await flush()
+      expect(kinds(updates)).not.toContain("session")
+    })
+
+    it("answers the first index with chats, not with what runs", async () => {
+      const { gateway, source, follow } = started()
+      gateway.rows.set(conversationA, row(conversationA))
+      gateway.firstListParts = 1
+      gateway.firstListRest = new Promise(() => {})
+      gateway.rows.set(conversationB, row(conversationB))
+      const parts = vi.fn()
+      follow()
+      const index = source.index().then(parts)
+      await flush()
+      await index
+      expect(parts.mock.calls[0]![0].sessions).toHaveLength(1)
+    })
+
+    it("keeps the shared chats when a later follow can't read them", async () => {
+      const { gateway, source, leftOut, advance } = await listed()
+      const shared = { ...row(conversationS), origin: "Elsewhere" }
+      const told = (complete: boolean, ...conversations: (typeof shared)[]) => ({
+        shared: { part: 0, of: 1, complete, conversations },
+      })
+      gateway.tellList({ place: "2", change: told(true, shared) })
+      await flush()
+      gateway.sharedCanBeRead = false
+      gateway.endList({ again: false, refusal: rpcCode("temporarily_unavailable") })
+      await advance(timing.retryMs)
+      await flush()
+      expect(gateway.count("followList")).toBe(2)
+      expect(leftOut()).toEqual([])
+      expect((await source.index()).sessions.map(({ id }) => id)).toContain(conversationS)
+    })
+  })
+
   it("L15: rows in many channels read the channels once on load", async () => {
     const { gateway, source, updates, follow } = started()
     for (const name of ["one", "two", "three"])

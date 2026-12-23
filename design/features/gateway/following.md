@@ -169,8 +169,9 @@ a wrong `whole` or `more`:
 - `then`: read on from a place at once, or rest. A rest has the newest place, every fact no
   stored change records, and `look_again`, a time until the next read for facts nobody
   announces. Each fact is one whole answer, such as every running chat, also when there
-  is none. They are told together when one differs, so one too long for a frame, such as
-  many shared chats, is several, of which the first says that it begins anew.
+  is none. Only those that differ from what was told last are told
+  again. One too long for a frame, such as many shared chats, comes in parts that say which
+  part they are, and of how many.
 
 A picture, and a list without places, is a start at every read. It is told only when it
 differs from the last one told, and so are the facts. So a change holds nothing that
@@ -287,8 +288,8 @@ retires the page and its model, or cuts them down to what is left.
   Model rules: gateway-follow-live#NeverAhead, gateway-follow-live#NeverStuck
   Tier: pr
 
-- **FOLLOW-007**: The client's pure follow ends up to date, refused or left in every state it can reach, with places in every part of a start or only at its end; it waits for no more than its room, says `live` only for a complete copy, gives a later start in one piece, and also the first when the caller already shows a whole copy, goes on inside a start that was cut, and waits longer after each ending.
-  Required scenarios: every-state-with-places, every-state-with-room-for-two, every-state-with-late-places, slow-caller, every-state-with-empty-ends, cut-start, longer-waits, shown-before
+- **FOLLOW-007**: The client's pure follow ends up to date, refused or left in every state it can reach, with places in every part of a start or only at its end; it waits for no more than its room, says `live` only for a complete copy, gives a later start in one piece, and also the first when the caller already shows a whole copy, goes on inside a start that was cut, and waits longer after each ending. Each step says whether more of the same read is coming, and the end of a read is told also when nothing else is.
+  Required scenarios: every-state-with-places, every-state-with-room-for-two, every-state-with-late-places, slow-caller, every-state-with-empty-ends, cut-start, longer-waits, shown-before, says-more
   Tier: pr
 - **FOLLOW-008**: Leaving the loop by `break`, `return`, `throw` or from inside `onState` stops the follow once, also before the first answer, and leaves no timer, listener or open follow. A loop nobody reads asks for nothing.
   Required scenarios: leaving-once, leaving-during-a-pause, never-read, leaving-from-on-state
@@ -357,14 +358,15 @@ retires the page and its model, or cuts them down to what is left.
   Required scenarios: any-order-of-grants-and-copies-ends-with-what-is-held-now, a-refused-follow-of-grants-is-the-callers-to-see, a-revoke-during-the-first-copy-is-taken-before-the-next-chat, a-chat-the-first-copy-finds-gone-is-not-written-back, a-grant-that-keeps-changing-does-not-hold-up-the-first-copy, shared-chats-are-right-after-restarts-on-either-side
   Tier: pr
 - **FOLLOW-030**: Whoever may list chats can follow the list, active or archived. A start tells every chat once, newest first and in parts, and after that only the chats that changed or left, also on another connection that goes on from a place. A chat that moves between two catalogues of the follow stays listed. A device is told only the chats it was granted, and starts over when its grants change. A wake that changes no row tells nothing.
-  Required scenarios: the-list-keeps-what-every-source-promises, the-list-of-a-paired-gateway-keeps-what-every-source-promises, a-client-goes-on-from-its-place-on-another-connection, archived-chats-leave-one-list-and-join-the-other, a-rename-reaches-the-list-and-the-view, a-wake-that-changes-no-row-tells-nothing, a-long-list-comes-in-parts-then-only-what-changed, a-grant-changes-what-a-paired-gateway-is-told
+  Required scenarios: the-list-keeps-what-every-source-promises, the-list-of-a-paired-gateway-keeps-what-every-source-promises, a-client-goes-on-from-its-place-on-another-connection, archived-chats-leave-one-list-and-join-the-other, a-rename-reaches-the-list-and-the-view, a-wake-that-changes-no-row-tells-nothing, a-long-list-comes-in-parts-then-only-what-changed, a-grant-changes-what-a-paired-gateway-is-told, a-chat-that-moves-to-a-team-and-back-stays-listed
   Model rules: gateway-follow-list#Converges
   Tier: pr
 - **FOLLOW-031**: What runs is known before the rows, and is told as it starts and ends. A running reply costs a few reads of the list each second and not one for each piece. Whether the person may see the chats other gateways share is asked at every read.
-  Required scenarios: who-sees-shared-chats-is-asked-at-every-read, what-runs-is-told-as-it-starts-and-ends, what-runs-is-known-before-the-rows, a-running-turn-costs-a-few-reads-of-the-list
+  Required scenarios: who-sees-shared-chats-is-asked-at-every-read, shared-chats-that-can-not-be-read-are-asked-for-soon, every-start-says-what-time-it-is, what-runs-is-told-as-it-starts-and-ends, what-runs-is-known-before-the-rows, a-running-turn-costs-a-few-reads-of-the-list
   Tier: pr
 - **FOLLOW-032**: The client checks what the list tells and puts it together in one place, for the window, the panel and the tests: rows, what left, what runs and what is shared, each whatever order they come in.
-  Required scenarios: read-in-the-client, held-in-the-client
+  What one read tells is shown at once, so no chat leaves the window or comes back halfway through it. Chats shared from elsewhere stay when they can't be read.
+  Required scenarios: read-in-the-client, held-in-the-client, one-read-is-one-step
   Tier: pr
 
 The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.

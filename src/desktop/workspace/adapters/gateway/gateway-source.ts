@@ -1147,12 +1147,12 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     listWhole = false
   }
 
+  const heldList = heldConversationList()
   const followList = async (who: Caller, stop: AbortController): Promise<void> => {
     const current = () => listFollow === stop && !disposed
-    const held = heldConversationList()
     let whole = heldWhole
     const show = () => {
-      const listed = { conversations: held.rows(), complete: whole }
+      const listed = { conversations: heldList.rows(), complete: whole }
       const clock = ++listClock
       applyList(listed, clock)
       listFrame(listed, current, clock)
@@ -1187,7 +1187,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
         if (!current()) return
         for (const { live } of step.changes)
           if (live) gatewayOffsetMs = options.clock.now() - live.serverNowMs
-        held.take(step)
+        heldList.take(step)
+        if (!step.more) whole = true
+        else if (whole || heldList.rows().length === 0) continue
         show()
       }
     } catch (error) {

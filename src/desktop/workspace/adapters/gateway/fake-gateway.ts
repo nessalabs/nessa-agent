@@ -43,7 +43,10 @@ import {
   type WorkspaceWindow,
 } from "@nessa/client/internal"
 import type { GatewayClient } from "./gateway-source"
-import type { Ending } from "../../../../../packages/nessa-client/src/domain/model/follow"
+import type {
+  Ending,
+  Part,
+} from "../../../../../packages/nessa-client/src/domain/model/follow"
 import { FakeFollowGateway } from "../../../../../packages/nessa-client/src/ports/follow-link-fake"
 import type { SharingClient } from "./sharing-gateway"
 import type { WindowPublishClient } from "./window-publisher"
@@ -511,6 +514,7 @@ export interface FakeGateway {
   /** The stored history's incarnation: every cursor names it. */
   incarnation: string
   sharedConversationIds: string[] | null
+  sharedCanBeRead: boolean
   firstListParts: number | null
   firstListRest: Promise<void> | null
   agentsCatalog: AgentsListResult
@@ -525,6 +529,7 @@ export interface FakeGateway {
   publish(conversationId: string): void
   publishList(): void
   end(target: string, end: SubscriptionEnd): void
+  tellList(...parts: Part<ConversationListFollowed>[]): void
   endList(end: Ending<unknown>): void
   followedLists(): number
   endAgents(again: boolean): void
@@ -608,6 +613,7 @@ export function fakeGateway(
     // `null` omits the field. An array, including an empty one, is the
     // shared membership the list claims.
     sharedConversationIds: null as string[] | null,
+    sharedCanBeRead: true,
     firstListParts: null as number | null,
     firstListRest: null as Promise<void> | null,
     get agentsCatalog() {
@@ -653,7 +659,7 @@ export function fakeGateway(
         shared: {
           part: 0,
           of: 1,
-          complete: true,
+          complete: fake.sharedCanBeRead,
           conversations: all.filter((row) => shared.has(row.conversationId)),
         },
       },
@@ -1391,6 +1397,9 @@ export function fakeGateway(
     },
     end(target: string, end: SubscriptionEnd) {
       endAll(target, end)
+    },
+    tellList(...parts: Part<ConversationListFollowed>[]) {
+      for (const link of listLinks) link.tell(...parts)
     },
     endList(end: Ending<unknown>) {
       for (const link of listLinks) link.end(end)

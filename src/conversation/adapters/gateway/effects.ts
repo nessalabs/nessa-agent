@@ -653,12 +653,10 @@ export function gatewayEffects(
         const failure = readFailure(error)
         follower.failed(failure.reason, failure)
       }
+      const held = heldConversationList()
       const follow = async () => {
-        const held = heldConversationList()
-        let whole = false
-        const show = () => {
-          if (whole) follower.list({ conversations: [...held.rows()], complete: true })
-        }
+        const show = () =>
+          follower.list({ conversations: [...held.rows()], complete: true })
         const onState = (state: FollowState, code?: string) => {
           if (state === "waiting")
             failed(
@@ -666,15 +664,13 @@ export function gatewayEffects(
                 ? new Error("The list is not followed now")
                 : new NessaRpcError(code, code),
             )
-          if (state !== "live") return
-          whole = true
-          show()
+          if (state === "live") show()
         }
         const { conversationList } = connected()
         const steps = conversationList.follow({ archived }, { signal, onState })
         for await (const step of steps) {
           held.take(step)
-          show()
+          if (!step.more) show()
         }
       }
       const open = (): void => {

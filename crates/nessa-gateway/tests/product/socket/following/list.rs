@@ -7,7 +7,13 @@ use crate::product::following::{ConversationList, LIST_GATHERS};
 use crate::product::shared_chat::{
     OpenedReplica, SharedCatalogue, SharedChats, SharedFileRead, SharedFileRequest,
 };
+use crate::conversation::application::TransferredWork;
+use nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy;
+use nessa_session_view::view::{ConversationBound, ConversationEarlier};
 use async_trait::async_trait;
+use nessa_agent_ports::agent_execution::commands::CreationStorage;
+use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
+use nessa_auth::domain::{GroupId, Owner, OwnerRef};
 use nessa_gateway_follows::{
     contract_tests::{log_contract, LogHarness, SourceHarness},
     Followed, Then,
@@ -319,7 +325,10 @@ async fn spec_follow_030_a_grant_changes_what_a_paired_gateway_is_told() {
     client.close().await;
 }
 
-struct OneSharedChat;
+#[derive(Default)]
+struct OneSharedChat {
+    can_not_be_read: AtomicBool,
+}
 
 #[async_trait]
 impl SharedChats for OneSharedChat {
@@ -338,7 +347,7 @@ impl SharedChats for OneSharedChat {
         };
         Ok(SharedCatalogue {
             rows,
-            complete: true,
+            complete: !self.can_not_be_read.load(Ordering::Relaxed),
         })
     }
 
@@ -368,16 +377,62 @@ impl SharedChats for OneSharedChat {
     }
 }
 
+fn with_one_shared_chat(fixture: &SubscriptionFixture) -> (ProductRouteState, Arc<OneSharedChat>) {
+    let me = fixture.session.context();
+    let owner = Owner::person(me.organization_id().clone(), me.principal_id().clone());
+    let state = fixture.state.clone().with_catalogue_owner(owner);
+    let chats = Arc::new(OneSharedChat::default());
+    (state.with_shared_chats(chats.clone()), chats)
+}
+
+async fn rests(
+    list: &mut ConversationList,
+    session: &AuthenticatedSession,
+) -> (Vec<Value>, Option<Duration>) {
+    let read = list.read(session, None).await.ok().unwrap();
+    match read.then {
+        Then::Rest {
+            facts, look_again, ..
+        } => (facts, look_again),
+        Then::ReadOn(_) => panic!("the list rests after a read"),
+    }
+}
+
+fn fact<'a>(facts: &'a [Value], kind: &str) -> &'a Value {
+    let told = facts.iter().find(|fact| fact[kind].is_object());
+    &told.unwrap()[kind]
+}
+
+#[tokio::test]
+async fn spec_follow_031_shared_chats_that_can_not_be_read_are_asked_for_soon() {
+    let fixture = SubscriptionFixture::new().await;
+    let (state, chats) = with_one_shared_chat(&fixture);
+    let mut list = ConversationList::new(&state, "list", false);
+    for complete in [false, true] {
+        chats.can_not_be_read.store(!complete, Ordering::Relaxed);
+        let (facts, look_again) = rests(&mut list, &fixture.session).await;
+        assert_eq!(fact(&facts, "shared")["complete"], complete);
+        assert_eq!(look_again.unwrap() < Duration::from_secs(60), !complete);
+    }
+}
+
+#[tokio::test]
+async fn spec_follow_031_every_start_says_what_time_it_is() {
+    let fixture = SubscriptionFixture::new().await;
+    let mut list = ConversationList::new(&fixture.state, "list", false);
+    let mut told = Vec::new();
+    for _ in 0..2 {
+        let (facts, _) = rests(&mut list, &fixture.session).await;
+        told.push(fact(&facts, "live")["serverNowMs"].as_u64().unwrap());
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert!(told[0] < told[1], "{told:?}");
+}
+
 #[tokio::test]
 async fn spec_follow_031_who_sees_shared_chats_is_asked_at_every_read() {
     let fixture = SubscriptionFixture::new().await;
-    let me = fixture.session.context();
-    let owner = nessa_auth::domain::Owner::person(
-        me.organization_id().clone(),
-        me.principal_id().clone(),
-    );
-    let state = fixture.state.clone().with_catalogue_owner(owner);
-    let state = state.with_shared_chats(Arc::new(OneSharedChat));
+    let (state, _) = with_one_shared_chat(&fixture);
     let allowed = nessa_types::permissions::person_and(&[]);
     let other = SubscriptionFixture::new().await;
     let other = other.signed_in_as("someone-else", &allowed).await;
@@ -387,12 +442,71 @@ async fn spec_follow_031_who_sees_shared_chats_is_asked_at_every_read() {
         (&other.session, 0),
         (&fixture.session, 1),
     ] {
-        let read = list.read(session, None).await.ok().unwrap();
-        let Then::Rest { facts, .. } = read.then else {
-            panic!("the list rests after a read");
-        };
-        let shared = facts.iter().find(|fact| fact["shared"].is_object());
-        let chats = shared.unwrap()["shared"]["conversations"].as_array();
+        let (facts, _) = rests(&mut list, session).await;
+        let chats = fact(&facts, "shared")["conversations"].as_array();
         assert_eq!(chats.unwrap().len(), sees);
+    }
+}
+
+struct OneTeam(GroupId);
+
+impl GroupClosureReader for OneTeam {
+    fn closure(&self, _: &OrganizationId, _: &PrincipalId) -> Result<GroupClosure, AccessError> {
+        Ok(GroupClosure {
+            revision: 1,
+            groups: vec![self.0.clone()],
+        })
+    }
+}
+
+#[tokio::test]
+async fn spec_follow_030_a_chat_that_moves_to_a_team_and_back_stays_listed() {
+    let team = GroupId::new("team").unwrap();
+    let closure = Arc::new(OneTeam(team.clone()));
+    let groups = closure.clone();
+    let fixture = SubscriptionFixture::open_with(
+        |metadata| metadata.clone(),
+        |storage| storage.clone() as Arc<dyn CreationStorage>,
+        move |_| {
+            let policy = CedarConversationAccessPolicy::new().unwrap();
+            Arc::new(policy.with_groups(groups))
+        },
+    )
+    .await;
+    fixture.service.bind_group_closure(closure);
+    let me = fixture.session.context().clone();
+    let mine = Owner::person(me.organization_id().clone(), me.principal_id().clone());
+    let theirs = Owner::new(me.organization_id().clone(), OwnerRef::Group(team));
+    let chat = stored_row(&fixture, 1, false).await;
+    let give = |to: &Owner| {
+        let who = caller(&fixture.session, Uuid::new_v4().to_string());
+        let (work, to) = (TransferredWork::Conversation(chat.clone()), to.clone());
+        let service = fixture.service.clone();
+        async move {
+            let moved = service.transfer_owner(&who, &work, to, None).await.unwrap();
+            assert_eq!(moved.conversations, 1);
+        }
+    };
+    for start in [&mine, &theirs] {
+        let away = if start == &mine { &theirs } else { &mine };
+        if start == &theirs {
+            give(start).await;
+        }
+        let mut client = fixture.connect();
+        let mut list = client.follow_list(json!({})).await;
+        assert!(list.ids().contains(&chat.to_string()));
+        let place = list.place.clone();
+        give(away).await;
+        client.list_moves(&mut list).await;
+        assert!(list.ids().contains(&chat.to_string()), "moved once");
+        give(start).await;
+        client.list_moves(&mut list).await;
+        assert!(list.ids().contains(&chat.to_string()), "moved back");
+        client.close().await;
+        let mut later = fixture.connect();
+        let told = later.follow_list(json!({"after": place})).await;
+        assert_eq!(told.starts, 0);
+        assert_eq!(told.ids(), [chat.to_string()].into(), "moved while away");
+        later.close().await;
     }
 }

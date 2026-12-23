@@ -100,6 +100,23 @@ it("PL8: a list is shown only once its first copy is whole", async () => {
   active.stop()
 })
 
+it("[FOLLOW-032|test|one-read-is-one-step] shows what one read tells at once", async () => {
+  const { links, follow } = panel()
+  const active = follow(false)
+  await flush()
+  const { link } = links[0]!
+  link.tell({ whole: true, change: { rows: [row("a")] }, place: "1" })
+  await flush()
+  active.list.mockClear()
+  link.tell({ more: true, change: { removed: "a" }, place: "2" })
+  await flush()
+  expect(active.list).not.toHaveBeenCalled()
+  link.tell({ change: { rows: [row("b", 2)] }, place: "3" })
+  await flush()
+  expect(active.list.mock.calls).toEqual([[listed("b")]])
+  active.stop()
+})
+
 it("PL4: a follow stopped before its first answer applies nothing, and the next one is its own", async () => {
   const { links, follow } = panel()
   const old = follow(false)
