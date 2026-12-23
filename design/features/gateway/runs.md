@@ -123,6 +123,9 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
   `background`.
 - What the sign-in and the account key save in the vault still has a run of its
   own: the files in `NOT_YET` of `scripts/architecture/blocking-runs.mjs`.
+- An account key change whose audit record could not be kept at once is told in
+  the run that keeps it later, often a background one. Both runs' facts carry the
+  same `request`.
 - Facts for shared docs and copies, then for the rest of the gateway.
 - The code on the other screens that can show an outage: the account key, the
   copies in the Library, sign-in and usage. Their adapters carry the run
