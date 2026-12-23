@@ -11,16 +11,18 @@ import {
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { talkToServer } from "./outside-server.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const EXAMPLE = "crates/nessa-sdk/examples/outside"
+const SERVER = "crates/nessa-sdk/examples/outside-server"
 const PUBLIC = "nessa-sdk"
 const SCRIPTED = "scripts/fixtures/scripted-agent"
 const OUR_REPOSITORIES = "github.com/nessalabs/"
 
 const isOurs = (source) => !source || source.includes(OUR_REPOSITORIES)
 
-export function outsiderFailures({ packages, resolve }) {
+export function outsiderFailures({ packages, resolve }, example = EXAMPLE) {
   const byId = new Map(packages.map((pkg) => [pkg.id, pkg]))
   const nodes = new Map(resolve.nodes.map((node) => [node.id, node]))
   const named = [
@@ -32,11 +34,11 @@ export function outsiderFailures({ packages, resolve }) {
     .filter((name) => name !== PUBLIC)
     .map(
       (name) =>
-        `${EXAMPLE}/Cargo.toml: it names ${name}. Somebody outside has ${PUBLIC} only, so what is missing belongs in ${PUBLIC}'s public names`,
+        `${example}/Cargo.toml: it names ${name}. Somebody outside has ${PUBLIC} only, so what is missing belongs in ${PUBLIC}'s public names`,
     )
   if (!ours.has(PUBLIC))
     failures.push(
-      `${EXAMPLE}/Cargo.toml: it does not name ${PUBLIC}, so it shows nothing`,
+      `${example}/Cargo.toml: it does not name ${PUBLIC}, so it shows nothing`,
     )
   const sdk = resolve.nodes.filter((node) => byId.get(node.id).name === PUBLIC)
   if (
@@ -46,7 +48,7 @@ export function outsiderFailures({ packages, resolve }) {
     )
   )
     failures.push(
-      `${EXAMPLE}/Cargo.toml: it turns off the default features of ${PUBLIC}. The example shows what a plain dependency gives`,
+      `${example}/Cargo.toml: it turns off the default features of ${PUBLIC}. The example shows what a plain dependency gives`,
     )
   const features = sdk.flatMap((node) => {
     const usual = byId.get(node.id).features?.default ?? []
@@ -54,12 +56,12 @@ export function outsiderFailures({ packages, resolve }) {
   })
   if (features.length > 0)
     failures.push(
-      `${EXAMPLE}/Cargo.toml: it turns on ${features.join(", ")} of ${PUBLIC}. The example shows what a plain dependency gives`,
+      `${example}/Cargo.toml: it turns on ${features.join(", ")} of ${PUBLIC}. The example shows what a plain dependency gives`,
     )
   return failures
 }
 
-export function versionFailures({ packages, resolve }, lock) {
+export function versionFailures({ packages, resolve }, lock, example = EXAMPLE) {
   const locked = new Set(
     [...lock.matchAll(/^name = "(.+)"\r?\nversion = "(.+)"/gm)].map(
       ([, name, version]) => `${name} ${version}`,
@@ -71,7 +73,7 @@ export function versionFailures({ packages, resolve }, lock) {
     .filter((crate) => !locked.has(crate))
     .map(
       (crate) =>
-        `${EXAMPLE}: ${crate} is not in the workspace's Cargo.lock, so its version could change from run to run. Use a crate and version the workspace has`,
+        `${example}: ${crate} is not in the workspace's Cargo.lock, so its version could change from run to run. Use a crate and version the workspace has`,
     )
 }
 
@@ -95,12 +97,12 @@ export function conversationFailures(said) {
   return missing.map((words) => `${EXAMPLE}: the conversation has no ${words}`)
 }
 
-function scriptedClaude(folder) {
-  const program = join(folder, "claude-agent-acp")
+function scriptedClaude(folder, name) {
+  const program = join(folder, name)
   const [node, agent, scenario] = [
     process.execPath,
     join(root, SCRIPTED, "scripted-agent.mjs"),
-    join(root, SCRIPTED, "outside-example.json"),
+    join(root, SCRIPTED, `${name}.json`),
   ].map((path) => `'${path.replaceAll("'", `'\\''`)}'`)
   writeFileSync(
     program,
@@ -117,9 +119,9 @@ export function outsideReport({ ours, others }, seconds) {
   ].join("\n")
 }
 
-function run(command, args, options = {}) {
+function run(example, command, args, options = {}) {
   const result = spawnSync(command, args, {
-    cwd: join(root, EXAMPLE),
+    cwd: join(root, example),
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
     stdio: ["ignore", "pipe", "inherit"],
@@ -127,41 +129,64 @@ function run(command, args, options = {}) {
   })
   if (result.error) throw result.error
   if (result.status !== 0)
-    throw new Error(`${command} ${args.join(" ")} failed in ${EXAMPLE}`)
+    throw new Error(`${command} ${args.join(" ")} failed in ${example}`)
   return result.stdout
 }
 
-function main() {
+function build(example, name, target) {
+  const lock = join(root, "Cargo.lock")
+  copyFileSync(lock, join(root, example, "Cargo.lock"))
+  const host = /^host: (.+)$/m.exec(run(example, "rustc", ["-vV"]))[1]
+  const metadata = JSON.parse(
+    run(example, "cargo", [
+      "metadata",
+      "--format-version",
+      "1",
+      "--filter-platform",
+      host,
+    ]),
+  )
+  const failures = [
+    ...outsiderFailures(metadata, example),
+    ...versionFailures(metadata, readFileSync(lock, "utf8"), example),
+  ]
+  if (failures.length > 0) throw new Error(failures.join("\n"))
+  run(example, "cargo", ["fmt", "--check"], { stdio: "inherit" })
+  run(example, "cargo", ["fetch", "--target", host])
+  const start = performance.now()
+  run(example, "cargo", ["rustc", "--target-dir", target, "--", "-D", "warnings"])
+  return {
+    metadata,
+    seconds: (performance.now() - start) / 1000,
+    program: join(target, "debug", process.platform === "win32" ? `${name}.exe` : name),
+  }
+}
+
+function converse(program, scratch) {
+  const records = join(scratch, "records")
+  const agent = scriptedClaude(scratch, "outside-example")
+  for (const start of ["first", "second"]) {
+    const said = run(EXAMPLE, program, [agent, records])
+    console.log(`${start} start:\n${said}`)
+    const missing = conversationFailures(said)
+    if (missing.length > 0) throw new Error(missing.join("\n"))
+  }
+}
+
+async function main() {
   const scratch = mkdtempSync(join(tmpdir(), "outside-example-"))
   try {
-    copyFileSync(join(root, "Cargo.lock"), join(root, EXAMPLE, "Cargo.lock"))
-    const host = /^host: (.+)$/m.exec(run("rustc", ["-vV"]))[1]
-    const metadata = JSON.parse(
-      run("cargo", ["metadata", "--format-version", "1", "--filter-platform", host]),
-    )
-    const lock = readFileSync(join(root, "Cargo.lock"), "utf8")
-    const failures = [...outsiderFailures(metadata), ...versionFailures(metadata, lock)]
-    if (failures.length > 0) throw new Error(failures.join("\n"))
-    run("cargo", ["fmt", "--check"], { stdio: "inherit" })
-    run("cargo", ["fetch", "--target", host])
     const target = join(scratch, "target")
-    const start = performance.now()
-    run("cargo", ["rustc", "--target-dir", target, "--", "-D", "warnings"])
-    const seconds = (performance.now() - start) / 1000
-    const program = join(
-      target,
-      "debug",
-      `outside-example${process.platform === "win32" ? ".exe" : ""}`,
-    )
-    const records = join(scratch, "records")
-    const agent = scriptedClaude(scratch)
-    for (const start of ["first", "second"]) {
-      const said = run(program, [agent, records])
-      console.log(`${start} start:\n${said}`)
-      const missing = conversationFailures(said)
-      if (missing.length > 0) throw new Error(missing.join("\n"))
-    }
-    const report = outsideReport(cratesBuilt(metadata), seconds)
+    const example = build(EXAMPLE, "outside-example", target)
+    converse(example.program, scratch)
+    const server = build(SERVER, "outside-server", target)
+    await talkToServer({
+      program: server.program,
+      agent: scriptedClaude(scratch, "outside-server"),
+      records: join(scratch, "server-records"),
+    })
+    console.log("The server kept its sessions over a restart.\n")
+    const report = outsideReport(cratesBuilt(example.metadata), example.seconds)
     console.log(report)
     if (process.env.GITHUB_STEP_SUMMARY)
       appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report}\n`)
@@ -172,9 +197,9 @@ function main() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    main()
+    await main()
   } catch (error) {
-    console.error(error.message)
+    console.error(error.stack)
     process.exitCode = 1
   }
 }

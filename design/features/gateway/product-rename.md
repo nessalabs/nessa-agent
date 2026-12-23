@@ -100,8 +100,8 @@ first and then merge. Both sides then have the new names.
   same fields as an API type keeps its field names, because to a compiler it is
   another type. In TypeScript they are listed. In Rust they are not: a struct that
   writes the same JSON by itself is found by the tests that send it.
-- **The example outside the workspace**, `crates/nessa-sdk/examples/outside`, which
-  rust-analyzer doesn't load. CI builds it.
+- **The examples outside the workspace**, `crates/nessa-sdk/examples/outside` and
+  `outside-server`, which rust-analyzer doesn't load. CI builds them.
 - **Values.** `"channel"` as the kind of a share becomes `"project"`, and
   TypeScript can't tell it from another `"channel"`. Those are listed. A code that is
   the key of a typed table is listed when it has an underscore.

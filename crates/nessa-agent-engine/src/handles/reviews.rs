@@ -18,7 +18,7 @@ use nessa_agent_domain::agent_execution::{
     },
     questions::{AcceptedAnswer, AgentQuestion, QuestionChoice, QuestionId},
 };
-use std::sync::Arc;
+use std::{fmt, sync::Arc};
 
 /// Something an agent waits on a person for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,7 +31,9 @@ pub enum Review {
 }
 
 /// Names a review within its turn, to match a
-/// [`TurnEvent::ReviewClosed`](super::TurnEvent::ReviewClosed) with it.
+/// [`TurnEvent::ReviewClosed`](super::TurnEvent::ReviewClosed) with it. Its text
+/// is as unique as it is, so a program can hand it on and look the review up in
+/// [`Reviews::list`] when an answer comes back.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ReviewId(Named);
 
@@ -48,6 +50,15 @@ impl ReviewId {
 
     pub(super) fn of_question(id: &QuestionId) -> Self {
         Self(Named::Question(id.as_str().to_owned()))
+    }
+}
+
+impl fmt::Display for ReviewId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.0 {
+            Named::Permission(id) => write!(f, "permission-{id}"),
+            Named::Question(id) => write!(f, "question-{id}"),
+        }
     }
 }
 

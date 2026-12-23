@@ -165,5 +165,6 @@ Proposed for the [agent API others embed](../../../../design/features/agents/age
 
 - [Start an agent and let its handles go](agent-start-and-drop.md)
 - [Use and close a started agent](agent-handles.md)
+- [A server that keeps agents, outside our workspace](outside-server.md)
 - [Send one message and know what became of it](agent-send.md)
 - [Read what a turn does](turn-events.md)
