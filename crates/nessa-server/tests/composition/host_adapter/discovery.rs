@@ -6,8 +6,10 @@ use nessa_catalog::application::{
     CatalogReader, CatalogService, EnablementStore, NoLayer,
 };
 use nessa_catalog::infrastructure::{baseline, CompiledBaseline};
-use nessa_gateway::agents::application::{AgentProbe, AgentProbeEvidence, UncapturedEnvironment};
-use nessa_gateway::agents::domain::SignInVersion;
+use nessa_gateway_machines::agents::application::{
+    AgentProbe, AgentProbeEvidence, UncapturedEnvironment,
+};
+use nessa_gateway_machines::agents::domain::SignInVersion;
 use nessa_sdk::acp::vendors::discovery::read_model_choices;
 use nessa_sdk::models::ModelChoices;
 use nessa_types::agents::EnabledLaunch;

@@ -116,7 +116,7 @@ sign-in.
 **Owns:**
 
 - `crates/nessa-server/src/composition/**`
-- `crates/nessa-gateway/src/agents/**`
+- `crates/nessa-gateway-machines/src/agents/**`
 - `crates/nessa-agent-launch/**`
 - `crates/nessa-sandbox-runner/**` and `crates/nessa-sandbox/**`
 - `crates/nessa-gateway/src/sandbox_runner/**`
