@@ -18,6 +18,8 @@ sources:
   - crates/nessa-auth/src/application/ports.rs
   - crates/nessa-gateway/src/browser_session/application/login_codes.rs
   - crates/nessa-gateway/src/product/socket.rs
+  - crates/nessa-gateway-people/src/credentials/issuing.rs
+  - crates/nessa-gateway-people/src/credentials/login_code.rs
   - crates/nessa-gateway/src/product/socket/sign_in.rs
   - crates/nessa-gateway/src/product/socket/standing.rs
 diagramLinks:

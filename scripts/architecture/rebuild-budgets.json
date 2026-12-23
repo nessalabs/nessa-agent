@@ -52,7 +52,7 @@
   {
     "edit": "a people handler",
     "crate": "nessa-gateway-people",
-    "most": 45500,
+    "most": 46500,
     "goal": {
       "crate": "nessa-gateway-people",
       "most": 70000,

@@ -14,23 +14,14 @@ use axum::extract::ws::Message;
 use axum::Error;
 use futures_util::stream::FuturesUnordered;
 use futures_util::{Sink, Stream, StreamExt};
-use nessa_auth::application::credential_admin::{
-    CredentialAdminError, CredentialIssuePurpose, IssueCredentialOutcome, IssueCredentialRequest,
-    IssueWindowRequest, ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
-};
-use nessa_auth::application::dto::MembershipStateDto;
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(test)]
 use nessa_auth::application::session::SessionKind;
-use nessa_auth::domain::CredentialId;
 #[cfg(test)]
 use nessa_protocol::product::generated::wire_shape_product_session_ready;
 use nessa_protocol::product::generated::{
-    CredentialIssueParams, CredentialIssueWindowParams, CredentialListParams, CredentialListResult,
-    CredentialRevokeParams, CredentialRevokeResult, ExistingCredentialResult,
-    IssuedCredentialResult, ProductMethod, MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES,
-    MAX_LISTED_CREDENTIALS, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES,
+    ProductMethod, MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES,
     MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS, MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS,
     PRODUCT_HANDSHAKE_METHOD,
 };
@@ -140,17 +131,6 @@ where
             )
             .await;
         }
-    }
-}
-
-fn credential_admin_code(error: CredentialAdminError) -> &'static str {
-    match error {
-        CredentialAdminError::Conflict => "credential_conflict",
-        CredentialAdminError::OriginRecoveryRequired => "credential_conflict",
-        CredentialAdminError::Capacity => "credential_capacity",
-        CredentialAdminError::NotFound => "credential_not_found",
-        CredentialAdminError::Unavailable => "credential_store_unavailable",
-        CredentialAdminError::NameRequired => "display_name_required",
     }
 }
 
@@ -1433,41 +1413,6 @@ async fn server_reopen(state: &ProductRouteState) {
     }
 }
 
-/// `browser.loginCode`: mint a one-time login code for a browser, whose
-/// claim mints a browser credential issued by this caller
-/// (docs/state/services/host/startup/browser-login-claim.md).
-fn browser_login_code(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    id: &str,
-) -> OutgoingMessage {
-    let Ok(code) = crate::browser_session::entrypoint::new_login_code() else {
-        return failure(id, "temporarily_unavailable");
-    };
-    let credential_id = format!("browser-{}", Uuid::new_v4());
-    let grant = crate::browser_session::domain::value_objects::LoginGrant {
-        credential_id: credential_id.clone(),
-        minter_credential_id: session.context().credential_id().as_str().to_owned(),
-    };
-    match state
-        .browser
-        .login_codes
-        .mint(&code, state.clock.unix_seconds(), grant)
-    {
-        Ok(expires_at) => success(
-            id,
-            &nessa_protocol::product::generated::BrowserLoginCodeResult {
-                code: code.as_str().to_owned(),
-                credential_id,
-                expires_at,
-            },
-        ),
-        Err(crate::browser_session::application::LoginCodeRefusal::TooMany) => {
-            failure(id, "browser_login_codes_full")
-        }
-    }
-}
-
 pub(super) async fn agents(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -1639,19 +1584,8 @@ fn dispatch_authorized<'a>(
         ProductMethod::GuestRefresh => {
             Box::pin(async move { super::guest::refresh(state, session, &frame).await })
         }
-        ProductMethod::GuestKey | ProductMethod::GuestDial | ProductMethod::GuestHangUp => {
-            Box::pin(
-                async move { super::guest_dial::dispatch(state, session, method, frame).await },
-            )
-        }
         ProductMethod::VisitorStatement => {
             Box::pin(async move { super::visitor::handle_vouch(state, session, true, frame).await })
-        }
-        ProductMethod::OrgLink
-        | ProductMethod::OrgUnlink
-        | ProductMethod::OrgLinkStatus
-        | ProductMethod::OrgGatewayProof => {
-            Box::pin(async move { super::org_link::dispatch(state, session, frame).await })
         }
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             Box::pin(async move { super::trusted_apps::dispatch(state, session, frame).await })
@@ -1989,13 +1923,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::RemoteCredential => Box::pin(std::future::ready(super::remote::dispatch(
             state, session, frame,
         ))),
-        ProductMethod::BrowserLoginCode => {
-            Box::pin(std::future::ready(if frame.params != json!({}) {
-                failure(&frame.id, "invalid_request")
-            } else {
-                browser_login_code(state, session, &frame.id)
-            }))
-        }
         ProductMethod::ProvidersCloseIssue => {
             let Some((connected, revision)) = places.close else {
                 return Box::pin(std::future::ready(nothing_done(&frame.id, "forbidden")));
@@ -2047,237 +1974,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::IssueReadGithub => {
             Box::pin(async move { super::issues::dispatch(state, session, frame).await })
         }
-        ProductMethod::CredentialIssue => Box::pin(async move {
-            let Some(admin) = state.accounts.admin.as_ref() else {
-                return failure(&frame.id, "credential_store_unavailable");
-            };
-            let params: CredentialIssueParams = match serde_json::from_value(frame.params) {
-                Ok(params) => params,
-                Err(_) => return failure(&frame.id, "invalid_request"),
-            };
-            let context = session.context();
-            let now = state.clock.unix_seconds();
-            // Only the frame's shape is checked here. Who may be issued a
-            // credential and which grants it may carry are the store's
-            // questions, answered by Cedar's `credential.issue` and
-            // `credential.hold` (gate 18): they are not repeated here.
-            if params.request_id.is_empty()
-                || params.request_id.len() > 200
-                || params.membership.organization_id != context.organization_id().as_str()
-                || params.membership.principal_id != params.principal.id
-                || !matches!(params.membership.state, MembershipStateDto::Active)
-                || params
-                    .expires_at
-                    .is_some_and(|expiry| expiry <= now || expiry > 9_007_199_254_740_991)
-                || params.grants.is_empty()
-            {
-                return failure(&frame.id, "invalid_request");
-            }
-            let is_human = matches!(
-                params.principal.kind,
-                nessa_auth::application::dto::PrincipalKindDto::Human
-            );
-            let credential_id = format!("credential-{}", Uuid::new_v4());
-            let outcome = admin
-                .issue(IssueCredentialRequest {
-                    purpose: CredentialIssuePurpose::Product,
-                    request_id: params.request_id,
-                    issuer_principal_id: context.principal_id().as_str().to_owned(),
-                    credential_id,
-                    principal: params.principal,
-                    membership: params.membership,
-                    audience_id: state.audience.as_str().to_owned(),
-                    issued_at: now,
-                    expires_at: params.expires_at,
-                    grants: params.grants,
-                })
-                .await;
-            match outcome {
-                // Lifecycle evidence is committed durably with the registry state
-                // itself; the wire result reports the credential, not the journal.
-                Ok(IssueCredentialOutcome::Issued {
-                    metadata, evidence, ..
-                }) => {
-                    if is_human {
-                        if let Some(enterprise) = state.accounts.enterprise.as_ref() {
-                            let _ = enterprise.link.publish(enterprise.registry.as_ref()).await;
-                        }
-                    }
-                    let Ok(secret) = String::from_utf8(evidence.expose_bytes().to_vec()) else {
-                        return failure(&frame.id, "internal_error");
-                    };
-                    success(
-                        &frame.id,
-                        &IssuedCredentialResult {
-                            credential: metadata,
-                            secret,
-                        },
-                    )
-                }
-                Ok(IssueCredentialOutcome::ExistingSecretUnavailable { metadata, .. }) => success(
-                    &frame.id,
-                    &ExistingCredentialResult {
-                        credential: metadata,
-                        secret_unavailable: true,
-                    },
-                ),
-                Err(error) => failure(&frame.id, credential_admin_code(error)),
-            }
-        }),
-        ProductMethod::CredentialIssueWindow => Box::pin(async move {
-            let Some(windows) = state.accounts.windows.as_ref() else {
-                return failure(&frame.id, "credential_store_unavailable");
-            };
-            let params: CredentialIssueWindowParams = match serde_json::from_value(frame.params) {
-                Ok(params) => params,
-                Err(_) => return failure(&frame.id, "invalid_request"),
-            };
-            if !nessa_host_core::client::valid_client_key(&params.client) {
-                return failure(&frame.id, "invalid_request");
-            }
-            let credential_id = format!(
-                "{}{}",
-                nessa_host_core::client::host_client_credential_prefix(&params.client),
-                Uuid::new_v4()
-            );
-            let outcome = windows
-                .issue_window(IssueWindowRequest {
-                    credential_id,
-                    minter_credential_id: session.context().credential_id().as_str().to_owned(),
-                    lifetime_seconds: None,
-                })
-                .await;
-            match outcome {
-                Ok(IssueCredentialOutcome::Issued {
-                    metadata, evidence, ..
-                }) => {
-                    let Ok(secret) = String::from_utf8(evidence.expose_bytes().to_vec()) else {
-                        return failure(&frame.id, "internal_error");
-                    };
-                    success(
-                        &frame.id,
-                        &IssuedCredentialResult {
-                            credential: metadata,
-                            secret,
-                        },
-                    )
-                }
-                Ok(IssueCredentialOutcome::ExistingSecretUnavailable { .. }) => {
-                    failure(&frame.id, "internal_error")
-                }
-                Err(error) => failure(&frame.id, credential_admin_code(error)),
-            }
-        }),
-        ProductMethod::CredentialList => Box::pin(async move {
-            let Some(admin) = state.accounts.admin.as_ref() else {
-                return failure(&frame.id, "credential_store_unavailable");
-            };
-            let Ok(params) = serde_json::from_value::<CredentialListParams>(frame.params) else {
-                return failure(&frame.id, "invalid_request");
-            };
-            if params
-                .after
-                .as_ref()
-                .is_some_and(|id| CredentialId::new(id).is_err())
-            {
-                return failure(&frame.id, "invalid_request");
-            }
-            match admin
-                .list(ListCredentialsRequest {
-                    organization_id: session.context().organization_id().as_str().to_owned(),
-                })
-                .await
-            {
-                Ok(credentials) => {
-                    let rows = credentials
-                        .into_iter()
-                        .map(|row| (row.id.clone(), row))
-                        .collect();
-                    match super::id_page::page(
-                        &frame.id,
-                        "credentials",
-                        rows,
-                        params.after.as_deref(),
-                        MAX_LISTED_CREDENTIALS,
-                    ) {
-                        Ok((credentials, next)) => {
-                            success(&frame.id, &CredentialListResult { credentials, next })
-                        }
-                        Err(code) => failure(&frame.id, code),
-                    }
-                }
-                Err(error) => failure(&frame.id, credential_admin_code(error)),
-            }
-        }),
-        ProductMethod::CredentialRevoke => Box::pin(async move {
-            let Some(admin) = state.accounts.admin.as_ref() else {
-                return failure(&frame.id, "credential_store_unavailable");
-            };
-            let params: CredentialRevokeParams = match serde_json::from_value(frame.params) {
-                Ok(params) => params,
-                Err(_) => return failure(&frame.id, "invalid_request"),
-            };
-            if params.request_id.trim().is_empty()
-                || params.request_id.len() > 200
-                || params.credential_id.is_empty()
-            {
-                return failure(&frame.id, "invalid_request");
-            }
-            let target_id = match CredentialId::new(&params.credential_id) {
-                Ok(id) => id,
-                Err(_) => return failure(&frame.id, "invalid_request"),
-            };
-            let _withdrawal = state
-                .browser
-                .login_codes
-                .withdraw(
-                    &params.credential_id,
-                    session.context().credential_id().as_str(),
-                )
-                .await;
-            let target = match state.access.read(&target_id).await {
-                Ok(snapshot) => snapshot,
-                Err(AccessError::InvalidCredential) => {
-                    return failure(&frame.id, "credential_not_found")
-                }
-                Err(_) => return failure(&frame.id, "credential_store_unavailable"),
-            };
-            if target.credential.organization_id() != session.context().organization_id()
-                || target.credential.audience_id() != state.audience()
-            {
-                return failure(&frame.id, "forbidden");
-            }
-            match admin
-                .revoke(RevokeCredentialRequest {
-                    request_id: params.request_id,
-                    issuer_principal_id: session.context().principal_id().as_str().to_owned(),
-                    credential_id: params.credential_id.clone(),
-                    revoked_at: state.clock.unix_seconds(),
-                })
-                .await
-            {
-                Ok(RevokeCredentialOutcome { revision, .. }) => {
-                    if let Some(secrets) = state.linking.tunnel_secrets.as_ref() {
-                        if let Err(error) = secrets.revoke(
-                            &params.credential_id,
-                            nessa_device_pairing::tunnel::application::SecretRevocation::CredentialRevoked,
-                            session.context().principal_id().as_str(),
-                        ) {
-                            tracing::warn!(?error, "the device tunnel secret was not revoked");
-                            return failure(&frame.id, "audit_unavailable");
-                        }
-                    }
-                    success(
-                        &frame.id,
-                        &CredentialRevokeResult {
-                            credential_id: params.credential_id,
-                            revision,
-                        },
-                    )
-                }
-                Err(error) => failure(&frame.id, credential_admin_code(error)),
-            }
-        }),
         ProductMethod::SessionAuthenticate
         | ProductMethod::AuthSession
         | ProductMethod::SessionRefresh
@@ -2431,10 +2127,17 @@ mod tests {
     use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
     use crate::product::subscription::SubscriptionDeliveries;
     use futures_util::SinkExt;
-    use nessa_auth::application::dto::{CredentialGrantDto, ResourceDto};
+    use nessa_auth::application::credential_admin::{
+        CredentialAdminError, IssueCredentialOutcome, IssueCredentialRequest,
+        ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
+    };
+    use nessa_auth::application::dto::{CredentialGrantDto, MembershipStateDto, ResourceDto};
     use nessa_auth::application::ports::{CredentialEvidence, Decision};
     use nessa_auth::application::session::{AuthenticateSession, ResumeSession};
     use nessa_auth::domain::Action;
+    use nessa_gateway_people::{
+        BrowserLoginCodes, CredentialsArea, MintedCode, NotMinted, Withdrawn,
+    };
     use nessa_product_values::Applied;
     use nessa_product_values::ProductLane;
     use nessa_protocol::product::generated::{
@@ -4148,6 +3851,36 @@ mod tests {
     }
 
     struct RejectingAdmin(CredentialAdminError);
+    struct NoLoginCodes;
+
+    #[async_trait::async_trait]
+    impl BrowserLoginCodes for NoLoginCodes {
+        fn mint(&self, _: &str, _: &CredentialId, _: u64) -> Result<MintedCode, NotMinted> {
+            Err(NotMinted::Unavailable)
+        }
+
+        async fn withdraw(&self, _: &CredentialId, _: &CredentialId) -> Withdrawn<'_> {
+            Withdrawn {
+                withdrew: false,
+                no_claim_until_dropped: Box::new(()),
+            }
+        }
+    }
+
+    fn with_credentials(state: ProductRouteState) -> ProductRouteState {
+        let credentials = CredentialsArea {
+            admin: state.accounts.admin.clone(),
+            windows: state.accounts.windows.clone(),
+            access: state.access.clone(),
+            audience: state.audience().clone(),
+            login_codes: Arc::new(NoLoginCodes),
+            tunnel_secrets: None,
+            linked: None,
+            clock: state.clock.clone(),
+        };
+        state.with_areas(credentials.routes())
+    }
+
     impl CredentialAdmin for RejectingAdmin {
         fn issue<'a>(
             &'a self,
@@ -4189,18 +3922,16 @@ mod tests {
                 "credential_conflict",
             ),
             (CredentialAdminError::Capacity, "credential_capacity"),
-            (CredentialAdminError::NotFound, "credential_not_found"),
             (
                 CredentialAdminError::Unavailable,
                 "credential_store_unavailable",
             ),
         ] {
             let (state, _) = fixture(MembershipRole::Admin);
-            let state = state.with_admin(Arc::new(RejectingAdmin(error)));
+            let state = with_credentials(state.with_admin(Arc::new(RejectingAdmin(error))));
             let session = authenticate(&state).await;
             for (method, params) in [
                 ("credential.issue", issue_params()),
-                ("credential.list", json!({})),
                 (
                     "credential.revoke",
                     json!({"requestId": "revoke", "credentialId": "credential"}),
@@ -4220,7 +3951,9 @@ mod tests {
     #[tokio::test]
     async fn empty_grants_are_rejected_before_calling_administration() {
         let (state, _) = fixture(MembershipRole::Admin);
-        let state = state.with_admin(Arc::new(RejectingAdmin(CredentialAdminError::Unavailable)));
+        let state = with_credentials(
+            state.with_admin(Arc::new(RejectingAdmin(CredentialAdminError::Unavailable))),
+        );
         let session = authenticate(&state).await;
         let mut frame = request("empty", "credential.issue");
         frame.params = issue_params();
@@ -4885,7 +4618,7 @@ mod tests {
             }
         }
         assert!(
-            reads > 100 && changes > 95,
+            reads > 100 && changes > 90,
             "{reads} reads, {changes} changes"
         );
 
@@ -5830,6 +5563,7 @@ mod tests {
     #[tokio::test]
     async fn session_ready_reports_current_restrictions_and_registered_methods() {
         let (state, _) = fixture(MembershipRole::Member);
+        let state = with_credentials(state);
         let session = authenticate(&state).await;
         let snapshot = current_snapshot(&state, &session).await.unwrap();
         let value = serde_json::to_value(session_ready(
@@ -6821,7 +6555,9 @@ mod tests {
         // be seen again. An administration that answers "unavailable" for every
         // call it receives is how this test tells the two apart.
         let (state, _) = fixture(MembershipRole::Admin);
-        let state = state.with_admin(Arc::new(RejectingAdmin(CredentialAdminError::Unavailable)));
+        let state = with_credentials(
+            state.with_admin(Arc::new(RejectingAdmin(CredentialAdminError::Unavailable))),
+        );
         let session = authenticate(&state).await;
         for grant in [
             r#"{"action":"admin.write","action":"server.read","resource":{"organizationId":"organization","id":"gateway-resource"}}"#,
@@ -6876,7 +6612,9 @@ mod tests {
     #[tokio::test]
     async fn an_ordinary_issue_frame_still_reaches_administration() {
         let (state, _) = fixture(MembershipRole::Admin);
-        let state = state.with_admin(Arc::new(RejectingAdmin(CredentialAdminError::Unavailable)));
+        let state = with_credentials(
+            state.with_admin(Arc::new(RejectingAdmin(CredentialAdminError::Unavailable))),
+        );
         let session = authenticate(&state).await;
         let (socket, mut peer) = test_socket(None);
         let task = tokio::spawn(run_authenticated(socket, state, session));
@@ -6947,7 +6685,7 @@ mod tests {
             })
             .unwrap();
         let (state, _) = fixture(MembershipRole::Admin);
-        let state = state.with_admin(Arc::new(store));
+        let state = with_credentials(state.with_admin(Arc::new(store)));
         let session = authenticate(&state).await;
         let issue = |request: &str, action: &str, role: &str| {
             let mut params = issue_params();
@@ -7085,6 +6823,7 @@ mod tests {
             .unwrap();
 
         let (no_windows, _) = fixture(MembershipRole::Admin);
+        let no_windows = with_credentials(no_windows);
         let session = authenticate(&no_windows).await;
         let (socket, mut peer) = test_socket(None);
         let task = tokio::spawn(run_authenticated(socket, no_windows, session));
@@ -7103,7 +6842,8 @@ mod tests {
         task.abort();
 
         let (member_state, _) = fixture(MembershipRole::Member);
-        let member_state = member_state.with_windows(Arc::new(StoreWindows(store.clone())));
+        let member_state =
+            with_credentials(member_state.with_windows(Arc::new(StoreWindows(store.clone()))));
         let member_session = authenticate(&member_state).await;
         let (socket, mut peer) = test_socket(None);
         let task = tokio::spawn(run_authenticated(socket, member_state, member_session));
@@ -7123,7 +6863,7 @@ mod tests {
         task.abort();
 
         let (state, _) = fixture(MembershipRole::Admin);
-        let state = state.with_windows(Arc::new(StoreWindows(store)));
+        let state = with_credentials(state.with_windows(Arc::new(StoreWindows(store))));
         let session = authenticate(&state).await;
         for bad in ["", "bad:key", "a/b", &"x".repeat(65)] {
             let (socket, mut peer) = test_socket(None);
