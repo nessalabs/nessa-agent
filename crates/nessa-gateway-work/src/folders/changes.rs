@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nessa_agent_engine::agent_execution::sessions::ArtifactName;
+use nessa_agent_ports::agent_execution::sessions::ArtifactName;
 use nessa_artifacts::application::Arranged;
 use nessa_artifacts::domain::{FolderId, Place};
 use nessa_conversation::application::{ConversationCaller, LibraryChange};

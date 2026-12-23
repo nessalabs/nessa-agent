@@ -17,7 +17,7 @@ use crate::domain::{
 use async_trait::async_trait;
 use comments::Comments;
 use folders::Folders;
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
     sessions::{is_document, ArtifactId, ArtifactName, PublishedFile},
 };

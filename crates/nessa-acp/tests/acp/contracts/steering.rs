@@ -1,5 +1,5 @@
 use super::support::*;
-use nessa_agent_engine::agent_execution::providers::{
+use nessa_agent_ports::agent_execution::providers::{
     OperationCapabilities, PermissionDeferralCapability, PermissionDenialCapability,
 };
 

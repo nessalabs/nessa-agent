@@ -26,7 +26,7 @@ pub(crate) mod tools;
 use crate::executions::usage_limit::UsageLimitFrame;
 use crate::vendors::{policy_with, OwnLogin, Vendor};
 use crate::wire::{ErrorReading, StandardAcp};
-use nessa_agent_engine::agent_execution::agents::{AgentError, UsageLimit};
+use nessa_agent_ports::agent_execution::agents::{AgentError, UsageLimit};
 use serde_json::Value;
 
 /// Kiro's entry in the list of agents this SDK binds.

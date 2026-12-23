@@ -10,9 +10,9 @@ use super::fixture::{launch, Behaviour, Control, FixtureLauncher};
 use super::{conversation, owner};
 use crate::{McpError, McpServerLaunch, McpServers, REQUEST_TIMEOUT};
 use nessa_agent_domain::mcp_apps::{UiResourceUri, APP_MIME_TYPE};
-use nessa_agent_engine::agent_execution::mcp_servers::StdioMcpServer;
-use nessa_agent_engine::clock::manual::ManualClock;
-use nessa_agent_engine::clock::RuntimeClock;
+use nessa_agent_ports::agent_execution::mcp_servers::StdioMcpServer;
+use nessa_agent_ports::clock::manual::ManualClock;
+use nessa_agent_ports::clock::RuntimeClock;
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,

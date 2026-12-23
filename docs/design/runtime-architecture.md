@@ -368,7 +368,7 @@ it.
 
 Slice A's regressions, by row. "Domain" is the lease aggregate's rule
 (`crates/nessa-agent-domain/tests/domain/agent_execution/leases.rs`), "fold" is the
-recorded stream's (`crates/nessa-agent-engine/tests/application/agent_execution/sessions/leases.rs`),
+recorded stream's (`crates/nessa-agent-ports/tests/application/agent_execution/sessions/leases.rs`),
 and "in process" drives a real conversation through the port with the
 in-process adapter or a substitute, or for L9 also the lease's fence alone
 (`crates/nessa-conversation/tests/conversation/leases.rs` and

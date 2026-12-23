@@ -43,10 +43,9 @@ and its ordering tables are in
 
 ## Plan
 
-- The values that cross the border and the ports sit in `nessa-agent-engine`
+- The values that cross the border and the ports sit in `nessa-agent-ports`
   under `agent_execution::mcp_servers`, beside what the ACP binding and the
-  client already share there. They move to `nessa-agent-ports` with those when
-  that crate exists (issue 2634, piece S).
+  client already share there.
 - The ports are small, one per kind of caller: `McpConfigured` (what is
   configured), `McpServerSet` (replacing it), `McpOpener` (open a session under a
   grant), `McpOnceOpener` (open one outside any), `McpDeclaredUis` (what a listed

@@ -8,7 +8,7 @@ use crate::sessions::{
     StandInGrants, StandInSessions, StdioMcpServer,
 };
 use nessa_agent_domain::agent_execution::sessions::SessionId;
-use nessa_agent_engine::agent_execution::providers::{AgentProvider, ProviderOpenRequest};
+use nessa_agent_ports::agent_execution::providers::{AgentProvider, ProviderOpenRequest};
 use serde_json::{json, Value};
 use std::sync::Mutex;
 use std::{collections::BTreeMap, ffi::OsString};
@@ -144,7 +144,7 @@ async fn a_hosted_open_is_offered_what_the_source_says_for_its_session() {
 }
 
 struct HereHost(PathBuf, &'static str);
-impl nessa_agent_engine::agent_execution::providers::HarnessHost for HereHost {
+impl nessa_agent_ports::agent_execution::providers::HarnessHost for HereHost {
     fn paths_here(&self) -> bool {
         true
     }
@@ -156,8 +156,8 @@ impl nessa_agent_engine::agent_execution::providers::HarnessHost for HereHost {
     }
     fn start(
         &self,
-        _: nessa_agent_engine::agent_execution::providers::HarnessLaunch,
-    ) -> Result<nessa_agent_engine::agent_execution::providers::HarnessProcess, AgentError> {
+        _: nessa_agent_ports::agent_execution::providers::HarnessLaunch,
+    ) -> Result<nessa_agent_ports::agent_execution::providers::HarnessProcess, AgentError> {
         Err(AgentError::InvalidInput("not started in this test".into()))
     }
 }
@@ -165,7 +165,7 @@ impl nessa_agent_engine::agent_execution::providers::HarnessHost for HereHost {
 fn here_host(
     workspace: PathBuf,
     home: &'static str,
-) -> Arc<dyn nessa_agent_engine::agent_execution::providers::HarnessHost> {
+) -> Arc<dyn nessa_agent_ports::agent_execution::providers::HarnessHost> {
     Arc::new(HereHost(workspace, home))
 }
 

@@ -1,6 +1,6 @@
 use crate::domain::Place;
 use nessa_agent_domain::common::value_objects::MediaType;
-use nessa_agent_engine::agent_execution::{
+use nessa_agent_ports::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, ArtifactName, ArtifactReplacement, ArtifactSource, PublishedFile},
 };

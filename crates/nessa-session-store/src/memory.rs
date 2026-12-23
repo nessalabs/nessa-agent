@@ -1,5 +1,5 @@
 use nessa_agent_domain::agent_execution::sessions::SessionId;
-use nessa_agent_engine::agent_execution::sessions::{
+use nessa_agent_ports::agent_execution::sessions::{
     records::{continuation::Continuation, AppliedUnits},
     CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus, SessionChange,
     SessionLoad, SessionLoadState, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit,

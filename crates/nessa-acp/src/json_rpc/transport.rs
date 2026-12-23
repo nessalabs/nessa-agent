@@ -4,8 +4,8 @@ use event_stream::ingestion::{
     CrLfPolicy, DecodeBudget, DecodeState, FinalLinePolicy, IncrementalDecoder, NewlineFramer,
     NewlineFramerConfig,
 };
-use nessa_agent_engine::agent_execution::agents::AgentError;
-use nessa_agent_engine::clock::{Clock, ClockInstant};
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::clock::{Clock, ClockInstant};
 use serde_json::Value;
 use std::time::Duration;
 #[cfg(unix)]
