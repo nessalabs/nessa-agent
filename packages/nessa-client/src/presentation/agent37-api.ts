@@ -20,13 +20,6 @@ export type Agent37Api = {
    * going to Agent37, they go to Boat again. */
   disconnect(): Promise<Agent37Status>
 }
-/** What the schema cannot say about a status: a template only while connected. */
-function agent37Status(value: unknown): Agent37Status {
-  const status = value as Agent37Status
-  if ((status.state === "connected") !== (status.template !== undefined))
-    throw new TypeError("Invalid Agent37 status")
-  return status
-}
 /** Redacted Agent37 setup failure. Provider diagnostics and secret parameters are discarded. */
 export class NessaAgent37Error extends Error {
   /** A recognized gateway refusal, or undefined for an unclassified failure. */
@@ -41,20 +34,19 @@ export class NessaAgent37Error extends Error {
 }
 export function createAgent37Api(port: RpcRequester): Agent37Api {
   const session = checkedRequests(port)
-  const call = async <T>(
+  const call = async <T = Agent37Status>(
     method: string,
     params: Record<string, unknown>,
-    decode: (value: unknown) => T,
   ): Promise<T> => {
     try {
-      return decode(await session.request(method, params))
+      return (await session.request(method, params)) as T
     } catch (cause) {
       throw new NessaAgent37Error(cause)
     }
   }
   return {
-    status: () => call(ProductMethod.Agent37Status, {}, agent37Status),
-    save: (params) => call(ProductMethod.Agent37Save, { key: params.key }, agent37Status),
-    disconnect: () => call(ProductMethod.Agent37Disconnect, {}, agent37Status),
+    status: () => call(ProductMethod.Agent37Status, {}),
+    save: (params) => call(ProductMethod.Agent37Save, { key: params.key }),
+    disconnect: () => call(ProductMethod.Agent37Disconnect, {}),
   }
 }

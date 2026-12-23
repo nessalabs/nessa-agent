@@ -1,6 +1,5 @@
 import { productMethodResults } from "../generated/product-shapes.js"
-import { checkedAnswer, productShape } from "../protocol/product-shape.js"
-import { conversationMutation } from "../protocol/conversation-validate.js"
+import { fittingAnswer, productShape } from "../protocol/product-shape.js"
 import { questionTargets } from "../domain/question-target.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { NessaRequestTooLargeError } from "../ports/request-too-large-error.js"
@@ -166,7 +165,7 @@ it("sets the gateway usage-limit preference without naming a conversation", asyn
   request.mockResolvedValue({ requestId: "pref-1", enabled: false })
   await expect(
     api.setUsageLimitAutoContinue(true, { requestId: "pref-1" }),
-  ).rejects.toThrow(/contradicts/)
+  ).rejects.toThrow(/for another enabled/)
 })
 it("validates attachment lifecycle fields and their cross-field agreement", async () => {
   const api = createConversationApi(
@@ -492,9 +491,7 @@ it("[MODEL-070|test|client-decodes-switch-result-and-mutation-users] checks the 
   for (const [method] of mutations)
     for (const applied of [true, false]) {
       const response = { requestId: "action", applied }
-      expect(conversationMutation(checkedAnswer(method, response), "action")).toEqual(
-        response,
-      )
+      expect(fittingAnswer(method, response)).toEqual(response)
     }
 })
 
@@ -3254,7 +3251,7 @@ it("checks the target of a session identity read", async () => {
   const api = createConversationApi({ request }, () => "generated")
   expect(await api.whoami(conversationId)).toEqual(identity)
   expect(request).toHaveBeenCalledWith("conversation.whoami", { conversationId })
-  await expect(api.whoami(conversationId)).rejects.toThrow("Mismatched session identity")
+  await expect(api.whoami(conversationId)).rejects.toThrow("for another conversationId")
 })
 
 it("sends and validates decision.explain, decision.log, and decision.overview", async () => {

@@ -3,6 +3,7 @@ import { ProductMethod } from "../protocol/product-types.js"
 import type {
   BrowserLoginCodeResult,
   CredentialIssueParams,
+  CredentialListResult,
   CredentialRevokeResult,
   ExistingCredentialResult,
   IssuedCredentialResult,
@@ -49,77 +50,6 @@ export type CredentialApi = {
   loginCode: () => Promise<BrowserLoginCodeResult>
 }
 
-function record(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error("credential response is not an object")
-  }
-  return value as Record<string, unknown>
-}
-
-function metadata(value: unknown): CredentialMetadata {
-  const item = record(value)
-  for (const field of ["id", "principalId", "organizationId", "audienceId"] as const) {
-    if (typeof item[field] !== "string" || item[field].length === 0) {
-      throw new Error(`credential response missing ${field}`)
-    }
-  }
-  for (const field of ["issuedAt"] as const) {
-    if (!Number.isSafeInteger(item[field]) || (item[field] as number) < 0) {
-      throw new Error(`credential response has invalid ${field}`)
-    }
-  }
-  if (
-    item.expiresAt !== null &&
-    (!Number.isSafeInteger(item.expiresAt) ||
-      (item.expiresAt as number) <= (item.issuedAt as number))
-  ) {
-    throw new Error("credential response has invalid lifetime")
-  }
-  if (
-    item.revokedAt !== null &&
-    (!Number.isSafeInteger(item.revokedAt) || (item.revokedAt as number) < 0)
-  ) {
-    throw new Error("credential response has invalid revokedAt")
-  }
-  if (!Array.isArray(item.grants))
-    throw new Error("credential response has invalid grants")
-  for (const grantValue of item.grants) {
-    const grant = record(grantValue)
-    const resource = record(grant.resource)
-    if (
-      typeof grant.action !== "string" ||
-      grant.action.length === 0 ||
-      typeof resource.organizationId !== "string" ||
-      resource.organizationId.length === 0 ||
-      typeof resource.id !== "string" ||
-      resource.id.length === 0 ||
-      resource.organizationId !== item.organizationId
-    ) {
-      throw new Error("credential response has invalid grant")
-    }
-  }
-  return item as unknown as CredentialMetadata
-}
-
-function precedes(left: Uint8Array, right: Uint8Array): boolean {
-  for (const [index, byte] of left.entries()) {
-    const other = right[index]
-    if (other === undefined) return false
-    if (byte !== other) return byte < other
-  }
-  return left.length < right.length
-}
-
-function issueResult(value: unknown): IssuedCredentialResult | ExistingCredentialResult {
-  const result = record(value)
-  const credential = metadata(result.credential)
-  if (typeof result.secret === "string" && result.secret.length > 0) {
-    return { credential, secret: result.secret }
-  }
-  if (result.secretUnavailable === true) return { credential, secretUnavailable: true }
-  throw new Error("credential issue response contains no usable secret status")
-}
-
 export function createCredentialApi(
   port: RpcRequester,
   newRequestId: () => string,
@@ -138,54 +68,37 @@ export function createCredentialApi(
   return {
     issue: async (params) => {
       const requestId = params.requestId ?? newRequestId()
-      return mutate(requestId, async () =>
-        issueResult(
-          await session.request(ProductMethod.CredentialIssue, { ...params, requestId }),
-        ),
+      return mutate(
+        requestId,
+        async () =>
+          (await session.request(ProductMethod.CredentialIssue, {
+            ...params,
+            requestId,
+          })) as IssuedCredentialResult | ExistingCredentialResult,
       )
     },
     list: async () => {
       const credentials: CredentialMetadata[] = []
-      const encoder = new TextEncoder()
-      let previous: Uint8Array | undefined
       let after: string | undefined
       for (;;) {
-        const result = record(
-          await session.request(ProductMethod.CredentialList, after ? { after } : {}),
-        )
-        if (!Array.isArray(result.credentials))
-          throw new Error("credential list response is invalid")
-        const page = result.credentials.map(metadata)
-        for (const credential of page) {
-          const id = encoder.encode(credential.id)
-          if (previous && !precedes(previous, id))
-            throw new Error("credential list returned an invalid continuation order")
-          previous = id
-          credentials.push(credential)
-        }
-        if (result.next === undefined) return { credentials }
-        if (typeof result.next !== "string" || result.next !== page.at(-1)?.id)
-          throw new Error("credential list returned an invalid continuation")
-        after = result.next
+        const page = (await session.request(
+          ProductMethod.CredentialList,
+          after === undefined ? {} : { after },
+        )) as CredentialListResult
+        credentials.push(...page.credentials)
+        if (page.next === undefined) return { credentials }
+        after = page.next
       }
     },
     revoke: async (credentialId, requestId = newRequestId()) =>
-      mutate(requestId, async () => {
-        const result = record(
-          await session.request(ProductMethod.CredentialRevoke, {
+      mutate(
+        requestId,
+        async () =>
+          (await session.request(ProductMethod.CredentialRevoke, {
             requestId,
             credentialId,
-          }),
-        )
-        if (
-          result.credentialId !== credentialId ||
-          !Number.isSafeInteger(result.revision) ||
-          (result.revision as number) < 0
-        ) {
-          throw new Error("credential revoke response is invalid")
-        }
-        return result as unknown as CredentialRevokeResult
-      }),
+          })) as CredentialRevokeResult,
+      ),
     loginCode: async () =>
       (await session.request(
         ProductMethod.BrowserLoginCode,

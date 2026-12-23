@@ -1,4 +1,4 @@
-use nessa_gateway::github::domain::{AccessToken, GithubAccount, GithubSignIn};
+use nessa_github::domain::{AccessToken, GithubAccount, GithubSignIn};
 use nessa_github_provider::application::sign_in::{
     Generation, SignInState, SignInStore, StoreFailed,
 };

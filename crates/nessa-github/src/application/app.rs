@@ -8,7 +8,7 @@
 use serde::Deserialize;
 use url::Url;
 
-const RELEASED: &str = include_str!("../../../../../protocol/defaults/github-app.json");
+const RELEASED: &str = include_str!("../../../../protocol/defaults/github-app.json");
 
 /// A GitHub App's public facts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,7 +79,7 @@ impl GithubApp {
     }
 
     /// `path` beneath `base`, which always ends in `/`.
-    pub(super) fn at(&self, base: &Url, path: &str) -> String {
+    pub fn at(&self, base: &Url, path: &str) -> String {
         format!("{}{path}", base.as_str())
     }
 }

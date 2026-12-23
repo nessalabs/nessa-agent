@@ -15,9 +15,7 @@ import type {
   AgentsSetLaunchSourceResult,
   AgentsRecheckRuntimesResult,
   AgentsRuntimeStatusResult,
-  AgentsSetEnabledResult,
   AgentsSetExecutablePathResult,
-  AgentsSetNativeHooksResult,
   ApprovalModeChoice,
 } from "../generated/product.js"
 import { wellFormedText } from "./unicode.js"
@@ -146,26 +144,6 @@ export function launchSourceRequestId(value: string): string {
   )
     throw new Error("Invalid launch source request ID")
   return value
-}
-
-const hookAgents = new Set<string>(Object.values(NativeHooksAgent))
-
-/** Validate a hooks result, and that it answers the command that was sent:
- * the same request ID and harness. */
-export function agentsSetNativeHooks(
-  value: unknown,
-  sent: { readonly agent: string; readonly requestId: string },
-): AgentsSetNativeHooksResult {
-  const result = object(value)
-  const agent = text(result, "agent", 32)
-  if (!hookAgents.has(agent)) throw new Error("Invalid native hooks agent")
-  const requestId = nativeHooksRequestId(
-    text(result, "requestId", bounds.maxNativeHooksRequestIdBytes),
-  )
-  if (typeof result.enabled !== "boolean") throw new Error("Invalid native hooks choice")
-  if (requestId !== sent.requestId || agent !== sent.agent)
-    throw new Error("Native hooks result answers a different command")
-  return value as AgentsSetNativeHooksResult
 }
 
 /** Validate the schema-owned invocation bound before sending a hooks command. */
@@ -318,22 +296,6 @@ export function agentsSetExecutablePath(
   if (runtimeStatus(result.status).agent !== sent.agent)
     throw new Error("Executable path result answers a different agent")
   return result as unknown as AgentsSetExecutablePathResult
-}
-
-export function agentsSetEnabled(
-  value: unknown,
-  sent: { readonly agent: string },
-): AgentsSetEnabledResult {
-  const result = object(value)
-  if (result.agent !== sent.agent)
-    throw new Error("Enablement result answers a different agent")
-  if (
-    typeof result.enabled !== "boolean" ||
-    !Number.isSafeInteger(result.snapshotId) ||
-    typeof result.gatewayEpoch !== "string"
-  )
-    throw new Error("Invalid enablement result")
-  return result as unknown as AgentsSetEnabledResult
 }
 
 export function runtimeRequestId(value: string): string {

@@ -328,7 +328,7 @@ impl ConversationService {
                                 .as_ref()
                                 .and_then(|(committed, _)| committed.snapshot())
                             {
-                                for execution in owed_turn_ids(&history.invocations) {
+                                for execution in owed_turn_ids(history) {
                                     targets.insert((
                                         child_id.to_string(),
                                         execution.as_str().to_owned(),
@@ -360,7 +360,7 @@ impl ConversationService {
                     .ok_or_else(unavailable)?;
                 // A previously admitted report can fail during capture and
                 // await resumption. It still belongs to this exact Stop.
-                unfinished.extend(owed_turn_ids(&history.invocations));
+                unfinished.extend(owed_turn_ids(&history));
                 let people = self
                     .person_turns(id, caller, &history.invocations)
                     .await

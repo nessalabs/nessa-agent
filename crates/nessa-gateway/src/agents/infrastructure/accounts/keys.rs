@@ -38,19 +38,19 @@ impl AccountKeys for KeychainAccountKeys {
         id: &AgentAccountId,
     ) -> Result<Option<Zeroizing<Vec<u8>>>, KeyFailed> {
         let (service, account) = self.item(agent, id)?;
-        crate::secrets::read_macos(service, &account)
+        nessa_keychain::read_macos(service, &account)
             .map(|found| found.map(Zeroizing::new))
             .map_err(|_| KeyFailed)
     }
 
     fn write(&self, agent: AgentId, id: &AgentAccountId, key: &[u8]) -> Result<(), KeyFailed> {
         let (service, account) = self.item(agent, id)?;
-        crate::secrets::write_macos(service, &account, key).map_err(|_| KeyFailed)
+        nessa_keychain::write_macos(service, &account, key).map_err(|_| KeyFailed)
     }
 
     fn delete(&self, agent: AgentId, id: &AgentAccountId) -> Result<(), KeyFailed> {
         let (service, account) = self.item(agent, id)?;
-        crate::secrets::delete_macos(service, &account).map_err(|_| KeyFailed)
+        nessa_keychain::delete_macos(service, &account).map_err(|_| KeyFailed)
     }
 }
 

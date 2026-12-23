@@ -31,31 +31,6 @@ export type NessaCloudHooksApi = {
   ): Promise<NessaCloudDeadLettersResult>
 }
 
-function validHookUrl(url: string): boolean {
-  const parsed = URL.canParse(url) ? new URL(url) : null
-  return parsed !== null && (parsed.protocol === "https:" || parsed.protocol === "http:")
-}
-
-function decodeList(value: unknown): NessaCloudHooksListResult {
-  const result = value as NessaCloudHooksListResult
-  if (
-    (result.state !== "connected" && result.hooks.length > 0) ||
-    (result.state !== "connected" && result.streamState !== "idle") ||
-    result.hooks.some((hook) => !validHookUrl(hook.url))
-  ) {
-    throw new TypeError("Invalid Nessa Cloud webhooks list")
-  }
-  return result
-}
-
-function decodeCreated(value: unknown): NessaCloudHookCreateResult {
-  const result = value as NessaCloudHookCreateResult
-  if (!validHookUrl(result.hook.url)) {
-    throw new TypeError("Invalid Nessa Cloud webhook URL")
-  }
-  return result
-}
-
 export class NessaCloudHooksError extends Error {
   readonly refusal: NessaCloudHooksErrorCode | undefined
   readonly runId: string | undefined
@@ -78,48 +53,26 @@ export class NessaCloudHooksError extends Error {
 
 export function createNessaCloudHooksApi(port: RpcRequester): NessaCloudHooksApi {
   const session = checkedRequests(port)
-  const call = async <T>(
-    method: string,
-    params: Record<string, unknown>,
-    decode: (value: unknown) => T,
-  ): Promise<T> => {
+  const call = async <T>(method: string, params: Record<string, unknown>): Promise<T> => {
     try {
-      return decode(await session.request(method, params))
+      return (await session.request(method, params)) as T
     } catch (cause) {
       throw new NessaCloudHooksError(cause)
     }
   }
   return {
-    list: () => call(ProductMethod.NessaCloudHooksList, {}, decodeList),
+    list: () => call(ProductMethod.NessaCloudHooksList, {}),
     create: (params) =>
-      call(
-        ProductMethod.NessaCloudHooksCreate,
-        {
-          label: params.label,
-          provider: params.provider,
-          conversationId: params.conversationId,
-        },
-        decodeCreated,
-      ),
+      call(ProductMethod.NessaCloudHooksCreate, {
+        label: params.label,
+        provider: params.provider,
+        conversationId: params.conversationId,
+      }),
     revoke: (params) =>
-      call(ProductMethod.NessaCloudHooksRevoke, { hookId: params.hookId }, decodeList),
-    quota: () =>
-      call(
-        ProductMethod.NessaCloudHooksQuota,
-        {},
-        (value) => value as NessaCloudHooksQuotaResult,
-      ),
-    deadLetters: () =>
-      call(
-        ProductMethod.NessaCloudHooksDeadLetters,
-        {},
-        (value) => value as NessaCloudDeadLettersResult,
-      ),
+      call(ProductMethod.NessaCloudHooksRevoke, { hookId: params.hookId }),
+    quota: () => call(ProductMethod.NessaCloudHooksQuota, {}),
+    deadLetters: () => call(ProductMethod.NessaCloudHooksDeadLetters, {}),
     dismissDeadLetter: (params) =>
-      call(
-        ProductMethod.NessaCloudHooksDismissDeadLetter,
-        { id: params.id },
-        (value) => value as NessaCloudDeadLettersResult,
-      ),
+      call(ProductMethod.NessaCloudHooksDismissDeadLetter, { id: params.id }),
   }
 }
