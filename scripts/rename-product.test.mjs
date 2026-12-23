@@ -461,6 +461,25 @@ test("[RENAME-004|test|rust-uses] a language server that ends stops it", async (
   )
 })
 
+test("[RENAME-004|test|rust-uses] one that ends halfway stops it too", async () => {
+  const dying = languageServer.replace(
+    'if (word === "refused") return',
+    'if (word === "Chat") process.exit(9)\n    if (word === "refused") return',
+  )
+  const text = "pub struct Chat {\n    pub chat_id: String,\n}\n"
+  const next = "pub struct SessionView {\n    pub session_id: String,\n}\n"
+  await scratch({ "wire.rs": text, "use.rs": "", "server.mjs": dying }, (root) =>
+    assert.rejects(
+      rustEdits({
+        root,
+        command: [process.execPath, "server.mjs"],
+        declared: [{ file: "wire.rs", ...declaredRenames(text, next, "rust") }],
+      }),
+      /ended with 9/,
+    ),
+  )
+})
+
 test("[RENAME-004|test|disagreement] two new names for one place stop it", () => {
   const edit = { file: "a.ts", start: 0, end: 4, from: "chat", to: "session" }
   assert.equal(joinEdits([edit, { ...edit }]).get("a.ts").length, 1)
@@ -485,6 +504,14 @@ test("[RENAME-005|test|method-in-string] a method's name in a string is ours", (
   )
   assert.equal(text, 'call("sessions.get"); // sessions.list. x.chat.list my.chat')
   assert.deepEqual(undecided, [])
+})
+
+test("[RENAME-005|test|method-in-string] code that reads like a method stays", () => {
+  const source = "let x = chat.read; chat.list.first(); // chat.list"
+  assert.equal(
+    inText(source).text,
+    "let x = chat.read; chat.list.first(); // sessions.list",
+  )
 })
 
 test("[RENAME-005|test|permission-of-the-same-name] a permission's name is asked about", () => {

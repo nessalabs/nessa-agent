@@ -1,4 +1,4 @@
-const patterns = {
+export const tokenPatterns = {
   typescript:
     /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|[A-Za-z_$][\w$]*|\d[\w.]*|\S/g,
   rust: /\/\/[^\n]*|\/\*[\s\S]*?\*\/|r#"[\s\S]*?"#|b?"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\.[^']*)'|'[A-Za-z_]\w*|(?:r#)?[A-Za-z_]\w*|\d[\w.]*|\S/g,
@@ -8,7 +8,7 @@ const mergedMark = /_?merged\d+/i
 
 function wordsOf(source, language) {
   const tokens = []
-  for (const match of source.matchAll(patterns[language])) {
+  for (const match of source.matchAll(tokenPatterns[language])) {
     const text = match[0]
     if (text.startsWith("//") || text.startsWith("/*")) continue
     if (text === ",") continue

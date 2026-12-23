@@ -1,4 +1,5 @@
 import { matchesGlob } from "node:path"
+import { tokenPatterns } from "./align.mjs"
 
 function wordsToFind(plan, permissions) {
   const words = new Map()
@@ -22,17 +23,37 @@ function wordsToFind(plan, permissions) {
   return words
 }
 
+function withoutCode(file, text) {
+  const language = file.endsWith(".rs")
+    ? "rust"
+    : /\.(tsx?|mjs|js)$/.test(file) && "typescript"
+  if (!language) return text
+  const blank = (part) => part.replace(/[^\n]/g, " ")
+  let result = ""
+  let at = 0
+  for (const { 0: token, index } of text.matchAll(tokenPatterns[language])) {
+    if (!/^(\/\/|\/\*|["'`]|r#"|b")/.test(token)) continue
+    result += blank(text.slice(at, index))
+    result += token.startsWith("`") ? token.replace(/\$\{[^}]*\}/g, blank) : token
+    at = index + token.length
+  }
+  return result + blank(text.slice(at))
+}
+
 export function textMatches({ files, plan, permissions }) {
   const words = wordsToFind(plan, permissions)
   const found = []
-  for (const [file, text] of files) {
+  for (const [file, source] of files) {
+    const text = withoutCode(file, source)
     const add = (start, from) => {
       const word = words.get(from)
       if (!word) return
       const targets = [...word.targets]
       found.push({ file, start, end: start + from.length, from, ...word, targets })
     }
-    for (const match of text.matchAll(/(?<![\w.])[a-z][\w]*(?:\.[a-z]\w*)+(?![\w(])/gi))
+    for (const match of text.matchAll(
+      /(?<![\w.])[a-z][\w]*(?:\.[a-z]\w*)+(?![\w(]|\.\w)/gi,
+    ))
       if (words.get(match[0])?.kind === "method") add(match.index, match[0])
     for (const match of text.matchAll(/(?<=(["'`]))[A-Za-z]\w*(?=\1)/g))
       if (words.get(match[0])?.kind !== "type") add(match.index, match[0])

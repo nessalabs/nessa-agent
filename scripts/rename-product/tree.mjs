@@ -140,6 +140,7 @@ const needed = [
   "prettier.config.js",
   "rust-toolchain.toml",
   "Cargo.toml",
+  "Cargo.lock",
 ]
 
 export function generatorIn(root) {

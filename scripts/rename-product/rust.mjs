@@ -20,7 +20,9 @@ export function connect(program, args, options) {
     const text = JSON.stringify({ jsonrpc: "2.0", ...message })
     server.stdin.write(`Content-Length: ${Buffer.byteLength(text)}\r\n\r\n${text}`)
   }
+  let ended
   const stop = (error) => {
+    ended ??= error
     for (const { reject } of waiting.values()) reject(error)
     waiting.clear()
   }
@@ -43,7 +45,10 @@ export function connect(program, args, options) {
     }
   }
   server.on("error", stop)
-  server.on("exit", (code) => stop(new Error(`${program} ended with ${code}`)))
+  server.on("exit", (code, signal) =>
+    stop(new Error(`${program} ended with ${code ?? signal}`)),
+  )
+  server.stdin.on("error", stop)
   server.stdout.on("data", (part) => {
     received = Buffer.concat([received, part])
     for (;;) {
@@ -63,11 +68,13 @@ export function connect(program, args, options) {
     notify: (method, params) => send({ method, params }),
     request: (method, params) =>
       new Promise((resolve, reject) => {
+        if (ended) return reject(ended)
         last += 1
         waiting.set(last, { resolve, reject })
         send({ id: last, method, params })
       }),
     listen: (listener) => listeners.push(listener),
+    ended: () => ended,
     end: () => server.kill(),
   }
 }
@@ -141,7 +148,10 @@ export async function rustEdits({
             position: lines.position(start),
             newName: to,
           })
-          .catch((error) => ({ refused: error.message }))
+          .catch((error) => {
+            if (server.ended()) throw error
+            return { refused: error.message }
+          })
         if (!answer?.documentChanges) {
           missed.push({ file, start, from, to, why: answer?.refused })
           continue
