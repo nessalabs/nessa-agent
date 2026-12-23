@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto"
+import { createHmac, randomBytes } from "node:crypto"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import type { Duplex } from "node:stream"
 import { WebSocketServer, type WebSocket } from "ws"
@@ -28,6 +28,28 @@ function padded(content: Buffer): Buffer {
 
 const newId = <Kind extends string>(kind: Kind) =>
   `${kind}_${randomBytes(16).toString("hex")}` as const
+
+export function signedGithubWebhook(secret: string, title: string, filler = ""): Sent {
+  const body = JSON.stringify({
+    action: "opened",
+    repository: { full_name: "nessalabs/nessa-agent" },
+    sender: { login: "octocat" },
+    pull_request: {
+      title,
+      html_url: "https://github.com/nessalabs/nessa-agent/pull/999",
+    },
+    filler,
+  })
+  const signature = createHmac("sha256", secret).update(body).digest("hex")
+  return {
+    headers: {
+      "x-github-event": "pull_request",
+      "x-github-delivery": title,
+      "x-hub-signature-256": `sha256=${signature}`,
+    },
+    body,
+  }
+}
 
 export class PretendWebhookInbox {
   readonly runsRefused: string[] = []

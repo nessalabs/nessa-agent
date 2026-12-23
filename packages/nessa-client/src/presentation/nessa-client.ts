@@ -134,7 +134,7 @@ export class NessaClient {
   readonly copies: CopiesApi
   /** Apps and docs the person published, and who can open them. */
   readonly pages: PagesApi
-  /** HPKE encrypted incoming webhooks routed through Nessa Cloud into conversations. */
+  /** Incoming webhooks that Nessa Cloud receives and hands to this gateway. */
   readonly nessaCloudHooks: NessaCloudHooksApi
   /** Encrypted Agent37 connection setup for cloud workspaces. */
   readonly agent37: Agent37Api

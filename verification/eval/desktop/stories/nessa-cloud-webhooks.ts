@@ -1,11 +1,10 @@
 import assert from "node:assert/strict"
-import { createHmac } from "node:crypto"
 import { readdirSync } from "node:fs"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { realTimer } from "../../src/time.ts"
 import { openSettingsTab } from "../../src/window-settings.ts"
 import { settled } from "../conversations.ts"
-import { PretendWebhookInbox } from "../pretend-webhook-inbox.ts"
+import { PretendWebhookInbox, signedGithubWebhook } from "../pretend-webhook-inbox.ts"
 import { cloudUser, startStandInCloud } from "../stand-in-cloud.ts"
 
 export default story(
@@ -125,30 +124,10 @@ export default story(
       assert.ok(address, "the address was made at the cloud")
       assert.equal(address.name, "github", "the cloud is not told the person's own name")
       const hookId = address.hook
-      const signedBy = (secret: string, title: string) => {
-        const body = JSON.stringify({
-          action: "opened",
-          repository: { full_name: "nessalabs/nessa-agent" },
-          sender: { login: "octocat" },
-          pull_request: {
-            title,
-            html_url: "https://github.com/nessalabs/nessa-agent/pull/999",
-          },
-        })
-        const signature = createHmac("sha256", secret).update(body).digest("hex")
-        return {
-          headers: {
-            "x-github-event": "pull_request",
-            "x-github-delivery": title,
-            "x-hub-signature-256": `sha256=${signature}`,
-          },
-          body,
-        }
-      }
-      inbox.receives(address.url, signedBy("somebody-else", "Forged webhook"))
+      inbox.receives(address.url, signedGithubWebhook("somebody-else", "Forged webhook"))
       const last = inbox.receives(
         address.url,
-        signedBy(signingSecretHex, "Live webhook delivery"),
+        signedGithubWebhook(signingSecretHex, "Live webhook delivery"),
       )
       await waitFor(
         () => inbox.confirmed.includes(last),
