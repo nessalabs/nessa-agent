@@ -1,0 +1,397 @@
+/**
+ * The rules for protocol/product/names.json, the table of every wire name as
+ * it is today and as it will be. The rules and what they are for are in
+ * design/features/gateway/product-names.md.
+ */
+
+/** Words that may stand between a verb and its noun in a client call. */
+const adjectives = ["Received", "Saved", "Settled"]
+
+/** Words the rename takes off the wire, wherever they stand in a name. */
+const retiredWords =
+  /conversation|channel|execution|subscri|mimeType|appId|(^|_)thread(_|$)|threadId/i
+
+const upper = (word) => word[0].toUpperCase() + word.slice(1)
+const own = (record, key) => (Object.hasOwn(record, key) ? record[key] : undefined)
+
+/** Split `artifacts.addComment` into its noun, its verb and what follows. */
+export function wordsOf(name, verbs) {
+  const [noun, action, ...more] = name.split(".")
+  if (!noun || !action || more.length) return undefined
+  const verb = Object.keys(verbs)
+    .filter(
+      (candidate) =>
+        action === candidate ||
+        (action.startsWith(candidate) && /[A-Z]/.test(action[candidate.length])),
+    )
+    .sort((left, right) => right.length - left.length)[0]
+  return verb && { noun, verb, rest: action.slice(verb.length) }
+}
+
+/** The client call a method name leads to: its group, then what it does there. */
+export function clientCall(name, { nouns, verbs }) {
+  const words = wordsOf(name, verbs)
+  const noun = words && own(nouns, words.noun)
+  if (!noun) return undefined
+  const { verb, rest } = words
+  if (words.noun === noun.client) return `${noun.client}.${verb}${rest}`
+  const subject = upper(
+    verb === "list" ||
+      (!rest && (verb === "find" || verb === "follow" || verb === "unfollow"))
+      ? noun.many
+      : noun.one,
+  )
+  if (adjectives.includes(rest)) return `${noun.client}.${verb}${rest}${subject}`
+  if (verb === "list" && rest) return `${noun.client}.list${upper(noun.one)}${rest}`
+  return `${noun.client}.${verb}${subject}${rest}`
+}
+
+/** Every property name of a schema type, at any depth. */
+export function fieldsOf(schema) {
+  const found = new Set()
+  const visit = (node) => {
+    if (Array.isArray(node)) return node.forEach(visit)
+    if (node === null || typeof node !== "object") return
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "properties" && value && typeof value === "object") {
+        for (const [name, property] of Object.entries(value)) {
+          found.add(name)
+          visit(property)
+        }
+      } else if (key !== "enum" && key !== "const") visit(value)
+    }
+  }
+  visit(schema)
+  return found
+}
+
+/** The values of `Type` or of `Type.field`. */
+function valuesOf(place, definitions) {
+  const [type, field] = place.split(".")
+  const schema = own(definitions, type)
+  return (field ? schema?.properties?.[field]?.enum : schema?.enum) ?? []
+}
+
+function differences(have, want, what, add) {
+  for (const name of want)
+    if (!have.has(name)) add(`${what} ${name} has no row in names.json`)
+  for (const name of have)
+    if (!want.has(name)) add(`names.json has a row for ${what} ${name}, which is gone`)
+}
+
+/** NAMES-001: one row for each thing on the wire, and none for anything else. */
+function rows({ names, manifest, definitions }, add) {
+  const methods = new Set(Object.keys(manifest.methods))
+  differences(new Set(Object.keys(names.methods)), methods, "method", add)
+  differences(
+    new Set(Object.keys(names.events)),
+    new Set(Object.keys(manifest.events)),
+    "event",
+    add,
+  )
+  for (const name of Object.keys(names.undeclaredEvents))
+    if (Object.hasOwn(manifest.events, name))
+      add(`event ${name} is declared now: move its row to events`)
+  for (const name of Object.keys(names.moving))
+    if (!methods.has(name) && !Object.hasOwn(manifest.events, name))
+      add(`${name} was moving and is gone: drop its line from moving`)
+  for (const type of Object.keys(names.types))
+    if (!Object.hasOwn(definitions, type)) add(`type ${type} is not in the schema`)
+  for (const [type, fields] of Object.entries(names.fields)) {
+    const known = fieldsOf(own(definitions, type) ?? {})
+    for (const field of Object.keys(fields))
+      if (!known.has(field)) add(`field ${type}.${field} is not in the schema`)
+  }
+  for (const [place, values] of [
+    ...Object.entries(names.errors),
+    ...Object.entries(names.values),
+  ])
+    for (const value of Object.keys(values))
+      if (!valuesOf(place, definitions).includes(value))
+        add(`value ${place} ${value} is not in the schema`)
+}
+
+function sharedNames(pairs, merged, what, add) {
+  const byNew = new Map()
+  for (const [today, next] of pairs)
+    byNew.set(next, (byNew.get(next) ?? new Set()).add(today))
+  for (const [next, today] of byNew) {
+    if (today.size < 2) continue
+    const listed = own(merged, next) ?? []
+    if (
+      listed.length !== today.size ||
+      ![...today].every((name) => listed.includes(name))
+    )
+      add(`${what} ${[...today].join(", ")} would all be called ${next}`)
+  }
+}
+
+/** NAMES-002: two things never end up with one name, unless the table says so. */
+function unique({ names, definitions }, add) {
+  const methods = Object.entries(names.methods)
+  sharedNames(
+    methods.map(([today, { name }]) => [today, name]),
+    names.mergedMethods,
+    "methods",
+    add,
+  )
+  sharedNames(
+    methods.map(([today, { client }]) => [today, client]),
+    names.mergedMethods,
+    "client calls of",
+    add,
+  )
+  sharedNames(
+    Object.entries({ ...names.events, ...names.undeclaredEvents }).map(
+      ([today, { name }]) => [today, name],
+    ),
+    {},
+    "events",
+    add,
+  )
+  sharedNames(
+    Object.keys(definitions).map((type) => [type, own(names.types, type) ?? type]),
+    {},
+    "types",
+    add,
+  )
+  const codes = []
+  for (const [type, schema] of Object.entries(definitions)) {
+    const renamed = own(names.fields, type) ?? {}
+    const visit = (node) => {
+      if (Array.isArray(node)) return node.forEach(visit)
+      if (node === null || typeof node !== "object") return
+      const { properties } = node
+      if (properties && typeof properties === "object")
+        sharedNames(
+          Object.keys(properties).map((field) => [field, own(renamed, field) ?? field]),
+          {},
+          `fields of ${type}:`,
+          add,
+        )
+      Object.values(node).forEach(visit)
+    }
+    visit(schema)
+    if (type.endsWith("ErrorCode"))
+      for (const code of schema.enum ?? [])
+        codes.push([code, own(own(names.errors, type) ?? {}, code) ?? code])
+  }
+  sharedNames(
+    codes.filter(([, code]) => !Object.hasOwn(names.sharedErrors, code)),
+    names.mergedErrors,
+    "error codes",
+    add,
+  )
+}
+
+/** NAMES-003: a new name says one thing, in the words everyone uses. */
+function wording({ names, manifest, definitions }, add) {
+  const { nouns, verbs } = names
+  const areaOf = new Map(
+    Object.entries(names.areas).flatMap(([area, groups]) =>
+      groups.map((group) => [group, area]),
+    ),
+  )
+  for (const [noun, { area, client }] of Object.entries(nouns))
+    if (areaOf.get(client) !== area)
+      add(`noun ${noun} is in ${area}, but its client group ${client} is not`)
+  for (const [today, row] of Object.entries(names.methods)) {
+    const words = wordsOf(row.name, verbs)
+    const noun = words && own(nouns, words.noun)
+    if (!noun) {
+      add(`${today}: ${row.name} is not a listed noun with a listed verb`)
+      continue
+    }
+    if (row.area !== noun.area)
+      add(`${today}: ${row.name} belongs to ${noun.area}, not ${row.area}`)
+    const call = clientCall(row.name, names)
+    if (row.client !== call)
+      add(`${today}: the client call is ${call}, not ${row.client}`)
+    const answer = own(manifest.methods, today)?.result
+    const answered = Object.keys(own(definitions, answer)?.properties ?? {}).map(
+      (field) => own(own(names.fields, answer) ?? {}, field) ?? field,
+    )
+    if (words.verb === "list" && !answered.includes("items"))
+      add(`${today}: ${row.name} lists, but its answer has no items`)
+  }
+  const usedVerbs = new Set(
+    Object.values(names.methods).map(({ name }) => wordsOf(name, verbs)?.verb),
+  )
+  for (const verb of Object.keys(verbs))
+    if (!usedVerbs.has(verb)) add(`verb ${verb} is explained but no method uses it`)
+  for (const [today, row] of Object.entries({
+    ...names.events,
+    ...names.undeclaredEvents,
+  })) {
+    const [noun, what] = row.name.split(".")
+    if (own(nouns, noun)?.area !== row.area || !/(ed|Ended)$/.test(what ?? ""))
+      add(`event ${today}: ${row.name} is not a noun and something that happened`)
+  }
+  const final = []
+  for (const [type, schema] of Object.entries(definitions)) {
+    final.push([`type ${type}`, own(names.types, type) ?? type])
+    for (const field of fieldsOf(schema))
+      final.push([
+        `field ${type}.${field}`,
+        own(own(names.fields, type) ?? {}, field) ?? field,
+      ])
+    // The names of plugin permissions are replaced as a whole, by pluginPermissions.
+    for (const value of type === "AppCapability" ? [] : (schema.enum ?? []))
+      final.push([
+        `value ${type} ${value}`,
+        own(own(names.errors, type) ?? {}, value) ??
+          own(own(names.values, type) ?? {}, value) ??
+          value,
+      ])
+    for (const [field, property] of Object.entries(schema.properties ?? {}))
+      for (const value of property.enum ?? [])
+        final.push([
+          `value ${type}.${field} ${value}`,
+          own(own(names.values, `${type}.${field}`) ?? {}, value) ?? value,
+        ])
+  }
+  for (const [what, name] of final)
+    if (retiredWords.test(String(name))) add(`${what} keeps a retired word: ${name}`)
+  const paramTypes = new Set(Object.values(manifest.methods).map(({ params }) => params))
+  for (const type of paramTypes) {
+    if (!type) continue
+    for (const field of Object.keys(own(definitions, type)?.properties ?? {})) {
+      const name = own(own(names.fields, type) ?? {}, field) ?? field
+      if (/^expected[A-Z]|^cursor$|^pageSize$/.test(name))
+        add(`field ${type}.${field}: a guard is if…, a page is after and limit`)
+    }
+  }
+}
+
+/**
+ * NAMES-004: every permission is one that somebody can hold today, so the new
+ * vocabulary never lets a holder do more.
+ */
+function permissions({ names, manifest, definitions, policyActions, heldGrants }, add) {
+  const used = new Set()
+  for (const [today, row] of Object.entries(names.methods)) {
+    const grant = own(manifest.methods, today)?.grant ?? null
+    if ((grant === null) !== (row.permission === null))
+      add(`${today}: a method has a permission exactly when it has a grant`)
+    if (grant === null || row.permission === null) continue
+    used.add(row.permission)
+    const permission = own(names.permissions, row.permission)
+    if (!permission) {
+      add(`${today}: ${row.permission} is not a listed permission`)
+      continue
+    }
+    const held = own(heldGrants, grant) ?? grant
+    const wrong = held !== permission.heldWith
+    if (wrong !== Object.hasOwn(names.narrowed, today))
+      add(
+        `${today}: ${row.permission} comes with ${permission.heldWith}, ` +
+          `the method with ${held}; narrowed must say so exactly then`,
+      )
+  }
+  for (const permission of Object.keys(names.permissions))
+    if (!used.has(permission)) add(`permission ${permission} has no method`)
+  const capabilities = new Set(definitions.AppCapability?.enum ?? [])
+  differences(
+    new Set(Object.keys(names.pluginPermissions)),
+    capabilities,
+    "plugin permission",
+    add,
+  )
+  for (const [capability, list] of Object.entries(names.pluginPermissions))
+    for (const permission of list)
+      if (
+        !Object.hasOwn(names.permissions, permission) &&
+        !Object.hasOwn(names.pluginReach, permission)
+      )
+        add(`plugin permission ${capability}: ${permission} is not listed`)
+  const grants = new Set(Object.values(manifest.methods).map(({ grant }) => grant))
+  for (const action of policyActions)
+    if (!grants.has(action) && !Object.hasOwn(names.policyChecks, action))
+      add(`policy action ${action} has no row in names.json`)
+  for (const action of Object.keys(names.policyChecks))
+    if (!policyActions.includes(action)) add(`policy action ${action} is gone`)
+}
+
+/** NAMES-005: what plugins may call, and what our own plugins and examples do. */
+function plugins({ names, pluginMethods, calls }, add) {
+  for (const [today, row] of Object.entries(names.methods)) {
+    if (row.plugins !== pluginMethods.has(today))
+      add(`${today}: plugins ${row.plugins ? "cannot" : "can"} call it`)
+    const callers = [...calls].filter(([, used]) => used.has(today)).map(([by]) => by)
+    if ([...(row.calledBy ?? [])].sort().join() !== callers.sort().join())
+      add(`${today}: is called by [${callers}], the table says [${row.calledBy ?? []}]`)
+  }
+  for (const [caller, { how }] of Object.entries(names.callers)) {
+    const used = calls.get(caller) ?? new Set()
+    if (!used.size) add(`${caller} calls nothing the check can see`)
+    if (how !== "plugin page") continue
+    for (const method of used)
+      if (!pluginMethods.has(method))
+        add(`${caller} calls ${method}, which plugins cannot`)
+  }
+}
+
+/** NAMES-006: `session` is a piece of work with an agent, and nothing else. */
+function sessions({ names, definitions }, add) {
+  const both = (what, key, today, next) => {
+    if (/session/i.test(today) && /session/i.test(next))
+      if (!Object.hasOwn(names.keptSessionWords, key))
+        add(`${what} ${today} said session before the rename and still does: ${next}`)
+  }
+  for (const [today, { name }] of Object.entries({ ...names.methods, ...names.events }))
+    both("name", today, today, name)
+  for (const [type, schema] of Object.entries(definitions)) {
+    both("type", type, type, own(names.types, type) ?? type)
+    for (const field of fieldsOf(schema))
+      both(
+        "field",
+        `${type}.${field}`,
+        field,
+        own(own(names.fields, type) ?? {}, field) ?? field,
+      )
+    for (const value of schema.enum ?? [])
+      both(
+        "value",
+        value,
+        String(value),
+        String(
+          own(own(names.errors, type) ?? {}, value) ??
+            own(own(names.values, type) ?? {}, value) ??
+            value,
+        ),
+      )
+  }
+}
+
+/** Everything wrong with the table, in words. Empty when it holds. */
+export function namesProblems(input) {
+  const problems = []
+  const add = (problem) => problems.push(problem)
+  for (const rule of [rows, unique, wording, permissions, plugins, sessions])
+    rule(input, add)
+  return problems
+}
+
+/**
+ * The methods a page or a program calls, read from its source. A page names
+ * them; a program uses the client, whose flat calls `flat` explains.
+ */
+export function callsIn(source, methods, { how, flat = {} }) {
+  const found = new Set()
+  if (how === "plugin page") {
+    for (const [, name] of source.matchAll(/["'`]([a-zA-Z]+(?:\.[a-zA-Z]+)+)["'`]/g))
+      if (methods.has(name)) found.add(name)
+    if (source.includes("nessa/open")) found.add("reference.open")
+    return found
+  }
+  for (const [, group, call] of source.matchAll(/\bclient\.(\w+)\.(\w+)\(/g))
+    if (methods.has(`${group}.${call}`)) found.add(`${group}.${call}`)
+    else throw new Error(`client.${group}.${call}() is not a method the check knows`)
+  for (const [, call] of source.matchAll(/\bclient\.(\w+)\(/g)) {
+    if (call === "close" || call === "onClose") continue
+    if (!Object.hasOwn(flat, call))
+      throw new Error(`client.${call}() is not a call the check knows`)
+    for (const method of flat[call]) found.add(method)
+  }
+  return found
+}
