@@ -127,6 +127,31 @@ async fn a_persons_socket_journals_its_entry_each_denied_call_and_its_end() {
 }
 
 #[tokio::test]
+async fn spec_contract_020_a_call_before_sign_in_did_nothing_and_a_refused_sign_in_may_have() {
+    let journal = Arc::new(Journal::default());
+    let (socket, mut peer) = test_socket(None);
+    let task = tokio::spawn(handle_socket(socket, journaled(&journal)));
+    let _challenge = peer.message().await;
+    let early = json!({"type": "req", "id": "early", "method": "group.rename", "params": {}});
+    peer.input
+        .send(Ok(Message::Text(early.to_string().into())))
+        .unwrap();
+    let Message::Text(refused) = peer.message().await else {
+        panic!("a refusal was expected")
+    };
+    let refused: Value = serde_json::from_str(&refused).unwrap();
+    assert_eq!(refused["error"]["code"], "authentication_required");
+    assert_eq!(refused["error"]["applied"], "no");
+    let _ = task.await;
+
+    let (socket, mut peer) = test_socket(None);
+    let task = tokio::spawn(handle_socket(socket, journaled(&journal)));
+    let refused = sign_in(&mut peer, "wrong").await;
+    assert_eq!(refused["error"]["applied"], "unknown", "{refused}");
+    let _ = task.await;
+}
+
+#[tokio::test]
 async fn a_refused_sign_in_is_journaled_only_when_the_proof_named_a_credential() {
     let journal = Arc::new(Journal::default());
     let (socket, mut peer) = test_socket(None);

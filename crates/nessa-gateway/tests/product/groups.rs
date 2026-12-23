@@ -21,7 +21,7 @@ use nessa_gateway_people::{GroupsArea, WhoReaches};
 use nessa_protocol::product::generated::{
     GroupListResult, GroupMemberView, GroupMembersResult, GroupView,
 };
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -98,12 +98,12 @@ pub(crate) fn registry(directory: &tempfile::TempDir) -> Arc<LocalCredentialStor
     Arc::new(store)
 }
 
-pub(crate) async fn call(
+pub(crate) async fn asked(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     method: &str,
     params: Value,
-) -> Result<Value, (String, Option<Value>)> {
+) -> ResponseFrame {
     let frame = RequestFrame {
         kind: "req".into(),
         id: "group".into(),
@@ -113,6 +113,16 @@ pub(crate) async fn call(
     let OutgoingMessage::Response(response) = socket_dispatch(state, session, frame).await else {
         panic!("response expected")
     };
+    response
+}
+
+pub(crate) async fn call(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    method: &str,
+    params: Value,
+) -> Result<Value, (String, Option<Value>)> {
+    let response = asked(state, session, method, params).await;
     if response.ok {
         Ok(response.payload.unwrap())
     } else {

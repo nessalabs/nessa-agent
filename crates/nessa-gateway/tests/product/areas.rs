@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::{NoParams, ProductLane, SharedRefusal};
+use nessa_product_values::{Applied, NoParams, ProductLane, SharedRefusal};
 use nessa_protocol::product::generated::{
     GroupChangeResult, GroupDeleteParams, GroupListResult, GroupView, ProductMethod,
     MAX_PAYLOAD_BYTES,
@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use tokio::sync::Semaphore;
 
 use super::super::admission::Request;
-use super::super::groups::{call, code, registry, session_without_areas};
+use super::super::groups::{asked, call, code, registry, session_without_areas};
 use super::*;
 use nessa_auth::domain::MembershipRole;
 
@@ -198,6 +198,20 @@ async fn spec_devrun_001_an_area_tells_an_outage_once_and_a_refusal_never() {
     let refuses = world(Does::Refuses).await;
     assert_eq!(code(refuses.list().await), "revision_conflict");
     assert!(refuses.told().is_empty());
+}
+
+#[tokio::test]
+async fn spec_gwcall_002_the_wire_says_whether_it_happened() {
+    let world = world(Does::Refuses).await;
+    let delete = json!({ "revision": 1, "groupId": "design" });
+    for (method, params, said) in [
+        ("group.list", json!({}), Applied::No),
+        ("group.delete", json!({ "groupId": 7 }), Applied::No),
+        ("group.delete", delete, Applied::Unknown),
+    ] {
+        let refused = asked(&world.state, &world.session, method, params).await;
+        assert_eq!(refused.error.unwrap().applied, said, "{method}");
+    }
 }
 
 #[tokio::test]

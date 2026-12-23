@@ -4,6 +4,7 @@ use super::event_sequence::EventSequence;
 use super::passive_read::deadlines::{PASSIVE_READ_TIMEOUT, RECORD_SEND_TIMEOUT};
 use super::read_access::ReviewNoticeVisibility;
 use super::record_read::refusal_code;
+use super::refusals::{from_handler, nothing_done};
 use super::request_runs::refused;
 use super::session_journal::SocketJournal;
 use super::state::{note_limit, ProductRouteState};
@@ -1728,7 +1729,7 @@ async fn serve_authenticated<S>(
                     // frame (`a_mount_cap_refusal_waits_and_keeps_the_socket`).
                     note_limit("socket.app_mount");
                     refused(&state.runs, request.frame(), FULL);
-                    app_refusal = Some(failure(&request.frame().id, FULL));
+                    app_refusal = Some(nothing_done(&request.frame().id, FULL));
                     continue;
                 }
             }
@@ -1755,7 +1756,7 @@ async fn serve_authenticated<S>(
                 ResponseClass::Ordinary => "socket.ordinary_slots",
             });
             refused(&state.runs, request.frame(), FULL);
-            let response = failure(&request.frame().id, FULL);
+            let response = nothing_done(&request.frame().id, FULL);
             if app {
                 app_refusal = Some(response);
                 continue;
@@ -1787,7 +1788,7 @@ async fn serve_authenticated<S>(
                 admit_now(&state, &session, &frame.method)
                     .await
                     .err()
-                    .map(|code| failure(&frame.id, code))
+                    .map(|code| nothing_done(&frame.id, code))
             } else {
                 None
             };
@@ -1816,7 +1817,7 @@ async fn serve_authenticated<S>(
             Ok(admitted) => admitted,
             Err(full) => {
                 note_limit(full.limit_id);
-                let response = failure(&full.request_id, "temporarily_unavailable");
+                let response = nothing_done(&full.request_id, "temporarily_unavailable");
                 let queued = QueuedResponse {
                     message: WireResponse::ordinary(response),
                     _slot: slot,
@@ -1880,7 +1881,7 @@ async fn serve_authenticated<S>(
                         current_identity(&request_state, &request_session).await
                     else {
                         return Ok((
-                            WireResponse::ordinary(failure(&frame.id, "forbidden")),
+                            WireResponse::ordinary(nothing_done(&frame.id, "forbidden")),
                             class,
                             slot,
                             None,
@@ -2676,7 +2677,7 @@ async fn answer_passive_read(
         };
         if !valid_product_request(&frame) {
             return (
-                WireResponse::ordinary(failure(&frame.id, "invalid_request")),
+                WireResponse::ordinary(nothing_done(&frame.id, "invalid_request")),
                 None,
             );
         }
@@ -2684,7 +2685,7 @@ async fn answer_passive_read(
             return (passive_access_failure(&frame.id, error), None);
         }
         if let Err(code) = super::owner_phone::admit_method(state, &current, &frame.method).await {
-            return (WireResponse::ordinary(failure(&frame.id, code)), None);
+            return (WireResponse::ordinary(nothing_done(&frame.id, code)), None);
         }
         let request_id = frame.id.clone();
         let result = if matches!(
@@ -2703,13 +2704,16 @@ async fn answer_passive_read(
         };
         match result {
             Ok((text, lease)) => (WireResponse::record(text), Some(lease)),
-            Err(code) => (WireResponse::ordinary(failure(&request_id, code)), None),
+            Err(code) => (
+                WireResponse::ordinary(nothing_done(&request_id, code)),
+                None,
+            ),
         }
     };
     let result = within_deadline(deadline, reading).await;
     result.unwrap_or_else(|| {
         (
-            WireResponse::ordinary(failure(&request_id, "read_timeout")),
+            WireResponse::ordinary(nothing_done(&request_id, "read_timeout")),
             None,
         )
     })
@@ -2717,7 +2721,7 @@ async fn answer_passive_read(
 
 fn passive_access_failure(request_id: &str, error: AccessError) -> WireResponse {
     let code = refusal_code(access_refusal(error));
-    WireResponse::ordinary(failure(request_id, code.as_str()))
+    WireResponse::ordinary(nothing_done(request_id, code.as_str()))
 }
 
 pub(super) fn refused_with(response: &OutgoingMessage, code: &str) -> bool {
@@ -2762,7 +2766,10 @@ async fn dispatch_on(
         return super::areas::answer(state, session, admitted, journal.cloned(), run).await;
     }
     let answering = answer_request(state, session, admitted, places);
-    let response = super::request_runs::answered(&run, &method, answering).await;
+    let response = from_handler(
+        &method,
+        super::request_runs::answered(&run, &method, answering).await,
+    );
     super::conversation::trace_refused_command(&method, &response);
     if let Some(journal) = journal.filter(|_| refused_with(&response, "forbidden")) {
         journal.denied(session, &method);
@@ -2784,23 +2791,23 @@ async fn answer_request(
     let session_of_socket = session;
     let (session, standing) = match current_identity(state, session).await {
         Ok(current) => current,
-        Err(error) => return failure(&frame.id, admission_code(error)),
+        Err(error) => return nothing_done(&frame.id, admission_code(error)),
     };
     if !valid_product_request(frame) {
-        return failure(&frame.id, "invalid_request");
+        return nothing_done(&frame.id, "invalid_request");
     }
     if frame.method == PRODUCT_HANDSHAKE_METHOD {
-        return failure(&frame.id, "already_authenticated");
+        return nothing_done(&frame.id, "already_authenticated");
     }
     if frame.method == "auth.session" {
         if let Err(code) = super::owner_phone::admit_method(state, &session, &frame.method).await {
-            return failure(&frame.id, code);
+            return nothing_done(&frame.id, code);
         }
         if frame.params != json!({}) {
-            return failure(&frame.id, "invalid_request");
+            return nothing_done(&frame.id, "invalid_request");
         }
         if let Err(error) = ensure_browser_session_present(state, &session).await {
-            return failure(&frame.id, admission_code(error));
+            return nothing_done(&frame.id, admission_code(error));
         }
         return bounded_success(&frame.id, &session_ready(state, &session, &standing));
     }
@@ -2813,10 +2820,10 @@ async fn answer_request(
             match Authorized::new(request, initiation) {
                 Some(authorized) => dispatch_authorized(state, &session, authorized, places).await,
                 // Authorization refuses a method the manifest lacks first.
-                None => failure(&id, "unknown_method"),
+                None => nothing_done(&id, "unknown_method"),
             }
         }
-        Err(code) => failure(&frame.id, code),
+        Err(code) => nothing_done(&frame.id, code),
     }
 }
 
@@ -3682,7 +3689,9 @@ fn dispatch_authorized<'a>(
         | ProductMethod::RecordRead
         | ProductMethod::RecordWrite
         | ProductMethod::RecordDelete
-        | ProductMethod::ReferenceOpen => Box::pin(async move { failure(&frame.id, "forbidden") }),
+        | ProductMethod::ReferenceOpen => {
+            Box::pin(async move { nothing_done(&frame.id, "forbidden") })
+        }
         ProductMethod::AttachmentWrite => {
             Box::pin(async move { super::attachment::dispatch_write(state, frame).await })
         }
@@ -3947,7 +3956,7 @@ fn dispatch_authorized<'a>(
         }
         ProductMethod::ProvidersCloseIssue => {
             let Some((connected, revision)) = places.close else {
-                return Box::pin(std::future::ready(failure(&frame.id, "forbidden")));
+                return Box::pin(std::future::ready(nothing_done(&frame.id, "forbidden")));
             };
             let connected = connected.clone();
             Box::pin(async move {
@@ -4268,9 +4277,10 @@ fn dispatch_authorized<'a>(
         | ProductMethod::IssuePage
         | ProductMethod::IssueUnsubscribe
         | ProductMethod::ArtifactSubscribe
-        | ProductMethod::ArtifactUnsubscribe => {
-            Box::pin(std::future::ready(failure(&frame.id, "unknown_method")))
-        }
+        | ProductMethod::ArtifactUnsubscribe => Box::pin(std::future::ready(nothing_done(
+            &frame.id,
+            "unknown_method",
+        ))),
     }
 }
 
@@ -4306,7 +4316,7 @@ fn correlatable_invalid_request(text: &str) -> Option<OutgoingMessage> {
     if request_id.is_empty() || request_id.len() > 256 {
         return None;
     }
-    Some(failure(request_id, "invalid_request"))
+    Some(nothing_done(request_id, "invalid_request"))
 }
 
 pub(super) fn fits(response: &OutgoingMessage) -> bool {
@@ -4540,7 +4550,11 @@ async fn send_error<S: Sink<Message> + Unpin>(
     request_id: &str,
     code: &str,
 ) -> Result<(), ()> {
-    send(write_timeout, socket, failure(request_id, code)).await
+    let refusal = match code {
+        "authentication_required" => nothing_done(request_id, code),
+        _ => failure(request_id, code),
+    };
+    send(write_timeout, socket, refusal).await
 }
 
 pub(super) async fn send<S: Sink<Message> + Unpin>(
@@ -4763,6 +4777,7 @@ mod tests {
     use super::route_fixture::*;
     use super::*;
     use crate::conversation::domain::Creation;
+    use nessa_product_values::Applied;
 
     /// A writer's close slot whose owner ended without a reason.
     fn no_close() -> oneshot::Receiver<SessionCloseReason> {
@@ -7115,6 +7130,92 @@ mod tests {
             panic!("response expected")
         };
         assert_eq!(refused.error.unwrap().code, "invalid_request");
+    }
+
+    async fn refusal_of(
+        state: &ProductRouteState,
+        session: &AuthenticatedSession,
+        method: &str,
+    ) -> Option<(String, Applied)> {
+        let mut frame = request("1", method);
+        frame.params = json!({ "nonsense": true });
+        let OutgoingMessage::Response(response) = dispatch(state, session, frame).await else {
+            panic!("response expected")
+        };
+        response.error.map(|error| (error.code, error.applied))
+    }
+
+    #[tokio::test]
+    async fn spec_contract_020_a_visitor_is_told_whether_a_refused_call_may_have_happened() {
+        let (state, _) = fixture(MembershipRole::Member);
+        let session = authenticate(&state).await;
+        let mut reads = 0;
+        for method in ProductMethod::ALL {
+            let name = method.as_str();
+            if method.changes() || !crate::product::visitor::dispatch_visitor_method(name) {
+                continue;
+            }
+            let answer =
+                crate::product::visitor::shared_answer(&state, &session, request("1", name)).await;
+            let OutgoingMessage::Response(response) = answer else {
+                panic!("response expected")
+            };
+            if let Some(error) = response.error {
+                reads += 1;
+                assert_eq!(error.applied, Applied::No, "{name} {}", error.code);
+            }
+        }
+        assert!(reads > 10, "{reads}");
+    }
+
+    #[tokio::test]
+    async fn spec_contract_020_a_change_that_reached_its_handler_may_have_happened() {
+        let (state, authority) = fixture(MembershipRole::Admin);
+        let session = authenticate(&state).await;
+        let (mut reads, mut changes) = (0, 0);
+        for method in ProductMethod::ALL {
+            let Some((code, applied)) = refusal_of(&state, &session, method.as_str()).await else {
+                continue;
+            };
+            let stopped_before = [
+                "unknown_method",
+                "already_authenticated",
+                "not_available_yet",
+            ];
+            let perhaps_not_built = code == "invalid_request"
+                && ["page.", "doc.", "accountKey."]
+                    .iter()
+                    .any(|area| method.as_str().starts_with(area));
+            let only_for_apps = matches!(
+                method,
+                ProductMethod::ArtifactSave
+                    | ProductMethod::TabOpen
+                    | ProductMethod::RecordWrite
+                    | ProductMethod::RecordDelete
+                    | ProductMethod::ReferenceOpen
+                    | ProductMethod::ProvidersCloseIssue
+            );
+            if !method.changes() || only_for_apps || stopped_before.contains(&code.as_str()) {
+                reads += 1;
+                assert_eq!(applied, Applied::No, "{} {code}", method.as_str());
+            } else if code != "forbidden" && !perhaps_not_built {
+                changes += 1;
+                assert_eq!(applied, Applied::Unknown, "{} {code}", method.as_str());
+            }
+        }
+        assert!(
+            reads > 100 && changes > 120,
+            "{reads} reads, {changes} changes"
+        );
+
+        let unknown = refusal_of(&state, &session, "nobody.knows").await.unwrap();
+        assert_eq!(unknown, ("unknown_method".into(), Applied::No));
+        *authority.snapshot.lock().unwrap() =
+            snapshot(MembershipRole::Member, MembershipStatus::Disabled);
+        for method in ProductMethod::ALL {
+            let refused = refusal_of(&state, &session, method.as_str()).await;
+            assert_eq!(refused.unwrap().1, Applied::No, "{}", method.as_str());
+        }
     }
 
     #[tokio::test]

@@ -6,7 +6,7 @@ fn text(value: Value) -> String {
 }
 
 #[test]
-fn the_window_cannot_send_session_or_guest_methods_or_the_bridge_ids() {
+fn spec_contract_020_the_window_cannot_send_session_or_guest_methods_or_the_bridge_ids() {
     for (id, method) in [
         ("nessa-l:1", "conversation.list"),
         ("w1", "session.authenticate"),
@@ -14,11 +14,15 @@ fn the_window_cannot_send_session_or_guest_methods_or_the_bridge_ids() {
         ("w3", "guest.dial"),
     ] {
         let frame = text(json!({"type": "req", "id": id, "method": method, "params": {}}));
-        assert_eq!(from_window(&frame), Err(id.to_owned()));
+        let refusal = refused_from_window(&frame).unwrap().to_wire_text().unwrap();
+        let refusal: Value = serde_json::from_str(&refusal).unwrap();
+        assert_eq!(refusal["id"], id);
+        assert_eq!(refusal["error"]["code"], "invalid_request");
+        assert_eq!(refusal["error"]["applied"], "no");
     }
     let ordinary =
         text(json!({"type": "req", "id": "w4", "method": "conversation.list", "params": {}}));
-    assert_eq!(from_window(&ordinary), Ok(()));
+    assert!(refused_from_window(&ordinary).is_none());
 }
 
 #[test]
@@ -28,7 +32,7 @@ fn the_bridge_keeps_its_own_answers_and_tells_a_refused_refresh_apart() {
     assert!(matches!(from_personal_gateway(&kept), Passage::Kept));
     let refused = text(json!({
         "type": "res", "id": "nessa-l:4", "ok": false,
-        "error": {"code": "guest_session_ended", "message": ""}
+        "error": {"code": "guest_session_ended", "message": "", "applied": "unknown"}
     }));
     assert!(matches!(
         from_personal_gateway(&refused),

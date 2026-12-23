@@ -112,8 +112,14 @@ Access and routing failures are answered by the session before a conversation
 command is dispatched and carry their own codes, so this is not every code a
 conversation request can receive. `agent_startup_deadline` means the agent was
 still starting when its budget expired, so nothing reached the provider and the
-same command is safe to repeat. `agent_not_configured` and `invalid_request`
+same command, with the same `requestId`, is safe to repeat. `agent_not_configured` and `invalid_request`
 reject the command until their cause is addressed.
+
+Every refusal also says `applied`: `no` when nothing happened, so the call can be
+made again, and `unknown` when it may have happened, so the caller reads the state
+first or repeats with the same `requestId`. The rules are CONTRACT-019 and
+CONTRACT-020 in
+[method-contract.md](../design/features/gateway/method-contract.md).
 
 ## An MCP App's calls
 

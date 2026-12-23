@@ -1,3 +1,4 @@
+use super::refusals::{from_handler, nothing_done};
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::enterprise::visitor::{
@@ -399,7 +400,7 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
                         .roster
                         .journal_forbidden_call(&session, &frame.method)
                         .await;
-                    let resp = failure(&frame.id, "forbidden");
+                    let resp = nothing_done(&frame.id, "forbidden");
                     if send_response(&mut socket, &resp).await.is_err() {
                         break;
                     }
@@ -411,7 +412,7 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
                     .check_call(&slot, &mut gate, &frame.method, b_sharing_out)
                     .await
                 {
-                    let resp = failure(&frame.id, &code);
+                    let resp = nothing_done(&frame.id, &code);
                     let _ = send_response(&mut socket, &resp).await;
                     break;
                 }
@@ -489,51 +490,8 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
                             }
                         }
                     }
-                    "share.received" | "share.chats" => {
-                        let resp = super::shares::dispatch(&state, &session.identity, frame).await;
-                        if send_response(&mut socket, &resp).await.is_err() {
-                            break;
-                        }
-                    }
-                    "artifact.read" if super::artifacts::names_no_chat(&frame) => {
-                        let resp = failure(&frame.id, "invalid_request");
-                        if send_response(&mut socket, &resp).await.is_err() {
-                            break;
-                        }
-                    }
-                    "artifact.read" => {
-                        let resp =
-                            super::attachment::dispatch_read(&state, &session.identity, frame)
-                                .await;
-                        if send_response(&mut socket, &resp).await.is_err() {
-                            break;
-                        }
-                    }
                     _ => {
-                        let initiation = match super::read_access::shared_standing(
-                            &state,
-                            &session.identity,
-                            &frame,
-                        )
-                        .await
-                        {
-                            Ok(initiation) => initiation,
-                            Err(code) => {
-                                let resp = failure(&frame.id, code);
-                                if send_response(&mut socket, &resp).await.is_err() {
-                                    break;
-                                }
-                                continue;
-                            }
-                        };
-                        let resp = super::conversation::dispatch_from(
-                            &state,
-                            &session.identity,
-                            frame,
-                            initiation,
-                            None,
-                        )
-                        .await;
+                        let resp = shared_answer(&state, &session.identity, frame).await;
                         if send_response(&mut socket, &resp).await.is_err() {
                             break;
                         }
@@ -549,6 +507,28 @@ async fn serve_visitor_socket(mut socket: WebSocket, state: ProductRouteState) {
         .await;
 }
 
+pub(super) async fn shared_answer(
+    state: &ProductRouteState,
+    identity: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let method = frame.method.clone();
+    let answer = match method.as_str() {
+        "share.received" | "share.chats" => super::shares::dispatch(state, identity, frame).await,
+        "artifact.read" if super::artifacts::names_no_chat(&frame) => {
+            nothing_done(&frame.id, "invalid_request")
+        }
+        "artifact.read" => super::attachment::dispatch_read(state, identity, frame).await,
+        _ => match super::read_access::shared_standing(state, identity, &frame).await {
+            Ok(initiation) => {
+                super::conversation::dispatch_from(state, identity, frame, initiation, None).await
+            }
+            Err(code) => nothing_done(&frame.id, code),
+        },
+    };
+    from_handler(&method, answer)
+}
+
 async fn read_prove_and_auth(
     socket: &mut WebSocket,
     nonce: &[u8; 32],
@@ -561,7 +541,7 @@ async fn read_prove_and_auth(
     };
     let prove_frame = serde_json::from_str::<RequestFrame>(&text).ok()?;
     if prove_frame.method != "visitor.prove" {
-        let _ = send_response(socket, &failure(&prove_frame.id, "forbidden")).await;
+        let _ = send_response(socket, &nothing_done(&prove_frame.id, "forbidden")).await;
         return None;
     }
     let Ok(prove) = serde_json::from_value::<ProveParams>(prove_frame.params) else {
@@ -597,7 +577,7 @@ async fn read_prove_and_auth(
     };
     let auth_frame = serde_json::from_str::<RequestFrame>(&auth_text).ok()?;
     if auth_frame.method != "session.authenticate" {
-        let _ = send_response(socket, &failure(&auth_frame.id, "forbidden")).await;
+        let _ = send_response(socket, &nothing_done(&auth_frame.id, "forbidden")).await;
         return None;
     }
     let Ok(auth) = serde_json::from_value::<AuthParams>(auth_frame.params) else {

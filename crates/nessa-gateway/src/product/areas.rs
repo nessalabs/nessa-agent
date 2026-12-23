@@ -15,6 +15,7 @@ use serde_json::Value;
 use tracing::Instrument;
 
 use super::admission::Admitted;
+use super::refusals::{nothing_done, on_the_wire};
 use super::request_runs;
 use super::session_journal::SocketJournal;
 use super::socket::{
@@ -78,7 +79,7 @@ pub(super) async fn answer(
     } = frame;
     let areas = &state.areas;
     let Some(request) = areas.request(&method, id.clone(), params, session.clone(), ends) else {
-        return failure(&id, "unknown_method");
+        return nothing_done(&id, "unknown_method");
     };
     request_runs::carried(&run, areas.answer(request.holding(place), &gate)).await
 }
@@ -98,9 +99,15 @@ impl Wire for SocketWire {
     }
 
     fn refusal(&self, frame: &str, refusal: Refusal) -> OutgoingMessage {
-        match refusal.details {
+        let refused = match refusal.details {
             Some(details) => failure_with_details(frame, refusal.code, details),
             None => failure(frame, refusal.code),
+        };
+        match refused {
+            OutgoingMessage::Response(refused) => {
+                OutgoingMessage::Response(refused.applied(on_the_wire(refusal.happened)))
+            }
+            other => other,
         }
     }
 }

@@ -3,7 +3,8 @@ use super::target::{Run, Target, DELIVERY_TIMEOUT};
 use crate::product::{
     issue_source::{source_view, sync_status},
     issues::{cursor_from, fit, project_allowed, wire_card, wire_cursor, BoardAccess, BUDGET},
-    socket::{admit_now, failure, success},
+    refusals::nothing_done,
+    socket::{admit_now, success},
     state::note_limit,
 };
 use crate::timer::clock;
@@ -102,7 +103,7 @@ pub(super) async fn run(run: Run, mut pages: mpsc::Receiver<PageAsk>) {
     let refuse = |code: &str, slot: Arc<OwnedSemaphorePermit>| {
         drop(deliveries.offer(
             &id,
-            Outgoing::Reply(failure(&request, code)),
+            Outgoing::Reply(nothing_done(&request, code)),
             Deadline::Last(clock::now() + DELIVERY_TIMEOUT),
             Some(slot),
         ));
@@ -495,7 +496,7 @@ impl Feed {
         let current = match self.admitted(&request).await {
             Ok(current) => current,
             Err(stop) => {
-                self.reply(failure(&request, &stop_code(&stop)), owed)
+                self.reply(nothing_done(&request, &stop_code(&stop)), owed)
                     .await?;
                 return Err(stop);
             }
@@ -514,7 +515,7 @@ impl Feed {
                 Ok(None) => Ok(None),
                 Err(stop) => {
                     self.reply(
-                        failure(&request, IssueErrorCode::IssuesUnavailable.as_str()),
+                        nothing_done(&request, IssueErrorCode::IssuesUnavailable.as_str()),
                         owed,
                     )
                     .await?;
@@ -537,7 +538,7 @@ impl Feed {
             Ok(None) => {
                 return self
                     .reply(
-                        failure(&request, IssueErrorCode::IssueNotFound.as_str()),
+                        nothing_done(&request, IssueErrorCode::IssueNotFound.as_str()),
                         owed,
                     )
                     .await
@@ -545,7 +546,7 @@ impl Feed {
             Err(_) => {
                 return self
                     .reply(
-                        failure(&request, IssueErrorCode::IssuesUnavailable.as_str()),
+                        nothing_done(&request, IssueErrorCode::IssuesUnavailable.as_str()),
                         owed,
                     )
                     .await
@@ -560,7 +561,7 @@ impl Feed {
                 Ok(shown) => shown,
                 Err(stop) => {
                     self.reply(
-                        failure(&request, IssueErrorCode::IssuesUnavailable.as_str()),
+                        nothing_done(&request, IssueErrorCode::IssuesUnavailable.as_str()),
                         owed,
                     )
                     .await?;
