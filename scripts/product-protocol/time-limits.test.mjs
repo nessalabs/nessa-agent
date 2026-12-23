@@ -46,7 +46,11 @@ test("[CONTRACT-022|test|a-limit-with-an-owner-is-named] a limit somebody else o
     slow
       .filter(([, fact]) => (fact.answeredWithin.limit ?? fact.answeredWithin) === name)
       .map(([method]) => method)
-  assert.deepEqual(named("chatDeletion"), ["conversation.delete"])
+  assert.deepEqual(named("chatDeletion"), [
+    "conversation.delete",
+    "apps.uninstall",
+    "apps.blockSource",
+  ])
   assert.deepEqual(named("workspaceStart"), [
     "conversation.create",
     "conversation.send",

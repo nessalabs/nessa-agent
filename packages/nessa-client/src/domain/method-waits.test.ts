@@ -23,6 +23,8 @@ it("[CONTRACT-022|test|a-client-waits-longer-than-the-gateway-works] waits longe
   )
   expect(slow).toEqual({
     "conversation.delete": 243_000 + travelMs,
+    "apps.blockSource": 243_000 + travelMs,
+    "apps.uninstall": 243_000 + travelMs,
     "conversation.send": 363_000 + travelMs,
     "conversation.steer": 363_000 + travelMs,
     "artifact.save": 363_000 + travelMs,
