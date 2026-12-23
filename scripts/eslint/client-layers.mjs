@@ -21,9 +21,6 @@ export const CLIENT_FOLDERS = {
 
 export const NOT_YET = {
   "presentation/nessa-client.ts": ["composition"],
-  "presentation/nessa-page.ts": ["transport"],
-  "transport/page-session.ts": ["application"],
-  "transport/piece-upload.ts": ["application"],
 }
 
 const own = (table, key) => (Object.hasOwn(table, key) ? table[key] : undefined)

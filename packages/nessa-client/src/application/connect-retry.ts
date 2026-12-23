@@ -1,9 +1,9 @@
+import { longestTimerMs } from "../domain/longest-timer.js"
 import { RetryableConnectError } from "../ports/retryable-connect-error.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import { StageConfigError } from "../domain/stage.js"
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { backoffMs } from "../domain/model/backoff.js"
-import { longestTimerMs } from "../domain/longest-timer.js"
 
 /** Retry settings for initial product connection setup. */
 export type ProductConnectRetryOptions = {

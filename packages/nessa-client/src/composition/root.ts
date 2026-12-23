@@ -12,15 +12,23 @@ import {
   runProductHandshake,
   waitForSessionChallenge,
 } from "../application/product-connect-flow.js"
+import { productMethodRules } from "../generated/product-method-rules.js"
+import type { Requester } from "../ports/requester.js"
+import { sharedRefusals, type ProductMethods } from "../generated/product-methods.js"
+import { checkedAnswer } from "../protocol/product-shape.js"
+import { Calls } from "../application/calls.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import { attachmentUploadUrl } from "../application/attachment-upload.js"
 import type { AttachmentUploadRequest } from "../ports/attachment-upload.js"
-import type { RequestTimer } from "../application/gateway-http.js"
 import { fetchAttachmentUpload } from "../transport/attachment-upload.js"
 import { mcpResourceUrl } from "../application/mcp-resource-fetch.js"
 import type { McpResourceRequest } from "../ports/mcp-resource-fetch.js"
 import { fetchMcpResource } from "../transport/mcp-resource-fetch.js"
-import { waitForSocketOpen, WireSession } from "../transport/index.js"
+import { WireSession } from "../transport/index.js"
+import { systemClock } from "../transport/system-clock.js"
+import { systemIds } from "../transport/system-ids.js"
+import { WebSocketWire } from "../transport/web-socket-wire.js"
+import { wait } from "../application/wait.js"
 import { nodeGatewayEndpointSource } from "../transport/local-gateway-endpoint.js"
 
 export type EstablishedSession = {
@@ -43,7 +51,7 @@ export async function establishSession(
   return retryProductConnection(
     async () => (await establishPreparedAttempt(prepared, defaultUrl)).session,
     {
-      wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      wait: (ms) => wait(systemClock, ms),
       random: Math.random,
     },
     config.retry,
@@ -75,14 +83,16 @@ async function establishAttempt(
   signal?: AbortSignal,
 ): Promise<EstablishedSession> {
   signal?.throwIfAborted()
-  const socket = new WebSocket(resolved.url)
+  const socket = new WebSocketWire(new WebSocket(resolved.url), systemClock)
   const wire = new WireSession(socket, {
+    clock: systemClock,
+    newRunId: systemIds.runId,
     requestTimeoutMs: resolved.config.requestTimeoutMs,
   })
 
   // Subscribe before open so a fast challenge cannot race past the listener.
   const profile = resolved.profile
-  const challengePromise = waitForSessionChallenge(wire)
+  const challengePromise = waitForSessionChallenge(wire, systemClock)
   // If open fails we close the socket (rejecting challengePromise). Attach a
   // no-op catch so that rejection cannot become an unhandled rejection before
   // we await it on the success path.
@@ -96,7 +106,7 @@ async function establishAttempt(
   signal?.addEventListener("abort", abort, { once: true })
   try {
     const [, challenge] = await Promise.all([
-      waitForSocketOpen(socket, undefined, opening.signal),
+      socket.opened(opening.signal),
       challengePromise,
     ])
     const ready = await runProductHandshake(wire, resolved, challenge)
@@ -122,7 +132,7 @@ export async function establishManagedSession(
   const initial = await retryProductConnection(
     () => establishPreparedAttempt(prepared, defaultUrl),
     {
-      wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      wait: (ms) => wait(systemClock, ms),
       random: Math.random,
     },
     config.retry,
@@ -134,28 +144,24 @@ export async function establishManagedSession(
       (await establishPreparedAttempt(prepared, defaultUrl, signal)).session,
     {
       random: Math.random,
-      wait: (ms, signal) =>
-        new Promise<void>((resolve, reject) => {
-          if (signal.aborted) {
-            reject(signal.reason)
-            return
-          }
-          const abort = () => {
-            clearTimeout(timer)
-            reject(signal.reason)
-          }
-          const timer = setTimeout(() => {
-            signal.removeEventListener("abort", abort)
-            resolve()
-          }, ms)
-          signal.addEventListener("abort", abort, { once: true })
-        }),
+      wait: (ms, signal) => wait(systemClock, ms, signal),
     },
     prepared.pinGatewayIdentity ? initial.session.ready.gatewayId : undefined,
   )
+  const requester: Requester<ProductMethods> = new Calls<ProductMethods>({
+    connection: managed,
+    clock: systemClock,
+    ids: systemIds,
+    rules: productMethodRules,
+    sharedRefusals,
+    timeoutMs: config.requestTimeoutMs,
+    readAnswer: checkedAnswer,
+  })
   return {
     managed,
-    newRequestId: () => crypto.randomUUID(),
+    profile: initial.session.profile,
+    newRequestId: systemIds.requestId,
+    requester,
     // Uploads go to the gateway this session is connected to, and nowhere a
     // caller names later. `fetch` is looked up per request, so a runtime
     // without one fails at the upload, as a typed `unreachable`.
@@ -178,13 +184,9 @@ export async function establishManagedSession(
         ).get(request)
       },
     },
-    httpTimer,
+    // The real clock for those requests' deadlines; tests of the APIs pass their own.
+    httpTimer: systemClock.after,
   }
-}
-
-export const httpTimer: RequestTimer = (ms, elapsed) => {
-  const timer = setTimeout(elapsed, ms)
-  return () => clearTimeout(timer)
 }
 
 async function locateEndpoint(

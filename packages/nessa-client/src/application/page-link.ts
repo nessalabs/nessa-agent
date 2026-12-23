@@ -1,9 +1,5 @@
+import type { PagePort } from "../ports/page-port.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
-
-export interface PagePort {
-  post(message: unknown): void
-  listen(handler: (message: unknown) => void): void
-}
 
 type Waiting = {
   resolve: (result: unknown) => void

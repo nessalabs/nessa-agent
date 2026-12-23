@@ -1,9 +1,6 @@
-import type { ClientSession } from "../application/client-session.js"
+import type { ClientSession } from "./client-session.js"
 import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
-import {
-  NessaSessionUnavailableError,
-  type ConnectionState,
-} from "../application/managed-session.js"
+import { NessaSessionUnavailableError, type ConnectionState } from "./managed-session.js"
 import type { RequestDeadline } from "../ports/session-port.js"
 import { requestParams } from "../protocol/encode.js"
 import { pageMessages } from "../protocol/page-messages.js"

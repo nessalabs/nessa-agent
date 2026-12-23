@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 
-use crate::backup::infrastructure::CommittedInventory;
+use crate::composition::backup::CommittedInventory;
 use crate::conversation::application::{
     AccessAsk, AccessDecision, ConversationAccessPolicyEvaluator, ConversationCaller,
     ConversationError, ConversationRepository, ReceiverAuthority, ShareConversation,

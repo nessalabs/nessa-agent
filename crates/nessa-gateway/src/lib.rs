@@ -7,7 +7,6 @@ pub mod agent_warm_up;
 pub mod agents;
 pub mod app;
 pub mod attachments;
-pub mod backup;
 pub mod browser_session;
 pub mod cell;
 pub mod cli;

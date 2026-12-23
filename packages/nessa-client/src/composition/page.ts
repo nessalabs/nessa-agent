@@ -1,10 +1,11 @@
 import { createNessaPage, type NessaPage } from "../presentation/nessa-page.js"
 import { NessaClient } from "../presentation/nessa-client.js"
 import type { PageHostContext, PageTheme } from "../protocol/page-messages.js"
-import { PageLink, type PagePort } from "../transport/page-link.js"
-import { PageSession } from "../transport/page-session.js"
-import { pieceUpload } from "../transport/piece-upload.js"
-import { httpTimer } from "./root.js"
+import { PageLink } from "../application/page-link.js"
+import type { PagePort } from "../ports/page-port.js"
+import { PageSession } from "../application/page-session.js"
+import { pieceUpload } from "../application/piece-upload.js"
+import { systemClock } from "../transport/system-clock.js"
 
 export interface PageHost {
   readonly port: PagePort
@@ -31,7 +32,7 @@ export function openNessaPage({ port, theme, wear, random }: PageHost): NessaPag
     newRequestId: () => uuid(random),
     upload: pieceUpload(session),
     resources: { get: noNetwork },
-    httpTimer,
+    httpTimer: systemClock.after,
   })
   return createNessaPage(link, client, theme, wear)
 }

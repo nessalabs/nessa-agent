@@ -1,7 +1,7 @@
-import { uploadRefusal } from "../application/attachment-upload.js"
-import { HELD_FILE_RANGE_BYTES } from "../application/held-file-read.js"
-import type { AttachmentUploadTransport } from "../ports/attachment-upload.js"
+import { uploadRefusal } from "./attachment-upload.js"
+import { HELD_FILE_RANGE_BYTES } from "./held-file-read.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
+import type { AttachmentUploadTransport } from "../ports/attachment-upload.js"
 import type { RpcRequester } from "../ports/session-port.js"
 import { ProductMethod, type ConversationErrorCode } from "../generated/product.js"
 

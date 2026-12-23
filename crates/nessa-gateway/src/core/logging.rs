@@ -27,7 +27,7 @@ use tracing_subscriber::{EnvFilter, Layer, Registry};
 pub const DEFAULT_FILTER: &str = concat!(
     // The gateway, and the crates split out of it: their lines are its lines.
     "nessa_server=info,nessa_gateway=info,nessa_conversation=info,",
-    "nessa_gateway_frame=info,nessa_gateway_frame_core=off,nessa_product_values=off,nessa_gateway_people=info,nessa_gateway_machines=info,",
+    "nessa_gateway_frame=info,nessa_gateway_follows=info,nessa_gateway_frame_core=off,nessa_product_values=off,nessa_gateway_people=info,nessa_gateway_machines=info,",
     "nessa_gateway_sessions=info,nessa_gateway_work=info,nessa_gateway_desk=info,",
     "nessa_https_archives=info,nessa_login_shell=info,nessa_catalog=info,nessa_deployment=info,nessa_postgres=info,nessa_sql=info,",
     "nessa_artifacts=info,nessa_attachments=info,nessa_backup=info,nessa_changes=info,nessa_compute=info,nessa_copies=info,nessa_device_pairing=info,",

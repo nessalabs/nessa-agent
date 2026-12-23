@@ -7,7 +7,7 @@ import {
   type PageTheme,
 } from "../protocol/page-messages.js"
 import { refusalCode } from "../application/refusal-code.js"
-import type { PageLink } from "../transport/page-link.js"
+import type { PageLink } from "../application/page-link.js"
 import type { NessaClient } from "./nessa-client.js"
 
 export interface PageOpenOptions {

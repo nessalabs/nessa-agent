@@ -181,7 +181,7 @@
   {
     "id": "S18h",
     "item": "`environment/grants.json`",
-    "sites": ["crates/nessa-gateway/src/backup/infrastructure/gateway.rs"],
+    "sites": ["crates/nessa-server/src/composition/backup/gateway.rs"],
     "parts": [
       {
         "outcome": "disabled"
