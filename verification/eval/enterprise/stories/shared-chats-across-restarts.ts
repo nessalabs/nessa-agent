@@ -35,7 +35,7 @@ export default story(
     const random = seededRandom(seed)
     writeNativeConfig(world.gateway.namespace, "127.0.0.1:0")
     await world.server.restart()
-    const follower = await people.owner.app()
+    let follower = await people.owner.app()
     const grantor = await startPersonalGateway(
       {
         executable: gatewayExecutable(undefined, process.env, repoRoot),
@@ -75,14 +75,14 @@ export default story(
         const expected = [...shared].sort()
         await waitFor(
           async () => {
-            const listed = await follower.conversation.list({}).catch(() => undefined)
-            const shown = listed?.conversations
+            const { conversations } = await follower.conversation.list({})
+            const shown = conversations
               .map((row) => row.conversationId)
               .filter((id) => chats.includes(id))
               .sort()
-            return JSON.stringify(shown) === JSON.stringify(expected)
+            return { sync: (await follower.peer.list()).items[0]?.sync, shown }
           },
-          (same) => same,
+          ({ shown }) => JSON.stringify(shown) === JSON.stringify(expected),
           AbortSignal.any([abort, AbortSignal.timeout(LONGEST_WAIT_TO_COME_BACK_MS)]),
           `${what}: the follower to show ${expected.length} shared chats`,
         )
@@ -97,6 +97,7 @@ export default story(
           const restarting = world.server.restart()
           await change(grantor.client)
           await restarting
+          follower = await people.owner.app()
         }
         await change(grantor.client)
         if (random.int(2) === 0) await settled(`round ${round}`)
