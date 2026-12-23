@@ -1,5 +1,6 @@
-import { useContext, useId, useRef, useState } from "react"
-import type { ComputeAccount, ComputeCloud, ComputeGroupSummary } from "@nessa/client"
+import { useCallback, useContext, useEffect, useId, useRef, useState } from "react"
+import type { ComputeCloud, ComputeGroupSummary } from "@nessa/client"
+import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { useNow } from "../../../clock"
 import { useVaultUnlock } from "../../../vault"
@@ -8,14 +9,17 @@ import {
   accountWords,
   groupWords,
   leaveWords,
+  lookingWords,
   overrunWarning,
   providerWontSay,
   refusedWords,
   rentingCloud,
   rentingClouds,
+  stillStopping,
   stopWords,
   type Refused,
   type RentingCloud,
+  type Stopped,
 } from "../model/rented-machines"
 import { setting } from "../model/settings-catalogue"
 import { FoundSetting, Group, ItemRow, RowAction } from "./settings-controls"
@@ -28,14 +32,22 @@ import {
 
 const MINUTE = 60_000
 
-function useAct(gateway: RentedMachinesGateway | undefined, after: () => Promise<void>) {
+type ConnectParams = Parameters<RentedMachinesGateway["connect"]>[0]
+
+type Act = (
+  call: (gateway: RentedMachinesGateway) => Promise<Told<unknown>>,
+  done?: () => void,
+) => Promise<Told<unknown> | undefined>
+
+function useAct(
+  gateway: RentedMachinesGateway | undefined,
+  after: () => Promise<unknown>,
+) {
   const ensure = useVaultUnlock()
   const acting = useRef(false)
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<Refused>()
-  const act = async (
-    call: (gateway: RentedMachinesGateway) => Promise<Told<unknown>>,
-  ): Promise<Told<unknown> | undefined> => {
+  const act: Act = async (call, done) => {
     if (!gateway || acting.current) return undefined
     acting.current = true
     setBusy(true)
@@ -43,7 +55,8 @@ function useAct(gateway: RentedMachinesGateway | undefined, after: () => Promise
     try {
       if (!(await ensure())) return undefined
       const told = await call(gateway)
-      if (!told.ok) setRefused(told.refused)
+      if (told.ok) done?.()
+      else setRefused(told.refused)
       await after()
       return told
     } finally {
@@ -51,7 +64,8 @@ function useAct(gateway: RentedMachinesGateway | undefined, after: () => Promise
       setBusy(false)
     }
   }
-  return { act, busy, refused, clear: () => setRefused(undefined) }
+  const clear = useCallback(() => setRefused(undefined), [])
+  return { act, busy, refused, clear }
 }
 
 export function RentedMachinesRows() {
@@ -80,50 +94,70 @@ function CloudRows({
   const ensure = useVaultUnlock()
   const account = accounts.value?.find((each) => each.cloud === id)
   const locked = accounts.refused?.refusal === "vault_locked"
-  const known = locked ? undefined : account
-  const connected = known?.connected === true
+  const connected = !locked && account?.connected === true
   const groups = useComputeGroups(gateway, id, connected)
-  const { act, busy, refused, clear } = useAct(gateway, async () => {
-    await accounts.look()
-    await groups.look()
-  })
+  const { act, busy, refused, clear } = useAct(gateway, () =>
+    Promise.all([accounts.look(), groups.look()]),
+  )
   const [asking, setAsking] = useState(false)
-  const [leaving, setLeaving] = useState(false)
+  const [connecting, setConnecting] = useState(false)
+  const [leaving, setLeaving] = useState<Refused>()
+
+  const seen = useRef({ connected, groups: groups.value })
+  useEffect(() => {
+    const before = seen.current
+    seen.current = { connected, groups: groups.value }
+    if (before.connected !== connected) {
+      setAsking(false)
+      setLeaving(undefined)
+      if (refused?.refusal !== "compute_unrecorded") clear()
+    } else if (connected && !busy && before.groups !== groups.value) {
+      setLeaving(undefined)
+      clear()
+    }
+  }, [connected, groups.value, busy, refused, clear])
 
   const disconnect = async (leaveMachines: boolean) => {
+    setLeaving(undefined)
     const told = await act((each) =>
       each.disconnect({ cloud: id, ...(leaveMachines ? { leaveMachines } : {}) }),
     )
-    setLeaving(told?.ok === false && providerWontSay(told.refused))
+    if (told?.ok === false && providerWontSay(told.refused)) setLeaving(told.refused)
+  }
+  const connect = async (params: ConnectParams) => {
+    setConnecting(true)
+    try {
+      await act(
+        (each) => each.connect(params),
+        () => setAsking(false),
+      )
+    } finally {
+      setConnecting(false)
+    }
   }
 
   const state = !gateway
     ? "absent"
     : locked
       ? "locked"
-      : known
-        ? known.connected
-          ? "connected"
-          : "disconnected"
+      : connected
+        ? "connected"
         : accounts.refused
           ? "unread"
-          : "reading"
-  const words =
-    state === "absent"
-      ? setting(id).detail
-      : state === "locked"
-        ? "Locked"
-        : state === "reading"
-          ? "Loading…"
-          : state === "unread"
-            ? refusedWords(cloud, accounts.refused ?? {})
-            : leaving
-              ? leaveWords(cloud)
-              : refused
-                ? refusedWords(cloud, refused)
-                : connected && groups.refused
-                  ? refusedWords(cloud, groups.refused)
-                  : known && accountWords(cloud, known)
+          : account
+            ? "disconnected"
+            : "reading"
+  const words = {
+    absent: undefined,
+    locked: "Locked",
+    reading: "Loading…",
+    unread: accounts.refused && refusedWords(cloud, accounts.refused),
+    connected: account && accountWords(cloud, account),
+    disconnected: connecting && !asking ? "Connecting…" : "Not connected",
+  }[state]
+  const shown = state === "connected" || state === "disconnected"
+  const problem =
+    refused ?? (connected ? (groups.refused ?? accounts.refused) : undefined)
 
   return (
     <>
@@ -136,39 +170,20 @@ function CloudRows({
         data-compute-state={state}
         control={
           state === "connected" ? (
-            leaving ? (
-              <span className="linked-actions">
-                <button
-                  type="button"
-                  className="settings-button settings-button-danger"
-                  disabled={busy}
-                  onClick={() => void disconnect(true)}
-                  data-compute-action="leave"
-                >
-                  Disconnect anyway
-                </button>
-                <RowAction
-                  disabled={busy}
-                  onClick={() => {
-                    setLeaving(false)
-                    clear()
-                  }}
-                  data-compute-action="keep"
-                >
-                  Keep
-                </RowAction>
-              </span>
-            ) : (
-              <RowAction
-                disabled={busy}
-                onClick={() => void disconnect(false)}
-                data-compute-action="disconnect"
-              >
-                Disconnect
-              </RowAction>
-            )
+            <RowAction
+              disabled={busy}
+              onClick={() => void disconnect(false)}
+              data-compute-action="disconnect"
+            >
+              Disconnect
+            </RowAction>
           ) : state === "locked" ? (
-            <RowAction onClick={() => void ensure()} data-compute-action="unlock">
+            <RowAction
+              onClick={() =>
+                void ensure().then((open) => (open ? accounts.look() : undefined))
+              }
+              data-compute-action="unlock"
+            >
               Unlock
             </RowAction>
           ) : state === "unread" ? (
@@ -178,14 +193,27 @@ function CloudRows({
           ) : (
             <RowAction
               disabled={busy || state === "reading"}
-              onClick={() => setAsking(true)}
+              onClick={() => {
+                clear()
+                setAsking(true)
+              }}
               data-compute-action="connect"
             >
               Connect…
             </RowAction>
           )
         }
-      />
+      >
+        {shown && problem && !asking ? (
+          <p role="alert" className="settings-boat-note settings-decisions-problem">
+            {refusedWords(cloud, problem)}
+          </p>
+        ) : connected && groups.value === undefined ? (
+          <p role="status" className="settings-boat-note">
+            {lookingWords}
+          </p>
+        ) : null}
+      </ItemRow>
       {connected
         ? groups.value?.map((group) => (
             <GroupRow
@@ -197,26 +225,90 @@ function CloudRows({
             />
           ))
         : null}
-      {connected && !groups.complete ? (
+      {connected && groups.complete === false ? (
         <ItemRow
           label={`More machines run at ${cloud.name}`}
           detail="Stop some of these to see the rest."
           className="settings-row-quiet"
         />
       ) : null}
-      {asking && known ? (
+      {asking && account ? (
         <ConnectDialog
           cloud={cloud}
-          account={known}
-          gateway={gateway}
-          after={accounts.look}
+          warns={!account.endsMachinesItself}
+          connect={connect}
+          busy={busy}
+          refused={refused}
           onClose={() => {
             setAsking(false)
-            clear()
+            if (!busy) clear()
           }}
         />
       ) : null}
+      {leaving ? (
+        <Question
+          title={`Disconnect ${cloud.name} anyway?`}
+          says={leaveWords(cloud, leaving)}
+          keep="Keep"
+          confirm="Disconnect anyway"
+          onKeep={() => {
+            setLeaving(undefined)
+            clear()
+          }}
+          onConfirm={() => void disconnect(true)}
+        />
+      ) : null}
     </>
+  )
+}
+
+function Question({
+  title,
+  says,
+  keep,
+  confirm,
+  onKeep,
+  onConfirm,
+}: {
+  title: string
+  says: string
+  keep: string
+  confirm: string
+  onKeep: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <Dialog
+      open
+      size="sm"
+      showCloseButton={false}
+      data-compute-question=""
+      title={title}
+      description={says}
+      onOpenChange={(open) => {
+        if (!open) onKeep()
+      }}
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onKeep}
+            data-compute-action="keep"
+          >
+            {keep}
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={onConfirm}
+            data-compute-action="confirm"
+          >
+            {confirm}
+          </Button>
+        </>
+      }
+    />
   )
 }
 
@@ -234,83 +326,74 @@ function GroupRow({
   const now = useNow(MINUTE)
   const { act, busy, refused, clear } = useAct(gateway, after)
   const [confirming, setConfirming] = useState(false)
+  const [stopped, setStopped] = useState<Stopped>()
+  const stopping = busy || stillStopping(group, stopped, now)
+  const label = stopping ? "Stopping…" : "Stop"
   return (
-    <ItemRow
-      label={group.group}
-      detail={
-        confirming
-          ? stopWords(group)
-          : refused
-            ? refusedWords(cloud, refused)
-            : groupWords(cloud, group, now)
-      }
-      data-compute-group={group.group}
-      control={
-        confirming ? (
-          <span className="linked-actions">
-            <button
-              type="button"
-              className="settings-button settings-button-danger"
-              onClick={() => {
-                setConfirming(false)
-                void act((each) => each.stop({ cloud: cloud.id, group: group.group }))
-              }}
-              data-compute-action="confirm-stop"
-            >
-              Stop
-            </button>
-            <RowAction
-              onClick={() => setConfirming(false)}
-              data-compute-action="keep-running"
-            >
-              Keep running
-            </RowAction>
-          </span>
-        ) : (
+    <>
+      <ItemRow
+        label={group.group}
+        detail={groupWords(cloud, group, now)}
+        data-compute-group={group.group}
+        control={
           <RowAction
-            disabled={busy}
+            disabled={stopping}
+            aria-label={`${label} ${group.group}`}
             onClick={() => {
               clear()
               setConfirming(true)
             }}
             data-compute-action="stop"
           >
-            {busy ? "Stopping…" : "Stop"}
+            {label}
           </RowAction>
-        )
-      }
-    />
+        }
+      >
+        {refused ? (
+          <p role="alert" className="settings-boat-note settings-decisions-problem">
+            {refusedWords(cloud, refused)}
+          </p>
+        ) : null}
+      </ItemRow>
+      {confirming ? (
+        <Question
+          title={`Stop ${group.group}?`}
+          says={stopWords(group)}
+          keep="Keep running"
+          confirm="Stop"
+          onKeep={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false)
+            void act(
+              (each) => each.stop({ cloud: cloud.id, group: group.group }),
+              () => setStopped({ endsAt: group.endsAt, atMs: now }),
+            )
+          }}
+        />
+      ) : null}
+    </>
   )
 }
 
 function ConnectDialog({
   cloud,
-  account,
-  gateway,
-  after,
+  warns,
+  connect,
+  busy,
+  refused,
   onClose,
 }: {
   cloud: RentingCloud
-  account: ComputeAccount
-  gateway: RentedMachinesGateway | undefined
-  after: () => Promise<void>
+  warns: boolean
+  connect: (params: ConnectParams) => Promise<void>
+  busy: boolean
+  refused: Refused | undefined
   onClose: () => void
 }) {
   const [keyId, setKeyId] = useState("")
   const [key, setKey] = useState("")
-  const { act, busy, refused } = useAct(gateway, after)
   const id = useId()
   const whole = key.trim() !== "" && (cloud.keyId === undefined || keyId.trim() !== "")
-  const connect = async () => {
-    const told = await act((each) =>
-      each.connect({
-        cloud: cloud.id,
-        ...(cloud.keyId === undefined ? {} : { keyId: keyId.trim() }),
-        key: key.trim(),
-      }),
-    )
-    if (told?.ok) onClose()
-  }
   return (
     <Dialog
       open
@@ -325,7 +408,12 @@ function ConnectDialog({
         className="settings-surface settings-boat"
         onSubmit={(event) => {
           event.preventDefault()
-          if (whole) void connect()
+          if (!whole) return
+          void connect({
+            cloud: cloud.id,
+            ...(cloud.keyId === undefined ? {} : { keyId: keyId.trim() }),
+            key: key.trim(),
+          })
         }}
       >
         {cloud.keyId === undefined ? null : (
@@ -336,6 +424,7 @@ function ConnectDialog({
               className="settings-input"
               autoComplete="off"
               spellCheck={false}
+              placeholder={cloud.keyIdHint}
               value={keyId}
               onChange={(event) => setKeyId(event.target.value)}
               disabled={busy}
@@ -350,26 +439,29 @@ function ConnectDialog({
             type="password"
             autoComplete="off"
             spellCheck={false}
+            placeholder={cloud.keyHint}
             value={key}
             onChange={(event) => setKey(event.target.value)}
             disabled={busy}
           />
           <button className="settings-button" type="submit" disabled={!whole || busy}>
-            {busy ? "Connecting…" : "Connect"}
+            {busy ? "Connecting…" : `Connect ${cloud.name}`}
           </button>
         </div>
         <p className="settings-boat-note">
-          Make one at{" "}
+          Make one in{" "}
           <a href={cloud.keysPage} target="_blank" rel="noreferrer">
             {cloud.name}
           </a>
           . Nessa keeps it in your vault. Machines are paid from your {cloud.name}{" "}
           account.
         </p>
-        {account.endsMachinesItself ? null : (
-          <p data-compute-warning="">{overrunWarning}</p>
-        )}
-        {refused && <p role="alert">{refusedWords(cloud, refused)}</p>}
+        {warns ? <p data-compute-warning="">{overrunWarning}</p> : null}
+        {refused ? (
+          <p role="alert" className="settings-boat-note settings-decisions-problem">
+            {refusedWords(cloud, refused)}
+          </p>
+        ) : null}
       </form>
     </Dialog>
   )

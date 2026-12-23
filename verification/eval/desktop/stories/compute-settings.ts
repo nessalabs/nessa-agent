@@ -10,7 +10,7 @@ export default story(
     world: { gateway: gateway.local() },
   },
   async ({ world, people, abort }) => {
-    const lambda = await listenAsLambda()
+    const lambda = await listenAsLambda({ lingers: true })
     try {
       await world.server.restart({ env: { NESSA_COMPUTE_LAMBDA_API: lambda.url } })
       const owner = await people.owner.client()
@@ -42,7 +42,7 @@ export default story(
       const warning = await dialog.locator("[data-compute-warning]").textContent()
       assert.match(warning ?? "", /asleep or locked.*costs money/)
       const key = dialog.getByLabel("API key")
-      const connect = dialog.getByRole("button", { name: "Connect", exact: true })
+      const connect = dialog.getByRole("button", { name: "Connect Lambda", exact: true })
       assert.equal(await connect.isDisabled(), true)
       await key.fill("wrong")
       await connect.click()
@@ -56,7 +56,7 @@ export default story(
       await connect.click()
       await state("connected")
       assert.equal(await dialog.count(), 0)
-      await says("costs money")
+      await says("cost money")
 
       await owner.compute.start({
         cloud: "lambda",
@@ -65,7 +65,8 @@ export default story(
         shape: "gpu_1x_a10",
         seconds: 3 * 3600,
       })
-      await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+      const look = () => page.evaluate(() => window.dispatchEvent(new Event("focus")))
+      await look()
       const group = page.locator('[data-compute-group="sweep"]')
       await waitFor(
         async () => ((await group.count()) === 1 ? await group.textContent() : null),
@@ -75,15 +76,22 @@ export default story(
       )
 
       await row.getByRole("button", { name: "Disconnect", exact: true }).click()
-      await says("Stop them first")
+      await says("Machines still run at Lambda")
       assert.equal(lambda.running(), 2)
 
-      await group.getByRole("button", { name: "Stop", exact: true }).click()
-      assert.match((await group.textContent()) ?? "", /Stop 2 machines\?/)
+      await group.getByRole("button", { name: "Stop sweep", exact: true }).click()
+      const question = page.locator("[data-compute-question]")
+      assert.match(
+        (await question.textContent()) ?? "",
+        /Everything on its 2 machines is lost/,
+      )
       assert.equal(lambda.running(), 2)
-      await group.locator('[data-compute-action="confirm-stop"]').click()
+      await question.getByRole("button", { name: "Stop", exact: true }).click()
       await waitFor(
-        () => group.count(),
+        async () => {
+          await look()
+          return group.count()
+        },
         (count) => count === 0,
         abort,
         "the stopped group to leave the list",

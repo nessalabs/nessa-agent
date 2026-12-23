@@ -1643,6 +1643,39 @@ export const screens = [
     sources: ["src/desktop/settings/ui/rented-machines-rows.tsx"],
   },
   {
+    name: "settings-accounts-connect-modal",
+    page: "/settings-preview.html?view=accounts",
+    ready: '[data-setting="modal"][data-compute-state="disconnected"]',
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-setting="modal"] [data-compute-action="connect"]').click()
+      await page.locator('[data-compute-dialog="modal"]').waitFor()
+    },
+    sources: ["src/desktop/settings/ui/rented-machines-rows.tsx"],
+  },
+  {
+    name: "settings-accounts-connect-modal-narrow",
+    page: "/settings-preview.html?view=accounts",
+    ready: '[data-setting="modal"][data-compute-state="disconnected"]',
+    size: { width: 480, height: 900 },
+    open: async (page) => {
+      await page.locator('[data-setting="modal"] [data-compute-action="connect"]').click()
+      await page.locator('[data-compute-dialog="modal"]').waitFor()
+    },
+    sources: ["src/desktop/settings/ui/rented-machines-rows.tsx"],
+  },
+  {
+    name: "settings-accounts-stop-machines",
+    page: "/settings-preview.html?view=accounts-clouds",
+    ready: "[data-compute-group]",
+    size: { width: 1440, height: 1200 },
+    open: async (page) => {
+      await page.locator('[data-compute-action="stop"]').click()
+      await page.locator("[data-compute-question]").waitFor()
+    },
+    sources: ["src/desktop/settings/ui/rented-machines-rows.tsx"],
+  },
+  {
     name: "settings-gateways",
     page: "/settings-preview.html?view=gateways",
     ready: "[data-gateway-connect]",

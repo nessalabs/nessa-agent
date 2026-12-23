@@ -6,8 +6,9 @@ type Instance = { readonly id: string; readonly tags: unknown }
 
 export const LAMBDA_KEY = "eval-lambda-key"
 
-export async function listenAsLambda() {
+export async function listenAsLambda({ lingers = false } = {}) {
   let made = 0
+  let ending: Instance[] = []
   let instances: Instance[] = [
     {
       id: "i0",
@@ -34,16 +35,22 @@ export async function listenAsLambda() {
       }
       const text = Buffer.concat(chunks).toString("utf8")
       const body = (text ? JSON.parse(text) : {}) as Record<string, unknown>
-      const shown = (instance: Instance) => ({
+      const shown = (status: string) => (instance: Instance) => ({
         ...instance,
-        status: "active",
+        status,
         ip: "203.0.113.7",
         region: { name: "us-west-1", description: "California" },
         instance_type: { name: "gpu_1x_a10" },
       })
       switch (`${request.method} ${request.url}`) {
-        case "GET /api/v1/instances":
-          return answer(200, { data: instances.map(shown) })
+        case "GET /api/v1/instances": {
+          const data = [
+            ...instances.map(shown("active")),
+            ...ending.map(shown("terminating")),
+          ]
+          ending = []
+          return answer(200, { data })
+        }
         case "GET /api/v1/instance-types":
           return answer(200, {
             data: {
@@ -72,6 +79,7 @@ export async function listenAsLambda() {
         }
         case "POST /api/v1/instance-operations/terminate": {
           const ids = body.instance_ids as readonly string[]
+          if (lingers) ending = instances.filter((instance) => ids.includes(instance.id))
           instances = instances.filter((instance) => !ids.includes(instance.id))
           return answer(200, { data: { terminated_instances: [] } })
         }

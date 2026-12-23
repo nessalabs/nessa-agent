@@ -17,6 +17,8 @@ export interface RentingCloud {
   readonly name: string
   readonly keyId?: string
   readonly key: string
+  readonly keyIdHint?: string
+  readonly keyHint: string
   readonly keysPage: string
 }
 
@@ -26,12 +28,15 @@ const clouds: { readonly [id in RentingCloudId]: RentingCloud & { readonly id: i
     name: "Modal",
     keyId: "Token ID",
     key: "Token secret",
+    keyIdHint: "ak-…",
+    keyHint: "as-…",
     keysPage: "https://modal.com/settings/tokens",
   },
   lambda: {
     id: "lambda",
     name: "Lambda",
     key: "API key",
+    keyHint: "Paste your key",
     keysPage: "https://cloud.lambda.com/user/api-keys",
   },
 }
@@ -42,10 +47,7 @@ export function rentingCloud(id: RentingCloudId): RentingCloud {
   return clouds[id]
 }
 
-export interface Refused {
-  readonly refusal?: string
-  readonly reason?: string
-}
+type Words = (name: string, reason: string | undefined) => string
 
 const LONGEST_REASON = 160
 
@@ -57,58 +59,78 @@ function because(sentence: string, reason: string | undefined): string {
   return `${sentence} (${short}).`
 }
 
+const notAManager = () => "Only someone who manages this gateway can use this."
+
+const refusals = {
+  compute_key_refused: (name) => `${name} refused this key.`,
+  compute_account_refused: (name, reason) =>
+    because(`${name} refused this account`, reason),
+  compute_already_connected: (name) =>
+    `${name} is already connected. Disconnect it first.`,
+  compute_in_use: (name) =>
+    `Machines still run at ${name}, or something else is starting or stopping there. Stop them first, or try again in a moment.`,
+  compute_not_connected: (name) => `${name} is not connected.`,
+  compute_not_configured: (name) => `This gateway can’t use ${name}.`,
+  compute_quota: (name) => `This account is at its limit at ${name}.`,
+  compute_no_room: (name) => `${name} has no room now.`,
+  compute_shape_not_offered: (name) => `${name} has no such machine.`,
+  compute_out_of_bounds: (name) => `That is more than ${name} allows.`,
+  compute_group_differs: () => "That name is in use for other machines.",
+  compute_job_differs: () => "That name is in use for another job.",
+  compute_not_found: (name) => `That is no longer at ${name}.`,
+  compute_unavailable: (name, reason) => because(`${name} couldn’t be asked`, reason),
+  compute_uncertain: (name, reason) =>
+    because(`${name} didn’t confirm it, so try again`, reason),
+  compute_rejected: (name, reason) => because(`${name} said no`, reason),
+  compute_left_running: (name) => `Machines may still run at ${name} and cost money.`,
+  compute_unrecorded: () => "Nessa couldn’t write its record of this.",
+  compute_storage_unavailable: () => "Nessa’s vault couldn’t be used. Try again.",
+  vault_locked: () => "Unlock Nessa first.",
+  forbidden: notAManager,
+  unauthorized: notAManager,
+  invalid_request: (name) => `That isn’t a ${name} key.`,
+  response_too_large: () => "The answer was too large to show.",
+  temporarily_unavailable: () => "Nessa is busy. Try again.",
+} satisfies Record<string, Words>
+
+export type RentRefusal = keyof typeof refusals
+
+export interface Refused {
+  readonly refusal?: RentRefusal
+  readonly reason?: string
+}
+
+const NO_ANSWER = "Nessa didn’t answer. Try again."
+
 export function refusedWords(cloud: RentingCloud, { refusal, reason }: Refused): string {
-  const { name } = cloud
-  switch (refusal) {
-    case "compute_key_refused":
-      return `${name} refused this key.`
-    case "compute_account_refused":
-      return because(`${name} refused this account`, reason)
-    case "compute_already_connected":
-      return `${name} is already connected. Disconnect it first.`
-    case "compute_in_use":
-      return "Machines are running or starting. Stop them first."
-    case "compute_not_connected":
-      return `${name} is not connected.`
-    case "compute_not_configured":
-      return `This gateway can’t use ${name}.`
-    case "compute_unavailable":
-      return because(`${name} couldn’t be asked`, reason)
-    case "compute_uncertain":
-      return because(`${name} didn’t confirm it. Try again`, reason)
-    case "compute_rejected":
-      return because(`${name} said no`, reason)
-    case "compute_unrecorded":
-      return "Nessa couldn’t write its record of this. Try again."
-    case "compute_storage_unavailable":
-      return "Nessa’s vault couldn’t be changed. Try again."
-    case "vault_locked":
-      return "Unlock Nessa first."
-    case "invalid_request":
-      return `That isn’t a ${name} key.`
-    case "forbidden":
-    case "unauthorized":
-      return "Only someone who manages this gateway can use this."
-    default:
-      return `${name} couldn’t be reached. Try again.`
-  }
+  if (refusal === undefined) return NO_ANSWER
+  const words: Words = refusals[refusal]
+  return words(cloud.name, reason)
 }
 
 export function providerWontSay({ refusal }: Refused): boolean {
   return refusal === "compute_key_refused" || refusal === "compute_account_refused"
 }
 
-export const leaveWords = (cloud: RentingCloud) =>
-  `${cloud.name} refuses the saved key, so Nessa can’t see whether machines still run there. Disconnect anyway?`
+export function leaveWords(cloud: RentingCloud, { refusal }: Refused): string {
+  const what = refusal === "compute_account_refused" ? "this account" : "the saved key"
+  return `${cloud.name} refuses ${what}, so Nessa can’t see whether machines still run there and cost money.`
+}
+
+export const lookingWords = "Looking for running machines…"
 
 export const overrunWarning =
   "Nessa stops each machine when its time is up, but only while Nessa is on and unlocked. If it is off, asleep or locked, the machine keeps running and costs money."
 
+const overrunReminder =
+  "While Nessa is off, asleep or locked, machines run past their time and cost money."
+
 export function accountWords(cloud: RentingCloud, account: RentingAccount): string {
   if (!account.connected) return "Not connected"
-  if (account.sweepProblem !== undefined)
-    return `Nessa couldn’t stop machines whose time is up. They may still cost money. Check them at ${cloud.name}.`
-  return account.endsMachinesItself ? "Connected" : `Connected. ${overrunWarning}`
+  const said = account.endsMachinesItself ? "Connected" : `Connected. ${overrunReminder}`
+  return account.sweepProblem === undefined
+    ? said
+    : `${said} Nessa’s last check for machines whose time is up failed, so look at ${cloud.name} too.`
 }
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`
@@ -138,5 +160,20 @@ export function groupWords(
   ].join(" · ")
 }
 
-export const stopWords = (group: RunningGroup) =>
-  `Stop ${plural(group.machines, "machine")}? Everything on ${group.machines === 1 ? "it" : "them"} is lost.`
+export const stopWords = ({ machines }: RunningGroup) =>
+  `Everything on its ${plural(machines, "machine")} is lost.`
+
+const STOP_SHOWS_MS = 5 * 60_000
+
+export interface Stopped {
+  readonly endsAt: number
+  readonly atMs: number
+}
+
+export function stillStopping(
+  group: RunningGroup,
+  stopped: Stopped | undefined,
+  nowMs: number,
+): boolean {
+  return stopped?.endsAt === group.endsAt && nowMs - stopped.atMs < STOP_SHOWS_MS
+}

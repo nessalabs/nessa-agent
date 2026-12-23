@@ -1953,6 +1953,13 @@ html
   color: var(--desktop-faint, var(--muted-foreground));
   line-height: 1.5;
 }
+.settings-boat-note a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+[data-compute-dialog] .settings-boat-fields .settings-input {
+  flex: 1 1 0;
+}
 .settings-boat-note.settings-decisions-problem {
   color: var(--destructive);
 }
@@ -1960,6 +1967,10 @@ html
   .settings-boat-fields {
     align-items: stretch;
     flex-direction: column;
+  }
+  .settings-boat-fields .settings-input,
+  [data-compute-dialog] .settings-boat-fields .settings-input {
+    flex: none;
   }
 }
 

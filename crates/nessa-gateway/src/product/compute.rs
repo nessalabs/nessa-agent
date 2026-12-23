@@ -389,10 +389,24 @@ fn kept(output: &Kept, most: usize) -> (String, bool) {
 fn refused(id: &str, error: &DeskError) -> OutgoingMessage {
     let code = code(error).as_str();
     let message = match error {
-        DeskError::Compute(error) => short(error.to_string()),
+        DeskError::Compute(error) => short(said(error)),
         _ => code.to_owned(),
     };
     OutgoingMessage::Response(ResponseFrame::failure(id, code, &message))
+}
+
+fn said(error: &ComputeError) -> String {
+    match error {
+        ComputeError::Unavailable(detail)
+        | ComputeError::Uncertain(detail)
+        | ComputeError::Refused(Refusal::Account(detail) | Refusal::Rejected(detail)) => {
+            detail.clone()
+        }
+        ComputeError::AuditFailed {
+            cause: Some(cause), ..
+        } => said(cause),
+        error => error.to_string(),
+    }
 }
 
 fn code(error: &DeskError) -> ComputeErrorCode {
@@ -457,6 +471,24 @@ mod tests {
             unrecorded(Some(Refusal::KeyRefused.into())),
             "compute_key_refused"
         );
+    }
+
+    #[test]
+    fn a_refusal_carries_the_providers_words_alone() {
+        let detail = || "no billing address".to_owned();
+        for error in [
+            ComputeError::Unavailable(detail()),
+            ComputeError::Uncertain(detail()),
+            Refusal::Account(detail()).into(),
+            Refusal::Rejected(detail()).into(),
+        ] {
+            assert_eq!(said(&error), detail());
+            let unrecorded = ComputeError::AuditFailed {
+                cause: Some(Box::new(error)),
+                audit: "full".to_owned(),
+            };
+            assert_eq!(said(&unrecorded), detail());
+        }
     }
 
     #[test]

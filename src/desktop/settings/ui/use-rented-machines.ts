@@ -21,23 +21,36 @@ export function useNewestRead<T>(ask: (() => Promise<Told<T>>) | undefined): Hel
 } {
   const [read, setRead] = useState<Read<T>>()
   const newest = useRef(0)
-  const look = useCallback(async () => {
-    if (!ask) return
+  const out = useRef<Promise<void>>(undefined)
+  const look = useCallback(() => {
+    if (!ask) return Promise.resolve()
     const mine = ++newest.current
-    const told = await ask()
-    if (mine !== newest.current) return
-    setRead((before) => ({
-      ask,
-      value: told.ok ? told.value : before?.ask === ask ? before.value : undefined,
-      refused: told.ok ? undefined : told.refused,
-    }))
+    const reading = ask().then((told) => {
+      if (mine !== newest.current) return
+      out.current = undefined
+      setRead((before) => ({
+        ask,
+        value: told.ok ? told.value : before?.ask === ask ? before.value : undefined,
+        refused: told.ok ? undefined : told.refused,
+      }))
+    })
+    out.current = reading
+    return reading
   }, [ask])
   useEffect(() => {
     void look()
     return () => {
       newest.current += 1
+      out.current = undefined
     }
   }, [look])
+  useVisibilityPoll({
+    enabled: ask !== undefined,
+    intervalMs: LOOK_EVERY_MS,
+    onPoll: () => out.current ?? look(),
+    refreshOnFocus: true,
+    mode: "after-settle",
+  })
   const current = read?.ask === ask ? read : undefined
   return { value: current?.value, refused: current?.refused, look }
 }
@@ -58,17 +71,11 @@ export function useComputeAccounts(
     seen.current = settled
     void look()
   }, [settled, look])
-  useVisibilityPoll({
-    enabled: value?.accounts.some((account) => account.connected) === true,
-    intervalMs: LOOK_EVERY_MS,
-    onPoll: look,
-    refreshOnFocus: true,
-  })
   return { value: value?.accounts, refused, look }
 }
 
 export interface GroupsRead extends Held<readonly ComputeGroupSummary[]> {
-  readonly complete: boolean
+  readonly complete: boolean | undefined
   readonly look: () => Promise<void>
 }
 
@@ -82,11 +89,5 @@ export function useComputeGroups(
     [gateway, cloud, connected],
   )
   const { value, refused, look } = useNewestRead(ask)
-  useVisibilityPoll({
-    enabled: connected,
-    intervalMs: LOOK_EVERY_MS,
-    onPoll: look,
-    refreshOnFocus: true,
-  })
-  return { value: value?.groups, refused, complete: value?.complete ?? true, look }
+  return { value: value?.groups, refused, complete: value?.complete, look }
 }
