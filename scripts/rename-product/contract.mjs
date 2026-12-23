@@ -1,3 +1,5 @@
+import { valuesOf } from "../product-protocol/names.mjs"
+
 const definitionPath = "#/$defs/"
 
 const isObject = (value) =>
@@ -26,15 +28,40 @@ export function renamer(plan) {
   }
 }
 
-function markMerged(values) {
+function keptApart(plan, schema) {
+  const values = [...plan.values.values()]
+  const listed = values.flatMap((map) => [...map])
   const count = new Map()
-  return values.map((value) => {
-    count.set(value, (count.get(value) ?? 0) + 1)
-    return count.get(value) > 1 ? `${value}_merged${count.get(value)}` : value
-  })
+  for (const [place, map] of plan.values) {
+    const [type, field] = place.split(".")
+    const targets = [...valuesOf(schema.$defs[type], field)].map(
+      (value) => map.get(value) ?? value,
+    )
+    for (const to of targets)
+      if (targets.filter((each) => each === to).length > 1) count.set(to, true)
+  }
+  const marks = new Map()
+  for (const [from, to] of listed)
+    if (from !== to && (count.has(to) || Object.hasOwn(plan.sharedErrors, to)))
+      marks.set(from, marks.get(from) ?? marks.size + 1)
+  return {
+    ...plan,
+    sharedErrors: {},
+    values: new Map(
+      [...plan.values].map(([place, map]) => [
+        place,
+        new Map(
+          [...map].map(([from, to]) => [
+            from,
+            from !== to && marks.has(from) ? `${to}_merged${marks.get(from)}` : to,
+          ]),
+        ),
+      ]),
+    ),
+  }
 }
 
-function renameDefinition(type, definition, rename, apart) {
+function renameDefinition(type, definition, rename) {
   const visit = (node, field) => {
     if (Array.isArray(node)) return node.map((part) => visit(part, field))
     if (!isObject(node)) return node
@@ -57,7 +84,7 @@ function renameDefinition(type, definition, rename, apart) {
         return [key, definitionPath + rename.type(value.slice(definitionPath.length))]
       if (key === "enum") {
         const values = value.map((each) => rename.value(type, field, each))
-        return [key, apart ? markMerged(values) : [...new Set(values)]]
+        return [key, [...new Set(values)]]
       }
       if (key === "const" || key === "x-default")
         return [key, rename.value(type, field, value)]
@@ -67,13 +94,13 @@ function renameDefinition(type, definition, rename, apart) {
   return visit(definition, undefined)
 }
 
-export function renameSchema(schema, plan, { apart = false } = {}) {
+export function renameSchema(schema, plan) {
   const rename = renamer(plan)
   return {
     ...schema,
     $defs: mapObject(schema.$defs, (type, definition) => [
       rename.type(type),
-      renameDefinition(type, definition, rename, apart),
+      renameDefinition(type, definition, rename),
     ]),
   }
 }
@@ -190,14 +217,15 @@ export function renameFacts(facts, manifest, plan) {
   }
 }
 
-export function renameContract(contract, plan, options) {
+export function renameContract(contract, wanted, { apart = false } = {}) {
+  const plan = apart ? keptApart(wanted, contract.schema) : wanted
   const rename = renamer(plan)
   const present = new Map([...plan.types].map(([now, { original }]) => [original, now]))
   const byMethod = (rows) =>
     rows && mapObject(rows, (method, row) => [rename.method(method), row])
   return {
-    manifest: renameManifest(contract.manifest, plan),
-    schema: renameSchema(contract.schema, plan, options),
+    manifest: renameManifest(contract.manifest, wanted),
+    schema: renameSchema(contract.schema, plan),
     fixtures: mapObject(contract.fixtures, (type, sample) => [
       rename.type(type),
       contract.schema.$defs[type]

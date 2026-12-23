@@ -160,7 +160,9 @@ export function textMatches({ files, words, compiled = () => true, properties = 
       certain: certain && whole,
     })
   }
-  for (const { file, start, from, kind } of properties) add(file, start, from, kind)
+  const wanted = new Set(files.map(([file]) => file))
+  for (const { file, start, from, kind } of properties)
+    if (wanted.has(file)) add(file, start, from, kind)
   for (const [file, source] of files) {
     const text = wordsOnly(file, source)
     for (const { at, from, whole } of namesIn(text, words))
