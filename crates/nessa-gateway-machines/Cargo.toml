@@ -8,6 +8,7 @@ description = "The gateway's handlers for the machines and agent programs a gate
 
 [dependencies]
 nessa-agent-engine = { path = "../nessa-agent-engine" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-protocol = { path = "../nessa-protocol" }

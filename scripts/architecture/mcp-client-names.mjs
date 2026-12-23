@@ -1,18 +1,13 @@
-import { isRustProduct, namesRustPath } from "./rust-names.mjs"
+import { isRustProduct } from "./rust-names.mjs"
 import { withoutRustCommentsAndStrings } from "./without-comments.mjs"
 
-const COMPOSITION = [
-  "crates/nessa-mcp-client/",
-  "crates/nessa-sdk/",
-  "crates/nessa-server/",
-]
+const ITS_OWN = ["crates/nessa-mcp-client/", "crates/nessa-sdk/"]
 const CLIENT = /\bnessa_mcp_client\b/
 
 export function namesMcpClient(path, text, inTests = false) {
   if (inTests || !isRustProduct(path)) return false
-  if (COMPOSITION.some((crate) => path.startsWith(crate))) return false
-  const code = withoutRustCommentsAndStrings(text)
-  return CLIENT.test(code) || namesRustPath(code, "nessa_sdk", ["infrastructure", "mcp"])
+  if (ITS_OWN.some((crate) => path.startsWith(crate))) return false
+  return CLIENT.test(withoutRustCommentsAndStrings(text))
 }
 
 export function mcpClientNameFailures(paths) {

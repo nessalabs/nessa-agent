@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_sdk::application::agent_execution::mcp_servers::{Bearer, McpError, RemoteAuthorization};
+use nessa_sdk::mcp_servers::{Bearer, McpError, RemoteAuthorization};
 use uuid::Uuid;
 
 use nessa_mcp_authorization::application::{AdmissionRefusal, AdmittedToken, AuthorizationOwner};

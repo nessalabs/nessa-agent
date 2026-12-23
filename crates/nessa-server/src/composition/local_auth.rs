@@ -113,15 +113,15 @@ use nessa_protocol::product::generated::{
     ApprovalModeChoice as WireApprovalModeChoice,
 };
 #[cfg(unix)]
-use nessa_sdk::application::agent_execution::providers::{ApprovalMode, ApprovalModeChoice};
+use nessa_sdk::clock::RuntimeClock;
 #[cfg(unix)]
-use nessa_sdk::application::agent_execution::subagents::{
+use nessa_sdk::providers::{ApprovalMode, ApprovalModeChoice};
+#[cfg(unix)]
+use nessa_sdk::session_storage::{InMemoryStorage, SqliteOwnershipStore};
+#[cfg(unix)]
+use nessa_sdk::subagents::{
     LiveCapacity, OwnershipCoordinator, OwnershipDependencies, OwnershipStore,
 };
-#[cfg(unix)]
-use nessa_sdk::infrastructure::clock::RuntimeClock;
-#[cfg(unix)]
-use nessa_sdk::infrastructure::session_storage::{InMemoryStorage, SqliteOwnershipStore};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::fence_capture::FenceCapture;
 use nessa_sync::replication::domain::Id as RecordId;
@@ -2409,8 +2409,8 @@ async fn conversations(
     deferred.extend(host_adapters.iter().copied());
     // One clock for every agent binding this server composes, including the
     // ones a later model change switches to (`ProviderDependencies`).
-    let agent_clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock> =
-        Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new());
+    let agent_clock: Arc<dyn nessa_sdk::clock::Clock> =
+        Arc::new(nessa_sdk::clock::RuntimeClock::new());
     let mut built = super::agent::providers(
         agents,
         &root,
@@ -2463,7 +2463,7 @@ async fn conversations(
             WarmUpSessionPorts {
                 storage: Arc::new(InMemoryStorage::new()),
                 message_commit_clock: Arc::new(
-                    nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                    nessa_sdk::session_storage::RuntimeMessageCommitClock::new(),
                 ),
             },
             records.clone(),
@@ -2549,7 +2549,7 @@ async fn conversations(
         for &agent in &host_adapters {
             if built.started_sources.get(agent)
                 != crate::agents::application::StartedSource::Default
-                || !nessa_sdk::infrastructure::acp::vendors::discovery::supported(agent)
+                || !nessa_sdk::acp::vendors::discovery::supported(agent)
             {
                 continue;
             }
@@ -2656,9 +2656,7 @@ async fn conversations(
         listing: metadata.clone(),
         provider_sessions: erasers,
         deletion_budgets: super::agent_budgets::deletion(),
-        message_commit_clock: Arc::new(
-            nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
-        ),
+        message_commit_clock: Arc::new(nessa_sdk::session_storage::RuntimeMessageCommitClock::new()),
         clock: clock.clone(),
         environment,
         access_policy: access_policy.clone(),

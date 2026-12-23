@@ -8,7 +8,7 @@ import { expect, it, vi } from "vitest"
 import { executionTargets } from "../domain/execution-target.js"
 import { permissionTargets } from "../domain/permission-target.js"
 import { conversationTitle, createConversationApi } from "./conversation-api.js"
-import { conversationDeleteTimeoutMs } from "../domain/agent-budgets.js"
+import { longestWait } from "../domain/method-waits.js"
 import {
   NessaConversationMutationError,
   NessaConversationControlError,
@@ -2235,7 +2235,9 @@ it("waits out one delete's worst case, and only for delete", async () => {
   const api = createConversationApi({ request }, () => "action")
   await api.delete(conversationId)
   await api.close(conversationId)
-  expect(request.mock.calls[0]![2]).toEqual({ atLeastMs: conversationDeleteTimeoutMs })
+  expect(request.mock.calls[0]![2]).toEqual({
+    atLeastMs: longestWait("conversation.delete", {}),
+  })
   expect(request.mock.calls[1]![2]).toBeUndefined()
 })
 
@@ -3066,7 +3068,7 @@ it("requires an explicit valid requested Head and refuses unsolicited Head field
   })
 })
 it("keeps a channel create pending through cloud preparation without replaying it", async () => {
-  const { conversationWorkspaceTimeoutMs } = await import("../domain/agent-budgets.js")
+  const { conversationWorkspaceTimeoutMs } = await import("../domain/method-waits.js")
   const request = vi.fn(
     async (_method: string, _params: unknown, _deadline?: unknown) => ({
       conversationId,
@@ -3081,7 +3083,7 @@ it("keeps a channel create pending through cloud preparation without replaying i
 })
 
 it("waits for a workspace only when a send says it may have to", async () => {
-  const { conversationWorkspaceTimeoutMs } = await import("../domain/agent-budgets.js")
+  const { conversationWorkspaceTimeoutMs } = await import("../domain/method-waits.js")
   const request = vi.fn(
     async (_method: string, _params: unknown, _deadline?: unknown) => ({
       executionId: "execution",

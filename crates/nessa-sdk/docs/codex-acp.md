@@ -14,7 +14,7 @@ see `codex_acp/sessions/profile.rs`.
 ## Composition and application boundary
 
 Identical to the Claude binding in shape. The host supplies a selected
-`ModelMetadata`, explicit `TokenLimits`, an `infrastructure::acp::sessions::AcpConfig`,
+`ModelMetadata`, explicit `TokenLimits`, an `acp::sessions::AcpConfig`,
 and an `Arc<dyn ExecutionAudit>` to `AcpBinding<Codex>::new`. The factory is
 immutable, and `Agent::prepare(provider, manager, audit)` loads durable evidence; `authorize_attachment` and `start_attachment` open or resume the context.
 

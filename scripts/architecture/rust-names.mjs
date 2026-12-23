@@ -40,3 +40,35 @@ export function namesRustPath(code, crate, path) {
     reaches(code.slice(match.index + match[0].length), path),
   )
 }
+
+function readPaths(tokens, at, before) {
+  if (tokens[at] === "{") {
+    const paths = []
+    at += 1
+    while (at < tokens.length && tokens[at] !== "}") {
+      if (tokens[at] === ",") {
+        at += 1
+        continue
+      }
+      const read = readPaths(tokens, at, before)
+      paths.push(...read.paths)
+      at = Math.max(read.at, at + 1)
+    }
+    return { paths, at: at + 1 }
+  }
+  const path = tokens[at] === "self" ? before : [...before, tokens[at]]
+  at += 1
+  if (tokens[at] === "::" && /^(?:[\w{*])/.test(tokens[at + 1] ?? ""))
+    return readPaths(tokens, at + 1, path)
+  if (tokens[at] === "as") at += 2
+  return { paths: [path], at }
+}
+
+export function rustPaths(code, crates) {
+  const tokens = code.match(/\w+|::|\S/g) ?? []
+  return tokens.flatMap((token, at) =>
+    crates.has(token)
+      ? readPaths(tokens, at, []).paths.map((path) => path.join("::"))
+      : [],
+  )
+}
