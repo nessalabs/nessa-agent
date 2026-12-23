@@ -147,9 +147,7 @@ describe("devicesGateway introduced phones", () => {
     const read = await gateway.introduced()
     if (!read.ok || !read.value[0]) throw new Error("no phone")
     expect((await gateway.allow(read.value[0])).ok).toBe(true)
-    expect(asked).toEqual([
-      ["000102030405060708090a0b0c0d0e0f", vectors.deviceKey],
-    ])
+    expect(asked).toEqual([["000102030405060708090a0b0c0d0e0f", vectors.deviceKey]])
   })
 
   it("[NINTRO-003|test|decline-denies] Decline denies the request", async () => {
