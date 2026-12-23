@@ -20,6 +20,7 @@
 pub mod application;
 pub mod infrastructure;
 pub mod records;
+pub mod store_work;
 pub mod transfer;
 
 #[cfg(test)]
