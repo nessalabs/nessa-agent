@@ -20,7 +20,6 @@ use nessa_auth::domain::{
     Resource, ResourceId,
 };
 use nessa_gateway_machines::agents::application::{AgentProbe, AgentProbeEvidence};
-use nessa_gateway_machines::agents::application::{AgentProbe, AgentProbeEvidence};
 use nessa_protocol::product::generated::ProductMethod;
 use nessa_protocol::product_contract::generated::SessionCloseReason;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
