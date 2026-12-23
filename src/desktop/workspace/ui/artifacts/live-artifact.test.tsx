@@ -345,10 +345,19 @@ it("[LIVEUI-005|test|told-after-closing] says that typing was not saved, also on
   await joins()
   await act(async () => root.render(null))
   expect(gateway.left).toBe(1)
-  gateway.host?.notSaved("unreachable")
-  expect(toasts.state().toasts).toMatchObject([
-    { title: "Your last typing in Notes wasn’t saved" },
-  ])
+  const seen = vi.fn()
+  const lost = { id: "one", reason: "unreachable", words: "See you there" } as const
+  void gateway.host?.notSaved(lost).then(seen)
+  const [toast] = toasts.state().toasts
+  expect(toast).toMatchObject({
+    title: "Your last typing in Notes wasn’t saved",
+    details: "See you there",
+  })
+  expect(toast?.body).toContain("See you there")
+  await act(async () => {})
+  expect(seen).not.toHaveBeenCalled()
+  await act(async () => toasts.close(toast?.id ?? ""))
+  expect(seen).toHaveBeenCalledOnce()
 })
 
 it("[LIVEUI-006|test|access-ends-while-opening] shows no text when access ends before the first join is read", async () => {

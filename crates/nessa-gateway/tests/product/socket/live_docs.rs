@@ -1,5 +1,5 @@
 use super::*;
-use crate::live_docs::DocHub;
+use crate::live_docs::{DocHub, TypingKeys};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_docs::application::{AccessAsk, DocMerge, DocPorts, LiveDocs};
 use nessa_docs::domain::{DocId, PersonId, WriterId};
@@ -60,7 +60,9 @@ async fn spec_livedoc_014_over_the_socket() {
         clock: Arc::new(ManualClock::default()),
         document_bytes: 1 << 20,
     }));
-    let state = state.with_live_docs(DocHub::new(docs, None));
+    let state = state.with_live_docs(
+        DocHub::new(docs, None).with_typing_keys(TypingKeys::new(b"root")),
+    );
     let connect = || {
         let (socket, peer) = test_socket(None);
         tokio::spawn(run_authenticated(socket, state.clone(), session.clone()));
@@ -71,6 +73,12 @@ async fn spec_livedoc_014_over_the_socket() {
     let missing = json!({"artifactId": "00000000000000000000000000000002"});
     let missing = answer(&mut one, "doc.join", missing).await;
     assert_eq!(missing["error"]["code"], "artifact_not_found");
+    let gone = json!({"artifactId": "00000000000000000000000000000002"});
+    let gone = answer(&mut one, "doc.typingKey", gone).await;
+    let key = answer(&mut two, "doc.typingKey", json!({"artifactId": ARTIFACT})).await;
+    let read = |answer: &Value| STANDARD.decode(answer["payload"]["key"].as_str().unwrap());
+    assert_eq!(read(&key).unwrap().len(), 32);
+    assert_ne!(read(&key), read(&gone));
     let mut windows = Vec::new();
     for peer in [&mut one, &mut two] {
         let joined = answer(peer, "doc.join", json!({"artifactId": ARTIFACT})).await;

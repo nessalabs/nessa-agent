@@ -31,8 +31,14 @@ export interface LiveDocKey {
   readonly artifactId: string
 }
 
+export interface Lost {
+  readonly id: string
+  readonly reason: NotSaved
+  readonly words: string
+}
+
 export interface LiveDocHost {
-  notSaved(reason: NotSaved): void
+  notSaved(lost: Lost): Promise<void>
   notLive(): void
 }
 
