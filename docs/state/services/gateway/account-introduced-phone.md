@@ -70,7 +70,7 @@ existing activation makes the phone Active ([device pairing](device-pairing.md))
 | The computer finds | Answer |
 |---|---|
 | Nobody is signed in here, another account, or no such sign-in on the list | `notThisAccount` |
-| A computer or browser, another key, other words, or a clock more than 5 minutes off | `invalid` |
+| A computer or browser, another key, other words, or a request sent more than 5 minutes from now, by the Nessa Cloud service's clock | `invalid` |
 | The list can't be read within 12 seconds | `unavailable` |
 
 ```mermaid

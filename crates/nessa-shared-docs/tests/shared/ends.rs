@@ -1,8 +1,6 @@
 use crate::outsider::{all_the_same, Outsider};
 use crate::world::{World, PAGE};
-use nessa_cloud_contract::{
-    EndReason, LimitedUse, LiveRefusal, Mode, ReachedLimit, Refusal,
-};
+use nessa_cloud_contract::{EndReason, LimitedUse, LiveRefusal, Mode, ReachedLimit, Refusal};
 use nessa_shared_docs::application::Carried;
 use nessa_shared_docs::domain::{after_end, after_join_refusal, Rest, Then};
 use nessa_shared_docs::stand_ins::Fault;

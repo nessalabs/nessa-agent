@@ -118,12 +118,8 @@ pub fn after_refusal(refusal: &Refusal) -> Then {
         Refusal::TemporarilyUnavailable { .. } | Refusal::ContentMissing { .. } => Then::AGAIN,
         Refusal::Changed { .. } => Then::ReadPage,
         Refusal::SignInRequired { .. } => Then::SignIn,
-        Refusal::OverLimit { .. } => {
-            Then::Rest(Rest::LimitReached(refusal.reached_limit()))
-        }
-        Refusal::FeaturePaused { for_everyone, .. } => {
-            Then::paused(Some(*for_everyone))
-        }
+        Refusal::OverLimit { .. } => Then::Rest(Rest::LimitReached(refusal.reached_limit())),
+        Refusal::FeaturePaused { for_everyone, .. } => Then::paused(Some(*for_everyone)),
         Refusal::NotFound { .. } => Then::Rest(Rest::NotFound),
         Refusal::Forbidden { .. } => Then::Rest(Rest::NotAllowed),
         Refusal::TooLarge { .. } => Then::Rest(Rest::TooLarge),
