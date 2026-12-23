@@ -11,13 +11,13 @@ use crate::domain::{
 };
 use futures_util::future::FutureExt;
 use futures_util::stream::{FuturesUnordered, StreamExt};
+use nessa_agent_domain::common::value_objects::Sha256Digest;
+use nessa_agent_engine::agent_execution::permissions::ActionContext;
 use nessa_auth::{
     application::ports::Clock,
     domain::{OrganizationId, PrincipalId},
 };
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_conversation_core::ConversationId;
 use nessa_timer::clock::timeout;
 use std::{
     any::Any,
@@ -65,7 +65,7 @@ const _: () = assert!(Caller::MAX_BYTES == ActionContext::MAX_IDENTITY_BYTES);
 // The largest file an environment may publish is the largest storage keeps:
 // one bound, stated by the protocol both ends read, and checked here against
 // storage's, so neither stages what the other would refuse.
-const _: () = assert!(nessa_protocol::lease::MAX_ARTIFACT_BYTES == Attachment::MAX_BYTES);
+const _: () = assert!(nessa_types::leases::MAX_PUBLISHED_FILE_BYTES == Attachment::MAX_BYTES);
 
 /// Verified session identity supplied by the gateway boundary.
 #[derive(Clone, Debug)]

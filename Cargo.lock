@@ -4040,6 +4040,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid",
 ]
 
@@ -4159,12 +4160,13 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "memchr",
+ "nessa-agent-domain",
+ "nessa-agent-engine",
  "nessa-artifacts",
  "nessa-artifacts-core",
  "nessa-auth",
+ "nessa-conversation-core",
  "nessa-local-storage",
- "nessa-protocol",
- "nessa-sdk",
  "nessa-sql",
  "nessa-timer",
  "nessa-types",
@@ -4186,11 +4188,12 @@ dependencies = [
  "futures-util",
  "getrandom 0.3.4",
  "image",
+ "nessa-agent-domain",
+ "nessa-agent-engine",
  "nessa-auth",
+ "nessa-conversation-core",
  "nessa-images",
  "nessa-local-storage",
- "nessa-protocol",
- "nessa-sdk",
  "nessa-sync",
  "nessa-timer",
  "nessa-types",
@@ -4359,11 +4362,13 @@ name = "nessa-catalog"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "nessa-acp",
+ "nessa-agent-domain",
+ "nessa-agent-engine",
  "nessa-agent-launch",
  "nessa-catalog-core",
  "nessa-local-storage",
  "nessa-model-egress",
- "nessa-sdk",
  "nessa-timer",
  "nessa-types",
  "regex",
@@ -4384,19 +4389,14 @@ version = "0.1.0"
 name = "nessa-changes"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
- "jsonschema",
  "libc",
  "nessa-projection-core",
- "nessa-protocol",
  "nessa-timer",
- "serde",
  "serde_json",
  "sha1",
  "sha2 0.10.9",
  "tempfile",
  "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -4539,6 +4539,7 @@ dependencies = [
  "getrandom 0.3.4",
  "hmac 0.12.1",
  "image",
+ "jsonschema",
  "libc",
  "memchr",
  "nessa-agent-launch",
@@ -4707,11 +4708,12 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "getrandom 0.3.4",
+ "nessa-agent-domain",
+ "nessa-agent-engine",
  "nessa-artifacts",
  "nessa-auth",
  "nessa-docs-core",
  "nessa-local-storage",
- "nessa-sdk",
  "nessa-sql",
  "nessa-sync",
  "nessa-timer",
@@ -5002,6 +5004,19 @@ version = "0.1.0"
 [[package]]
 name = "nessa-gateway-sessions"
 version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-artifacts",
+ "nessa-auth",
+ "nessa-conversation",
+ "nessa-gateway-frame",
+ "nessa-gateway-sessions",
+ "nessa-product-values",
+ "nessa-protocol",
+ "nessa-types",
+ "tokio",
+ "uuid",
+]
 
 [[package]]
 name = "nessa-gateway-work"
@@ -5216,8 +5231,8 @@ dependencies = [
  "libc",
  "nessa-agent-domain",
  "nessa-agent-engine",
+ "nessa-mcp-protocol",
  "nessa-timer",
- "nessa-types",
  "serde",
  "serde_json",
  "tokio",
@@ -5225,6 +5240,15 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "nessa-mcp-protocol"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "nessa-agent-domain",
+ "serde_json",
 ]
 
 [[package]]
@@ -5342,10 +5366,11 @@ dependencies = [
 name = "nessa-projection"
 version = "0.1.0"
 dependencies = [
+ "nessa-agent-domain",
+ "nessa-agent-engine",
  "nessa-agent-launch",
  "nessa-projection-core",
  "nessa-protocol",
- "nessa-sdk",
  "nessa-types",
  "serde",
  "serde_json",
@@ -5379,7 +5404,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "url",
- "uuid",
  "zeroize",
 ]
 
@@ -5789,6 +5813,7 @@ dependencies = [
  "fs2",
  "hmac 0.12.1",
  "nessa-auth",
+ "nessa-conversation-core",
  "nessa-https-archives",
  "nessa-local-database",
  "nessa-local-storage",

@@ -1,3 +1,7 @@
+import { constants } from "node:fs"
+import * as fs from "node:fs/promises"
+import * as path from "node:path"
+import process from "node:process"
 import {
   NessaEndpointDiscoveryError,
   type GatewayEndpointSource,
@@ -162,25 +166,13 @@ export class LocalGatewayEndpointSource implements GatewayEndpointSource {
   }
 }
 
-/** Compose the Node adapter without importing Node modules into browser bundles. */
-export async function nodeGatewayEndpointSource(options: {
+export function nodeGatewayEndpointSource(options: {
   dataDir?: string
   home?: string
   instance?: string
   uid?: number
   request?: HealthRequest
-}): Promise<GatewayEndpointSource | undefined> {
-  if (typeof process === "undefined" || !process.versions?.node) return undefined
-  const fsModule = "node:fs/promises"
-  const pathModule = "node:path"
-  const constantsModule = "node:fs"
-  const fs = (await import(
-    /* @vite-ignore */ fsModule
-  )) as typeof import("node:fs/promises")
-  const path = (await import(/* @vite-ignore */ pathModule)) as typeof import("node:path")
-  const { constants } = (await import(
-    /* @vite-ignore */ constantsModule
-  )) as typeof import("node:fs")
+}): GatewayEndpointSource {
   const segment = (value: string) => /^[A-Za-z0-9_-]+$/.test(value)
   const base =
     options.dataDir ?? (options.home ? path.join(options.home, ".nessa") : undefined)

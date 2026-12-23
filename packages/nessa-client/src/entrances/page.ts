@@ -1,4 +1,4 @@
-import { openNessaPage } from "../composition/page.js"
+import { openNessaPage } from "./page-client.js"
 import { pageTokensCss, pageTokensStyleId } from "../protocol/page-messages.js"
 
 const host = window.parent

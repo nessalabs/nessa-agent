@@ -123,7 +123,7 @@ end of input (Nessa's own shell server) still does.
 - **Handshake.** The gateway sends `initialize` with protocol `2025-06-18`
   and `capabilities.extensions: { "io.modelcontextprotocol/ui": { mimeTypes:
   ["text/html;profile=mcp-app"] } }`, accepts a server answering any revision in
-  `PROTOCOL_VERSIONS` (`nessa_sdk::infrastructure::mcp::versions`), then sends
+  `PROTOCOL_VERSIONS` (`crates/nessa-mcp-protocol/src/versions.rs`), then sends
   `notifications/initialized`; the session is open then, and its tools are
   listed in the background. It declares no `roots`, `sampling` or
   `elicitation`.

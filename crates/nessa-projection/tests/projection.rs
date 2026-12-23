@@ -10,6 +10,48 @@ use crate::projection::{
 use crate::projection::{retained_activity, retained_view};
 #[allow(unused_imports)]
 use crate::{IntoView, ViewOf};
+use nessa_agent_domain::agent_execution::executions::{
+    ExecutionId, ExecutionOutcome, Initiation, InvocationKind, InvocationStage, MessageChunk,
+    MessageId, QueueMutation, Resumption, SchedulingCause,
+};
+use nessa_agent_domain::agent_execution::permissions::{
+    CustomPermissionCancellationReason, PendingQuestion, PendingReview, PermissionApplicationId,
+    PermissionCancellationReason, PermissionDecision, PermissionEffect, PermissionId,
+    PermissionOfferPolicy, PermissionOption, PermissionOptionId, PermissionOptions,
+    PermissionReviewDeadline, PermissionScope, PermissionSessionId, PermissionToolClass,
+    RefusalOutcome, ReviewContent, ReviewDecline, ReviewDeclineId, ReviewDeclineReason,
+    ReviewDeclineStage, MAX_OPEN_REVIEWS, STANDARD_DENY_REASON, STANDARD_STOP_REASON,
+};
+use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
+use nessa_agent_domain::agent_execution::questions::{
+    AgentQuestion, AnswerOption, AnswerShape, Question, QuestionId, MAX_OPEN_QUESTIONS,
+};
+use nessa_agent_domain::agent_execution::sessions::{
+    ExecutionSessionId, ProviderContext, SessionId,
+};
+use nessa_agent_domain::agent_execution::tools::{
+    FilePath, McpCallArguments, McpTool, ToolCallId, ToolCallInput, ToolCallUpdate, ToolContent,
+    ToolObservation, ToolStatus,
+};
+use nessa_agent_engine::agent_execution::agents::{
+    AgentError, ProviderDiagnostic, UsageLimitKind, UsageLimitProvider,
+};
+use nessa_agent_engine::agent_execution::executions::{
+    ExecutionController, ExecutionEvent, ExecutionRequest, ExecutionUpdate, PlanProgress,
+    SubmissionMode as InvocationSubmissionMode,
+};
+use nessa_agent_engine::agent_execution::permissions::{
+    ActionContext, ApprovalRuleReference, CancellationOrigin, DeclinedReview,
+};
+use nessa_agent_engine::agent_execution::providers::{
+    ExecutionReport, OperationCapabilities, ProviderIdentity, ProviderSessionState,
+};
+use nessa_agent_engine::agent_execution::sessions::{
+    CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus, InvocationRecord,
+    InvocationSchedulingEvent, QueueHistoryRecord, SessionSnapshot, StorageError,
+    SubmissionAcknowledgement,
+};
+use nessa_agent_engine::agent_execution::tools::ToolReviewInput;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId, LATEST_TIME_MS,
@@ -25,48 +67,6 @@ use nessa_protocol::conversation::view::{
     ConversationPartPosition, ConversationPermissionAsk, ConversationPermissionOptionEffect,
     ConversationReviewKind, ConversationRuntime, ConversationSelectionView,
     ConversationTranscriptState,
-};
-use nessa_sdk::application::agent_execution::agents::{
-    AgentError, ProviderDiagnostic, UsageLimitKind, UsageLimitProvider,
-};
-use nessa_sdk::application::agent_execution::executions::{
-    ExecutionController, ExecutionEvent, ExecutionRequest, ExecutionUpdate, PlanProgress,
-    SubmissionMode as InvocationSubmissionMode,
-};
-use nessa_sdk::application::agent_execution::permissions::{
-    ActionContext, ApprovalRuleReference, CancellationOrigin, DeclinedReview,
-};
-use nessa_sdk::application::agent_execution::providers::{
-    ExecutionReport, OperationCapabilities, ProviderIdentity, ProviderSessionState,
-};
-use nessa_sdk::application::agent_execution::sessions::{
-    CommittedCompleteness, CommittedFreshness, CommittedSession, CommittedStatus, InvocationRecord,
-    InvocationSchedulingEvent, QueueHistoryRecord, SessionSnapshot, StorageError,
-    SubmissionAcknowledgement,
-};
-use nessa_sdk::application::agent_execution::tools::ToolReviewInput;
-use nessa_sdk::domain::agent_execution::executions::{
-    ExecutionId, ExecutionOutcome, Initiation, InvocationKind, InvocationStage, MessageChunk,
-    MessageId, QueueMutation, Resumption, SchedulingCause,
-};
-use nessa_sdk::domain::agent_execution::permissions::{
-    CustomPermissionCancellationReason, PendingQuestion, PendingReview, PermissionApplicationId,
-    PermissionCancellationReason, PermissionDecision, PermissionEffect, PermissionId,
-    PermissionOfferPolicy, PermissionOption, PermissionOptionId, PermissionOptions,
-    PermissionReviewDeadline, PermissionScope, PermissionSessionId, PermissionToolClass,
-    RefusalOutcome, ReviewContent, ReviewDecline, ReviewDeclineId, ReviewDeclineReason,
-    ReviewDeclineStage, MAX_OPEN_REVIEWS, STANDARD_DENY_REASON, STANDARD_STOP_REASON,
-};
-use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
-use nessa_sdk::domain::agent_execution::questions::{
-    AgentQuestion, AnswerOption, AnswerShape, Question, QuestionId, MAX_OPEN_QUESTIONS,
-};
-use nessa_sdk::domain::agent_execution::sessions::{
-    ExecutionSessionId, ProviderContext, SessionId,
-};
-use nessa_sdk::domain::agent_execution::tools::{
-    FilePath, McpCallArguments, McpTool, ToolCallId, ToolCallInput, ToolCallUpdate, ToolContent,
-    ToolObservation, ToolStatus,
 };
 use uuid::Uuid;
 
@@ -2611,7 +2611,7 @@ fn authentication_recovery_keeps_independent_required_work_failure() {
 
 #[test]
 fn a_usage_limit_is_published_without_the_provider_failure_sentence() {
-    let limit = nessa_sdk::application::agent_execution::agents::UsageLimit::timed_reset(
+    let limit = nessa_agent_engine::agent_execution::agents::UsageLimit::timed_reset(
         UsageLimitProvider::of(nessa_protocol::agents::AgentId::CLAUDE),
         UsageLimitKind::FiveHour,
         1_800_000_000_000,
@@ -2730,8 +2730,8 @@ fn a_usage_limit_in_a_later_aggregate_error_is_published_without_a_provider_repo
     assert_eq!(message.required_work_failed, Some(true));
 }
 
-fn weekly_limit() -> nessa_sdk::application::agent_execution::agents::UsageLimit {
-    nessa_sdk::application::agent_execution::agents::UsageLimit::unknown(
+fn weekly_limit() -> nessa_agent_engine::agent_execution::agents::UsageLimit {
+    nessa_agent_engine::agent_execution::agents::UsageLimit::unknown(
         UsageLimitProvider::of(nessa_protocol::agents::AgentId::CLAUDE),
         UsageLimitKind::Unspecified,
         Some(ProviderDiagnostic::new("You've hit your weekly limit")),
@@ -3106,10 +3106,10 @@ fn a_repeated_permission_id_is_still_one_review() {
 /// different, and each sentence stays.
 #[test]
 fn a_deadline_notice_stays_beside_a_declined_review_with_the_same_id() {
+    use nessa_agent_domain::agent_execution::permissions::DeadlineReason;
     use nessa_protocol::product::generated::{
         ConversationNoticeKind, ConversationPart as WirePart,
     };
-    use nessa_sdk::domain::agent_execution::permissions::DeadlineReason;
     let decline = DeclinedReview::selected(
         ReviewDeclineId::new("7").unwrap(),
         ReviewDecline::new(
@@ -3745,10 +3745,10 @@ mod artifacts {
 mod notes {
     use super::*;
     use crate::projection::MAX_VIEW_NOTES;
-    use nessa_sdk::application::agent_execution::sessions::{
+    use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiator};
+    use nessa_agent_engine::agent_execution::sessions::{
         NoteDelivery, NoteId, NoteRecord, NoteRetirement, NoteRetirementReason, NoteText,
     };
-    use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiator};
 
     fn note(index: usize, delivery: NoteDelivery) -> NoteRecord {
         NoteRecord {
@@ -3959,7 +3959,8 @@ fn a_waiting_review_counts_down_from_the_deadline_its_live_owner_keeps() {
 fn an_automatic_decision_is_named_allowed_or_denied_in_the_notice() {
     let notice = |effect, sentence: &str| {
         let reason =
-            nessa_sdk::domain::agent_execution::permissions::DeadlineReason::new(sentence).unwrap();
+            nessa_agent_domain::agent_execution::permissions::DeadlineReason::new(sentence)
+                .unwrap();
         let snapshot = review_snapshot(vec![
             review_with_deadline(effect, sentence),
             event(ExecutionUpdate::DeadlineAnswered {
@@ -3995,7 +3996,7 @@ fn an_automatic_decision_is_named_allowed_or_denied_in_the_notice() {
 #[test]
 fn a_deadline_notice_without_an_earlier_request_in_that_execution_is_omitted() {
     let reason =
-        nessa_sdk::domain::agent_execution::permissions::DeadlineReason::new(STANDARD_DENY_REASON)
+        nessa_agent_domain::agent_execution::permissions::DeadlineReason::new(STANDARD_DENY_REASON)
             .unwrap();
     let notice = |id: &str| {
         event(ExecutionUpdate::DeadlineAnswered {
@@ -4062,7 +4063,7 @@ fn a_deadline_notice_without_an_earlier_request_in_that_execution_is_omitted() {
 
 #[test]
 fn a_deadline_notice_is_shown_only_as_the_one_settlement_its_review_published() {
-    use nessa_sdk::domain::agent_execution::permissions::{DeadlineReason, STANDARD_ALLOW_REASON};
+    use nessa_agent_domain::agent_execution::permissions::{DeadlineReason, STANDARD_ALLOW_REASON};
     let notice = |effect, reason: &str| {
         event(ExecutionUpdate::DeadlineAnswered {
             id: PermissionId::new("7").unwrap(),
@@ -4381,11 +4382,11 @@ fn a_failure_no_retry_follows_is_not_marked_owed() {
 
 #[test]
 fn spec_tturn_004_a_team_turn_shows_the_facts_its_record_fixed() {
+    use nessa_agent_domain::agent_execution::executions::HostTurnFacts;
     use nessa_agent_launch::protocol::{
         OriginKind, Payer, PayerKind, TurnAccounts, TurnFactsRecord, TURN_FACTS_VERSION,
     };
     use nessa_protocol::conversation::view::{ConversationPayerKind, ConversationTurnFacts};
-    use nessa_sdk::domain::agent_execution::executions::HostTurnFacts;
     let record = TurnFactsRecord {
         v: TURN_FACTS_VERSION,
         owning_team: "g_red".into(),
@@ -4487,14 +4488,14 @@ fn a_cut_off_turn_the_host_stops_resuming_stays_cancelled() {
 
 #[test]
 fn spec_ttoken_012_a_refused_team_turn_shows_budget_exhausted_in_place_of_its_own_failure() {
+    use nessa_agent_engine::agent_execution::sessions::{
+        HostTurnOutcome, TurnOutcomeRecord as SavedOutcome,
+    };
     use nessa_agent_launch::protocol::{
         BudgetExhaustedOutcome, BudgetPeriodKind, BudgetScopeKind, TurnOutcomeRecord,
     };
     use nessa_protocol::conversation::view::{
         ConversationBudgetExhausted, ConversationBudgetPeriod, ConversationBudgetScope,
-    };
-    use nessa_sdk::application::agent_execution::sessions::{
-        HostTurnOutcome, TurnOutcomeRecord as SavedOutcome,
     };
     let id = ExecutionId::new("execution").unwrap();
     let outcome = TurnOutcomeRecord::budget_exhausted(BudgetExhaustedOutcome {

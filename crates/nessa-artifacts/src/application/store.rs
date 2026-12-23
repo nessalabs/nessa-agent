@@ -7,13 +7,13 @@ use super::{
 };
 use super::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, FolderId, ProjectId, RoomLeft};
-use nessa_auth::domain::Owner;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_domain::common::value_objects::Sha256Digest;
+use nessa_agent_engine::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, PublishedFile},
 };
-use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_auth::domain::Owner;
+use nessa_conversation_core::ConversationId;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},

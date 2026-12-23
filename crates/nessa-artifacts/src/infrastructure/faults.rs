@@ -8,12 +8,12 @@ use crate::application::{
 use crate::application::{ArtifactBytes, ArtifactRecords, BytesError, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, FolderId, ProjectId, RoomLeft};
 use async_trait::async_trait;
-use nessa_auth::domain::Owner;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_engine::agent_execution::{
     permissions::ActionContext,
     sessions::{ArtifactId, PublishedFile},
 };
+use nessa_auth::domain::Owner;
+use nessa_conversation_core::ConversationId;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     future::Future,

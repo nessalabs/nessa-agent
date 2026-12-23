@@ -1,11 +1,11 @@
 //! Fits an uploaded image to the selected model, through `nessa-images`.
 use crate::application::{ImageNormalizer, NormalizeError, NormalizeFuture, NormalizedImage};
 use crate::domain::ImageModel;
-use nessa_images::{normalize_with, Encoding, Error, Limits, LimitsError, PlatformDecoder};
-use nessa_sdk::domain::{
+use nessa_agent_domain::{
     agent_execution::prompts::ImageReference, common::value_objects::ImageMediaType,
     model_metadata::value_objects::ImageInputLimits,
 };
+use nessa_images::{normalize_with, Encoding, Error, Limits, LimitsError, PlatformDecoder};
 use std::sync::Arc;
 
 pub trait ModelImageLimits: Send + Sync {

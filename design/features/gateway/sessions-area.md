@@ -1,0 +1,92 @@
+# Feature: The sessions area reaches chats through its own ports
+
+## User intent
+
+Saurav, 2026-12-23, on the client and server SDKs: "build this safely the goal
+is to maximally cover this decrease our build times and blat raidus for any
+change use DDD to properly seperate concers and build hexagoanl design and
+dependency inversions and such so we can maximally test everything". It is part
+of [#2634](https://github.com/nessalabs/nessa-agent/issues/2634), piece P.
+
+Today every chat method is one arm of one function in nessa-gateway that calls
+one service with everything on it. An edit there recompiles 233,000 lines, and
+no arm can be tested without a gateway and that service. After this, a chat
+method is a typed handler in `nessa-gateway-sessions` that knows two small
+traits: a door that says whether the caller may touch the chat, and what to do
+with it. Its tests need no gateway, disk or network.
+
+## Observations and assumptions
+
+- Who may touch a chat is decided today by three functions in nessa-gateway, in
+  this order: who the chat is opened as, whether a paired phone may use it, and
+  whether it is another gateway's copy that is only read here. The door is one
+  question in front of all three. Their rules and Cedar's stay where they are.
+- The door names the person the work is done as. A person a share let in works
+  as the chat's owner, so a handler never works that out from the connection.
+- The conversation service says why it refused, not whether it had begun. Which
+  refusals can only come before the first write was read from its code, and
+  the shared test runs against the service itself. Every other refusal is
+  "unknown", also when nothing happened.
+- Deleting writes a mark first and cleans up after. Not found
+  comes before any write, and a reused request finds the mark already there and
+  leaves it as it is. A bad request can also
+  come from ending an earlier deletion, so the adapter asks for the request's
+  own check first and calls any later one unknown.
+- The answer's `applied` says whether this request changed something. The
+  refusal's `applied` says whether a failed one may have. They are two facts.
+- Nothing here is reached by a person yet. The gateway keeps answering these
+  methods itself until this area is set up in its place, and the real door
+  arrives with that change.
+
+## Requirements
+
+- **SESSAREA-001**: A change to a chat asks the door once, for this caller, chat and request, before anything is tried, and is done as the person the door names. It says what to ask of the policy when the chat is already deleted: a deletion may finish erasing it, any other change is asked as usual and refused. A door that stays shut is told as it says, nothing is tried, and the refusal says that nothing happened.
+  Required scenarios: asked-once, shut, works-as-the-person-the-door-names
+- **SESSAREA-002**: A chat id that is none is refused before the door. Anything else wrong with the request is told only to someone the door let in.
+  Required scenarios: bad-id, bad-title
+- **SESSAREA-003**: A failed change says that nothing happened only when it was refused before its first write. A write that did not answer, a deletion left unfinished and work that broke are unknown.
+  Required scenarios: lost-answer, write-fails-or-breaks, deletion-write-fails, deletion-unfinished, late-bad-request
+- **SESSAREA-004**: Renaming, archiving, unarchiving and deleting a chat do the same through the stand-in and through the conversation service: a repeat changes nothing, a chat nothing was said in stays unlisted, a deleted chat refuses every change, the request that deleted a chat is known again, and nobody changes a chat that isn't theirs.
+  Required scenarios: contract-on-the-stand-in, contract-on-the-service
+- **SESSAREA-005**: A deletion keeps the chat's files unless the request says to delete them.
+  Required scenarios: not-said-or-said-no, said-yes
+
+## Plan
+
+- `door.rs`: `ChatDoor`. It answers `Opened`, the chat and who acts on it. Each
+  port of the area takes an `Opened` and nothing else about the caller, so
+  skipping the door means making one up by hand. The tests hold that it is asked.
+- `upkeep`: `ChatUpkeep` (rename, archive, delete), `UpkeepArea` with its
+  handlers. Further groups follow the same shape: creating, sending, reviewing,
+  sharing, moving, ending, reading, tools.
+- `conversation_service`: the only folder that knows `ConversationService`. One
+  public method of the service per call, and what a refusal of it means.
+- `contract_tests.rs` and `stand_ins`, behind `contract-tests`, as in
+  [shared port tests](../../../docs/design/port-tests.md).
+- One call is one question to the door and one to the port, O(1) here.
+
+Left for the change that sets the area up: the real door with the shared test it
+must pass (a live chat is asked for as `Act` whatever the handler named, a
+deleted one as what it named), the end of the four old arms in the gateway with its tests run on this
+path, a conversation run that uses the four methods, and the log of every cause
+behind a refusal, which the gateway writes today. The adapter writes that log,
+because only it sees the service's error.
+
+One order differs from today: a gateway without conversations will refuse a
+malformed chat id as a bad request, before it says that it has none.
+
+## Checks
+
+| Rule | Check |
+| --- | --- |
+| SESSAREA-001, 002, 005 | `crates/nessa-gateway-sessions/tests/upkeep.rs`, tests named `spec_sessarea_<number>_<scenario>` |
+| SESSAREA-003 | the same file for the handlers, `tests/upkeep_contract.rs` and `src/conversation_service/upkeep.rs` for the service |
+| SESSAREA-004 | `tests/upkeep_contract.rs` |
+
+## Adversarial review
+
+An authority review and an adversarial review, 2026-12-23, found no case where
+"nothing happened" is said falsely. They found that a deletion whose first write
+is not answered had no test, that no test showed work being done as the person
+the door names, a second word for an action the policy already names, and two
+sentences here that claimed too much. All are fixed.
