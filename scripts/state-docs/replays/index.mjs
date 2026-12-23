@@ -3,6 +3,7 @@ import { artifactThreadWorkingReplay } from "./artifact-thread-working.mjs"
 import { artifactViewReplay } from "./artifact-view.mjs"
 import { changeGuideViewReplay } from "./change-guide-view.mjs"
 import { chatDetailsCardReplay } from "./chat-details-card.mjs"
+import { clientCallReplay } from "./client-call.mjs"
 import { decisionReadsReplay } from "./decision-reads.mjs"
 import { desktopFailureToastsReplay } from "./desktop-failure-toasts.mjs"
 import { githubSheetReplay } from "./github-sheet.mjs"
@@ -18,6 +19,7 @@ export const replays = [
   artifactDraftReplay,
   artifactViewReplay,
   chatDetailsCardReplay,
+  clientCallReplay,
   changeGuideViewReplay,
   retryRowReplay,
   desktopFailureToastsReplay,

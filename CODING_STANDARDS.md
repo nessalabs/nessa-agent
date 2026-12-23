@@ -576,7 +576,10 @@ Backend contexts organize into `domain`, `application`, and `infrastructure`
   mapping. Infrastructure implements adapters, parsing, and OS effects;
   composition wires concrete dependencies. Keep shared crates/modules
   contract-only (types, traits, pure helpers) so leaf changes do not widen the
-  blast radius across unrelated crates.
+  blast radius across unrelated crates. Every crate has its layer in
+  `scripts/architecture/crate-layers.json`, and `pnpm architecture` refuses a
+  dependency that crosses one
+  ([borders](design/features/tooling/borders.md)).
 - **Time and memory complexity.** State expected `O(...)` time and space
   complexity up front for non-trivial domain and application algorithms; prefer
   incremental or indexed updates over repeated linear/quadratic scans.
@@ -683,6 +686,9 @@ path: offline, refused, malformed, slow, absent. Those paths are the least
 likely to be exercised any other way, so a double that can only succeed leaves
 them as unverified as no seam at all. Write the double; do not add a dependency
 for something that is a few lines of code.
+
+For a new port, the fake and every real adapter pass one shared set of tests
+([shared port tests](docs/design/port-tests.md)).
 
 `crates/nessa-gateway/src/agents/application/ports.rs` is the precedent to copy.
 `AgentProbe` asks two narrow questions, answers with a typed `ProbeFailure`, and
