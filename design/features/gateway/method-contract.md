@@ -30,6 +30,9 @@ of the wire, and the compiler should tell them when they disagree.
   profiles. `agentAccount.*` answers `revision_conflict` without the revision
   today, because its registry does not pass it on. Its handler keeps that until
   the registry does.
+- Only the shapes named in `errorDetails` have `Debug` and `Clone` among the
+  generated payloads, because other payloads hold one-time credentials. Do not
+  name a shape with a secret there; review checks this, not a test.
 - A method's `errors` in `method-facts.json` are the codes it adds to the shared
   refusals, found by reading its handler and the use case behind it. That a
   method gives exactly these is checked by the compiler only once its handler
@@ -107,8 +110,8 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: a-refusal-says-whether-it-may-have-happened, the-schema-spells-the-same-two-answers
 - **CONTRACT-020**: What a refusal says follows [GWCALL-002](gateway-call.md): `no` when the method changes nothing, when its handler was not reached, or when the handler knows; `unknown` otherwise. It holds the same for a person, for an installed app, for a visitor and for the bridge to a person's own gateway. A call made before signing in did nothing; a refused sign-in is `unknown`.
   Required scenarios: a-change-that-reached-its-handler-may-have-happened, a-handler-that-cannot-tell-leaves-a-change-unknown, an-app-is-told-whether-a-refused-call-may-have-happened, a-call-before-sign-in-did-nothing-and-a-refused-sign-in-may-have, the-window-cannot-send-session-or-guest-methods-or-the-bridge-ids, reads-answered-outside-the-router-change-nothing, a-method-that-is-not-built-yet-did-nothing, a-visitor-is-told-whether-a-refused-call-may-have-happened
-- **CONTRACT-021**: What a method's own refusal says beside its code is named once, in `errorDetails` of `method-facts.json`, and every method that gives that code says it, in its type.
-  Required scenarios: what-a-code-says-is-in-its-type, details-of-a-code-nobody-gives-are-refused
+- **CONTRACT-021**: What a method's own refusal says beside its code is named once, in `errorDetails` of `method-facts.json`, as a shape of the schema, and every method that gives that code says it, in its type. A code that two error enums hold may say another thing in each: its entry then names the enum. Where the refusal cannot always say it, the type holds an option. The shape holds no other shape.
+  Required scenarios: what-a-code-says-is-in-its-type, details-may-be-missing, one-code-of-two-enums, details-are-flat, details-of-a-code-nobody-gives-are-refused
 - **CONTRACT-022**: How long the gateway may work on a call is said once for each method, in `method-facts.json`, and a method that says nothing has the ordinary time. The gateway's one way in stops waiting then, and every client that reads the table waits that long and the travel time, so an answer the gateway still gives is not missed. A limit that somebody else owns, such as a chat's deletion, is named there and not written again. A call's params may decide it. A method whose work is stopped at the limit must say one.
   Required scenarios: a-limit-with-an-owner-is-named, only-a-real-limit, both-sides-have-the-limits, the-params-decide, the-way-in-waits-for-the-methods-own-limit, a-client-waits-longer-than-the-gateway-works, nessa-call-waits-as-long-as-the-method-says
 

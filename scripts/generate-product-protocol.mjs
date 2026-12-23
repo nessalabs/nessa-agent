@@ -14,7 +14,10 @@ import {
   pairingValueSchema,
 } from "./product-protocol/pairing-values.mjs"
 import { rustWireShapes } from "./product-protocol/rust-wire-shapes.mjs"
-import { validateExternalRustTypes } from "./product-protocol/rust-types.mjs"
+import {
+  validateExternalRustTypes,
+  validateRefusedNulls,
+} from "./product-protocol/rust-types.mjs"
 import { eventMetadataRules } from "./product-protocol/event-metadata.mjs"
 import { pairingDirectory, productOutputs } from "./product-protocol/outputs.mjs"
 import {
@@ -38,6 +41,7 @@ import {
 } from "./product-protocol/time-limits.mjs"
 import {
   methodTypeName,
+  errorDetailShapes,
   ownErrorDetails,
   rustMethodTypes,
   rustValues,
@@ -134,6 +138,8 @@ const errorFields = sharedErrorFields(
   schema.$defs,
 )
 const errorEnums = errorEnumsByMethod(Object.keys(productMethods), schema.$defs)
+const errorDetails = ownErrorDetails(factTable.errorDetails, schema.$defs, errorEnums)
+const detailShapes = errorDetailShapes(errorDetails)
 const readyMethods = Object.keys(productMethods).filter(
   (method) => method !== manifest.handshakeMethod,
 )
@@ -426,6 +432,7 @@ for (const field of ["maxPayloadBytes", "maxRecordBytes"]) {
 }
 const snake = (name) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
 validateExternalRustTypes(schema.$defs)
+validateRefusedNulls(schema.$defs)
 const externalRustTypes = new Set()
 const sharedRustReferences = new Set()
 const rustTypeName = (value) => value.split("::").at(-1)
@@ -560,9 +567,8 @@ for (const [name, def] of Object.entries(schema.$defs)) {
   }
   ts += `export interface ${name} {\n`
   const externalRust = Boolean(def["x-rust-type"])
-  // No Debug or Clone: some payloads contain one-time credentials.
   if (!externalRust)
-    rs += `#[derive(Deserialize, Serialize)]\n#[serde(rename_all = "camelCase", deny_unknown_fields)]\npub struct ${name} {\n`
+    rs += `#[derive(${detailShapes.has(name) ? "Debug, Clone, PartialEq, Eq, " : ""}Deserialize, Serialize)]\n#[serde(rename_all = "camelCase", deny_unknown_fields)]\npub struct ${name} {\n`
   for (const [field, node] of Object.entries(def.properties)) {
     const optional = !def.required.includes(field)
     ts += doc(node.description)
@@ -570,7 +576,7 @@ for (const [name, def] of Object.entries(schema.$defs)) {
     if (!externalRust)
       // A required field that may be null must still be present: serde reads
       // a missing `Option` as `None` unless told otherwise.
-      rs += `${optional ? '#[serde(default, skip_serializing_if = "Option::is_none")]\n' : Array.isArray(node.type) || nullableReference(node) ? '#[serde(deserialize_with = "Option::deserialize")]\n' : ""}pub ${rustField(field)}: ${optional ? `Option<${type(node, true).replace(/^Option<(.*)>$/, "$1")}>` : type(node, true)},\n`
+      rs += `${optional ? `#[serde(default, ${node["x-refuses-null"] ? 'deserialize_with = "super::present", ' : ""}skip_serializing_if = "Option::is_none")]\n` : Array.isArray(node.type) || nullableReference(node) ? '#[serde(deserialize_with = "Option::deserialize")]\n' : ""}pub ${rustField(field)}: ${optional ? `Option<${type(node, true).replace(/^Option<(.*)>$/, "$1")}>` : type(node, true)},\n`
   }
   ts += "}\n"
   if (!externalRust) rs += "}\n"
@@ -1389,7 +1395,7 @@ const formattedMethods = spawnSync("rustfmt", ["--edition", "2021"], {
     facts,
     defs: schema.$defs,
     sharedEnums: sharedOutcomes,
-    errorDetails: ownErrorDetails(factTable.errorDetails, schema.$defs, errorEnums),
+    errorDetails,
     externalTypes: Object.fromEntries(
       Object.entries(schema.$defs).flatMap(([name, def]) =>
         def["x-rust-type"] ? [[name, def["x-rust-type"]]] : [],

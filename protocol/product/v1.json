@@ -412,6 +412,20 @@
       "enum": ["enterprise_refused", "enterprise_sign_in_required", "revision_conflict"],
       "description": "Why an enterprise admin relay method was refused, beside EnterpriseErrorCode."
     },
+    "EnterpriseRefusedDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["refusal"],
+      "description": "Attached to a refusal coded enterprise_refused.",
+      "properties": {
+        "refusal": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The rule the enterprise refused by, such as enterprise_of_one."
+        }
+      }
+    },
     "EnterpriseInviteIssuer": {
       "type": "object",
       "additionalProperties": false,
@@ -21459,6 +21473,7 @@
       "properties": {
         "channelId": {
           "type": "string",
+          "x-refuses-null": true,
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
@@ -21479,6 +21494,7 @@
       "properties": {
         "channelId": {
           "type": "string",
+          "x-refuses-null": true,
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
@@ -21494,6 +21510,7 @@
         },
         "text": {
           "type": "string",
+          "x-refuses-null": true,
           "minLength": 1,
           "maxLength": 4096,
           "x-utf8MaxBytes": 4096,

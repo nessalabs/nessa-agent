@@ -10,6 +10,7 @@ import {
   withoutListedErrors,
 } from "./method-facts.mjs"
 import {
+  methodTypeName,
   ownErrorDetails,
   rustMethodTypes,
   sharedErrorEntries,
@@ -381,21 +382,125 @@ test("[CONTRACT-017|test|details-are-declared] details of a shared refusal are a
 test("[CONTRACT-021|test|what-a-code-says-is-in-its-type] a method's own refusal says what the table names", () => {
   const rust = read(productOutputs.rustMethods)
   const { errorDetails } = json("method-facts.json")
-  assert.deepEqual(errorDetails, { enterprise_refused: ["refusal"] })
-  const methodsWith = Object.keys(facts).filter((method) =>
-    facts[method].errors?.includes("enterprise_refused"),
-  )
-  assert.ok(methodsWith.length > 1)
-  const typed = rust.match(/^ {4}EnterpriseRefused \{ refusal: &'static str \},$/gm)
-  const said = rust.match(/EnterpriseRefused \{ refusal \} => Some\(json!\(/g)
-  assert.equal(typed.length, methodsWith.length)
-  assert.equal(said.length, methodsWith.length)
+  const variants = (method) => {
+    const type = `${methodTypeName(method)}Error`
+    return rust.match(new RegExp(`pub enum ${type} \\{([^}]*)\\}`))[1]
+  }
+  for (const [key, { shape, always }] of Object.entries(errorDetails)) {
+    const [code, of] = key.split(".").reverse()
+    const holds = always ? `(dto::${shape})` : `(Option<dto::${shape}>)`
+    const giving = Object.keys(facts).filter(
+      (method) =>
+        facts[method].errors?.includes(code) &&
+        (of === undefined
+          ? !real.errorEnums[method].some((name) => errorDetails[`${name}.${code}`])
+          : real.errorEnums[method].includes(of)),
+    )
+    assert.ok(giving.length > 0, key)
+    for (const method of giving)
+      assert.ok(
+        variants(method).includes(
+          `${methodTypeName(code.replaceAll("_", "."))}${holds},`,
+        ),
+        `${method} ${code}`,
+      )
+  }
 })
 
-test("[CONTRACT-021|test|details-of-a-code-nobody-gives-are-refused] details name a code and plain words", () => {
+const typesOf = (errorDetails, errorTable = { AErrorCode: ["a."], BErrorCode: ["b."] }) =>
+  rustMethodTypes({
+    methods: Object.fromEntries(
+      ["a.x", "b.x"].map((name) => [
+        name,
+        { params: null, result: null, lane: "requests", grant: null },
+      ]),
+    ),
+    facts: {
+      "a.x": { changes: true, errors: ["held", "gone"] },
+      "b.x": { changes: true, errors: ["held"] },
+    },
+    defs: { AErrorCode: { enum: ["held", "gone"] }, BErrorCode: { enum: ["held"] } },
+    sharedEnums: new Set(),
+    externalTypes: {},
+    errorTable,
+    errorDetails,
+  })
+
+test("[CONTRACT-021|test|details-may-be-missing] a refusal that cannot always say it holds an option", () => {
+  const said = (always) => typesOf({ gone: { shape: "Why", always } })
+  assert.match(said(true), /pub enum AXError \{ Held,Gone\(dto::Why\) \}/)
+  assert.match(said(true), /Self::Gone\(details\) => Some\(json!\(details\)\),_ => None/)
+  assert.match(said(false), /pub enum AXError \{ Held,Gone\(Option<dto::Why>\) \}/)
+  assert.match(said(false), /Self::Gone\(details\) => details\.as_ref\(\)\.map/)
+  assert.match(said(true), /Copy, PartialEq, Eq\)\]\npub enum BXError \{ Held \}/)
+})
+
+test("[CONTRACT-021|test|one-code-of-two-enums] an entry that names its enum is only for that enum", () => {
+  const types = typesOf({
+    "AErrorCode.held": { shape: "OfA", always: true },
+    held: { shape: "OfAny", always: true },
+  })
+  assert.match(types, /pub enum AXError \{ Held\(dto::OfA\),Gone \}/)
+  assert.match(types, /pub enum BXError \{ Held\(dto::OfAny\) \}/)
+  assert.match(
+    types,
+    /impl ErrorCode for BXError [^\n]*\nfn details[^\n]*json!\(details\)\) \} \} \}/,
+  )
+  assert.match(
+    typesOf({ "AErrorCode.held": { shape: "OfA", always: true } }),
+    /pub enum BXError \{ Held \}/,
+  )
+  const said = { shape: "Of", always: true }
+  assert.throws(
+    () =>
+      typesOf(
+        { "AErrorCode.held": said, "BErrorCode.held": said },
+        { AErrorCode: ["a.x"], BErrorCode: ["a.x"] },
+      ),
+    /are for one method/,
+  )
+})
+
+test("[CONTRACT-021|test|details-are-flat] details hold no other shape and are generated", () => {
+  const details = (extra) =>
+    ownErrorDetails(
+      { held: { shape: "Why", always: true } },
+      {
+        AErrorCode: { enum: ["held"] },
+        Word: { type: "string" },
+        Inner: { properties: {} },
+        ...extra,
+      },
+      { "a.x": ["AErrorCode"] },
+    )
+  const holding = ($ref) => ({ Why: { properties: { of: { items: { $ref } } } } })
+  assert.ok(details(holding("#/$defs/Word")))
+  assert.throws(() => details(holding("#/$defs/Inner")), /holds Inner/)
+  assert.throws(
+    () => details({ Why: { properties: {}, "x-rust-type": "Why" } }),
+    /written by hand/,
+  )
+})
+
+test("[CONTRACT-021|test|details-of-a-code-nobody-gives-are-refused] details name a code and a shape", () => {
   const details = (table) => ownErrorDetails(table, defs, real.errorEnums)
-  assert.throws(() => details({ gone: ["why"] }), /no method gives/)
-  assert.throws(() => details({ enterprise_refused: [] }), /say nothing/)
-  assert.throws(() => details({ enterprise_refused: "refusal" }), /say nothing/)
-  assert.throws(() => details({ enterprise_refused: ["Why"] }), /one lowercase word/)
+  const said = { shape: "EnterpriseRefusedDetails", always: true }
+  assert.throws(() => details({ gone: said }), /no method gives/)
+  assert.throws(
+    () => details({ "GroupErrorCode.enterprise_refused": said }),
+    /no method gives/,
+  )
+  assert.throws(
+    () => details({ enterprise_refused: { ...said, always: undefined } }),
+    /must be \{ shape, always \}/,
+  )
+  assert.throws(
+    () => details({ enterprise_refused: { ...said, more: 1 } }),
+    /must be \{ shape, always \}/,
+  )
+  for (const shape of ["Gone", "GroupErrorCode"])
+    assert.throws(
+      () => details({ enterprise_refused: { ...said, shape } }),
+      /not a shape of the schema/,
+    )
 })

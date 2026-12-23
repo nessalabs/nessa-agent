@@ -6,10 +6,13 @@ use crate::conversation::application::{
     ConversationLimits,
 };
 use crate::conversation_test_support::{self, EveryConversationGranted};
+use crate::product::chat_access::tests::delete_chat;
 use crate::product::{dispatch_conversation, ProductDependencies, ProductRouteState};
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
+use nessa_gateway_frame::Refused;
+use nessa_protocol::product::methods::UnlistedCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
 use serde_json::{json, Value};
@@ -144,48 +147,28 @@ async fn owner_phone_delete_retry_returns_the_idempotent_receipt() {
         "Act refusal precedes the lifecycle read: {peek:?}"
     );
     assert_eq!(peek.error.unwrap().code, "conversation_not_found");
-    let deleted = call(
-        &state,
-        &phone.session,
-        "delete-1",
-        "conversation.delete",
-        target("delete-1"),
-    )
-    .await;
-    assert!(deleted.ok, "{deleted:?}");
+    let shut = delete_chat(&restricted, &phone.session, id, "refused").await;
     assert_eq!(
-        deleted.payload,
-        Some(json!({"requestId": "delete-1", "applied": true}))
+        shut.err().unwrap(),
+        Refused::Because(UnlistedCode("conversation_not_found")),
+        "a live chat is asked for as Act, also to delete it"
     );
-    let repeated = call(
-        &state,
-        &phone.session,
-        "delete-1-again",
-        "conversation.delete",
-        target("delete-1"),
-    )
-    .await;
-    assert!(
-        repeated.ok,
-        "a committed tombstone must reach the idempotent receipt, not an ownership refusal: {repeated:?}"
-    );
-    assert_eq!(
-        repeated.payload,
-        Some(json!({"requestId": "delete-1", "applied": true}))
-    );
-    let later = call(
-        &state,
-        &phone.session,
-        "delete-2",
-        "conversation.delete",
-        target("delete-2"),
-    )
-    .await;
-    assert!(later.ok, "{later:?}");
-    assert_eq!(
-        later.payload,
-        Some(json!({"requestId": "delete-2", "applied": false}))
-    );
+    for (request, applied, why) in [
+        ("delete-1", true, "the first delete"),
+        (
+            "delete-1",
+            true,
+            "a committed tombstone must reach the idempotent receipt, not an ownership refusal",
+        ),
+        ("delete-2", false, "a later request"),
+    ] {
+        let deleted = delete_chat(&state, &phone.session, id, request).await;
+        assert_eq!(
+            deleted.ok().map(|done| done.applied),
+            Some(applied),
+            "{why}"
+        );
+    }
     let closed = call(
         &state,
         &phone.session,

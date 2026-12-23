@@ -154,6 +154,11 @@ export const EnterpriseAdminErrorCode = {
 } as const
 export type EnterpriseAdminErrorCode =
   (typeof EnterpriseAdminErrorCode)[keyof typeof EnterpriseAdminErrorCode]
+/** Attached to a refusal coded enterprise_refused. */
+export interface EnterpriseRefusedDetails {
+  /** The rule the enterprise refused by, such as enterprise_of_one. */
+  refusal: string
+}
 /** The person who issued an open enterprise invite. */
 export interface EnterpriseInviteIssuer {
   /** The issuer's enterprise person id. */

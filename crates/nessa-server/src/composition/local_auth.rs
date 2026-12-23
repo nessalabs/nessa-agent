@@ -1611,6 +1611,8 @@ pub(super) async fn product_state(
     {
         product = product.with_areas(people);
     }
+    let sessions = super::sessions_area::sessions(&product);
+    product = product.with_areas(sessions);
     let work = super::work_area::work(&product);
     product = product.with_areas(work);
     // The auth directory's parent is the stage namespace. Timings sit in its

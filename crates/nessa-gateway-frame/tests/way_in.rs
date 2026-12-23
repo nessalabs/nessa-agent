@@ -51,6 +51,7 @@ struct Seen {
     organization: String,
     credential: String,
     owner: bool,
+    frame: String,
 }
 
 #[derive(Debug)]
@@ -152,6 +153,7 @@ where
             organization: caller.organization().as_str().to_owned(),
             credential: caller.credential().as_str().to_owned(),
             owner: caller.admitted_as() == &AdmittedAs::Owner,
+            frame: caller.frame().to_owned(),
         })
     }
 }
@@ -381,6 +383,7 @@ async fn spec_gwcall_005_facts_from_the_session() {
             "organization": "acme",
             "credential": session.context().credential_id().as_str(),
             "owner": owner,
+            "frame": "frame-1",
         }))
     };
     assert_eq!(world.ask("test.change", json!({})).await, seen(true));
@@ -400,6 +403,10 @@ async fn spec_gwcall_005_facts_from_the_session() {
         world
             .ask("test.change", json!({ "principal": "eve" }))
             .await,
+        refused(SharedRefusal::InvalidRequest.code(), Happened::No)
+    );
+    assert_eq!(
+        world.ask("test.change", json!({ "frame": "other" })).await,
         refused(SharedRefusal::InvalidRequest.code(), Happened::No)
     );
 }

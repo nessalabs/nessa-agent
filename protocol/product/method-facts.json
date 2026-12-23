@@ -1,7 +1,9 @@
 {
   "timeLimits": { "ordinarySeconds": 25, "travelSeconds": 5 },
   "sharedErrorDetails": { "revision_moved": "GroupRevisionConflictDetails" },
-  "errorDetails": { "enterprise_refused": ["refusal"] },
+  "errorDetails": {
+    "enterprise_refused": { "shape": "EnterpriseRefusedDetails", "always": true }
+  },
   "methods": {
     "session.authenticate": { "changes": true, "repeat": "once" },
     "auth.session": { "changes": false, "repeat": "safe" },
