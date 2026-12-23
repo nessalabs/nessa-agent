@@ -25,7 +25,9 @@
       "shape": "McpServersAuthorizationHeldDetails",
       "always": true
     },
-    "mcp_server_remote_error": { "shape": "McpRemoteErrorDetails", "always": false }
+    "mcp_server_remote_error": { "shape": "McpRemoteErrorDetails", "always": false },
+    "page_limit_reached": { "shape": "CloudLimitDetails", "always": false },
+    "publishing_paused": { "shape": "PublishingPausedDetails", "always": false }
   },
   "methods": {
     "session.authenticate": { "changes": true, "repeat": "once" },

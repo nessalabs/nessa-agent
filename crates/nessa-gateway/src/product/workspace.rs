@@ -25,8 +25,7 @@ use crate::conversation::domain::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::PrincipalId;
-use nessa_gateway_frame::fit;
-use nessa_protocol::product::generated::{
+use nessa_contract_desk::shapes::{
     WorkspaceAction, WorkspaceActionKind, WorkspaceAnswerOutcome, WorkspaceAnswerParams,
     WorkspaceAnswerResult, WorkspaceAppView, WorkspaceArrangeAction, WorkspaceArrangeKind,
     WorkspaceArrangeParams, WorkspaceArrangement, WorkspaceClosePaneParams, WorkspaceColumn,
@@ -35,6 +34,7 @@ use nessa_protocol::product::generated::{
     WorkspacePublishResult, WorkspaceReadResult, WorkspaceShowing, WorkspaceView, WorkspaceWidget,
     WorkspaceWindow as WireWindow,
 };
+use nessa_gateway_frame::fit;
 use nessa_protocol::protocol::LISTED_ROOM_BYTES as FRAME_ROOM;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_session_view::domain::ConversationId;

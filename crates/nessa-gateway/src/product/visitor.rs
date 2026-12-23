@@ -13,13 +13,13 @@ use nessa_auth::application::session::{
 use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, MAX_SESSION_LIFE_MS};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
+use nessa_contract_people::shapes::{VisitorStatementParams, VisitorStatementResult};
 use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
 use nessa_enterprise::domain::{vouch_facts, PersonId, ShareSubject, Sharing, VisitorVouchFacts};
 use nessa_enterprise::link::visitor::{
     sharing_out_now as linked_sharing_out, verify_dial_proof, OfferLedger, VisitorAdmitError,
     VisitorGate, VisitorRoster, VisitorSession,
 };
-use nessa_protocol::product::generated::{VisitorStatementParams, VisitorStatementResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use serde::{Deserialize, Serialize};
 use serde_json::json;

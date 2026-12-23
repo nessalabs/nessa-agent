@@ -10,17 +10,17 @@ use std::sync::Arc;
 use nessa_auth::application::ports::{AccessReader, Clock};
 use nessa_auth::application::session::ReadCurrentSession;
 use nessa_auth::domain::MembershipRole;
-use nessa_enterprise::domain::EnterpriseView;
-use nessa_enterprise::link::application::LinkedOrganization;
-use nessa_gateway_frame::{Caller, Refused, Routes};
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     DirectorySearch, DirectoryTeams, EnterpriseAdminsSet, EnterpriseInspectInvite,
     EnterpriseInvite, EnterpriseInvites, EnterpriseJoin, EnterpriseLeave, EnterprisePeople,
     EnterprisePersonRemove, EnterprisePersonRename, EnterprisePersonRestore,
     EnterprisePersonSuspend, EnterprisePrepareAdmin, EnterpriseRemoveOrg, EnterpriseRepin,
     EnterpriseSetIdentity, EnterpriseSetPolicy, EnterpriseStatus, EnterpriseWithdrawInvite,
 };
+use nessa_enterprise::domain::EnterpriseView;
+use nessa_enterprise::link::application::LinkedOrganization;
+use nessa_gateway_frame::{Caller, Refused, Routes};
+use nessa_product_values::SharedRefusal;
 
 use refusals::OfEnterprise;
 

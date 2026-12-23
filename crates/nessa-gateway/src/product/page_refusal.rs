@@ -1,7 +1,6 @@
 use nessa_cloud_contract::{LimitedUse, ReachedLimit};
-use nessa_protocol::product::generated::{
-    CloudLimitDetails, CloudLimitName, PageErrorCode, PublishingPausedDetails,
-};
+use nessa_contract_cloud::shapes::PageErrorCode;
+use nessa_contract_cloud::shapes::{CloudLimitDetails, CloudLimitName, PublishingPausedDetails};
 use nessa_protocol::protocol::OutgoingMessage;
 
 use super::budgets::MAX_WIRE_INTEGER;

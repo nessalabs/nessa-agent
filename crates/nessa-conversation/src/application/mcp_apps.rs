@@ -7,7 +7,7 @@ use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_domain::mcp_apps::{ListedTool, UiResource, UiResourceUri};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_protocol::product_contract::generated::{ConversationErrorCode, MCP_RESOURCE_TICKET_MS};
+use nessa_product_values::{limits::MCP_RESOURCE_TICKET_MS, shapes::ConversationErrorCode};
 use serde_json::Value;
 use std::{future::Future, pin::Pin, sync::Arc};
 

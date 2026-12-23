@@ -1,15 +1,15 @@
 //! Lossless catalogue DTO mapping; shared passive helpers own decimal and JSON bounds.
 
-use super::passive_read::{
-    decimal_u64, decode_payload, decode_scope, encode_response, wire_scope, ReadEncodeError,
-    ReadWireError,
-};
-use crate::product::generated::{
+use base64::{engine::general_purpose::STANDARD, Engine};
+use nessa_contract_sessions::shapes::{
     CatalogueDescriptor, CatalogueEntryKey, CatalogueManifestRequest, CataloguePass as WirePass,
     ConversationCatalogueHeadResult, ConversationCatalogueManifestResult,
     ConversationCatalogueResolveResult,
 };
-use base64::{engine::general_purpose::STANDARD, Engine};
+use nessa_protocol::product::passive_read::{
+    decimal_u64, decode_payload, decode_scope, encode_response, wire_scope, ReadEncodeError,
+    ReadWireError,
+};
 use nessa_sync::replication::{
     catalogue::{
         validate_manifest, validate_resolved, CataloguePass, EntryKey, ManifestEntry, ManifestPage,
@@ -162,7 +162,7 @@ pub fn decode_resolved_result(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::product::generated::MAX_RECORD_RESPONSE_BYTES;
+    use nessa_product_values::limits::MAX_RECORD_RESPONSE_BYTES;
     use nessa_sync::replication::catalogue::{MAX_CATALOGUE_ENTRIES, MAX_CATALOGUE_PAYLOAD_BYTES};
     use serde_json::Value;
 

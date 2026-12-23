@@ -4,7 +4,7 @@ use crate::outbox::domain::{
     submit_outcome, Delivery, LookupAnswer, PhoneFailure, PhoneIntent, ReceiptEffect, ReceiptStage,
     SendAnswer,
 };
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::shapes::{
     ConversationCommandOperation, ConversationCommandOutcome, ConversationCommandStage,
     ConversationDisposition, ConversationReceipt, ConversationReceiptParams,
     ConversationReceiptResult, ConversationSendParams, ImageAttachment,

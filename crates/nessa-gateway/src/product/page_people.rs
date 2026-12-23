@@ -1,7 +1,7 @@
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_builders::application::{PersonHere, PersonState};
 use nessa_cloud_contract::{InviteRole, PageRole as CloudPageRole};
-use nessa_protocol::product::generated::{
+use nessa_contract_cloud::shapes::{
     PageErrorCode, PageInviteParams, PageInviteRole, PagePeopleParams, PagePeopleResult,
     PagePerson, PagePersonResult, PagePersonState, PageRemovePersonParams, PageRemovePersonResult,
     PageRole, PageSetRoleParams,

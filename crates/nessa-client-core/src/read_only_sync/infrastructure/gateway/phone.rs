@@ -14,14 +14,15 @@ use crate::outbox::{
     PhoneGateway, PhoneIntent, SendAnswer,
 };
 use crate::read_only_sync::application::GatewayError;
-use nessa_protocol::product::generated::{
-    product_method, ConversationReceipt, ConversationReceiptResult,
-};
+use nessa_contract_sessions::shapes::{ConversationReceipt, ConversationReceiptResult};
 use serde::Serialize;
 
 impl PhoneGateway for Session {
     fn send(&mut self, intent: &PhoneIntent) -> SendAnswer {
-        match self.exchange(product_method::CONVERSATION_SEND, &send_params(intent)) {
+        match self.exchange(
+            nessa_contract_sessions::methods::names::CONVERSATION_SEND,
+            &send_params(intent),
+        ) {
             Ok(value) => match serde_json::from_value::<ConversationReceipt>(value) {
                 Ok(receipt) => match send_answer(intent, receipt) {
                     Ok(answer) => answer,
@@ -39,7 +40,7 @@ impl PhoneGateway for Session {
 
     fn lookup(&mut self, intent: &PhoneIntent) -> LookupAnswer {
         match self.exchange(
-            product_method::CONVERSATION_RECEIPT,
+            nessa_contract_sessions::methods::names::CONVERSATION_RECEIPT,
             &receipt_params(intent),
         ) {
             Ok(value) => match serde_json::from_value::<ConversationReceiptResult>(value) {

@@ -4,20 +4,20 @@ use async_trait::async_trait;
 use nessa_app_package::{
     read_record_value, AppRecord as HeldRecord, RecordKey, RecordPrefix, RecordWriter,
 };
+use nessa_contract_work::methods::{RecordDelete, RecordList, RecordRead, RecordWrite};
+use nessa_contract_work::methods::{
+    RecordDeleteError, RecordListError, RecordReadError, RecordWriteError,
+};
+use nessa_contract_work::shapes::{
+    AppRecord, AppRecordConflict, AppRecordCursor, AppRecordDeleteParams, AppRecordDeleteResult,
+    AppRecordListParams, AppRecordListResult, AppRecordReadParams, AppRecordReadResult,
+    AppRecordWriteParams, AppRecordWriteResult,
+};
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
 use nessa_installed_apps::application::{caller_of, AppsError, InstalledApps};
 use nessa_installed_apps::record::{Cursor, Expected};
 use nessa_installed_apps::records::RecordsError;
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
-    AppRecord, AppRecordConflict, AppRecordCursor, AppRecordDeleteParams, AppRecordDeleteResult,
-    AppRecordListParams, AppRecordListResult, AppRecordReadParams, AppRecordReadResult,
-    AppRecordWriteParams, AppRecordWriteResult,
-};
-use nessa_protocol::product::methods::{
-    RecordDelete, RecordDeleteError, RecordList, RecordListError, RecordRead, RecordReadError,
-    RecordWrite, RecordWriteError,
-};
 use nessa_types::app_identity::ExtensionAppId;
 
 pub struct RecordsArea {

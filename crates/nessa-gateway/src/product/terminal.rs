@@ -16,12 +16,15 @@ use crate::terminal::{
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{
-    TerminalCloseParams, TerminalDetachParams, TerminalForgetSavedParams, TerminalHistoryParams,
-    TerminalInputParams, TerminalListResult, TerminalOpenParams, TerminalOpenResult,
-    TerminalProgramStatus, TerminalReadParams, TerminalReadResult, TerminalRenameParams,
-    TerminalResumeRule, TerminalResumeSettings, TerminalResumeState, TerminalSavedProgram,
-    TerminalSummary, TerminalViewParams, MAX_SAVED_TERMINAL_PROGRAMS,
+use nessa_contract_desk::{
+    limits::MAX_SAVED_TERMINAL_PROGRAMS,
+    shapes::{
+        TerminalCloseParams, TerminalDetachParams, TerminalForgetSavedParams,
+        TerminalHistoryParams, TerminalInputParams, TerminalListResult, TerminalOpenParams,
+        TerminalOpenResult, TerminalProgramStatus, TerminalReadParams, TerminalReadResult,
+        TerminalRenameParams, TerminalResumeRule, TerminalResumeSettings, TerminalResumeState,
+        TerminalSavedProgram, TerminalSummary, TerminalViewParams,
+    },
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_session_view::domain::ConversationId;

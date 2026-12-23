@@ -1,11 +1,11 @@
 use nessa_auth::application::group_admin::GroupAdminError;
 use nessa_auth::domain::GroupRefusal;
-use nessa_gateway_frame::Refused;
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     GroupAddMemberError, GroupCreateError, GroupDeleteError, GroupListError, GroupMembersError,
     GroupMoveError, GroupRemoveMemberError, GroupRenameError,
 };
+use nessa_gateway_frame::Refused;
+use nessa_product_values::SharedRefusal;
 
 pub(super) trait Unread: Sized {
     const STORE_UNAVAILABLE: Self;

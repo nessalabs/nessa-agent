@@ -26,6 +26,10 @@ export {
 } from "./protocol/page-messages.js"
 export { refusalAmong, refusalCode, refusalDetails } from "./application/refusal-code.js"
 export {
+  cloudLimitOf,
+  publishingPausedForEveryone,
+} from "./application/page-refusal-details.js"
+export {
   AgentRuntimeCommandErrorCode,
   AgentRuntimeInvalidReason,
   ModelProviderName,

@@ -1,23 +1,47 @@
-import type {
-  ArtifactsApi,
-  NessaCloudApi,
-  PagesApi,
-  PageStandingResult,
-} from "@nessa/client/internal"
+import type { ClientGroups, PageStandingResult } from "@nessa/client/internal"
 import { CloudRefused } from "../../../cloud/model/refusal"
 import { parseQualifiedId } from "../../../workspace/model/gateway-id"
 import type { FirstPublish, PageChange } from "../../model/page-change"
-import { artifactHere, type ArtifactHere } from "./artifact-here"
+import { artifactHere, type ArtifactHere, type LibraryRead } from "./artifact-here"
 import { askForMerge, chatOf, isAtWork, mergeWords, type AppChats } from "./merge-chat"
 import { clashingVersion } from "./page-views"
 
+export type PageCalls = Pick<
+  ClientGroups["cloud"],
+  | "listPages"
+  | "findPageByArtifact"
+  | "getPage"
+  | "getPageStanding"
+  | "listPageReleases"
+  | "listPageVisits"
+  | "listPageSaves"
+  | "listPagePeople"
+  | "publishPage"
+  | "restorePageRelease"
+  | "setPageAccess"
+  | "replacePageLink"
+  | "setPageOptions"
+  | "unpublishPage"
+  | "deletePage"
+  | "setPageLive"
+  | "restorePageSave"
+  | "setPageServerUnlock"
+  | "invitePage"
+  | "setPageRole"
+  | "removePagePerson"
+  | "publishPageDraft"
+  | "closePageDraft"
+  | "copyPage"
+  | "createPageArtifact"
+  | "getUsage"
+>
+
 export interface PublishClient {
-  readonly pages: PagesApi
-  readonly artifacts: Pick<ArtifactsApi, "library">
-  readonly nessaCloud: Pick<NessaCloudApi, "status" | "usage">
+  readonly cloud: PageCalls
+  readonly library: LibraryRead
 }
 
-export type PageCall = (pages: PagesApi, requestId: string) => Promise<unknown>
+export type PageCall = (cloud: PageCalls, requestId: string) => Promise<unknown>
 
 export function gatewayOf(change: PageChange): string {
   return change.kind === "publish"
@@ -41,8 +65,8 @@ function firstOf({ artifact, version, to, rules }: FirstPublish) {
   }
 }
 
-async function artifactOf(pages: PagesApi, pageId: string): Promise<string> {
-  const { artifactId } = (await pages.read({ pageId })).page.summary
+async function artifactOf(cloud: PageCalls, pageId: string): Promise<string> {
+  const { artifactId } = (await cloud.getPage({ pageId })).page.summary
   if (artifactId === undefined) throw new CloudRefused({ kind: "gone" })
   return artifactId
 }
@@ -54,11 +78,11 @@ function seenClash(standing: PageStandingResult, overClash: number): number {
 }
 
 async function chatArtifact(
-  { artifacts }: PublishClient,
+  { library }: PublishClient,
   artifactId: string | undefined,
 ): Promise<ArtifactHere> {
   const here =
-    artifactId === undefined ? undefined : await artifactHere(artifacts, artifactId)
+    artifactId === undefined ? undefined : await artifactHere(library, artifactId)
   if (!here) throw new CloudRefused({ kind: "gone" })
   return here
 }
@@ -68,9 +92,9 @@ async function mergeCall(
   chats: AppChats,
   { pageId: qualified, overClash, access }: Extract<PageChange, { kind: "merge" }>,
 ): Promise<PageCall> {
-  const { pages } = client
+  const { cloud } = client
   const { gatewayId, rawId: pageId } = parseQualifiedId(qualified)
-  const standing = await pages.standing({ pageId })
+  const standing = await cloud.getPageStanding({ pageId })
   const over = seenClash(standing, overClash)
   const here = await chatArtifact(client, standing.artifactId)
   const chat = await chatOf(chats, gatewayId, here)
@@ -82,13 +106,11 @@ async function mergeCall(
     return (_, requestId) => askForMerge(chats, chat, words, requestId)
   }
   const yours = merging ?? over
-  return async (pages, requestId) => {
-    const { version: theirs } = await pages.checkOut({
-      requestId,
-      pageId,
-      access,
-      over,
-    })
+  return async (cloud, requestId) => {
+    const { version: theirs } = await cloud.createPageArtifact(
+      { pageId, access, over },
+      { requestId },
+    )
     await askForMerge(chats, chat, mergeWords(here, { theirs, yours }), requestId)
   }
 }
@@ -100,15 +122,15 @@ export async function pageCall(
 ): Promise<PageCall> {
   if (change.kind === "publish") {
     const first = firstOf(change)
-    return (pages, requestId) => pages.publish({ requestId, ...first })
+    return (cloud, requestId) => cloud.publishPage({ ...first }, { requestId })
   }
   const pageId = parseQualifiedId(change.pageId).rawId
   switch (change.kind) {
     case "update": {
       const { version, over: expectedChange } = change
-      const artifactId = await artifactOf(client.pages, pageId)
-      return (pages, requestId) =>
-        pages.publish({ requestId, artifactId, version, pageId, expectedChange })
+      const artifactId = await artifactOf(client.cloud, pageId)
+      return (cloud, requestId) =>
+        cloud.publishPage({ artifactId, version, pageId, expectedChange }, { requestId })
     }
     case "make_live": {
       const { releaseId: release, over: expectedChange, fromDraft } = change
@@ -118,86 +140,97 @@ export async function pageCall(
         release,
         ...(fromDraft ? { fromDraft } : {}),
       }
-      return (pages, requestId) => pages.restore({ requestId, ...back })
+      return (cloud, requestId) => cloud.restorePageRelease({ ...back }, { requestId })
     }
     case "make_public": {
       const { name, over: expectedChange } = change
-      return (pages, requestId) =>
-        pages.setAccess({ requestId, pageId, expectedChange, access: "public", name })
+      return (cloud, requestId) =>
+        cloud.setPageAccess(
+          { pageId, expectedChange, access: "public", name },
+          { requestId },
+        )
     }
     case "make_link_only":
     case "make_private": {
-      const { over: expectedChange } = change
       const access = change.kind === "make_private" ? "private" : "link"
-      return (pages, requestId) =>
-        pages.setAccess({ requestId, pageId, expectedChange, access })
+      return (cloud, requestId) =>
+        cloud.setPageAccess(
+          { pageId, expectedChange: change.over, access },
+          { requestId },
+        )
     }
     case "renew_link":
-      return (pages, requestId) =>
-        pages.replaceLink({ requestId, pageId, expectedChange: change.over })
+      return (cloud, requestId) =>
+        cloud.replacePageLink({ pageId, expectedChange: change.over }, { requestId })
     case "set_options": {
       const { options, over: expectedChange } = change
-      return (pages, requestId) =>
-        pages.setOptions({ requestId, pageId, expectedChange, options })
+      return (cloud, requestId) =>
+        cloud.setPageOptions({ pageId, expectedChange, options }, { requestId })
     }
     case "take_down":
-      return (pages, requestId) =>
-        pages.takeDown({ requestId, pageId, expectedChange: change.over })
+      return (cloud, requestId) =>
+        cloud.unpublishPage({ pageId, expectedChange: change.over }, { requestId })
     case "delete":
-      return (pages, requestId) =>
-        pages.delete({ requestId, pageId, expectedChange: change.over })
+      return (cloud, requestId) =>
+        cloud.deletePage({ pageId, expectedChange: change.over }, { requestId })
     case "set_together": {
       const { on: together, overTogether: expectedLiveChange } = change
       const anyone =
-        change.anyone ?? (await client.pages.read({ pageId })).page.live.anyone
-      return (pages, requestId) =>
-        pages.setLive({
-          requestId,
-          pageId,
-          expectedLiveChange,
-          together,
-          ...(anyone === undefined ? {} : { anyone }),
-        })
+        change.anyone ?? (await client.cloud.getPage({ pageId })).page.live.anyone
+      return (cloud, requestId) =>
+        cloud.setPageLive(
+          {
+            pageId,
+            expectedLiveChange,
+            together,
+            ...(anyone === undefined ? {} : { anyone }),
+          },
+          { requestId },
+        )
     }
     case "go_back_to_content": {
       const { copyId: saveId, overTogether: expectedLiveChange } = change
-      return (pages, requestId) =>
-        pages.restoreSave({ requestId, pageId, saveId, expectedLiveChange })
+      return (cloud, requestId) =>
+        cloud.restorePageSave({ pageId, saveId, expectedLiveChange }, { requestId })
     }
     case "let_servers_read": {
       const { on, understood: confirmed } = change
-      return (pages, requestId) =>
-        pages.setServerUnlock({ requestId, pageId, on, confirmed })
+      return (cloud, requestId) =>
+        cloud.setPageServerUnlock({ pageId, on, confirmed }, { requestId })
     }
     case "invite": {
       const { email, role } = change
-      return (pages, requestId) => pages.invite({ requestId, pageId, email, role })
+      return (cloud, requestId) =>
+        cloud.invitePage({ pageId, email, role }, { requestId })
     }
     case "set_role": {
       const { personId, role, overPerson: expectedPersonChange } = change
-      return (pages, requestId) =>
-        pages.setRole({ requestId, pageId, personId, role, expectedPersonChange })
+      return (cloud, requestId) =>
+        cloud.setPageRole({ pageId, personId, role, expectedPersonChange }, { requestId })
     }
     case "remove_person": {
       const { personId, overPerson: expectedPersonChange } = change
-      return (pages, requestId) =>
-        pages.removePerson({ requestId, pageId, personId, expectedPersonChange })
+      return (cloud, requestId) =>
+        cloud.removePagePerson({ pageId, personId, expectedPersonChange }, { requestId })
     }
     case "publish_draft": {
       const { version, replaces } = change
       const { artifactId } = change.artifact
-      return (pages, requestId) =>
-        pages.publishDraft({
-          requestId,
-          pageId,
-          artifactId,
-          version,
-          ...(replaces === undefined ? {} : { replaces }),
-        })
+      return (cloud, requestId) =>
+        cloud.publishPageDraft(
+          {
+            pageId,
+            artifactId,
+            version,
+            ...(replaces === undefined ? {} : { replaces }),
+          },
+          { requestId },
+        )
     }
     case "close_draft": {
       const { releaseId: release } = change
-      return (pages, requestId) => pages.closeDraft({ requestId, pageId, release })
+      return (cloud, requestId) =>
+        cloud.closePageDraft({ pageId, release }, { requestId })
     }
     case "merge":
       return mergeCall(client, chats, change)

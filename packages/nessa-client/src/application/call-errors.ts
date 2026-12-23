@@ -4,6 +4,7 @@ export class Refusal<Code extends string = string> extends Error {
   readonly details: unknown
   readonly runId: string | undefined
   readonly listed: boolean
+  readonly repeated: boolean
 
   constructor(
     readonly method: string,
@@ -12,6 +13,7 @@ export class Refusal<Code extends string = string> extends Error {
     facts: {
       message: string
       listed: boolean
+      repeated?: boolean
       details?: unknown
       runId?: string
       cause?: unknown
@@ -22,6 +24,7 @@ export class Refusal<Code extends string = string> extends Error {
     this.details = facts.details
     this.runId = facts.runId
     this.listed = facts.listed
+    this.repeated = facts.repeated ?? false
   }
 }
 

@@ -12,6 +12,7 @@ description = "The dialing side of a peer gateway: enroll into another gateway's
 test-support = []
 
 [dependencies]
+nessa-contract-machines = { path = "../nessa-contract-machines" }
 nessa-auth = { path = "../nessa-auth" }
 # A peer gateway dials another gateway as a client (ADR 483, amended for
 # slice H of ADR 252). Without the example's command line.

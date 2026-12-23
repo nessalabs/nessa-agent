@@ -47,7 +47,7 @@
         "scripts/architecture/fixtures/vendor-placement/",
         "protocol/product/v1.json",
         ".github/workflows/phase-lane.yml",
-        "crates/nessa-protocol/src/product/generated.rs",
+        "crates/nessa-product-values/src/shapes.rs",
         "packages/nessa-client/src/generated/product.ts",
         "packages/nessa-client/src/generated/product-shapes.ts"
       ],

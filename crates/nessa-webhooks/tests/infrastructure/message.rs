@@ -1,7 +1,7 @@
 use super::*;
 use crate::application::{InvalidMessage, MacKey, MAX_BODY_BYTES};
 use crate::domain::{Delivery, Observation};
-use nessa_protocol::product::generated::RecordWireRecord;
+use nessa_contract_sessions::shapes::RecordWireRecord;
 use uuid::Uuid;
 
 #[test]

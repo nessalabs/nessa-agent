@@ -8,10 +8,8 @@ use nessa_builders::infrastructure::{
     DurableBuildersAudit, SqlReleaseRecords, SCHEMA,
 };
 use nessa_cloud_contract::{PageKind as CloudPageKind, PageRole as CloudPageRole};
-use nessa_protocol::product::generated::{
-    Page, PageAccess, PageDraft, PageErrorCode, PageKind, PageLive, PageOptions, PageRole,
-    PageState, PageSummary,
-};
+use nessa_contract_cloud::shapes::{Page, PageDraft, PageErrorCode, PageLive, PageOptions, PageRole, PageState, PageSummary};
+use nessa_product_values::shapes::{PageAccess, PageKind};
 
 use crate::nessa_cloud::builders::BuildersGate;
 use crate::product::{PageBuilderRoutes, PageBuilding, PageRefusal, PageViews};

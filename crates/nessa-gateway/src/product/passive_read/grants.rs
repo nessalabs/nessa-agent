@@ -5,7 +5,7 @@
 //! does not import the generated mapping itself.
 
 use crate::conversation::application::{PassiveRead, PassiveReadGrants};
-use nessa_protocol::product::generated::{action_for_method, product_method};
+use crate::product::method_list::action_for_method;
 
 /// Manifest grants for the five passive reads.
 pub struct PublishedPassiveReadGrants;
@@ -16,11 +16,21 @@ pub static PUBLISHED_PASSIVE_READ_GRANTS: PublishedPassiveReadGrants = Published
 impl PassiveReadGrants for PublishedPassiveReadGrants {
     fn grant(&self, read: PassiveRead) -> Option<&'static str> {
         let method = match read {
-            PassiveRead::RecordHead => product_method::CONVERSATION_RECORDS_HEAD,
-            PassiveRead::RecordPage => product_method::CONVERSATION_RECORDS_PAGE,
-            PassiveRead::CatalogueHead => product_method::CONVERSATION_CATALOGUE_HEAD,
-            PassiveRead::CatalogueManifest => product_method::CONVERSATION_CATALOGUE_MANIFEST,
-            PassiveRead::CatalogueResolve => product_method::CONVERSATION_CATALOGUE_RESOLVE,
+            PassiveRead::RecordHead => {
+                nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_HEAD
+            }
+            PassiveRead::RecordPage => {
+                nessa_contract_sessions::methods::names::CONVERSATION_RECORDS_PAGE
+            }
+            PassiveRead::CatalogueHead => {
+                nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_HEAD
+            }
+            PassiveRead::CatalogueManifest => {
+                nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_MANIFEST
+            }
+            PassiveRead::CatalogueResolve => {
+                nessa_contract_sessions::methods::names::CONVERSATION_CATALOGUE_RESOLVE
+            }
         };
         action_for_method(method)
     }
