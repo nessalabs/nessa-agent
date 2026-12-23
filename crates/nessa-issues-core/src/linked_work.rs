@@ -10,7 +10,6 @@ pub const REFRESH_FLOOR_MS: u64 = 10_000;
 pub const RATE_LIMIT_PAUSE_MS: u64 = 60_000;
 pub const MAX_FETCHES: usize = 4;
 pub const MAX_HELD: usize = 256;
-pub const MAX_CHANGES: usize = 64;
 pub const MAX_MARKED_REPOSITORIES: usize = 64;
 
 pub type SignInMark = (u64, u64);
@@ -205,10 +204,6 @@ pub fn next_rate_limit_until(current_limited_until: u64, now_ms: u64) -> u64 {
     current_limited_until.max(now_ms.saturating_add(RATE_LIMIT_PAUSE_MS))
 }
 
-pub fn has_change_gap(first_seq: Option<u64>, len: usize, after: u64) -> bool {
-    len >= MAX_CHANGES && first_seq.is_some_and(|first| first.saturating_sub(after) > 1)
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct HeldMeta {
@@ -389,13 +384,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rate_limit_and_change_gap_handle_u64_max_without_overflow() {
+    fn rate_limit_handles_u64_max_without_overflow() {
         assert_eq!(next_rate_limit_until(0, u64::MAX), u64::MAX);
         assert_eq!(next_rate_limit_until(u64::MAX, 100), u64::MAX);
-        assert!(!has_change_gap(Some(u64::MAX), MAX_CHANGES, u64::MAX));
-        assert!(!has_change_gap(Some(10), MAX_CHANGES, 9));
-        assert!(has_change_gap(Some(11), MAX_CHANGES, 9));
-        assert!(!has_change_gap(Some(11), MAX_CHANGES - 1, 9));
     }
 
     #[test]

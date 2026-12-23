@@ -604,8 +604,6 @@ const maxPeers = schema.$defs.PeerListResult.properties.items.maxItems
 if (!Number.isSafeInteger(maxPeers) || maxPeers <= 0)
   throw new Error("Invalid peer list bound")
 rs += `pub const MAX_PEERS: usize = ${maxPeers};\n`
-// The most projects one issue.counts list names: every channel a person may
-// keep and the default one must fit, since a list is sent whole or not at all.
 const maxIssueCountsProjects = schema.$defs.IssueCounts.properties.projects.maxItems
 const maxChannels = schema["x-channelRules"]?.maxChannels
 if (
@@ -624,7 +622,6 @@ const subscriptionLimitNames = [
   "conversationTargets",
   "listTargets",
   "grantTargets",
-  "issueTargets",
   "deliveryTimeoutMs",
 ]
 for (const name of subscriptionLimitNames) {
@@ -641,7 +638,6 @@ if (Object.keys(subscriptionLimits).length !== subscriptionLimitNames.length)
 rs += `pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = ${subscriptionLimits.conversationTargets};\n`
 rs += `pub const MAX_CONNECTION_LIST_SUBSCRIPTIONS: usize = ${subscriptionLimits.listTargets};\n`
 rs += `pub const MAX_CONNECTION_GRANT_SUBSCRIPTIONS: usize = ${subscriptionLimits.grantTargets};\n`
-rs += `pub const MAX_CONNECTION_ISSUE_SUBSCRIPTIONS: usize = ${subscriptionLimits.issueTargets};\n`
 rs += `pub const SUBSCRIPTION_DELIVERY_TIMEOUT_MS: u64 = ${subscriptionLimits.deliveryTimeoutMs};\n`
 ts += `export const subscriptionLimits = ${JSON.stringify(subscriptionLimits)} as const\n`
 const followLimits = schema["x-followLimits"]

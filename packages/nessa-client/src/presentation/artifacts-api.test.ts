@@ -1,22 +1,9 @@
 import { expect, it, vi } from "vitest"
-import { ConnectionFollows } from "../application/connection-follows.js"
-import { FakeConnection } from "../ports/testing/fake-connection.js"
-import { ManualClock } from "../ports/testing/manual-clock.js"
 import { createArtifactsApi } from "./artifacts-api.js"
+import { followed } from "./testing/followed.js"
 
 it("[ARTSTORE-028|test|read-as-it-stands] follows one artifact as it stands, and throws what it cannot read", async () => {
-  const connection = new FakeConnection()
-  const follower = new ConnectionFollows({
-    connection,
-    clock: new ManualClock(),
-    chance: () => 1,
-    rules: {},
-    sharedRefusals: [],
-    answerWithinMs: 1,
-    words: { changed: "changed", ended: "ended", stop: "stop" },
-    readChanged: (payload) => payload as never,
-    readEnded: (payload) => payload as never,
-  })
+  const { connection, follower } = followed()
   const artifactId = "a".repeat(32)
   const follow = createArtifactsApi({ request: vi.fn() }, follower).follow(artifactId)
   const tell = (change: unknown) =>

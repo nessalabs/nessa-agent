@@ -13,7 +13,20 @@ import { IssueDetail } from "./issue-detail"
 export const phaseWords: Partial<Record<FeedPhase, string>> = {
   loading: "Loading…",
   down: "Reconnecting…",
-  replacing: "Catching up…",
+  catchingUp: "Catching up…",
+}
+
+type Waits = { readonly phase: FeedPhase; readonly downBecause?: string }
+
+export function tasksUnavailable({ phase, downBecause }: Waits): boolean {
+  const code = phase === "down" || phase === "catchingUp" ? downBecause : undefined
+  return code === "temporarily_unavailable" || code === "issues_unavailable"
+}
+
+export function waitingWords(copy: Waits): string | undefined {
+  if (tasksUnavailable(copy))
+    return "Tasks are unavailable on this gateway. Trying again…"
+  return phaseWords[copy.phase]
 }
 
 export function typedOutsideAField(event: KeyboardEvent): boolean {

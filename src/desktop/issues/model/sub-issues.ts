@@ -71,7 +71,7 @@ export function childRowsPage<C extends CardShape, D>(
   },
 ): ProjectCopy<C, D> {
   const rows = rowsOf(copy, page.parent)
-  if (page.feed !== copy.feed || copy.phase !== "live") return copy
+  if (page.feed !== copy.feed) return copy
   if (rows?.epoch !== page.epoch || rows.phase !== "reading") return copy
   const admitted = admitAside(
     copy,

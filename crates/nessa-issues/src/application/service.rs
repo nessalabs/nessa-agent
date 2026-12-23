@@ -2,8 +2,8 @@ use super::linked_work::{LinkedError, LinkedRead, LinkedWorkReads, Refresh};
 use super::ports::{
     Appender, BoardFacts, CommitRefusal, Decided, DecisionRecord, GithubReadFacts, GithubReader,
     IssueCursor, IssueFilter, IssuePage, IssuePolicyEvaluator, IssueStore, NewIssue, NumberPage,
-    Opening, PolicyAnswer, PolicyUnavailable, ProjectCount, SharedFacts, StoreError, ThreadAction,
-    ThreadFacts, WallClock,
+    OldClosed, Opening, PolicyAnswer, PolicyUnavailable, ProjectCount, SharedFacts, StoreError,
+    ThreadAction, ThreadFacts, WallClock,
 };
 use super::sync::IssueSources;
 use crate::domain::{
@@ -15,8 +15,8 @@ use crate::domain::{
 use nessa_auth::application::owner_moves::OwnersSteady;
 use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError, Weak};
-use tokio::sync::Notify;
+use std::sync::{Arc, Mutex, PoisonError};
+use tokio::sync::watch;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommentFrom {
@@ -118,7 +118,7 @@ type WakeKey = (Owner, Option<ProjectId>);
 
 #[derive(Default)]
 struct Wakes {
-    projects: Mutex<HashMap<WakeKey, Weak<Notify>>>,
+    projects: Mutex<HashMap<WakeKey, watch::Sender<u64>>>,
 }
 
 impl Wakes {
@@ -126,23 +126,18 @@ impl Wakes {
         (owner.clone(), project.cloned())
     }
 
-    fn watch(&self, owner: &Owner, project: Option<&ProjectId>) -> Arc<Notify> {
+    fn watch(&self, owner: &Owner, project: Option<&ProjectId>) -> watch::Receiver<u64> {
         let mut projects = self.projects.lock().unwrap_or_else(PoisonError::into_inner);
-        projects.retain(|_, wake| wake.strong_count() > 0);
-        let key = Self::key(owner, project);
-        if let Some(wake) = projects.get(&key).and_then(Weak::upgrade) {
-            return wake;
-        }
-        let wake = Arc::new(Notify::new());
-        projects.insert(key, Arc::downgrade(&wake));
-        wake
+        projects.retain(|_, wake| wake.receiver_count() > 0);
+        let wake = projects.entry(Self::key(owner, project)).or_default();
+        wake.subscribe()
     }
 
     fn wake(&self, owner: &Owner, project: &ProjectId) {
         let projects = self.projects.lock().unwrap_or_else(PoisonError::into_inner);
         for key in [Self::key(owner, Some(project)), Self::key(owner, None)] {
-            if let Some(wake) = projects.get(&key).and_then(Weak::upgrade) {
-                wake.notify_waiters();
+            if let Some(wake) = projects.get(&key) {
+                wake.send_modify(|wakes| *wakes = wakes.wrapping_add(1));
             }
         }
     }
@@ -182,7 +177,7 @@ impl IssuesService {
         }
     }
 
-    pub fn watch(&self, owner: &Owner, project: Option<&ProjectId>) -> Arc<Notify> {
+    pub fn watch(&self, owner: &Owner, project: Option<&ProjectId>) -> watch::Receiver<u64> {
         self.wakes.watch(owner, project)
     }
 
@@ -529,24 +524,12 @@ impl IssuesService {
         owner: Owner,
         project: Option<ProjectId>,
         after: u64,
+        closed: OldClosed,
         limit: usize,
     ) -> Result<Vec<Issue>, IssueError> {
         Ok(self
             .store
-            .changed_since(owner, project, after, limit)
-            .await?)
-    }
-
-    pub async fn by_number(
-        &self,
-        owner: Owner,
-        project: Option<ProjectId>,
-        above: u32,
-        closed_since: Option<i64>,
-    ) -> Result<NumberPage, IssueError> {
-        Ok(self
-            .store
-            .by_number(owner, project, above, closed_since, MAX_LIST)
+            .changed_since(owner, project, after, closed, limit)
             .await?)
     }
 

@@ -320,6 +320,16 @@ describe("coming back", () => {
     expect(await value(next)).toEqual({ start: true, changes: [1, 2] })
   })
 
+  it("[FOLLOW-007|test|shown-before] gives even its first start in one piece to a caller that shows a copy", async () => {
+    const { gateway, loop, states } = follow({ shown: true })
+    const next = loop.next()
+    expect(gateway.opened).toEqual([{ open: 1, after: undefined }])
+    gateway.tell({ change: 1, place: "a1", whole: true, more: true })
+    gateway.tell({ change: 2, place: "a2" })
+    expect(await value(next)).toEqual({ start: true, changes: [1, 2] })
+    expect(states).toEqual(["catching up"])
+  })
+
   it("[FOLLOW-011|test|told-while-opening] takes what comes before the open returns", async () => {
     const { gateway, loop } = follow()
     gateway.whenOpened = () => {

@@ -8,6 +8,7 @@ use nessa_auth::application::session::AuthenticatedSession;
 use nessa_issues::application::provider::ProviderAction;
 use nessa_issues::application::{SourceKind, SourceState};
 use nessa_issues::domain::ProjectId;
+use nessa_product_values::{ErrorCode, SharedRefusal};
 use nessa_protocol::product::generated::{
     product_method, ProviderProbeParams, ProviderProbeResult,
 };
@@ -163,33 +164,42 @@ pub(super) async fn project_admission(
     Ok((latest, Some(after)))
 }
 
+pub(super) struct NotKnown;
+
 pub(super) async fn available(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     request: &str,
     project: &ProjectId,
     view: &nessa_issues::application::SourceView,
-) -> Option<String> {
-    let probe = state.probe_for(session)?;
-    let bound = probe
-        .binding
-        .as_ref()
-        .filter(|b| b.durable && b.project == *project)?;
+) -> Result<Option<String>, NotKnown> {
+    let bound = state.probe_for(session).and_then(|probe| {
+        let binding = probe.binding.as_ref();
+        binding.filter(|b| b.durable && b.project == *project)
+    });
+    let Some(bound) = bound else {
+        return Ok(None);
+    };
     let version = view.row.as_ref().map_or(0, |row| row.version);
     let purpose = match view.kind {
         SourceKind::Nessa => Purpose::Select(version),
         SourceKind::Provider(id) if id == bound.registration => {
             Purpose::Board(version, id, product_method::ISSUE_SYNC)
         }
-        _ => return None,
+        _ => return Ok(None),
     };
-    let (caller, _) = project_admission(state, session, request, project, purpose)
-        .await
-        .ok()?;
-    for method in [product_method::ISSUE_SYNC, product_method::ISSUE_LIST] {
-        admit_action(state, &caller, method).await.ok()?;
+    let admitted = async {
+        let (caller, _) = project_admission(state, session, request, project, purpose).await?;
+        for method in [product_method::ISSUE_SYNC, product_method::ISSUE_LIST] {
+            admit_action(state, &caller, method).await?;
+        }
+        Ok::<_, &'static str>(())
+    };
+    match admitted.await {
+        Ok(()) => Ok(Some(bound.provider_id.clone())),
+        Err(code) if code == SharedRefusal::Unavailable.code() => Err(NotKnown),
+        Err(_) => Ok(None),
     }
-    Some(bound.provider_id.clone())
 }
 
 pub(super) async fn dispatch(
