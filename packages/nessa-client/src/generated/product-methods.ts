@@ -650,7 +650,7 @@ import type {
   WorkspacePublishResult,
 } from "./product"
 
-/** Every product method by its wire name, with the params it takes and what it answers. */
+/** Every product method by its wire name, with the params it takes and what it answers. A request id belongs to the call, so it is not among the params. */
 export interface ProductMethods {
   "session.authenticate": {
     params: SessionAuthenticateParams
@@ -666,7 +666,7 @@ export interface ProductMethods {
   "server.drain": { params: Record<string, never>; result: ServerDrainResult }
   "server.reopen": { params: Record<string, never>; result: EmptyResult }
   "credential.issue": {
-    params: CredentialIssueParams
+    params: Omit<CredentialIssueParams, "requestId">
     result: IssuedCredentialResult | ExistingCredentialResult
   }
   "credential.issueWindow": {
@@ -674,7 +674,10 @@ export interface ProductMethods {
     result: IssuedCredentialResult
   }
   "credential.list": { params: CredentialListParams; result: CredentialListResult }
-  "credential.revoke": { params: CredentialRevokeParams; result: CredentialRevokeResult }
+  "credential.revoke": {
+    params: Omit<CredentialRevokeParams, "requestId">
+    result: CredentialRevokeResult
+  }
   "group.list": { params: Record<string, never>; result: GroupListResult }
   "group.members": { params: GroupMembersParams; result: GroupMembersResult }
   "group.create": { params: GroupCreateParams; result: GroupChangeResult }
@@ -696,7 +699,7 @@ export interface ProductMethods {
   "group.removeMember": { params: GroupMemberParams; result: GroupChangeResult }
   "browser.loginCode": { params: Record<string, never>; result: BrowserLoginCodeResult }
   "conversation.create": {
-    params: ConversationCreateParams
+    params: Omit<ConversationCreateParams, "requestId">
     result: ConversationCreateResult
   }
   "conversation.read": { params: ConversationReadParams; result: ConversationView }
@@ -713,14 +716,20 @@ export interface ProductMethods {
     params: ConversationObserveParams
     result: ConversationObserveResult
   }
-  "conversation.send": { params: ConversationSendParams; result: ConversationReceipt }
-  "conversation.steer": { params: ConversationSendParams; result: ConversationReceipt }
+  "conversation.send": {
+    params: Omit<ConversationSendParams, "requestId">
+    result: ConversationReceipt
+  }
+  "conversation.steer": {
+    params: Omit<ConversationSendParams, "requestId">
+    result: ConversationReceipt
+  }
   "conversation.remove": {
-    params: ConversationRemoveParams
+    params: Omit<ConversationRemoveParams, "requestId">
     result: ConversationMutationResult
   }
   "conversation.stop": {
-    params: ConversationStopParams
+    params: Omit<ConversationStopParams, "requestId">
     result: ConversationCommandReceipt
   }
   "conversation.receipt": {
@@ -728,7 +737,7 @@ export interface ProductMethods {
     result: ConversationReceiptResult
   }
   "conversation.message": {
-    params: ConversationMessageParams
+    params: Omit<ConversationMessageParams, "requestId">
     result: ConversationMessageReceipt
   }
   "conversation.messageStatus": {
@@ -736,7 +745,7 @@ export interface ProductMethods {
     result: ConversationMessageStatusResult
   }
   "conversation.answer": {
-    params: ConversationAnswerParams
+    params: Omit<ConversationAnswerParams, "requestId">
     result: ConversationMutationResult
   }
   "conversation.permissionReview": {
@@ -748,27 +757,27 @@ export interface ProductMethods {
     result: ConversationQuestionReviewResult
   }
   "conversation.answerQuestion": {
-    params: ConversationAnswerQuestionParams
+    params: Omit<ConversationAnswerQuestionParams, "requestId">
     result: ConversationMutationResult
   }
   "conversation.cancel": {
-    params: ConversationCancelParams
+    params: Omit<ConversationCancelParams, "requestId">
     result: ConversationMutationResult
   }
   "conversation.close": {
-    params: ConversationCloseParams
+    params: Omit<ConversationCloseParams, "requestId">
     result: ConversationMutationResult
   }
   "conversation.archive": {
-    params: ConversationArchiveParams
+    params: Omit<ConversationArchiveParams, "requestId">
     result: ConversationMutationResult
   }
   "conversation.unarchive": {
-    params: ConversationArchiveParams
+    params: Omit<ConversationArchiveParams, "requestId">
     result: ConversationMutationResult
   }
   "conversation.rename": {
-    params: ConversationRenameParams
+    params: Omit<ConversationRenameParams, "requestId">
     result: ConversationMutationResult
   }
   "conversation.decisions": {
@@ -805,11 +814,11 @@ export interface ProductMethods {
   "project.rules": { params: ProjectRulesParams; result: ProjectRulesResult }
   "rule.change": { params: RuleChangeParams; result: RuleChangeResult }
   "conversation.delete": {
-    params: ConversationDeleteParams
+    params: Omit<ConversationDeleteParams, "requestId">
     result: ConversationMutationResult
   }
   "conversation.reorder": {
-    params: ConversationReorderParams
+    params: Omit<ConversationReorderParams, "requestId">
     result: ConversationReorderResult
   }
   "artifact.read": { params: ArtifactReadParams; result: ArtifactReadResult }
@@ -817,8 +826,14 @@ export interface ProductMethods {
   "artifact.versions": { params: ArtifactVersionsParams; result: ArtifactVersionsResult }
   "artifact.library": { params: ArtifactLibraryParams; result: ArtifactLibraryResult }
   "artifact.opened": { params: ArtifactOpenedParams; result: ArtifactOpenedResult }
-  "artifact.revise": { params: ArtifactReviseParams; result: ArtifactWriteResult }
-  "artifact.save": { params: ArtifactSaveParams; result: ArtifactSaveResult }
+  "artifact.revise": {
+    params: Omit<ArtifactReviseParams, "requestId">
+    result: ArtifactWriteResult
+  }
+  "artifact.save": {
+    params: Omit<ArtifactSaveParams, "requestId">
+    result: ArtifactSaveResult
+  }
   "tab.open": { params: TabOpenParams; result: TabOpenResult }
   "record.list": { params: AppRecordListParams; result: AppRecordListResult }
   "record.read": { params: AppRecordReadParams; result: AppRecordReadResult }
@@ -827,16 +842,34 @@ export interface ProductMethods {
   "reference.open": { params: ReferenceOpenParams; result: ReferenceOpenResult }
   "artifact.comments": { params: ArtifactCommentsParams; result: ArtifactCommentsResult }
   "artifact.replies": { params: ArtifactRepliesParams; result: ArtifactRepliesResult }
-  "artifact.comment": { params: ArtifactCommentParams; result: ArtifactCommentResult }
-  "artifact.reply": { params: ArtifactReplyParams; result: ArtifactCommentResult }
-  "artifact.resolve": { params: ArtifactResolveParams; result: ArtifactCommentResult }
-  "attachment.begin": { params: AttachmentBeginParams; result: AttachmentBeginResult }
+  "artifact.comment": {
+    params: Omit<ArtifactCommentParams, "requestId">
+    result: ArtifactCommentResult
+  }
+  "artifact.reply": {
+    params: Omit<ArtifactReplyParams, "requestId">
+    result: ArtifactCommentResult
+  }
+  "artifact.resolve": {
+    params: Omit<ArtifactResolveParams, "requestId">
+    result: ArtifactCommentResult
+  }
+  "attachment.begin": {
+    params: Omit<AttachmentBeginParams, "requestId">
+    result: AttachmentBeginResult
+  }
   "attachment.write": { params: AttachmentWriteParams; result: AttachmentWriteResult }
   "agentAccount.list": { params: Record<string, never>; result: AgentAccountListResult }
-  "agentAccount.add": { params: AgentAccountAddParams; result: AgentAccount }
+  "agentAccount.add": {
+    params: Omit<AgentAccountAddParams, "requestId">
+    result: AgentAccount
+  }
   "agentAccount.rename": { params: AgentAccountRenameParams; result: AgentAccount }
   "agentAccount.setDefault": { params: AgentAccountSetDefaultParams; result: EmptyResult }
-  "agentAccount.setKey": { params: AgentAccountSetKeyParams; result: AgentAccount }
+  "agentAccount.setKey": {
+    params: Omit<AgentAccountSetKeyParams, "requestId">
+    result: AgentAccount
+  }
   "agentAccount.remove": { params: AgentAccountRemoveParams; result: AgentAccount }
   "agentAccount.signInCommand": {
     params: AgentAccountSignInCommandParams
@@ -845,15 +878,15 @@ export interface ProductMethods {
   "agents.list": { params: Record<string, never>; result: AgentsListResult }
   "agents.describe": { params: Record<string, never>; result: AgentsDescribeResult }
   "agents.applyLaunchSources": {
-    params: AgentsApplyLaunchSourcesParams
+    params: Omit<AgentsApplyLaunchSourcesParams, "requestId">
     result: AgentsApplyLaunchSourcesResult
   }
   "agents.setLaunchSource": {
-    params: AgentsSetLaunchSourceParams
+    params: Omit<AgentsSetLaunchSourceParams, "requestId">
     result: AgentsSetLaunchSourceResult
   }
   "agents.setNativeHooks": {
-    params: AgentsSetNativeHooksParams
+    params: Omit<AgentsSetNativeHooksParams, "requestId">
     result: AgentsSetNativeHooksResult
   }
   "agents.subscribe": {
@@ -869,20 +902,23 @@ export interface ProductMethods {
     result: AgentsRuntimeStatusResult
   }
   "agents.recheckRuntimes": {
-    params: AgentsRecheckRuntimesParams
+    params: Omit<AgentsRecheckRuntimesParams, "requestId">
     result: AgentsRecheckRuntimesResult
   }
   "agents.setExecutablePath": {
-    params: AgentsSetExecutablePathParams
+    params: Omit<AgentsSetExecutablePathParams, "requestId">
     result: AgentsSetExecutablePathResult
   }
-  "agents.setEnabled": { params: AgentsSetEnabledParams; result: AgentsSetEnabledResult }
+  "agents.setEnabled": {
+    params: Omit<AgentsSetEnabledParams, "requestId">
+    result: AgentsSetEnabledResult
+  }
   "conversation.setApprovalMode": {
-    params: ConversationSetApprovalModeParams
+    params: Omit<ConversationSetApprovalModeParams, "requestId">
     result: ConversationSetApprovalModeResult
   }
   "conversation.setUsageLimitAutoContinue": {
-    params: ConversationSetUsageLimitAutoContinueParams
+    params: Omit<ConversationSetUsageLimitAutoContinueParams, "requestId">
     result: ConversationSetUsageLimitAutoContinueResult
   }
   "conversation.catalogueHead": {
@@ -897,12 +933,24 @@ export interface ProductMethods {
     params: ConversationCatalogueResolveParams
     result: ConversationCatalogueResolveResult
   }
-  "mcp.callTool": { params: McpCallToolParams; result: McpCallToolResult }
-  "mcp.readResource": { params: McpReadResourceParams; result: McpReadResourceResult }
-  "mcp.releaseApp": { params: McpReleaseAppParams; result: ConversationMutationResult }
-  "mcp.sendMessage": { params: McpSendMessageParams; result: McpSendMessageResult }
+  "mcp.callTool": {
+    params: Omit<McpCallToolParams, "requestId">
+    result: McpCallToolResult
+  }
+  "mcp.readResource": {
+    params: Omit<McpReadResourceParams, "requestId">
+    result: McpReadResourceResult
+  }
+  "mcp.releaseApp": {
+    params: Omit<McpReleaseAppParams, "requestId">
+    result: ConversationMutationResult
+  }
+  "mcp.sendMessage": {
+    params: Omit<McpSendMessageParams, "requestId">
+    result: McpSendMessageResult
+  }
   "mcp.updateModelContext": {
-    params: McpUpdateModelContextParams
+    params: Omit<McpUpdateModelContextParams, "requestId">
     result: ConversationMutationResult
   }
   "mcpServers.list": { params: Record<string, never>; result: McpServersListResult }
@@ -918,36 +966,51 @@ export interface ProductMethods {
   }
   "mcpServers.revoke": { params: McpServersRevokeParams; result: McpServersRevokeResult }
   "apps.trusted": { params: Record<string, never>; result: AppsTrustedResult }
-  "apps.untrust": { params: AppsUntrustParams; result: AppsUntrustResult }
+  "apps.untrust": {
+    params: Omit<AppsUntrustParams, "requestId">
+    result: AppsUntrustResult
+  }
   "apps.starter": { params: AppsStarterParams; result: AppsPackageResult }
   "apps.review": { params: AppsReviewParams; result: AppReview }
-  "apps.install": { params: AppsInstallParams; result: AppsInstallResult }
-  "apps.update": { params: AppsUpdateParams; result: AppsUpdateResult }
+  "apps.install": {
+    params: Omit<AppsInstallParams, "requestId">
+    result: AppsInstallResult
+  }
+  "apps.update": { params: Omit<AppsUpdateParams, "requestId">; result: AppsUpdateResult }
   "apps.installed": { params: Record<string, never>; result: AppsInstalledResult }
   "apps.read": { params: AppsReadParams; result: AppsPackageResult }
   "apps.catalogue": { params: Record<string, never>; result: AppsCatalogueResult }
   "apps.catalogueRead": { params: AppsCatalogueReadParams; result: AppsPackageResult }
-  "apps.uninstall": { params: AppsUninstallParams; result: AppsUninstallResult }
+  "apps.uninstall": {
+    params: Omit<AppsUninstallParams, "requestId">
+    result: AppsUninstallResult
+  }
   "apps.approveVersion": {
-    params: AppsApproveVersionParams
+    params: Omit<AppsApproveVersionParams, "requestId">
     result: AppsApproveVersionResult
   }
-  "apps.blockSource": { params: AppsBlockSourceParams; result: AppsBlockSourceResult }
-  "apps.setMounted": { params: AppsSetMountedParams; result: AppsSetMountedResult }
+  "apps.blockSource": {
+    params: Omit<AppsBlockSourceParams, "requestId">
+    result: AppsBlockSourceResult
+  }
+  "apps.setMounted": {
+    params: Omit<AppsSetMountedParams, "requestId">
+    result: AppsSetMountedResult
+  }
   "apps.permissions": { params: AppsPermissionsParams; result: AppsPermissionsResult }
   "apps.setPermission": {
-    params: AppsSetPermissionParams
+    params: Omit<AppsSetPermissionParams, "requestId">
     result: AppsSetPermissionResult
   }
   "apps.issueCredential": {
-    params: AppsIssueCredentialParams
+    params: Omit<AppsIssueCredentialParams, "requestId">
     result: AppsIssueCredentialResult
   }
   "apps.revokeCredentials": {
-    params: AppsRevokeCredentialsParams
+    params: Omit<AppsRevokeCredentialsParams, "requestId">
     result: AppsRevokeCredentialsResult
   }
-  "apps.stop": { params: AppsStopParams; result: AppsStopResult }
+  "apps.stop": { params: Omit<AppsStopParams, "requestId">; result: AppsStopResult }
   "apps.transferBegin": {
     params: AppsTransferBeginParams
     result: AppsTransferBeginResult
@@ -1021,26 +1084,32 @@ export interface ProductMethods {
     result: ConversationSubscribeResult
   }
   "conversation.share": {
-    params: ConversationShareParams
+    params: Omit<ConversationShareParams, "requestId">
     result: ConversationShareResult
   }
   "conversation.unshare": {
-    params: ConversationUnshareParams
+    params: Omit<ConversationUnshareParams, "requestId">
     result: ConversationMutationResult
   }
   "conversation.shares": {
     params: ConversationSharesParams
     result: ConversationSharesResult
   }
-  "directory.share": { params: DirectoryShareParams; result: DirectoryShareResult }
-  "directory.revoke": { params: DirectoryRevokeParams; result: DirectoryRevokeResult }
+  "directory.share": {
+    params: Omit<DirectoryShareParams, "requestId">
+    result: DirectoryShareResult
+  }
+  "directory.revoke": {
+    params: Omit<DirectoryRevokeParams, "requestId">
+    result: DirectoryRevokeResult
+  }
   "directory.grants": { params: DirectoryGrantsParams; result: DirectoryGrantsResult }
   "conversation.permissionRules": {
     params: ConversationPermissionRulesParams
     result: ConversationPermissionRulesResult
   }
   "conversation.revokePermissionRule": {
-    params: ConversationRevokePermissionRuleParams
+    params: Omit<ConversationRevokePermissionRuleParams, "requestId">
     result: ConversationRevokePermissionRuleResult
   }
   "workspace.publish": { params: WorkspacePublishParams; result: WorkspacePublishResult }
@@ -1050,22 +1119,31 @@ export interface ProductMethods {
     params: WorkspaceClosePaneParams
     result: WorkspaceControlResult
   }
-  "channel.create": { params: ChannelCreateParams; result: ChannelCreateResult }
-  "owner.transfer": { params: OwnerTransferParams; result: OwnerTransferResult }
+  "channel.create": {
+    params: Omit<ChannelCreateParams, "requestId">
+    result: ChannelCreateResult
+  }
+  "owner.transfer": {
+    params: Omit<OwnerTransferParams, "requestId">
+    result: OwnerTransferResult
+  }
   "owner.choices": { params: Record<string, never>; result: OwnerChoicesResult }
   "owner.people": { params: OwnerPeopleParams; result: OwnerPeopleResult }
   "channel.list": { params: ChannelListParams; result: ChannelListResult }
   "channel.setCoordinator": {
-    params: ChannelSetCoordinatorParams
+    params: Omit<ChannelSetCoordinatorParams, "requestId">
     result: ChannelSetCoordinatorResult
   }
   "channel.setDefaults": {
-    params: ChannelSetDefaultsParams
+    params: Omit<ChannelSetDefaultsParams, "requestId">
     result: ChannelSetDefaultsResult
   }
-  "channel.setHome": { params: ChannelSetHomeParams; result: ChannelSetHomeResult }
+  "channel.setHome": {
+    params: Omit<ChannelSetHomeParams, "requestId">
+    result: ChannelSetHomeResult
+  }
   "channel.folderPack": {
-    params: ChannelFolderPackParams
+    params: Omit<ChannelFolderPackParams, "requestId">
     result: ChannelFolderPackResult
   }
   "channel.folderRead": {
@@ -1074,7 +1152,7 @@ export interface ProductMethods {
   }
   "channel.icon": { params: ChannelIconParams; result: ChannelIconResult }
   "channel.folderSeed": {
-    params: ChannelFolderSeedParams
+    params: Omit<ChannelFolderSeedParams, "requestId">
     result: ChannelFolderSeedResult
   }
   "replyStyle.read": { params: ReplyStyleReadParams; result: ReplyStyles }
@@ -1102,19 +1180,19 @@ export interface ProductMethods {
   }
   "conversation.peek": { params: ConversationReadParams; result: ConversationPeekResult }
   "conversation.setModel": {
-    params: ConversationSetModelParams
+    params: Omit<ConversationSetModelParams, "requestId">
     result: ConversationSetModelResult
   }
   "conversation.switchAgent": {
-    params: ConversationSwitchAgentParams
+    params: Omit<ConversationSwitchAgentParams, "requestId">
     result: ConversationSwitchAgentResult
   }
   "conversation.startFresh": {
-    params: ConversationStartFreshParams
+    params: Omit<ConversationStartFreshParams, "requestId">
     result: ConversationMutationResult
   }
   "conversation.fork": {
-    params: ConversationForkParams
+    params: Omit<ConversationForkParams, "requestId">
     result: ConversationCreateResult
   }
   "vault.status": { params: Record<string, never>; result: VaultStatus }
@@ -1161,11 +1239,11 @@ export interface ProductMethods {
     result: ConversationWebhookCursorResult
   }
   "conversation.webhook.reset": {
-    params: ConversationWebhookResetParams
+    params: Omit<ConversationWebhookResetParams, "requestId">
     result: ConversationWebhookResetResult
   }
   "conversation.resetSandbox": {
-    params: ConversationResetSandboxParams
+    params: Omit<ConversationResetSandboxParams, "requestId">
     result: ConversationResetSandboxResult
   }
   "voice.status": { params: Record<string, never>; result: VoiceStatus }
@@ -1175,7 +1253,10 @@ export interface ProductMethods {
   "voice.read": { params: VoiceReadParams; result: VoiceReadResult }
   "voice.renewCall": { params: VoiceCallLeaseParams; result: VoiceCallLeaseResult }
   "voice.endCall": { params: VoiceCallLeaseParams; result: EmptyResult }
-  "terminal.open": { params: TerminalOpenParams; result: TerminalOpenResult }
+  "terminal.open": {
+    params: Omit<TerminalOpenParams, "requestId">
+    result: TerminalOpenResult
+  }
   "terminal.list": { params: Record<string, never>; result: TerminalListResult }
   "terminal.attach": { params: TerminalViewParams; result: EmptyResult }
   "terminal.focus": { params: TerminalViewParams; result: EmptyResult }
@@ -1227,8 +1308,14 @@ export interface ProductMethods {
     params: IssueUnsubscribeParams
     result: ConversationSubscribeResult
   }
-  "share.grant": { params: ShareGrantParams; result: ShareChangeResult }
-  "share.revoke": { params: ShareRevokeParams; result: ShareChangeResult }
+  "share.grant": {
+    params: Omit<ShareGrantParams, "requestId">
+    result: ShareChangeResult
+  }
+  "share.revoke": {
+    params: Omit<ShareRevokeParams, "requestId">
+    result: ShareChangeResult
+  }
   "share.list": { params: ShareListParams; result: ShareListResult }
   "share.received": { params: ShareReceivedParams; result: ShareReceivedResult }
   "share.chats": { params: ShareChatsParams; result: ShareChatsResult }
@@ -1236,7 +1323,7 @@ export interface ProductMethods {
   "org.keys": { params: Record<string, never>; result: OrgKeysResult }
   "org.attestGateway": { params: OrgAttestGatewayParams; result: OrgStatementResult }
   "org.attestSession": { params: OrgAttestSessionParams; result: OrgStatementResult }
-  "share.offer": { params: ShareOfferParams; result: ShareOfferResult }
+  "share.offer": { params: Omit<ShareOfferParams, "requestId">; result: ShareOfferResult }
   "share.offerRevoke": { params: ShareOfferRevokeParams; result: EmptyResult }
   "share.offers": { params: ShareOffersParams; result: ShareOffersResult }
   "org.link": { params: OrgLinkParams; result: OrgLinkStatusResult }
@@ -1304,42 +1391,63 @@ export interface ProductMethods {
   "guest.hangUp": { params: GuestHangUpParams; result: EmptyResult }
   "visitor.statement": { params: VisitorStatementParams; result: VisitorStatementResult }
   "budget.list": { params: Record<string, never>; result: BudgetListResult }
-  "budget.set": { params: BudgetSetParams; result: BudgetChangeResult }
-  "budget.remove": { params: BudgetRemoveParams; result: BudgetChangeResult }
+  "budget.set": { params: Omit<BudgetSetParams, "requestId">; result: BudgetChangeResult }
+  "budget.remove": {
+    params: Omit<BudgetRemoveParams, "requestId">
+    result: BudgetChangeResult
+  }
   "modelUsage.list": { params: ModelUsageListParams; result: ModelUsageListResult }
   "usage.summary": { params: UsageSummaryParams; result: UsageSummaryResult }
   "modelAccount.get": { params: ModelAccountParams; result: ModelAccountView }
   "modelAccount.setKey": {
-    params: ModelAccountSetKeyParams
+    params: Omit<ModelAccountSetKeyParams, "requestId">
     result: ModelAccountChangeResult
   }
   "modelAccount.clearKey": {
-    params: ModelAccountClearKeyParams
+    params: Omit<ModelAccountClearKeyParams, "requestId">
     result: ModelAccountChangeResult
   }
   "profile.list": { params: ProfileListParams; result: ProfileListResult }
-  "profile.save": { params: ProfileSaveParams; result: ProfileChangeResult }
-  "profile.remove": { params: ProfileRemoveParams; result: ProfileChangeResult }
+  "profile.save": {
+    params: Omit<ProfileSaveParams, "requestId">
+    result: ProfileChangeResult
+  }
+  "profile.remove": {
+    params: Omit<ProfileRemoveParams, "requestId">
+    result: ProfileChangeResult
+  }
   "profile.attachConnector": {
-    params: ProfileConnectorParams
+    params: Omit<ProfileConnectorParams, "requestId">
     result: ProfileChangeResult
   }
   "profile.detachConnector": {
-    params: ProfileConnectorParams
+    params: Omit<ProfileConnectorParams, "requestId">
     result: ProfileChangeResult
   }
   "connector.list": { params: ConnectorListParams; result: ConnectorListResult }
-  "connector.create": { params: ConnectorCreateParams; result: ConnectorChangeResult }
-  "connector.remove": { params: ConnectorRefParams; result: ConnectorChangeResult }
+  "connector.create": {
+    params: Omit<ConnectorCreateParams, "requestId">
+    result: ConnectorChangeResult
+  }
+  "connector.remove": {
+    params: Omit<ConnectorRefParams, "requestId">
+    result: ConnectorChangeResult
+  }
   "conversation.setProfile": {
-    params: ConversationSetProfileParams
+    params: Omit<ConversationSetProfileParams, "requestId">
     result: ConversationMutationResult
   }
-  "connector.authorize": { params: ConnectorRefParams; result: ConnectorAuthorizeResult }
-  "connector.revoke": { params: ConnectorRefParams; result: ConnectorChangeResult }
+  "connector.authorize": {
+    params: Omit<ConnectorRefParams, "requestId">
+    result: ConnectorAuthorizeResult
+  }
+  "connector.revoke": {
+    params: Omit<ConnectorRefParams, "requestId">
+    result: ConnectorChangeResult
+  }
   "githubApp.read": { params: GithubAppReadParams; result: GithubAppReadResult }
   "githubApp.register": {
-    params: GithubAppRegisterParams
+    params: Omit<GithubAppRegisterParams, "requestId">
     result: GithubAppRegisterResult
   }
   "nessaCloud.status": { params: Record<string, never>; result: NessaCloudStatus }
@@ -1370,13 +1478,31 @@ export interface ProductMethods {
     params: NessaCloudDismissDeadLetterParams
     result: NessaCloudDeadLettersResult
   }
-  "artifact.create": { params: ArtifactCreateParams; result: ArtifactPlacement }
-  "artifact.rename": { params: ArtifactRenameParams; result: ArtifactPlacement }
-  "artifact.move": { params: ArtifactMoveParams; result: ArtifactPlacement }
-  "artifact.delete": { params: ArtifactDeleteParams; result: LibraryChangeResult }
+  "artifact.create": {
+    params: Omit<ArtifactCreateParams, "requestId">
+    result: ArtifactPlacement
+  }
+  "artifact.rename": {
+    params: Omit<ArtifactRenameParams, "requestId">
+    result: ArtifactPlacement
+  }
+  "artifact.move": {
+    params: Omit<ArtifactMoveParams, "requestId">
+    result: ArtifactPlacement
+  }
+  "artifact.delete": {
+    params: Omit<ArtifactDeleteParams, "requestId">
+    result: LibraryChangeResult
+  }
   "artifact.chats": { params: ArtifactChatsParams; result: ArtifactChatsResult }
-  "artifact.link": { params: ArtifactLinkParams; result: LibraryChangeResult }
-  "artifact.unlink": { params: ArtifactLinkParams; result: LibraryChangeResult }
+  "artifact.link": {
+    params: Omit<ArtifactLinkParams, "requestId">
+    result: LibraryChangeResult
+  }
+  "artifact.unlink": {
+    params: Omit<ArtifactLinkParams, "requestId">
+    result: LibraryChangeResult
+  }
   "artifact.subscribe": {
     params: ArtifactSubscribeParams
     result: ArtifactSubscribeResult
@@ -1386,10 +1512,22 @@ export interface ProductMethods {
     result: ConversationSubscribeResult
   }
   "folder.list": { params: FolderListParams; result: FolderListResult }
-  "folder.create": { params: FolderCreateParams; result: FolderChangeResult }
-  "folder.rename": { params: FolderRenameParams; result: FolderChangeResult }
-  "folder.move": { params: FolderMoveParams; result: FolderChangeResult }
-  "folder.delete": { params: FolderDeleteParams; result: LibraryChangeResult }
+  "folder.create": {
+    params: Omit<FolderCreateParams, "requestId">
+    result: FolderChangeResult
+  }
+  "folder.rename": {
+    params: Omit<FolderRenameParams, "requestId">
+    result: FolderChangeResult
+  }
+  "folder.move": {
+    params: Omit<FolderMoveParams, "requestId">
+    result: FolderChangeResult
+  }
+  "folder.delete": {
+    params: Omit<FolderDeleteParams, "requestId">
+    result: LibraryChangeResult
+  }
   "doc.join": { params: DocJoinParams; result: DocJoinResult }
   "doc.keep": { params: DocKeepParams; result: DocKeepResult }
   "doc.personKey": { params: Record<string, never>; result: DocPersonKeyResult }
@@ -1404,43 +1542,88 @@ export interface ProductMethods {
   "page.releases": { params: PageReleasesParams; result: PageReleasesResult }
   "page.saves": { params: PageSavesParams; result: PageSavesResult }
   "page.visits": { params: PageVisitsParams; result: PageVisitsResult }
-  "page.publish": { params: PagePublishParams; result: PageChangeResult }
-  "page.restore": { params: PageRestoreParams; result: PageChangeResult }
-  "page.restoreSave": { params: PageRestoreSaveParams; result: PageRestoreSaveResult }
-  "page.setAccess": { params: PageSetAccessParams; result: PageChangeResult }
-  "page.setOptions": { params: PageSetOptionsParams; result: PageChangeResult }
-  "page.setLive": { params: PageSetLiveParams; result: PageChangeResult }
-  "page.setServerUnlock": { params: PageSetServerUnlockParams; result: PageChangeResult }
-  "page.takeDown": { params: PageTakeDownParams; result: PageChangeResult }
-  "page.delete": { params: PageDeleteParams; result: PageDeleteResult }
-  "page.invite": { params: PageInviteParams; result: PagePersonResult }
-  "page.setRole": { params: PageSetRoleParams; result: PagePersonResult }
-  "page.removePerson": { params: PageRemovePersonParams; result: PageRemovePersonResult }
-  "page.publishDraft": { params: PagePublishDraftParams; result: PageChangeResult }
-  "page.closeDraft": { params: PageCloseDraftParams; result: PageChangeResult }
+  "page.publish": {
+    params: Omit<PagePublishParams, "requestId">
+    result: PageChangeResult
+  }
+  "page.restore": {
+    params: Omit<PageRestoreParams, "requestId">
+    result: PageChangeResult
+  }
+  "page.restoreSave": {
+    params: Omit<PageRestoreSaveParams, "requestId">
+    result: PageRestoreSaveResult
+  }
+  "page.setAccess": {
+    params: Omit<PageSetAccessParams, "requestId">
+    result: PageChangeResult
+  }
+  "page.setOptions": {
+    params: Omit<PageSetOptionsParams, "requestId">
+    result: PageChangeResult
+  }
+  "page.setLive": {
+    params: Omit<PageSetLiveParams, "requestId">
+    result: PageChangeResult
+  }
+  "page.setServerUnlock": {
+    params: Omit<PageSetServerUnlockParams, "requestId">
+    result: PageChangeResult
+  }
+  "page.takeDown": {
+    params: Omit<PageTakeDownParams, "requestId">
+    result: PageChangeResult
+  }
+  "page.delete": { params: Omit<PageDeleteParams, "requestId">; result: PageDeleteResult }
+  "page.invite": { params: Omit<PageInviteParams, "requestId">; result: PagePersonResult }
+  "page.setRole": {
+    params: Omit<PageSetRoleParams, "requestId">
+    result: PagePersonResult
+  }
+  "page.removePerson": {
+    params: Omit<PageRemovePersonParams, "requestId">
+    result: PageRemovePersonResult
+  }
+  "page.publishDraft": {
+    params: Omit<PagePublishDraftParams, "requestId">
+    result: PageChangeResult
+  }
+  "page.closeDraft": {
+    params: Omit<PageCloseDraftParams, "requestId">
+    result: PageChangeResult
+  }
   "page.people": { params: PagePeopleParams; result: PagePeopleResult }
-  "page.copy": { params: PageCopyParams; result: PageArtifactResult }
-  "page.checkOut": { params: PageCheckOutParams; result: PageArtifactResult }
+  "page.copy": { params: Omit<PageCopyParams, "requestId">; result: PageArtifactResult }
+  "page.checkOut": {
+    params: Omit<PageCheckOutParams, "requestId">
+    result: PageArtifactResult
+  }
   "page.standing": { params: PageStandingParams; result: PageStandingResult }
   "copies.status": { params: Record<string, never>; result: CopiesStatus }
-  "copies.set": { params: CopiesSetParams; result: CopiesChangeResult }
-  "copies.setArtifact": { params: CopiesSetArtifactParams; result: CopiesChangeResult }
+  "copies.set": { params: Omit<CopiesSetParams, "requestId">; result: CopiesChangeResult }
+  "copies.setArtifact": {
+    params: Omit<CopiesSetArtifactParams, "requestId">
+    result: CopiesChangeResult
+  }
   "copies.computers": { params: CopiesComputersParams; result: CopiesComputersResult }
   "copies.list": { params: CopiesListParams; result: CopiesListResult }
   "copies.find": { params: CopiesFindParams; result: CopiesFindResult }
   "copies.read": { params: CopiesReadParams; result: CopiesReadResult }
   "accountKey.status": { params: Record<string, never>; result: AccountKeyStatus }
-  "accountKey.create": { params: AccountKeyRequestParams; result: AccountKeyChangeResult }
+  "accountKey.create": {
+    params: Omit<AccountKeyRequestParams, "requestId">
+    result: AccountKeyChangeResult
+  }
   "accountKey.requestApproval": {
-    params: AccountKeyRequestParams
+    params: Omit<AccountKeyRequestParams, "requestId">
     result: AccountKeyChangeResult
   }
   "accountKey.confirmRequest": {
-    params: AccountKeyConfirmParams
+    params: Omit<AccountKeyConfirmParams, "requestId">
     result: AccountKeyChangeResult
   }
   "accountKey.cancelRequest": {
-    params: AccountKeyRequestParams
+    params: Omit<AccountKeyRequestParams, "requestId">
     result: AccountKeyChangeResult
   }
   "accountKey.approvals": {
@@ -1448,12 +1631,15 @@ export interface ProductMethods {
     result: AccountKeyApprovalsResult
   }
   "accountKey.approve": {
-    params: AccountKeyApproveParams
+    params: Omit<AccountKeyApproveParams, "requestId">
     result: AccountKeyChangeResult
   }
-  "accountKey.deny": { params: AccountKeyDenyParams; result: AccountKeyChangeResult }
+  "accountKey.deny": {
+    params: Omit<AccountKeyDenyParams, "requestId">
+    result: AccountKeyChangeResult
+  }
   "accountKey.recover": {
-    params: AccountKeyRecoverParams
+    params: Omit<AccountKeyRecoverParams, "requestId">
     result: AccountKeyChangeResult
   }
   "accountKey.devices": {
@@ -1461,19 +1647,19 @@ export interface ProductMethods {
     result: AccountKeyDevicesResult
   }
   "accountKey.removeDevice": {
-    params: AccountKeyRemoveDeviceParams
+    params: Omit<AccountKeyRemoveDeviceParams, "requestId">
     result: AccountKeyChangeResult
   }
   "accountKey.replaceCode": {
-    params: AccountKeyReplaceCodeParams
+    params: Omit<AccountKeyReplaceCodeParams, "requestId">
     result: AccountKeyChangeResult
   }
   "accountKey.acceptReplaced": {
-    params: AccountKeyAcceptReplacedParams
+    params: Omit<AccountKeyAcceptReplacedParams, "requestId">
     result: AccountKeyChangeResult
   }
   "accountKey.setServerAccess": {
-    params: AccountKeySetServerAccessParams
+    params: Omit<AccountKeySetServerAccessParams, "requestId">
     result: AccountKeyChangeResult
   }
   "accountKey.unlocks": {

@@ -1,0 +1,85 @@
+const promises = ["safe", "remembered", "once"]
+const fields = ["changes", "repeat", "guard", "ends", "proof"]
+const endingVerb = /^(delete|remove|revoke|cancel|close|end|deny)([A-Z]|$)/
+
+export function methodFacts({ facts, methods, defs, hints, names }) {
+  for (const method of Object.keys(facts))
+    if (!Object.hasOwn(methods, method))
+      throw new Error(`Method facts name ${method}, which is not a manifest method`)
+  return Object.fromEntries(
+    Object.keys(methods).map((method) => {
+      if (!Object.hasOwn(facts, method))
+        throw new Error(
+          `Method ${method} has no row in protocol/product/method-facts.json: say whether it changes something and what a repeat does`,
+        )
+      const fact = facts[method]
+      const refuse = (reason) => {
+        throw new Error(`Method facts of ${method}: ${reason}`)
+      }
+      for (const key of Object.keys(fact))
+        if (!fields.includes(key)) refuse(`unknown field ${key}`)
+      const { changes, repeat, guard, ends, proof } = fact
+      if (typeof changes !== "boolean") refuse("changes must be true or false")
+      if (!promises.includes(repeat))
+        refuse(`repeat must be one of ${promises.join(", ")}`)
+      if (changes && Object.hasOwn(hints, method) && hints[method].readOnly)
+        refuse("the surface hints call it read-only")
+      const params = methods[method].params
+      const takes = params === null ? {} : (defs[params].properties ?? {})
+      const required = params === null ? [] : (defs[params].required ?? [])
+      const reasons = [guard, ends, proof].filter((reason) => reason !== undefined)
+      if (!changes) {
+        if (repeat !== "safe" || reasons.length)
+          refuse("a method that changes nothing is safe to repeat, for no other reason")
+        return [method, { changes, repeat, requestId: false }]
+      }
+      if (repeat === "once" && reasons.length) refuse("once needs no reason")
+      if (repeat === "safe") {
+        if (reasons.length !== 1 || proof !== undefined)
+          refuse("a change is safe to repeat for its guard or for what it ends")
+        if (!required.includes(guard ?? ends))
+          refuse(`${guard ?? ends} is not a required param`)
+        if (guard !== undefined && names.fields[params]?.[guard] !== "ifRevision")
+          refuse(`${guard} is not a revision guard in names.json`)
+        if (
+          ends !== undefined &&
+          !endingVerb.test(names.methods[method].name.split(".").at(-1))
+        )
+          refuse(`${names.methods[method].name} does not end anything`)
+      }
+      if (repeat === "remembered") {
+        if (reasons.length !== 1 || !/^crates\/.+\.rs::\w+$/.test(proof ?? ""))
+          refuse("remembered names the test that proves it, as path::test")
+        if (!required.includes("requestId")) refuse("remembered needs a requestId")
+      }
+      return [method, { changes, repeat, requestId: Object.hasOwn(takes, "requestId") }]
+    }),
+  )
+}
+
+export function changesWithoutRequestId(facts) {
+  return Object.keys(facts).filter(
+    (method) => facts[method].changes && !facts[method].requestId,
+  )
+}
+
+export function typescriptMethodRules(facts) {
+  const rows = Object.entries(facts)
+    .filter(
+      ([, { changes, repeat, requestId }]) => !changes || repeat !== "once" || requestId,
+    )
+    .map(([method, rule]) => `  ${JSON.stringify(method)}: ${JSON.stringify(rule)},`)
+  return `/** What a caller may do about a method when its answer is lost. */
+export interface ProductMethodRule {
+  readonly changes: boolean
+  readonly repeat: "safe" | "remembered" | "once"
+  /** Whether the params take the call's request id. */
+  readonly requestId: boolean
+}
+
+/** A method missing here changes something, may happen twice when repeated and takes no request id. */
+export const productMethodRules: { readonly [method: string]: ProductMethodRule } = {
+${rows.join("\n")}
+}
+`
+}

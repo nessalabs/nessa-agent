@@ -7,18 +7,9 @@ export function methodTypeName(method) {
     .join("")
 }
 
-export function methodChanges(methods, hints) {
-  return Object.fromEntries(
-    methods.map((method) => [
-      method,
-      !(Object.hasOwn(hints, method) && hints[method].readOnly),
-    ]),
-  )
-}
-
 export function rustMethodTypes({
   methods,
-  hints,
+  facts,
   defs,
   sharedEnums,
   externalTypes,
@@ -26,7 +17,6 @@ export function rustMethodTypes({
 }) {
   const names = Object.keys(methods)
   const errors = errorEnumByMethod(names, defs, errorTable)
-  const changes = methodChanges(names, hints)
   const used = [...new Set(Object.values(errors).filter((name) => name !== null))].sort()
   const path = (name) =>
     Object.hasOwn(externalTypes, name) ? externalTypes[name] : `dto::${name}`
@@ -48,7 +38,7 @@ pub enum ${answer} { ${result.map((option) => `${option}(${path(option)})`).join
     return `pub struct ${name};
 impl Method for ${name} {
     const NAME: &'static str = ${JSON.stringify(method)};
-    const CHANGES: bool = ${changes[method]};
+    const CHANGES: bool = ${facts[method].changes};
     const LANE: ProductLane = ProductLane::${methodTypeName(lane)};
     const GRANT: Option<&'static str> = ${grant === null ? "None" : `Some(${JSON.stringify(grant)})`};
     type Params = ${params === null ? "NoParams" : path(params)};
@@ -75,18 +65,22 @@ ${used.map((name) => `impl ErrorCode for ${errorPath(name)} { fn code(&self) -> 
 ${unions}${markers.join("")}`
 }
 
-export function typescriptMethodMap(methods) {
+export function typescriptMethodMap(methods, facts) {
   const specs = Object.values(methods)
   const imports = new Set(
     specs.flatMap(({ params, result }) => [params, result].flat()).filter(Boolean),
   )
+  const paramsOf = (method, params) => {
+    if (params === null) return "Record<string, never>"
+    return facts[method].requestId ? `Omit<${params}, "requestId">` : params
+  }
   const rows = Object.entries(methods).map(
     ([method, { params, result }]) =>
-      `  ${JSON.stringify(method)}: { params: ${params ?? "Record<string, never>"}; result: ${result === null ? "unknown" : [result].flat().join(" | ")} }`,
+      `  ${JSON.stringify(method)}: { params: ${paramsOf(method, params)}; result: ${result === null ? "unknown" : [result].flat().join(" | ")} }`,
   )
   return `import type { ${[...imports].sort().join(", ")} } from "./product"
 
-/** Every product method by its wire name, with the params it takes and what it answers. */
+/** Every product method by its wire name, with the params it takes and what it answers. A request id belongs to the call, so it is not among the params. */
 export interface ProductMethods {
 ${rows.join("\n")}
 }
