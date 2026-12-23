@@ -11,6 +11,7 @@ import { sharedPackages, viteAliases } from "./scripts/nessa-ui-paths.mjs"
 import { limitGroupSelectors } from "./src/desktop/limit-group-selectors"
 import { preloadedWithLazyChunk } from "./src/desktop/lazy/preload-dependencies"
 import { appSandbox } from "./src/desktop/widgets/app/sandbox/serve"
+import { pageClient } from "./src/desktop/widgets/app/sandbox/page-client"
 import { embedLoadFallback } from "./src/host/load-fallback.mjs"
 import { gatewayOrigin, parseStage } from "./src/env/gateway-ports"
 import { loadEnvironment } from "./src/env/environment"
@@ -110,6 +111,12 @@ export default defineConfig({
           dirname(fileURLToPath(import.meta.url)),
           "src/desktop/widgets/app/sandbox/proxy.html",
         ),
+      ),
+    ),
+    pageClient(
+      resolve(
+        dirname(fileURLToPath(import.meta.url)),
+        "packages/nessa-client/src/page.ts",
       ),
     ),
     {
