@@ -29,6 +29,10 @@
     "nessa-apps-core": {
       "layer": "domain"
     },
+    "nessa-cloud-client-core": {
+      "layer": "domain",
+      "only": []
+    },
     "nessa-artifacts-core": {
       "layer": "domain"
     },
@@ -211,6 +215,9 @@
     "nessa-aws-setup": {
       "layer": "use cases",
       "whole": true
+    },
+    "nessa-cloud-client": {
+      "layer": "adapters"
     },
     "nessa-compute": {
       "layer": "adapters"
