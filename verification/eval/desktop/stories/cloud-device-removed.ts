@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
+import { artifactsNamed, openChat, revise, runTurn } from "../artifacts.ts"
 import { startPagesCloud } from "../pages-cloud.ts"
 import { signInAgain, signInToPages } from "../pages/share-box.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
@@ -27,11 +27,9 @@ export default story(
       const owner = await people.owner.app()
       const chat = await openChat(owner)
       const agent = world.agent("codex")
-      const writes = async (words: string) => {
-        const steps = [writeFile("party.html", PAGE(words)), publish("party.html")]
-        await runTurn(owner, agent, chat, words, steps, words, abort)
-      }
-      await writes("Hide at six")
+      const said = "It is there."
+      const steps = [writeFile("party.html", PAGE("at six")), publish("party.html")]
+      await runTurn(owner, agent, chat, "Plan a party", steps, said, abort)
       const [party] = await artifactsNamed(owner, chat, "party.html")
       assert.ok(party)
       const { artifactId } = party
@@ -40,7 +38,6 @@ export default story(
         artifactId,
         version: 1,
         first: {
-          name: "party",
           access: "link",
           options: { copies: false, searchable: false },
           together: false,
@@ -50,7 +47,8 @@ export default story(
       assert.ok(link)
       const online = cloud.live(pageId)
 
-      await writes("Hide at seven")
+      const later = PAGE("at seven")
+      await revise(owner, chat, artifactId, 1, later, "later", "text/html")
       const updates = (requestId: string, expectedChange: number) =>
         owner.pages.publish({
           requestId,
@@ -60,8 +58,9 @@ export default story(
           expectedChange,
         })
       const answer = cloud.holdNextPageAnswer()
-      const refused = assert.rejects(updates("second", change))
-      await answer.arrived
+      const second = updates("second", change)
+      const refused = assert.rejects(second)
+      await Promise.race([answer.arrived, second])
       cloud.devices.removesAll()
       answer.release()
       await refused

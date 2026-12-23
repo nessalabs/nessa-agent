@@ -395,7 +395,11 @@ async fn spec_cloudui_015_a_limit_reaches_the_app_and_an_agent_as_the_service_sa
     assert_eq!(refused["error"]["details"], json!({"forEveryone": true}));
 
     let agents = publishing.for_agents();
-    let ready = agents.prepare(&turn(), wants(DOC), 1).await.unwrap();
+    let asked = AgentPublish {
+        name: Some("plan".into()),
+        ..wants(DOC)
+    };
+    let ready = agents.prepare(&turn(), asked, 1).await.unwrap();
     publishing
         .cloud
         .next(Operation::Start, over(LimitedUse::Pages, None));
