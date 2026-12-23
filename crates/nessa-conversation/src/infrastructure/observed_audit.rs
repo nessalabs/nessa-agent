@@ -19,11 +19,18 @@ use nessa_auth::application::ports::Clock;
 use nessa_sdk::{
     application::agent_execution::{
         agents::AgentFuture,
-        executions::{ExecutionAudit, ExecutionAuditRecord, TurnResumption},
+        executions::{
+            AttachmentAuditCause, AttachmentAuditStage, ExecutionAudit, ExecutionAuditRecord,
+            TurnResumption,
+        },
     },
-    domain::agent_execution::executions::InvocationStage,
+    domain::agent_execution::{
+        executions::{ExecutionOutcome, InvocationStage},
+        permissions::PermissionCancellationReasonView,
+        sessions::AttachmentCause,
+    },
 };
-use nessa_telemetry::{Event, Telemetry};
+use nessa_telemetry::{Event, Fact, Run, Telemetry, MOST_ID};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
@@ -47,13 +54,13 @@ pub struct ObservedExecutionAudit {
 struct Admitted {
     /// Execution id to the conversations that admitted it, each with the
     /// order it was remembered in.
-    by_execution: HashMap<String, Vec<(String, u64)>>,
+    by_execution: HashMap<String, Vec<(String, u64, Run)>>,
     order: VecDeque<(String, String, u64)>,
     next: u64,
 }
 
 impl Admitted {
-    fn remember(&mut self, conversation: &str, execution: &str) {
+    fn remember(&mut self, conversation: &str, execution: &str, run: Run) {
         if self.order.len() >= MOST_REMEMBERED {
             if let Some((execution, conversation, seq)) = self.order.pop_front() {
                 self.forget_exactly(&execution, &conversation, Some(seq));
@@ -62,19 +69,25 @@ impl Admitted {
         let seq = self.next;
         self.next += 1;
         let held = self.by_execution.entry(execution.to_owned()).or_default();
-        held.retain(|(held, _)| held != conversation);
-        held.push((conversation.to_owned(), seq));
+        held.retain(|(held, ..)| held != conversation);
+        held.push((conversation.to_owned(), seq, run));
         self.order
             .push_back((execution.to_owned(), conversation.to_owned(), seq));
     }
 
     fn forget_exactly(&mut self, execution: &str, conversation: &str, seq: Option<u64>) {
         if let Some(held) = self.by_execution.get_mut(execution) {
-            held.retain(|(held, at)| held != conversation || seq.is_some_and(|seq| seq != *at));
+            held.retain(|(held, at, _)| held != conversation || seq.is_some_and(|seq| seq != *at));
             if held.is_empty() {
                 self.by_execution.remove(execution);
             }
         }
+    }
+
+    fn run_of(&self, conversation: &str, execution: &str) -> Option<Run> {
+        let held = self.by_execution.get(execution)?;
+        let (.., run) = held.iter().find(|(held, ..)| held == conversation)?;
+        Some(run.clone())
     }
 
     fn forget(&mut self, conversation: &str, execution: &str) {
@@ -84,14 +97,14 @@ impl Admitted {
     /// The one conversation running `execution`, taken out. Two
     /// conversations running the same id cannot be told apart, so neither is
     /// ended rather than the wrong one.
-    fn finished(&mut self, execution: &str) -> Option<String> {
+    fn finished(&mut self, execution: &str) -> Option<(String, Run)> {
         let held = self.by_execution.get(execution)?;
-        let [(conversation, _)] = held.as_slice() else {
+        let [(conversation, _, run)] = held.as_slice() else {
             return None;
         };
-        let conversation = conversation.clone();
+        let turn = (conversation.clone(), run.clone());
         self.by_execution.remove(execution);
-        Some(conversation)
+        Some(turn)
     }
 }
 
@@ -111,58 +124,73 @@ impl ObservedExecutionAudit {
         }
     }
 
-    /// Tell what the written `told` says, keeping track of which
-    /// conversation each running turn belongs to.
-    fn tell(&self, told: Told) {
+    fn tell(&self, told: Told, fact: Fact) {
         let Ok(mut admitted) = self.admitted.lock() else {
             return;
         };
-        let event = match told {
+        let (event, fact, run) = match told {
             Told::Admitted {
                 conversation,
                 execution,
                 event,
             } => {
-                admitted.remember(&conversation, &execution);
-                event
+                let run = Run::here();
+                admitted.remember(&conversation, &execution, run.clone());
+                (Some(event), fact, Some(run))
             }
             Told::Ended {
                 conversation,
                 execution,
                 event,
             } => {
+                let run = admitted.run_of(&conversation, &execution);
                 admitted.forget(&conversation, &execution);
-                event
+                (Some(event), fact, run)
             }
             Told::Finished {
                 execution,
                 outcome,
                 cause,
                 unix_ms,
+            } => match admitted.finished(&execution) {
+                Some((conversation, run)) => (
+                    Some(turn_ended(
+                        &conversation,
+                        &execution,
+                        outcome,
+                        cause,
+                        unix_ms,
+                    )),
+                    fact.id("conversation", &conversation),
+                    Some(run),
+                ),
+                None => (None, fact, None),
+            },
+            Told::Passed {
+                conversation,
+                execution,
+                event,
             } => {
-                let Some(conversation) = admitted.finished(&execution) else {
-                    return;
-                };
-                turn_ended(&conversation, &execution, outcome, cause, unix_ms)
+                let run = admitted.run_of(&conversation, &execution);
+                (event, fact, run)
             }
-            Told::Other(event) => event,
+            Told::OfNoTurn => (None, fact, None),
         };
         drop(admitted);
-        self.telemetry.emit(event);
+        run.unwrap_or_else(Run::here).raise(fact);
+        if let Some(event) = event.filter(|_| self.telemetry.keeps_spans()) {
+            self.telemetry.emit(event);
+        }
     }
 }
 
 impl ExecutionAudit for ObservedExecutionAudit {
     fn record(&self, record: ExecutionAuditRecord) -> AgentFuture<'_, ()> {
-        let told = if self.telemetry.keeps_spans() {
-            told(&record, self.clock.unix_milliseconds())
-        } else {
-            None
-        };
+        let told = told(&record, self.clock.unix_milliseconds());
         Box::pin(async move {
             self.audit.record(record).await?;
-            if let Some(told) = told {
-                self.tell(told);
+            if let Some((told, fact)) = told {
+                self.tell(told, fact);
             }
             Ok(())
         })
@@ -187,11 +215,20 @@ enum Told {
         cause: &'static str,
         unix_ms: u64,
     },
-    Other(Event),
+    Passed {
+        conversation: String,
+        execution: String,
+        event: Option<Event>,
+    },
+    OfNoTurn,
 }
 
-/// The turn event `record` tells, when it tells one.
-fn told(record: &ExecutionAuditRecord, unix_ms: u64) -> Option<Told> {
+fn told(record: &ExecutionAuditRecord, unix_ms: u64) -> Option<(Told, Fact)> {
+    let turn = |name, conversation: &str, execution: &str| {
+        Fact::new(name)
+            .id("conversation", conversation)
+            .id("turn", turn_id(execution))
+    };
     match record {
         ExecutionAuditRecord::QueueAdmitted(record) => {
             let conversation = record.session_id().as_str();
@@ -214,61 +251,181 @@ fn told(record: &ExecutionAuditRecord, unix_ms: u64) -> Option<Told> {
                     .attr("gen_ai.request.model", model.model_id().to_owned()),
                 None => event,
             };
-            Some(Told::Admitted {
+            let told = Told::Admitted {
                 conversation: conversation.to_owned(),
                 execution: execution.to_owned(),
                 event,
-            })
+            };
+            let fact = turn("turn.admitted", conversation, execution)
+                .word("mode", submission_mode(record.mode()));
+            Some((told, fact))
         }
         ExecutionAuditRecord::QueueSettled(record) => {
             let conversation = record.session_id().as_str();
             let execution = record.execution_id().as_str();
-            match record.after() {
-                InvocationStage::Queued => None,
-                InvocationStage::Running => Some(Told::Other(
-                    turn_point(conversation, execution, "nessa.turn.dispatched", unix_ms)
-                        .attr("nessa.turn.cause", scheduling_cause(record.cause())),
-                )),
+            let cause = scheduling_cause(record.cause());
+            let name = match record.after() {
+                InvocationStage::Queued => return None,
+                InvocationStage::Running => "turn.dispatched",
+                InvocationStage::Injected => "turn.joined_running_one",
+                InvocationStage::Settled => "turn.failed",
+                InvocationStage::Cancelled => "turn.cancelled",
+            };
+            let fact = turn(name, conversation, execution).word("cause", cause);
+            let told = match record.after() {
+                InvocationStage::Queued | InvocationStage::Running => Told::Passed {
+                    conversation: conversation.to_owned(),
+                    execution: execution.to_owned(),
+                    event: Some(
+                        turn_point(conversation, execution, "nessa.turn.dispatched", unix_ms)
+                            .attr("nessa.turn.cause", cause),
+                    ),
+                },
                 stage @ (InvocationStage::Injected
                 | InvocationStage::Settled
-                | InvocationStage::Cancelled) => Some(Told::Ended {
+                | InvocationStage::Cancelled) => Told::Ended {
                     conversation: conversation.to_owned(),
                     execution: execution.to_owned(),
                     event: turn_ended(
                         conversation,
                         execution,
                         invocation_stage(stage),
-                        scheduling_cause(record.cause()),
+                        cause,
                         unix_ms,
                     ),
-                }),
-            }
-        }
-        // A turn that ran ends here: the provider's terminal result, or the
-        // cause that forced it to stop.
-        ExecutionAuditRecord::Finished(finish) => {
-            let (outcome, cause) = match finish.result() {
-                Ok(outcome) => (execution_outcome(outcome), "finished"),
-                Err(reason) => ("failed", cancellation_reason(reason)),
+                },
             };
-            Some(Told::Finished {
-                execution: finish.execution_id().as_str().to_owned(),
+            Some((told, fact))
+        }
+        ExecutionAuditRecord::SteeringAcknowledged(record) => {
+            let conversation = record.session_id().as_str();
+            let execution = record.execution_id().as_str();
+            let told = Told::Passed {
+                conversation: conversation.to_owned(),
+                execution: execution.to_owned(),
+                event: None,
+            };
+            let fact = turn("turn.joined_running_one", conversation, execution)
+                .id("running", turn_id(record.target().as_str()));
+            Some((told, fact))
+        }
+        ExecutionAuditRecord::Finished(finish) => {
+            let execution = finish.execution_id().as_str();
+            let (outcome, cause, fact) = match finish.result() {
+                Ok(outcome) => (
+                    execution_outcome(outcome),
+                    "finished",
+                    match outcome {
+                        ExecutionOutcome::Cancelled => {
+                            Fact::new("turn.stopped").word("cause", "cancelled")
+                        }
+                        ExecutionOutcome::Completed
+                        | ExecutionOutcome::OutputLimit
+                        | ExecutionOutcome::RequestLimit
+                        | ExecutionOutcome::Refused => {
+                            Fact::new("turn.finished").word("outcome", execution_outcome(outcome))
+                        }
+                    },
+                ),
+                Err(reason) => (
+                    "failed",
+                    cancellation_reason(reason),
+                    Fact::new(cut_short(reason.view())).word("cause", cancellation_reason(reason)),
+                ),
+            };
+            let told = Told::Finished {
+                execution: execution.to_owned(),
                 outcome,
                 cause,
                 unix_ms,
-            })
+            };
+            Some((told, fact.id("turn", turn_id(execution))))
         }
-        ExecutionAuditRecord::TurnResumed(record) => match record.resumption() {
-            TurnResumption::Continued { successor } => Some(Told::Other(turn_resumed(
-                record.session_id().as_str(),
-                record.execution_id().as_str(),
-                successor.as_str(),
-                scheduling_cause(record.cause()),
-                unix_ms,
-            ))),
-            TurnResumption::Exhausted | TurnResumption::Declined => None,
-        },
+        ExecutionAuditRecord::TurnResumed(record) => {
+            let conversation = record.session_id().as_str();
+            let execution = record.execution_id().as_str();
+            let cause = scheduling_cause(record.cause());
+            let (event, fact) = match record.resumption() {
+                TurnResumption::Continued { successor } => (
+                    Some(turn_resumed(
+                        conversation,
+                        execution,
+                        successor.as_str(),
+                        cause,
+                        unix_ms,
+                    )),
+                    turn("turn.resumed", conversation, execution)
+                        .id("next", turn_id(successor.as_str())),
+                ),
+                TurnResumption::Exhausted => (
+                    None,
+                    turn("turn.left_ended", conversation, execution).word("reason", "exhausted"),
+                ),
+                TurnResumption::Declined => (
+                    None,
+                    turn("turn.left_ended", conversation, execution).word("reason", "declined"),
+                ),
+            };
+            let told = Told::Passed {
+                conversation: conversation.to_owned(),
+                execution: execution.to_owned(),
+                event,
+            };
+            Some((told, fact.word("cause", cause)))
+        }
+        ExecutionAuditRecord::Attachment(record) => {
+            let name = match record.after() {
+                AttachmentAuditStage::Absent => "conversation.agent_start_dropped",
+                AttachmentAuditStage::Waiting => return None,
+                AttachmentAuditStage::Starting => "conversation.agent_starting",
+                AttachmentAuditStage::ContextPublished | AttachmentAuditStage::Attached => {
+                    "conversation.agent_started"
+                }
+                AttachmentAuditStage::Failed => "conversation.agent_start_failed",
+            };
+            let fact = Fact::new(name).id("conversation", record.session_id().as_str());
+            Some((
+                Told::OfNoTurn,
+                fact.word("cause", start_cause(record.cause())),
+            ))
+        }
         _ => None,
+    }
+}
+
+fn turn_id(execution: &str) -> &str {
+    let made_here = ["resume-", "screen-"];
+    if made_here.iter().any(|start| execution.starts_with(start)) {
+        execution.get(..MOST_ID).unwrap_or(execution)
+    } else {
+        execution
+    }
+}
+
+fn cut_short(reason: PermissionCancellationReasonView<'_>) -> &'static str {
+    match reason {
+        PermissionCancellationReasonView::SessionFailed
+        | PermissionCancellationReasonView::ExecutionFailed
+        | PermissionCancellationReasonView::DeadlineExceeded => "turn.failed",
+        PermissionCancellationReasonView::ProviderWithdrawal
+        | PermissionCancellationReasonView::SessionClosed
+        | PermissionCancellationReasonView::ExecutionFinished
+        | PermissionCancellationReasonView::EventConsumerDropped
+        | PermissionCancellationReasonView::SessionHandlesDropped
+        | PermissionCancellationReasonView::PolicyRefusal
+        | PermissionCancellationReasonView::Custom(_) => "turn.stopped",
+    }
+}
+
+fn start_cause(cause: AttachmentAuditCause) -> &'static str {
+    match cause {
+        AttachmentAuditCause::Started(AttachmentCause::Initial) => "initial",
+        AttachmentAuditCause::Started(AttachmentCause::Reopen) => "reopen",
+        AttachmentAuditCause::Started(AttachmentCause::AutomaticRecovery) => "automatic_recovery",
+        AttachmentAuditCause::AuthorizationAbandoned => "abandoned",
+        AttachmentAuditCause::Closed => "closed",
+        AttachmentAuditCause::Published => "published",
+        AttachmentAuditCause::Failed => "failed",
     }
 }
 

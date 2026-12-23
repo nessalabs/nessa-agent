@@ -4,12 +4,18 @@ use super::*;
 use nessa_sdk::{
     application::agent_execution::{
         agents::AgentError,
-        executions::{QueueAdmissionRecord, QueueSettlementRecord},
-        permissions::ActionContext,
+        executions::{
+            ExecutionController, QueueAdmissionRecord, QueueSettlementRecord,
+            SteeringAcknowledgementRecord,
+        },
+        permissions::{ActionContext, CancellationOrigin},
     },
     domain::agent_execution::{
-        executions::{ExecutionId, InvocationKind, SubmissionMode},
-        sessions::SessionId,
+        executions::{
+            ExecutionId, ExecutionOutcome, InvocationKind, SchedulingCause, SubmissionMode,
+        },
+        permissions::PermissionCancellationReason,
+        sessions::{ExecutionSessionId, SessionId},
     },
 };
 use nessa_telemetry::{Shape, Sink};
@@ -140,37 +146,190 @@ async fn a_failed_write_emits_nothing() {
 #[test]
 fn a_finished_turn_ends_the_span_of_the_one_conversation_that_admitted_it() {
     let mut admitted = Admitted::default();
-    admitted.remember("a", "turn-1");
-    assert_eq!(admitted.finished("turn-1").as_deref(), Some("a"));
+    admitted.remember("a", "turn-1", Run::here());
+    assert_eq!(admitted.finished("turn-1").unwrap().0, "a");
     // Told once: a second Finished for it ends nothing.
-    assert_eq!(admitted.finished("turn-1"), None);
+    assert!(admitted.finished("turn-1").is_none());
     // Never admitted here (say, before a restart): nothing to end.
-    assert_eq!(admitted.finished("turn-2"), None);
+    assert!(admitted.finished("turn-2").is_none());
 }
 
 #[test]
 fn two_conversations_running_one_execution_id_end_neither_span_rather_than_the_wrong_one() {
     let mut admitted = Admitted::default();
-    admitted.remember("a", "same");
-    admitted.remember("b", "same");
-    assert_eq!(admitted.finished("same"), None);
+    admitted.remember("a", "same", Run::here());
+    admitted.remember("b", "same", Run::here());
+    assert!(admitted.finished("same").is_none());
     // Once one has ended by its own queue record, the other is told apart.
     admitted.forget("a", "same");
-    assert_eq!(admitted.finished("same").as_deref(), Some("b"));
+    assert_eq!(admitted.finished("same").unwrap().0, "b");
 }
 
 #[test]
 fn past_its_bound_the_oldest_admission_is_forgotten() {
     let mut admitted = Admitted::default();
     for turn in 0..=MOST_REMEMBERED {
-        admitted.remember("a", &format!("turn-{turn}"));
+        admitted.remember("a", &format!("turn-{turn}"), Run::here());
     }
-    assert_eq!(admitted.finished("turn-0"), None);
-    assert_eq!(
-        admitted
-            .finished(&format!("turn-{MOST_REMEMBERED}"))
-            .as_deref(),
-        Some("a")
-    );
+    assert!(admitted.finished("turn-0").is_none());
+    let newest = admitted.finished(&format!("turn-{MOST_REMEMBERED}"));
+    assert_eq!(newest.unwrap().0, "a");
     assert!(admitted.order.len() <= MOST_REMEMBERED);
+}
+
+const CONVERSATION: &str = "00000000-0000-4000-8000-000000000001";
+
+fn finished(
+    turn: &str,
+    result: Result<ExecutionOutcome, PermissionCancellationReason>,
+) -> ExecutionAuditRecord {
+    let execution = ExecutionId::new(turn).unwrap();
+    let mut controller = ExecutionController::new(ExecutionSessionId::new("provider").unwrap());
+    controller.begin_execution(execution.clone()).unwrap();
+    if let Err(reason) = &result {
+        let _ = controller
+            .close(reason.clone(), CancellationOrigin::Runtime)
+            .unwrap();
+    }
+    let records = controller.finish_execution(&execution, result).unwrap();
+    records.into_iter().next().unwrap()
+}
+
+fn admitted(turn: &str) -> ExecutionAuditRecord {
+    ExecutionAuditRecord::QueueAdmitted(QueueAdmissionRecord::submitted(
+        SessionId::new(CONVERSATION).unwrap(),
+        ExecutionId::new(turn).unwrap(),
+        SubmissionMode::Queued,
+        ActionContext::new("owner", "credential", "request").unwrap(),
+    ))
+}
+
+#[tokio::test]
+async fn spec_devrun_010_a_turn_ends_in_the_run_that_asked_for_it_without_telemetry_too() {
+    let audit =
+        ObservedExecutionAudit::new(Arc::new(Audit(true)), Telemetry::default(), Arc::new(Fixed));
+    let told = crate::told_facts::Told::new();
+    let (first, second, elsewhere) = (told.begin(), told.begin(), told.begin());
+    first.carry(audit.record(admitted("turn-1"))).await.unwrap();
+    second
+        .carry(audit.record(admitted("turn-2")))
+        .await
+        .unwrap();
+    let ends = [
+        finished(
+            "turn-2",
+            Err(PermissionCancellationReason::session_failed()),
+        ),
+        finished("turn-1", Ok(ExecutionOutcome::Completed)),
+        finished(
+            "turn-3",
+            Err(PermissionCancellationReason::session_closed()),
+        ),
+    ];
+    for end in ends {
+        elsewhere.carry(audit.record(end)).await.unwrap();
+    }
+
+    let turn = |turn: &str| format!("conversation={CONVERSATION} turn={turn}");
+    assert_eq!(
+        told.in_run(&first),
+        [
+            format!("turn.admitted {} mode=queued", turn("turn-1")),
+            format!("turn.finished outcome=completed turn=turn-1 conversation={CONVERSATION}"),
+        ]
+    );
+    assert_eq!(
+        told.in_run(&second),
+        [
+            format!("turn.admitted {} mode=queued", turn("turn-2")),
+            format!("turn.failed cause=session_failed turn=turn-2 conversation={CONVERSATION}"),
+        ]
+    );
+    assert_eq!(
+        told.in_run(&elsewhere),
+        ["turn.stopped cause=session_closed turn=turn-3"]
+    );
+}
+
+#[tokio::test]
+async fn spec_devrun_010_a_turn_that_never_started_ends_in_its_run_and_one_that_joined_is_told() {
+    let (audit, ..) = observed(true);
+    let told = crate::told_facts::Told::new();
+    let (asked, elsewhere) = (told.begin(), told.begin());
+    let actor = ActionContext::new("owner", "credential", "request").unwrap();
+    let conversation = SessionId::new(CONVERSATION).unwrap();
+    for turn in ["turn-1", "turn-2"] {
+        asked.carry(audit.record(admitted(turn))).await.unwrap();
+    }
+    let ends = [
+        ExecutionAuditRecord::QueueSettled(records().1),
+        ExecutionAuditRecord::QueueSettled(
+            QueueSettlementRecord::cancelled(
+                conversation.clone(),
+                ExecutionId::new("turn-2").unwrap(),
+                InvocationKind::Queued,
+                None,
+                SchedulingCause::SessionClosed,
+                actor.clone(),
+                Some(actor.clone()),
+            )
+            .unwrap(),
+        ),
+        ExecutionAuditRecord::SteeringAcknowledged(
+            SteeringAcknowledgementRecord::provider_acknowledged(
+                conversation,
+                ExecutionId::new("turn-3").unwrap(),
+                ExecutionId::new("turn-0").unwrap(),
+                actor,
+            ),
+        ),
+    ];
+    for end in ends {
+        elsewhere.carry(audit.record(end)).await.unwrap();
+    }
+
+    let of = format!("conversation={CONVERSATION}");
+    assert_eq!(
+        told.in_run(&asked)[2..],
+        [
+            format!("turn.failed {of} turn=turn-1 cause=dispatch_failed"),
+            format!("turn.cancelled {of} turn=turn-2 cause=session_closed"),
+        ]
+    );
+    assert_eq!(
+        told.in_run(&elsewhere),
+        [format!(
+            "turn.joined_running_one {of} turn=turn-3 running=turn-0"
+        )]
+    );
+}
+
+#[tokio::test]
+async fn spec_devrun_010_a_turn_a_person_stopped_did_not_finish_and_a_resumed_one_has_an_id() {
+    let (audit, ..) = observed(true);
+    let resumed = format!("resume-1-{}", "ab".repeat(32));
+    let told = crate::told_facts::told_in(async {
+        audit.record(admitted(&resumed)).await.unwrap();
+        let stopped = finished(&resumed, Ok(ExecutionOutcome::Cancelled));
+        audit.record(stopped).await.unwrap();
+    })
+    .await;
+    let turn = format!("turn=resume-1-{}a", "ab".repeat(15));
+    assert_eq!(
+        told,
+        [
+            format!("turn.admitted conversation={CONVERSATION} {turn} mode=queued"),
+            format!("turn.stopped cause=cancelled {turn} conversation={CONVERSATION}"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_devrun_010_a_turn_whose_record_failed_is_not_told() {
+    let (audit, ..) = observed(false);
+    let told = crate::told_facts::told_in(async {
+        audit.record(admitted("turn-1")).await.unwrap_err();
+    })
+    .await;
+    assert!(told.is_empty());
 }

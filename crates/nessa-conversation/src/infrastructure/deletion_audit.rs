@@ -21,6 +21,7 @@ use crate::{
 };
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
+use nessa_telemetry::{Fact, Run};
 use serde_json::json;
 use std::{
     io::{Read, Write},
@@ -68,11 +69,16 @@ impl ConversationDeletionAudit for DurableConversationDeletionAudit {
             "observedAtMs": self.clock.unix_milliseconds(),
         });
         let directory = self.directory.clone();
+        let fact = Fact::new("conversation.deleted")
+            .id("conversation", &record.conversation_id.to_string())
+            .word("agentSession", provider_erasure(record.provider_erasure))
+            .id("request", &record.correlation_id);
         Box::pin(async move {
-            nessa_telemetry::blocking(move || {
+            let new = nessa_telemetry::blocking(move || {
                 let destination = directory.join(format!("{id}.json"));
                 if matches_stored(&destination, &id, &value)? {
-                    return sync_directory(&directory).map_err(|_| ConversationError::Audit);
+                    sync_directory(&directory).map_err(|_| ConversationError::Audit)?;
+                    return Ok(false);
                 }
                 let mut file =
                     PrivateTempFile::new_in(&directory).map_err(|_| ConversationError::Audit)?;
@@ -85,19 +91,25 @@ impl ConversationDeletionAudit for DurableConversationDeletionAudit {
                 // Published without replacing. Two deletes racing to write the
                 // first record meet here, and the later one is held to what the
                 // earlier one wrote instead of writing over it.
-                match file.publish(&destination) {
-                    Ok(()) => {}
+                let new = match file.publish(&destination) {
+                    Ok(()) => true,
                     Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
                         if !matches_stored(&destination, &id, &value)? {
                             return Err(ConversationError::Audit);
                         }
+                        false
                     }
                     Err(_) => return Err(ConversationError::Audit),
-                }
-                sync_directory(&directory).map_err(|_| ConversationError::Audit)
+                };
+                sync_directory(&directory).map_err(|_| ConversationError::Audit)?;
+                Ok(new)
             })
             .await
-            .map_err(|_| ConversationError::Audit)?
+            .map_err(|_| ConversationError::Audit)??;
+            if new {
+                Run::here().raise(fact);
+            }
+            Ok(())
         })
     }
 }

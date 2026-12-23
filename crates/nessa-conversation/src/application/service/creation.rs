@@ -95,7 +95,7 @@ impl ConversationService {
             }
         }
         let service = self.clone();
-        tokio::spawn(async move {
+        nessa_telemetry::spawn(async move {
             let _creation = creation;
             let _admission = service
                 .admit()

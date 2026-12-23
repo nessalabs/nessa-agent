@@ -180,7 +180,7 @@ impl ConversationService {
         on_admission: Option<Arc<dyn AdmissionNotice>>,
     ) -> Result<SubmittedCommand, MutationFailure<ConversationError>> {
         let service = self.clone();
-        tokio::spawn(async move {
+        nessa_telemetry::spawn(async move {
             let _threads = service.inner.thread_admission.clone().lock_owned().await;
             service
                 .submit_command_origin(
@@ -299,7 +299,7 @@ impl ConversationService {
         let delivery = Arc::new(Mutex::new(None));
         let captured = delivery.clone();
         let answer = message.expected_ask_id.clone().map(|ask| (id.clone(), ask));
-        let progress = tokio::spawn(async move {
+        let progress = nessa_telemetry::spawn(async move {
             let _admission = if selection.is_some() {
                 None
             } else {
@@ -470,7 +470,7 @@ impl ConversationService {
             .await
             .map_err(MutationFailure::Target)?;
         let service = self.clone();
-        tokio::spawn(async move {
+        nessa_telemetry::spawn(async move {
             let _admission = service
                 .admit()
                 .await
