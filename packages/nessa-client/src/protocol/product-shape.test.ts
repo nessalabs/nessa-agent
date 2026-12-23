@@ -4,6 +4,7 @@ import {
   productEventPayloads,
   productMethodResults,
   productShapeSources,
+  type ProductShapeName,
   type ProductShapeNode,
 } from "../generated/product-shapes.js"
 import {
@@ -34,15 +35,15 @@ describe("the generated shape table", () => {
       ...Object.values(productEventPayloads),
     ].flatMap((list) => list ?? [])
     expect(named.length).toBeGreaterThan(150)
-    for (const name of named) expect(productShape(name), name).toBeDefined()
+    for (const name of named) expect(productShapeSources, name).toHaveProperty(name)
   })
 
   it("compiles every pattern and resolves every reference", () => {
-    for (const name of Object.keys(productShapeSources))
-      for (const node of nodes(productShape(name)!)) {
+    for (const name of Object.keys(productShapeSources) as ProductShapeName[])
+      for (const node of nodes(productShape(name))) {
         if (node.pattern !== undefined)
           expect(() => new RegExp(node.pattern!, "u")).not.toThrow()
-        if (node.$ref !== undefined) expect(productShape(node.$ref)).toBeDefined()
+        if (node.$ref !== undefined) expect(productShapeSources).toHaveProperty(node.$ref)
       }
   })
 
@@ -52,7 +53,7 @@ describe("the generated shape table", () => {
     const calls = parse.mock.calls.length
     expect(productShape("AgentsListResult")).toBe(first)
     expect(parse.mock.calls.length).toBe(calls)
-    expect(productShape("toString")).toBeUndefined()
+    expect(productShape("toString" as ProductShapeName)).toBeUndefined()
     parse.mockRestore()
   })
 })

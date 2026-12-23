@@ -433,8 +433,9 @@ describe("a transcript", () => {
       ],
       approvals: [],
     }
-    const opened: (string | undefined)[] = []
-    const onOpen = (event: Event) => opened.push((event as CustomEvent<string>).detail)
+    const opened: unknown[] = []
+    const onOpen = (event: Event) =>
+      opened.push((event as CustomEvent<{ tab?: string }>).detail.tab)
     window.addEventListener("nessa:open-settings", onOpen)
     await shown(fakeSource(), stopped)
     const line = host.querySelector<HTMLElement>("[data-usage-stop]")

@@ -152,7 +152,7 @@ describe("the Share box", () => {
     await pick("Who can open it", "Only people you add")
     await press("button", "Publish")
     await settle()
-    expect(isOff("button", "Publish")).toBe(true)
+    expect(isOff("button", "Waiting for your key…")).toBe(true)
     expect(changes()).toEqual([])
     await press("button", "Ask my devices")
     await settle()
@@ -221,6 +221,42 @@ describe("the Share box", () => {
     expect(new Set(asked)).toEqual(new Set(["local"]))
     expect(maybe("button", "Ask my devices")).toBeDefined()
     expect(changes()).toEqual([])
+  })
+
+  it("[PAGEUI-012|test|typed-email-stays] keeps a half-typed address while another tab shows", async () => {
+    window_ = shareWindow("publish-live")
+    await window_.show(<ShareBoxHost />)
+    await act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
+    await press("tab", "People")
+    await type("Add someone by email", "ana@exam")
+    await press("tab", "Link")
+    await press("tab", "People")
+    expect(named("textbox", "Add someone by email")).toHaveProperty("value", "ana@exam")
+  })
+
+  it("[PAGEUI-010|test|key-wait-is-said] says that it waits for the key", async () => {
+    window_ = shareWindow("publish-new")
+    await window_.show(<ShareBoxHost />)
+    await act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
+    await pick("Who can open it", "Only people you add")
+    window_.setWeather({ kind: "slow" })
+    await press("button", "Publish")
+    expect(isOff("button", "Waiting for your key…")).toBe(true)
+  })
+
+  it("[PAGEUI-001|test|sign-in-on-its-computer] opens Accounts for the computer that holds the artifact", async () => {
+    const opened: unknown[] = []
+    const record = (event: Event) => opened.push((event as CustomEvent).detail)
+    window.addEventListener("nessa:open-settings", record)
+    try {
+      window_ = shareWindow("publish-sign-in")
+      await window_.show(<ShareBoxHost />)
+      await act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
+      await press("button", "Sign in with Nessa")
+      expect(opened).toEqual([{ tab: "accounts", environment: "local" }])
+    } finally {
+      window.removeEventListener("nessa:open-settings", record)
+    }
   })
 
   describe("closed while a press is on its way", () => {

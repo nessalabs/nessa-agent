@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
+import protocol from "../../../../protocol/product/v1.json"
 import { NessaRpcError } from "../application/rpc-error.js"
 import { DocErrorCode } from "../generated/product.js"
-import { productShape } from "../protocol/product-shape.js"
 import { toBase64 } from "./transfers.js"
 import {
   createDocsApi,
@@ -33,7 +33,13 @@ describe("live documents API", () => {
     ["DocPartResult", "data"],
     ["DocChanged", "data"],
   ])("sends pieces as large as the protocol's %s.%s takes", (name, field) => {
-    const longest = productShape(name)?.properties?.[field]?.maxLength
+    const { properties } = (
+      protocol.$defs as unknown as Record<
+        string,
+        { properties: Record<string, { maxLength?: number }> }
+      >
+    )[name]
+    const longest = properties[field].maxLength
     expect(toBase64(new Uint8Array(docPieceBytes)).length).toBe(longest)
   })
 

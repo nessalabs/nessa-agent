@@ -52,15 +52,23 @@ export function Stop({
       )
     case "signed_out":
     case "username_needed":
-      return <AccountNeeded signedOut={stop.kind === "signed_out"} onClose={onClose} />
+      return (
+        <AccountNeeded
+          signedOut={stop.kind === "signed_out"}
+          gatewayId={gatewayId}
+          onClose={onClose}
+        />
+      )
   }
 }
 
 function AccountNeeded({
   signedOut,
+  gatewayId,
   onClose,
 }: {
   signedOut: boolean
+  gatewayId: string
   onClose: () => void
 }) {
   return (
@@ -75,7 +83,7 @@ function AccountNeeded({
             size="30"
             onClick={() => {
               onClose()
-              openSettings("accounts")
+              openSettings("accounts", gatewayId)
             }}
           >
             {signedOut ? "Sign in with Nessa" : "Open Accounts"}

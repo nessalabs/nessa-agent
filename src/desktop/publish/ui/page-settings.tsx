@@ -55,6 +55,7 @@ function Settings({
 }: PageSettingsProps & { source: PublishSource }) {
   const sharing = useSharing(source, { pageId })
   const [tab, setTab] = useState<Tab>("general")
+  const email = useState("")
   const [asked, setAsked] = useState<PageAccess | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [merging, setMerging] = useState(false)
@@ -133,9 +134,9 @@ function Settings({
             ) : null}
             {shownTab === "people" ? (
               live.page.kind === "app" ? (
-                <AppPeople {...live} />
+                <AppPeople {...live} email={email} />
               ) : (
-                <PeopleList {...live} />
+                <PeopleList {...live} email={email} />
               )
             ) : null}
             {shownTab === "visits" ? (
