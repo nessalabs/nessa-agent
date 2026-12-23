@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use async_trait::async_trait;
@@ -282,6 +283,7 @@ pub struct Registry {
     pub rules: Result<u64, RuleChangeError>,
     pub leaves: Result<u64, RuleChangeError>,
     pub asked: Mutex<Vec<RuleChangeRequest>>,
+    pub reads: Arc<AtomicU32>,
 }
 
 impl Default for Registry {
@@ -306,12 +308,14 @@ impl Default for Registry {
             rules: Ok(5),
             leaves: Ok(5),
             asked: Mutex::default(),
+            reads: Arc::default(),
         }
     }
 }
 
 impl OrganizationRegistry for Registry {
     fn snapshot<'a>(&'a self, _: &'a OrganizationId) -> PortFuture<'a, OrganizationSnapshot> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
         Box::pin(async { self.held.clone() })
     }
 

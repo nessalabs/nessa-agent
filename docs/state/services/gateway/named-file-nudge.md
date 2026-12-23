@@ -14,19 +14,19 @@ summary: When the settled-turn observer reports a chain the chat's owner
   submission lock, the first decision for a chain is audited and stands, a nudge
   lost in a crash is dropped, and the gateway publishes nothing itself.
 sources:
-  - crates/nessa-conversation/src/application/service/settled_turns.rs
+  - crates/nessa-conversation/src/application/service/sending/settled_turns.rs
   - crates/nessa-conversation/src/application/ports.rs
   - crates/nessa-projection/src/projection.rs
   - src/desktop/workspace/model/named-file-nudge.ts
   - src/desktop/workspace/adapters/gateway/gateway-views.ts
-  - crates/nessa-conversation/src/application/service/named_file_nudge.rs
-  - crates/nessa-conversation/src/application/service/thread_reports.rs
+  - crates/nessa-conversation/src/application/service/sending/named_file_nudge.rs
+  - crates/nessa-conversation/src/application/service/sending/thread_reports.rs
   - crates/nessa-conversation-stores/src/infrastructure/named_file_nudge_audit.rs
   - crates/nessa-conversation-stores/src/infrastructure/folder_files.rs
   - crates/nessa-session-view/src/nudge.rs
-  - crates/nessa-conversation/src/application/service/background_tasks.rs
+  - crates/nessa-conversation/src/application/service/sending/background_tasks.rs
   - crates/nessa-conversation/src/application/service.rs
-  - crates/nessa-conversation/src/application/service/turn_origins.rs
+  - crates/nessa-conversation/src/application/service/sending/turn_origins.rs
   - crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/app_message.rs
   - crates/nessa-conversation/src/application/publish_file.rs
 sourceRevision: "c1968f862450edd853740b85230c2bc9b91b1b51"

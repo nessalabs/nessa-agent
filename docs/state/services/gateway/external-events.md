@@ -10,7 +10,7 @@ sources:
   - crates/nessa-gateway/src/external_events/entrypoint/http.rs
   - crates/nessa-gateway/src/external_events/application/admission.rs
   - crates/nessa-gateway/src/external_events/domain/value_objects/identity.rs
-  - crates/nessa-conversation/src/application/service/mutation.rs
+  - crates/nessa-conversation/src/application/service/sending/mutation.rs
   - crates/nessa-gateway/tests/external_events/ingress.rs
   - docs/design/external-events.md
 diagramLinks:

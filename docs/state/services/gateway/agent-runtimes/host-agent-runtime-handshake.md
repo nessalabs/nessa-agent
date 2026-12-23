@@ -17,8 +17,8 @@ sources:
   - crates/nessa-acp/src/sessions/binding.rs
   - crates/nessa-acp/src/sessions/deletion.rs
   - crates/nessa-acp/src/profile.rs
-  - crates/nessa-gateway/src/agents/application/reported_version.rs
-  - crates/nessa-gateway/src/agents/application/local_host_runtimes.rs
+  - crates/nessa-gateway-machines/src/agents/application/reported_version.rs
+  - crates/nessa-gateway-machines/src/agents/application/local_host_runtimes.rs
   - crates/nessa-server/src/composition/host_adapter.rs
   - crates/nessa-server/src/composition/agent.rs
 sourceRevision: "91fb29fef65e299785613c3428b0c413e05d70db"

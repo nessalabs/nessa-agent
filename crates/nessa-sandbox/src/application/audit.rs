@@ -31,6 +31,7 @@ pub enum EffectKind {
 pub enum EffectOutcome {
     Asked,
     Confirmed,
+    NotFound,
     Uncertain,
     Failed(String),
 }

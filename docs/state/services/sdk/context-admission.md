@@ -14,7 +14,7 @@ sources:
   - crates/nessa-agent-ports/src/agent_execution/providers/ports.rs
   - crates/nessa-agent-domain/src/agent_execution/sessions/value_objects/attachment.rs
   - crates/nessa-acp/src/vendors/claude/sessions/binding.rs
-  - crates/nessa-gateway/src/agents/infrastructure/vendors/claude/credentialed.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/vendors/claude/credentialed.rs
   - crates/nessa-acp/tests/acp/contracts/current_context.rs
   - docs/design/durable-sessions-resume.md
 model:

@@ -69,15 +69,16 @@ mod workspace;
 pub use chat_access::ChatAccess;
 pub(crate) use following::MOST_ANSWERS_WAITING;
 pub use guest::follow_guests;
-pub use guest_bridge_route::serve_bridge;
+pub use guest_bridge_route::{bridge_path, serve_bridge};
 pub use operational_limits::ConfiguredLimits;
 pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
+pub use org_link::ServiceLinks;
 pub use shares::restore_enterprise_offers;
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{
-    catalog_status, GatewayProver, GuestRoutes, InvalidSessionSettings, ProductDependencies,
-    ProductRouteState, SessionSettings,
+    catalog_status, GuestRoutes, InvalidSessionSettings, ProductDependencies, ProductRouteState,
+    SessionSettings,
 };
 
 mod agent37;
@@ -125,7 +126,6 @@ pub use issues::{
 pub use team_profiles::RegistryPresence;
 mod guest;
 mod guest_bridge_route;
-mod guest_dial;
 mod mcp_apps;
 pub mod mcp_servers;
 mod native;

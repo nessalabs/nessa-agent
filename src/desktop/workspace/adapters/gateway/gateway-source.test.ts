@@ -10,7 +10,6 @@ import { createHash } from "node:crypto"
 import described from "../../../../../protocol/defaults/agents-described.json"
 import { learnAgents } from "../../../../onboarding/model/onboarding"
 import {
-  NessaAttachmentError,
   NessaConnectionClosedError,
   NessaCredentialUnavailableError,
   RetryableConnectError,
@@ -3236,12 +3235,7 @@ describe("writes", () => {
     gateway.views.set(conversationS, view(conversationS))
     gateway.once("attachmentBegin", () =>
       Promise.reject(
-        new NessaAttachmentError(
-          "begin_refused",
-          undefined,
-          undefined,
-          "image_input_unsupported",
-        ),
+        new NessaRpcError("image_input_unsupported", "This model takes no images"),
       ),
     )
     const url = "data:image/png;base64,AQ=="
@@ -3270,6 +3264,35 @@ describe("writes", () => {
         code: "image-input-unsupported",
       },
     })
+    expect(gateway.count("send")).toBe(0)
+  })
+
+  it("W1: an image for a conversation the gateway does not hold ends as the session gone", async () => {
+    const { gateway, source } = started()
+    gateway.views.set(conversationS, view(conversationS))
+    gateway.once("attachmentBegin", () =>
+      Promise.reject(new NessaRpcError("conversation_not_found", "No such conversation")),
+    )
+    const url = "data:image/png;base64,AQ=="
+    await expect(
+      source.send({
+        sessionId: conversationS,
+        messageId: "m",
+        text: "Look",
+        images: [
+          {
+            id: "i",
+            kind: "image",
+            name: "shot.png",
+            mimeType: "image/png",
+            size: 1,
+            url,
+          },
+        ],
+        model,
+        initiator: "person",
+      }),
+    ).rejects.toMatchObject({ reason: "unknown-session" })
     expect(gateway.count("send")).toBe(0)
   })
 

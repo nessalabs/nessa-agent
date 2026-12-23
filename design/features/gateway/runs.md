@@ -47,6 +47,7 @@ sequenceDiagram
 | A call to our cloud | `send_to(service, request)` in that crate |
 | The window makes the id of each request it sends, so an error it gets has the run's id (`NessaRpcError.runId`) | `packages/nessa-client/src/protocol/run-id.ts` |
 | A request's run, over the socket or by HTTP (an upload, the pages of a sign-in), and an outage as its answer | `crates/nessa-gateway/src/product/request_runs.rs` |
+| The run of whoever asked an agent for something | `crates/nessa-conversation/src/application/callers_run.rs` |
 | Error lines and panics | `crates/nessa-gateway/src/core/logging.rs` |
 | Which adapters run | `crates/nessa-server/src/composition/telemetry.rs` |
 
@@ -68,6 +69,12 @@ Whoever begins runs is given a `Runs` by the composition: the requests in
 line, a panic and work without a run can be handed nothing. They use the one the
 process was given, as `tracing` does for the lines themselves.
 
+`nessa-sdk` knows nothing of runs. It has a port for what a host attached to its
+caller, `nessa_agent_ports::host_context`, and takes it along where it starts a task
+for that caller: an agent's start and end, another model, a new order of the queue.
+`callers_run.rs` in `nessa-conversation` answers it with the run. The task that
+works through an agent's queue takes nobody's, because it serves every sender.
+
 **To add an adapter:** implement `Sink` and add it in `composition/telemetry.rs`.
 One that sends anything off this computer is off until the person's
 configuration turns it on.
@@ -80,7 +87,7 @@ records. A fact may be lost and never stops anything.
 | ID | Rule | Check |
 | --- | --- | --- |
 | DEVRUN-001 | A failure names its run, what started it, the part, the step, the problem and the latest 30 steps before it. An answer that refuses is no failure. An answer that is an outage is one, told once, also to a read of records and when a full lane gives it. | `spec_devrun_001_*` |
-| DEVRUN-002 | Work belongs to the run it was given, and to no other. Work without one gets its own. A request that names its run by a well-formed id keeps that id. | `spec_devrun_002_*`; `pnpm architecture` refuses `spawn_blocking` (`blocking-runs.mjs`) |
+| DEVRUN-002 | Work belongs to the run it was given, and to no other. Work without one gets its own. A request that names its run by a well-formed id keeps that id. | `spec_devrun_002_*`; `scheduling::host_context` in `nessa-agent-engine`; `pnpm architecture` refuses `spawn_blocking` (`blocking-runs.mjs`) |
 | DEVRUN-003 | Every call to our cloud carries the run's id as `x-request-id`. A service that isn't reached, is too slow, breaks off or answers 500 or above is a failure of the run. So is a call its caller stopped waiting for after two seconds or more. A call fails once at most. | `spec_devrun_003_*` |
 | DEVRUN-004 | No document or message text, key, password, code, sign-in or link is in a record. A word is written in the program. An id is told only when it looks like one and is shorter than a key. In a path only plain words are told. An error line tells its place in the program, not its words. | `spec_devrun_004_*` |
 | DEVRUN-005 | The records are one private file and the one before it, 4 MiB each. The newest lines are there and whole after any order of short and long lines, restarts and lines cut off. | `spec_devrun_005_*`, every order of 6 steps |
@@ -88,7 +95,7 @@ records. A fact may be lost and never stops anything.
 | DEVRUN-007 | Nothing leaves this computer. The records never slow or stop the work: a full queue or a full disk loses them. | `a_full_queue_drops_and_counts`, `a_run_log_keeps_no_spans`, composition tests |
 | DEVRUN-008 | An outage, of our cloud or of the gateway, told in the share box, a page's settings, the toast of either, the account key's dialogs and rows, the syncing switch, the usage, the sign-in, the webhooks page and the toasts of the Library has its run as a code, `7K2M-Q4RT-9XWB`, which a button copies. A sign-in that ends after the browser opened keeps the run that started it, as `runId` of its status, when this computer could not save it or its record. A refusal, a connection that dropped and an answer that can't be read have none. | `[DEVRUN-008]`, `spec_devrun_008_*`, the stories `share-box-error-code`, `nessa-cloud-usage` and `nessa-cloud-webhooks` |
 | DEVRUN-009 | An error the window did not handle is one line in `host.log`: its name, the files and lines it came from and where it was drawn, never its words. Each kind is told once per window, and at most 50. | `[DEVRUN-009]` |
-| DEVRUN-010 | A change of a page, the sign-in, the account key, the vault, GitHub, voice, an app, an agent, a remote gateway, a conversation, its turns, a setting, the copies in our cloud, a shared page, an attachment, who builds a page, a linked device or gateway, rented machines, a tool's sign-in, or what an agent uses and asks in a conversation is a fact of the run that made it, told once its audit record is kept. A shared page has no such record: it is told once it is so. A request that is carried out again is told again, in its own run, except a choice about copies, which is kept once. Its name says what happened, and it says why. It never says who, which app, connector or website, a path, a file's name, what was asked or answered in words, or the name of what is in the vault. | `spec_devrun_010_*`, the stories `run-log-lost-answer`, `conversation-lifecycle-and-attachments` and `ask-card-always-allow-then-no-card` |
+| DEVRUN-010 | A change of a page, the sign-in, the account key, the vault, GitHub, voice, an app, an agent, a remote gateway, a conversation, its turns, a setting, the copies in our cloud, a shared page, an attachment, who builds a page, a linked device or gateway, rented machines, a tool's sign-in, a sandbox, what a backup needs to keep, or what an agent uses and asks in a conversation is a fact of the run that made it, told once its audit record is kept. A shared page has no such record: it is told once it is so. A request that is carried out again is told again, in its own run, except a choice about copies, which is kept once. Its name says what happened, and it says why. It never says who, which app, connector or website, a path, a file's name, what was asked or answered in words, or the name of what is in the vault. | `spec_devrun_010_*`, the stories `run-log-lost-answer`, `conversation-lifecycle-and-attachments`, `sandbox-lost-wake-refusal-and-retry` and `ask-card-always-allow-then-no-card` |
 
 ## Events
 
@@ -157,6 +164,12 @@ name is not a valid record, and `fact` in the other audits.
 | `tool_sign_in.step_requested`, `step_ended`, `team_sign_in.step_requested`, `step_ended` | the sign-in of a person, or of a team, to a tool takes a step, or an app is registered with GitHub for a team. For a person's sign-in, `phase` is where it stood at that moment: still `exchanging` when the first tokens were stored, `ready` when a refresh stored new ones, `revoking` when they were removed. There the end of `exchange` and of `refresh` is told as `store`, and one that failed before that has no `step_ended` | `act`, `server`, `phase`, `outcome` |
 | `machines.start_requested`, `started`, `start_failed`, `stopped`, `stop_failed`, `command_requested`, `command_succeeded`, `command_ended_with_an_error`, `command_failed`, `job_start_requested`, `job_started`, `job_start_failed`, `job_stopped`, `job_stop_failed` | machines are rented, given back or told to do something. `command_failed`: it could not be run | `cloud`, `size`, `machines` (how many), `cause`, `failure` |
 | `machines.account_connect_requested`, `account_connected`, `account_connect_failed`, `account_disconnect_requested`, `account_disconnected`, `account_disconnect_failed`, `sweep_failed`, `sweep_works_again` | the account at a cloud that rents machines changes, or Nessa can't look for machines whose time is up | `cloud` |
+| `backup.deletions_noted`, `backup.deletions_not_noted` | the list of what was deleted, unshared or revoked is brought up to date, so that a restored backup can't bring it back: after such a change and when Nessa starts (`cause` is `gateway`), or when a person asks (`person`). `not_noted`: the change itself holds, and the next one or the next start tries again. `listed`: how many are on the list | `listed`, `failure`, `cause` |
+| `backup.conversation_restored`, `backup.conversation_not_restored` | the first time that a conversation is opened after a restore, its history is fetched from the backup. A conversation deleted in the meantime tells nothing. `failure`: the backup's file is missing (`source-missing`), is another one than was accepted (`source-changed`), the list of what was deleted can't be read (`deletions_unreadable`), and so on | `conversation`, `failure` |
+| `sandbox.wake_requested`, `awake`, `reconnected`, `wake_failed`, `asleep`, `sleep_failed`, `taken_over`, `reset`, `destroying` | the machine that a team's conversation works on starts, sleeps or ends. `asleep`: the machine is at rest. `taken_over`: Nessa's store changed, and what the machine did since the last save stays behind. `last_save`: whether there is something to go on with | `conversation`, `machine` (the count of its machines), `last_save`, `cause`, `failure` |
+| `sandbox.work_saved`, `sandbox.work_lost` | a sandbox's files are saved before its machine stops; or the machine is gone or can't be reached any more, and what it did since the last save is lost | `conversation`, `machine`, `last_save`, `cause` |
+| `sandbox.machine_destroyed`, `machine_not_found`, `machine_not_destroyed`, `save_delete_asked`, `save_not_deleted` | a machine or an old save is given back to the cloud. `machine_not_destroyed`: the cloud didn't confirm it, so it may still run and cost money. It is told once for a machine, and Nessa asks again every minute while the cloud lists it. `machine_not_found`: the cloud lists no such machine, mostly because it is gone already; one that the cloud lists later is destroyed then | `conversation`, `machine`, `cause` |
+| `sandbox.check_failed`, `sandbox.check_works_again` | Nessa can't look after the sandboxes, or after one (`conversation`), as it does every minute. A machine that the cloud refuses to stop, so that it keeps costing money, is told so too, and `saves_unread` says that saves left over can't be listed. Told once until it works | `conversation`, `cause` |
 
 A shared page has a run for each connection, called `shared_page`. What a person's
 change of it does until the page is ready is in the run of that request; when two
@@ -191,6 +204,12 @@ none. Attachments, rented machines and sign-ins to tools have none either: the r
 their events. An app's change made by an upgrade of its store has no `request`. A sign-out that failed has
 no `failure`: its audit record doesn't say why either.
 
+The sandbox's audit is kept in memory only, so after a restart of Nessa these events
+are what is left. An upload of a save that ended without one is told as `sleep_failed`
+or `check_failed`. A sleep or a round that another change or another leader overtook is
+not a failure, nor is one that was done while its audit was full. Each sleep of an idle sandbox and each round of looking after them
+has a run of its own, `sandbox_sleep` and `sandbox_sweep`.
+
 ## Reading the records
 
 ```sh
@@ -223,10 +242,14 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
   be looked up, it isn't yet: that answer is a refusal too.
 - A panic while records are read is told in a run of its own, beside the failure of
   the read.
-- The start of an agent, another model for a running one and a new order of its queue
-  are told in runs of their own, one for each step: `nessa-sdk` does them in tasks that
-  don't carry the run. `request` or `conversation` joins them. The same goes for the
-  delivery of a file to an agent, which `delivery` joins.
+- The delivery of a file with a queued message is told in a run of its own, which
+  `delivery` joins: the agent's queue does it, and the queue works for every sender.
+- The start and end of a helper an agent starts itself are told in runs of their own:
+  the coordinator of helpers in `nessa-agent-engine` does them in plain tasks.
 - Who sees a review, and an allowed use of a connector or read of the changes, are not
   told: one comes with every refresh or request, and nothing changes by it. Their
-  audit records have them.
+  audit records have them. Nor is where a sandbox connects to, for the same reason.
+- The commands that check, stage and accept a backup are programs of their own that
+  print their answer. They have no run. Making a backup isn't in the product yet.
+- Nothing in the product destroys a sandbox for good yet, so nobody sees
+  `sandbox.destroying` today.

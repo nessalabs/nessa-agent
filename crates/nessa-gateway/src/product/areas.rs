@@ -120,6 +120,18 @@ answered_by_areas! {
     ShareOffer
     ShareOfferRevoke
     ShareOffers
+    OrgLink
+    OrgUnlink
+    OrgLinkStatus
+    OrgGatewayProof
+    GuestKey
+    GuestDial
+    GuestHangUp
+    CredentialIssue
+    CredentialIssueWindow
+    CredentialList
+    CredentialRevoke
+    BrowserLoginCode
 }
 
 pub(super) use answered_by_an_area;
