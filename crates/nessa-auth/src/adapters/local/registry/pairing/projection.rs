@@ -1,8 +1,8 @@
 //! Pairing history lives inside the existing registry, with one replay owner.
 use super::owner_phone_original::StoredOwnerPhoneOriginal;
 use crate::application::dto::{
-    CredentialGrantDto, CredentialMetadataDto, CredentialTransitionDto, InitiatorDto,
-    IssuanceCauseDto, TransitionCauseDto,
+    CredentialMetadataDto, CredentialTransitionDto, InitiatorDto, IssuanceCauseDto,
+    TransitionCauseDto,
 };
 use crate::application::pairing::{OwnerPhoneOriginalReceipt, VerifiedOwnerPhoneDeviceProof};
 use crate::domain::{
@@ -263,6 +263,9 @@ impl StoredPairing {
         // restore owns source/approval/key/digest agreement with the stored original.
         let record = self.restore(canonical)?;
         let original = self.owner_phone_request()?.ok_or(PairingError::Conflict)?;
+        if !self.still_signed() {
+            return Err(PairingError::Conflict);
+        }
         let (_, _, digest) = record
             .owner_phone_approval()
             .ok_or(PairingError::Conflict)?;
@@ -279,16 +282,21 @@ impl StoredPairing {
             .iter()
             .any(|step| matches!(step.event, StoredEvent::Activate { .. }))
     }
-    fn gave(&self, intent: &ConsentIntent, grants: &[CredentialGrantDto]) -> bool {
-        let actions = grants.iter().map(|grant| grant.action.as_str());
-        match self.owner_phone_request() {
-            Ok(Some(signed)) => actions.eq(signed
-                .capabilities()
-                .iter()
-                .map(|grant| grant.action().as_str())),
-            Ok(None) => intent.class().recorded(intent.resource().clone(), actions) == Ok(true),
-            Err(_) => false,
-        }
+    pub(super) fn still_signed(&self) -> bool {
+        self.owner_phone_original
+            .as_ref()
+            .is_none_or(StoredOwnerPhoneOriginal::still_signed)
+    }
+    pub(crate) fn still_given(
+        &self,
+        intent: &ConsentIntent,
+        metadata: &CredentialMetadataDto,
+    ) -> bool {
+        self.still_signed()
+            && intent
+                .grants()
+                .map(|grant| grant.action().as_str())
+                .eq(metadata.grants.iter().map(|grant| grant.action.as_str()))
     }
     pub(crate) fn credential_binding_matches(
         &self,
@@ -330,7 +338,6 @@ impl StoredPairing {
                 && credential.organization_id() == intent.resource().organization_id()
                 && metadata.audience_id == intent.audience().as_str()
                 && metadata.expires_at.is_none()
-                && self.gave(intent, &metadata.grants)
                 && metadata.grants.iter().all(|stored| {
                     stored.resource.organization_id == intent.resource().organization_id().as_str()
                         && stored.resource.id == intent.resource().id().as_str()

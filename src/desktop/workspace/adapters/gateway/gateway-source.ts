@@ -103,14 +103,13 @@ import {
   isRetryableConnectionError,
   NessaConnectionClosedError,
   RetryableConnectError,
-  NessaAttachmentError,
   NessaConversationControlError,
   NessaConversationMutationError,
   NessaRpcError,
+  refusalCode,
   NessaSessionUnavailableError,
   subscriptionLimits,
   type AgentsApi,
-  type AttachmentApi,
   type ChannelApi,
   type ConnectionState,
   type ConversationApi,
@@ -167,6 +166,7 @@ import {
   AttachmentStagingError,
   stageFile,
   stageImage,
+  type UploadingClient,
   uploadFailureSummary,
   worthRetrying,
 } from "../../../../conversation"
@@ -228,8 +228,8 @@ export interface GatewayClient {
     | "delete"
   > &
     Partial<Pick<ConversationApi, "message" | "startFresh" | "whoami">>
-  /** Where a message's images are put before it names them. */
-  readonly attachments: Pick<AttachmentApi, "begin" | "upload">
+  readonly calls: UploadingClient["calls"]
+  readonly files: UploadingClient["files"]
   readonly team?: TeamApi
   readonly subscriptions: Pick<SubscriptionApi, "view" | "list">
   /** The person's channels, which the index lists and a new session names. */
@@ -2744,7 +2744,7 @@ function fileStandIn(file: DraftImage): UploadedFileAttachment {
 
 /** Puts one of a message's images into its conversation (`upload`, `stageImage`). */
 function uploadImage(
-  connected: Pick<GatewayClient, "attachments">,
+  connected: UploadingClient,
   conversationId: string,
   image: DraftImage,
   read: ImageBytes,
@@ -2752,13 +2752,13 @@ function uploadImage(
   ended: AbortSignal,
 ): Promise<ImageAttachment> {
   return upload(image, read, clock, ended, (described, bytes, staging) =>
-    stageImage(() => connected.attachments, conversationId, described, bytes, staging),
+    stageImage(() => connected, conversationId, described, bytes, staging),
   )
 }
 
 /** Puts one of a message's other files into its conversation (`upload`, `stageFile`). */
 function uploadFile(
-  connected: Pick<GatewayClient, "attachments">,
+  connected: UploadingClient,
   conversationId: string,
   file: DraftImage,
   read: ImageBytes,
@@ -2767,7 +2767,7 @@ function uploadFile(
 ): Promise<UploadedFileAttachment> {
   return upload(file, read, clock, ended, (described, bytes, staging) =>
     stageFile(
-      () => connected.attachments,
+      () => connected,
       conversationId,
       { ...described, name: file.name },
       bytes,
@@ -2818,8 +2818,7 @@ async function upload<T>(
     // same answer to the message itself is (`reasonFor`).
     const gone =
       error.reason === "conversation-deleted" ||
-      (error.cause instanceof NessaAttachmentError &&
-        error.cause.refusal === "conversation_not_found")
+      refusalCode(error) === "conversation_not_found"
     throw new WorkspaceSourceError(
       gone
         ? "unknown-session"

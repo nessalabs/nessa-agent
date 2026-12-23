@@ -9,7 +9,7 @@
 // owns (scripts/workspace-lints.test.mjs lists it).
 #![allow(clippy::disallowed_types)]
 
-use crate::timer::clock;
+use nessa_timer::clock;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ExitStatus};

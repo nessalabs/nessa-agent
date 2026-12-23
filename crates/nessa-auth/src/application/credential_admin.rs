@@ -8,6 +8,13 @@ use super::{
     ports::{AccessError, CredentialEvidence, PortFuture},
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CredentialListing {
+    pub credentials: Vec<CredentialMetadataDto>,
+    pub outdated: BTreeSet<String>,
+}
 
 /// Composition selects the issuing use case; this is not a policy decision.
 /// Offline provisioning and recovery have separate entry points.
@@ -137,7 +144,7 @@ pub trait CredentialAdmin: Send + Sync {
     fn list<'a>(
         &'a self,
         request: ListCredentialsRequest,
-    ) -> PortFuture<'a, Vec<CredentialMetadataDto>, CredentialAdminError>;
+    ) -> PortFuture<'a, CredentialListing, CredentialAdminError>;
     /// Commit an idempotent revocation and return its evidence with the registry revision.
     fn revoke<'a>(
         &'a self,

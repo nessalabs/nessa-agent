@@ -214,7 +214,7 @@ async fn actual_supersession_records_preserve_offline_actor_and_distinct_auth_ti
                     "panel",
                     "first".into(),
                     "surface-one".into(),
-                    vec!["server.read".into()],
+                    vec!["machines.read".into(), "agents.read".into()],
                     20,
                     None,
                 )
@@ -225,7 +225,7 @@ async fn actual_supersession_records_preserve_offline_actor_and_distinct_auth_ti
                     "panel",
                     "second".into(),
                     "surface-two".into(),
-                    vec!["server.read".into()],
+                    vec!["machines.read".into(), "agents.read".into()],
                     19,
                     None,
                 )

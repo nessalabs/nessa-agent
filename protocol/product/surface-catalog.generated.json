@@ -412,14 +412,14 @@
     {
       "name": "server.health",
       "params": null,
-      "grant": "server.read",
+      "grant": "machines.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "server.reach",
       "params": null,
-      "grant": "server.read",
+      "grant": "machines.read",
       "readOnly": true,
       "destructive": false
     },
@@ -601,14 +601,14 @@
     {
       "name": "conversation.recordsHead",
       "params": "ConversationRecordsHeadParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "conversation.recordsPage",
       "params": "ConversationRecordsPageParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "readOnly": true,
       "destructive": false
     },
@@ -839,35 +839,35 @@
     {
       "name": "artifact.read",
       "params": "ArtifactReadParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "artifact.get",
       "params": "ArtifactGetParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "artifact.versions",
       "params": "ArtifactVersionsParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "artifact.library",
       "params": "ArtifactLibraryParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "artifact.opened",
       "params": "ArtifactOpenedParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "readOnly": false,
       "destructive": false
     },
@@ -881,14 +881,14 @@
     {
       "name": "artifact.comments",
       "params": "ArtifactCommentsParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "artifact.replies",
       "params": "ArtifactRepliesParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "readOnly": true,
       "destructive": false
     },
@@ -923,7 +923,7 @@
     {
       "name": "agentAccount.list",
       "params": null,
-      "grant": "server.read",
+      "grant": "agents.read",
       "readOnly": true,
       "destructive": false
     },
@@ -972,14 +972,14 @@
     {
       "name": "agents.list",
       "params": null,
-      "grant": "server.read",
+      "grant": "agents.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "agents.describe",
       "params": null,
-      "grant": "server.read",
+      "grant": "agents.read",
       "readOnly": true,
       "destructive": false
     },
@@ -1007,7 +1007,7 @@
     {
       "name": "agents.runtimeStatus",
       "params": null,
-      "grant": "server.read",
+      "grant": "agents.read",
       "readOnly": true,
       "destructive": false
     },
@@ -1049,21 +1049,21 @@
     {
       "name": "conversation.catalogueHead",
       "params": "ConversationCatalogueHeadParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "conversation.catalogueManifest",
       "params": "ConversationCatalogueManifestParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "conversation.catalogueResolve",
       "params": "ConversationCatalogueResolveParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "readOnly": true,
       "destructive": false
     },
@@ -1238,7 +1238,7 @@
     {
       "name": "phone.endpoint",
       "params": "PhoneEndpointParams",
-      "grant": "server.read",
+      "grant": "machines.read",
       "readOnly": true,
       "destructive": false
     },
@@ -1343,7 +1343,7 @@
     {
       "name": "devices.list",
       "params": null,
-      "grant": "server.read",
+      "grant": "machines.read",
       "readOnly": true,
       "destructive": false
     },
@@ -1441,7 +1441,7 @@
     {
       "name": "remote.list",
       "params": null,
-      "grant": "server.read",
+      "grant": "machines.read",
       "readOnly": true,
       "destructive": false
     },
@@ -1651,28 +1651,28 @@
     {
       "name": "conversation.whoami",
       "params": "ConversationWhoamiParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "conversation.readTranscript",
       "params": "ConversationReadTranscriptParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "conversation.searchTranscript",
       "params": "ConversationSearchTranscriptParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "conversation.readAttachment",
       "params": "ConversationReadAttachmentParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "readOnly": true,
       "destructive": false
     },
@@ -1987,7 +1987,7 @@
     {
       "name": "voice.read",
       "params": "VoiceReadParams",
-      "grant": "conversation.read",
+      "grant": "voice.read",
       "readOnly": true,
       "destructive": false
     },
@@ -2358,7 +2358,7 @@
     {
       "name": "enterprise.people",
       "params": "EnterprisePeopleParams",
-      "grant": "conversation.read",
+      "grant": "organization.read",
       "readOnly": true,
       "destructive": false
     },
@@ -2428,7 +2428,7 @@
     {
       "name": "visitor.statement",
       "params": "VisitorStatementParams",
-      "grant": "visitor.statement",
+      "grant": "organization.visit",
       "readOnly": false,
       "destructive": false
     },
@@ -2680,7 +2680,7 @@
     {
       "name": "artifact.chats",
       "params": "ArtifactChatsParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "readOnly": true,
       "destructive": false
     },
@@ -2701,7 +2701,7 @@
     {
       "name": "folder.list",
       "params": "FolderListParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "readOnly": true,
       "destructive": false
     },

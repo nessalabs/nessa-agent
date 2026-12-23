@@ -46,13 +46,14 @@ export default story(
     })
 
     const digest = `sha256:${createHash("sha256").update(TINY_PNG).digest("hex")}`
-    const beginning = await client.attachments.begin(
-      conversationId,
-      { digest, mimeType: "image/png", size: TINY_PNG.length },
+    const beginning = await client.calls.sessions.beginAttachmentUpload(
+      { conversationId, digest, mimeType: "image/png", size: TINY_PNG.length },
       { requestId: `eval-attachment-${world.id}` },
     )
     assert.equal(beginning.state, "upload_required")
-    const uploaded = await client.attachments.upload(beginning.ticket, {
+    assert.ok(beginning.ticket)
+    const uploaded = await client.files.upload({
+      ticket: beginning.ticket,
       mimeType: "image/png",
       bytes: new Blob([TINY_PNG], { type: "image/png" }),
     })

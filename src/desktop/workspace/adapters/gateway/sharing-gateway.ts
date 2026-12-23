@@ -279,7 +279,11 @@ function choicesOf([session, credentials]: Awaited<
 >): SharingChoices {
   return {
     targets: credentials.credentials.flatMap((credential) => {
-      const device = linkedDeviceOf(credential, session.credentialId)
+      const device = linkedDeviceOf(
+        credential,
+        session.credentialId,
+        credentials.outdated,
+      )
       return device?.access === "shared" ? [device] : []
     }),
     limits: toolPolicyBounds,

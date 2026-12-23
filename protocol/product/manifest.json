@@ -62,14 +62,14 @@
     },
     "server.health": {
       "params": null,
-      "grant": "server.read",
+      "grant": "machines.read",
       "right": "devices.read.everywhere",
       "lane": "requests",
       "result": null
     },
     "server.reach": {
       "params": null,
-      "grant": "server.read",
+      "grant": "machines.read",
       "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "ServerReachResult"
@@ -248,13 +248,13 @@
     },
     "conversation.recordsHead": {
       "params": "ConversationRecordsHeadParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "lane": "recordReads",
       "result": "ConversationRecordsHeadResult"
     },
     "conversation.recordsPage": {
       "params": "ConversationRecordsPageParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "lane": "recordReads",
       "result": "ConversationRecordsPageResult"
     },
@@ -473,7 +473,7 @@
     "artifact.read": {
       "guest": true,
       "params": "ArtifactReadParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "right": "artifacts.read",
       "lane": "artifactReads",
       "result": "ArtifactReadResult"
@@ -481,7 +481,7 @@
     "artifact.get": {
       "guest": true,
       "params": "ArtifactGetParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "right": "artifacts.read",
       "lane": "requests",
       "result": "ArtifactGetResult"
@@ -489,21 +489,21 @@
     "artifact.versions": {
       "guest": true,
       "params": "ArtifactVersionsParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "right": "artifacts.read",
       "lane": "requests",
       "result": "ArtifactVersionsResult"
     },
     "artifact.library": {
       "params": "ArtifactLibraryParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "right": "artifacts.read",
       "lane": "requests",
       "result": "ArtifactLibraryResult"
     },
     "artifact.opened": {
       "params": "ArtifactOpenedParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "lane": "controls",
       "result": "ArtifactOpenedResult"
     },
@@ -530,14 +530,14 @@
     },
     "record.list": {
       "params": "AppRecordListParams",
-      "grant": "conversation.read",
+      "grant": "records.read",
       "right": "records.read",
       "lane": "controls",
       "result": "AppRecordListResult"
     },
     "record.read": {
       "params": "AppRecordReadParams",
-      "grant": "conversation.read",
+      "grant": "records.read",
       "right": "records.read",
       "lane": "controls",
       "result": "AppRecordReadResult"
@@ -558,7 +558,7 @@
     },
     "reference.open": {
       "params": "ReferenceOpenParams",
-      "grant": "conversation.read",
+      "grant": "window.change",
       "right": "workspace.change",
       "lane": "controls",
       "result": "ReferenceOpenResult"
@@ -566,7 +566,7 @@
     "artifact.comments": {
       "guest": true,
       "params": "ArtifactCommentsParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "right": "artifacts.read",
       "lane": "requests",
       "result": "ArtifactCommentsResult"
@@ -574,7 +574,7 @@
     "artifact.replies": {
       "guest": true,
       "params": "ArtifactRepliesParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "right": "artifacts.read",
       "lane": "requests",
       "result": "ArtifactRepliesResult"
@@ -619,7 +619,7 @@
     },
     "agentAccount.list": {
       "params": null,
-      "grant": "server.read",
+      "grant": "agents.read",
       "lane": "requests",
       "result": "AgentAccountListResult"
     },
@@ -661,14 +661,14 @@
     },
     "agents.list": {
       "params": null,
-      "grant": "server.read",
+      "grant": "agents.read",
       "right": "agents.read",
       "lane": "requests",
       "result": "AgentsListResult"
     },
     "agents.describe": {
       "params": null,
-      "grant": "server.read",
+      "grant": "agents.read",
       "right": "agents.read",
       "lane": "requests",
       "result": "AgentsDescribeResult"
@@ -696,7 +696,7 @@
     },
     "agents.follow": {
       "params": "AgentsFollowParams",
-      "grant": "server.read",
+      "grant": "agents.read",
       "lane": "requests",
       "result": "EmptyResult",
       "change": "AgentsListResult"
@@ -710,7 +710,7 @@
     },
     "agents.runtimeStatus": {
       "params": null,
-      "grant": "server.read",
+      "grant": "agents.read",
       "right": "agents.read",
       "lane": "requests",
       "result": "AgentsRuntimeStatusResult"
@@ -750,19 +750,19 @@
     },
     "conversation.catalogueHead": {
       "params": "ConversationCatalogueHeadParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "lane": "recordReads",
       "result": "ConversationCatalogueHeadResult"
     },
     "conversation.catalogueManifest": {
       "params": "ConversationCatalogueManifestParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "lane": "recordReads",
       "result": "ConversationCatalogueManifestResult"
     },
     "conversation.catalogueResolve": {
       "params": "ConversationCatalogueResolveParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "lane": "recordReads",
       "result": "ConversationCatalogueResolveResult"
     },
@@ -960,13 +960,13 @@
     },
     "apps.transferRead": {
       "params": "AppsTransferReadParams",
-      "grant": "conversation.read",
+      "grant": "plugins.read",
       "lane": "requests",
       "result": "AppsTransferReadResult"
     },
     "phone.endpoint": {
       "params": "PhoneEndpointParams",
-      "grant": "server.read",
+      "grant": "machines.read",
       "lane": "requests",
       "result": "PhoneDiscovery"
     },
@@ -1056,7 +1056,7 @@
     },
     "devices.list": {
       "params": null,
-      "grant": "server.read",
+      "grant": "machines.read",
       "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "DevicesListResult"
@@ -1141,7 +1141,7 @@
     },
     "remote.list": {
       "params": null,
-      "grant": "server.read",
+      "grant": "machines.read",
       "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "RemoteListResult"
@@ -1392,25 +1392,25 @@
     },
     "conversation.whoami": {
       "params": "ConversationWhoamiParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "lane": "requests",
       "result": "SessionIdentity"
     },
     "conversation.readTranscript": {
       "params": "ConversationReadTranscriptParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "lane": "requests",
       "result": "TranscriptPage"
     },
     "conversation.searchTranscript": {
       "params": "ConversationSearchTranscriptParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "lane": "requests",
       "result": "TranscriptPage"
     },
     "conversation.readAttachment": {
       "params": "ConversationReadAttachmentParams",
-      "grant": "conversation.read",
+      "grant": "sessions.history",
       "lane": "artifactReads",
       "result": "TranscriptAttachmentRange"
     },
@@ -1713,7 +1713,7 @@
     },
     "voice.read": {
       "params": "VoiceReadParams",
-      "grant": "conversation.read",
+      "grant": "voice.read",
       "lane": "requests",
       "result": "VoiceReadResult"
     },
@@ -2155,7 +2155,7 @@
     },
     "enterprise.people": {
       "params": "EnterprisePeopleParams",
-      "grant": "conversation.read",
+      "grant": "organization.read",
       "lane": "requests",
       "result": "EnterprisePeopleResult"
     },
@@ -2216,7 +2216,7 @@
     },
     "visitor.statement": {
       "params": "VisitorStatementParams",
-      "grant": "visitor.statement",
+      "grant": "organization.visit",
       "lane": "requests",
       "result": "VisitorStatementResult"
     },
@@ -2438,7 +2438,7 @@
     },
     "artifact.chats": {
       "params": "ArtifactChatsParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "lane": "requests",
       "result": "ArtifactChatsResult"
     },
@@ -2456,14 +2456,14 @@
     },
     "artifact.follow": {
       "params": "ArtifactFollowParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "lane": "requests",
       "result": "EmptyResult",
       "change": "ArtifactFollowed"
     },
     "folder.list": {
       "params": "FolderListParams",
-      "grant": "conversation.read",
+      "grant": "artifacts.read",
       "lane": "requests",
       "result": "FolderListResult"
     },
@@ -2493,25 +2493,25 @@
     },
     "doc.join": {
       "params": "DocJoinParams",
-      "grant": "conversation.read",
+      "grant": "docs.read",
       "lane": "artifactReads",
       "result": "DocJoinResult"
     },
     "doc.keep": {
       "params": "DocKeepParams",
-      "grant": "conversation.read",
+      "grant": "docs.read",
       "lane": "artifactReads",
       "result": "DocKeepResult"
     },
     "doc.personKey": {
       "params": null,
-      "grant": "conversation.read",
+      "grant": "docs.read",
       "lane": "requests",
       "result": "DocPersonKeyResult"
     },
     "doc.part": {
       "params": "DocPartParams",
-      "grant": "conversation.read",
+      "grant": "docs.read",
       "lane": "artifactReads",
       "result": "DocPartResult"
     },
@@ -2523,7 +2523,7 @@
     },
     "doc.presence": {
       "params": "DocPresenceParams",
-      "grant": "conversation.read",
+      "grant": "docs.read",
       "lane": "requests",
       "result": "EmptyResult"
     },
@@ -2535,7 +2535,7 @@
     },
     "doc.leave": {
       "params": "DocLeaveParams",
-      "grant": "conversation.read",
+      "grant": "docs.read",
       "lane": "requests",
       "result": "EmptyResult"
     },

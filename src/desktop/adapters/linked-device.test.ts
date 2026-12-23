@@ -19,17 +19,27 @@ const credential = (principalId: string, actions: string[]) => ({
 
 it("never takes an outside app's key for a linked device, whatever its grants", () => {
   const phone = [...ownerPhonePermissions]
-  expect(linkedDeviceOf(credential("person", phone), "mine")).toMatchObject({
+  expect(linkedDeviceOf(credential("person", phone), "mine", new Set())).toMatchObject({
     access: "full",
   })
   expect(
-    linkedDeviceOf(credential(outsidePrincipal("1", "Board", 256), phone), "mine"),
+    linkedDeviceOf(
+      credential(outsidePrincipal("1", "Board", 256), phone),
+      "mine",
+      new Set(),
+    ),
   ).toBeUndefined()
 })
 
-it("still lists a phone paired before the permissions were split, so it can be removed", () => {
-  const before = ["conversation.read", "conversation.write", "server.read"]
-  expect(linkedDeviceOf(credential("person", before), "mine")).toMatchObject({
-    access: "outdated",
-  })
+it("[AUTHZ-009|test|made-again-is-listed] lists what the gateway says to make again, whatever it holds", () => {
+  for (const actions of [["nobody.used"], [...ownerPhonePermissions]]) {
+    const device = credential("person", actions)
+    expect(linkedDeviceOf(device, "mine", new Set([device.id]))).toMatchObject({
+      access: "outdated",
+    })
+    expect(linkedDeviceOf(device, device.id, new Set([device.id]))).toBeUndefined()
+  }
+  expect(
+    linkedDeviceOf(credential("person", ["nobody.used"]), "mine", new Set()),
+  ).toBeUndefined()
 })

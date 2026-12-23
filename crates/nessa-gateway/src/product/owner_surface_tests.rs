@@ -2,7 +2,6 @@ use super::guest_bridge_route::bridge_admits;
 use super::session_journal::SocketJournal;
 use super::state::{ProductDependencies, ProductRouteState};
 use super::{second_right, shares};
-use crate::agents::application::{AgentProbe, AgentProbeEvidence};
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::dto::CredentialTransitionDto;
 use nessa_auth::application::origin::CredentialOrigin;
@@ -20,6 +19,7 @@ use nessa_auth::domain::{
     MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
     Resource, ResourceId,
 };
+use nessa_gateway_machines::agents::application::{AgentProbe, AgentProbeEvidence};
 use nessa_protocol::product::generated::ProductMethod;
 use nessa_protocol::product_contract::generated::SessionCloseReason;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -201,7 +201,11 @@ fn error_code(message: &OutgoingMessage) -> Option<String> {
 
 #[tokio::test]
 async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
-    let grants = &nessa_types::permissions::work_and(&["conversation.read", "credential.manage"]);
+    let grants = &nessa_types::permissions::work_and(&[
+        "sessions.history",
+        "artifacts.read",
+        "credential.manage",
+    ]);
     let paired_snap = snapshot_for("cred-paired", IssuanceCause::DevicePairing, grants);
     let owner_snap = snapshot_for("cred-owner", IssuanceCause::Bootstrap, grants);
     let unavail_snap = snapshot_for("cred-unavail", IssuanceCause::Bootstrap, grants);

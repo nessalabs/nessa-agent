@@ -123,7 +123,7 @@ async fn cloud_usage_says_why_it_has_no_numbers() {
 async fn cloud_usage_needs_an_admin_who_manages_credentials() {
     for (role, grants) in [
         (MembershipRole::Member, MANAGES),
-        (MembershipRole::Admin, &["server.read"][..]),
+        (MembershipRole::Admin, &["machines.read", "agents.read"][..]),
     ] {
         let refused = asked(role, grants, Some(Ok(example())), json!("params")).await;
         assert_eq!(refused["error"]["code"], "forbidden");

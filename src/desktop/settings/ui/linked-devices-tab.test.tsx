@@ -762,7 +762,7 @@ describe("Linked devices", () => {
         <LinkedDevicesTab />
       </LinkedDevicesProvider>,
     )
-    expect(host.textContent).toContain("Your phone · pair it again")
+    expect(host.textContent).toContain("Older sign-in · set it up again")
     const enabled = (action: string) =>
       host.querySelector<HTMLButtonElement>(`[data-linked-action='${action}']`)?.disabled
     expect(enabled("approve")).toBe(false)

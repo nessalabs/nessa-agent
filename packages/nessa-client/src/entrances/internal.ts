@@ -261,3 +261,4 @@ export type {
   ShareOffersResult,
 } from "../generated/product.js"
 export { FOLLOW_STEADY_MS } from "../domain/model/follow.js"
+export { storedAttachment } from "../protocol/attachment-validate.js"

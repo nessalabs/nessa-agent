@@ -44,7 +44,7 @@ export default story(
     await owner.conversation.delete(chat)
 
     const file = { digest: sha256(PLAN), mimeType: "text/markdown", size: plan.size }
-    const bytes = await owner.attachments.fetch({ artifactId }, file)
+    const bytes = await owner.files.read({ artifactId, ...file })
     assert.equal(await bytes.text(), PLAN, "its file is read without a chat")
     assert.deepEqual((await owner.artifacts.chats({ artifactId })).chats, [])
 

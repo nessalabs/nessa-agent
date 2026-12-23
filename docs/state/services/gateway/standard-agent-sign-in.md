@@ -13,9 +13,9 @@ summary: A catalog (standard-acp) agent has no sign-in file Nessa knows how to
   launch. One runs at a time per agent.
 sources:
   - docs/state/tla/services/gateway/StandardSignInProbe.tla
-  - crates/nessa-gateway/src/agents/application/standard_sign_ins.rs
-  - crates/nessa-gateway/src/agents/application/readiness_cache.rs
-  - crates/nessa-gateway/src/agents/application/runtime_commands.rs
+  - crates/nessa-gateway-machines/src/agents/application/standard_sign_ins.rs
+  - crates/nessa-gateway-machines/src/agents/application/readiness_cache.rs
+  - crates/nessa-gateway-machines/src/agents/application/runtime_commands.rs
   - crates/nessa-gateway/src/product/agent_runtime.rs
   - crates/nessa-server/src/composition/current_agent.rs
   - crates/nessa-server/src/composition/local_auth.rs
@@ -156,7 +156,7 @@ did not settle in time, or the program is gone) keeps undetermined for no
 launch and starts no agent process, so a later status read may ask again; the
 model's `LandUndetermined` always names the launch. The
 rules are checked in code by the `spec_agent_038_*` tests in
-`crates/nessa-gateway/tests/agents/standard_sign_ins.rs` and end to end by the
+`crates/nessa-gateway-machines/tests/agents/standard_sign_ins.rs` and end to end by the
 eval story `registry-standard-agent-sign-in` (mock quokka signed in, then
 signed out through its `session-new` switch; the wire says
 `needs-authentication` both for signed out and for not known, so the story

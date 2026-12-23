@@ -730,7 +730,7 @@ fn member_token(fixture: &Fixture) -> String {
             issued_at: 100,
             expires_at: None,
             grants: vec![CredentialGrantDto {
-                action: "conversation.read".into(),
+                action: "sessions.history".into(),
                 resource: ResourceDto {
                     organization_id: "org".into(),
                     id: "gateway".into(),

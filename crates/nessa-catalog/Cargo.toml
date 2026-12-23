@@ -13,6 +13,7 @@ nessa-catalog-core = { path = "../nessa-catalog-core" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-model-egress = { path = "../nessa-model-egress" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
 regex = "1"
@@ -24,6 +25,7 @@ tokio = { version = "1", features = ["rt", "sync"] }
 tracing = "0.1"
 
 [dev-dependencies]
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-acp = { path = "../nessa-acp" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 tempfile = "3"

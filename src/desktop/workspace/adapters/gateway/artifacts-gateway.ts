@@ -1,9 +1,10 @@
+import { NessaRpcError, type ArtifactsApi } from "@nessa/client/internal"
 import {
-  NessaRpcError,
-  type ArtifactsApi,
-  type AttachmentApi,
-} from "@nessa/client/internal"
-import { AttachmentStagingError, sha256Digest, stageFile } from "../../../../conversation"
+  AttachmentStagingError,
+  sha256Digest,
+  stageFile,
+  type UploadingClient,
+} from "../../../../conversation"
 import type { ArtifactSource } from "../../application/ports"
 import {
   ArtifactRefused,
@@ -30,14 +31,13 @@ type ConversationArtifact = Awaited<ReturnType<ArtifactsApi["get"]>>["artifact"]
 type WireComment = Awaited<ReturnType<ArtifactsApi["comment"]>>["comment"]
 type ArtifactActor = WireComment["author"]
 
-export interface ArtifactsClient {
+export interface ArtifactsClient extends UploadingClient {
   readonly artifacts: ArtifactsApi
-  readonly attachments: Pick<AttachmentApi, "begin" | "upload">
 }
 
 export function asArtifactsClient(client: object): ArtifactsClient {
   const candidate = client as Partial<ArtifactsClient>
-  if (candidate.artifacts === undefined || candidate.attachments === undefined)
+  if (!candidate.artifacts || !candidate.calls || !candidate.files)
     throw new ArtifactRefused("unavailable")
   return candidate as ArtifactsClient
 }
@@ -281,7 +281,7 @@ export function artifactsGateway(
         const conversationId = parseQualifiedId(key.sessionId).rawId
         const bytes = new Blob([commit.text], { type: commit.mimeType })
         const stored = await stageFile(
-          () => api.attachments,
+          () => api,
           conversationId,
           {
             digest: await sha256Digest(bytes),

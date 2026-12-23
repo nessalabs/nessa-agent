@@ -148,7 +148,7 @@ describe("NessaClient", () => {
           revokedAt: null,
           grants: [
             {
-              action: "server.read",
+              action: "machines.read",
               resource: { organizationId: "organization-1", id: "gateway-1" },
             },
           ],
@@ -477,6 +477,7 @@ describe("NessaClient", () => {
           "onConnectionStateChange",
           "onClose",
           "close",
+          "files",
         ].sort(),
       )
     })
@@ -627,7 +628,7 @@ describe("NessaClient", () => {
       expiresAt: 1_900_086_400,
       grants: [
         {
-          action: "server.read",
+          action: "machines.read",
           resource: { organizationId: "organization-1", id: "gateway-1" },
         },
       ],

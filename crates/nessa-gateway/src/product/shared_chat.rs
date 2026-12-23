@@ -1404,8 +1404,11 @@ mod tests {
     }
 
     struct NoAgents;
-    impl crate::agents::application::AgentProbe for NoAgents {
-        fn evidence(&self, _: AgentId) -> Option<crate::agents::application::AgentProbeEvidence> {
+    impl nessa_gateway_machines::agents::application::AgentProbe for NoAgents {
+        fn evidence(
+            &self,
+            _: AgentId,
+        ) -> Option<nessa_gateway_machines::agents::application::AgentProbeEvidence> {
             None
         }
     }
@@ -1484,7 +1487,7 @@ mod tests {
                 credential_id: "credential".into(),
                 issued_at: Wall.unix_seconds(),
                 expires_at: None,
-                grants: nessa_types::permissions::work_and(&["conversation.read", "server.read"])
+                grants: nessa_types::permissions::person_and(&[])
                     .into_iter()
                     .map(grant)
                     .collect(),

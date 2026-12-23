@@ -12,23 +12,23 @@ parent: gateway
 sources:
   - crates/nessa-login-shell/src/infrastructure/account.rs
   - crates/nessa-login-shell/src/search_path.rs
-  - crates/nessa-gateway/src/agents/application/host_environment.rs
-  - crates/nessa-gateway/src/agents/application/login_shell.rs
+  - crates/nessa-gateway-machines/src/agents/application/host_environment.rs
+  - crates/nessa-gateway-machines/src/agents/application/login_shell.rs
   - crates/nessa-server/src/composition/host_environment.rs
   - crates/nessa-server/src/composition/agent.rs
-  - crates/nessa-gateway/src/agents/infrastructure/vendors/claude/settings.rs
-  - crates/nessa-gateway/src/agents/infrastructure/vendors/claude/auth_status.rs
-  - crates/nessa-gateway/src/agents/infrastructure/vendors/codex/provider.rs
-  - crates/nessa-gateway/src/agents/application/accounts/launch.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/vendors/claude/settings.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/vendors/claude/auth_status.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/vendors/codex/provider.rs
+  - crates/nessa-gateway-machines/src/agents/application/accounts/launch.rs
   - crates/nessa-server/src/composition/mcp_servers.rs
   - crates/nessa-server/src/composition/current_agent.rs
   - crates/nessa-server/src/composition/host_adapter.rs
-  - crates/nessa-gateway/src/agents/domain/runtime_resolution.rs
-  - crates/nessa-gateway/src/agents/application/local_host_runtimes.rs
-  - crates/nessa-gateway/src/agents/infrastructure/runtime_probe.rs
-  - crates/nessa-gateway/src/agents/application/launch_sources.rs
-  - crates/nessa-gateway/src/agents/application/readiness.rs
-  - crates/nessa-gateway/src/agents/entrypoint/http.rs
+  - crates/nessa-gateway-machines/src/agents/domain/runtime_resolution.rs
+  - crates/nessa-gateway-machines/src/agents/application/local_host_runtimes.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/runtime_probe.rs
+  - crates/nessa-gateway-machines/src/agents/application/launch_sources.rs
+  - crates/nessa-gateway-machines/src/agents/application/readiness.rs
+  - crates/nessa-gateway/src/server/entrypoint/agents.rs
 sourceRevision: "5f9b6d46f9d6eef603e2c8973c83344d7689377a"
 diagramLinks: {}
 model:
@@ -91,7 +91,7 @@ and never look for programs themselves.
 
 Every gateway (desktop service, SSH host, cloud box, developer loop) captures
 its own login shell through `HostEnvironment`
-(`crates/nessa-gateway/src/agents/application/host_environment.rs`). The
+(`crates/nessa-gateway-machines/src/agents/application/host_environment.rs`). The
 adapter, `crates/nessa-login-shell`, asks the shell named in the account
 record, from the account's home, with a cleared environment, `TERM=dumb`, its
 own session and process group, random markers around each answer, a 5 s
