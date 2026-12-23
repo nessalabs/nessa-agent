@@ -1,15 +1,13 @@
 use super::*;
-use crate::desktop_runtime::{
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation::application::{ConversationCaller, ConversationLimits};
+use nessa_conversation::desktop_runtime::{
     application::{restore_retirement, retire, RetirementResult},
     domain::RunningRuntime,
 };
-use crate::{
-    application::{ConversationCaller, ConversationLimits},
-    conversation_test_support::fixture,
-};
-use nessa_agent_ports::agent_execution::agents::AgentError;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
+use nessa_conversation_stores::conversation_test_support::fixture;
 use std::io::Write;
 
 #[test]
@@ -143,7 +141,7 @@ async fn audit_failure_never_acknowledges_retirement() {
 #[tokio::test]
 async fn a_refused_retirement_names_why_and_the_file_carries_it() {
     struct MissingData;
-    impl crate::desktop_runtime::application::ConversationData for MissingData {
+    impl nessa_conversation::desktop_runtime::application::ConversationData for MissingData {
         fn missing(&self) -> bool {
             true
         }
@@ -273,7 +271,7 @@ async fn wrong_instance_or_generation_cannot_close_admission() {
         .create(
             conversation_id(),
             caller(),
-            crate::application::RequestedConversation::default(),
+            nessa_conversation::application::RequestedConversation::default(),
         )
         .await
         .unwrap();
@@ -301,7 +299,7 @@ async fn wrong_instance_or_generation_cannot_close_admission() {
             .create(
                 conversation_id(),
                 caller(),
-                crate::application::RequestedConversation::default(),
+                nessa_conversation::application::RequestedConversation::default(),
             )
             .await
             .unwrap();
@@ -335,7 +333,7 @@ async fn durable_fence_restores_only_the_admitted_generation_and_preserves_origi
         .create(
             conversation_id(),
             caller(),
-            crate::application::RequestedConversation::default()
+            nessa_conversation::application::RequestedConversation::default()
         )
         .await
         .is_err());
@@ -373,7 +371,7 @@ async fn durable_fence_restores_only_the_admitted_generation_and_preserves_origi
             .create(
                 conversation_id(),
                 caller(),
-                crate::application::RequestedConversation::default(),
+                nessa_conversation::application::RequestedConversation::default(),
             )
             .await
             .unwrap();
@@ -727,7 +725,7 @@ async fn wrong_generation_rejection_can_be_read_after_restart_and_does_not_poiso
         .create(
             conversation_id(),
             caller(),
-            crate::application::RequestedConversation::default(),
+            nessa_conversation::application::RequestedConversation::default(),
         )
         .await
         .unwrap();
@@ -767,7 +765,7 @@ async fn admitted_failure_survives_rejected_requests_and_successful_retry_keeps_
         .create(
             conversation_id(),
             caller(),
-            crate::application::RequestedConversation::default(),
+            nessa_conversation::application::RequestedConversation::default(),
         )
         .await
         .unwrap();
@@ -799,7 +797,7 @@ async fn admitted_failure_survives_rejected_requests_and_successful_retry_keeps_
         .create(
             conversation_id(),
             caller(),
-            crate::application::RequestedConversation::default()
+            nessa_conversation::application::RequestedConversation::default()
         )
         .await
         .is_err());
@@ -828,7 +826,7 @@ async fn admitted_failure_survives_rejected_requests_and_successful_retry_keeps_
         .create(
             conversation_id(),
             caller(),
-            crate::application::RequestedConversation::default()
+            nessa_conversation::application::RequestedConversation::default()
         )
         .await
         .is_err());
@@ -860,7 +858,7 @@ async fn cleanup_failure_restores_admission_fence_with_original_correlation() {
         .create(
             conversation_id(),
             caller(),
-            crate::application::RequestedConversation::default(),
+            nessa_conversation::application::RequestedConversation::default(),
         )
         .await
         .unwrap();
@@ -895,7 +893,7 @@ async fn cleanup_failure_restores_admission_fence_with_original_correlation() {
         .create(
             conversation_id(),
             caller(),
-            crate::application::RequestedConversation::default()
+            nessa_conversation::application::RequestedConversation::default()
         )
         .await
         .is_err());
@@ -907,7 +905,7 @@ async fn cleanup_failure_restores_admission_fence_with_original_correlation() {
 
 /// The conversation store is where it was opened.
 struct PresentData;
-impl crate::desktop_runtime::application::ConversationData for PresentData {
+impl nessa_conversation::desktop_runtime::application::ConversationData for PresentData {
     fn missing(&self) -> bool {
         false
     }
@@ -915,7 +913,7 @@ impl crate::desktop_runtime::application::ConversationData for PresentData {
 
 /// Nothing runs outside the conversations.
 struct NoBackgroundWork;
-impl crate::desktop_runtime::application::BackgroundWork for NoBackgroundWork {
+impl nessa_conversation::desktop_runtime::application::BackgroundWork for NoBackgroundWork {
     fn may_hold_resources(&self) -> bool {
         false
     }
