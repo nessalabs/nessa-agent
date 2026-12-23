@@ -103,7 +103,7 @@ refuses here.
 | Spawn failed | none | released by the failure's recovery | `Transport`, or `Configuration` when the admission lease refuses the process group, as before |
 
 A refused start is not retried by itself: `Configuration` leaves no work owed
-([`AgentError::leaves_work_owed`](../../../../crates/nessa-agent-engine/src/agent_execution/agents/error.rs)).
+([`AgentError::leaves_work_owed`](../../../../crates/nessa-agent-engine/src/agent_execution/agents/faults.rs)).
 The next message starts again from a fresh home.
 
 ## Rules

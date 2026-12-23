@@ -70,6 +70,7 @@ test("local and CI aggregate the same named frontend and native checks", () => {
   assert.ok(server.includes("nessa-vault"), "the vault security contract")
   for (const [aggregate, script, command] of [
     ["sdk:check", "sdk:docs:check", "node scripts/check-sdk-docs.mjs"],
+    ["sdk:check", "sdk:features:check", "node scripts/check-sdk-features.mjs"],
     ["check", "mcp:check", "node scripts/check-mcp.mjs"],
     ["check", "desktop:check", "node scripts/check-desktop.mjs"],
   ]) {
