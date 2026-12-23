@@ -3,7 +3,7 @@ import {
   type ConversationTool,
   type ConversationToolChange,
   type ConversationToolStep,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { NESSA_AGENT_TOOLS } from "../../model/agent-plan"
 import { answeredThreadId, isChatId } from "../../model/chat-id"
 import { answeredOf, isBrowserTool } from "../../model/browser-ask"

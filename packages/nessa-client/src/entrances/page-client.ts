@@ -7,6 +7,14 @@ import { PageSession } from "../application/page-session.js"
 import { noFollows } from "../application/no-follows.js"
 import { pieceUpload } from "../application/piece-upload.js"
 import { systemClock } from "../transport/system-clock.js"
+import { Calls } from "../application/calls.js"
+import { NessaClientConfig } from "../application/client-config.js"
+import { longestWait } from "../domain/method-waits.js"
+import { pluginGroups } from "../generated/product-groups.js"
+import { productMethodRules } from "../generated/product-method-rules.js"
+import { sharedRefusals, type ProductMethods } from "../generated/product-methods.js"
+import { groupsOf } from "../presentation/client-groups.js"
+import { checkedAnswer } from "../protocol/answer-rules.js"
 
 export interface PageHost {
   readonly port: PagePort
@@ -36,5 +44,18 @@ export function openNessaPage({ port, theme, wear, random }: PageHost): NessaPag
     httpTimer: systemClock.after,
     follower: noFollows,
   })
-  return createNessaPage(link, client, theme, wear)
+  const calls = groupsOf(
+    pluginGroups,
+    new Calls<ProductMethods>({
+      connection: session,
+      clock: systemClock,
+      ids: { requestId: () => uuid(random) },
+      rules: productMethodRules,
+      sharedRefusals,
+      timeoutMs: new NessaClientConfig().requestTimeoutMs,
+      longestWait,
+      readAnswer: checkedAnswer,
+    }),
+  )
+  return createNessaPage(link, { client, calls }, theme, wear)
 }

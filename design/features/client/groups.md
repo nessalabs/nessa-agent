@@ -30,9 +30,23 @@ Sources:
 - `NessaClient.connect` answers with today's class, which carries the same groups
   at `calls`. They share one connection, so a screen can move by itself. The
   class goes when the last screen has moved. Nothing new may use it.
+- What the schema cannot say about an answer is one table by method,
+  `protocol/answer-rules.ts`: fields that must agree, and fields that must be the
+  ones that were asked for. The groups and today's class read every answer
+  through it, so a screen that moves keeps the checks it had. That the answer is
+  for this request is checked for every method, from the request ID alone.
+- Putting together what comes in parts (a list's pages, a file's pieces) is not in
+  that table. It belongs to the caller that asks for the parts.
 - Following a thing and signing the connection in are in no group. Following
   gets its own form ([following](../gateway/following.md)), and the entrance
   signs in.
+- A plugin's page has the groups at `nessa.calls`, made from the table of the
+  methods a plugin may ask for. That is a place for now, beside today's
+  `nessa.client`, so that Experiments keeps working. In the switch the groups
+  become `nessa.client`, the name in [the names](../gateway/product-names.md), and
+  every plugin moves once, in that step.
+- Four methods declare no result in the manifest, `server.health` among them, so
+  their answers are `unknown` here. Naming the results is the contract's part.
 - How long a method may take is one table in `domain/method-waits.ts`. The class
   of today and the groups both read it, and so does opening a subscription.
 - `conversation.send` is not in that table. Whether it has to start a workspace
@@ -61,22 +75,29 @@ Sources:
   Required scenarios: waits-for-the-method, caller-decides, configured-longer, same-as-before
 - **GROUPS-005**: `connect` and the class of today reach the gateway over one connection each, and closing ends the groups' calls too.
   Required scenarios: groups-over-the-connection, class-and-groups-share, a-program-runs-a-chat
+- **GROUPS-006**: A plugin's page has exactly the calls whose method a plugin may ask for, under the same names as everywhere. Another call does not compile there and is not there at run time.
+  Required scenarios: exactly-the-plugin-list, wrong-plugin-call
+- **GROUPS-007**: An answer that breaks its method's rule, or names a request id other than the one sent, never reaches the caller. A method's rule says which fields must agree with each other and which must be the ones asked for; a method without a rule is held to its schema and request id alone. The call ends as an answer that cannot be read, and it is reported once by method and what is wrong, never with what it held. A reader that turns an answer into bytes reads it through the same rule function, so the rule still has one owner.
+  Required scenarios: answer-as-sent, fields-that-disagree, another-request, every-rule-shown, as-it-was-sent, class-and-groups-share
 
 ## Plan
 
 - [x] `table` The generated table and its checks.
 - [x] `groups` The calls, their types and their waits.
 - [x] `connect` `connect` in both entrances, and `calls` on today's class.
-- [ ] `plugins` A plugin's page and its type get only the calls a plugin may
-  make. The Experiments app is built in another repository against today's page
-  client, so it has to be rebuilt in the same step.
-- [ ] `examples` The examples use only the groups.
+- [x] `answers` (piece D) The rules for answers, in one table for both.
+- [x] `plugins` A plugin's page and its type get the calls a plugin may make, at
+  `nessa.calls`.
+- [x] `examples` The programs outside Nessa use only the groups.
+- [ ] `switch` The groups become `nessa.client` and the plugins move to them. The
+  Experiments app is built in another repository against today's page client, so
+  it is rebuilt in the same step.
 - [ ] `screens` (piece D) Our own screens move, and the class goes.
 
 ## Verification
 
 - `node --test scripts/product-protocol/method-groups.test.mjs`
 - `node scripts/generate-product-protocol.mjs --check`
-- `pnpm client:typecheck`, for GROUPS-003
+- `pnpm client:typecheck`, for GROUPS-003 and GROUPS-006
 - `pnpm client:test`
 - `pnpm eval --only GROUPS-005`

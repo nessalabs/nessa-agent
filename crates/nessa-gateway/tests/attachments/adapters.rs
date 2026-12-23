@@ -21,12 +21,12 @@ use nessa_attachments::test_support::{
     conversation, digest_of, organization, principal, Fixture, StubNormalizer, CONVERSATION,
     OTHER_CONVERSATION,
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_sdk::{
     application::agent_execution::providers::{UserImageError, UserImageSource},
     domain::{agent_execution::prompts::ImageReference, common::value_objects::ImageMediaType},
 };
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::sync::{atomic::Ordering, Arc};
 
 fn image(bytes: &[u8], media_type: ImageMediaType) -> ImageReference {

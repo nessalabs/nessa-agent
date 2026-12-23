@@ -6,7 +6,7 @@
 //! Payload bytes are the only unit: the quote, the reserve, `kept`, and the
 //! pace wait all count them.
 use nessa_agent_domain::common::value_objects::Sha256Digest;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_session_view::domain::ConversationId;
 use std::num::NonZeroU64;
 
 /// How the bytes travel. It does not change who is admitted.

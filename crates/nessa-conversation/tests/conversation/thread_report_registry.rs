@@ -1,4 +1,5 @@
 //! Registry ownership when cleanup overtakes a report already taken for delivery.
+use super::super::close_release_tests;
 use super::*;
 use crate::application::{ConversationLimits, RequestedConversation};
 use crate::conversation_test_support::{fixture, TestClock};
@@ -179,7 +180,7 @@ async fn an_injected_report_waits_for_its_suspended_hosts_exact_successor() {
     let saved = live.agent.session_manager().snapshot().await.unwrap();
     assert!(matches!(
         in_record(
-            &saved.invocations,
+            &SettledHistory::of(&saved),
             invocation(&saved.invocations, "steer").unwrap(),
             false
         ),
@@ -224,7 +225,7 @@ async fn an_injected_report_waits_for_its_suspended_hosts_exact_successor() {
     assert_eq!(admission.wait().await.unwrap(), ExecutionOutcome::Completed);
     let saved = live.agent.session_manager().snapshot().await.unwrap();
     match in_record(
-        &saved.invocations,
+        &SettledHistory::of(&saved),
         invocation(&saved.invocations, "steer").unwrap(),
         false,
     ) {
@@ -644,7 +645,11 @@ fn a_failed_turn_the_host_stops_resuming_is_reported_failed() {
     for result in [None, Some(Err(AgentError::Transport("pipe closed".into())))] {
         let record = failed_then_not_resumed(result);
         assert!(matches!(
-            in_record(std::slice::from_ref(&record), &record, false),
+            in_record(
+                &SettledHistory::of(&close_release_tests::snapshot(vec![record.clone()])),
+                &record,
+                false
+            ),
             Found::Finished("failed", None)
         ));
     }

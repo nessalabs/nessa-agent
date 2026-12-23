@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react"
-import type { InstalledApp } from "@nessa/client"
+import type { InstalledApp } from "@nessa/client/internal"
 import {
   onInstalledAppsChanged,
   removeInstalledApp,

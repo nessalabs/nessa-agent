@@ -24,15 +24,8 @@ use crate::{
 };
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{params, Connection};
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationModelId, ConversationTitle,
-};
-use nessa_protocol::conversation::view::{ConversationListEntry, ConversationObservationCursor};
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::domain::{ConversationId, ConversationSummary},
-};
 use nessa_sdk::{
     application::agent_execution::executions::{ExecutionUpdate, PlanProgress},
     application::agent_execution::sessions::{
@@ -41,7 +34,13 @@ use nessa_sdk::{
     domain::agent_execution::sessions::SessionId,
     infrastructure::session_storage::InMemoryStorage,
 };
+use nessa_session_view::domain::ConversationSummary;
+use nessa_session_view::domain::{
+    ConversationApprovalMode, ConversationModelId, ConversationTitle,
+};
+use nessa_session_view::view::{ConversationListEntry, ConversationObservationCursor};
 use nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES;
+use nessa_types::agents::AgentId;
 use std::{
     collections::HashSet,
     sync::{
@@ -1573,7 +1572,7 @@ impl ConversationListing for AskedLimit {
     }
     fn listed(
         &self,
-        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: &[nessa_conversation_core::ConversationId],
         _: bool,
         _: &Reader,
     ) -> ConversationFuture<'_, Vec<ListedConversation>> {
@@ -1668,7 +1667,7 @@ impl ConversationListing for Answering {
     }
     fn listed(
         &self,
-        _: &[nessa_protocol::conversation::domain::ConversationId],
+        _: &[nessa_conversation_core::ConversationId],
         _: bool,
         _: &Reader,
     ) -> ConversationFuture<'_, Vec<ListedConversation>> {

@@ -3,7 +3,7 @@
 use super::*;
 use crate::domain::ProviderSessionErasure;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -190,7 +190,7 @@ async fn spec_devrun_010_a_deletion_is_told_once_and_not_when_its_record_contrad
     let mut other = deletion();
     other.correlation_id = "delete-2".into();
 
-    let told = crate::told_facts::told_in(async {
+    let told = nessa_telemetry::testing::told_lines_in(async {
         audit.record(deletion()).await.unwrap();
         audit.record(deletion()).await.unwrap();
         audit.record(other).await.unwrap_err();

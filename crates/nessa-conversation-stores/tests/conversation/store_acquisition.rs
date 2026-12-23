@@ -3,11 +3,9 @@ use super::{conversation, summary, text};
 use crate::domain::Conversation;
 use nessa_auth::domain::MAX_IDENTIFIER_BYTES;
 use nessa_local_database::rusqlite::{params, types::Value, Connection};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationModelId, ConversationPreview, ConversationTitle,
-};
+use nessa_session_view::domain::{ConversationModelId, ConversationPreview, ConversationTitle};
 use nessa_sync::replication::domain::MAX_ID_BYTES;
+use nessa_types::agents::AgentId;
 use nessa_types::app_identity::DEFAULT_APP_NAMESPACE;
 
 #[test]

@@ -212,7 +212,7 @@ impl CloudflareService {
                 let directory = self.directory.clone();
                 let build = build.clone();
                 let archives = self.archives.clone();
-                tokio::task::spawn_blocking(move || {
+                nessa_telemetry::blocking(move || {
                     let archives = archives().ok_or(TunnelFailure::Unavailable("download"))?;
                     install(&directory, &build, &*archives)
                 })

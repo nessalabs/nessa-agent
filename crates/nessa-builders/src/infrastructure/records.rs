@@ -67,7 +67,7 @@ impl SqlReleaseRecords {
         work: impl FnOnce(&SqlStore) -> Result<Answer, SqlError> + Send + 'static,
     ) -> Result<Answer, BuildersProblem> {
         let store = self.store.clone();
-        tokio::task::spawn_blocking(move || work(&store))
+        nessa_telemetry::blocking(move || work(&store))
             .await
             .map_err(|_| BuildersProblem::StorageUnavailable)?
             .map_err(|_| BuildersProblem::StorageUnavailable)

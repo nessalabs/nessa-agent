@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { NessaRpcError, type GroupView } from "@nessa/client"
+import { NessaRpcError, type GroupView } from "@nessa/client/internal"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { OwnerChoice, TeamPerson } from "../model/owner"
 import type { TeamChange } from "../model/team-page"

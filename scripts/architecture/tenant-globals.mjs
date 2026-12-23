@@ -202,7 +202,7 @@ export const TENANT_GLOBALS = {
       "a unit value: the mapping is in the code",
     ),
   },
-  "crates/nessa-gateway/src/product/socket.rs": {
+  "crates/nessa-gateway/src/product/socket/sign_in.rs": {
     CALLSITE: fixed(
       "tracing::callsite::DefaultCallsite",
       "a tracing callsite: the log line's fixed name and level",
@@ -218,19 +218,19 @@ export const TENANT_GLOBALS = {
       "the largest event envelope's size, computed from the event names",
     ),
   },
-  "crates/nessa-gateway/src/secrets/macos.rs": {
+  "crates/nessa-keychain/src/macos.rs": {
     kSecUseAuthenticationUIFail: fixed(
       "CFStringRef",
       "a constant of the macOS Security framework",
     ),
   },
-  "crates/nessa-gateway/src/bin/terminal-helper-stub.rs": {
+  "crates/nessa-gateway-desk/src/bin/terminal-helper-stub.rs": {
     ONCE: fixed(
       "std::sync::atomic::AtomicBool",
       "the helper stub drops one socket once per process; the stub is a test double and holds no deployment",
     ),
   },
-  "crates/nessa-gateway/src/terminal/lane.rs": {
+  "crates/nessa-gateway-desk/src/terminal/lane.rs": {
     ON_LANE: fixed(
       "Cell<bool>",
       "per thread, whether this thread is the one terminal lane",
@@ -334,9 +334,19 @@ export const TENANT_GLOBALS = {
       "Run",
       "per task, the run of the work under way; set by whoever carries it and gone with it",
     ),
+    BACKGROUND: fixed(
+      "&'static str",
+      "per task, the name of the background work under way; a word of the program",
+    ),
     PROCESS: fixed(
       "OnceLock<Runs>",
       "who hears error lines, panics and work without a run; the same dispatcher as STARTED, set once and never read for what a deployment did",
+    ),
+  },
+  "crates/nessa-telemetry/src/testing.rs": {
+    PROCESS: fixed(
+      "OnceLock<Told>",
+      "built only with the test-support feature: what a test's own work told",
     ),
   },
   "crates/nessa-telemetry/src/infrastructure/otel.rs": {

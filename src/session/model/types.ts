@@ -1,4 +1,4 @@
-import type { HealthResult, ProductSessionReady } from "@nessa/client"
+import type { HealthResult, ProductSessionReady } from "@nessa/client/internal"
 
 export type SessionPhase = "idle" | "connecting" | "reconnecting" | "ready" | "error"
 

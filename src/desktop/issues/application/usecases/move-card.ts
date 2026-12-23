@@ -1,4 +1,4 @@
-import { issueRefusal, type Issue } from "@nessa/client"
+import { issueRefusal, type Issue } from "@nessa/client/internal"
 import { boardMove, type IssueStatusId } from "../../model/board"
 import { canMove } from "../../model/issue-copy"
 import type { IssuesCopy, IssuesEvents, IssuesGateway, LeadPick } from "../ports"

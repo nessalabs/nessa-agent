@@ -1,6 +1,6 @@
 //! CLI command interpretation over the shared bounded local product transport.
 use super::surface_call_budget;
-use crate::browser_session::domain::value_objects::BROWSER_ACTIONS;
+use crate::browser_session::domain::value_objects::browser_actions;
 use crate::cli::application::{
     BrowserToken, CliError, Gateway, GatewayCallError, GatewayIdentity, TokenRequest,
 };
@@ -186,12 +186,13 @@ impl Gateway for LocalGateway {
         })
     }
     fn issue(&mut self, request: TokenRequest) -> Result<BrowserToken, CliError> {
+        let actions = browser_actions();
         let result: Value = self.request("credential.issue", json!({
             "requestId":request.request_id,
             "principal":{"id":request.principal_id,"kind":"integration"},
             "membership":{"id":request.membership_id,"principalId":request.principal_id,"organizationId":request.organization_id,"role":"member","state":"active"},
             "expiresAt":request.expires_at,
-            "grants":BROWSER_ACTIONS.iter().map(|action| json!({"action":action,"resource":{"organizationId":request.organization_id,"id":request.gateway_id}})).collect::<Vec<_>>()
+            "grants":actions.iter().map(|action| json!({"action":action,"resource":{"organizationId":request.organization_id,"id":request.gateway_id}})).collect::<Vec<_>>()
         }))?;
         let secret = result["secret"]
             .as_str()
@@ -204,8 +205,8 @@ impl Gateway for LocalGateway {
             || metadata.audience_id != request.gateway_id
             || metadata.expires_at != request.expires_at
             || metadata.revoked_at.is_some()
-            || metadata.grants.len() != BROWSER_ACTIONS.len()
-            || BROWSER_ACTIONS.iter().any(|action| {
+            || metadata.grants.len() != actions.len()
+            || actions.iter().any(|action| {
                 !metadata.grants.iter().any(|grant| {
                     grant.action == *action
                         && grant.resource.id == request.gateway_id

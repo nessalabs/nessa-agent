@@ -7,7 +7,6 @@ use nessa_conversation_core::decision_helper::{
     EasyChoices, ScreeningVerdictKind, ANSWERED_LISTED_MS, MAX_DECISION_CHANGES,
 };
 use nessa_local_database::rusqlite::{Connection, OptionalExtension};
-use nessa_protocol::conversation::view::{OwnerDecisionOutcome, SettleKind};
 use nessa_sdk::application::agent_execution::agents::AgentError;
 use nessa_sdk::application::agent_execution::commands::MutationFailure;
 use nessa_sdk::application::agent_execution::executions::{ExecutionRequest, Submitter};
@@ -16,6 +15,7 @@ use nessa_sdk::domain::agent_execution::executions::{
 };
 use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
 use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_session_view::view::{OwnerDecisionOutcome, SettleKind};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -1753,7 +1753,7 @@ async fn spec_dhlp_012_a_change_is_the_persons_own_turn() {
         .await
         .unwrap();
     let reader = caller("org", "owner", "read");
-    let mut history = Vec::new();
+    let mut history = Default::default();
     eventually("the change is in the settled history", async || {
         history = h
             .service

@@ -6,14 +6,15 @@ mod bootstrap;
 pub mod composition;
 mod infrastructure;
 pub use nessa_conversation as conversation;
-#[cfg(unix)]
-pub use nessa_gateway::workspaces;
 pub use nessa_gateway::{
-    agent_warm_up, agents, app, attachments, browser_session, cli, core, desktop_runtime, devices,
-    env, external_events, github, github_relay, guest_bridge, health, host_client, host_install,
-    limits, mcp_servers, product, relay, remote_gateways, secrets, server, terminal, timer, vault,
-    voice, web_app, webhooks,
+    agents, app, attachments, browser_session, cli, core, desktop_runtime, env, external_events,
+    github, github_relay, guest_bridge, health, host_install, limits, mcp_servers, product, relay,
+    remote_gateways, server, timer, vault, voice, web_app, webhooks,
 };
+use nessa_gateway_desk::{host_client, terminal};
+#[cfg(unix)]
+pub use nessa_gateway_machines::workspaces;
+pub use nessa_gateway_machines::{agent_warm_up, devices};
 
 pub use bootstrap::run;
 

@@ -381,11 +381,9 @@ async fn device_at_gateway(gateway: &Gateway, device: DeviceCredential) -> Devic
     if let Ok(session) = &session {
         assert_eq!(session.context().credential_id(), &credential);
         let mut decisions = Vec::new();
-        for action in [
-            "conversation.read",
-            "conversation.write",
-            "credential.manage",
-        ] {
+        for action in
+            nessa_types::permissions::work_and(&["conversation.read", "credential.manage"])
+        {
             let decision = AuthorizeAction {
                 access: &registry,
                 clock: &RuntimeClock,
@@ -518,11 +516,12 @@ async fn mounted_gateway_issues_a_device_credential_and_revokes_it() {
     let issued = device_at_gateway(&gateway, store.load_credential().unwrap().unwrap()).await;
     assert_eq!(
         issued.authenticated,
-        Ok(vec![
-            ("conversation.read".to_owned(), true),
-            ("conversation.write".to_owned(), false),
-            ("credential.manage".to_owned(), false),
-        ]),
+        Ok(
+            nessa_types::permissions::work_and(&["conversation.read", "credential.manage"])
+                .into_iter()
+                .map(|action| (action.to_owned(), action == "conversation.read"))
+                .collect()
+        ),
         "the gateway accepts the key as the issued credential, for reading only"
     );
     assert!(issued.receiver_active);
@@ -874,12 +873,15 @@ async fn grants(data: &Path, token: &str) -> Vec<String> {
     actions
 }
 
-const OWNER_GRANTS: [&str; 4] = [
-    "conversation.read",
-    "conversation.write",
-    "credential.manage",
-    "server.read",
-];
+fn owner_grants() -> Vec<&'static str> {
+    let mut grants = nessa_types::permissions::work_and(&[
+        "conversation.read",
+        "credential.manage",
+        "server.read",
+    ]);
+    grants.sort_unstable();
+    grants
+}
 
 /// Row S17 (panel): the default `nessa-panel` surface carries the owner set,
 /// whether `auth init` provisioned it or `provision-surface` without
@@ -891,9 +893,9 @@ async fn default_panel_surface_carries_the_owner_grants() {
     let panel = data.join("ci/auth/surfaces/nessa-panel.token");
     assert_eq!(
         grants(&data, &std::fs::read_to_string(&panel).unwrap()).await,
-        OWNER_GRANTS
+        owner_grants()
     );
-    assert_eq!(grants(&data, &gateway.token).await, OWNER_GRANTS);
+    assert_eq!(grants(&data, &gateway.token).await, owner_grants());
     std::fs::remove_file(&panel).unwrap();
     let again = command(&data)
         .args([
@@ -912,7 +914,7 @@ async fn default_panel_surface_carries_the_owner_grants() {
     );
     assert_eq!(
         grants(&data, &std::fs::read_to_string(&panel).unwrap()).await,
-        OWNER_GRANTS
+        owner_grants()
     );
 }
 
@@ -933,7 +935,7 @@ async fn recovered_old_owner_can_pair_devices() {
         let issued = store
             .recover_owner(
                 "old-owner".into(),
-                &["server.read", "conversation.write", "credential.manage"],
+                &["server.read", "sessions.change", "credential.manage"],
                 RuntimeClock.unix_seconds(),
                 None,
             )
@@ -950,6 +952,11 @@ async fn recovered_old_owner_can_pair_devices() {
             issued.metadata.audience_id,
         )
     };
+    let registry = data.join("ci/auth/credentials.v1.json");
+    let text = std::fs::read_to_string(&registry).unwrap();
+    let with_old_word = text.replace("\"sessions.change\"", "\"conversation.write\"");
+    assert_ne!(text, with_old_word);
+    std::fs::write(&registry, with_old_word).unwrap();
     gateway.token = old.clone();
     let server = tokio::task::block_in_place(|| gateway.start());
     let refused =
@@ -974,7 +981,7 @@ async fn recovered_old_owner_can_pair_devices() {
         .unwrap()
         .trim()
         .to_owned();
-    assert_eq!(grants(&data, &next).await, OWNER_GRANTS);
+    assert_eq!(grants(&data, &next).await, owner_grants());
     let mut gateway = Gateway {
         token: next,
         ..gateway

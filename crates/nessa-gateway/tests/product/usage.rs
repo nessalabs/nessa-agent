@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use super::super::budgets::tests::{call, holding, ledger, spend, NOW};
-use super::super::groups::tests::{code, registry, session};
+use super::super::groups::{code, registry, session};
 use super::super::state::ProductRouteState;
 use super::{page, summarize, Counts, Sources, UsageRoutes};
 use async_trait::async_trait;

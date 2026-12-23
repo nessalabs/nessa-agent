@@ -11,7 +11,7 @@ sources:
   - "src/conversation/ui/message-images.tsx"
   - "src/conversation/application/usecases/release-uploads.ts"
   - "src/conversation/application/usecases/apply-view.ts"
-  - "crates/nessa-protocol/src/conversation/view.rs"
+  - "crates/nessa-session-view/src/view.rs"
   - "src/conversation/ui/held-files.tsx"
   - "src/desktop/dependencies.ts"
   - "src/desktop/dependencies.test.ts"

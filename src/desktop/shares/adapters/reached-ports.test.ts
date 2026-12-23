@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { ProductMethod, type NessaClient } from "@nessa/client"
+import { ProductMethod, type NessaClient } from "@nessa/client/internal"
 import { reachedPorts } from "./reached-ports"
 
 function clients(

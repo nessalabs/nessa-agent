@@ -1,5 +1,6 @@
 mod deletion;
 mod opening;
+mod stand_in;
 
 use super::support::*;
 use nessa_agent_engine::agent_execution::agents::Agent;

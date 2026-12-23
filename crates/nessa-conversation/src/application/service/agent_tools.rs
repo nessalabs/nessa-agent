@@ -10,12 +10,11 @@ use crate::application::{
     LIST_RECORDS_TOOL, READ_RECORD_TOOL, WRITE_RECORD_TOOL,
 };
 use nessa_auth::domain::PrincipalId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationSummary,
-};
-use nessa_protocol::conversation::view::{OwnerAsk, RaisedAccess};
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::SubmissionEffect;
 use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationSummary};
+use nessa_session_view::view::{OwnerAsk, RaisedAccess};
 use nessa_types::app_rights::AppRight;
 use std::sync::Arc;
 use tokio::sync::watch;
@@ -77,7 +76,7 @@ pub const REPLY_TO_ARTIFACT_COMMENT_TOOL: &str = "reply_to_artifact_comment";
 
 /// The agent tool that records the agent's plan, admitted under
 /// [`AccessAction::PlanWrite`] in any turn of the owner's.
-pub const UPDATE_PLAN_TOOL: &str = nessa_protocol::conversation::plan::PLAN_TOOL;
+pub const UPDATE_PLAN_TOOL: &str = nessa_session_view::plan::PLAN_TOOL;
 
 pub(super) enum AnswerState {
     Waiting,

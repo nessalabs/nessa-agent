@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import type { PeopleApi } from "@nessa/client"
+import type { PeopleApi } from "@nessa/client/internal"
 import { teamsGateway, type TeamsClient } from "./teams-gateway"
 
 type PersonInvite = Awaited<ReturnType<PeopleApi["invites"]>>["invites"][number]

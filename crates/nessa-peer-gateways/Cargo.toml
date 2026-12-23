@@ -18,7 +18,9 @@ nessa-auth = { path = "../nessa-auth" }
 nessa-client-core = { path = "../nessa-client-core", default-features = false, features = ["joined-record-pilot"] }
 nessa-sync.workspace = true
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
+nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-protocol = { path = "../nessa-protocol" }
+nessa-session-view = { path = "../nessa-session-view" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 base64 = "0.22"
 futures-util = "0.3"
@@ -39,6 +41,7 @@ uuid = { version = "1", features = ["v4"] }
 mdns-sd = { version = "0.21", default-features = false }
 
 [dev-dependencies]
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 tokio = { version = "1", features = ["test-util"] }
 zeroize = "=1.9.0"
 

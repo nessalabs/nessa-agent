@@ -357,7 +357,7 @@ mod tests {
         let directory = root.path().join("github");
         let store = GithubTokenVault::new(
             directory.clone(),
-            Arc::new(crate::secrets::VaultSecret::new(
+            Arc::new(nessa_vault::application::VaultSecret::new(
                 vault.clone(),
                 EntryName::new("github-sign-in").unwrap(),
             )),
@@ -433,7 +433,7 @@ mod tests {
         let old = vault.unlocked_generation().unwrap();
         let store = GithubTokenVault::new(
             root.path().join("github"),
-            Arc::new(crate::secrets::VaultSecret::new(
+            Arc::new(nessa_vault::application::VaultSecret::new(
                 vault.clone(),
                 EntryName::new("github-sign-in").unwrap(),
             )),

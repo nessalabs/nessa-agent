@@ -46,7 +46,6 @@ import { probes as cloudSocket } from "./probes/cloud-socket.mjs"
 import { probes as pageBuilders } from "./probes/page-builders.mjs"
 import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
 import { probes as artifactStore } from "./probes/artifact-store.mjs"
-import { probes as artifactFollow } from "./probes/artifact-follow.mjs"
 import { probes as libraryFolders } from "./probes/library-folders.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as chatImageView } from "./probes/chat-image-view.mjs"
@@ -145,6 +144,7 @@ import { probes as accountKeyPeople } from "./probes/account-key-people.mjs"
 import { probes as accountKeyUpkeep } from "./probes/account-key-upkeep.mjs"
 import { probes as signInDoor } from "./probes/sign-in-door.mjs"
 import { probes as admissionAnswers } from "./probes/admission-answers.mjs"
+import { probes as connectionWork } from "./probes/connection-work.mjs"
 import { probes as gatewayCall } from "./probes/gateway-call.mjs"
 import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
 import { probes as githubAppRegistration } from "./probes/github-app-registration.mjs"
@@ -249,7 +249,6 @@ const probes = [
   ...cloudSocket,
   ...pageBuilders,
   ...artifactStore,
-  ...artifactFollow,
   ...libraryFolders,
   ...chatDetails,
   ...chatImageView,
@@ -346,6 +345,7 @@ const probes = [
   ...accountKeyUpkeep,
   ...signInDoor,
   ...admissionAnswers,
+  ...connectionWork,
   ...gatewayCall,
   ...githubInstallationTokens,
   ...githubAppRegistration,

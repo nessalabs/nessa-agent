@@ -1,5 +1,7 @@
 use super::mutation::SubmissionPermit;
-use super::settled_turns::{in_record, invocation, Found, SETTLING_LOOKS, SETTLING_LOOK_DELAY};
+use super::settled_turns::{
+    in_record, invocation, Found, SettledHistory, SETTLING_LOOKS, SETTLING_LOOK_DELAY,
+};
 use super::{
     load_conversation, ConversationCaller, ConversationFolder, ConversationService, SubmissionMode,
     SubmittedMessage, TurnOrigin, Writer,
@@ -10,7 +12,7 @@ use crate::application::{
     NamedFileNudgeAuditRecord, NamedFileNudgeDecision, NAMED_FILE_NUDGE_SURFACE, PUBLISH_FILE_TOOL,
 };
 use crate::timer::clock;
-use nessa_protocol::conversation::{domain::ConversationId, nudge};
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::{
     agents::resumed_turn_id,
     executions::ExecutionUpdate,
@@ -23,6 +25,7 @@ use nessa_sdk::domain::agent_execution::tools::{
     ToolCallUpdate, ToolContentView, ToolKind, ToolObservation, ToolStatus,
 };
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
+use nessa_session_view::nudge;
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
@@ -35,7 +38,7 @@ const MAX_EARLIER_PATHS: usize = 1024;
 
 struct SettledChain {
     records: Vec<InvocationRecord>,
-    history: Vec<InvocationRecord>,
+    history: SettledHistory,
     earlier: usize,
     outcome: &'static str,
     reply: Option<String>,

@@ -25,6 +25,7 @@
 
 mod account_key;
 mod account_name;
+mod areas;
 pub mod backup;
 mod backup_output;
 mod backup_verification;
@@ -74,6 +75,8 @@ mod github_tools;
 mod host_adapter;
 mod host_command;
 mod host_environment;
+#[cfg(unix)]
+mod host_registry;
 mod host_service;
 mod installed_apps;
 #[cfg(unix)]
@@ -151,6 +154,8 @@ mod desktop;
 mod background_tools;
 #[cfg(unix)]
 mod mcp_servers;
+#[cfg(unix)]
+mod mcp_transport_authorization;
 
 mod provisioning;
 
@@ -181,3 +186,4 @@ pub(crate) use root::cleanup_product;
 mod vault;
 
 mod vault_session;
+mod work_area;

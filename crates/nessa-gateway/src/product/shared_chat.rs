@@ -21,15 +21,15 @@ use nessa_peer_gateways::infrastructure::{
 };
 use nessa_projection::{CommittedCursor, Projection};
 use nessa_protocol::clock::Clock as MonotonicClock;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::{
-    ConversationBound, ConversationCapabilities, ConversationEarlier, ConversationSelectionView,
-    ConversationTranscriptState, ConversationView,
-};
 use nessa_protocol::product::generated::{
     ConversationObserveCursor, ConversationSummary, WorkOwner,
 };
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::view::{
+    ConversationBound, ConversationCapabilities, ConversationEarlier, ConversationSelectionView,
+    ConversationTranscriptState, ConversationView,
+};
 use nessa_sync::replication::catalogue::{EntryKey, MAX_CATALOGUE_ENTRIES};
 use uuid::Uuid;
 
@@ -1182,15 +1182,16 @@ mod tests {
     use nessa_auth::application::session::AuthenticateSession;
     use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
     use nessa_projection::{CommittedCursor, Projection};
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
-    use nessa_protocol::conversation::view::{
-        ConversationBound, ConversationCapabilities, ConversationEarlier,
-        ConversationSelectionView, ConversationTranscriptState, ConversationView,
-    };
     use nessa_protocol::product::generated::ConversationSummary;
     use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
     use nessa_sdk::domain::agent_execution::executions::Initiation;
+    use nessa_session_view::domain::ConversationApprovalMode;
+    use nessa_session_view::domain::ConversationId;
+    use nessa_session_view::view::{
+        ConversationBound, ConversationCapabilities, ConversationEarlier,
+        ConversationSelectionView, ConversationTranscriptState, ConversationView,
+    };
+    use nessa_types::agents::AgentId;
     use serde_json::json;
 
     use super::{OpenedReplica, SharedChats};
@@ -1482,7 +1483,7 @@ mod tests {
                 credential_id: "credential".into(),
                 issued_at: Wall.unix_seconds(),
                 expires_at: None,
-                grants: ["conversation.read", "conversation.write", "server.read"]
+                grants: nessa_types::permissions::work_and(&["conversation.read", "server.read"])
                     .into_iter()
                     .map(grant)
                     .collect(),
@@ -2070,12 +2071,11 @@ mod tests {
                                 1,
                             )
                             .unwrap(),
-                            nessa_protocol::agents::AgentId::CLAUDE,
-                            nessa_protocol::conversation::domain::ConversationModelId::new("model")
-                                .unwrap(),
-                            nessa_protocol::conversation::domain::ConversationApprovalMode::Ask,
+                            nessa_types::agents::AgentId::CLAUDE,
+                            nessa_session_view::domain::ConversationModelId::new("model").unwrap(),
+                            nessa_session_view::domain::ConversationApprovalMode::Ask,
                         ),
-                        summary: nessa_protocol::conversation::domain::ConversationSummary::new(
+                        summary: nessa_session_view::domain::ConversationSummary::new(
                             None, None, 1, false,
                         )
                         .unwrap(),

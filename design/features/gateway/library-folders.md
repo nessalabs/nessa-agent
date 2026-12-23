@@ -69,7 +69,7 @@ and their store are [artifacts in a store of their own](artifact-store.md).
 - **FOLDER-003** [property]: Two moves of one item are carried out one after the other and the later one stands. A window applies a placement only when its change number is higher than the one it shows, so two windows end the same.
   Required scenarios: two-windows-end-the-same, an-older-answer-is-ignored
 - **FOLDER-004**: A request is carried out once. Sent again, it gets its first answer, also after later changes; the same id for something else is refused, be it a folder or an artifact. Asking again for an artifact made before answers it as it is now, and only to someone who may still change it.
-  Required scenarios: sent-again-after-a-later-move, same-id-for-another-ask, folder-made-once, artifact-made-once, made-and-then-left-the-team
+  Required scenarios: sent-again-after-a-later-move, same-id-for-another-ask, folder-made-once, artifact-made-once, made-and-then-left-the-team, asked-again-while-it-is-made
 - **FOLDER-005**: A new name is refused when the item got another name since the person began to type, whatever was read in between, and for an artifact when it would change its type. A move, a version or a comment meanwhile refuses nothing. Its id, versions, comments, links and the names chats know it by stay.
   Required scenarios: stale-name, name-keeps-the-type, chats-keep-their-name
 - **FOLDER-006**: A folder holds only what its own owner has. An artifact that gets another owner leaves its folder. Only a person who may change a folder or artifact moves, renames or deletes it, and one they may not reach is answered as not there. A paired device or a guest reaches none of it. The access policy is asked about the owner of the place wherever something is made or moved to, the top of a person's own Library included, and nothing is made while it can't answer.
@@ -128,4 +128,4 @@ person. The record of changes only grows, a few hundred bytes each.
   the place in the Library's rows and asks.
 - [x] `window` The folder source on a real gateway, New artifact and Rename
   ([library actions](../desktop/library-actions.md)).
-- [x] `follow` `artifact.subscribe`, and renames and moves in `artifact.changed`.
+- [x] `follow` `artifact.follow`, and renames and moves in `artifact.changed`.

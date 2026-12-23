@@ -6,7 +6,7 @@ import {
   type AccountApproval,
   type AccountDevice,
   type AccountKeyApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { AccountKeySource, UsageSource } from "../../application/ports"
 import type { AccountKeyStanding, KeyDevice, KeyRequest } from "../../model/account-key"
 import {

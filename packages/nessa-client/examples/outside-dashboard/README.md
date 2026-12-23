@@ -10,3 +10,7 @@ repository root:
 ```sh
 NESSA_KEY=<key> pnpm exec tsx packages/nessa-client/examples/outside-dashboard/main.ts
 ```
+
+A call that failed with its connection has what closed it as its `cause`, so the
+dashboard looks for `closeReason` there too. It reads the reason and not the class
+of the error, because a bundle may hold a second copy of the client.

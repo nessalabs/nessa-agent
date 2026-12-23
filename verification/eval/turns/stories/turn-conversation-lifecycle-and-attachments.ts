@@ -1,5 +1,7 @@
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { replyText, waitForTurn } from "../turns.ts"
 
@@ -7,6 +9,20 @@ const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
   "base64",
 )
+
+type Line = {
+  readonly event: string
+  readonly by?: string
+  readonly details?: { readonly conversation?: string }
+}
+
+function attachmentEvents(namespace: string): Line[] {
+  return readFileSync(join(namespace, "logs", "runs.log"), "utf8")
+    .trimEnd()
+    .split("\n")
+    .map((line) => JSON.parse(line) as Line)
+    .filter(({ event }) => event.startsWith("attachment."))
+}
 
 export default story(
   {
@@ -16,8 +32,9 @@ export default story(
     world: { gateway: gateway.local(), agents: { kiro: mock.kiro() } },
   },
   async ({ world, people, abort }) => {
-    const { asImageAttachment, permissionTargets } = await import("@nessa/client")
     const client = await people.owner.app()
+    const { asImageAttachment, permissionTargets } =
+      await import("@nessa/client/internal")
     const kiro = world.agent("kiro")
     const { conversationId } = await client.conversation.create({
       agent: "kiro",
@@ -99,6 +116,24 @@ export default story(
     assert.ok(replyText(turn).includes("Attachment accepted:"))
     assert.ok(replyText(turn).includes(`image/png ${TINY_PNG.length} bytes`))
     assert.equal(turn.attachments.length, 1)
+
+    const toldOfAttachments = await waitFor(
+      () => attachmentEvents(world.server.namespace),
+      (lines) => lines.some(({ event }) => event === "attachment.stored"),
+      abort,
+      "the stored attachment to be in the records",
+    )
+    assert.deepEqual(
+      toldOfAttachments.map(({ event, by, details }) => [
+        event,
+        by,
+        details?.conversation,
+      ]),
+      [
+        ["attachment.upload_allowed", "attachment.begin", conversationId],
+        ["attachment.stored", "attachment.upload", conversationId],
+      ],
+    )
 
     await world.server.restart()
     const restarted = await people.owner.app()

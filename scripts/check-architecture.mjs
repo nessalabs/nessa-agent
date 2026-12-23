@@ -35,6 +35,7 @@ import { teamsGatewayRuleViolations } from "./architecture/teams-gateway-rules.m
 import { personNameViolations } from "./architecture/person-names.mjs"
 import { streamOwnerViolations } from "./architecture/stream-owners.mjs"
 import { answerListViolations } from "./architecture/answer-lists.mjs"
+import { AREA_HANDLERS, areaHandlerFailures } from "./architecture/area-handlers.mjs"
 import { CRATE_INCLUDES, crateIncludeFailures } from "./architecture/crate-includes.mjs"
 import { testFeatureFailures } from "./architecture/test-features.mjs"
 import {
@@ -57,6 +58,10 @@ import {
   catalogRevisionFailures,
   readsCatalogFile,
 } from "./architecture/catalog-files.mjs"
+import {
+  mcpClientNameFailures,
+  namesMcpClient,
+} from "./architecture/mcp-client-names.mjs"
 import { evalBuildFailures } from "./architecture/eval-build.mjs"
 import { coreCrateViolations } from "./architecture/core-crates.mjs"
 import { gitBase } from "./check-changed.mjs"
@@ -64,6 +69,7 @@ import {
   CRATE_LAYERS,
   crateLayerBase,
   crateLayerFailures,
+  withEmptyAreas,
 } from "./architecture/crate-layers.mjs"
 import {
   REBUILD_BUDGETS,
@@ -625,14 +631,17 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
     readFileSync(join(root, path), "utf8"),
   ))
     failures.push(failure)
+  const mcpClientNames = []
   const catalogSources = {}
   for (const file of files) {
     if (!/\.(rs|mjs|js|ts|tsx|sh)$/.test(file) || !statSync(join(root, file)).isFile())
       continue
     const text = readFileSync(join(root, file), "utf8")
     if (readsCatalogFile(file, text)) catalogSources[file] = text
+    if (namesMcpClient(file, text, rustTests.has(file))) mcpClientNames.push(file)
   }
   for (const failure of catalogFileFailures(catalogSources)) failures.push(failure)
+  failures.push(...mcpClientNameFailures(mcpClientNames))
   const show = (args) => {
     try {
       return execFileSync("git", args, {
@@ -655,14 +664,25 @@ for (const failure of storeOwnerFailures(rustSources)) failures.push(failure)
   for (const failure of crateLayerFailures(
     placedPackages,
     crateLayers,
-    crateLayerBase(process.env, show, localBase),
+    withEmptyAreas(crateLayerBase(process.env, show, localBase), show),
   ))
     failures.push(failure)
   for (const failure of testFeatureFailures(placedPackages)) failures.push(failure)
+  const rustFiles = new Map(
+    files.filter((file) => file.endsWith(".rs")).map((file) => [file, headText(file)]),
+  )
+  for (const failure of areaHandlerFailures(
+    rustFiles,
+    placedPackages
+      .filter((pkg) => crateLayers.crates[pkg.name]?.area)
+      .map((pkg) => dirname(pkg.manifest)),
+    JSON.parse(headText(AREA_HANDLERS)),
+    crateLayers.pieces,
+    crateLayerBase(process.env, show, localBase, AREA_HANDLERS)?.table,
+  ))
+    failures.push(failure)
   for (const failure of crateIncludeFailures(
-    new Map(
-      files.filter((file) => file.endsWith(".rs")).map((file) => [file, headText(file)]),
-    ),
+    rustFiles,
     JSON.parse(headText(CRATE_INCLUDES)),
     placedPackages.map((pkg) => dirname(pkg.manifest)),
     crateLayerBase(process.env, show, localBase, CRATE_INCLUDES)?.table,

@@ -11,7 +11,7 @@ import {
   toolPolicyBounds,
   type ConversationCapability,
   type ConversationSharesResult,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import { SharingError } from "../../application/ports"
 import {
@@ -78,8 +78,18 @@ function client(
               credential("session-credential", ["conversation.read"]),
               credential("phone", ["conversation.read"]),
               credential("revoked", ["conversation.read"], 1_700_000_100),
-              credential("admin", ["conversation.read", "conversation.write"]),
+              credential("admin", ["conversation.read", "sessions.change"]),
               credential("owner-phone", [
+                "conversation.read",
+                "artifacts.change",
+                "issues.change",
+                "issues.read",
+                "projects.read",
+                "sessions.change",
+                "sessions.read",
+                "server.read",
+              ]),
+              credential("old-owner-phone", [
                 "conversation.read",
                 "conversation.write",
                 "server.read",
@@ -110,6 +120,12 @@ function client(
 }
 
 describe("reading a session's sharing", () => {
+  it("[AUTHZ-008|test|an-old-phone-is-no-share-target] offers no phone of the owner's", async () => {
+    const source = sharingGateway({ connected: async () => client() })
+    const { targets } = await source.choices()
+    expect(targets.map((target) => target.credentialId)).toEqual(["phone", "tablet"])
+  })
+
   it("reads its grants, the linked devices and the schema's bounds", async () => {
     const gateway = client()
     const source = sharingGateway({ connected: async () => gateway })

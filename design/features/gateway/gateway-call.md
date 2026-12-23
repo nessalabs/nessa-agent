@@ -23,8 +23,9 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
   Model rules: gateway-call#NoMeansNothingHappened, gateway-call#ReadsAreNeverUnknown
 - **GWCALL-002** [provable]: For every way a request can end, the answer says that nothing happened only when the handler never started, said so itself, or can't change anything. Every other failed end says that it is unknown.
   Proof: `proof_gwcall_002`
+  Required scenarios: the-wire-says-whether-it-happened
 - **GWCALL-003**: A request is refused before its handler starts when its lane is full, its session ended, Cedar denies it, its method isn't set up here, or its params can't be read. They are asked in that order, and the refusal says that nothing happened. A gate that breaks refuses too.
-  Required scenarios: lane-full, session-ended, denied, bad-params, not-set-up
+  Required scenarios: lane-full, session-ended, a-role-taken-away-after-signing-in, denied, bad-params, not-set-up
 - **GWCALL-004** [model]: A handler starts only on a yes that Cedar gave to this request, for the session as it stood then.
   Model rules: gateway-call#EntersOnlyWhenAllowed
 - **GWCALL-005**: A handler gets a caller only the way in can make: who asks, in which organization, with which credential, and what they were admitted as. Nothing in the params changes it.
@@ -39,12 +40,12 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
   Required scenarios: after-the-deadline, after-the-caller-left, after-a-panic
 - **GWCALL-010** [model]: A request ends once, with one answer and one record, the record says what the answer said, and an app's call ends with its answer and with its caller.
   Model rules: gateway-call#OneEnd, gateway-call#RecordIsTheAnswer, gateway-call#AppWorkStops
-- **GWCALL-011**: Every end is recorded once with the method, the caller, the request's id, how it ended, whether it happened and how long it took. That holds for refusals, for work that ends after its answer, and for a caller that left.
-  Required scenarios: refused, answered, late, caller-left, app-call-stopped
+- **GWCALL-011**: Every end past the lane is recorded once with the method, the caller, the run it belongs to, how it ended, whether it happened and how long it took. That holds for refusals, for work that ends after its answer, and for a caller that left. The run has the request's id when that is a run's id.
+  Required scenarios: refused, answered, late, caller-left, app-call-stopped, the-gateway-writes-one-line-for-each-end, work-past-its-deadline-writes-a-late-line
 - **GWCALL-012**: An answer that doesn't fit the wire is refused as too large. For a method that changed something, it is unknown.
   Required scenarios: read-too-large, change-too-large
-- **GWCALL-013**: Every method the manifest declares is answered in exactly one place: by an area through the way in, or by the older function.
-  Required scenarios: every-method
+- **GWCALL-013**: Every method the manifest declares is answered in exactly one place: by an area through the way in, or by the older function. A server that starts has set up every method it leaves to an area.
+  Required scenarios: every-method, nothing-waits-in-a-composed-server
 
 ## Plan
 
@@ -66,7 +67,9 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
   client stops waiting after 30 seconds for an ordinary request, so this bounds
   a stuck handler. A method that takes longer by design names its own.
 - A handler that can't tell whether its change happened says so, with its own
-  error or a shared one.
+  error or a shared one. The group registry gives one error for a change that
+  never started and for one that may be saved, so a group change it couldn't
+  make is always "can't tell". That is the careful side.
 - A request without its `requestId` is refused when its params are read, since
   the contract makes it a required field. Which methods have it is the contract's
   (issue 2634, piece C). The size of an incoming frame stays with the socket,
@@ -74,24 +77,104 @@ NDEV-062 in [Nessa Cloud devices](nessa-cloud-devices.md).
 - The record-read lane stays with the socket. Its replies hold a socket slot, are
   timed from the moment the frame arrived and have a size of their own, which the
   way in doesn't have yet. `Routes` refuses such a method.
-- `group.*` moves first and is the example to copy. Until the last area has
-  moved, other methods go to the older function in `socket.rs`.
+- The gateway's side is `crates/nessa-gateway/src/product/areas.rs`: it asks
+  today's session and Cedar checks and writes today's messages. Each end is one
+  log line: the run, the method, the caller, how it ended, whether it happened
+  and how long it took. An answered request is a debug line, off by default,
+  because `gateway.log` is bounded only when the gateway starts. The line names the run and not the request's own id,
+  which is text a client chose. An outage is also a failure of the run, and a
+  denied call is also in the session journal.
+- The socket still takes the place in the lane for every method, so it also
+  refuses when the lane is full. It notes the limit and makes no record of an
+  end. That moves when the last method has.
+- `group.*` is the first to move, to `crates/nessa-gateway-people`, and is the
+  example to copy. Until the last area has moved, other methods go to the older
+  function in `socket.rs`.
 - Whether something happened reaches the client as `applied` on the refusal
   ([CONTRACT-019](method-contract.md)). `product/refusals.rs` is the one place
   that turns this rule's answer into that word.
+
+## How to move a method
+
+`group.*` is the example: `crates/nessa-gateway-people/src/groups`, with its
+tests in `crates/nessa-gateway-people/tests/groups.rs`. Move the methods of one
+file in `crates/nessa-gateway/src/product` at a time.
+
+1. **Check that it can move.** A method in the record-read lane can't move yet.
+   Neither can one that acts on its connection: its window, its terminals, its
+   open documents, or closing itself (`Places` in `socket.rs`), nor one the
+   socket treats specially around the call, such as `issue.list`. Then look for
+   other callers of the old function. Installed apps don't come through the way in:
+   `app_session.rs` calls the older functions for conversations, issues, records
+   and artifacts itself. Such a function stays until apps come through the
+   way in too. Don't write a second one: leave the method where it is.
+2. **Name its errors.** Give the method its own list of errors in the contract,
+   so its handler can refuse only with those.
+3. **Name what it needs.** Make one struct in the area's crate that holds the
+   ports the handlers use, such as `GroupsArea`. An area never sees
+   `ProductRouteState`. Something the gateway did after a change becomes a small
+   port in the area's own words, such as `WhoReaches`.
+   When a method needs a second right that depends on what it names, such as
+   who may see who reaches an owner, the gate asks it: add the method to
+   `crates/nessa-gateway/src/product/second_right.rs`. A handler never asks Cedar.
+4. **Write a `Handle` for each method.** The params arrive read and the caller is
+   already allowed, so a handler asks its ports and answers. It doesn't measure
+   its answer, log a refusal or count a lane.
+5. **Say whether it happened.** `Because` and `Shared` promise that nothing
+   happened. Match every error of the port by name, so that a new one doesn't compile
+   until somebody has decided. When a store may have saved the change before it failed, answer
+   `Unknown` or `UnknownShared`.
+6. **List the methods in `routes()`.** A method that may take longer than two
+   minutes, or is an app's call, names its deadline there with `on_within`.
+7. **Change the owner in the gateway.** Add the methods to `answered_by_areas!`
+   in `areas.rs`, take them out of the big match in `socket.rs`, and delete the
+   old file with what only it used from `ProductRouteState`. Update what named
+   the old file: `sources:` on the state pages, `docs/codebase-structure.md`, and
+   the limit for the area in `scripts/architecture/rebuild-budgets.json`.
+8. **Put it together** in `crates/nessa-server/src/composition/areas.rs`.
+9. **Test it.** Test each handler against stand-ins in its own crate: what
+   reaches the ports, every refusal and whether it happened. Keep the old tests
+   that go through the gateway, without changing what they expect. Their state
+   needs the area set up, as `with_people_area` in
+   `crates/nessa-gateway/tests/product/groups.rs` does. If an answer
+   does change, say so under "What changes for a person".
+
+A method in neither place doesn't compile, because the match in `socket.rs` names
+every method. One in both is an unreachable arm, which clippy refuses. One that
+no area sets up fails the test that composes a real server.
 
 ## What changes for a person
 
 - A handler that breaks used to close the whole connection without an answer.
   Now that one request is refused and the connection stays.
-- A group method that takes more than two minutes is now refused as unknown. It
+- A method of the people area that takes more than two minutes is now refused as unknown. It
   used to stay unanswered for as long as it ran.
 - A gateway without groups refuses a group method as `unknown_method` instead of
   `group_store_unavailable`.
-- A group list too large to send is refused as `response_too_large`. It used to
+- A list of groups, people or owners too large to send is refused as `response_too_large`. It used to
   close the connection.
+- Params sent as a list instead of an object are refused. They used to be read by
+  position, which the contract never offered.
+- When it isn't known whether a group change was saved, open documents ask again
+  who may read them. They used to ask only after a change that was known to be saved.
+- `person.*` and `owner.*`: params that can't be read are refused as
+  `invalid_request` first, also where the identity provider manages people. A
+  gateway without groups or people refuses every method of the people area as
+  `unknown_method`, after the checks of who may ask. When the user pool refuses the second half of a
+  change, the answer is `person_store_unavailable`, and it says that the change may
+  have happened. It used to be a code that promised nothing had changed.
+- `enterprise.*`, `directory.search`, `directory.teams` and `org.policy.*`: a
+  paired device is refused before its params are read. A `revision_conflict` now
+  says the revision there is, after asking the authority for its newest view. If
+  that can't be read, the answer is `enterprise_unavailable`, and a
+  `person.rename` in an enterprise answers `person_store_unavailable`. Params that can't be
+  read are refused before a missing enterprise is. A refused leave says that
+  nothing happened, which is said of the leave: that it was asked is recorded. A
+  join, a leave or an admin's change whose answer was lost says that it may have
+  happened. When it isn't known whether an organization rule was saved, open
+  visits are checked again.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review
 
-See the pull request until the first review is done.
+Three rounds for the frame and its models, then an authority review and two adversarial rounds for the first area. What they changed: a method whose area is never set up now fails a test of the composed server; every end leaves one line, and an answered one only at debug, because `gateway.log` is bounded only at a start; each area names every refusal of its registry, so a new one doesn't compile until it is mapped; and a change whose outcome is unknown counts as one that may have happened, for the caller and for what depends on it. Nothing is open.

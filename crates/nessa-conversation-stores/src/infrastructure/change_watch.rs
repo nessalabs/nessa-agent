@@ -1,7 +1,7 @@
 //! The SDK's committed-record interest, adapted; no notification authority.
 
 use crate::application::WatchRecords;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::{
     application::agent_execution::sessions::{ChangeWatchError, CommittedChangeWatch},
     domain::agent_execution::sessions::SessionId,

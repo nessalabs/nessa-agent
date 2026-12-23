@@ -1,4 +1,4 @@
-import type { AgentsListResult, NessaClient } from "@nessa/client"
+import type { AgentsListResult, NessaClient } from "@nessa/client/internal"
 
 /** What the panel's pickers offer: the gateway's agent catalog, and the agent
  * setup chose, when somebody has. */

@@ -1,3 +1,4 @@
+import { clientEntrance } from "./client-entrance.mjs"
 import { inheritedLookups } from "./inherited-lookups.mjs"
 
 export default [
@@ -8,9 +9,14 @@ export default [
       sourceType: "module",
     },
     plugins: {
-      nessa: { rules: { "inherited-lookups": inheritedLookups } },
+      nessa: {
+        rules: {
+          "client-entrance": clientEntrance,
+          "inherited-lookups": inheritedLookups,
+        },
+      },
     },
-    rules: { "nessa/inherited-lookups": "error" },
+    rules: { "nessa/client-entrance": "error", "nessa/inherited-lookups": "error" },
   },
   {
     files: ["**/*.cjs"],

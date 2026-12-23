@@ -10,16 +10,19 @@ use crate::conversation_test_support::{
     RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::view::ConversationMessageStatus;
 use nessa_sdk::application::agent_execution::providers::{
     CleanupReport, ExecutionReport, ObservationFailure, ObservationFailureCause,
     ProviderExecutionReply, ProviderSessionState,
 };
 use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_session_view::view::ConversationMessageStatus;
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 use tokio::sync::oneshot;
+
+#[path = "resumption/finished_turns.rs"]
+mod finished_turns;
 
 const BOUND: Duration = Duration::from_secs(5);
 
@@ -105,13 +108,20 @@ impl Durable {
         })
     }
     fn start_with(&self, backoff: FailureBackoff) -> ConversationService {
+        self.start_on(self.storage.clone(), backoff)
+    }
+    fn start_on(
+        &self,
+        storage: Arc<dyn SessionStorage>,
+        backoff: FailureBackoff,
+    ) -> ConversationService {
         let summaries = Arc::new(MemorySummaries::default());
         let service = ConversationService::new(
             ConversationDependencies {
                 input_files: None,
                 access_policy: access_policy(),
                 agents: only(Arc::new(Provider::new(self.provider.clone()))),
-                storage: self.storage.clone(),
+                storage,
                 metadata: self.repository.clone(),
                 mode_audit: Arc::new(crate::conversation_test_support::AcceptingModeAudit),
                 creation_audit: Arc::new(AcceptingCreationAudit),

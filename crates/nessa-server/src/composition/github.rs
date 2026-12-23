@@ -10,9 +10,10 @@ use std::{path::Path, sync::Arc};
 
 use super::local_auth::{conversation_root, SystemClock};
 use crate::github::application::GithubConnections;
-use crate::github::infrastructure::{DurableGithubAudit, GithubHttps, GithubTokenVault};
+use crate::github::infrastructure::{DurableGithubAudit, GithubTokenVault};
 use crate::product::GithubRoutes;
 use crate::timer::TokioTimer;
+use nessa_github_https::GithubHttps;
 
 /// The routes the GitHub methods answer from.
 pub(super) struct GithubComposition {
@@ -42,7 +43,7 @@ pub(super) async fn compose(
         tracing::error!("GitHub sign-in is off this run: no HTTPS client could be built");
         return None;
     };
-    let secret = crate::secrets::VaultSecret::new(
+    let secret = nessa_vault::application::VaultSecret::new(
         vault.clone(),
         nessa_vault::domain::EntryName::new("github-sign-in").expect("static vault entry"),
     );

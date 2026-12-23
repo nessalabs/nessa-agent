@@ -1,7 +1,8 @@
 use crate::product::VaultRoutes;
-use crate::secrets::{KeychainSecret, SecretStore};
 use crate::timer::clock;
 use crate::vault::infrastructure::{SecretDeviceKeys, ToldAudit};
+use nessa_keychain::KeychainSecret;
+use nessa_vault::application::SecretStore;
 use nessa_vault::{
     application::{Caller, Clock, DeviceKeyStore, ObservationClock, Session, Vault},
     domain::{Failure as VaultFailure, Passphrase, Status as VaultStatus},

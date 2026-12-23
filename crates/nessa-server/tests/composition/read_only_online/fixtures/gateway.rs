@@ -37,11 +37,6 @@ use nessa_client_core::{
     retained::RetainedEnrollmentClient,
 };
 use nessa_device_pairing::infrastructure::PairingOwnerCommands;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
-use nessa_protocol::conversation::read_scope::ReceiverReadScope;
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
 use nessa_sdk::application::agent_execution::sessions::{
@@ -51,7 +46,11 @@ use nessa_sdk::domain::agent_execution::sessions::{
     ExecutionSessionId, ProviderContext, SessionId,
 };
 use nessa_sdk::infrastructure::session_storage::RecordStorage;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::read_scope::ReceiverReadScope;
 use nessa_sync::replication::domain::Id;
+use nessa_types::agents::AgentId;
 use serde_json::json;
 use std::io::{self, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -343,12 +342,14 @@ async fn gateway_child() {
                 credential_id: uuid(),
                 issued_at: SystemClock.unix_seconds(),
                 expires_at: None,
-                grants: vec![
-                    grant("server.read"),
-                    grant("conversation.read"),
-                    grant("conversation.write"),
-                    grant("credential.manage"),
-                ],
+                grants: nessa_types::permissions::work_and(&[
+                    "server.read",
+                    "conversation.read",
+                    "credential.manage",
+                ])
+                .into_iter()
+                .map(grant)
+                .collect(),
             })
             .unwrap();
         (gateway, organization, owner, Some(boot.evidence))

@@ -16,12 +16,13 @@
 //!          └─ not open (restart, past MOST_OPEN) ──▶ one whole span, reopened
 //! erased   ──▶ span end, no outcome
 //! ```
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationId, SettledAsk};
-use nessa_protocol::conversation::view::{
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::domain::SettledAsk;
+use nessa_session_view::view::{
     AskUndo, DecisionActor, DecisionSettings, OwnerAsk, OwnerDecisionOutcome,
 };
 use nessa_telemetry::{Event, SpanRef, Telemetry};
+use nessa_types::agents::AgentId;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -92,7 +93,7 @@ fn asked_attributes(event: Event, conversation: &ConversationId, ask: &OwnerAsk)
         )
         .attr(
             "decision.auto_pick.agent_allowed",
-            ask.auto_pick == Some(nessa_protocol::conversation::view::AutoPick::Allowed),
+            ask.auto_pick == Some(nessa_session_view::view::AutoPick::Allowed),
         )
 }
 
@@ -272,7 +273,7 @@ impl DecisionTraces {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_protocol::conversation::view::{AutoPick, OwnerAskChoice};
+    use nessa_session_view::view::{AutoPick, OwnerAskChoice};
     use nessa_telemetry::{Shape, Sink, Value};
     use std::sync::Arc;
     use std::time::Duration;
@@ -319,7 +320,7 @@ mod tests {
             background: None,
             steps: Vec::new(),
             asked_of: None,
-            kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+            kind: nessa_session_view::view::OwnerAskKind::Decision,
             screening_deadline_ms: None,
             stakes: None,
             why_you: None,

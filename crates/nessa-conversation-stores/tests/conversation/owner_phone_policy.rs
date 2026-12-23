@@ -99,7 +99,7 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
             &f,
             OwnerPhoneOperation::ProductMethod {
                 method,
-                published_action: Some("conversation.write"),
+                published_action: Some("sessions.change"),
             },
             &f.receiver,
         ));
@@ -113,6 +113,32 @@ async fn owner_phone_cedar_admits_published_chat_methods_and_default_denies_admi
         },
         &f.receiver,
     ));
+}
+#[tokio::test]
+async fn spec_authz_008_phone_holds_what_it_calls() {
+    use nessa_protocol::product::generated::{action_for_method, PRODUCT_READY_METHODS};
+    use std::collections::BTreeSet;
+    let f = fixture().await;
+    let e = CedarOwnerPhonePolicyEvaluator::new().unwrap();
+    let mut asked = BTreeSet::new();
+    for method in PRODUCT_READY_METHODS {
+        let published_action = action_for_method(method);
+        let operation = OwnerPhoneOperation::ProductMethod {
+            method,
+            published_action,
+        };
+        if matches!(
+            decide(&e, &f, operation, &f.receiver),
+            Ok(OwnerPhoneDecision::Allow { .. })
+        ) {
+            asked.extend(published_action);
+        }
+    }
+    let grants = nessa_auth::domain::pairing::ConsentClass::OwnerPhoneReadWrite
+        .grants(f.gateway.clone())
+        .unwrap();
+    let held: BTreeSet<_> = grants.iter().map(|grant| grant.action().as_str()).collect();
+    assert_eq!(asked, held);
 }
 #[tokio::test]
 async fn owner_phone_purpose_refuses_pairing_administration() {
@@ -163,7 +189,7 @@ async fn owner_phone_cedar_current_linkage_fails_closed_before_person_admission(
             &f,
             OwnerPhoneOperation::ProductMethod {
                 method: "conversation.send",
-                published_action: Some("conversation.write"),
+                published_action: Some("sessions.change"),
             },
             &receiver,
         ));
@@ -176,7 +202,7 @@ async fn owner_phone_cedar_current_linkage_fails_closed_before_person_admission(
         &f,
         OwnerPhoneOperation::ProductMethod {
             method: "conversation.send",
-            published_action: Some("conversation.write"),
+            published_action: Some("sessions.change"),
         },
         &maximum,
     ));
@@ -196,7 +222,7 @@ async fn owner_phone_cedar_evaluation_diagnostics_never_become_allow() {
             &f,
             OwnerPhoneOperation::ProductMethod {
                 method: "conversation.send",
-                published_action: Some("conversation.write")
+                published_action: Some("sessions.change")
             },
             &f.receiver
         ),
@@ -215,7 +241,7 @@ async fn owner_phone_cedar_real_bootstrap_context_cannot_replace_delegated_conte
         receiver: &f.receiver,
         operation: OwnerPhoneOperation::ProductMethod {
             method: "conversation.send",
-            published_action: Some("conversation.write"),
+            published_action: Some("sessions.change"),
         },
     }));
     let other = Resource::new(
@@ -229,7 +255,7 @@ async fn owner_phone_cedar_real_bootstrap_context_cannot_replace_delegated_conte
         receiver: &f.receiver,
         operation: OwnerPhoneOperation::ProductMethod {
             method: "conversation.send",
-            published_action: Some("conversation.write"),
+            published_action: Some("sessions.change"),
         },
     }));
 }
@@ -325,7 +351,7 @@ impl crate::application::OwnerPhoneReceiverAuthority for RefusedHolding {
             dyn std::future::Future<
                     Output = Result<
                         Option<ReceiverBinding>,
-                        nessa_protocol::conversation::read_scope::ReadRefusal,
+                        nessa_session_view::read_scope::ReadRefusal,
                     >,
                 > + Send
                 + 'a,
@@ -333,7 +359,7 @@ impl crate::application::OwnerPhoneReceiverAuthority for RefusedHolding {
     > {
         Box::pin(async move {
             if self.0 {
-                Err(nessa_protocol::conversation::read_scope::ReadRefusal::Unverifiable)
+                Err(nessa_session_view::read_scope::ReadRefusal::Unverifiable)
             } else {
                 Ok(None)
             }
@@ -343,7 +369,7 @@ impl crate::application::OwnerPhoneReceiverAuthority for RefusedHolding {
 #[tokio::test]
 async fn owner_phone_reader_factory_requires_actual_original_holding_without_owner_fallback() {
     use crate::application::AdmitOwnerPhoneReader;
-    use nessa_protocol::conversation::read_scope::ReadRefusal;
+    use nessa_session_view::read_scope::ReadRefusal;
     let f = fixture().await;
     let policy: Arc<dyn OwnerPhonePolicyEvaluator> =
         Arc::new(CedarOwnerPhonePolicyEvaluator::new().unwrap());
@@ -360,10 +386,9 @@ async fn owner_phone_reader_factory_requires_actual_original_holding_without_own
     assert_eq!(reader.receiver(), &f.receiver);
     use crate::application::AccessAction;
     use crate::domain::{Conversation, ConversationDeletion};
-    use nessa_protocol::{
-        agents::AgentId,
-        conversation::domain::{ConversationApprovalMode, ConversationId, ConversationModelId},
-    };
+    use nessa_conversation_core::ConversationId;
+    use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+    use nessa_types::agents::AgentId;
     let foreign = PrincipalId::new("foreign").unwrap();
     let otherorg = OrganizationId::new("foreign-org").unwrap();
     let target = |owner: PrincipalId, organization: OrganizationId| {
@@ -558,7 +583,7 @@ async fn owner_phone_remember_is_refused_and_a_once_answer_stays_admitted() {
         &f,
         OwnerPhoneOperation::ProductMethod {
             method: "conversation.answer",
-            published_action: Some("conversation.write"),
+            published_action: Some("sessions.change"),
         },
         &f.receiver,
     ));
@@ -599,7 +624,7 @@ impl crate::application::ConversationAccessPolicyEvaluator for CountAccess {
 #[tokio::test]
 async fn owner_phone_person_subject_requires_current_linkage_before_shared_access() {
     use crate::application::{AccessAction, AdmitOwnerPhoneReader};
-    use nessa_protocol::conversation::read_scope::ReadRefusal;
+    use nessa_session_view::read_scope::ReadRefusal;
     use std::sync::atomic::{AtomicUsize, Ordering};
     let f = fixture().await;
     let purposes = FixedPurpose {
@@ -645,7 +670,7 @@ mod refusal_trace;
 #[tokio::test]
 async fn owner_phone_access_owner_availability_follows_canonical_classification() {
     use crate::application::AdmitOwnerPhoneReader;
-    use nessa_protocol::conversation::read_scope::ReadRefusal;
+    use nessa_session_view::read_scope::ReadRefusal;
     let f = fixture().await;
     let factory = AdmitOwnerPhoneReader {
         purposes: f.registry.as_ref(),

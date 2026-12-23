@@ -4,7 +4,7 @@ import {
   NessaRpcError,
   type AgentRuntimeStatus,
   type AgentsApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 
 export interface AgentRuntimesClient {
   readonly agents: Pick<AgentsApi, "recheckRuntimes" | "setExecutablePath" | "setEnabled">

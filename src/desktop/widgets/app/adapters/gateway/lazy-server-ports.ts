@@ -1,4 +1,4 @@
-import { mcpAppDeadlines, type McpAppsApi } from "@nessa/client"
+import { mcpAppDeadlines, type McpAppsApi } from "@nessa/client/internal"
 import type { McpAppConversation, McpAppServer, Timers } from "../../application/ports"
 import { serverPortsCode } from "./server-ports-code"
 

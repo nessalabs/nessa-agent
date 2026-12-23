@@ -588,7 +588,7 @@ fn native_key_publication_and_canonical_explicit_revoke_agree() {
         .unwrap(),
         Decision::Allow
     );
-    for action in ["conversation.write", "credential.manage"] {
+    for action in nessa_types::permissions::work_and(&["credential.manage"]) {
         assert_eq!(
             ready(authorize.execute(&device, &Action::new(action).unwrap(), &fixture.gateway))
                 .unwrap(),
@@ -2189,7 +2189,7 @@ fn public_reopen_refuses_conflicting_credential_metadata() {
             }
             3 => entry.metadata.audience_id = "another-audience".into(),
             4 => entry.metadata.expires_at = Some(entry.metadata.issued_at + 100),
-            5 => entry.metadata.grants[0].action = "conversation.write".into(),
+            5 => entry.metadata.grants[0].action = "sessions.change".into(),
             6 => entry.metadata.grants[0].resource.id = "another-resource".into(),
             7 => entry.metadata.grants.clear(),
             8 => entry.metadata.grants.push(entry.metadata.grants[0].clone()),
@@ -3628,12 +3628,6 @@ fn a_peer_enrollment_issues_a_gateway_principal_bound_to_its_key() {
     );
 }
 
-/// Rows H4, H6: a gateway principal comes from pairing alone, and its kind
-/// cannot express the conversation authority's grants. `credential.issue`
-/// refuses one; a registry in which a peer is an admin, holds a bearer
-/// credential, holds `conversation.write` or `credential.manage`, names
-/// another principal than its key's, or lost the class that named it is
-/// refused on open, and is never written.
 #[test]
 fn a_gateway_principal_holds_only_what_pairing_issued_it() {
     let fixture = peer_claim();
@@ -3669,11 +3663,8 @@ fn a_gateway_principal_holds_only_what_pairing_issued_it() {
                     .role = MembershipRoleDto::Admin;
             }
             1..=3 => {
-                let action = [
-                    "conversation.read",
-                    "conversation.write",
-                    "credential.manage",
-                ][change - 1];
+                let action =
+                    ["conversation.read", "sessions.change", "credential.manage"][change - 1];
                 let mut bearer = changed
                     .credentials
                     .iter()
@@ -3831,7 +3822,7 @@ fn the_kind_alone_refuses_a_gateway_any_conversation_authority() {
     // Only the grants change, so the credential's verifier, membership and
     // binding to its pairing stay valid: the kind's allowance, asked by
     // `validate_grants`, is the one check left to refuse it.
-    for action in ["conversation.write", "credential.manage"] {
+    for action in nessa_types::permissions::work_and(&["credential.manage"]) {
         let mut changed = original.clone();
         changed
             .credentials

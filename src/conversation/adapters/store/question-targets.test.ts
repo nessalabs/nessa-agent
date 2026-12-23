@@ -1,4 +1,4 @@
-import { questionTargets, type QuestionTarget } from "@nessa/client"
+import { questionTargets, type QuestionTarget } from "@nessa/client/internal"
 import { expect, it, vi } from "vitest"
 import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"

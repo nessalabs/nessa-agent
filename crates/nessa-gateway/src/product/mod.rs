@@ -37,12 +37,12 @@ mod app_records;
 mod app_references;
 mod app_session;
 mod app_tabs;
+mod areas;
 mod artifact_comments;
 mod artifact_library;
 mod artifact_opened;
 mod attachment;
 pub mod catalogue_read;
-mod enterprise;
 mod event_sequence;
 mod operational_limits;
 mod owner_phone;
@@ -52,7 +52,7 @@ mod phone_endpoint;
 mod read_access;
 pub mod record_read;
 mod refusals;
-mod request_runs;
+pub(crate) mod request_runs;
 mod session_journal;
 mod session_refresh;
 pub mod shared_chat;
@@ -74,8 +74,8 @@ pub use shares::restore_enterprise_offers;
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{
-    catalog_status, GatewayProver, GuestRoutes, HostedPeopleRoutes, InvalidSessionSettings,
-    ProductDependencies, ProductRouteState, SessionSettings,
+    catalog_status, GatewayProver, GuestRoutes, InvalidSessionSettings, ProductDependencies,
+    ProductRouteState, SessionSettings,
 };
 
 mod agent37;
@@ -92,9 +92,17 @@ mod conversation;
 mod directory;
 mod github;
 mod github_feed;
+#[cfg(test)]
+#[path = "../../tests/product/groups.rs"]
 mod groups;
 mod id_page;
 mod installed_apps;
+#[cfg(test)]
+#[path = "../../tests/product/owners.rs"]
+mod owners;
+#[cfg(test)]
+#[path = "../../tests/product/people.rs"]
+mod people;
 pub use installed_apps::{catalogue_fits, listing_fits};
 mod issue_github;
 mod issue_source;
@@ -102,7 +110,6 @@ mod issues;
 mod model_accounts;
 pub use budgets::BudgetRoutes;
 pub use model_accounts::ModelAccountRoutes;
-mod people;
 mod provider_board;
 mod provider_probe;
 mod provider_slots;
@@ -123,12 +130,12 @@ mod nessa_cloud;
 mod nessa_cloud_hooks;
 mod org_attest;
 mod org_link;
-mod owners;
 mod pairing;
 mod pairing_waiting;
 mod peers;
 pub mod preview;
 mod reply_style;
+mod second_right;
 mod share_offers;
 mod shares;
 mod terminal;
@@ -156,7 +163,8 @@ mod cloud_usage;
 pub mod copied_chats;
 mod copies;
 mod docs;
-mod folders;
+mod library_door;
+pub use library_door::WhoseLibrary;
 mod following;
 mod not_available;
 mod page_builds;

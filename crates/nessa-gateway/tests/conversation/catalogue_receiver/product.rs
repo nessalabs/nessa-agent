@@ -17,11 +17,10 @@ use conversation_support::{
     RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock,
 };
 use nessa_local_database::rusqlite::Connection;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
-};
-use nessa_protocol::conversation::read_scope::ReadRefusal;
+use nessa_types::agents::AgentId;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId, ConversationSummary};
+use nessa_session_view::read_scope::ReadRefusal;
 use nessa_protocol::product::catalogue_read;
 use nessa_protocol::product::generated::{
     CatalogueDescriptor, ConversationCatalogueHeadResult, ConversationCatalogueManifestResult,
@@ -102,7 +101,7 @@ impl Owners {
                 AudienceId::new("gateway").unwrap(),
                 100,
                 200,
-                ["conversation.read", "conversation.write", "server.read"]
+                nessa_types::permissions::work_and(&["conversation.read", "server.read"])
                     .into_iter()
                     .map(|action| {
                         Grant::new(
@@ -464,9 +463,9 @@ async fn gateway_child() {
                     let principal = PrincipalId::new(owner).unwrap();
                     let credential = CredentialId::new(format!("{owner}-phone")).unwrap();
                     let grants = if read {
-                        vec!["conversation.read", "conversation.write", "server.read"]
+                        nessa_types::permissions::work_and(&["conversation.read", "server.read"])
                     } else {
-                        vec!["conversation.write", "server.read"]
+                        nessa_types::permissions::work_and(&["server.read"])
                     };
                     owners
                         .snapshots

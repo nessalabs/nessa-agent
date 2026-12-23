@@ -22,7 +22,7 @@ import {
   type McpServersRefusal,
   type McpUiCsp,
   type McpUiPermissions,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type {
   Failure,
   InspectedTool,

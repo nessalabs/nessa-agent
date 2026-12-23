@@ -39,7 +39,7 @@ pub(super) fn compose(
         tracing::error!("voice is off this run: no HTTPS client could be built");
         return None;
     };
-    let key = crate::secrets::VaultSecret::new(
+    let key = nessa_vault::application::VaultSecret::new(
         vault,
         nessa_vault::domain::EntryName::new("voice-openai-key").expect("static vault entry"),
     );

@@ -159,7 +159,7 @@ mod tests {
     use super::*;
     use crate::application::ConversationOwnershipState;
     use nessa_auth::domain::{OrganizationId, PrincipalId};
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_conversation_core::ConversationId;
 
     fn creation(observed_at_ms: u64) -> ConversationCreationAuditRecord {
         ConversationCreationAuditRecord {
@@ -190,7 +190,7 @@ mod tests {
             ..creation(130)
         };
 
-        let told = crate::told_facts::told_in(async {
+        let told = nessa_telemetry::testing::told_lines_in(async {
             audit.record(creation(110)).await.unwrap();
             audit.record(creation(120)).await.unwrap();
             audit.record(reopened).await.unwrap();

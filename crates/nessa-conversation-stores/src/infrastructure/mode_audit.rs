@@ -301,11 +301,11 @@ mod tests {
         ConversationAgentSwitchState, ConversationModeRequestState, SwitchOrigin,
     };
     use nessa_auth::domain::{OrganizationId, PrincipalId};
-    use nessa_protocol::conversation::domain::{
-        ConversationApprovalMode, ConversationId, ConversationModelId,
-    };
     use nessa_protocol::product_contract::generated::ConversationErrorCode;
     use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
+    use nessa_session_view::domain::{
+        ConversationApprovalMode, ConversationId, ConversationModelId,
+    };
     use nessa_types::agents::AgentId;
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -369,7 +369,7 @@ mod tests {
             ("unconfirmed", ConversationModeApplication::Uncertain),
         ];
 
-        let told = crate::told_facts::told_in(async {
+        let told = nessa_telemetry::testing::told_lines_in(async {
             for phase in [
                 SwitchAuditPhase::Requested,
                 SwitchAuditPhase::Requested,
@@ -500,9 +500,9 @@ mod tests {
     #[tokio::test]
     async fn switch_evidence_survives_replay_and_rejects_a_conflicting_restored_record() {
         use crate::application::{ConversationAgentSwitchState, SwitchOrigin};
-        use nessa_protocol::agents::AgentId;
-        use nessa_protocol::conversation::domain::ConversationModelId;
         use nessa_protocol::product_contract::generated::ConversationErrorCode;
+        use nessa_session_view::domain::ConversationModelId;
+        use nessa_types::agents::AgentId;
 
         let root = tempfile::tempdir().unwrap();
         let dir = root.path().join("switch");

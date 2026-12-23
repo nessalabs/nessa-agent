@@ -139,7 +139,7 @@ mod tests {
     use super::*;
     use crate::application::{Device, SentFrom};
     use nessa_auth::domain::{OrganizationId, PrincipalId};
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_conversation_core::ConversationId;
 
     fn record(origin: Option<TurnOrigin>, request: &str) -> ConversationTurnOriginAuditRecord {
         ConversationTurnOriginAuditRecord {
@@ -177,7 +177,7 @@ mod tests {
         let person = Some(TurnOrigin::Person {
             device: Device::Phone,
         });
-        let told = crate::told_facts::told_in(async {
+        let told = nessa_telemetry::testing::told_lines_in(async {
             audit.record(record(person.clone(), "one")).await.unwrap();
             audit.record(record(person, "one")).await.unwrap();
             audit.record(record(None, "two")).await.unwrap();

@@ -580,7 +580,7 @@ async fn unlinking_ends_a_live_guest_session() {
     *fixture.authority.snapshot.lock().unwrap() = super::super::route_fixture::snapshot_with(
         MembershipRole::Admin,
         nessa_auth::domain::MembershipStatus::Active,
-        &["conversation.write", "server.read", "credential.manage"],
+        &nessa_types::permissions::work_and(&["server.read", "credential.manage"]),
     );
     share_with_kai(&fixture, &fixture.id).await;
     let key = identity(43).device_key();
@@ -1072,9 +1072,9 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
                         made: false,
                     },
                     defaults: ChannelDefaults {
-                        agent: nessa_protocol::agents::AgentId::CLAUDE,
-                        model: nessa_protocol::conversation::domain::ConversationModelId::new("test").unwrap(),
-                        mode: nessa_protocol::conversation::domain::ConversationApprovalMode::Ask,
+                        agent: nessa_types::agents::AgentId::CLAUDE,
+                        model: nessa_session_view::domain::ConversationModelId::new("test").unwrap(),
+                        mode: nessa_session_view::domain::ConversationApprovalMode::Ask,
                     },
                     notes: ChannelNotes::new("").unwrap(),
                     resources: ChannelResources::new(Vec::new()).unwrap(),
@@ -1092,7 +1092,7 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
             .metadata
             .record(
                 id,
-                nessa_protocol::conversation::domain::ConversationSummary::new(None, None, at, false)
+                nessa_session_view::domain::ConversationSummary::new(None, None, at, false)
                     .unwrap(),
             "default", None)
             .await

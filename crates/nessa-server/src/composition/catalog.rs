@@ -7,7 +7,7 @@ use nessa_catalog::infrastructure::{
     CompiledBaseline, DurableCatalogAudit, FileAcceptedOverride, FileEnablements, FileOverride,
 };
 use nessa_gateway::conversation::application::{StampRefusal, TurnPriceStamp};
-use nessa_protocol::conversation::domain::ConversationModelId;
+use nessa_session_view::domain::ConversationModelId;
 use std::path::Path;
 use std::sync::Arc;
 

@@ -4,7 +4,7 @@ use super::*;
 use crate::application::ConversationCaller;
 use crate::domain::ChannelId;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 
 struct At(u64);
 impl Clock for At {
@@ -124,7 +124,7 @@ async fn spec_devrun_010_a_setting_is_told_without_what_a_person_typed() {
         ("op-3", made, SettingsOutcome::Failed),
     ];
 
-    let told = crate::told_facts::told_in(async {
+    let told = nessa_telemetry::testing::told_lines_in(async {
         for (operation, change, outcome) in steps {
             let record = SettingsAuditRecord {
                 operation_id: operation.into(),

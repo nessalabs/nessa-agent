@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use nessa_auth_core::OrganizationId;
+use nessa_telemetry::Run;
 use serde_json::Value;
 use tokio::sync::Mutex as AsyncMutex;
 use url::Url;
@@ -251,7 +252,7 @@ impl TeamConnectorOwner {
         let core = self.core.clone();
         let (organization, connector) = (organization.clone(), connector.clone());
         let (request, initiator) = (request.to_owned(), initiator.to_owned());
-        tokio::spawn(async move {
+        nessa_telemetry::spawn(async move {
             core.authorize(&organization, &connector, &request, ticket, &initiator)
                 .await
         })
@@ -268,7 +269,7 @@ impl TeamConnectorOwner {
     ) -> Result<Url, CallbackRefusal> {
         let core = self.core.clone();
         let binder = binder.and_then(Secret32::parse);
-        tokio::spawn(async move { core.deliver(nonce, binder, code, error).await })
+        nessa_telemetry::spawn(async move { core.deliver(nonce, binder, code, error).await })
             .await
             .unwrap_or(Err(CallbackRefusal::LeaderUnreachable))
     }
@@ -281,7 +282,7 @@ impl TeamConnectorOwner {
     ) -> ConfirmAnswer {
         let core = self.core.clone();
         let (nonce, binder, confirm) = (*nonce, binder.to_owned(), confirm.to_owned());
-        tokio::spawn(async move { core.confirm(&nonce, &binder, &confirm).await })
+        nessa_telemetry::spawn(async move { core.confirm(&nonce, &binder, &confirm).await })
             .await
             .unwrap_or(ConfirmAnswer::StoreUnavailable)
     }
@@ -294,9 +295,11 @@ impl TeamConnectorOwner {
     ) -> Result<Option<AdmittedToken>, AdmissionRefusal> {
         let core = self.core.clone();
         let (organization, connector) = (organization.clone(), connector.clone());
-        tokio::spawn(async move { core.bearer(&organization, &connector, rejected).await })
-            .await
-            .unwrap_or(Err(AdmissionRefusal::Unreachable))
+        nessa_telemetry::spawn(
+            async move { core.bearer(&organization, &connector, rejected).await },
+        )
+        .await
+        .unwrap_or(Err(AdmissionRefusal::Unreachable))
     }
 
     pub async fn revoke(
@@ -321,7 +324,7 @@ impl TeamConnectorOwner {
     ) {
         let core = self.core.clone();
         let (organization, connector) = (organization.clone(), connector.clone());
-        let _ = tokio::spawn(async move {
+        let _ = nessa_telemetry::spawn(async move {
             core.scope_refused(&organization, &connector, generation)
                 .await
         })
@@ -352,7 +355,7 @@ impl TeamConnectorOwner {
 
     pub async fn sweep(&self, presence: Arc<dyn ConnectorPresence>) -> Swept {
         let core = self.core.clone();
-        tokio::spawn(async move { core.sweep(presence).await })
+        nessa_telemetry::spawn(async move { core.sweep(presence).await })
             .await
             .unwrap_or_default()
     }
@@ -368,7 +371,7 @@ impl TeamConnectorOwner {
         let core = self.core.clone();
         let (organization, connector) = (organization.clone(), connector.clone());
         let initiator = initiator.to_owned();
-        tokio::spawn(async move {
+        nessa_telemetry::spawn(async move {
             core.revoke(&organization, &connector, &initiator, removed, request)
                 .await
         })
@@ -1505,11 +1508,11 @@ impl Wire {
         }
         let wire = self.clone();
         let kicked = Kicked(self.kicked.clone());
-        runtime.spawn(async move {
+        runtime.spawn(Run::of_work("tool_sign_in").carry(async move {
             let _sweeping = wire.sweeping.lock().await;
             drop(kicked);
             wire.sweep_held().await;
-        });
+        }));
     }
 
     async fn sweep_due(&self) -> usize {
@@ -1763,11 +1766,12 @@ fn on_attempts<T>(
     if !dropped.is_empty() {
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             let wire = wire.clone();
-            runtime.spawn(async move {
+            let run = Run::current().unwrap_or_else(|| Run::of_work("tool_sign_in"));
+            runtime.spawn(run.carry(async move {
                 for tokens in dropped {
                     wire.drop_tokens(tokens).await;
                 }
-            });
+            }));
         }
     }
     answer

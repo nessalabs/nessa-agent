@@ -46,6 +46,7 @@ use nessa_device_pairing::tunnel::application::{
 };
 use nessa_device_pairing::tunnel::infrastructure::files::TunnelFiles;
 use nessa_protocol::relay::RelayAddress;
+use nessa_telemetry::Run;
 use serde_json::{Map, Value};
 use std::{future::Future, net::SocketAddr, pin::Pin, sync::Arc, time::Duration};
 use tokio::sync::watch;
@@ -232,6 +233,7 @@ impl ConfigLinking {
         change: &Change,
     ) -> RestartReport {
         let audit = self.audit.clone();
+        let run = Run::here();
         let record = LinkingAuditRecord {
             operation_id: operation_id.to_owned(),
             caller: caller.clone(),
@@ -246,15 +248,15 @@ impl ConfigLinking {
                 RestartEnd::ExecFailed => LinkingRestart::ExecFailed,
                 RestartEnd::Cancelled => LinkingRestart::Cancelled,
             });
-            if audit
-                .record(&LinkingAuditRecord {
+            run.within(|| {
+                let record = LinkingAuditRecord {
                     phase,
                     ..record.clone()
-                })
-                .is_err()
-            {
-                tracing::error!(?end, "the native linking restart could not be recorded");
-            }
+                };
+                if audit.record(&record).is_err() {
+                    tracing::error!(?end, "the native linking restart could not be recorded");
+                }
+            });
         })
     }
 
@@ -821,6 +823,7 @@ mod tests {
         records: Mutex<Vec<LinkingAuditPhase>>,
         /// Each kept record's subject, beside its phase.
         subjects: Mutex<Vec<LinkingSubject>>,
+        runs: Mutex<Vec<nessa_telemetry::RunId>>,
         refuse: Option<fn(&LinkingAuditPhase) -> bool>,
     }
     impl LinkingAudit for Audit {
@@ -831,6 +834,7 @@ mod tests {
             assert_eq!(record.caller, caller());
             self.records.lock().unwrap().push(record.phase.clone());
             self.subjects.lock().unwrap().push(record.subject.clone());
+            self.runs.lock().unwrap().push(Run::here().id());
             Ok(())
         }
     }
@@ -1260,12 +1264,14 @@ mod tests {
         let address = format!("127.0.0.1:{}", free_port());
         let files = files(Some(&off_at(&address)));
         let linking = linking(files, false);
-        linking.set(true).await.unwrap();
+        let run = Run::of_work("test");
+        run.carry(linking.set(true)).await.unwrap();
         linking.restart.finish(RestartEnd::Exec);
         assert_eq!(
             linking.records().last(),
             Some(&LinkingAuditPhase::Restart(LinkingRestart::Exec))
         );
+        assert_eq!(*linking.audit.runs.lock().unwrap(), [run.id(); 3]);
     }
 
     #[tokio::test]

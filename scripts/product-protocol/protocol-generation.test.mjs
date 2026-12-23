@@ -92,7 +92,8 @@ test("[APPRIGHT-007|unit|no-own-part] changing may reach everywhere only while r
       join(path, "packages/nessa-client/src/generated/product.ts"),
       "utf8",
     )
-    assert.doesNotMatch(ts, /"issues\.change"|"issues\.read\.everywhere"/)
+    const included = /export const appRightsIncluded[^]*?\n\}/.exec(ts)[0]
+    assert.doesNotMatch(included, /"issues\.change"|"issues\.read\.everywhere"/)
     assert.match(
       ts,
       /"issues\.change\.everywhere": \["issues\.read", "issues\.change\.everywhere"\]/,

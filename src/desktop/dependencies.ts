@@ -27,13 +27,13 @@ import type { PermissionGrants } from "./permissions/model/grant-port"
 import { cloudPlaces } from "./workspace/adapters/gateway/cloud-places"
 import { gatewayPairing } from "./devices/adapters/gateway-pairing"
 import { awsSetupGateway } from "./devices/adapters/aws-setup-gateway"
-import { NessaClient } from "@nessa/client"
+import { NessaClient } from "@nessa/client/internal"
 import {
   gatewaySignIn,
   type SignInAccounts,
   type TerminalSignIn,
 } from "../provider-authentication/adapters/gateway-sign-in"
-import type { Stage } from "@nessa/client"
+import type { Stage } from "@nessa/client/internal"
 import { agent37Gateway, type Agent37Gateway } from "./settings/adapters/agent37-gateway"
 import {
   environmentChatSettings,
@@ -126,7 +126,7 @@ import type {
   BoatApi,
   ReplyStyleApi,
   AppsApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 /**
  * The desktop window's composition: every outside thing it talks to — the
  * workspace source, the clock, ids, the page's measure of the panes' room,
@@ -168,7 +168,7 @@ import type {
   AttachmentApi,
   McpAppsApi,
   OrgApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   bindWaitingReviewNotices,
   browserReviewNotifier,
@@ -490,7 +490,7 @@ export function createDesktopDependencies(
       : undefined
   const subagents = samples?.subagents ?? unreadSubagentSource()
   const artifactChangesHere = artifactChangeHub({
-    clientOf: async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
+    clientOf: async (gatewayId) => asArtifactsClient(await clientOf(gatewayId)),
     after,
     retryMs: defaultGatewayTiming.retryMs,
   })

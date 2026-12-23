@@ -40,13 +40,7 @@ export function createVaultApi(port: RpcRequester): VaultApi {
     params: Record<string, unknown> = {},
   ) {
     try {
-      const answer = await session.request(method, params)
-      if (
-        method === ProductMethod.VaultChangePassphrase &&
-        (answer as VaultStatus).state !== VaultPassphraseChangeState.Locked
-      )
-        throw new Error("Invalid passphrase change state")
-      return answer as Answer
+      return (await session.request(method, params)) as Answer
     } catch (cause) {
       throw new NessaVaultError(cause, lostAnswers[method])
     }

@@ -1,15 +1,15 @@
 use crate::application::sign_in::{Generation, SignInState, SignInStore, StoreFailed};
 use fs2::FileExt;
-use nessa_gateway::github::domain::{AccessToken, GithubAccount, GithubSignIn};
-use nessa_gateway::secrets::{KeychainSecret, SecretStore};
+use nessa_github::domain::{AccessToken, GithubAccount, GithubSignIn};
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
+use nessa_vault::application::SecretStore;
 use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
-const PURPOSE: &str = "github-issue-provider";
+pub const SECRET_PURPOSE: &str = "github-issue-provider";
 const LOCK: &str = "sign-in.lock";
 const GENERATIONS: &str = "sign-in";
 const GENERATION: &str = "generation";
@@ -40,11 +40,6 @@ impl Drop for Held {
 }
 
 impl KeychainSignIns {
-    pub fn new(data: &Path) -> Result<Self, StoreFailed> {
-        let secret = KeychainSecret::new(data, PURPOSE).map_err(|_| StoreFailed)?;
-        Self::over(Box::new(secret), data)
-    }
-
     pub fn over(secret: Box<dyn SecretStore>, data: &Path) -> Result<Self, StoreFailed> {
         let generations = data.join(GENERATIONS);
         create_directory(&generations).map_err(|_| StoreFailed)?;
@@ -166,7 +161,7 @@ impl SignInStore for KeychainSignIns {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_gateway::secrets::SecretUnavailable;
+    use nessa_vault::application::SecretUnavailable;
     use std::sync::Mutex;
 
     #[derive(Default)]

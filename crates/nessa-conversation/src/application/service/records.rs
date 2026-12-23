@@ -19,7 +19,7 @@ use super::{
     handoffs::ForkSeed, mutation::SubmissionPermit, resumption::Retry, team_profiles::ChangedBy,
     AppReviews, ConversationError, ConversationService,
 };
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::HandoffIntent;
 use std::{
     collections::{HashMap, HashSet},

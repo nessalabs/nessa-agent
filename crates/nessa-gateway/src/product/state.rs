@@ -27,7 +27,7 @@ use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::{
     application::{
         credential_admin::CredentialAdmin,
-        group_admin::{GroupAdmin, OwnerWorkStores},
+        group_admin::GroupAdmin,
         pairing::OwnerPhonePurposeSource,
         ports::{AccessReader, Clock, CredentialVerifier, PolicyEvaluator},
     },
@@ -39,8 +39,8 @@ use nessa_mcp_authorization::application::team_owner::TeamConnectorOwner;
 use nessa_mcp_authorization::infrastructure::central_callback::ConsentCallbackHost;
 use nessa_peer_gateways::infrastructure::PeerCommands;
 use nessa_protocol::clock::Clock as UptimeClock;
-use nessa_protocol::conversation::fence_capture::FenceCapture;
 use nessa_protocol::product::generated::AgentsListResult;
+use nessa_session_view::fence_capture::FenceCapture;
 use nessa_telemetry::Runs;
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
@@ -86,6 +86,7 @@ pub struct ProductRouteState {
     /// it; a socket reads its slot sizes from it too.
     pub limits: OperationalLimits,
     pub(crate) runs: Runs,
+    pub(super) areas: Arc<super::areas::Areas>,
     pub gateway: Resource,
     pub audience: AudienceId,
     pub verifier: Arc<dyn CredentialVerifier>,
@@ -150,13 +151,6 @@ pub struct BrowserRoutes {
     /// people in, as `GET /.well-known/nessa-identity` publishes it.
     pub hosted_sign_in: Option<Arc<nessa_auth::application::identity_verifier::SignInDescriptor>>,
     pub served: crate::core::served_origin::ServedOrigin,
-}
-
-#[derive(Clone)]
-pub struct HostedPeopleRoutes {
-    pub people: Arc<dyn nessa_auth::application::hosted_people::HostedPeople>,
-    pub source: nessa_auth::application::identity_verifier::MembershipSource,
-    pub epoch: u64,
 }
 
 /// How the owner's own phone is told apart and what it may reach.
@@ -301,11 +295,11 @@ pub struct LinkingRoutes {
 pub struct MachineRoutes {
     /// The hub's devices (`devices.list`). `None` answers
     /// `devices_unavailable`.
-    pub devices: Option<Arc<crate::devices::application::Devices>>,
+    pub devices: Option<Arc<nessa_gateway_machines::devices::application::Devices>>,
     #[cfg(unix)]
-    pub workspaces: Option<Arc<crate::workspaces::application::Workspaces>>,
+    pub workspaces: Option<Arc<nessa_gateway_machines::workspaces::application::Workspaces>>,
     #[cfg(unix)]
-    pub cloud_boxes: Option<Arc<crate::workspaces::application::CloudBoxes>>,
+    pub cloud_boxes: Option<Arc<nessa_gateway_machines::workspaces::application::CloudBoxes>>,
     pub compute: Option<Arc<crate::compute::application::ComputeDesk>>,
     pub cloud_aws: Option<Arc<nessa_aws_setup::application::Desk>>,
     pub remote_gateways: Option<Arc<crate::remote_gateways::application::RemoteGateways>>,
@@ -320,16 +314,11 @@ pub struct AccountRoutes {
     pub sessions: Option<Arc<dyn nessa_auth::application::session::SessionJournal>>,
     pub admin: Option<Arc<dyn CredentialAdmin>>,
     pub windows: Option<Arc<dyn nessa_auth::application::credential_admin::WindowCredentials>>,
-    /// The organization's groups (`group.*`). `None` answers
-    /// `group_store_unavailable`.
     pub groups: Option<Arc<dyn GroupAdmin>>,
     pub people: Option<Arc<dyn nessa_auth::application::people_admin::PersonAdmin>>,
-    pub hosted_people: Option<HostedPeopleRoutes>,
     pub budgets: Option<Arc<super::budgets::BudgetRoutes>>,
     pub usage: Option<Arc<super::usage::UsageRoutes>>,
     pub model_accounts: Option<Arc<super::model_accounts::ModelAccountRoutes>>,
-    /// Every store that can own work, asked before a group is deleted.
-    pub group_resources: Option<OwnerWorkStores>,
     /// The registry's admission fence: held while work is given to a group,
     /// so no membership change, disable or group delete lands in between.
     pub group_admission: Option<Arc<dyn nessa_auth::application::ports::AccessAdmission>>,
@@ -361,7 +350,6 @@ pub struct AccountRoutes {
     pub vault_lease: Option<nessa_vault::application::Lease>,
     pub org: Option<Arc<crate::org_attest::application::OrgAttest>>,
     pub enterprise: Option<Arc<nessa_enterprise::link::application::LinkedOrganization>>,
-    pub org_rules: Option<Arc<dyn nessa_auth::application::org_publication::OrganizationRegistry>>,
     pub guests: Option<Arc<GuestRoutes>>,
     pub bridges: Option<Arc<crate::guest_bridge::application::GuestBridges>>,
     pub visitor: Option<Arc<super::visitor::VisitorRuntime>>,
@@ -480,6 +468,7 @@ impl ProductRouteState {
             settings: SessionSettings::default(),
             limits,
             runs: Runs::default(),
+            areas: Arc::new(super::areas::none_set_up()),
             admission: Admission::new(limits),
             follow_name: Arc::new(
                 nessa_gateway_follows::GatewayName::new(uuid::Uuid::new_v4().simple().to_string())
@@ -581,6 +570,15 @@ impl ProductRouteState {
         self
     }
 
+    pub fn with_areas(mut self, areas: nessa_gateway_frame::Routes) -> Self {
+        self.areas = Arc::new(super::areas::set_up(&self.areas, areas));
+        self
+    }
+
+    pub fn methods_not_set_up(&self) -> Vec<&'static str> {
+        self.areas.routes().waiting()
+    }
+
     pub fn with_live_docs(mut self, hub: crate::live_docs::DocHub) -> Self {
         self.live_docs = Some(hub);
         self
@@ -598,10 +596,8 @@ impl ProductRouteState {
     pub fn with_hosted_sign_in(
         mut self,
         descriptor: nessa_auth::application::identity_verifier::SignInDescriptor,
-        people: HostedPeopleRoutes,
     ) -> Self {
         self.browser.hosted_sign_in = Some(Arc::new(descriptor));
-        self.accounts.hosted_people = Some(people);
         self
     }
 
@@ -762,17 +758,12 @@ impl ProductRouteState {
         Ok(Box::new((registry, moving, shares)))
     }
 
-    /// Register the organization's groups, and every store that can own
-    /// work, asked before a group is deleted; without them `group.*` fails
-    /// closed.
     pub fn with_groups(
         mut self,
         groups: Arc<dyn GroupAdmin>,
-        resources: OwnerWorkStores,
         admission: Arc<dyn nessa_auth::application::ports::AccessAdmission>,
     ) -> Self {
         self.accounts.groups = Some(groups);
-        self.accounts.group_resources = Some(resources);
         self.accounts.group_admission = Some(admission);
         self
     }
@@ -873,14 +864,6 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_org_rules(
-        mut self,
-        rules: Arc<dyn nessa_auth::application::org_publication::OrganizationRegistry>,
-    ) -> Self {
-        self.accounts.org_rules = Some(rules);
-        self
-    }
-
     /// Register what turns native linking on or off from Settings.
     pub fn with_native_linking(mut self, linking: Arc<dyn NativeLinking>) -> Self {
         self.linking.native_linking = Some(linking);
@@ -891,7 +874,7 @@ impl ProductRouteState {
     #[cfg(unix)]
     pub fn with_workspaces(
         mut self,
-        workspaces: Arc<crate::workspaces::application::Workspaces>,
+        workspaces: Arc<nessa_gateway_machines::workspaces::application::Workspaces>,
     ) -> Self {
         self.machines.workspaces = Some(workspaces);
         self
@@ -900,7 +883,7 @@ impl ProductRouteState {
     #[cfg(unix)]
     pub fn with_cloud_boxes(
         mut self,
-        cloud_boxes: Arc<crate::workspaces::application::CloudBoxes>,
+        cloud_boxes: Arc<nessa_gateway_machines::workspaces::application::CloudBoxes>,
     ) -> Self {
         self.machines.cloud_boxes = Some(cloud_boxes);
         self
@@ -972,7 +955,10 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_devices(mut self, devices: Arc<crate::devices::application::Devices>) -> Self {
+    pub fn with_devices(
+        mut self,
+        devices: Arc<nessa_gateway_machines::devices::application::Devices>,
+    ) -> Self {
         self.machines.devices = Some(devices);
         self
     }

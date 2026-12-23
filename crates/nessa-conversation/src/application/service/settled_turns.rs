@@ -1,16 +1,18 @@
 use super::{ConversationCaller, ConversationError, ConversationService, Inner, LiveConversation};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::{
-    agents::{owed_turn_ids, resumed_turn_id, AgentError},
+    agents::{finished_turn_ids, owed_turn_ids, resumed_turn_id, AgentError},
     executions::ExecutionUpdate,
     hooks::{HookError, InvocationContext, InvocationHook},
-    sessions::InvocationRecord,
+    sessions::{InvocationRecord, SessionSnapshot},
 };
 use nessa_sdk::domain::agent_execution::executions::{
-    ExecutionOutcome, InvocationStage, MessageKind, Resumption, SchedulingCause,
+    ExecutionId, ExecutionOutcome, InvocationStage, MessageKind, Resumption, SchedulingCause,
 };
 use nessa_sdk::domain::agent_execution::leases::LeaseId;
 use std::{
+    collections::HashSet,
+    ops::Deref,
     sync::{Arc, Weak},
     time::Duration,
 };
@@ -61,12 +63,37 @@ impl InvocationHook for SettledTurnHook {
     }
 }
 
+#[derive(Default)]
+pub struct SettledHistory {
+    turns: Vec<InvocationRecord>,
+    owed: HashSet<ExecutionId>,
+    finished: HashSet<ExecutionId>,
+}
+
+impl SettledHistory {
+    pub fn of(snapshot: &SessionSnapshot) -> Self {
+        Self {
+            turns: snapshot.invocations.clone(),
+            owed: owed_turn_ids(snapshot).into_iter().collect(),
+            finished: finished_turn_ids(snapshot).into_iter().collect(),
+        }
+    }
+}
+
+impl Deref for SettledHistory {
+    type Target = [InvocationRecord];
+
+    fn deref(&self) -> &Self::Target {
+        &self.turns
+    }
+}
+
 impl ConversationService {
     pub(super) async fn settled_history(
         &self,
         conversation: &ConversationId,
         caller: &ConversationCaller,
-    ) -> Option<Vec<InvocationRecord>> {
+    ) -> Option<SettledHistory> {
         let live = self
             .live_now(conversation, caller)
             .await
@@ -78,23 +105,23 @@ impl ConversationService {
         &self,
         live: Option<Arc<LiveConversation>>,
         conversation: &ConversationId,
-    ) -> Option<Vec<InvocationRecord>> {
+    ) -> Option<SettledHistory> {
         if let Some(live) = live {
             return live
                 .agent
                 .session_manager()
                 .snapshot()
                 .await
-                .map(|snapshot| snapshot.invocations);
+                .map(|snapshot| SettledHistory::of(&snapshot));
         }
         match self.committed_with_order(conversation).await {
             Ok((committed, _)) => Some(
                 committed
                     .snapshot()
-                    .map(|snapshot| snapshot.invocations.clone())
+                    .map(SettledHistory::of)
                     .unwrap_or_default(),
             ),
-            Err(ConversationError::NotFound) => Some(Vec::new()),
+            Err(ConversationError::NotFound) => Some(SettledHistory::default()),
             Err(error) => {
                 tracing::warn!(%conversation, %error, "a settled turn's history could not be read");
                 None
@@ -113,7 +140,7 @@ pub(super) enum Found {
 }
 
 pub(super) fn in_record(
-    history: &[InvocationRecord],
+    history: &SettledHistory,
     record: &InvocationRecord,
     failure: bool,
 ) -> Found {
@@ -122,11 +149,13 @@ pub(super) fn in_record(
             .map(|next| in_record(history, next, failure))
             .unwrap_or(Found::Continuing);
     }
-    if Resumption::of(&record.request.execution_id)
-        .successor()
-        .is_some()
-        && owed_turn_ids(history).contains(&record.request.execution_id)
-    {
+    let id = &record.request.execution_id;
+    let continues = if history.finished.contains(id) {
+        record.result.is_none()
+    } else {
+        history.owed.contains(id) && Resumption::of(id).successor().is_some()
+    };
+    if continues {
         return Found::Continuing;
     }
     let last = record.scheduling.last();
@@ -163,7 +192,7 @@ pub(super) fn in_record(
     }
 }
 
-pub(super) fn ended_unread(history: &[InvocationRecord], execution: &str) -> bool {
+pub(super) fn ended_unread(history: &SettledHistory, execution: &str) -> bool {
     let mut next = invocation(history, execution);
     while let Some(record) = next {
         let Some(last) = record.scheduling.last() else {
@@ -185,7 +214,7 @@ pub(super) fn ended_unread(history: &[InvocationRecord], execution: &str) -> boo
             Some(successor) => next = invocation(history, successor.as_str()),
             None => {
                 return last.stage == InvocationStage::Cancelled
-                    && !owed_turn_ids(history).contains(execution)
+                    && !history.owed.contains(execution)
             }
         }
     }

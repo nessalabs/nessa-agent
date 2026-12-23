@@ -5,7 +5,7 @@ use crate::conversation::application::{
 };
 use crate::nessa_cloud::publish::{Approvers, PagesForAgents};
 use nessa_cloud_contract::KeyRef;
-use nessa_protocol::conversation::view::ConversationPublishAccess;
+use nessa_session_view::view::ConversationPublishAccess;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use nessa_cloud_sealing::{ArtifactSecret, Entropy, SealingProblem};
 use nessa_publish::{
@@ -666,7 +666,7 @@ async fn spec_pagepub_015_only_someone_who_may_publish_can_allow_it() {
     }
     for (role, grants) in [
         (MembershipRole::Member, &["credential.manage"][..]),
-        (MembershipRole::Admin, &["conversation.write"][..]),
+        (MembershipRole::Admin, &nessa_types::permissions::work_and(&[])[..]),
     ] {
         *publishing.authority.snapshot.lock().unwrap() =
             snapshot_with(role, MembershipStatus::Active, grants);

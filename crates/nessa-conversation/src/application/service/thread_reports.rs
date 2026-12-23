@@ -27,7 +27,7 @@
 //! It stays pending until that successor settles. An unfinished restored turn
 //! without a continuation uses [`restored_unfinished`]. Explicit Stop remains final.
 use super::settled_turns::{
-    in_record, invocation, Ended, Found, SETTLING_LOOKS, SETTLING_LOOK_DELAY,
+    in_record, invocation, Ended, Found, SettledHistory, SETTLING_LOOKS, SETTLING_LOOK_DELAY,
 };
 #[cfg(test)]
 use super::settled_turns::{outcome, settled};
@@ -38,10 +38,11 @@ use super::{
 use crate::application::{AgentToolSource, ConversationFuture};
 use crate::timer::clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 #[cfg(test)]
-use nessa_sdk::application::agent_execution::executions::ExecutionUpdate;
-use nessa_sdk::application::agent_execution::sessions::InvocationRecord;
+use nessa_sdk::application::agent_execution::{
+    executions::ExecutionUpdate, sessions::InvocationRecord,
+};
 #[cfg(test)]
 use nessa_sdk::domain::agent_execution::executions::ExecutionOutcome;
 #[cfg(test)]
@@ -1106,7 +1107,7 @@ mod tests;
 /// whose turn has not finished was interrupted.
 fn watched(
     child: &ConversationId,
-    history: &[InvocationRecord],
+    history: &SettledHistory,
     execution: &str,
     failure: bool,
     restored: bool,

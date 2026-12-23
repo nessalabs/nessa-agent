@@ -1,3 +1,4 @@
+import type { Applied } from "../../widgets/app/model/json-rpc"
 import type { AppViewPlace } from "../../workspace/model/app-view"
 import { tabAskOf, tabKindsOf, tabMethod, type TabAsk, type TabKind } from "./app-tabs"
 
@@ -62,6 +63,7 @@ export type BridgeEvent =
       readonly params: unknown
       readonly atLeastMs?: number
     }
+  | { readonly type: "callForgotten"; readonly document: number; readonly id: unknown }
   | { readonly type: "sessionOpened" }
   | { readonly type: "sessionRefused"; readonly ended: boolean }
   | { readonly type: "sessionClosed"; readonly ended: boolean }
@@ -85,6 +87,7 @@ export type BridgeAnswer =
       readonly code: string
       readonly message?: string
       readonly details?: unknown
+      readonly applied: Applied
     }
 
 export type BridgeEffect =
@@ -161,8 +164,12 @@ function withinLimits(state: BridgeState, call: FrameCall): boolean {
   return bytes <= state.limits.bytes
 }
 
-function refuse(call: FrameCall, code: BridgeRefusal): readonly BridgeEffect[] {
-  return answerTo(call, { kind: "error", code })
+function refuse(
+  call: FrameCall,
+  code: BridgeRefusal,
+  applied: Applied = "no",
+): readonly BridgeEffect[] {
+  return answerTo(call, { kind: "error", code, applied })
 }
 
 function answerTo(call: FrameCall, given: BridgeAnswer): readonly BridgeEffect[] {
@@ -170,7 +177,11 @@ function answerTo(call: FrameCall, given: BridgeAnswer): readonly BridgeEffect[]
   const opens = call.tab && named?.includes(call.tab.kind) ? named : undefined
   const answer: BridgeAnswer =
     call.tab && given.kind === "result" && opens === undefined
-      ? { kind: "error", code: "unavailable" satisfies BridgeRefusal }
+      ? {
+          kind: "error",
+          code: "unavailable" satisfies BridgeRefusal,
+          applied: "unknown",
+        }
       : given
   const post: BridgeEffect = {
     kind: "post",
@@ -256,6 +267,15 @@ export function bridgeStep(
         ? taken(used, { ...call, tab })
         : [used, refuse({ ...call, tab }, "app_tabs_not_drawn")]
     }
+    case "callForgotten": {
+      const { document, id } = event
+      const waiting = state.waiting.filter(
+        (call) => call.document !== document || call.id !== id,
+      )
+      return waiting.length === state.waiting.length
+        ? [state, []]
+        : [{ ...state, waiting }, []]
+    }
     case "sessionOpened": {
       if (state.session !== "opening") return [state, []]
       return [
@@ -277,7 +297,7 @@ export function bridgeStep(
         return [state, []]
       }
       const code: BridgeRefusal = event.ended ? "app_unavailable" : "app_session_closed"
-      const owed = [...state.waiting, ...state.sent]
+      const shown = (call: FrameCall) => call.document === state.document
       return [
         {
           ...state,
@@ -287,9 +307,8 @@ export function bridgeStep(
           ended: state.ended || event.ended,
         },
         [
-          ...owed
-            .filter((call) => call.document === state.document)
-            .flatMap((call) => refuse(call, code)),
+          ...state.waiting.filter(shown).flatMap((call) => refuse(call, code)),
+          ...state.sent.filter(shown).flatMap((call) => refuse(call, code, "unknown")),
           { kind: "tabsEnded" },
         ],
       ]

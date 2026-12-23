@@ -12,12 +12,14 @@ description = "Native device enrollment: one-time codes, the TLS listener, owner
 test-support = []
 
 [dependencies]
+nessa-session-view = { path = "../nessa-session-view" }
 nessa-routing-core = { path = "../nessa-routing-core" }
 nessa-https-archives = { path = "../nessa-https-archives" }
 nessa-auth = { path = "../nessa-auth" }
 # The client's tunnel bridge and WebSocket settings, without its command line.
 nessa-client-core = { path = "../nessa-client-core", default-features = false }
 nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-telemetry = { path = "../nessa-telemetry" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-protocol = { path = "../nessa-protocol" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
@@ -45,6 +47,7 @@ libc = "0.2"
 shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 
 [dev-dependencies]
+nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 tokio = { version = "1", features = ["test-util"] }
 tungstenite = "0.29"
 

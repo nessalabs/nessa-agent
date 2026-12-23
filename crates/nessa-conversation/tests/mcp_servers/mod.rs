@@ -18,8 +18,8 @@ use super::infrastructure::{
     read_line, relay, write_line, Answer, ConversationGrants, Hello, ListedToolUis, OsTokens,
     Refusal, Relay, RelayFailure, StandInOrigin, TokenSource, HELLO_TIMEOUT, MAX_HELLO_BYTES,
 };
+use nessa_conversation_core::ConversationId;
 use nessa_projection::McpToolUis;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_sdk::domain::agent_execution::tools::McpTool;
 use nessa_sdk::infrastructure::{
@@ -65,9 +65,9 @@ fn relay_for(servers: Vec<StdioMcpServer>) -> (Arc<Relay>, McpServers, Conversat
         })
         .collect();
     let mcp = McpServers::new(launches, Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(mcp.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     (
-        Arc::new(Relay::new(mcp.clone(), grants.clone(), key())),
+        Arc::new(Relay::new(Arc::new(mcp.clone()), grants.clone(), key())),
         mcp,
         grants,
     )
@@ -403,13 +403,13 @@ impl TokenSource for NoRandom {
 async fn without_a_token_an_opens_stand_ins_are_refused() {
     let server = fixture();
     let (_, mcp, _) = relay_for(vec![server.clone()]);
-    let grants = ConversationGrants::new(mcp.clone(), Arc::new(NoRandom));
+    let grants = ConversationGrants::new(Arc::new(NoRandom));
     let grant = grants.grant(&SessionId::new("conversation").unwrap());
     // No token to carry, and none registered: its stand-ins say none, and
     // none is let through.
     assert!(grant.environment().is_empty());
     assert_eq!(grants.live(), 0);
-    let relay = Arc::new(Relay::new(mcp, grants, key()));
+    let relay = Arc::new(Relay::new(Arc::new(mcp), grants, key()));
     assert!(unknown_session(answered(&relay, &server, "").await));
     drop(grant);
 }
@@ -859,7 +859,7 @@ async fn a_harness_through_the_relay_gets_a_session_of_its_own() {
         .unwrap() as libc::pid_t;
     // The view's lookup reads the conversation's session's list, once it has
     // been read; another conversation sees none of it.
-    let uis = ListedToolUis(mcp.clone());
+    let uis = ListedToolUis(Arc::new(mcp.clone()));
     let chart = McpTool::new("fixture", "show_chart").unwrap();
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         while uis.resource_uri(&conversation, &chart).is_none() {

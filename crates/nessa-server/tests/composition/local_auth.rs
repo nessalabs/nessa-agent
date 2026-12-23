@@ -1093,7 +1093,7 @@ struct StoredCredential(std::sync::Mutex<Option<crate::agents::application::Agen
 impl crate::agents::application::AgentCredentialSource for StoredCredential {
     fn read(
         &self,
-        _: nessa_protocol::agents::AgentId,
+        _: nessa_types::agents::AgentId,
     ) -> Result<
         Option<crate::agents::application::AgentCredential>,
         crate::agents::application::AgentCredentialFailure,
@@ -1112,8 +1112,8 @@ fn a_running_claude_is_billed_by_what_it_started_with() {
     use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
     use crate::conversation::application::{AgentBilling, AgentBillings};
     use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_session_view::domain::ConversationId;
+    use nessa_types::agents::AgentId;
     let stored = std::sync::Arc::new(StoredCredential(std::sync::Mutex::new(Some(
         AgentCredentialKind::ApiKey,
     ))));
@@ -1169,8 +1169,8 @@ fn spec_kirosi_007_billed() {
     use crate::agents::application::{AgentCredentialKind, AgentCredentialSource};
     use crate::conversation::application::{AgentBilling, AgentBillings};
     use nessa_auth::domain::{OrganizationId, Owner, OwnerRef, PrincipalId};
-    use nessa_protocol::agents::AgentId;
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_session_view::domain::ConversationId;
+    use nessa_types::agents::AgentId;
     let stored = std::sync::Arc::new(StoredCredential(std::sync::Mutex::new(None)));
     let launched = std::sync::Arc::new(
         crate::agents::infrastructure::LaunchedAgentCredentials::new(stored.clone()),
@@ -1459,6 +1459,29 @@ fn startup_logs_the_reason_when_terminals_are_unavailable() {
         output.contains("reason=\"terminals are not supported on this platform\""),
         "missing platform reason in: {output}"
     );
+}
+
+#[tokio::test]
+async fn spec_gwcall_013_nothing_waits_in_a_composed_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    nessa_local_storage::create_directory(&data).unwrap();
+    let env = MockEnv::new()
+        .set("NESSA_DATA_DIR", data.to_str().unwrap())
+        .set("NESSA_STAGE", "ci")
+        .set("NESSA_IDENTITY_PROVIDER", "oidc")
+        .set("NESSA_IDENTITY_ISSUER", "https://id.example")
+        .set("NESSA_IDENTITY_CLIENT_ID", "client")
+        .set("NESSA_IDENTITY_MEMBERS", "roster")
+        .set("NESSA_IDENTITY_FIRST_ADMIN", "ada@example.com");
+    let config = Environment::load(&env).unwrap();
+    let leader = super::super::leader::lead_now(&config).await.unwrap();
+    let product = product_state(&config, Arc::new(StartupClock), None, &leader)
+        .await
+        .unwrap();
+    assert_eq!(product.routes.methods_not_set_up(), Vec::<&str>::new());
+    drop(product);
+    leader.release().await.unwrap();
 }
 
 #[tokio::test]

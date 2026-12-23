@@ -52,12 +52,11 @@ pub async fn fixture() -> Fixture {
     let registry = Arc::new(
         LocalCredentialStore::open(&registry_root, "credentials.v1.json", policy.clone()).unwrap(),
     );
-    let grants = [
+    let grants = nessa_types::permissions::work_and(&[
         "credential.manage",
         "conversation.read",
-        "conversation.write",
         "server.read",
-    ]
+    ])
     .into_iter()
     .map(|action| CredentialGrantDto {
         action: action.into(),
@@ -268,7 +267,7 @@ impl crate::application::OwnerPhoneReceiverAuthority for ActualHolding {
             dyn std::future::Future<
                     Output = Result<
                         Option<ReceiverBinding>,
-                        nessa_protocol::conversation::read_scope::ReadRefusal,
+                        nessa_session_view::read_scope::ReadRefusal,
                     >,
                 > + Send
                 + 'a,
@@ -283,7 +282,7 @@ impl crate::application::OwnerPhoneReceiverAuthority for ActualHolding {
                     owner_id: purpose.owner().clone(),
                     paired_epoch: purpose.paired_epoch(),
                 })
-                .map_err(|_| nessa_protocol::conversation::read_scope::ReadRefusal::Unverifiable)
+                .map_err(|_| nessa_session_view::read_scope::ReadRefusal::Unverifiable)
         })
     }
 }

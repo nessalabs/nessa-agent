@@ -1,4 +1,5 @@
-use std::sync::{Arc, Mutex, PoisonError};
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use futures_util::FutureExt;
@@ -6,8 +7,8 @@ use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::dto::CredentialTransitionDto;
 use nessa_auth::application::origin::CredentialOrigin;
 use nessa_auth::application::ports::{
-    AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier, PersonStanding,
-    PortFuture, VerifiedCredential,
+    AccessError, AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier,
+    PersonStanding, PortFuture, VerifiedCredential,
 };
 use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
 use nessa_auth::domain::{
@@ -18,6 +19,7 @@ use serde_json::Value;
 use tokio::sync::Semaphore;
 
 use crate::caller::{AdmittedAs, Caller};
+use crate::connection::{ConnectionGone, ConnectionId, ConnectionIds, Event, Opened, Tell};
 use crate::end::End;
 use crate::ports::{Allowed, Ends, Gate, NotAdmitted, Refusal, Wire};
 
@@ -25,7 +27,7 @@ const NOW: u64 = 100;
 const GATEWAY: &str = "gateway";
 
 pub fn person(principal: &str, organization: &str) -> AuthenticatedSession {
-    let standing = SignedIn(snapshot(principal, organization));
+    let standing = SignedIn::now(principal, organization, MembershipRole::Admin);
     AuthenticateSession {
         policy: &CedarPolicyEvaluator::new().expect("the shipped policies load"),
         verifier: &standing,
@@ -45,7 +47,7 @@ pub fn owner(session: AuthenticatedSession) -> Caller {
     Caller::new(session, AdmittedAs::Owner)
 }
 
-fn snapshot(principal: &str, organization: &str) -> AccessSnapshot {
+fn snapshot(principal: &str, organization: &str, role: MembershipRole) -> AccessSnapshot {
     let principal = PrincipalId::new(principal).expect("a principal id");
     let organization = OrganizationId::new(organization).expect("an organization id");
     let credential = Credential::new(
@@ -74,7 +76,7 @@ fn snapshot(principal: &str, organization: &str) -> AccessSnapshot {
                 .expect("a membership id"),
             principal,
             organization,
-            MembershipRole::Admin,
+            role,
             MembershipStatus::Active,
         ),
         credential,
@@ -85,7 +87,17 @@ fn snapshot(principal: &str, organization: &str) -> AccessSnapshot {
     }
 }
 
-struct SignedIn(AccessSnapshot);
+pub struct SignedIn(Result<AccessSnapshot, AccessError>);
+
+impl SignedIn {
+    pub fn now(principal: &str, organization: &str, role: MembershipRole) -> Self {
+        Self(Ok(snapshot(principal, organization, role)))
+    }
+
+    pub fn unreadable(error: AccessError) -> Self {
+        Self(Err(error))
+    }
+}
 
 impl CredentialVerifier for SignedIn {
     fn verify<'a>(
@@ -93,10 +105,9 @@ impl CredentialVerifier for SignedIn {
         _: &'a CredentialEvidence,
         _: &'a AudienceId,
     ) -> PortFuture<'a, VerifiedCredential> {
-        let credential_id = self.0.credential.id().clone();
         Box::pin(async move {
             Ok(VerifiedCredential {
-                credential_id,
+                credential_id: self.0.clone()?.credential.id().clone(),
                 expires_at: None,
             })
         })
@@ -105,7 +116,7 @@ impl CredentialVerifier for SignedIn {
 
 impl AccessReader for SignedIn {
     fn read<'a>(&'a self, _: &'a CredentialId) -> PortFuture<'a, AccessSnapshot> {
-        Box::pin(async move { Ok(self.0.clone()) })
+        Box::pin(async move { self.0.clone() })
     }
 }
 
@@ -238,5 +249,161 @@ impl Ends for KeptEnds {
 
     fn ended_late(&self, end: &End) {
         keep(&self.late, end);
+    }
+}
+
+pub struct StandInConnection {
+    id: ConnectionId,
+    line: Arc<Line>,
+}
+
+struct Line {
+    room: Semaphore,
+    told: Mutex<VecDeque<Event>>,
+}
+
+impl StandInConnection {
+    pub fn with_room_for(events: usize, ids: &ConnectionIds) -> Self {
+        Self {
+            id: ids.next(),
+            line: Arc::new(Line {
+                room: Semaphore::new(events),
+                told: Mutex::default(),
+            }),
+        }
+    }
+
+    pub fn id(&self) -> ConnectionId {
+        self.id
+    }
+
+    pub fn opened(&self, principal: &str, organization: &str) -> Opened {
+        Opened {
+            id: self.id,
+            organization: OrganizationId::new(organization).expect("an organization id"),
+            principal: PrincipalId::new(principal).expect("a principal id"),
+            tell: self.line.clone(),
+        }
+    }
+
+    pub fn write(&self) -> Option<Event> {
+        let written = self.line.told().pop_front()?;
+        self.line.room.add_permits(1);
+        Some(written)
+    }
+
+    pub fn end(&self) {
+        self.line.room.close();
+        self.line.told().clear();
+    }
+}
+
+impl Line {
+    fn told(&self) -> MutexGuard<'_, VecDeque<Event>> {
+        self.told.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[async_trait]
+impl Tell for Line {
+    async fn tell(&self, event: Event) -> Result<(), ConnectionGone> {
+        let room = self.room.acquire().await.map_err(|_| ConnectionGone)?;
+        room.forget();
+        let mut told = self.told();
+        if self.room.is_closed() {
+            return Err(ConnectionGone);
+        }
+        told.push_back(event);
+        Ok(())
+    }
+}
+
+impl Drop for StandInConnection {
+    fn drop(&mut self) {
+        self.end();
+    }
+}
+
+#[async_trait]
+impl LiveConnection for StandInConnection {
+    fn tell(&self) -> Arc<dyn Tell> {
+        self.line.clone()
+    }
+
+    async fn write(&self) -> Option<Event> {
+        self.write()
+    }
+
+    async fn end(&self) {
+        self.end();
+    }
+}
+
+#[async_trait]
+pub trait LiveConnection: Send + Sync {
+    fn tell(&self) -> Arc<dyn Tell>;
+
+    async fn write(&self) -> Option<Event>;
+
+    async fn end(&self);
+}
+
+pub mod tell_contract {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use nessa_timer::clock;
+    use serde_json::json;
+    use tokio::task::JoinHandle;
+
+    use super::LiveConnection;
+    use crate::connection::{ConnectionGone, Event, Tell};
+
+    const LONG_ENOUGH: Duration = Duration::from_millis(50);
+    const MOST: u64 = 10_000;
+
+    fn event(number: u64) -> Event {
+        Event {
+            name: "note.said",
+            payload: json!({ "number": number }),
+        }
+    }
+
+    async fn fill(tell: &Arc<dyn Tell>) -> (u64, JoinHandle<Result<(), ConnectionGone>>) {
+        for number in 0..MOST {
+            let tell = tell.clone();
+            let mut told = tokio::spawn(async move { tell.tell(event(number)).await });
+            match clock::timeout(LONG_ENOUGH, &mut told).await {
+                Ok(told) => assert_eq!(told.expect("telling does not break"), Ok(())),
+                Err(_) => return (number, told),
+            }
+        }
+        panic!("a connection nobody reads took {MOST} events");
+    }
+
+    pub async fn a_full_connection_makes_its_area_wait(connection: &dyn LiveConnection) {
+        let tell = connection.tell();
+        let (waits, told) = fill(&tell).await;
+        for number in 0..waits {
+            assert_eq!(connection.write().await, Some(event(number)));
+        }
+        assert_eq!(told.await.expect("telling does not break"), Ok(()));
+        assert_eq!(connection.write().await, Some(event(waits)));
+    }
+
+    pub async fn ends_while_waiting_for_room(connection: &dyn LiveConnection) {
+        let tell = connection.tell();
+        let (_, told) = fill(&tell).await;
+        connection.end().await;
+        assert_eq!(
+            told.await.expect("telling does not break"),
+            Err(ConnectionGone)
+        );
+    }
+
+    pub async fn told_after_the_end(connection: &dyn LiveConnection) {
+        let tell = connection.tell();
+        connection.end().await;
+        assert_eq!(tell.tell(event(1)).await, Err(ConnectionGone));
     }
 }

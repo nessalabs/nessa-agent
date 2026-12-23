@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import type { ProviderBoard } from "@nessa/client"
+import type { ProviderBoard } from "@nessa/client/internal"
 import { inMemoryIssues } from "../../adapters/in-memory/in-memory-issues"
 import { watchProviderReview } from "./watch-provider-review"
 

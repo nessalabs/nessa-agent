@@ -19,10 +19,10 @@ use crate::conversation_test_support::{
     DELETION_BUDGETS,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::ConversationLifecyclePhase;
 use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::view::ConversationLifecyclePhase;
+use nessa_types::agents::AgentId;
 use std::collections::HashMap;
 use std::sync::{atomic::Ordering, Arc, Mutex};
 use tokio::sync::oneshot;

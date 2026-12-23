@@ -33,8 +33,6 @@ use nessa_device_pairing::{
     },
     infrastructure::{InvitationEntropy, PairingOwnerCommands},
 };
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::fence_capture::{FenceCapture, FenceCaptureError};
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_protocol::relay::{RelayAddress, DEFAULT_NATIVE_RELAY};
 use nessa_protocol::tunnel::TunnelAddress;
@@ -44,6 +42,8 @@ use nessa_server::{
     product::{ProductDependencies, ProductRouteState},
     server::entrypoint::http,
 };
+use nessa_session_view::fence_capture::{FenceCapture, FenceCaptureError};
+use nessa_types::agents::AgentId;
 use serde_json::{json, Value};
 use std::{
     net::{SocketAddr, TcpStream},
@@ -584,7 +584,7 @@ async fn owner_route_refuses_malformed_params_before_the_store() {
             ("pairing.create", json!({"enrollee": "admin"})),
             (
                 "pairing.create",
-                json!({"enrollee": "gateway", "grant": "conversation.write"}),
+                json!({"enrollee": "gateway", "grant": "sessions.change"}),
             ),
             ("pairing.pending", json!({"all": true})),
             ("pairing.status", json!({"invitationId": vec![1; 15]})),

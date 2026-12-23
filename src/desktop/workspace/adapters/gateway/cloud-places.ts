@@ -1,4 +1,4 @@
-import type { BoatApi } from "@nessa/client"
+import type { BoatApi } from "@nessa/client/internal"
 import type { CloudPlaces } from "../../application/ports"
 import type { GatewayRegistryPort } from "../../application/gateway-registry"
 import type { GatewaySnapshot } from "../../model/gateway-id"

@@ -57,7 +57,7 @@
     "id": "S18b",
     "item": "`terminals/settings.json` + saved terminals",
     "sites": [
-      "crates/nessa-gateway/src/terminal/resume_store.rs",
+      "crates/nessa-gateway-desk/src/terminal/resume_store.rs",
       "crates/nessa-server/src/composition/local_auth.rs"
     ],
     "parts": [
@@ -683,7 +683,7 @@
     "id": "A34",
     "item": "Cloud Box locks, peer `syncs` **[new]**",
     "sites": [
-      "crates/nessa-conversation/src/workspaces/application/cloud_boxes.rs",
+      "crates/nessa-gateway-machines/src/workspaces/application/cloud_boxes.rs",
       "crates/nessa-peer-gateways/src/infrastructure/commands.rs"
     ],
     "parts": [

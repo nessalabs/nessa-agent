@@ -5,7 +5,7 @@ import {
   pageTokensCss,
   pageTokensStyleId,
   type PageHostContext,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { appDocument, cspPolicy } from "../model/csp"
 import { underCover } from "../../../ui/cover"
 import { copyJson, refuseFor } from "../model/json-rpc"
@@ -27,6 +27,7 @@ export const pageKey = "ui/key"
 export const keyboardReturned = "nessa/keyboard-returned"
 export const hostContextNotification = pageMessages.hostContext
 export const pageCall = pageMessages.call
+export const pageForget = pageMessages.forget
 export const pageListening = pageMessages.ready
 
 export interface HeardCall {
@@ -51,6 +52,7 @@ export interface FrameBridgeLink {
   listening(): void
   pressed(): void
   heard(call: HeardCall): void
+  forgotten(id: unknown): void
   open(id: unknown, reference: unknown, show: () => string | undefined): void
   left(): void
 }
@@ -453,7 +455,7 @@ export function SandboxedDocumentFrame({
               : "not_focused",
           )
         else if (refused && (typeof id === "string" || typeof id === "number"))
-          poster.current(refuseFor(id, refused))
+          poster.current(refuseFor(id, refused, { applied: "no" }))
       } else if (
         message.method === pageSaveFile &&
         view.document.activeElement === element
@@ -475,6 +477,10 @@ export function SandboxedDocumentFrame({
         callbacks.current.bridge?.listening()
       } else if (message.method === pageCall && poster.current) {
         callbacks.current.bridge?.heard(heardCall(event.data))
+      } else if (message.method === pageForget && poster.current) {
+        callbacks.current.bridge?.forgotten(
+          (message.params as { id?: unknown } | undefined)?.id,
+        )
       }
     }
 

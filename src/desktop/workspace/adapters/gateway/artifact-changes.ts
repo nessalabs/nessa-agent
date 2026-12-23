@@ -1,5 +1,5 @@
-import type { ArtifactChanged, NessaClient } from "@nessa/client"
-import { NessaRpcError } from "@nessa/client"
+import type { ArtifactChanged, NessaClient } from "@nessa/client/internal"
+import { Refusal } from "@nessa/client/internal"
 import type { ArtifactChanges } from "../../application/ports"
 import {
   artifactIdentity,
@@ -11,12 +11,12 @@ import { qualifyEntityId } from "../../model/gateway-id"
 
 type Listener = (change: ArtifactChange) => void
 
-export interface FollowClient {
-  readonly subscriptions: Pick<NessaClient["subscriptions"], "artifact">
+export interface ArtifactFollowClient {
+  readonly artifacts: Pick<NessaClient["artifacts"], "follow">
 }
 
 export interface ArtifactFollowPorts {
-  readonly clientOf: (gatewayId: string) => Promise<FollowClient>
+  readonly clientOf: (gatewayId: string) => Promise<ArtifactFollowClient>
   readonly after: (ms: number, run: () => void) => () => void
   readonly retryMs: number
 }
@@ -31,20 +31,13 @@ export function artifactChangeOf(
   gatewayId: string,
   { conversationId, artifactId, kind, change }: ArtifactChanged,
 ): ArtifactChange {
-  const key =
-    conversationId === undefined
-      ? { gatewayId, artifactId }
-      : artifactIn(qualifyEntityId(gatewayId, conversationId), artifactId)
+  const key = artifactIn(qualifyEntityId(gatewayId, conversationId), artifactId)
   return kind === "unpublished"
     ? { kind: "removed", key }
     : { kind: "changed", key, change }
 }
 
-const isGone = (code: string | undefined) => code === "artifact_not_found"
-const notFollowable: ReadonlySet<string | undefined> = new Set([
-  "forbidden",
-  "invalid_request",
-])
+const gone = "artifact_not_found"
 
 export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChangeHub {
   const listeners = new Map<string, Set<Listener>>()
@@ -60,10 +53,8 @@ export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChangeHub
     const { signal } = given
     let wait = ports.retryMs
     let stopWaiting: (() => void) | undefined
-    const ended = (code: string | undefined) => {
+    const later = () => {
       if (signal.aborted) return
-      if (isGone(code)) return tell({ kind: "removed", key })
-      if (notFollowable.has(code)) return
       stopWaiting = ports.after(wait, () => void begin())
       wait = Math.min(wait * 2, longestFollowWaitMs)
     }
@@ -71,16 +62,16 @@ export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChangeHub
       try {
         const client = await ports.clientOf(gatewayId)
         if (signal.aborted) return
-        const { change } = await client.subscriptions.artifact(
-          artifactId,
-          { ended: (end) => ended(end.code) },
-          { signal },
-        )
-        if (signal.aborted) return
-        wait = ports.retryMs
-        tell({ kind: "changed", key, change })
+        for await (const { changes } of client.artifacts.follow(artifactId, { signal })) {
+          wait = ports.retryMs
+          for (const { change } of changes) tell({ kind: "changed", key, change })
+        }
       } catch (cause) {
-        ended(cause instanceof NessaRpcError ? cause.code : undefined)
+        if (cause instanceof Refusal && cause.code === gone) {
+          if (!signal.aborted) tell({ kind: "removed", key })
+          return
+        }
+        later()
       }
     }
     void begin()

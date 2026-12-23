@@ -59,7 +59,7 @@ describe("terminal api", () => {
     for (const short of [[], saved.slice(1)]) {
       const response = { ...page, saved: short, more: true }
       await expect(requester(response).api.resumeSettings()).rejects.toThrow(
-        /short page marked as truncated/,
+        /Invalid terminal resume settings response/,
       )
     }
     for (const response of [page, { ...page, more: "false" }]) {

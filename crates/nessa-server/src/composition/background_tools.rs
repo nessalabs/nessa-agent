@@ -10,8 +10,8 @@ use crate::conversation::{
     domain::{BackgroundCommand, BackgroundTaskId},
 };
 use crate::mcp_servers::application::{BuiltInFuture, BuiltInServer};
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_session_view::domain::ConversationId;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::{Arc, OnceLock};

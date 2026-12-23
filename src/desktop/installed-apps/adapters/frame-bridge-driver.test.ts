@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaRequestTooLargeError, NessaRpcError } from "@nessa/client"
-import { appSessions, type AppSessionClient, type AppSessions } from "./app-sessions"
+import {
+  NessaConnectionClosedError,
+  NessaRequestTooLargeError,
+  NessaRpcError,
+  NessaSessionUnavailableError,
+} from "@nessa/client/internal"
+import {
+  appSessions,
+  AppSessionClosed,
+  type AppSessionClient,
+  type AppSessions,
+} from "./app-sessions"
 import { pendingLimit } from "../../widgets/app/application/bridge"
 import { retainedBytesLimit } from "../model/frame-bridge"
 import { frameBridge, pressLastsMs, type After } from "./frame-bridge-driver"
@@ -169,6 +179,21 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
     expect(posted).toHaveLength(2)
   })
 
+  it("[PAGECLIENT-009|test|given-up-is-not-sent] sends no call the page gave up while the session opened, and answers one that was sent", async () => {
+    const { sessions, clients } = world()
+    const { bridge, posted } = frame(sessions, "a")
+    bridge.heard({ id: 1, method: "issue.create", params: { title: "Late" } })
+    bridge.heard({ id: 2, method: "issue.list", params: {} })
+    bridge.forgotten(1)
+    await settle()
+    expect(clients[0]?.calls).toEqual([["issue.list", {}]])
+    expect(posted).toMatchObject([{ id: 2 }])
+    bridge.heard({ id: 3, method: "issue.list", params: {} })
+    bridge.forgotten(3)
+    await settle()
+    expect(posted).toMatchObject([{ id: 2 }, { id: 3 }])
+  })
+
   it("never answers a document that has gone", async () => {
     const { sessions } = world()
     const { bridge, posted } = frame(sessions, "a")
@@ -194,7 +219,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
         error: {
           code: -32000,
           message: "app_unavailable",
-          data: { code: "app_unavailable" },
+          data: { code: "app_unavailable", applied: "no" },
         },
       },
     ])
@@ -226,7 +251,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
         error: {
           code: -32000,
           message: "forbidden",
-          data: { code: "forbidden", message: "no" },
+          data: { code: "forbidden", message: "no", applied: "unknown" },
         },
       },
     ])
@@ -279,7 +304,7 @@ describe("what a page's client needs of the bridge", () => {
   it("[PAGECLIENT-003|test|refusal-reaches-the-page] posts the gateway's message and details beside the code", async () => {
     const { bridge, posted } = answering(() =>
       Promise.reject(
-        new NessaRpcError("app_record_conflict", "Changed", { revision: 7 }),
+        new NessaRpcError("app_record_conflict", "Changed", { revision: 7 }, "r", "no"),
       ),
     )
     bridge.heard({ id: 1, method: "record.write", params: {} })
@@ -295,6 +320,7 @@ describe("what a page's client needs of the bridge", () => {
             code: "app_record_conflict",
             message: "Changed",
             details: { revision: 7 },
+            applied: "no",
           },
         },
       },
@@ -307,8 +333,26 @@ describe("what a page's client needs of the bridge", () => {
     )
     bridge.heard({ id: 1, method: "record.write", params: {} })
     await settle()
-    expect(posted).toMatchObject([{ error: { data: { code: "request_too_large" } } }])
+    expect(posted).toMatchObject([
+      { error: { data: { code: "request_too_large", applied: "no" } } },
+    ])
   })
+
+  it.each([
+    [new NessaConnectionClosedError(1006, "lost"), "app_session_closed", "unknown"],
+    [new AppSessionClosed(), "app_session_closed", "no"],
+    [new NessaSessionUnavailableError(), "unavailable", "no"],
+    [new NessaRpcError("busy", "Busy"), "busy", "unknown"],
+    [new Error("timed out"), "unavailable", "unknown"],
+  ] as const)(
+    "[PAGECLIENT-008|test|refusal-says-applied] says of %s whether it may have happened",
+    async (cause, code, applied) => {
+      const { bridge, posted } = answering(() => Promise.reject(cause))
+      bridge.heard({ id: 1, method: "record.write", params: {} })
+      await settle()
+      expect(posted).toMatchObject([{ error: { data: { code, applied } } }])
+    },
+  )
 })
 
 describe("a flood of calls while the app's session opens (PLUGIN-003)", () => {
@@ -318,7 +362,7 @@ describe("a flood of calls while the app's session opens (PLUGIN-003)", () => {
     error: {
       code: -32000,
       message: "too_many_requests",
-      data: { code: "too_many_requests" },
+      data: { code: "too_many_requests", applied: "no" },
     },
   })
 
@@ -402,7 +446,7 @@ describe("a session that closes before it is heard (PLUGIN-015)", () => {
         error: {
           code: -32000,
           message: "app_session_closed",
-          data: { code: "app_session_closed" },
+          data: { code: "app_session_closed", applied: "no" },
         },
       },
     ])

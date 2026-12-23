@@ -24,8 +24,10 @@ export function policyIn(policies) {
     const kind = /^(permit|forbid) \(/m.exec(head)?.[1]
     if (!kind) continue
     const body = bodies.join("").replace(/\s+/g, " ").trim()
-    const grant = /grants\.contains\(\{ action: "([^"]+)"/.exec(body)?.[1]
+    const named = /grants\.contains\(\{ action: "([^"]+)"/.exec(body)?.[1]
+    const itself = body.includes("grants.contains({ action: context.permission,")
     for (const [, action] of head.matchAll(/Action::"([^"]+)"/g)) {
+      const grant = itself ? action : named
       const rule = (actions[action] ??= { held: undefined, conditions: [] })
       if (kind === "permit" && grant) {
         if (rule.held && rule.held !== grant)
@@ -72,6 +74,9 @@ export function namesInput() {
   const cedar = "crates/nessa-auth/src/adapters/cedar"
   const policies = read(`${cedar}/policies.cedar`)
   const product = "crates/nessa-gateway/src/product"
+  const byTopic = Object.fromEntries(
+    Object.entries(names.methods).map(([today, row]) => [row.client, today]),
+  )
   return {
     names,
     manifest,
@@ -93,7 +98,7 @@ export function namesInput() {
     calls: new Map(
       Object.entries(names.callers).map(([caller, { file }]) => [
         caller,
-        callsIn(read(file), methods, flatCalls),
+        callsIn(read(file), methods, flatCalls, byTopic),
       ]),
     ),
   }

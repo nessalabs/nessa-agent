@@ -14,23 +14,20 @@ test-support = [
     "nessa-conversation-stores/test-support",
     "nessa-device-pairing/test-support",
 ]
-# Terminals (docs/design/terminals.md). The serving process supervises
-# nessa-terminal-helper and does not link libghostty-vt.
-terminals = []
-# The helper binary's engine. Enabling this in the same cargo invocation as
-# nessa-server links libghostty-vt into nessa; build the helper on its own.
-terminal-engine = ["dep:pty-runtime", "dep:pty-runtime-infrastructure"]
 
 [dependencies]
+nessa-session-view = { path = "../nessa-session-view" }
 nessa-host-core = { path = "../nessa-host-core" }
+nessa-gateway-desk = { path = "../nessa-gateway-desk" }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-github = { path = "../nessa-github" }
 nessa-gateway-follows = { path = "../nessa-gateway-follows" }
+nessa-gateway-machines = { path = "../nessa-gateway-machines" }
 nessa-login-shell = { path = "../nessa-login-shell" }
 # Sets the in-memory credential store in a saved Codex key's home config by
 # TOML key, wherever and however the existing file spells it.
 toml_edit = { version = "=0.25.13", default-features = false, features = ["parse", "display"] }
 tempfile = "3"
-httpdate = "=1.0.3"
 nessa-vault = { path = "../nessa-vault" }
 nessa-builders = { path = "../nessa-builders" }
 nessa-account-key = { path = "../nessa-account-key" }
@@ -46,6 +43,7 @@ nessa-catalog = { path = "../nessa-catalog" }
 nessa-attachments = { path = "../nessa-attachments" }
 nessa-peer-gateways = { path = "../nessa-peer-gateways" }
 nessa-mcp-authorization = { path = "../nessa-mcp-authorization" }
+nessa-mcp-protocol = { path = "../nessa-mcp-protocol" }
 nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-ssh-forward = { path = "../nessa-ssh-forward" }
@@ -90,7 +88,6 @@ nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-types = { path = "../nessa-types" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }
 zeroize = "=1.9.0"
-keyring = { version = "=3.6.3", default-features = false, features = ["windows-native"] }
 fs2 = "0.4"
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
@@ -140,7 +137,6 @@ tar = "0.4"
 ruzstd = "0.9"
 # Parsing a pinned archive URL, rather than matching on its spelling.
 url = "2"
-sysinfo = { version = "0.33", default-features = false, features = ["disk", "system"] }
 
 # Already built for cedar-policy. The example client refuses an acknowledged
 # watch identity outside the schema-published pattern; tests match minted
@@ -148,35 +144,27 @@ sysinfo = { version = "0.33", default-features = false, features = ["disk", "sys
 regex = "1"
 jsonschema = { version = "0.60.2", default-features = false }
 
-[target.'cfg(target_os = "linux")'.dependencies]
-# Use encrypted Secret Service sessions with interaction explicitly disabled.
-dbus-secret-service = { version = "=4.1.0", default-features = false, features = ["crypto-rust", "vendored"] }
-
 [target.'cfg(unix)'.dependencies]
-pty-runtime = { git = "https://github.com/nessalabs/pty-runtime", rev = "c68837e2b7bf1c9009e1a4587a1a58107ec0425c", optional = true, default-features = false, features = ["ghostty"] }
-pty-runtime-infrastructure = { git = "https://github.com/nessalabs/pty-runtime", rev = "c68837e2b7bf1c9009e1a4587a1a58107ec0425c", optional = true, features = ["ghostty"] }
 workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9968e07bf6b168fcdd3fedee890e09057821f0" }
 # Opening the gateway log without following a link where it should be.
 libc = "0.2"
-# `nessa env serve` runs command leases' commands in process scopes of their
-# own, as the Nessa MCP shell tool does; the same pinned revision.
-shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf5f91b8cac2e925872d044514864" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# Nessa-owned agent API keys live in the login keychain. This crate is already
-# in the desktop dependency graph; naming it here exposes the typed Security
-# framework API without putting a secret in a subprocess argument.
-core-foundation = "0.10"
-core-foundation-sys = "0.8"
+nessa-keychain = { path = "../nessa-keychain" }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
 security-framework = "3.7"
-security-framework-sys = "2.17"
 
 [dev-dependencies]
+nessa-github-https = { path = "../nessa-github-https" }
+nessa-keychain = { path = "../nessa-keychain" }
+nessa-mcp-client = { path = "../nessa-mcp-client" }
 nessa-apps-core = { path = "../nessa-apps-core" }
 nessa-gateway-work = { path = "../nessa-gateway-work" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-gateway-follows = { path = "../nessa-gateway-follows", features = ["contract-tests"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+nessa-gateway-people = { path = "../nessa-gateway-people" }
 nessa-builders = { path = "../nessa-builders", features = ["stand-in"] }
 nessa-vault = { path = "../nessa-vault", features = ["test-support"] }
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }

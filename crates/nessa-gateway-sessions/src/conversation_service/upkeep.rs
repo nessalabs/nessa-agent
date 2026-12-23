@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_conversation::application::{error_code, ConversationError, ConversationService};
 use nessa_product_values::Applied;
-use nessa_protocol::conversation::domain::ConversationTitle;
+use nessa_session_view::domain::ConversationTitle;
 
 use crate::door::Opened;
 use crate::upkeep::{ChatUpkeep, Failed};

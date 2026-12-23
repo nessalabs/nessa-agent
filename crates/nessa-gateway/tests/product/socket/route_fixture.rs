@@ -15,19 +15,18 @@ use nessa_conversation_stores::infrastructure::{
 use crate::product::ProductDependencies;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::ports::{
-    AccessReader, AccessSnapshot, Clock, CredentialVerifier, PortFuture,
+    AccessReader, AccessSnapshot, Clock, CredentialEvidence, CredentialVerifier, PortFuture,
     VerifiedCredential,
 };
 use nessa_auth::domain::{
-    AudienceId, Credential, CredentialId, Grant, Membership, MembershipId,
+    Action, AudienceId, Credential, CredentialId, Grant, Membership, MembershipId,
     MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
 };
-use nessa_protocol::agents::AgentId;
+use nessa_types::agents::AgentId;
 use nessa_protocol::clock::Clock as UptimeClock;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
-use nessa_protocol::conversation::read_scope::{ReadRefusal, ReceiverReadScope};
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::read_scope::{ReadRefusal, ReceiverReadScope};
 use nessa_sdk::application::agent_execution::providers::ProviderIdentity;
 use nessa_sdk::application::agent_execution::sessions::{
     ProviderContext, SessionChange, SessionSaveUnit, SessionStorage,

@@ -9,7 +9,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { ChangeGuide } from "@nessa/client"
+import type { ChangeGuide } from "@nessa/client/internal"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { systemProcesses } from "../../src/process.ts"
 import { chat, openChat } from "../pages/chat.ts"

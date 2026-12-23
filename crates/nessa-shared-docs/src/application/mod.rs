@@ -10,6 +10,7 @@ mod rooms;
 mod send;
 mod shared_docs;
 mod signal;
+mod told;
 
 pub use app_mover::SharedApp;
 pub use carrier::{is_guest, Carried, SharedDoc};

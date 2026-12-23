@@ -7,9 +7,9 @@ use nessa_issues::domain::{
     AgentMove, CommentBody, Description, Entry, EntryId, Intent, Issue, IssueId, Priority, Role,
     ThreadId, Title,
 };
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::OwnerAsk;
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::view::OwnerAsk;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::{Arc, OnceLock};

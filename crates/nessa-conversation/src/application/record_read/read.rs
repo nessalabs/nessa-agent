@@ -2,8 +2,8 @@
 
 use super::super::{AdmitPassiveRead, PassiveRead};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::read_scope::{
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::read_scope::{
     passive_read_selector, validate_record_selector, ReadRefusal, ReceiverReadScope,
 };
 use nessa_sync::replication::domain::{CapabilityError, Page, PageRequest, Scope};

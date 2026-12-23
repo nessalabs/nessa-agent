@@ -30,8 +30,9 @@ in that area's feature file.
   refused in O(size of the frame), and a frame is at most 64 KiB. Each area
   brings its own model before it answers anything else.
 - One handler file per area in `crates/nessa-gateway/src/product/`:
-  `artifacts.rs`, `folders.rs`, `docs.rs`, `publish.rs`, `page_people.rs`,
-  `page_builds.rs`, `copies.rs`, `account_key.rs` and `cloud_usage.rs`.
+  `artifacts.rs`, `docs.rs`, `publish.rs`, `page_people.rs`,
+  `page_builds.rs`, `copies.rs`, `account_key.rs` and `cloud_usage.rs`;
+  `folder.*` is in [the work area](work-area.md).
   `not_available.rs` owns the refusal they share.
 - When an area is built, its thread replaces the handler, removes the method's
   row from `not_available.rs`'s test, and takes `not_available_yet` out of that
@@ -54,7 +55,7 @@ in that area's feature file.
   without a chat.
 - **Bringing a page here (G8).** `page.copy` and `page.checkOut` are admitted as
   `page.publish` and also make an artifact, so their handler asks Cedar
-  `conversation.write` too.
+  `artifacts.change` too.
 - **A private page's name (G1, G8).** Nessa's servers never learn it. The page
   has a random address, and the gateway adds the title after `#` in
   `PageSummary.url`. G8's `page.copy` drops everything from `#` on before the

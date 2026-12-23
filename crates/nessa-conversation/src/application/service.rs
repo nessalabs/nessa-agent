@@ -167,28 +167,10 @@ pub use directory_tools::{
 use futures_util::{future::join_all, FutureExt};
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AppNamespace, AuthContext, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_conversation_core::ConversationId;
 use nessa_projection::{
     agent_question, agent_review, bound_view, clipped, earlier_turns, question_entry, review_entry,
     CommittedCursor, IntoView, McpToolUis, NoMcpToolUis, Projection, MAX_TEXT,
-};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId, ConversationSummary,
-    ConversationTitle,
-};
-use nessa_protocol::conversation::fence_capture::FenceCapture;
-use nessa_protocol::conversation::nudge;
-use nessa_protocol::conversation::view::{
-    ConversationAgentExit, ConversationApprovalModeChangeStatus,
-    ConversationApprovalModeChangeView, ConversationAttachmentEvidenceFailure,
-    ConversationAttachmentEvidenceFailureCode, ConversationBound, ConversationCapabilities,
-    ConversationDisposition, ConversationEarlier, ConversationLifecycle,
-    ConversationLifecyclePhase, ConversationList, ConversationListEntry, ConversationObservation,
-    ConversationObservationCursor, ConversationPermission, ConversationQuestion,
-    ConversationQuestionEntry, ConversationReorderOutcome, ConversationReviewEntry,
-    ConversationReviewKind, ConversationRuntime, ConversationSelectionView,
-    ConversationStartupFailure, ConversationStartupFailureCode, ConversationView, DecisionActor,
-    ListedPlan, Settlement, SubmissionReceipt,
 };
 use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
 use nessa_sdk::application::agent_execution::commands::MutationPlan;
@@ -237,6 +219,24 @@ use nessa_sdk::domain::agent_execution::{
     sessions::{ExecutionSessionId, SessionId},
 };
 use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
+use nessa_session_view::domain::{
+    ConversationApprovalMode, ConversationModelId, ConversationSummary, ConversationTitle,
+};
+use nessa_session_view::fence_capture::FenceCapture;
+use nessa_session_view::nudge;
+use nessa_session_view::view::{
+    ConversationAgentExit, ConversationApprovalModeChangeStatus,
+    ConversationApprovalModeChangeView, ConversationAttachmentEvidenceFailure,
+    ConversationAttachmentEvidenceFailureCode, ConversationBound, ConversationCapabilities,
+    ConversationDisposition, ConversationEarlier, ConversationLifecycle,
+    ConversationLifecyclePhase, ConversationList, ConversationListEntry, ConversationObservation,
+    ConversationObservationCursor, ConversationPermission, ConversationQuestion,
+    ConversationQuestionEntry, ConversationReorderOutcome, ConversationReviewEntry,
+    ConversationReviewKind, ConversationRuntime, ConversationSelectionView,
+    ConversationStartupFailure, ConversationStartupFailureCode, ConversationView, DecisionActor,
+    ListedPlan, Settlement, SubmissionReceipt,
+};
+use nessa_types::agents::AgentId;
 use nessa_types::app_identity::ExtensionAppId;
 pub use plans::PlanWriteError;
 pub use publish_file::{
@@ -1036,10 +1036,6 @@ impl Writer {
     fn is_internal(&self) -> bool {
         matches!(self, Self::Internal | Self::Nudge(_))
     }
-    /// Who the turn is saved as started by. An app's call asks for
-    /// `conversation.write`, which no paired session is admitted for
-    /// (`read_access::admit_request`), so an app's message is always from the
-    /// owner's own surface.
     fn initiation(&self) -> Initiation {
         match self {
             Self::Person(initiation, _) => initiation.clone(),
@@ -4582,7 +4578,7 @@ impl ConversationService {
             if message.text.trim().is_empty() {
                 return Err(ConversationError::InvalidInput);
             }
-            message.text = nessa_protocol::conversation::view::return_prompt(&message.text);
+            message.text = nessa_session_view::view::return_prompt(&message.text);
         }
         if message.text.len() > max_input_bytes {
             return Err(ConversationError::InvalidInput);
@@ -9826,6 +9822,10 @@ mod retirement_tests;
 #[cfg(test)]
 #[path = "../../tests/conversation/drain.rs"]
 mod drain_tests;
+
+#[cfg(test)]
+#[path = "../../tests/conversation/faulty_storage.rs"]
+mod faulty_storage;
 
 #[cfg(test)]
 #[path = "../../tests/conversation/resumption.rs"]

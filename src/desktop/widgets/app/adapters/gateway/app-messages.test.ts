@@ -18,7 +18,7 @@ import {
   NessaRpcError,
   type McpAppReference,
   type McpAppsApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { AppAddress } from "../../application/ports"
 import { gatewayAppConversation, type AppConversationApi } from "./app-messages"

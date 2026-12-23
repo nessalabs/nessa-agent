@@ -75,7 +75,9 @@ struct Gateway {
     disk: tempfile::TempDir,
 }
 
-const BUILDS: [&str; 3] = ["credential.manage", "conversation.read", "conversation.write"];
+fn builds() -> Vec<&'static str> {
+    nessa_types::permissions::work_and(&["credential.manage", "conversation.read"])
+}
 
 impl Gateway {
     async fn of(service: &Arc<StandInService>, account: &str, grants: &[&str]) -> Self {
@@ -209,7 +211,7 @@ async fn owned_page() -> (Arc<StandInService>, String, Gateway) {
         CloudPageKind::App,
         ("user_dana", "Dana"),
     );
-    let dana = Gateway::of(&service, "user_dana", &BUILDS).await;
+    let dana = Gateway::of(&service, "user_dana", &builds()).await;
     dana.shelf.put("app", Some(&page), b"first");
     dana.publish(&page, "app", 1).await.unwrap();
     (service, page, dana)
@@ -228,7 +230,7 @@ async fn someone_invited_builds_the_same_app_and_the_other_takes_it_in() {
     assert_eq!(invited["person"]["state"], "invited");
     let maya_id = service.join(&page, "user_maya", "Maya", CloudPageRole::Build);
 
-    let maya = Gateway::of(&service, "user_maya", &BUILDS).await;
+    let maya = Gateway::of(&service, "user_maya", &builds()).await;
     let taken = maya
         .ask("page.checkOut", json!({"requestId": "take", "pageId": page, "access": "public"}))
         .await
@@ -383,7 +385,7 @@ async fn an_address_that_is_no_email_is_refused_before_it_is_sent() {
 async fn a_copy_keeps_the_name_in_the_link_on_this_computer() {
     let (service, page, _) = owned_page().await;
     service.change(&page, |page| page.options.copies = true);
-    let reader = Gateway::of(&service, "user_someone", &BUILDS).await;
+    let reader = Gateway::of(&service, "user_someone", &builds()).await;
     let copied = reader
         .ask(
             "page.copy",

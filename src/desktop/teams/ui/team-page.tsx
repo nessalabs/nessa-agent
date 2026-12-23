@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, type ReactNode } from "react"
-import { groupRefusal, personRefusal } from "@nessa/client"
+import { groupRefusal, personRefusal } from "@nessa/client/internal"
 import { Button } from "@nessa-ui/react/button"
 import {
   DropdownMenu,

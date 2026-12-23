@@ -27,7 +27,6 @@ use nessa_auth::{
     domain::*,
 };
 use nessa_conversation_stores::infrastructure::LocalConversationStore;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::{
     application::agent_execution::{
         commands::{CreationFuture, CreationStorage, CreationStorageError, CreationStorageLease},
@@ -35,6 +34,7 @@ use nessa_sdk::{
     },
     infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock},
 };
+use nessa_session_view::domain::ConversationId;
 use reqwest::header::HeaderMap;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -122,7 +122,7 @@ async fn authority() -> (Arc<Authority>, AuthenticatedSession) {
                 1,
                 10_000,
                 vec![Grant::new(
-                    Action::new("conversation.write").unwrap(),
+                    Action::new("sessions.change").unwrap(),
                     resource(),
                 )],
             )
@@ -407,14 +407,14 @@ impl Fixture {
     async fn completed(&self, execution: &str) {
         self.terminal(
             execution,
-            nessa_protocol::conversation::view::ConversationMessageStatus::Completed,
+            nessa_session_view::view::ConversationMessageStatus::Completed,
         )
         .await;
     }
     async fn terminal(
         &self,
         execution: &str,
-        status: nessa_protocol::conversation::view::ConversationMessageStatus,
+        status: nessa_session_view::view::ConversationMessageStatus,
     ) {
         tokio::time::timeout(Duration::from_secs(15), async {
             loop {
@@ -783,7 +783,7 @@ async fn execution_failure_is_separate_from_dispatch_and_an_explicit_new_event_c
     fixture
         .terminal(
             receipt["executionId"].as_str().unwrap(),
-            nessa_protocol::conversation::view::ConversationMessageStatus::Failed,
+            nessa_session_view::view::ConversationMessageStatus::Failed,
         )
         .await;
     assert_eq!(server.event("fails").await, (202, receipt));
@@ -878,7 +878,7 @@ async fn queued_event_can_be_stopped_with_existing_exact_turn_command_and_replay
     fixture
         .terminal(
             second["executionId"].as_str().unwrap(),
-            nessa_protocol::conversation::view::ConversationMessageStatus::Cancelled,
+            nessa_session_view::view::ConversationMessageStatus::Cancelled,
         )
         .await;
     assert_eq!(fixture.provider.executions.lock().unwrap().len(), 1);

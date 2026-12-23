@@ -1,4 +1,4 @@
-import { artifactBounds } from "@nessa/client"
+import { artifactBounds } from "@nessa/client/internal"
 import type { ArtifactChanges, ArtifactSource } from "../../application/ports"
 import {
   ArtifactRefused,

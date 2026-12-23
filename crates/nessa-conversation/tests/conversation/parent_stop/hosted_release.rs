@@ -248,7 +248,7 @@ fn provider(workspace: &Path, executable: ExecutableUseSnapshot) -> AcpBinding<C
             documentation_url: "https://example.com".into(),
             provider_ids: Vec::new(),
         },
-        &nessa_protocol::agents::AgentRegistry::compiled(),
+        &nessa_types::agents::AgentRegistry::compiled(),
     )
     .unwrap();
     AcpBinding::<Claude>::new(

@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use nessa_auth::domain::PrincipalId;
 use nessa_conversation::application::{AccessAction, ConversationCaller};
 use nessa_gateway_frame::Caller;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_session_view::domain::ConversationId;
 
 use crate::door::{ChatDoor, Opened, Shut};
 

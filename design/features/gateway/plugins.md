@@ -177,8 +177,11 @@ trust tag, and the app then shows under Installed.
   code (or `app_unavailable`, `app_session_closed`, `invalid_request`,
   `too_many_requests`, `request_too_large`) as
   its `message` and `data.code`, with the gateway's own `data.message` and
-  `data.details` when it gave them. A page does this through the client Nessa
-  puts in it ([plugin client](plugin-client.md)). The window tells each document the app's
+  `data.details` when it gave them. `data.applied` says whether the call may have
+  happened, `no` or `unknown`. A page does this through the client Nessa
+  puts in it ([plugin client](plugin-client.md)). `nessa/forget` `{id}` gives a call or
+  a `nessa/open` up. The window drops it without an answer if it was not sent yet, and
+  answers one that was. The window tells each document the app's
   own project, from `apps.installed`, as `nessa/app-context` `{projectId, view, place}`,
   since an issue call names its project. It tells a document only after that
   document says it listens, `{jsonrpc: "2.0", method: "nessa/ready"}` posted
@@ -497,7 +500,9 @@ trust tag, and the app then shows under Installed.
 - PLUGIN-003, 012, 015: `frame-bridge.test.ts` (TS pure model, every reachable state of
   `src/desktop/installed-apps/model/frame-bridge.ts`): `OnlyTheLiveDocumentIsHeard`,
   `AnsweredOnlyToTheLiveDocument`, `NothingSentOnceEnded`, `AnsweredOnlyWhenOwed`,
-  `NoneOwedWithoutASession`, `OutstandingCallsStayWithinTheirBounds` (two
+  `OnlyACallThatWasSentMayHaveHappened` (of the refusals the bridge itself makes
+  for a call it took; a second call under the ID of one still out is refused as a
+  call of its own), `NoneOwedWithoutASession`, `OutstandingCallsStayWithinTheirBounds` (two
   controls: past the count, past the bytes), each with a negative control in
   the same file.
 - PLUGIN-003, 015: `app-session-share.test.ts` (TS pure model, every reachable

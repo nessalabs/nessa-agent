@@ -3,7 +3,7 @@ import type {
   NessaCloudApi,
   PagesApi,
   PageStandingResult,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { CloudRefused } from "../../../cloud/model/refusal"
 import { parseQualifiedId } from "../../../workspace/model/gateway-id"
 import type { FirstPublish, PageChange } from "../../model/page-change"

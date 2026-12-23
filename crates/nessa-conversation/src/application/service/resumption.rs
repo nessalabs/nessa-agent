@@ -32,13 +32,14 @@ use super::{load_conversation, provider_approval_mode, ConversationService, Live
 use crate::application::{ConversationCaller, ConversationError, RevisionHold, UnfinishedTurns};
 use crate::timer::clock;
 use futures_util::{stream, StreamExt};
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::{
     agents::{AttachmentPhase, OwedTurn, Resumed},
     permissions::ActionContext,
     providers::ApprovalMode,
 };
 use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_session_view::domain::ConversationApprovalMode;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -373,6 +374,13 @@ impl ConversationService {
             return false;
         }
         let _ = live.join_attachment_owner().await;
+        match live.agent.settle_finished_turns().await {
+            Ok(0) => {}
+            Ok(_) => self.turns_ended(id),
+            Err(error) => {
+                tracing::warn!(conversation_id = %id, %error, "a finished turn's ending could not be saved; it is saved with the retained history");
+            }
+        }
         // An agent that is stuck takes no turn: its retry closes it and
         // opens a new one (`resume_or_retry`, `after_settle`). Its mode is
         // asked under the lock below, where no mode change is half done.
@@ -442,6 +450,7 @@ impl ConversationService {
             tracing::warn!(conversation_id = %id, %error, "retained recovery history could not be saved");
             return false;
         }
+        self.turns_ended(id);
         let Ok(actor) = ActionContext::new("gateway", "resume_owed", Uuid::new_v4().to_string())
         else {
             return false;
@@ -529,7 +538,7 @@ impl ConversationService {
                     execution_id = %turn.execution_id().as_str(),
                     "a turn with no resumes left is left ended"
                 ),
-                Ok(Resumed::NotOwed) => {}
+                Ok(Resumed::NotOwed) => self.turns_ended(id),
                 Err(error) => {
                     unsettled = true;
                     tracing::warn!(

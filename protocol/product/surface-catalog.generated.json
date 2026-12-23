@@ -225,12 +225,8 @@
       "reason": "Mints a credential on the host's catalogue-owner principal for `nessa service credential` during `nessa host add`. No agent, CLI call or MCP tool mints one directly."
     },
     {
-      "method": "artifact.subscribe",
-      "reason": "Follows one artifact by a stream of events after the acknowledgement. One call would drop the stream."
-    },
-    {
-      "method": "artifact.unsubscribe",
-      "reason": "Stops an artifact subscription on this connection. It names a subscription the stream minted."
+      "method": "artifact.follow",
+      "reason": "Follows one artifact by a stream of events after the answer. One call would drop the stream."
     },
     {
       "method": "doc.join",
@@ -595,14 +591,14 @@
     {
       "name": "conversation.create",
       "params": "ConversationCreateParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.read",
       "params": "ConversationReadParams",
-      "grant": "conversation.write",
+      "grant": "sessions.read",
       "readOnly": true,
       "destructive": false
     },
@@ -623,224 +619,224 @@
     {
       "name": "conversation.list",
       "params": "ConversationListParams",
-      "grant": "conversation.write",
+      "grant": "sessions.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "conversation.observe",
       "params": "ConversationObserveParams",
-      "grant": "conversation.write",
+      "grant": "sessions.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "conversation.send",
       "params": "ConversationSendParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.steer",
       "params": "ConversationSendParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.remove",
       "params": "ConversationRemoveParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.stop",
       "params": "ConversationStopParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.receipt",
       "params": "ConversationReceiptParams",
-      "grant": "conversation.write",
+      "grant": "sessions.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "conversation.message",
       "params": "ConversationMessageParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.messageStatus",
       "params": "ConversationMessageStatusParams",
-      "grant": "conversation.write",
+      "grant": "sessions.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "conversation.answer",
       "params": "ConversationAnswerParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.permissionReview",
       "params": "ConversationPermissionReviewParams",
-      "grant": "conversation.write",
+      "grant": "sessions.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "conversation.questionReview",
       "params": "ConversationQuestionReviewParams",
-      "grant": "conversation.write",
+      "grant": "sessions.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "conversation.answerQuestion",
       "params": "ConversationAnswerQuestionParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.cancel",
       "params": "ConversationCancelParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.close",
       "params": "ConversationCloseParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.archive",
       "params": "ConversationArchiveParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.unarchive",
       "params": "ConversationArchiveParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.rename",
       "params": "ConversationRenameParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.decisions",
       "params": "ConversationDecisionsParams",
-      "grant": "conversation.write",
+      "grant": "sessions.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "conversation.pauseAutoPick",
       "params": "ConversationPauseAutoPickParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "decision.explain",
       "params": "DecisionExplainParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "decision.log",
       "params": "DecisionLogParams",
-      "grant": "conversation.write",
+      "grant": "sessions.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "decision.overview",
       "params": "DecisionOverviewParams",
-      "grant": "conversation.write",
+      "grant": "sessions.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "decision.helperSettings",
       "params": "DecisionHelperSettingsParams",
-      "grant": "conversation.write",
+      "grant": "sessions.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "decision.setHelper",
       "params": "DecisionSetHelperParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "decision.helperQueue",
       "params": "DecisionHelperQueueParams",
-      "grant": "conversation.write",
+      "grant": "sessions.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "decision.showAnyway",
       "params": "DecisionShowAnywayParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "decision.forgetNote",
       "params": "DecisionForgetNoteParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "project.rules",
       "params": "ProjectRulesParams",
-      "grant": "conversation.write",
+      "grant": "projects.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "rule.change",
       "params": "RuleChangeParams",
-      "grant": "conversation.write",
+      "grant": "projects.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.delete",
       "params": "ConversationDeleteParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "conversation.reorder",
       "params": "ConversationReorderParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
@@ -882,7 +878,7 @@
     {
       "name": "artifact.revise",
       "params": "ArtifactReviseParams",
-      "grant": "conversation.write",
+      "grant": "artifacts.change",
       "readOnly": false,
       "destructive": false
     },
@@ -903,28 +899,28 @@
     {
       "name": "artifact.comment",
       "params": "ArtifactCommentParams",
-      "grant": "conversation.write",
+      "grant": "artifacts.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "artifact.reply",
       "params": "ArtifactReplyParams",
-      "grant": "conversation.write",
+      "grant": "artifacts.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "artifact.resolve",
       "params": "ArtifactResolveParams",
-      "grant": "conversation.write",
+      "grant": "artifacts.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "attachment.begin",
       "params": "AttachmentBeginParams",
-      "grant": "conversation.write",
+      "grant": "artifacts.change",
       "readOnly": false,
       "destructive": false
     },
@@ -938,42 +934,42 @@
     {
       "name": "agentAccount.add",
       "params": "AgentAccountAddParams",
-      "grant": "conversation.write",
+      "grant": "agents.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "agentAccount.rename",
       "params": "AgentAccountRenameParams",
-      "grant": "conversation.write",
+      "grant": "agents.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "agentAccount.setDefault",
       "params": "AgentAccountSetDefaultParams",
-      "grant": "conversation.write",
+      "grant": "agents.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "agentAccount.setKey",
       "params": "AgentAccountSetKeyParams",
-      "grant": "conversation.write",
+      "grant": "agents.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "agentAccount.remove",
       "params": "AgentAccountRemoveParams",
-      "grant": "conversation.write",
+      "grant": "agents.change",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "agentAccount.signInCommand",
       "params": "AgentAccountSignInCommandParams",
-      "grant": "conversation.write",
+      "grant": "agents.change",
       "readOnly": true,
       "destructive": false
     },
@@ -1043,7 +1039,7 @@
     {
       "name": "conversation.setApprovalMode",
       "params": "ConversationSetApprovalModeParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
@@ -1078,35 +1074,35 @@
     {
       "name": "mcp.callTool",
       "params": "McpCallToolParams",
-      "grant": "conversation.write",
+      "grant": "plugins.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "mcp.readResource",
       "params": "McpReadResourceParams",
-      "grant": "conversation.write",
+      "grant": "plugins.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "mcp.releaseApp",
       "params": "McpReleaseAppParams",
-      "grant": "conversation.write",
+      "grant": "plugins.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "mcp.sendMessage",
       "params": "McpSendMessageParams",
-      "grant": "conversation.write",
+      "grant": "plugins.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "mcp.updateModelContext",
       "params": "McpUpdateModelContextParams",
-      "grant": "conversation.write",
+      "grant": "plugins.change",
       "readOnly": false,
       "destructive": false
     },
@@ -1463,7 +1459,7 @@
     {
       "name": "conversation.unsubscribe",
       "params": "ConversationUnsubscribeParams",
-      "grant": "conversation.write",
+      "grant": "sessions.read",
       "readOnly": false,
       "destructive": false
     },
@@ -1512,147 +1508,147 @@
     {
       "name": "conversation.permissionRules",
       "params": "ConversationPermissionRulesParams",
-      "grant": "conversation.write",
+      "grant": "sessions.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "conversation.revokePermissionRule",
       "params": "ConversationRevokePermissionRuleParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "workspace.publish",
       "params": "WorkspacePublishParams",
-      "grant": "conversation.write",
+      "grant": "window.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "workspace.read",
       "params": null,
-      "grant": "conversation.write",
+      "grant": "window.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "workspace.arrange",
       "params": "WorkspaceArrangeParams",
-      "grant": "conversation.write",
+      "grant": "window.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "workspace.closePane",
       "params": "WorkspaceClosePaneParams",
-      "grant": "conversation.write",
+      "grant": "window.change",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "channel.create",
       "params": "ChannelCreateParams",
-      "grant": "conversation.write",
+      "grant": "projects.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "owner.transfer",
       "params": "OwnerTransferParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "owner.choices",
       "params": null,
-      "grant": "conversation.write",
+      "grant": "organization.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "owner.people",
       "params": "OwnerPeopleParams",
-      "grant": "conversation.write",
+      "grant": "organization.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "channel.list",
       "params": "ChannelListParams",
-      "grant": "conversation.write",
+      "grant": "projects.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "channel.setCoordinator",
       "params": "ChannelSetCoordinatorParams",
-      "grant": "conversation.write",
+      "grant": "projects.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "channel.setDefaults",
       "params": "ChannelSetDefaultsParams",
-      "grant": "conversation.write",
+      "grant": "projects.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "channel.setHome",
       "params": "ChannelSetHomeParams",
-      "grant": "conversation.write",
+      "grant": "projects.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "channel.folderPack",
       "params": "ChannelFolderPackParams",
-      "grant": "conversation.write",
+      "grant": "projects.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "channel.folderRead",
       "params": "ChannelFolderReadParams",
-      "grant": "conversation.write",
+      "grant": "projects.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "channel.icon",
       "params": "ChannelIconParams",
-      "grant": "conversation.write",
+      "grant": "projects.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "channel.folderSeed",
       "params": "ChannelFolderSeedParams",
-      "grant": "conversation.write",
+      "grant": "projects.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "replyStyle.read",
       "params": "ReplyStyleReadParams",
-      "grant": "conversation.write",
+      "grant": "projects.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "replyStyle.set",
       "params": "ReplyStyleSetParams",
-      "grant": "conversation.write",
+      "grant": "projects.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.readEarlier",
       "params": "ConversationReadEarlierParams",
-      "grant": "conversation.write",
+      "grant": "sessions.read",
       "readOnly": true,
       "destructive": false
     },
@@ -1687,35 +1683,35 @@
     {
       "name": "conversation.peek",
       "params": "ConversationReadParams",
-      "grant": "conversation.write",
+      "grant": "sessions.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "conversation.setModel",
       "params": "ConversationSetModelParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.switchAgent",
       "params": "ConversationSwitchAgentParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.startFresh",
       "params": "ConversationStartFreshParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "conversation.fork",
       "params": "ConversationForkParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
@@ -1960,7 +1956,7 @@
     {
       "name": "conversation.resetSandbox",
       "params": "ConversationResetSandboxParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": true
     },
@@ -1988,7 +1984,7 @@
     {
       "name": "voice.startCall",
       "params": "VoiceStartCallParams",
-      "grant": "conversation.write",
+      "grant": "voice.change",
       "readOnly": false,
       "destructive": false
     },
@@ -2002,224 +1998,224 @@
     {
       "name": "voice.renewCall",
       "params": "VoiceCallLeaseParams",
-      "grant": "conversation.write",
+      "grant": "voice.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "voice.endCall",
       "params": "VoiceCallLeaseParams",
-      "grant": "conversation.write",
+      "grant": "voice.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "issue.create",
       "params": "IssueCreateParams",
-      "grant": "conversation.write",
+      "grant": "issues.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "issue.list",
       "params": "IssueListParams",
-      "grant": "conversation.write",
+      "grant": "issues.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "issue.read",
       "params": "IssueReadParams",
-      "grant": "conversation.write",
+      "grant": "issues.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "issue.readText",
       "params": "IssueReadTextParams",
-      "grant": "conversation.write",
+      "grant": "issues.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "issue.update",
       "params": "IssueUpdateParams",
-      "grant": "conversation.write",
+      "grant": "issues.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "issue.setStatus",
       "params": "IssueSetStatusParams",
-      "grant": "conversation.write",
+      "grant": "issues.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "issue.handOff",
       "params": "IssueHandOffParams",
-      "grant": "conversation.write",
+      "grant": "issues.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "issue.setHelper",
       "params": "IssueSetHelperParams",
-      "grant": "conversation.write",
+      "grant": "issues.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "issue.comment",
       "params": "IssueCommentParams",
-      "grant": "conversation.write",
+      "grant": "issues.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "issue.linkExternal",
       "params": "IssueLinkExternalParams",
-      "grant": "conversation.write",
+      "grant": "issues.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "changes.read",
       "params": "ChangesReadParams",
-      "grant": "conversation.write",
+      "grant": "projects.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "changes.file",
       "params": "ChangesFileParams",
-      "grant": "conversation.write",
+      "grant": "projects.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "changes.guide.read",
       "params": "ChangesGuideReadParams",
-      "grant": "conversation.write",
+      "grant": "projects.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "changes.guide.set",
       "params": "ChangesGuideSetParams",
-      "grant": "conversation.write",
+      "grant": "projects.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "issue.readSource",
       "params": "IssueReadSourceParams",
-      "grant": "conversation.write",
+      "grant": "issues.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "issue.setSource",
       "params": "IssueSetSourceParams",
-      "grant": "conversation.write",
+      "grant": "issues.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "issue.sync",
       "params": "IssueSyncParams",
-      "grant": "conversation.write",
+      "grant": "issues.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "issue.readGithub",
       "params": "IssueReadGithubParams",
-      "grant": "conversation.write",
+      "grant": "issues.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "share.grant",
       "params": "ShareGrantParams",
-      "grant": "conversation.write",
+      "grant": "sharing.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "share.revoke",
       "params": "ShareRevokeParams",
-      "grant": "conversation.write",
+      "grant": "sharing.change",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "share.list",
       "params": "ShareListParams",
-      "grant": "conversation.write",
+      "grant": "sharing.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "share.received",
       "params": "ShareReceivedParams",
-      "grant": "conversation.write",
+      "grant": "sharing.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "share.chats",
       "params": "ShareChatsParams",
-      "grant": "conversation.write",
+      "grant": "sharing.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "share.candidates",
       "params": "ShareCandidatesParams",
-      "grant": "conversation.write",
+      "grant": "sharing.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "org.keys",
       "params": null,
-      "grant": "conversation.write",
+      "grant": "organization.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "org.attestGateway",
       "params": "OrgAttestGatewayParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "org.attestSession",
       "params": "OrgAttestSessionParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "share.offer",
       "params": "ShareOfferParams",
-      "grant": "conversation.write",
+      "grant": "sharing.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "share.offerRevoke",
       "params": "ShareOfferRevokeParams",
-      "grant": "conversation.write",
+      "grant": "sharing.change",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "share.offers",
       "params": "ShareOffersParams",
-      "grant": "conversation.write",
+      "grant": "sharing.read",
       "readOnly": true,
       "destructive": false
     },
@@ -2247,7 +2243,7 @@
     {
       "name": "enterprise.status",
       "params": null,
-      "grant": "conversation.write",
+      "grant": "organization.read",
       "readOnly": true,
       "destructive": false
     },
@@ -2282,84 +2278,84 @@
     {
       "name": "enterprise.invites",
       "params": null,
-      "grant": "conversation.write",
+      "grant": "organization.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "enterprise.prepareAdmin",
       "params": "EnterprisePrepareAdminParams",
-      "grant": "conversation.write",
+      "grant": "organization.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "enterprise.invite",
       "params": "EnterpriseInviteParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "enterprise.withdrawInvite",
       "params": "EnterpriseWithdrawInviteParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "enterprise.removeOrg",
       "params": "EnterpriseRemoveOrgParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "enterprise.setPolicy",
       "params": "EnterpriseSetPolicyParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "enterprise.setIdentity",
       "params": "EnterpriseSetIdentityParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "enterprise.admins.set",
       "params": "EnterpriseAdminsSetParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "enterprise.person.rename",
       "params": "EnterprisePersonRenameParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "enterprise.person.suspend",
       "params": "EnterprisePersonStandingParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "enterprise.person.remove",
       "params": "EnterprisePersonStandingParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "enterprise.person.restore",
       "params": "EnterprisePersonStandingParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": false
     },
@@ -2373,7 +2369,7 @@
     {
       "name": "org.policy.get",
       "params": null,
-      "grant": "conversation.write",
+      "grant": "organization.read",
       "readOnly": true,
       "destructive": false
     },
@@ -2387,28 +2383,28 @@
     {
       "name": "directory.search",
       "params": "DirectorySearchParams",
-      "grant": "conversation.write",
+      "grant": "organization.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "directory.teams",
       "params": "DirectoryTeamsParams",
-      "grant": "conversation.write",
+      "grant": "organization.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "org.linkStatus",
       "params": null,
-      "grant": "conversation.write",
+      "grant": "organization.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "guest.refresh",
       "params": "GuestRefreshParams",
-      "grant": "conversation.write",
+      "grant": "sharing.change",
       "readOnly": false,
       "destructive": false
     },
@@ -2499,91 +2495,91 @@
     {
       "name": "profile.list",
       "params": "ProfileListParams",
-      "grant": "conversation.write",
+      "grant": "organization.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "profile.save",
       "params": "ProfileSaveParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "profile.remove",
       "params": "ProfileRemoveParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "profile.attachConnector",
       "params": "ProfileConnectorParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "profile.detachConnector",
       "params": "ProfileConnectorParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "connector.list",
       "params": "ConnectorListParams",
-      "grant": "conversation.write",
+      "grant": "organization.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "connector.create",
       "params": "ConnectorCreateParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "connector.remove",
       "params": "ConnectorRefParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "conversation.setProfile",
       "params": "ConversationSetProfileParams",
-      "grant": "conversation.write",
+      "grant": "sessions.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "connector.authorize",
       "params": "ConnectorRefParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "connector.revoke",
       "params": "ConnectorRefParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": true
     },
     {
       "name": "githubApp.read",
       "params": "GithubAppReadParams",
-      "grant": "conversation.write",
+      "grant": "organization.read",
       "readOnly": true,
       "destructive": false
     },
     {
       "name": "githubApp.register",
       "params": "GithubAppRegisterParams",
-      "grant": "conversation.write",
+      "grant": "organization.change",
       "readOnly": false,
       "destructive": false
     },
@@ -2660,28 +2656,28 @@
     {
       "name": "artifact.create",
       "params": "ArtifactCreateParams",
-      "grant": "conversation.write",
+      "grant": "artifacts.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "artifact.rename",
       "params": "ArtifactRenameParams",
-      "grant": "conversation.write",
+      "grant": "artifacts.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "artifact.move",
       "params": "ArtifactMoveParams",
-      "grant": "conversation.write",
+      "grant": "artifacts.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "artifact.delete",
       "params": "ArtifactDeleteParams",
-      "grant": "conversation.write",
+      "grant": "artifacts.change",
       "readOnly": false,
       "destructive": true
     },
@@ -2695,14 +2691,14 @@
     {
       "name": "artifact.link",
       "params": "ArtifactLinkParams",
-      "grant": "conversation.write",
+      "grant": "artifacts.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "artifact.unlink",
       "params": "ArtifactLinkParams",
-      "grant": "conversation.write",
+      "grant": "artifacts.change",
       "readOnly": false,
       "destructive": false
     },
@@ -2716,28 +2712,28 @@
     {
       "name": "folder.create",
       "params": "FolderCreateParams",
-      "grant": "conversation.write",
+      "grant": "artifacts.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "folder.rename",
       "params": "FolderRenameParams",
-      "grant": "conversation.write",
+      "grant": "artifacts.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "folder.move",
       "params": "FolderMoveParams",
-      "grant": "conversation.write",
+      "grant": "artifacts.change",
       "readOnly": false,
       "destructive": false
     },
     {
       "name": "folder.delete",
       "params": "FolderDeleteParams",
-      "grant": "conversation.write",
+      "grant": "artifacts.change",
       "readOnly": false,
       "destructive": true
     },

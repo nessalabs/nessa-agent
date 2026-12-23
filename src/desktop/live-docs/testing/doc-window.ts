@@ -1,4 +1,4 @@
-import type { ConnectionState, DocsApi } from "@nessa/client"
+import type { ConnectionState, DocsApi } from "@nessa/client/internal"
 import {
   copies,
   outboxes,

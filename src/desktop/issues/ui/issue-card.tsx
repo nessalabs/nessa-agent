@@ -1,4 +1,4 @@
-import type { IssueCard as Card } from "@nessa/client"
+import type { IssueCard as Card } from "@nessa/client/internal"
 import { boardGateway } from "../model/board-key"
 import { useNow } from "../../../clock"
 import { useThread, useThreadOf, type ThreadOf } from "./threads"

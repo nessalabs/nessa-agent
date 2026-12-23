@@ -14,7 +14,7 @@ import {
   type DeviceMachine,
   type PairingApi,
   type PairingWaiting,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { AwsSetupGateway } from "./aws-setup-gateway"
 import type { GatewayPairing } from "./gateway-pairing"
 import { linkedDeviceOf } from "../../adapters/linked-device"

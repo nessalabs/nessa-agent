@@ -12,7 +12,7 @@ import {
   type AppsIssueCredentialResult,
   type CheckedAppPackage,
   type InstalledApp,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   InstalledAppsContext,
   InstalledAppsProvider,

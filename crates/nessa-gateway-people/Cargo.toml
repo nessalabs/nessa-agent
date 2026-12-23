@@ -7,6 +7,19 @@ publish = false
 description = "The gateway's handlers for who someone is here and what they share"
 
 [dependencies]
+nessa-auth = { path = "../nessa-auth" }
+nessa-enterprise = { path = "../nessa-enterprise" }
+nessa-gateway-frame = { path = "../nessa-gateway-frame" }
+nessa-product-values = { path = "../nessa-product-values" }
+nessa-protocol = { path = "../nessa-protocol" }
+async-trait = "0.1"
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
+nessa-types = { path = "../nessa-types" }
+tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 
 [lints]
 workspace = true

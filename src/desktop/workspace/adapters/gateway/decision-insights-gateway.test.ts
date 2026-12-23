@@ -4,7 +4,7 @@ import {
   NessaRpcError,
   type DecisionOverviewResult,
   type RuleChanged,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { decisionSettingsGateway } from "../../../settings/adapters/decision-settings-gateway"
 import type { WorkspaceUpdate } from "../../application/ports"
 import { DEFAULT_CHANNEL_ID } from "../../model/gateway-id"

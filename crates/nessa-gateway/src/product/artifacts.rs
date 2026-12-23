@@ -1,7 +1,6 @@
 use super::{
     artifact_comments::{self, CommentTarget},
     conversation::{artifact_read, caller, conversation_failure, conversation_id, read_ask},
-    folders,
     read_access::library_reader,
     socket::{failure, is_guest, success},
     state::ProductRouteState,
@@ -10,17 +9,19 @@ use crate::conversation::application::{
     error_code, ArtifactChatRow, ArtifactChatsPage, ArtifactReach, CommentAsk, ConversationError,
     ConversationService, LibraryChange, LibraryRefusal,
 };
+use crate::conversation::library_wire::{place_asked, place_told};
+use nessa_artifacts::domain::Place;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     ArtifactChat, ArtifactChatsParams, ArtifactChatsResult, ArtifactCommentParams,
     ArtifactCommentsParams, ArtifactCreateParams, ArtifactDeleteParams, ArtifactLinkParams,
-    ArtifactMoveParams, ArtifactPlacement, ArtifactReadParams, ArtifactRenameParams,
+    ArtifactMoveParams, ArtifactPlace, ArtifactPlacement, ArtifactReadParams, ArtifactRenameParams,
     ArtifactRepliesParams, ArtifactReplyParams, ArtifactResolveParams, LibraryChangeResult,
     LibraryErrorCode, ProductMethod,
 };
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
-use nessa_sdk::application::agent_execution::sessions::PublishedFile;
+use nessa_sdk::application::agent_execution::sessions::{ArtifactName, PublishedFile};
 use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -76,15 +77,15 @@ async fn change(
             let made = service
                 .create_artifact(
                     caller(session, params.request_id.clone()),
-                    folders::name(params.name)?,
-                    folders::place(params.place)?,
+                    name(params.name)?,
+                    place(&params.place)?,
                 )
                 .await?;
             let placement = ArtifactPlacement {
                 request_id: params.request_id,
                 artifact_id: made.id.to_string(),
                 name: made.name.as_str().to_owned(),
-                place: folders::wire_place(&made.place),
+                place: place_told(&made.place),
                 change: made.change,
             };
             return Ok(success(frame_id, &placement));
@@ -93,8 +94,8 @@ async fn change(
             let params: ArtifactRenameParams = read(params)?;
             let change = LibraryChange::RenameArtifact {
                 id: artifact_comments::artifact(&params.artifact_id)?,
-                expected: folders::name(params.expected_name)?,
-                name: folders::name(params.name)?,
+                expected: name(params.expected_name)?,
+                name: name(params.name)?,
             };
             return arrange(service, session, frame_id, params.request_id, change).await;
         }
@@ -102,7 +103,7 @@ async fn change(
             let params: ArtifactMoveParams = read(params)?;
             let change = LibraryChange::MoveArtifact {
                 id: artifact_comments::artifact(&params.artifact_id)?,
-                place: folders::place(params.place)?,
+                place: place(&params.place)?,
             };
             return arrange(service, session, frame_id, params.request_id, change).await;
         }
@@ -144,7 +145,7 @@ async fn arrange(
             request_id,
             artifact_id: arranged.item,
             name: arranged.name.as_str().to_owned(),
-            place: folders::wire_place(&arranged.place),
+            place: place_told(&arranged.place),
             change: arranged.change,
         },
     ))
@@ -334,6 +335,14 @@ fn named_file(params: &ArtifactReadParams) -> Option<PublishedFile> {
         params.size,
     )
     .ok()
+}
+
+fn place(asked: &ArtifactPlace) -> Result<Place, ConversationError> {
+    place_asked(asked).ok_or(ConversationError::InvalidInput)
+}
+
+fn name(asked: String) -> Result<ArtifactName, ConversationError> {
+    ArtifactName::new(asked).map_err(|_| ConversationError::InvalidInput)
 }
 
 pub(super) fn read<T: DeserializeOwned>(params: Value) -> Result<T, ConversationError> {

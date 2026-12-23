@@ -100,6 +100,8 @@ import type {
   ArtifactCommentsResult,
   ArtifactCreateParams,
   ArtifactDeleteParams,
+  ArtifactFollowParams,
+  ArtifactFollowed,
   ArtifactGetParams,
   ArtifactGetResult,
   ArtifactLibraryParams,
@@ -119,9 +121,6 @@ import type {
   ArtifactReviseParams,
   ArtifactSaveParams,
   ArtifactSaveResult,
-  ArtifactSubscribeParams,
-  ArtifactSubscribeResult,
-  ArtifactUnsubscribeParams,
   ArtifactVersionsParams,
   ArtifactVersionsResult,
   ArtifactWriteResult,
@@ -720,17 +719,72 @@ export interface ProductMethods {
       | "group_capacity"
       | "group_store_unavailable"
   }
-  "person.rename": { params: PersonRenameParams; result: PersonRenameResult }
-  "person.membership": { params: Record<string, never>; result: PersonMembershipResult }
-  "person.invite": { params: PersonInviteParams; result: PersonInviteResult }
-  "person.invites": { params: PersonInvitesParams; result: PersonInvitesResult }
+  "person.rename": {
+    params: PersonRenameParams
+    result: PersonRenameResult
+    errors: "person_not_found" | "person_capacity" | "person_store_unavailable"
+  }
+  "person.membership": {
+    params: Record<string, never>
+    result: PersonMembershipResult
+    errors: never
+  }
+  "person.invite": {
+    params: PersonInviteParams
+    result: PersonInviteResult
+    errors:
+      | "person_capacity"
+      | "person_store_unavailable"
+      | "membership_managed_by_provider"
+      | "person_standing_conflict"
+  }
+  "person.invites": {
+    params: PersonInvitesParams
+    result: PersonInvitesResult
+    errors: "person_store_unavailable" | "membership_managed_by_provider"
+  }
   "person.withdrawInvite": {
     params: PersonWithdrawInviteParams
     result: PersonChangeResult
+    errors:
+      | "person_capacity"
+      | "person_store_unavailable"
+      | "membership_managed_by_provider"
+      | "invite_not_found"
+      | "person_standing_conflict"
   }
-  "person.remove": { params: PersonRemoveParams; result: PersonChangeResult }
-  "person.restore": { params: PersonRestoreParams; result: PersonChangeResult }
-  "person.setRole": { params: PersonSetRoleParams; result: PersonChangeResult }
+  "person.remove": {
+    params: PersonRemoveParams
+    result: PersonChangeResult
+    errors:
+      | "person_not_found"
+      | "person_capacity"
+      | "person_store_unavailable"
+      | "membership_managed_by_provider"
+      | "person_standing_conflict"
+      | "person_last_admin"
+  }
+  "person.restore": {
+    params: PersonRestoreParams
+    result: PersonChangeResult
+    errors:
+      | "person_not_found"
+      | "person_capacity"
+      | "person_store_unavailable"
+      | "membership_managed_by_provider"
+      | "person_standing_conflict"
+  }
+  "person.setRole": {
+    params: PersonSetRoleParams
+    result: PersonChangeResult
+    errors:
+      | "person_not_found"
+      | "person_capacity"
+      | "person_store_unavailable"
+      | "membership_managed_by_provider"
+      | "person_standing_conflict"
+      | "person_last_admin"
+  }
   "group.rename": {
     params: GroupRenameParams
     result: GroupChangeResult
@@ -1278,8 +1332,12 @@ export interface ProductMethods {
     result: OwnerTransferResult
     requestId: true
   }
-  "owner.choices": { params: Record<string, never>; result: OwnerChoicesResult }
-  "owner.people": { params: OwnerPeopleParams; result: OwnerPeopleResult }
+  "owner.choices": {
+    params: Record<string, never>
+    result: OwnerChoicesResult
+    errors: never
+  }
+  "owner.people": { params: OwnerPeopleParams; result: OwnerPeopleResult; errors: never }
   "channel.list": { params: ChannelListParams; result: ChannelListResult }
   "channel.setCoordinator": {
     params: Omit<ChannelSetCoordinatorParams, "requestId">
@@ -1497,61 +1555,172 @@ export interface ProductMethods {
   "org.link": { params: OrgLinkParams; result: OrgLinkStatusResult }
   "org.gatewayProof": { params: OrgGatewayProofParams; result: OrgGatewayProofResult }
   "org.unlink": { params: Record<string, never>; result: OrgUnlinkResult }
-  "enterprise.status": { params: Record<string, never>; result: EnterpriseStatusResult }
-  "enterprise.leave": { params: Record<string, never>; result: EnterpriseLeaveResult }
+  "enterprise.status": {
+    params: Record<string, never>
+    result: EnterpriseStatusResult
+    errors: "enterprise_not_configured" | "enterprise_unavailable"
+  }
+  "enterprise.leave": {
+    params: Record<string, never>
+    result: EnterpriseLeaveResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_of_one"
+      | "enterprise_refused"
+      | "enterprise_publication_too_large"
+  }
   "enterprise.inspectInvite": {
     params: EnterpriseTokenParams
     result: EnterpriseInspectInviteResult
+    errors:
+      "enterprise_not_configured" | "enterprise_unavailable" | "invite_token_invalid"
   }
-  "enterprise.join": { params: EnterpriseTokenParams; result: EnterpriseJoinResult }
-  "enterprise.repin": { params: EnterpriseTokenParams; result: EnterpriseRevisionResult }
-  "enterprise.invites": { params: Record<string, never>; result: EnterpriseInvitesResult }
+  "enterprise.join": {
+    params: EnterpriseTokenParams
+    result: EnterpriseJoinResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "invite_token_invalid"
+      | "enterprise_refused"
+  }
+  "enterprise.repin": {
+    params: EnterpriseTokenParams
+    result: EnterpriseRevisionResult
+    errors:
+      "enterprise_not_configured" | "enterprise_unavailable" | "invite_token_invalid"
+  }
+  "enterprise.invites": {
+    params: Record<string, never>
+    result: EnterpriseInvitesResult
+    errors: "enterprise_not_configured" | "enterprise_unavailable"
+  }
   "enterprise.prepareAdmin": {
     params: EnterprisePrepareAdminParams
     result: EnterprisePrepareAdminResult
+    errors: "enterprise_not_configured" | "enterprise_unavailable"
   }
-  "enterprise.invite": { params: EnterpriseInviteParams; result: EnterpriseInviteResult }
+  "enterprise.invite": {
+    params: EnterpriseInviteParams
+    result: EnterpriseInviteResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
+  }
   "enterprise.withdrawInvite": {
     params: EnterpriseWithdrawInviteParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
   "enterprise.removeOrg": {
     params: EnterpriseRemoveOrgParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
   "enterprise.setPolicy": {
     params: EnterpriseSetPolicyParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
   "enterprise.setIdentity": {
     params: EnterpriseSetIdentityParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
   "enterprise.admins.set": {
     params: EnterpriseAdminsSetParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
   "enterprise.person.rename": {
     params: EnterprisePersonRenameParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
   "enterprise.person.suspend": {
     params: EnterprisePersonStandingParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
   "enterprise.person.remove": {
     params: EnterprisePersonStandingParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
   "enterprise.person.restore": {
     params: EnterprisePersonStandingParams
     result: EnterpriseRevisionResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "enterprise_refused"
+      | "enterprise_sign_in_required"
   }
-  "enterprise.people": { params: EnterprisePeopleParams; result: EnterprisePeopleResult }
-  "org.policy.get": { params: Record<string, never>; result: OrgPolicyGetResult }
-  "org.policy.set": { params: OrgPolicySetParams; result: OrgPolicySetResult }
-  "directory.search": { params: DirectorySearchParams; result: DirectorySearchResult }
-  "directory.teams": { params: DirectoryTeamsParams; result: DirectoryTeamsResult }
+  "enterprise.people": {
+    params: EnterprisePeopleParams
+    result: EnterprisePeopleResult
+    errors: "enterprise_not_configured" | "enterprise_unavailable" | "enterprise_refused"
+  }
+  "org.policy.get": {
+    params: Record<string, never>
+    result: OrgPolicyGetResult
+    errors: "org_policy_unavailable"
+  }
+  "org.policy.set": {
+    params: OrgPolicySetParams
+    result: OrgPolicySetResult
+    errors: "org_policy_unavailable" | "org_policy_capacity"
+  }
+  "directory.search": {
+    params: DirectorySearchParams
+    result: DirectorySearchResult
+    errors:
+      | "enterprise_not_configured"
+      | "enterprise_unavailable"
+      | "directory_view_too_old"
+      | "directory_cursor_stale"
+  }
+  "directory.teams": {
+    params: DirectoryTeamsParams
+    result: DirectoryTeamsResult
+    errors:
+      "enterprise_not_configured" | "enterprise_unavailable" | "directory_view_too_old"
+  }
   "org.linkStatus": { params: Record<string, never>; result: OrgLinkStatusResult }
   "guest.refresh": { params: GuestRefreshParams; result: GuestRefreshResult }
   "guest.key": { params: Record<string, never>; result: GuestKeyResult }
@@ -1694,34 +1863,57 @@ export interface ProductMethods {
     result: LibraryChangeResult
     requestId: true
   }
-  "artifact.subscribe": {
-    params: ArtifactSubscribeParams
-    result: ArtifactSubscribeResult
+  "artifact.follow": {
+    params: ArtifactFollowParams
+    result: EmptyResult
+    change: ArtifactFollowed
+    errors: "follow_limit_reached" | "artifact_not_found"
   }
-  "artifact.unsubscribe": {
-    params: ArtifactUnsubscribeParams
-    result: ConversationSubscribeResult
+  "folder.list": {
+    params: FolderListParams
+    result: FolderListResult
+    errors: "library_storage_unavailable"
   }
-  "folder.list": { params: FolderListParams; result: FolderListResult }
   "folder.create": {
     params: Omit<FolderCreateParams, "requestId">
     result: FolderChangeResult
     requestId: true
+    errors:
+      | "folder_not_found"
+      | "project_not_found"
+      | "different_owner"
+      | "library_limit_reached"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "folder.rename": {
     params: Omit<FolderRenameParams, "requestId">
     result: FolderChangeResult
     requestId: true
+    errors:
+      | "folder_not_found"
+      | "stale_change"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "folder.move": {
     params: Omit<FolderMoveParams, "requestId">
     result: FolderChangeResult
     requestId: true
+    errors:
+      | "folder_not_found"
+      | "project_not_found"
+      | "folder_cycle"
+      | "different_owner"
+      | "library_limit_reached"
+      | "request_conflict"
+      | "library_storage_unavailable"
   }
   "folder.delete": {
     params: Omit<FolderDeleteParams, "requestId">
     result: LibraryChangeResult
     requestId: true
+    errors: "folder_not_found" | "request_conflict" | "library_storage_unavailable"
   }
   "doc.join": { params: DocJoinParams; result: DocJoinResult }
   "doc.keep": { params: DocKeepParams; result: DocKeepResult }

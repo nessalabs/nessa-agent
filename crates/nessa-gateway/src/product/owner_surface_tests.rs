@@ -1,6 +1,6 @@
 use super::session_journal::SocketJournal;
 use super::state::{ProductDependencies, ProductRouteState};
-use super::{enterprise, guest_dial, org_attest, org_link, share_offers, shares};
+use super::{guest_dial, org_attest, org_link, second_right, share_offers, shares};
 use crate::agents::application::{AgentProbe, AgentProbeEvidence};
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::application::dto::CredentialTransitionDto;
@@ -19,10 +19,10 @@ use nessa_auth::domain::{
     MembershipId, MembershipRole, MembershipStatus, OrganizationId, PrincipalId, PrincipalKind,
     Resource, ResourceId,
 };
-use nessa_protocol::agents::AgentId;
 use nessa_protocol::product::generated::ProductMethod;
 use nessa_protocol::product_contract::generated::SessionCloseReason;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_types::agents::AgentId;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -200,11 +200,7 @@ fn error_code(message: &OutgoingMessage) -> Option<String> {
 
 #[tokio::test]
 async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
-    let grants = &[
-        "conversation.read",
-        "conversation.write",
-        "credential.manage",
-    ];
+    let grants = &nessa_types::permissions::work_and(&["conversation.read", "credential.manage"]);
     let paired_snap = snapshot_for("cred-paired", IssuanceCause::DevicePairing, grants);
     let owner_snap = snapshot_for("cred-owner", IssuanceCause::Bootstrap, grants);
     let unavail_snap = snapshot_for("cred-unavail", IssuanceCause::Bootstrap, grants);
@@ -219,23 +215,23 @@ async fn paired_device_is_denied_via_cedar_at_all_five_owner_surface_sites() {
     snapshots.insert("cred-unavail".to_owned(), Err(AccessError::Unavailable));
     let state = route_state(snapshots);
 
-    let paired_dir = enterprise::directory_search(
-        &state,
-        &paired,
-        frame("directory.search", serde_json::json!({ "query": "" })),
-    )
-    .await;
-    assert_eq!(error_code(&paired_dir).as_deref(), Some("forbidden"));
-    let owner_dir = enterprise::directory_search(
-        &state,
-        &owner,
-        frame("directory.search", serde_json::json!({ "query": "" })),
-    )
-    .await;
-    assert_eq!(
-        error_code(&owner_dir).as_deref(),
-        Some("enterprise_not_configured")
-    );
+    let anyone_signed_in = ["enterprise.status", "enterprise.leave"];
+    let search = serde_json::json!({ "query": "" });
+    let guarded = ProductMethod::ALL
+        .iter()
+        .map(|method| method.as_str())
+        .filter(|name| {
+            let enterprise = name.starts_with("enterprise.") && !anyone_signed_in.contains(name);
+            enterprise || ["directory.search", "directory.teams"].contains(name)
+        });
+    for method in guarded {
+        let paired = second_right::admit(&state, &paired, method, &search).await;
+        assert_eq!(paired, Err("forbidden"), "{method}");
+        let owner = second_right::admit(&state, &owner, method, &search).await;
+        assert_eq!(owner, Ok(()), "{method}");
+        let away = second_right::admit(&state, &unavailable, method, &search).await;
+        assert_eq!(away, Err("temporarily_unavailable"), "{method}");
+    }
 
     let paired_shares = shares::dispatch(
         &state,
@@ -378,5 +374,5 @@ async fn spec_artstore_029_a_guest_follows_nothing() {
     let state = route_state(HashMap::new());
     let own = super::artifacts::own_session(&state, &guest).await;
     assert_eq!(own, Err("invalid_request"));
-    assert!(!ProductMethod::ArtifactSubscribe.guest());
+    assert!(!ProductMethod::ArtifactFollow.guest());
 }

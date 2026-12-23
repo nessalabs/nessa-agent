@@ -1,5 +1,6 @@
 {
   "sharedErrorDetails": { "revision_moved": "GroupRevisionConflictDetails" },
+  "errorDetails": { "enterprise_refused": ["refusal"] },
   "methods": {
     "session.authenticate": { "changes": true, "repeat": "once" },
     "auth.session": { "changes": false, "repeat": "safe" },
@@ -37,14 +38,75 @@
         "group_store_unavailable"
       ]
     },
-    "person.rename": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "person.membership": { "changes": false, "repeat": "safe" },
-    "person.invite": { "changes": true, "repeat": "once" },
-    "person.invites": { "changes": false, "repeat": "safe" },
-    "person.withdrawInvite": { "changes": true, "repeat": "safe", "ends": "inviteId" },
-    "person.remove": { "changes": true, "repeat": "once" },
-    "person.restore": { "changes": true, "repeat": "once" },
-    "person.setRole": { "changes": true, "repeat": "once" },
+    "person.rename": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision",
+      "errors": ["person_not_found", "person_capacity", "person_store_unavailable"]
+    },
+    "person.membership": { "changes": false, "repeat": "safe", "errors": [] },
+    "person.invite": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "person_capacity",
+        "person_store_unavailable",
+        "membership_managed_by_provider",
+        "person_standing_conflict"
+      ]
+    },
+    "person.invites": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["person_store_unavailable", "membership_managed_by_provider"]
+    },
+    "person.withdrawInvite": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "inviteId",
+      "errors": [
+        "person_capacity",
+        "person_store_unavailable",
+        "membership_managed_by_provider",
+        "invite_not_found",
+        "person_standing_conflict"
+      ]
+    },
+    "person.remove": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "person_not_found",
+        "person_capacity",
+        "person_store_unavailable",
+        "membership_managed_by_provider",
+        "person_standing_conflict",
+        "person_last_admin"
+      ]
+    },
+    "person.restore": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "person_not_found",
+        "person_capacity",
+        "person_store_unavailable",
+        "membership_managed_by_provider",
+        "person_standing_conflict"
+      ]
+    },
+    "person.setRole": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "person_not_found",
+        "person_capacity",
+        "person_store_unavailable",
+        "membership_managed_by_provider",
+        "person_standing_conflict",
+        "person_last_admin"
+      ]
+    },
     "group.rename": {
       "changes": true,
       "repeat": "safe",
@@ -224,7 +286,11 @@
     "agents.applyLaunchSources": { "changes": true, "repeat": "once" },
     "agents.setLaunchSource": { "changes": true, "repeat": "once" },
     "agents.setNativeHooks": { "changes": true, "repeat": "once" },
-    "agents.follow": { "changes": false, "repeat": "safe", "errors": ["follow_limit_reached"] },
+    "agents.follow": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached"]
+    },
     "follows.stop": { "changes": false, "repeat": "safe", "errors": [] },
     "agents.runtimeStatus": { "changes": false, "repeat": "safe" },
     "agents.recheckRuntimes": { "changes": true, "repeat": "once" },
@@ -333,8 +399,8 @@
     "workspace.closePane": { "changes": true, "repeat": "once" },
     "channel.create": { "changes": true, "repeat": "once" },
     "owner.transfer": { "changes": true, "repeat": "once" },
-    "owner.choices": { "changes": false, "repeat": "safe" },
-    "owner.people": { "changes": false, "repeat": "safe" },
+    "owner.choices": { "changes": false, "repeat": "safe", "errors": [] },
+    "owner.people": { "changes": false, "repeat": "safe", "errors": [] },
     "channel.list": { "changes": false, "repeat": "safe" },
     "channel.setCoordinator": { "changes": true, "repeat": "once" },
     "channel.setDefaults": { "changes": true, "repeat": "once" },
@@ -458,68 +524,209 @@
     "org.link": { "changes": true, "repeat": "once" },
     "org.gatewayProof": { "changes": true, "repeat": "once" },
     "org.unlink": { "changes": true, "repeat": "once" },
-    "enterprise.status": { "changes": false, "repeat": "safe" },
-    "enterprise.leave": { "changes": true, "repeat": "once" },
-    "enterprise.inspectInvite": { "changes": false, "repeat": "safe" },
-    "enterprise.join": { "changes": true, "repeat": "once" },
-    "enterprise.repin": { "changes": true, "repeat": "once" },
-    "enterprise.invites": { "changes": false, "repeat": "safe" },
-    "enterprise.prepareAdmin": { "changes": false, "repeat": "safe" },
+    "enterprise.status": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["enterprise_not_configured", "enterprise_unavailable"]
+    },
+    "enterprise.leave": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "enterprise_of_one",
+        "enterprise_refused",
+        "enterprise_publication_too_large"
+      ]
+    },
+    "enterprise.inspectInvite": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "invite_token_invalid"
+      ]
+    },
+    "enterprise.join": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "invite_token_invalid",
+        "enterprise_refused"
+      ]
+    },
+    "enterprise.repin": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "invite_token_invalid"
+      ]
+    },
+    "enterprise.invites": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["enterprise_not_configured", "enterprise_unavailable"]
+    },
+    "enterprise.prepareAdmin": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["enterprise_not_configured", "enterprise_unavailable"]
+    },
     "enterprise.invite": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision"
+      "guard": "expectedRevision",
+      "errors": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "enterprise_refused",
+        "enterprise_sign_in_required"
+      ]
     },
     "enterprise.withdrawInvite": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision"
+      "guard": "expectedRevision",
+      "errors": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "enterprise_refused",
+        "enterprise_sign_in_required"
+      ]
     },
     "enterprise.removeOrg": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision"
+      "guard": "expectedRevision",
+      "errors": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "enterprise_refused",
+        "enterprise_sign_in_required"
+      ]
     },
     "enterprise.setPolicy": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision"
+      "guard": "expectedRevision",
+      "errors": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "enterprise_refused",
+        "enterprise_sign_in_required"
+      ]
     },
     "enterprise.setIdentity": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision"
+      "guard": "expectedRevision",
+      "errors": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "enterprise_refused",
+        "enterprise_sign_in_required"
+      ]
     },
     "enterprise.admins.set": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision"
+      "guard": "expectedRevision",
+      "errors": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "enterprise_refused",
+        "enterprise_sign_in_required"
+      ]
     },
     "enterprise.person.rename": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision"
+      "guard": "expectedRevision",
+      "errors": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "enterprise_refused",
+        "enterprise_sign_in_required"
+      ]
     },
     "enterprise.person.suspend": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision"
+      "guard": "expectedRevision",
+      "errors": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "enterprise_refused",
+        "enterprise_sign_in_required"
+      ]
     },
     "enterprise.person.remove": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision"
+      "guard": "expectedRevision",
+      "errors": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "enterprise_refused",
+        "enterprise_sign_in_required"
+      ]
     },
     "enterprise.person.restore": {
       "changes": true,
       "repeat": "safe",
-      "guard": "expectedRevision"
+      "guard": "expectedRevision",
+      "errors": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "enterprise_refused",
+        "enterprise_sign_in_required"
+      ]
     },
-    "enterprise.people": { "changes": false, "repeat": "safe" },
-    "org.policy.get": { "changes": false, "repeat": "safe" },
-    "org.policy.set": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "directory.search": { "changes": false, "repeat": "safe" },
-    "directory.teams": { "changes": false, "repeat": "safe" },
+    "enterprise.people": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "enterprise_refused"
+      ]
+    },
+    "org.policy.get": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["org_policy_unavailable"]
+    },
+    "org.policy.set": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision",
+      "errors": ["org_policy_unavailable", "org_policy_capacity"]
+    },
+    "directory.search": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "directory_view_too_old",
+        "directory_cursor_stale"
+      ]
+    },
+    "directory.teams": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "directory_view_too_old"
+      ]
+    },
     "org.linkStatus": { "changes": false, "repeat": "safe" },
     "guest.refresh": { "changes": true, "repeat": "once" },
     "guest.key": { "changes": true, "repeat": "once" },
@@ -576,13 +783,66 @@
     "artifact.chats": { "changes": false, "repeat": "safe" },
     "artifact.link": { "changes": true, "repeat": "once" },
     "artifact.unlink": { "changes": true, "repeat": "once" },
-    "artifact.subscribe": { "changes": false, "repeat": "safe" },
-    "artifact.unsubscribe": { "changes": false, "repeat": "safe" },
-    "folder.list": { "changes": false, "repeat": "safe" },
-    "folder.create": { "changes": true, "repeat": "once" },
-    "folder.rename": { "changes": true, "repeat": "once" },
-    "folder.move": { "changes": true, "repeat": "once" },
-    "folder.delete": { "changes": true, "repeat": "safe", "ends": "folderId" },
+    "artifact.follow": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["follow_limit_reached", "artifact_not_found"]
+    },
+    "folder.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["library_storage_unavailable"]
+    },
+    "folder.create": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_every_folder_change_sent_again_gets_its_first_answer"
+      ],
+      "errors": [
+        "folder_not_found",
+        "project_not_found",
+        "different_owner",
+        "library_limit_reached",
+        "request_conflict",
+        "library_storage_unavailable"
+      ]
+    },
+    "folder.rename": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_every_folder_change_sent_again_gets_its_first_answer"
+      ],
+      "errors": [
+        "folder_not_found",
+        "stale_change",
+        "request_conflict",
+        "library_storage_unavailable"
+      ]
+    },
+    "folder.move": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-artifacts/tests/artifacts/folders.rs::spec_folder_004_every_folder_change_sent_again_gets_its_first_answer"
+      ],
+      "errors": [
+        "folder_not_found",
+        "project_not_found",
+        "folder_cycle",
+        "different_owner",
+        "library_limit_reached",
+        "request_conflict",
+        "library_storage_unavailable"
+      ]
+    },
+    "folder.delete": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "folderId",
+      "errors": ["folder_not_found", "request_conflict", "library_storage_unavailable"]
+    },
     "doc.join": { "changes": true, "repeat": "once" },
     "doc.keep": { "changes": true, "repeat": "once" },
     "doc.personKey": { "changes": true, "repeat": "once" },
