@@ -3219,7 +3219,7 @@ mod admission {
     }
 
     #[tokio::test]
-    async fn spec_appright_008_an_app_that_sees_agents_changes_none() {
+    async fn spec_appright_011_an_app_that_sees_agents_changes_none() {
         let gateway = with_an_app_that(AppRight::AgentsRead).await;
         let (state, audit) = hooked(&gateway);
         let (mut peer, ready) = gateway.sign_in_to(state).await;
@@ -3247,7 +3247,7 @@ mod admission {
     }
 
     #[tokio::test]
-    async fn spec_appright_008_an_app_that_changes_agents_is_recorded_as_itself() {
+    async fn spec_appright_011_an_app_that_changes_agents_is_recorded_as_itself() {
         let gateway = with_an_app_that(AppRight::AgentsChangeEverywhere).await;
         let (state, audit) = hooked(&gateway);
         let (mut peer, ready) = gateway.sign_in_to(state).await;

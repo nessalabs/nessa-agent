@@ -157,6 +157,7 @@ pub enum AccessAction {
     /// Delete a file the conversation's agent published.
     ArtifactUnpublish,
     ArtifactRevise,
+    AttachmentKeep,
     ArtifactComment,
     /// Deliver a note a grant holder left.
     NoteDeliver,
@@ -227,7 +228,7 @@ pub enum AccessAction {
 
 impl AccessAction {
     /// Every action, in declaration order.
-    pub const ALL: [Self; 61] = [
+    pub const ALL: [Self; 62] = [
         Self::AgentTools,
         Self::ReadTurns,
         Self::CloseCreated,
@@ -250,6 +251,7 @@ impl AccessAction {
         Self::ArtifactRead,
         Self::ArtifactUnpublish,
         Self::ArtifactRevise,
+        Self::AttachmentKeep,
         Self::ArtifactComment,
         Self::NoteDeliver,
         Self::ReviewNotice,
@@ -316,6 +318,7 @@ impl AccessAction {
             Self::ArtifactRead => "artifact.read",
             Self::ArtifactUnpublish => "artifact.unpublish",
             Self::ArtifactRevise => "artifact.revise",
+            Self::AttachmentKeep => "attachment.keep",
             Self::ArtifactComment => "artifact.comment",
             Self::NoteDeliver => "note.deliver",
             Self::ReviewNotice => "review.notice",

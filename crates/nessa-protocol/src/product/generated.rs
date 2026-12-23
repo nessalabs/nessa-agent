@@ -1498,6 +1498,8 @@ pub struct ArtifactActor {
     pub person_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execution_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4357,8 +4359,14 @@ pub enum AppRight {
     IssuesReadEverywhere,
     #[serde(rename = "issues.change.everywhere")]
     IssuesChangeEverywhere,
+    #[serde(rename = "artifacts.read")]
+    ArtifactsRead,
     #[serde(rename = "artifacts.change")]
     ArtifactsChange,
+    #[serde(rename = "artifacts.read.everywhere")]
+    ArtifactsReadEverywhere,
+    #[serde(rename = "artifacts.change.everywhere")]
+    ArtifactsChangeEverywhere,
     #[serde(rename = "records.read")]
     RecordsRead,
     #[serde(rename = "records.change")]
@@ -4385,7 +4393,10 @@ impl AppRight {
             Self::IssuesChange => "issues.change",
             Self::IssuesReadEverywhere => "issues.read.everywhere",
             Self::IssuesChangeEverywhere => "issues.change.everywhere",
+            Self::ArtifactsRead => "artifacts.read",
             Self::ArtifactsChange => "artifacts.change",
+            Self::ArtifactsReadEverywhere => "artifacts.read.everywhere",
+            Self::ArtifactsChangeEverywhere => "artifacts.change.everywhere",
             Self::RecordsRead => "records.read",
             Self::RecordsChange => "records.change",
             Self::WorkspaceChange => "workspace.change",
@@ -15473,13 +15484,31 @@ impl ProductMethod {
             ProductMethod::RuleChange => None,
             ProductMethod::ConversationDelete => None,
             ProductMethod::ConversationReorder => None,
-            ProductMethod::ArtifactRead => None,
-            ProductMethod::ArtifactUnpublish => None,
-            ProductMethod::ArtifactGet => None,
-            ProductMethod::ArtifactVersions => None,
-            ProductMethod::ArtifactLibrary => None,
+            ProductMethod::ArtifactRead => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Artifacts,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::ArtifactUnpublish => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Artifacts,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::ArtifactGet => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Artifacts,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::ArtifactVersions => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Artifacts,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::ArtifactLibrary => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Artifacts,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
             ProductMethod::ArtifactOpened => None,
-            ProductMethod::ArtifactRevise => None,
+            ProductMethod::ArtifactRevise => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Artifacts,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
             ProductMethod::ArtifactSave => Some(nessa_types::app_rights::AppMethodRight {
                 group: nessa_types::app_rights::AppRightGroup::Artifacts,
                 access: nessa_types::app_rights::AppRightAccess::Change,
@@ -15504,13 +15533,34 @@ impl ProductMethod {
                 group: nessa_types::app_rights::AppRightGroup::Workspace,
                 access: nessa_types::app_rights::AppRightAccess::Change,
             }),
-            ProductMethod::ArtifactComments => None,
-            ProductMethod::ArtifactReplies => None,
-            ProductMethod::ArtifactComment => None,
-            ProductMethod::ArtifactReply => None,
-            ProductMethod::ArtifactResolve => None,
-            ProductMethod::AttachmentBegin => None,
-            ProductMethod::AttachmentWrite => None,
+            ProductMethod::ArtifactComments => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Artifacts,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::ArtifactReplies => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Artifacts,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+            }),
+            ProductMethod::ArtifactComment => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Artifacts,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::ArtifactReply => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Artifacts,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::ArtifactResolve => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Artifacts,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::AttachmentBegin => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Artifacts,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
+            ProductMethod::AttachmentWrite => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Artifacts,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+            }),
             ProductMethod::AgentAccountList => None,
             ProductMethod::AgentAccountAdd => None,
             ProductMethod::AgentAccountRename => None,
@@ -19152,7 +19202,14 @@ impl From<nessa_types::app_rights::AppRight> for AppRight {
             nessa_types::app_rights::AppRight::IssuesChangeEverywhere => {
                 Self::IssuesChangeEverywhere
             }
+            nessa_types::app_rights::AppRight::ArtifactsRead => Self::ArtifactsRead,
             nessa_types::app_rights::AppRight::ArtifactsChange => Self::ArtifactsChange,
+            nessa_types::app_rights::AppRight::ArtifactsReadEverywhere => {
+                Self::ArtifactsReadEverywhere
+            }
+            nessa_types::app_rights::AppRight::ArtifactsChangeEverywhere => {
+                Self::ArtifactsChangeEverywhere
+            }
             nessa_types::app_rights::AppRight::RecordsRead => Self::RecordsRead,
             nessa_types::app_rights::AppRight::RecordsChange => Self::RecordsChange,
             nessa_types::app_rights::AppRight::WorkspaceChange => Self::WorkspaceChange,
@@ -19176,7 +19233,10 @@ impl From<AppRight> for nessa_types::app_rights::AppRight {
             AppRight::IssuesChange => Self::IssuesChange,
             AppRight::IssuesReadEverywhere => Self::IssuesReadEverywhere,
             AppRight::IssuesChangeEverywhere => Self::IssuesChangeEverywhere,
+            AppRight::ArtifactsRead => Self::ArtifactsRead,
             AppRight::ArtifactsChange => Self::ArtifactsChange,
+            AppRight::ArtifactsReadEverywhere => Self::ArtifactsReadEverywhere,
+            AppRight::ArtifactsChangeEverywhere => Self::ArtifactsChangeEverywhere,
             AppRight::RecordsRead => Self::RecordsRead,
             AppRight::RecordsChange => Self::RecordsChange,
             AppRight::WorkspaceChange => Self::WorkspaceChange,

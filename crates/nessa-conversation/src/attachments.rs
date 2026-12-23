@@ -316,10 +316,6 @@ impl UploadBody for PublishBody {
     }
 }
 
-/// Conversation ownership read from the conversation context's own
-/// repository and decided by its access policy, for one action: uploading
-/// into a conversation acts on it (`conversation.act`), and reading back a
-/// file it holds is `artifact.read`.
 pub struct RepositoryOwnership {
     conversations: Arc<dyn ConversationRepository>,
     policy: Arc<dyn ConversationAccessPolicyEvaluator>,

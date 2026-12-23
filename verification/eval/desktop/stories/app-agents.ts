@@ -6,7 +6,7 @@ import { refusal } from "../conversations.ts"
 
 export default story(
   {
-    rule: "APPRIGHT-008",
+    rule: "APPRIGHT-011",
     scenario: "read-changes-nothing",
     needs: ["world.local", "agent.mock"],
     world: appWorld(),

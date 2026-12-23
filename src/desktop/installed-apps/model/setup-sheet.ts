@@ -9,7 +9,10 @@ export type GatewayAsk =
   | "issues.change"
   | "issues.read.everywhere"
   | "issues.change.everywhere"
+  | "artifacts.read"
   | "artifacts.change"
+  | "artifacts.read.everywhere"
+  | "artifacts.change.everywhere"
   | "records.read"
   | "records.change"
   | "workspace.change"
@@ -55,8 +58,13 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     group: "Its project",
     critical: false,
   },
+  "artifacts.read": {
+    label: "Read its project’s artifacts",
+    group: "Its project",
+    critical: false,
+  },
   "artifacts.change": {
-    label: "Save artifacts under its name",
+    label: "Read, change and delete its artifacts",
     group: "Its project",
     critical: false,
   },
@@ -92,6 +100,11 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   "issues.read.everywhere": everywhere("Read issues in all your projects"),
   "issues.change.everywhere": everywhere(
     "Read issues in all your projects and open new ones",
+  ),
+  "artifacts.read.everywhere": everywhere("Read all your artifacts"),
+  "artifacts.change.everywhere": everywhere(
+    "Use all your artifacts",
+    "It can read, edit, comment on and delete any of them",
   ),
   "usage.read.everywhere": everywhere(
     "See all tokens and spend",
@@ -162,7 +175,15 @@ export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
     "issues.read.everywhere",
     "issues.change.everywhere",
   ],
-  "artifacts.change": ["artifacts.change"],
+  "artifacts.read": ["artifacts.read"],
+  "artifacts.change": ["artifacts.read", "artifacts.change"],
+  "artifacts.read.everywhere": ["artifacts.read", "artifacts.read.everywhere"],
+  "artifacts.change.everywhere": [
+    "artifacts.read",
+    "artifacts.change",
+    "artifacts.read.everywhere",
+    "artifacts.change.everywhere",
+  ],
   "records.read": ["records.read"],
   "records.change": ["records.read", "records.change"],
   "workspace.change": ["workspace.change"],

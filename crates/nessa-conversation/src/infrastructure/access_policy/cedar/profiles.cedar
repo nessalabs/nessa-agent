@@ -170,7 +170,9 @@ when { context has hosted && context.hosted && resource.ownerKind == "person" };
 @id("hosted.no_person_conversation")
 forbid (
   principal,
-  action == NessaConversation::Action::"conversation.act",
+  action in
+    [NessaConversation::Action::"conversation.act",
+     NessaConversation::Action::"attachment.keep"],
   resource is NessaConversation::Conversation
 )
 when { context has hosted && context.hosted && resource.ownerKind == "person" };

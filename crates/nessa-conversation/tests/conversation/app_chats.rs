@@ -39,12 +39,12 @@ impl AppReaches for Credentials {
         principal: &PrincipalId,
         _: u64,
     ) -> Result<Option<AppReach>, AccessError> {
-        if principal.as_str() != APP {
+        let Some(app) = principal.as_str().strip_prefix("app:person:") else {
             return Ok(None);
-        }
+        };
         match &*self.0.lock().unwrap() {
             Credential::Live(rights) => Ok(Some(AppReach {
-                app: ExtensionAppId::new("notes").unwrap(),
+                app: ExtensionAppId::new(app).unwrap(),
                 acts_for: PrincipalId::new("person").unwrap(),
                 rights: rights.clone(),
             })),
@@ -1175,3 +1175,7 @@ async fn spec_appchats_003_an_agent_in_an_apps_own_chat_keeps_its_tools() {
         finish.send(()).unwrap();
     }
 }
+
+#[cfg(unix)]
+#[path = "app_artifacts.rs"]
+mod app_artifacts;

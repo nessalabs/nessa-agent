@@ -13,6 +13,8 @@ use std::collections::HashSet;
 
 pub const OWNER_ARTIFACT_READ: &str = "owner.artifact_read";
 
+pub const APP_ARTIFACT_READS: [&str; 2] = ["app.own_artifacts_read", "app.person_artifacts_read"];
+
 pub const SHARE_READ: &str = "share.read";
 
 const WALK_BATCH: usize = 256;
@@ -425,7 +427,7 @@ impl ConversationService {
         match self.inner.access_policy.evaluate(&ask) {
             AccessDecision::Allow { policies } => {
                 let by = |id: &str| policies.iter().any(|policy| policy == id);
-                if by(OWNER_ARTIFACT_READ) {
+                if by(OWNER_ARTIFACT_READ) || APP_ARTIFACT_READS.into_iter().any(by) {
                     Reached::By(match conversation.owner().subject() {
                         OwnerRef::Person(_) => LibraryReach::Own,
                         OwnerRef::Group(_) => LibraryReach::Group,

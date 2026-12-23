@@ -7,8 +7,8 @@ use futures_util::{Sink, Stream, StreamExt};
 use nessa_auth::application::app_credential::AppCredentialBinding;
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{
-    AdmitAppCall, AppCallAsk, AppCallFacts, AuthenticateAppSession, ReadCurrentAppSession,
-    ScopedAppSession,
+    AdmitAppCall, AppCallAsk, AppCallFacts, AuthenticateAppSession, AuthenticatedSession,
+    ReadCurrentAppSession, ScopedAppSession,
 };
 use nessa_protocol::product::generated::{
     AgentRuntimeCommandErrorCode, ApprovalMode, AppsErrorCode, ConversationCreateParams,
@@ -401,7 +401,7 @@ fn target(frame: &RequestFrame) -> Option<String> {
 fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
     let codes: &[&str] = match right_of(method) {
         Some(AppMethodRight {
-            group: AppRightGroup::Chats,
+            group: AppRightGroup::Chats | AppRightGroup::Artifacts,
             access: AppRightAccess::Change,
         }) => &[
             "conversation_not_found",
@@ -442,13 +442,22 @@ async fn dispatch(
     let app = session.app_identity();
     match right.group {
         AppRightGroup::Agents => super::socket::agents(state, app, method, frame).await,
-        AppRightGroup::Artifacts if method == ProductMethod::ArtifactSave => {
-            super::app_artifacts::save(state, session, frame).await
-        }
+        AppRightGroup::Artifacts => match method {
+            ProductMethod::ArtifactSave => super::app_artifacts::save(state, session, frame).await,
+            ProductMethod::ArtifactRead => {
+                super::attachment::dispatch_read(state, app, frame).await
+            }
+            ProductMethod::ArtifactLibrary => {
+                super::artifact_library::dispatch(state, app, frame).await
+            }
+            ProductMethod::AttachmentBegin => super::attachment::dispatch(state, app, frame).await,
+            ProductMethod::AttachmentWrite => super::attachment::dispatch_write(state, frame).await,
+            _ => in_chats(state, app, frame, client).await,
+        },
         AppRightGroup::Workspace if method == ProductMethod::ReferenceOpen => {
             super::app_references::open(state, session, frame).await
         }
-        AppRightGroup::Artifacts | AppRightGroup::Workspace => failure(&frame.id, "forbidden"),
+        AppRightGroup::Workspace => failure(&frame.id, "forbidden"),
         AppRightGroup::Records => super::app_records::dispatch(state, session, frame).await,
         AppRightGroup::Issues => match own_project {
             Some(project) => {
@@ -460,11 +469,17 @@ async fn dispatch(
             super::usage::dispatch(state, app, frame).await
         }
         AppRightGroup::Usage => super::budgets::dispatch(state, app, method, frame).await,
-        AppRightGroup::Chats => {
-            super::conversation::dispatch_from(state, app, frame, Initiation::owner(), Some(client))
-                .await
-        }
+        AppRightGroup::Chats => in_chats(state, app, frame, client).await,
     }
+}
+
+async fn in_chats(
+    state: &ProductRouteState,
+    app: &AuthenticatedSession,
+    frame: RequestFrame,
+    client: &str,
+) -> OutgoingMessage {
+    super::conversation::dispatch_from(state, app, frame, Initiation::owner(), Some(client)).await
 }
 
 /// A new conversation that names no approval mode is given `auto`, never
@@ -519,6 +534,9 @@ fn asked(
             };
             if frame.method == "issue.create" && frame.params.get("startLead").is_some() {
                 asked.asks.push(AppCallAsk::StartLead);
+            }
+            if frame.method == "artifact.save" && asked.reach == AppRightReach::Everywhere {
+                asked.asks.push(AppCallAsk::StartChat);
             }
         }
         "conversation.send" | "conversation.steer" => {

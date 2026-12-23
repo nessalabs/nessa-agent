@@ -54,6 +54,7 @@ export const BigApp = sheet(
       "chats.read.everywhere",
       "chats.change.everywhere",
       "issues.change.everywhere",
+      "artifacts.change.everywhere",
     ],
     ["notifications", "localCode"],
   ),
