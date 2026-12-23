@@ -35,7 +35,6 @@ function reaches(rest, [name, ...inward]) {
 export const isRustProduct = (path) =>
   path.endsWith(".rs") && PRODUCT.some((pattern) => pattern.test(path))
 
-/** Whether `code`, without its comments and strings, can name `crate::path`. */
 export function namesRustPath(code, crate, path) {
   return [...code.matchAll(new RegExp(`\\b${crate}\\b`, "g"))].some((match) =>
     reaches(code.slice(match.index + match[0].length), path),
