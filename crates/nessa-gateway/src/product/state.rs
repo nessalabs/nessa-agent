@@ -223,8 +223,6 @@ pub struct AgentRoutes {
     /// route that has no registry; a change then records `unknown`.
     pub caller_kinds:
         Option<Arc<dyn nessa_gateway_machines::agents::application::CallerKindSource>>,
-    /// The account registry, for `agentAccount.*`.
-    pub accounts: Option<Arc<nessa_gateway_machines::agents::application::AgentAccounts>>,
     pub standard_sign_ins:
         Option<Arc<nessa_gateway_machines::agents::application::StandardSignIns>>,
 }
@@ -291,12 +289,8 @@ pub struct LinkingRoutes {
     pub shared_chats: Option<Arc<dyn super::shared_chat::SharedChats>>,
 }
 
-/// The hub's devices, the default device, and channel workspaces.
 #[derive(Clone, Default)]
 pub struct MachineRoutes {
-    /// The hub's devices (`devices.list`). `None` answers
-    /// `devices_unavailable`.
-    pub devices: Option<Arc<nessa_gateway_machines::devices::application::Devices>>,
     #[cfg(unix)]
     pub cloud_boxes: Option<Arc<nessa_gateway_machines::workspaces::application::CloudBoxes>>,
     pub remote_gateways: Option<Arc<crate::remote_gateways::application::RemoteGateways>>,
@@ -928,14 +922,6 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_devices(
-        mut self,
-        devices: Arc<nessa_gateway_machines::devices::application::Devices>,
-    ) -> Self {
-        self.machines.devices = Some(devices);
-        self
-    }
-
     pub fn with_github(mut self, github: Arc<nessa_github_access::GithubConnections>) -> Self {
         self.accounts.github = Some(github);
         self
@@ -1185,15 +1171,6 @@ impl ProductRouteState {
         enablements: Arc<nessa_gateway_machines::agents::application::EnablementCommands>,
     ) -> Self {
         self.agents.enablements = Some(enablements);
-        self
-    }
-
-    /// The account registry, started before the gateway serves.
-    pub fn with_agent_accounts(
-        mut self,
-        accounts: Arc<nessa_gateway_machines::agents::application::AgentAccounts>,
-    ) -> Self {
-        self.agents.accounts = Some(accounts);
         self
     }
 

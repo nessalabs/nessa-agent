@@ -14563,6 +14563,20 @@
         "keySet"
       ]
     },
+    "AgentAccountErrorCode": {
+      "description": "Why an agent account was refused.",
+      "type": "string",
+      "enum": [
+        "account_store_unavailable",
+        "account_not_found",
+        "account_not_active",
+        "account_limit_reached",
+        "label_taken",
+        "agent_not_installed",
+        "agent_unavailable",
+        "agent_signs_in_with_its_provider"
+      ]
+    },
     "AgentAccountListResult": {
       "type": "object",
       "additionalProperties": false,

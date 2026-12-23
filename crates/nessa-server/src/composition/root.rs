@@ -320,6 +320,7 @@ impl CompositionRoot {
         };
         let super::local_auth::LocalProduct {
             routes: product,
+            devices,
             compute,
             webhook_delivery,
             record_reader,
@@ -436,9 +437,7 @@ impl CompositionRoot {
                     native_listen_addr = %bound.local_address(),
                     "native pairing listening"
                 );
-                if let Some(devices) = &product.machines.devices {
-                    devices.listening(bound.local_address());
-                }
+                devices.listening(bound.local_address());
                 Some(
                     bound
                         .with_announcer(nessa_device_pairing::infrastructure::platform_announcer()),

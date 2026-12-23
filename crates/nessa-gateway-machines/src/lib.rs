@@ -1,4 +1,5 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
+mod agent_accounts;
 pub mod agent_warm_up;
 pub mod agents;
 #[cfg(unix)]
@@ -10,13 +11,16 @@ pub mod devices;
 mod refusing;
 mod rented_machines;
 mod team_setup;
+mod this_computer;
 #[cfg(unix)]
 pub mod workspaces;
 
+pub use agent_accounts::AgentAccountsArea;
 #[cfg(unix)]
 pub use cloud_accounts::CloudAccountsArea;
 pub use rented_machines::RentedMachinesArea;
 pub use team_setup::TeamSetupArea;
+pub use this_computer::ThisComputerArea;
 
 #[cfg(any(test, feature = "test-support"))]
 #[path = "../tests/agents/support.rs"]

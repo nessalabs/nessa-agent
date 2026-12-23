@@ -370,10 +370,21 @@
     "artifact.resolve": { "changes": true, "repeat": "once" },
     "attachment.begin": { "changes": true, "repeat": "once" },
     "attachment.write": { "changes": true, "repeat": "once" },
-    "agentAccount.list": { "changes": false, "repeat": "safe" },
+    "agentAccount.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["account_store_unavailable"]
+    },
     "agentAccount.add": {
       "changes": true,
       "repeat": "remembered",
+      "errors": [
+        "account_limit_reached",
+        "account_not_found",
+        "account_store_unavailable",
+        "agent_unavailable",
+        "label_taken"
+      ],
       "proofs": [
         "crates/nessa-gateway-machines/src/agents/application/accounts/tests.rs::a_retry_answers_the_first_account_and_another_add_under_its_id_is_refused"
       ]
@@ -381,12 +392,23 @@
     "agentAccount.rename": {
       "changes": true,
       "repeat": "safe",
+      "errors": ["account_not_found", "account_store_unavailable", "label_taken"],
       "guard": "expectedRevision"
     },
-    "agentAccount.setDefault": { "changes": true, "repeat": "once" },
+    "agentAccount.setDefault": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["account_not_active", "account_not_found", "account_store_unavailable"]
+    },
     "agentAccount.setKey": {
       "changes": true,
       "repeat": "remembered",
+      "errors": [
+        "account_not_active",
+        "account_not_found",
+        "account_store_unavailable",
+        "agent_unavailable"
+      ],
       "proofs": [
         "crates/nessa-gateway-machines/src/agents/application/accounts/tests.rs::a_key_retry_answers_its_first_result_and_another_key_under_its_id_is_refused"
       ]
@@ -394,9 +416,21 @@
     "agentAccount.remove": {
       "changes": true,
       "repeat": "safe",
+      "errors": ["account_not_found", "account_store_unavailable"],
       "guard": "expectedRevision"
     },
-    "agentAccount.signInCommand": { "changes": false, "repeat": "safe" },
+    "agentAccount.signInCommand": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "account_not_active",
+        "account_not_found",
+        "account_store_unavailable",
+        "agent_not_installed",
+        "agent_signs_in_with_its_provider",
+        "agent_unavailable"
+      ]
+    },
     "agents.list": { "changes": false, "repeat": "safe" },
     "agents.describe": { "changes": false, "repeat": "safe" },
     "agents.applyLaunchSources": { "changes": true, "repeat": "once" },
@@ -612,7 +646,7 @@
         "github_live_unavailable"
       ]
     },
-    "devices.list": { "changes": false, "repeat": "safe" },
+    "devices.list": { "changes": false, "repeat": "safe", "errors": [] },
     "github.cancel": {
       "changes": true,
       "repeat": "once",

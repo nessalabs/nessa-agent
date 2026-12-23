@@ -1072,23 +1072,57 @@ export interface ProductMethods {
     requestId: true
   }
   "attachment.write": { params: AttachmentWriteParams; result: AttachmentWriteResult }
-  "agentAccount.list": { params: Record<string, never>; result: AgentAccountListResult }
+  "agentAccount.list": {
+    params: Record<string, never>
+    result: AgentAccountListResult
+    errors: "account_store_unavailable"
+  }
   "agentAccount.add": {
     params: Omit<AgentAccountAddParams, "requestId">
     result: AgentAccount
     requestId: true
+    errors:
+      | "account_limit_reached"
+      | "account_not_found"
+      | "account_store_unavailable"
+      | "agent_unavailable"
+      | "label_taken"
   }
-  "agentAccount.rename": { params: AgentAccountRenameParams; result: AgentAccount }
-  "agentAccount.setDefault": { params: AgentAccountSetDefaultParams; result: EmptyResult }
+  "agentAccount.rename": {
+    params: AgentAccountRenameParams
+    result: AgentAccount
+    errors: "account_not_found" | "account_store_unavailable" | "label_taken"
+  }
+  "agentAccount.setDefault": {
+    params: AgentAccountSetDefaultParams
+    result: EmptyResult
+    errors: "account_not_active" | "account_not_found" | "account_store_unavailable"
+  }
   "agentAccount.setKey": {
     params: Omit<AgentAccountSetKeyParams, "requestId">
     result: AgentAccount
     requestId: true
+    errors:
+      | "account_not_active"
+      | "account_not_found"
+      | "account_store_unavailable"
+      | "agent_unavailable"
   }
-  "agentAccount.remove": { params: AgentAccountRemoveParams; result: AgentAccount }
+  "agentAccount.remove": {
+    params: AgentAccountRemoveParams
+    result: AgentAccount
+    errors: "account_not_found" | "account_store_unavailable"
+  }
   "agentAccount.signInCommand": {
     params: AgentAccountSignInCommandParams
     result: AgentAccountSignInCommandResult
+    errors:
+      | "account_not_active"
+      | "account_not_found"
+      | "account_store_unavailable"
+      | "agent_not_installed"
+      | "agent_signs_in_with_its_provider"
+      | "agent_unavailable"
   }
   "agents.list": { params: Record<string, never>; result: AgentsListResult }
   "agents.describe": { params: Record<string, never>; result: AgentsDescribeResult }
@@ -1387,7 +1421,11 @@ export interface ProductMethods {
       | "github_audit_unavailable"
       | "github_live_unavailable"
   }
-  "devices.list": { params: Record<string, never>; result: DevicesListResult }
+  "devices.list": {
+    params: Record<string, never>
+    result: DevicesListResult
+    errors: never
+  }
   "github.cancel": {
     params: Record<string, never>
     result: GithubConnection

@@ -165,6 +165,14 @@ answered_by_areas! {
     RecordRead
     RecordWrite
     RecordDelete
+    DevicesList
+    AgentAccountList
+    AgentAccountAdd
+    AgentAccountRename
+    AgentAccountSetDefault
+    AgentAccountSetKey
+    AgentAccountRemove
+    AgentAccountSignInCommand
 }
 
 pub(super) use answered_by_an_area;

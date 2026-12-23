@@ -5541,6 +5541,19 @@ export interface AgentAccount {
   /** Whether an apiKey account has its key, as its last answered agentAccount.setKey left it. Always false for other kinds. */
   keySet: boolean
 }
+/** Why an agent account was refused. */
+export const AgentAccountErrorCode = {
+  AccountStoreUnavailable: "account_store_unavailable",
+  AccountNotFound: "account_not_found",
+  AccountNotActive: "account_not_active",
+  AccountLimitReached: "account_limit_reached",
+  LabelTaken: "label_taken",
+  AgentNotInstalled: "agent_not_installed",
+  AgentUnavailable: "agent_unavailable",
+  AgentSignsInWithItsProvider: "agent_signs_in_with_its_provider",
+} as const
+export type AgentAccountErrorCode =
+  (typeof AgentAccountErrorCode)[keyof typeof AgentAccountErrorCode]
 /** Every account the calling person may run chats on, per agent, in listing order: default first, then their own accounts in the order they were added. */
 export interface AgentAccountListResult {
   /** The accounts. */

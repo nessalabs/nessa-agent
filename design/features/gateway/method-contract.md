@@ -27,9 +27,7 @@ of the wire, and the compiler should tell them when they disagree.
   its own code until it goes through the shared frame.
 - The details of a moved revision are the schema's `GroupRevisionConflictDetails`,
   which says the same as those of budgets, connectors, model accounts and
-  profiles. `agentAccount.*` answers `revision_conflict` without the revision
-  today, because its registry does not pass it on. Its handler keeps that until
-  the registry does.
+  profiles.
 - Only the shapes named in `errorDetails` have `Debug` and `Clone` among the
   generated payloads, because other payloads hold one-time credentials. Do not
   name a shape with a secret there; review checks this, not a test.

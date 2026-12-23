@@ -532,8 +532,9 @@ async fn dispatch(
             }
             ProductMethod::ServerHealth
             | ProductMethod::ServerReach
-            | ProductMethod::ServerActivity
-            | ProductMethod::DevicesList => super::socket::server_facts(state, method, frame).await,
+            | ProductMethod::ServerActivity => {
+                super::socket::server_facts(state, method, frame).await
+            }
             _ => super::cloud_boxes::dispatch(state, app, frame).await,
         },
         AppRightGroup::Workspace if method == ProductMethod::TabOpen => {

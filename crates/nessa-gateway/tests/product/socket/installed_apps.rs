@@ -3197,7 +3197,8 @@ mod admission {
                 application::Workspaces,
                 infrastructure::{BoatProvider, FileCloudBoxAudit, LocalBoxSettings},
             },
-            CloudAccountsArea,
+            devices::application::{Devices, MachineProbe},
+            CloudAccountsArea, ThisComputerArea,
         };
         use crate::remote_gateways::{
             application::{
@@ -3227,6 +3228,13 @@ mod admission {
             fn record(&self, record: &RemoteRecord) -> Result<(), AuditUnavailable> {
                 self.1.lock().unwrap().push(record.clone());
                 Ok(())
+            }
+        }
+
+        struct Unread;
+        impl MachineProbe for Unread {
+            fn read(&self) -> Option<nessa_protocol::lease::MachineReport> {
+                None
             }
         }
 
@@ -3285,10 +3293,14 @@ mod admission {
                     Arc::new(FileCloudBoxAudit::new(place.path().into())),
                 ),
             };
+            let computer = ThisComputerArea {
+                devices: Arc::new(Devices::new(Arc::new(Unread))),
+            };
             let state = gateway
                 .started_unchecked()
                 .with_remote_gateways(Arc::new(remotes))
-                .with_areas(clouds.routes());
+                .with_areas(clouds.routes())
+                .with_areas(computer.routes());
             let (mut peer, ready) = gateway.sign_in_to(state).await;
             let mut offered = reads.to_vec();
             if changing {
@@ -3300,7 +3312,12 @@ mod admission {
             methods.sort();
             assert_eq!(methods, offered);
 
-            for method in ["server.health", "server.reach", "server.activity"] {
+            for method in [
+                "server.health",
+                "server.reach",
+                "server.activity",
+                "devices.list",
+            ] {
                 let read = asked_of(&mut peer, method, method, json!({})).await;
                 assert_eq!(read["ok"], true, "{read}");
             }
@@ -3718,7 +3735,7 @@ mod admission {
             .iter()
             .filter(|method| method.right().is_some())
             .map(|method| method.as_str())
-            .filter(|method| !["cloud.read", "cloud.choose"].contains(method))
+            .filter(|method| !["cloud.read", "cloud.choose", "devices.list"].contains(method))
             .collect();
         assert_eq!(ready["payload"]["methods"], json!(open), "{ready}");
         assert_eq!(

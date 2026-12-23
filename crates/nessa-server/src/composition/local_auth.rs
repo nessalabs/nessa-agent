@@ -159,6 +159,7 @@ impl Clock for SystemClock {
 /// cannot be started here.
 pub(super) struct LocalProduct {
     pub(super) compute: Arc<nessa_gateway_machines::compute::application::ComputeDesk>,
+    pub(super) devices: Arc<nessa_gateway_machines::devices::application::Devices>,
     pub(super) routes: ProductRouteState,
     /// Prepared only; the root starts delivery after fallible startup settles.
     pub(super) webhook_delivery: Option<DeliveryDependencies>,
@@ -1160,11 +1161,10 @@ pub(super) async fn product_state(
     }
     // The hub's devices: this machine. Every other computer runs a gateway
     // of its own (ADR 1417).
-    product = product.with_devices(Arc::new(crate::devices::application::Devices::new(
-        Arc::new(crate::devices::infrastructure::SystemMachine::new(
-            namespace.to_path_buf(),
-        )),
+    let devices = Arc::new(crate::devices::application::Devices::new(Arc::new(
+        crate::devices::infrastructure::SystemMachine::new(namespace.to_path_buf()),
     )));
+    product = product.with_areas(super::machines_area::this_computer(devices.clone()));
     let organization_name = std::env::var("NESSA_ORGANIZATION_NAME")
         .ok()
         .filter(|name| !name.is_empty());
@@ -1545,12 +1545,12 @@ pub(super) async fn product_state(
                         .map_err(|_| setup_error("agent enablement audit could not be opened"))?,
                     ),
                 ),
-            ))
-            .with_agent_accounts(
-                agent_accounts
-                    .clone()
-                    .expect("opened for a gateway that composes agents"),
-            );
+            ));
+        let accounts = agent_accounts
+            .clone()
+            .expect("opened for a gateway that composes agents");
+        let accounts = super::machines_area::agent_accounts(&product, accounts);
+        product = product.with_areas(accounts);
         #[cfg(unix)]
         {
             product = product.with_self_restart(restart.clone());
@@ -1650,6 +1650,7 @@ pub(super) async fn product_state(
     Ok(LocalProduct {
         routes: product,
         compute,
+        devices,
         webhook_delivery,
         record_reader,
         catalogue_reader,

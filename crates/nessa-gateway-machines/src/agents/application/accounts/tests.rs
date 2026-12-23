@@ -20,6 +20,8 @@ struct World {
     /// Every key written or deleted, in order: `None` is a delete.
     key_writes: Vec<Option<Vec<u8>>>,
     fail_key_write: bool,
+    renamed_during_a_key_write: bool,
+    fail_key_delete: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -211,7 +213,7 @@ impl AgentAccountStore for Shared {
         };
         let row = world.rows[index].0.clone();
         if row.revision() != expected_revision {
-            return Ok(Renamed::RevisionMoved);
+            return Ok(Renamed::RevisionMoved(row.revision()));
         }
         let renamed = row.renamed(label.clone());
         world.record(AccountEvidence {
@@ -317,7 +319,7 @@ impl AgentAccountStore for Shared {
             return Ok(KeySet::NotActive);
         }
         if row.revision() != expected_revision {
-            return Ok(KeySet::RevisionMoved);
+            return Ok(KeySet::RevisionMoved(row.revision()));
         }
         if row.kind() != AccountKind::ApiKey {
             return Ok(KeySet::NotApiKey);
@@ -358,7 +360,7 @@ impl AgentAccountStore for Shared {
             return Ok(MarkedRemoving::AlreadyRemoving(row));
         }
         if row.revision() != expected_revision {
-            return Ok(MarkedRemoving::RevisionMoved);
+            return Ok(MarkedRemoving::RevisionMoved(row.revision()));
         }
         let marked = row.marked_removing().expect("not default");
         world.record(AccountEvidence {
@@ -598,10 +600,18 @@ impl AccountKeys for Shared {
         }
         world.keys.insert((agent, id.clone()), key.to_vec());
         world.key_writes.push(Some(key.to_vec()));
+        if world.renamed_during_a_key_write {
+            let found = world.rows.iter_mut().find(|(row, ..)| row.id() == id);
+            let row = &mut found.expect("the account").0;
+            *row = row.renamed(AccountLabel::parse("Renamed").expect("label"));
+        }
         Ok(())
     }
     fn delete(&self, agent: AgentId, id: &AgentAccountId) -> Result<(), KeyFailed> {
         let mut world = self.world();
+        if world.fail_key_delete {
+            return Err(KeyFailed);
+        }
         world.keys.remove(&(agent, id.clone()));
         world.key_writes.push(None);
         Ok(())
@@ -961,7 +971,7 @@ fn rename_needs_the_revision_the_person_saw() {
             "Old",
             made.revision()
         ),
-        Err(AccountCommandError::RevisionMoved)
+        Err(AccountCommandError::RevisionMoved(renamed.revision()))
     );
     assert_eq!(
         accounts.rename(
@@ -1806,7 +1816,7 @@ fn a_key_change_is_refused_before_anything_is_written_unless_it_may_run() {
                 keyed.revision() + 1,
                 "c",
             ),
-            AccountCommandError::RevisionMoved,
+            AccountCommandError::RevisionMoved(keyed.revision()),
         ),
         (
             set_key(
@@ -1864,6 +1874,27 @@ fn a_key_change_is_refused_before_anything_is_written_unless_it_may_run() {
         Err(AccountCommandError::InvalidKey)
     );
     assert!(shared.world().key_writes.is_empty());
+}
+
+#[test]
+fn a_key_that_moved_on_is_put_back_and_unknown_when_it_cannot_be() {
+    for (stuck, answer) in [
+        (false, AccountCommandError::RevisionMoved(2)),
+        (true, AccountCommandError::Unavailable),
+    ] {
+        let shared = Shared::default();
+        let accounts = registry(&shared);
+        let kind = AccountKind::ApiKey;
+        let made = accounts.add(add("p1", AgentId::CLAUDE, "Work key", kind, "r1"));
+        let made = made.expect("add");
+        shared.world().renamed_during_a_key_write = true;
+        shared.world().fail_key_delete = stuck;
+        let me = caller("p1");
+        let revision = made.revision();
+        let asked = set_key(&me, AgentId::CLAUDE, made.id(), "sk-one", revision, "k1");
+        assert_eq!(accounts.set_key(asked), Err(answer));
+        assert_eq!(key_in(&shared, &made).is_some(), stuck);
+    }
 }
 
 /// `ActiveOnly`: once a removal marked the account, no key is written for it.
@@ -2345,7 +2376,7 @@ fn a_removal_marks_the_owners_account_at_the_revision_read_and_closes_it_to_open
     );
     assert_eq!(
         refused("p1", made.id(), made.revision() + 5),
-        Some(AccountCommandError::RevisionMoved)
+        Some(AccountCommandError::RevisionMoved(made.revision()))
     );
     let marked = accounts
         .remove(&caller("p1"), AgentId::CODEX, made.id(), made.revision())
