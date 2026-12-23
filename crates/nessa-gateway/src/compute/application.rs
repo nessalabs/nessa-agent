@@ -11,6 +11,7 @@ use nessa_compute::{
         JobName, JobRead, Machine, Offer, Refusal, LARGEST_GROUP,
     },
 };
+use nessa_telemetry::Run;
 use nessa_timer::clock;
 use tokio::sync::{Notify, RwLock, RwLockReadGuard};
 use zeroize::Zeroizing;
@@ -402,7 +403,7 @@ impl ComputeDesk {
 
     pub async fn run_sweep(&self) {
         loop {
-            self.sweep().await;
+            Run::of_work("machines").carry(self.sweep()).await;
             tokio::select! {
                 () = clock::sleep(SWEEP_EVERY) => {}
                 () = self.connected.notified() => {}

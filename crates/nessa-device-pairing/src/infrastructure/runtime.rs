@@ -334,7 +334,7 @@ impl GatewayPairing {
         // they run on a blocking worker
         // (`native_owner_store_work_runs_off_the_async_thread`). The lease
         // ends with that job, not with this caller (design row S12).
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let _lease = lease;
             run_owner(&dependencies, &available, &handle, command)
         })
@@ -376,7 +376,7 @@ impl GatewayPairing {
             .map_err(|_| PairingRuntimeError::Busy)?;
         let owner = self.clone();
         let handle = Handle::current();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             // Reverse local drop order releases the runtime/private owner, then
             // the exclusive create permit, then the owner lease a drain waits on.
             let _owner_lease = owner_lease;
@@ -836,7 +836,7 @@ impl GatewayPairing {
     pub async fn reconcile_cleanup(&self) -> Result<(), PairingRuntimeError> {
         let dependencies = self.dependencies.clone();
         let handle = Handle::current();
-        tokio::task::spawn_blocking(move || {
+        nessa_telemetry::blocking(move || {
             let cleanup = SettleCleanup {
                 enrollments: &dependencies.enrollments,
                 receivers: dependencies.receivers.as_ref(),

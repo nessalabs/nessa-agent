@@ -1,9 +1,9 @@
-use super::super::groups::tests::{call, code, registry, session};
+use super::groups::{call, code, registry, session};
 use nessa_auth::domain::MembershipRole;
 use serde_json::json;
 
 async fn members(
-    state: &super::super::state::ProductRouteState,
+    state: &super::state::ProductRouteState,
     session: &nessa_auth::application::session::AuthenticatedSession,
 ) -> (u64, serde_json::Value) {
     let listed = call(state, session, "group.list", json!({})).await.unwrap();
@@ -136,9 +136,9 @@ async fn share_candidates_carry_names_and_match_a_query_by_name() {
 }
 
 mod hosted {
-    use super::super::super::groups::tests::{call, code, registry, session};
-    use super::super::super::socket::{close_reason, current_identity};
-    use super::super::super::state::{HostedPeopleRoutes, ProductRouteState};
+    use super::super::groups::{call, code, registry, session_without_areas, with_people_area};
+    use super::super::socket::{close_reason, current_identity};
+    use super::super::state::ProductRouteState;
     use nessa_auth::adapters::local::LocalCredentialStore;
     use nessa_auth::application::directory_feed::{
         ApplyOutcome, DirectoryMember, DirectorySnapshot, FeedCursor, SnapshotKind,
@@ -158,6 +158,7 @@ mod hosted {
     };
     use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
     use nessa_auth::domain::MembershipRole;
+    use nessa_gateway_people::Roster;
     use nessa_protocol::product_contract::generated::SessionCloseReason;
     use serde_json::{json, Value};
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -194,13 +195,13 @@ mod hosted {
         Arc<LocalCredentialStore>,
     ) {
         let store = registry(directory);
-        let (mut state, session) = session(role, store.clone()).await;
-        state.accounts.hosted_people = source.map(|source| HostedPeopleRoutes {
+        let (state, session) = session_without_areas(role, store.clone()).await;
+        let roster = source.map(|source| Roster {
             people: store.clone(),
             source,
             epoch: 1,
         });
-        (state, session, store)
+        (with_people_area(state, roster), session, store)
     }
 
     struct Provider;
@@ -400,15 +401,11 @@ mod hosted {
         Arc<Pool>,
         Arc<Nudged>,
     ) {
-        let (mut state, session, store) = under(
-            Some(MembershipSource::Listing),
-            MembershipRole::Admin,
-            directory,
-        )
-        .await;
+        let store = registry(directory);
+        let (state, session) = session_without_areas(MembershipRole::Admin, store.clone()).await;
         let pool = Arc::new(Pool::default());
         let nudged = Arc::new(Nudged::default());
-        state.accounts.hosted_people = Some(HostedPeopleRoutes {
+        let roster = Roster {
             people: Arc::new(ManagedPeople {
                 provider: pool.clone(),
                 requests: store.clone(),
@@ -416,7 +413,8 @@ mod hosted {
             }),
             source: MembershipSource::Listing,
             epoch: 1,
-        });
+        };
+        let state = with_people_area(state, Some(roster));
         (state, session, store, pool, nudged)
     }
 
@@ -554,32 +552,41 @@ mod hosted {
     #[tokio::test]
     async fn spec_idp_006_each_provider_refusal_has_its_wire_code() {
         let directory = tempfile::tempdir().unwrap();
-        let (state, session, _, pool, _) = under_a_managed_listing(&directory).await;
-        for (refusal, wire) in [
-            (HostedPeopleError::Invalid, "invalid_request"),
-            (HostedPeopleError::Conflict, "person_standing_conflict"),
-            (HostedPeopleError::LastAdmin, "person_last_admin"),
-            (HostedPeopleError::Capacity, "person_capacity"),
-            (HostedPeopleError::Unavailable, "person_store_unavailable"),
-            (HostedPeopleError::NotFound, "invite_not_found"),
+        let (state, session, store, pool, _) = under_a_managed_listing(&directory).await;
+        let person = listed(&store, "sub-grace").await;
+        let invite = ("person.invite", well_formed("person.invite"));
+        let withdraw = (
+            "person.withdrawInvite",
+            json!({"inviteId": "sub_sub-grace"}),
+        );
+        let remove = ("person.remove", json!({ "principalId": person }));
+        for ((method, params), refusal, wire) in [
+            (&invite, HostedPeopleError::Invalid, "invalid_request"),
             (
+                &invite,
+                HostedPeopleError::Conflict,
+                "person_standing_conflict",
+            ),
+            (&invite, HostedPeopleError::Capacity, "person_capacity"),
+            (
+                &invite,
+                HostedPeopleError::Unavailable,
+                "person_store_unavailable",
+            ),
+            (
+                &invite,
                 HostedPeopleError::ManagedByProvider,
                 "membership_managed_by_provider",
             ),
+            (&withdraw, HostedPeopleError::NotFound, "invite_not_found"),
+            (&remove, HostedPeopleError::NotFound, "person_not_found"),
+            (&remove, HostedPeopleError::LastAdmin, "person_last_admin"),
         ] {
             *pool.refusal.lock().unwrap() = Some(refusal);
             assert_eq!(
-                code(
-                    call(
-                        &state,
-                        &session,
-                        "person.invite",
-                        json!({"email": "ned@example.com", "role": "member"})
-                    )
-                    .await
-                ),
+                code(call(&state, &session, method, params.clone()).await),
                 wire,
-                "{refusal:?}"
+                "{method} {refusal:?}"
             );
         }
     }
@@ -1049,17 +1056,17 @@ mod hosted {
     #[tokio::test]
     async fn a_deposed_gateway_answers_unavailable() {
         let directory = tempfile::tempdir().unwrap();
-        let (mut state, session, store) = under(
-            Some(MembershipSource::Roster),
-            MembershipRole::Admin,
-            &directory,
-        )
-        .await;
-        state.accounts.hosted_people = Some(HostedPeopleRoutes {
-            people: store.clone(),
-            source: MembershipSource::Roster,
-            epoch: 5,
-        });
+        let store = registry(&directory);
+        let (state, session) = session_without_areas(MembershipRole::Admin, store.clone()).await;
+        let led_at = |epoch| {
+            let roster = Roster {
+                people: store.clone(),
+                source: MembershipSource::Roster,
+                epoch,
+            };
+            with_people_area(state.clone(), Some(roster))
+        };
+        let (deposed, state) = (led_at(4), led_at(5));
         call(
             &state,
             &session,
@@ -1068,15 +1075,10 @@ mod hosted {
         )
         .await
         .unwrap();
-        state.accounts.hosted_people = Some(HostedPeopleRoutes {
-            people: store,
-            source: MembershipSource::Roster,
-            epoch: 4,
-        });
         assert_eq!(
             code(
                 call(
-                    &state,
+                    &deposed,
                     &session,
                     "person.invite",
                     json!({"email": "linus@example.com", "role": "member"})
@@ -1102,19 +1104,12 @@ mod hosted {
                 .unwrap()
         };
         let directory = tempfile::tempdir().unwrap();
-        let (state, _, store) = under(None, MembershipRole::Admin, &directory).await;
+        let (state, _, _) = under(None, MembershipRole::Admin, &directory).await;
         assert_eq!(ask(state.clone()).await.status(), StatusCode::NOT_FOUND);
-        let hosted = state.with_hosted_sign_in(
-            SignInDescriptor {
-                scopes: vec!["openid".into(), "profile".into(), "email".into()],
-                ..Provider.descriptor()
-            },
-            HostedPeopleRoutes {
-                people: store,
-                source: MembershipSource::Listing,
-                epoch: 1,
-            },
-        );
+        let hosted = state.with_hosted_sign_in(SignInDescriptor {
+            scopes: vec!["openid".into(), "profile".into(), "email".into()],
+            ..Provider.descriptor()
+        });
         let answer = ask(hosted).await;
         assert_eq!(answer.status(), StatusCode::OK);
         let body = axum::body::to_bytes(answer.into_body(), 4096)

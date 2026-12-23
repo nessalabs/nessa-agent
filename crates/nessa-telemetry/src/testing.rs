@@ -46,7 +46,7 @@ impl Told {
     pub fn of_process() -> &'static Self {
         PROCESS.get_or_init(|| {
             let told = Self::new();
-            Runs::new(told.telemetry.clone()).serve_process();
+            told.runs().serve_process();
             told
         })
     }
@@ -80,9 +80,14 @@ impl Told {
         Self { kept, telemetry }
     }
 
+    /// Begins runs that tell this.
+    pub fn runs(&self) -> Runs {
+        Runs::new(self.telemetry.clone())
+    }
+
     /// A run that tells this.
     pub fn begin(&self) -> Run {
-        Runs::new(self.telemetry.clone()).begin(None, StartedBy::Request("test"))
+        self.runs().begin(None, StartedBy::Request("test"))
     }
 
     /// What was told in `run`.

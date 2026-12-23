@@ -1,13 +1,13 @@
 //! `owner.choices` and `owner.people` against a real registry: the caller
 //! first, then each group their closure reaches, and people only for an
 //! owner listed.
-use super::super::groups::tests::{call, code, registry};
-use super::super::socket::route_fixture::{fixture, snapshot_with};
-use super::*;
+use super::groups::{call, code, registry, with_people_area};
+use super::socket::route_fixture::{fixture, snapshot_with};
+use super::state::ProductRouteState;
 use nessa_auth::application::ports::CredentialEvidence;
-use nessa_auth::application::session::AuthenticateSession;
+use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
 use nessa_auth::domain::{MembershipRole, MembershipStatus};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 /// An admin's session that may also write conversations, as a window's does.
 async fn session(
@@ -19,11 +19,10 @@ async fn session(
         MembershipStatus::Active,
         &nessa_types::permissions::work_and(&["server.read", "credential.manage"]),
     );
-    let mut state = state.with_groups(
-        store.clone(),
-        crate::product::groups::tests::owning_nothing(),
-        store.clone(),
-    );
+    let state = state
+        .with_groups(store.clone(), store.clone())
+        .with_people(store.clone());
+    let mut state = with_people_area(state, None);
     state.reads.conversation_access = Some(std::sync::Arc::new(
         nessa_conversation_stores::infrastructure::CedarConversationAccessPolicy::new()
             .unwrap()
@@ -185,44 +184,4 @@ async fn who_reaches_an_owner_is_the_access_policys_to_show() {
         ),
         "temporarily_unavailable"
     );
-}
-
-#[test]
-fn the_largest_people_and_team_pages_fit_one_frame() {
-    use nessa_protocol::product::generated::{
-        OwnerPeopleResult, OwnerPerson, ShareCandidateTeam, ShareCandidatesResult,
-    };
-    use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
-    let escaped = "\\".repeat(256);
-    let person = || OwnerPerson {
-        principal_id: escaped.clone(),
-        display_name: Some("\u{1F600}".repeat(64)),
-        you: false,
-    };
-    let team = || ShareCandidateTeam {
-        id: escaped.clone(),
-        name: "\u{1F600}".repeat(64),
-        people: u64::MAX,
-    };
-    let (people, complete) =
-        super::within_frame((0..300).map(|_| person()).collect(), 128, super::FRAME_ROOM);
-    assert!(!complete);
-    assert!(!people.is_empty());
-    let page = OwnerPeopleResult { people, complete };
-    assert!(serde_json::to_vec(&page).unwrap().len() <= MAX_PAYLOAD_BYTES as usize - 900);
-    let (teams, _) = super::within_frame(
-        (0..300).map(|_| team()).collect(),
-        256,
-        super::FRAME_ROOM / 2,
-    );
-    let room = super::FRAME_ROOM - serde_json::to_vec(&teams).unwrap().len();
-    let (people, _) = super::within_frame((0..300).map(|_| person()).collect(), 128, room);
-    let page = ShareCandidatesResult {
-        people,
-        teams,
-        complete: false,
-    };
-    assert!(serde_json::to_vec(&page).unwrap().len() <= MAX_PAYLOAD_BYTES as usize - 900);
-    let (all, complete) = super::within_frame(vec![1_u8; 3], 128, super::FRAME_ROOM);
-    assert_eq!((all.len(), complete), (3, true));
 }

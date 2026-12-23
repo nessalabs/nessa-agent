@@ -226,7 +226,7 @@ async fn spec_provider_017_the_built_in_provider_adopts_a_legacy_mirror_and_reco
         directory.path().join("providers/github"),
         store.clone(),
         store.clone(),
-        Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        super::super::mcp::tests::connections(),
         Arc::new(Wall),
     );
     let binding = MirrorBinding {
@@ -296,7 +296,7 @@ async fn spec_provider_026_built_in_github_comment_goes_once() {
         directory.path().join("providers/github"),
         store.clone(),
         store.clone(),
-        Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        super::super::mcp::tests::connections(),
         Arc::new(Wall),
     );
     let binding = MirrorBinding {
@@ -413,7 +413,7 @@ impl Revoking {
             self.providers.clone(),
             self.store.clone(),
             self.store.clone(),
-            Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+            super::super::mcp::tests::connections(),
             Arc::new(Wall),
         )
     }
@@ -588,7 +588,7 @@ async fn an_owner_whose_provider_was_not_confirmed_stopped_starts_no_second_one(
         world.providers.clone(),
         world.store.clone(),
         world.store.clone(),
-        Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        super::super::mcp::tests::connections(),
         Arc::new(Wall),
     );
     let opened = host
@@ -636,7 +636,7 @@ async fn an_owner_whose_provider_turn_was_dropped_confirms_it_stopped_before_ano
         world.providers.clone(),
         world.store.clone(),
         world.store.clone(),
-        Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        super::super::mcp::tests::connections(),
         Arc::new(Wall),
     );
     drop(

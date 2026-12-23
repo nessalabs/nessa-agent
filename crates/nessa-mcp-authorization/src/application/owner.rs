@@ -276,7 +276,7 @@ impl AuthorizationOwner {
                 .unwrap_or_default()
         };
         let owner = Arc::clone(self);
-        tokio::spawn(async move {
+        nessa_telemetry::spawn(async move {
             owner.receive_callbacks(server, redirect.candidates).await;
         });
         AuthorizeAnswer::PendingConsent {
@@ -851,7 +851,7 @@ impl AuthorizationOwner {
         let owner = Arc::clone(self);
         let driving = flight.clone();
         let slot = slot.clone();
-        tokio::spawn(async move {
+        nessa_telemetry::spawn(async move {
             owner.drive_refresh(server, slot, driving).await;
         });
         let notified = flight.notify.notified();

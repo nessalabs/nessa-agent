@@ -120,7 +120,12 @@ export function withoutComments(text) {
 }
 
 export function rustCommentRanges(text) {
+  return rustRanges(text).comments
+}
+
+function rustRanges(text) {
   const found = []
+  const strings = []
   let i = 0
   const n = text.length
   while (i < n) {
@@ -146,17 +151,19 @@ export function rustCommentRanges(text) {
       found.push([i, j])
       i = j
     } else if (
-      (c === "r" || (c === "b" && next === "r")) &&
-      /^b?r#*"/u.test(text.slice(i, i + 260)) &&
+      (c === "r" || ((c === "b" || c === "c") && next === "r")) &&
+      /^[bc]?r#*"/u.test(text.slice(i, i + 260)) &&
       !/[A-Za-z0-9_]/u.test(text[i - 1] ?? "")
     ) {
-      const head = /^b?r(#*)"/u.exec(text.slice(i))
+      const head = /^[bc]?r(#*)"/u.exec(text.slice(i))
       const close = `"${head[1]}`
       const end = text.indexOf(close, i + head[0].length)
-      i = end === -1 ? n : end + close.length
+      strings.push([i, end === -1 ? n : end + close.length])
+      i = strings.at(-1)[1]
     } else if (c === '"') {
       let j = i + 1
       while (j < n && text[j] !== '"') j += text[j] === "\\" ? 2 : 1
+      strings.push([i, Math.min(n, j + 1)])
       i = j + 1
     } else if (c === "'") {
       if (next === "\\") {
@@ -170,12 +177,21 @@ export function rustCommentRanges(text) {
       } else i += 1
     } else i += 1
   }
-  return found
+  return { comments: found, strings }
+}
+
+function blanked(text, ranges) {
+  const out = text.split("")
+  for (const [start, end] of ranges)
+    for (let i = start; i < end; i++) if (out[i] !== "\n") out[i] = " "
+  return out.join("")
 }
 
 export function withoutRustComments(text) {
-  const out = [...text]
-  for (const [start, end] of rustCommentRanges(text))
-    for (let i = start; i < end; i++) if (out[i] !== "\n") out[i] = " "
-  return out.join("")
+  return blanked(text, rustCommentRanges(text))
+}
+
+export function withoutRustCommentsAndStrings(text) {
+  const { comments, strings } = rustRanges(text)
+  return blanked(text, [...comments, ...strings])
 }

@@ -1,5 +1,5 @@
 import type { ProductMethods } from "../generated/product-methods.js"
-import { productGroups } from "../generated/product-groups.js"
+import { productGroups, type pluginGroups } from "../generated/product-groups.js"
 import type { OptionsOf, ParamsOf, Requester, ResultOf } from "../ports/requester.js"
 
 type AnyRequester = {
@@ -28,6 +28,8 @@ export type GroupsOf<Table extends GroupTable> = {
 }
 
 export type ClientGroups = GroupsOf<typeof productGroups>
+
+export type PluginGroups = GroupsOf<typeof pluginGroups>
 
 const mapped = <From, To>(
   entries: Readonly<Record<string, From>>,

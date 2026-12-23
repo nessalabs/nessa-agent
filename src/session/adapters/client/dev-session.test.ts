@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { connectDevSession, SessionHealthError } from "./dev-session"
+import { connectAppSession, connectDevSession, SessionHealthError } from "./dev-session"
 import { createSessionHandle } from "./handle"
 
 describe("connectDevSession", () => {
@@ -138,5 +138,14 @@ describe("session client handle", () => {
     expect(handle.get()).toBe(fake)
     handle.set(null)
     expect(handle.get()).toBeNull()
+  })
+})
+
+describe("connectAppSession", () => {
+  it("[PAGECLIENT-008|test|window-waits-as-usual] keeps the client's own time limit, which a page counts on", async () => {
+    const connect = vi.fn().mockResolvedValue({})
+    await connectAppSession("secret", { connect })
+    expect(connect).toHaveBeenCalledOnce()
+    expect(connect.mock.calls[0]?.[0]).not.toHaveProperty("config")
   })
 })

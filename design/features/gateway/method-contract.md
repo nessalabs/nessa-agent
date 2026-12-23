@@ -33,8 +33,8 @@ of the wire, and the compiler should tell them when they disagree.
 - A method's `errors` in `method-facts.json` are the codes it adds to the shared
   refusals, found by reading its handler and the use case behind it. That a
   method gives exactly these is checked by the compiler only once its handler
-  answers with the type. The group
-  methods have theirs. A method without that list has the enum that
+  answers with the type. The group,
+  person and owner methods have theirs. A method without that list has the enum that
   `scripts/product-protocol/method-errors.mjs` names for its handler, or
   `UnlistedCode`. Such an enum can name codes the method never gives, and a
   handler can still give a code outside it, such as a shared one or
@@ -48,7 +48,7 @@ of the wire, and the compiler should tell them when they disagree.
   its end change nothing in that sense. A read may carry on work that was asked
   for before, as reading the account key's state does while a device is joining.
 - A change is `remembered` only when a test of that same method repeats it
-  unchanged and with other params. Creating a session or a folder, renaming,
+  unchanged and with other params. Creating a session, renaming one,
   linking, adding a version, leaving one artifact out of the copies, the account
   key, and page changes other than publishing are `once` for now. The account
   key's owner keeps request ids in memory only, so a repeat after a restart would

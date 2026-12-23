@@ -220,6 +220,7 @@ A coverage run of this tree reports 305 direct models and 389 documents. The 108
 | [Tell the owner which phones are waiting](services/gateway/pairing-waiting.md) | Direct model | 3 rules held; 114 states |
 | [Answer a store outage as a wait, not a sign-out](services/gateway/admission-answers.md) | Direct model | 4 rules held; 75 states |
 | [Carry one request through the gateway](services/gateway/gateway-call.md) | Direct model | 10 rules held; 1204 states |
+| [Keep work with the connection it belongs to](services/gateway/connection-work.md) | Direct model | 8 rules held; 608 states |
 | [Let a remote agent use one folder on this computer](services/gateway/directory-grants.md) | Direct model | 7 rules held; 652 states |
 | [Admit a Drive turn and its tool calls](services/gateway/drive-tool-admission.md) | Direct model | 3 rules held; 80 states |
 | [External event admission](services/gateway/external-events.md) | Direct model | 2 rules held; 12 states |

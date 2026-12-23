@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 
 use crate::application::{Action, AuditRecord, BuildersAudit, How, Outcome};
@@ -47,11 +48,30 @@ impl BuildersAudit for DurableBuildersAudit {
             "target": target,
             "detail": detail,
         });
-        tokio::task::spawn_blocking(move || write(&directory, &name, &value))
-            .await
-            .map_err(|_| BuildersProblem::AuditUnavailable)?
-            .map_err(|_| BuildersProblem::AuditUnavailable)
+        let fact = fact(record);
+        nessa_telemetry::blocking(move || {
+            write(&directory, &name, &value)?;
+            Run::here().raise(fact);
+            Ok::<_, std::io::Error>(())
+        })
+        .await
+        .map_err(|_| BuildersProblem::AuditUnavailable)?
+        .map_err(|_| BuildersProblem::AuditUnavailable)
     }
+}
+
+fn fact(record: &AuditRecord) -> Fact {
+    let fact = match &record.outcome {
+        Outcome::Requested => Fact::new("page_builders.change_requested"),
+        Outcome::Done { left: None, .. } => Fact::new("page_builders.changed"),
+        Outcome::Done {
+            left: Some(left), ..
+        } => Fact::new("page_builders.changed").word("left", left),
+        Outcome::Failed { cause } => Fact::new("page_builders.change_failed").word("cause", cause),
+    };
+    fact.word("act", record.action.name())
+        .id_some("page", record.action.page())
+        .id("request", &record.operation_id)
 }
 
 fn write(directory: &Path, name: &str, value: &Value) -> std::io::Result<()> {

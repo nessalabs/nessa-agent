@@ -314,7 +314,7 @@ async fn a_grant_revoked_while_its_session_closes_leaves_every_close_waiting_for
         async move { session.close().await }
     });
     taken(&session).await;
-    servers.revoke(&owner);
+    owner.revoke();
     session.close().await;
     assert!(!exists(pid), "process {pid} is left after close returned");
     first.await.unwrap();
@@ -329,7 +329,7 @@ async fn a_session_dropped_while_a_close_holds_its_server_leaves_stop_waiting_fo
     let pid = i64::from(session.process_id().unwrap());
     // Revoking starts a close that holds the server through its grace; the
     // last handle then goes, which must not say it is stopped before it is.
-    servers.revoke(&owner);
+    owner.revoke();
     taken(&session).await;
     drop(session);
     servers.stop().await;
@@ -345,10 +345,7 @@ async fn a_grant_revoked_off_any_runtime_kills_its_sessions_at_once() {
     let pid = i64::from(session.process_id().unwrap());
     // Revoked from a thread with no runtime: nothing can wait out a grace
     // there, so the process group is killed at once.
-    let revoking = servers.clone();
-    std::thread::spawn(move || revoking.revoke(&owner))
-        .join()
-        .unwrap();
+    std::thread::spawn(move || owner.revoke()).join().unwrap();
     assert_eq!(session.list_tools().await, Err(crate::McpError::Closed));
     // Closing returns once it is stopped, which it already is.
     let started = std::time::Instant::now();
