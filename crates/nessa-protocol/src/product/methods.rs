@@ -553,11 +553,13 @@ impl ErrorCode for BrowserLoginCodeError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecordListError {
+    AppNotInstalled,
     AppsStorageUnavailable,
 }
 impl ErrorCode for RecordListError {
     fn code(&self) -> &'static str {
         match *self {
+            Self::AppNotInstalled => "app_not_installed",
             Self::AppsStorageUnavailable => "apps_storage_unavailable",
         }
     }
@@ -601,6 +603,7 @@ impl ErrorCode for RecordWriteError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecordDeleteError {
+    AppNotInstalled,
     AppRecordConflict(dto::AppRecordConflict),
     AppsAuditUnavailable,
     AppsStorageUnavailable,
@@ -608,6 +611,7 @@ pub enum RecordDeleteError {
 impl ErrorCode for RecordDeleteError {
     fn code(&self) -> &'static str {
         match self {
+            Self::AppNotInstalled => "app_not_installed",
             Self::AppRecordConflict(_) => "app_record_conflict",
             Self::AppsAuditUnavailable => "apps_audit_unavailable",
             Self::AppsStorageUnavailable => "apps_storage_unavailable",

@@ -1,8 +1,11 @@
 use std::sync::{Arc, Mutex};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use nessa_app_package::{InlineAsset, InlinePackage, MAX_PAGE_RECORDS, MAX_RECORD_KEY_BYTES};
-use nessa_apps_core::record::MAX_RECORD_BYTES;
+use nessa_app_package::{
+    read_record_value, InlineAsset, InlinePackage, RecordKey, RecordWriter, MAX_PAGE_RECORDS,
+    MAX_RECORD_KEY_BYTES,
+};
+use nessa_apps_core::record::{MAX_RECORDS, MAX_RECORD_BYTES};
 use nessa_auth::domain::PrincipalId;
 use nessa_gateway_frame::testing::{person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{AdmittedAs, LaneSizes, Lanes, Refusal, WayIn};
@@ -10,8 +13,10 @@ use nessa_gateway_frame_core::Happened;
 use nessa_gateway_work::installed_apps::{CedarAppVersionPolicy, SqliteAppStore};
 use nessa_gateway_work::records::RecordsArea;
 use nessa_installed_apps::application::{
-    AppsAudit, AppsCaller, AppsEvent, AppsRecord, AuditUnavailable, InstalledApps, SetupChoice,
+    caller_of, AppsAudit, AppsCaller, AppsEvent, AppsRecord, AuditUnavailable, InstalledApps,
+    SetupChoice,
 };
+use nessa_installed_apps::record::Expected;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES};
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::AppRight;
@@ -21,6 +26,7 @@ use sha2::{Digest, Sha256};
 #[derive(Default)]
 struct Kept {
     events: Mutex<Vec<AppsEvent>>,
+    asked: Mutex<Vec<(String, AppsCaller)>>,
     refuses: Mutex<bool>,
 }
 
@@ -30,6 +36,10 @@ impl AppsAudit for Kept {
             return Err(AuditUnavailable);
         }
         self.events.lock().unwrap().push(record.event.clone());
+        self.asked
+            .lock()
+            .unwrap()
+            .push((record.request_id.clone(), record.caller.clone()));
         Ok(())
     }
 }
@@ -264,6 +274,11 @@ async fn spec_plugrec_004_invalid_refused() {
         (refused.code, refused.happened),
         ("app_not_installed", Happened::No)
     );
+    let refused = lab.refusal("gone", "record.list", json!({})).await;
+    assert_eq!(
+        (refused.code, refused.happened),
+        ("app_not_installed", Happened::No)
+    );
 }
 
 #[tokio::test]
@@ -314,7 +329,13 @@ async fn spec_plugrec_007_delete_audited() {
     lab.call("lab", "record.write", json!({"key": "a", "json": "1"}))
         .await;
     assert_eq!(*lab.audit.events.lock().unwrap(), []);
+    lab.audit.asked.lock().unwrap().clear();
     lab.call("lab", "record.delete", json!({"key": "a"})).await;
+    let by = caller_of(&person("lab-sign-in", "org"));
+    assert_eq!(
+        *lab.audit.asked.lock().unwrap(),
+        [("frame".to_owned(), by.clone()), ("frame".to_owned(), by)]
+    );
     assert_eq!(
         *lab.audit.events.lock().unwrap(),
         [
@@ -488,4 +509,29 @@ async fn spec_workarea_020_a_store_that_fails_leaves_a_change_unknown() {
             "{method}"
         );
     }
+}
+
+#[tokio::test]
+async fn spec_plugrec_004_a_full_store_refuses_one_more_record() {
+    let lab = lab(&["lab"]).await;
+    let app = ExtensionAppId::new("lab").unwrap();
+    for at in 0..MAX_RECORDS {
+        lab.apps
+            .write_record(
+                app.clone(),
+                RecordKey::new(format!("k/{at}")).unwrap(),
+                read_record_value("1").unwrap(),
+                Expected::Anything,
+                RecordWriter::App,
+            )
+            .await
+            .unwrap();
+    }
+    let refused = lab
+        .refusal("lab", "record.write", json!({"key": "a", "json": "1"}))
+        .await;
+    assert_eq!(
+        (refused.code, refused.happened),
+        ("app_records_full", Happened::No)
+    );
 }

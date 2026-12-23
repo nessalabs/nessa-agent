@@ -203,6 +203,9 @@ no area sets up fails the test that composes a real server.
   vault was locked while it read, as the feed already did. A comment, a reaction or a
   sign-out whose end isn't known says that it may have happened. A method that waits for
   GitHub has two minutes, and one about the sign-in half a minute more, because they wait for each other.
+- `record.*`: a write or a delete refused for its key, its value, a conflict, a full
+  store or an app that is gone says that nothing happened. A person whose params can't
+  be read is refused as `invalid_request` instead of `forbidden`.
 - An installed app or a visitor gets the same treatment for a method that has moved: a
   deadline, an answer when the handler breaks, and `temporarily_unavailable` when the
   gateway is full. A visitor's answer that is too large to send is refused as

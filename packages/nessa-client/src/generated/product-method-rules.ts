@@ -311,7 +311,7 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     changes: false,
     repeat: "safe",
     requestId: false,
-    errors: ["apps_storage_unavailable"],
+    errors: ["app_not_installed", "apps_storage_unavailable"],
   },
   "record.read": {
     changes: false,
@@ -334,7 +334,12 @@ export const productMethodRules: { readonly [method: string]: ProductMethodRule 
     changes: true,
     repeat: "once",
     requestId: false,
-    errors: ["app_record_conflict", "apps_audit_unavailable", "apps_storage_unavailable"],
+    errors: [
+      "app_not_installed",
+      "app_record_conflict",
+      "apps_audit_unavailable",
+      "apps_storage_unavailable",
+    ],
   },
   "artifact.comments": { changes: false, repeat: "safe", requestId: false },
   "artifact.replies": { changes: false, repeat: "safe", requestId: false },

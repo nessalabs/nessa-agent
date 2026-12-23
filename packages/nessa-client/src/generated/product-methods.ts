@@ -1023,7 +1023,7 @@ export interface ProductMethods {
   "record.list": {
     params: AppRecordListParams
     result: AppRecordListResult
-    errors: "apps_storage_unavailable"
+    errors: "app_not_installed" | "apps_storage_unavailable"
   }
   "record.read": {
     params: AppRecordReadParams
@@ -1042,7 +1042,11 @@ export interface ProductMethods {
   "record.delete": {
     params: AppRecordDeleteParams
     result: AppRecordDeleteResult
-    errors: "app_record_conflict" | "apps_audit_unavailable" | "apps_storage_unavailable"
+    errors:
+      | "app_not_installed"
+      | "app_record_conflict"
+      | "apps_audit_unavailable"
+      | "apps_storage_unavailable"
   }
   "reference.open": { params: ReferenceOpenParams; result: ReferenceOpenResult }
   "artifact.comments": { params: ArtifactCommentsParams; result: ArtifactCommentsResult }

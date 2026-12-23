@@ -324,7 +324,7 @@
     "record.list": {
       "changes": false,
       "repeat": "safe",
-      "errors": ["apps_storage_unavailable"]
+      "errors": ["app_not_installed", "apps_storage_unavailable"]
     },
     "record.read": {
       "changes": false,
@@ -345,6 +345,7 @@
       "changes": true,
       "repeat": "once",
       "errors": [
+        "app_not_installed",
         "app_record_conflict",
         "apps_audit_unavailable",
         "apps_storage_unavailable"

@@ -56,7 +56,7 @@ owns which crate may name which.
 - **WORKAREA-019**: A feed joins a pull request to the issue it closes, is told as long as one repository could be read, and says when it was cut.
   Required scenarios: joined, no-repositories-named, nothing-read, a-long-feed
 - **WORKAREA-020**: Only a plugin reaches `record.*`, and only its own records, whoever else the gate admits. A write or a delete that the store or the audit failed is unknown.
-  Required scenarios: only-a-plugin, no-plugins-here, own-records, a-failed-audit, a-failed-write
+  Required scenarios: only-a-plugin, no-plugins-here, a-full-store, who-is-audited, own-records, a-failed-audit, a-failed-write
 
 ## Plan
 
@@ -110,8 +110,8 @@ What still sits in `nessa-gateway`, and why:
   switch rewrites that relay, so its files stay as they are until then.
 - The handlers of `apps.*`. They read and end transfers that belong to one
   connection, and the way in doesn't know the connection yet.
-- What a plugin itself calls (records, issues, artifacts). Plugins don't come
-  through the way in yet.
+- Issues and artifacts, which a plugin and a visitor call as well. They move next,
+  with the refusals each of them gives.
 - The words of `nessa-apps-core` in the `apps.*` handlers. The gateway reads them
   through `nessa-installed-apps`, and stops when the handlers move.
 - The tests of the use cases in `crates/nessa-gateway/tests/installed_apps`.

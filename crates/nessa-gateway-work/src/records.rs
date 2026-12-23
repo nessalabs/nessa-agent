@@ -107,10 +107,16 @@ impl Handle<RecordList> for RecordsArea {
             revision: cursor.revision,
             deletions: cursor.deletions,
         });
-        let page = apps
-            .records(app, prefix, after)
-            .await
-            .map_err(|_| Refused::Because(RecordListError::AppsStorageUnavailable))?;
+        let page = apps.records(app, prefix, after).await.map_err(|error| {
+            Refused::Because(match why(error) {
+                Why::NotInstalled => RecordListError::AppNotInstalled,
+                Why::TooLarge
+                | Why::Full
+                | Why::Conflict(_)
+                | Why::Unrecorded
+                | Why::Unavailable => RecordListError::AppsStorageUnavailable,
+            })
+        })?;
         Ok(AppRecordListResult {
             records: page.records.into_iter().map(shown).collect(),
             cursor: AppRecordCursor {
@@ -134,7 +140,14 @@ impl Handle<RecordRead> for RecordsArea {
         let record = apps
             .record_at(app, key(params.key)?)
             .await
-            .map_err(|_| Refused::Because(RecordReadError::AppsStorageUnavailable))?;
+            .map_err(|error| match why(error) {
+                Why::TooLarge
+                | Why::Full
+                | Why::Conflict(_)
+                | Why::NotInstalled
+                | Why::Unrecorded
+                | Why::Unavailable => Refused::Because(RecordReadError::AppsStorageUnavailable),
+            })?;
         Ok(AppRecordReadResult {
             record: record.map(shown),
         })
@@ -187,8 +200,9 @@ impl Handle<RecordDelete> for RecordsArea {
             .await
             .map_err(|error| match why(error) {
                 Why::Conflict(held) => Refused::Because(RecordDeleteError::AppRecordConflict(held)),
+                Why::NotInstalled => Refused::Because(RecordDeleteError::AppNotInstalled),
                 Why::Unrecorded => Refused::Unknown(RecordDeleteError::AppsAuditUnavailable),
-                Why::TooLarge | Why::Full | Why::NotInstalled | Why::Unavailable => {
+                Why::TooLarge | Why::Full | Why::Unavailable => {
                     Refused::Unknown(RecordDeleteError::AppsStorageUnavailable)
                 }
             })?;
