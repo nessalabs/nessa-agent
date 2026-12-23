@@ -11,7 +11,7 @@ export function GlassFolder({ hue }: { hue: number | null }) {
   const url = (name: string) => `url(#${id}${name})`
   return (
     <svg
-      viewBox="0 0 120 102"
+      viewBox="0 1 120 102"
       aria-hidden="true"
       className="glass-folder"
       data-neutral={hue === null || undefined}

@@ -29,11 +29,12 @@ Code with no view waits for its first use as **lazy code**
 and is preloaded with them: a voice call's transports
 (`src/desktop/voice/adapters/lazy-transports.ts`) and an MCP app's server and
 conversation ports (`src/desktop/widgets/app/adapters/gateway/server-ports-code.ts`).
-Live documents (`src/desktop/live-docs/adapters/window-live-docs.ts`) are asked for
-as soon as the window is put together, because they send what a closed window left.
 The app's view asks for its ports with its own code, so a failure of either is
 the view's failure, with the same Try again. A voice call whose transport did
 not load is refused with a sentence that says to reopen Nessa.
+Live documents (`src/desktop/live-docs/adapters/window-live-docs.ts`) are asked for
+as soon as the window is put together, because they send what a closed window left.
+When they do not load, a document says that it can't be opened right now.
 
 Search (⌘K) stays in the startup code. It takes the keys that follow the
 shortcut, and while its code loaded those keys would go to the composer.

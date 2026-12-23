@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
   actionFindings,
+  alignmentFindings,
+  codeFindings,
   crumbFindings,
   markFindings,
   screenFindings,
@@ -185,4 +187,23 @@ test("screen findings include a breadcrumb near miss", () => {
   })
   assert.equal(found.length, 1)
   assert.match(found[0] ?? "", /breadcrumb's first step/)
+})
+
+test("a code block that draws a second background is found on its screen", () => {
+  assert.deepEqual(codeFindings([]), [])
+  const found = screenFindings({ rest: [], code: ["let a = 1"] })
+  assert.equal(found.length, 1)
+  assert.match(found[0] ?? "", /"let a = 1" draws a second background/)
+})
+
+test("icons of two widths line up on one centre, also beside a second column", () => {
+  const icon = (left: number, right: number) => row({ left, top: 12, right, bottom: 42 })
+  const second = {
+    ...icon(220, 256),
+    label: { ...icon(0, 0).label, left: 280, right: 300 },
+  }
+  assert.deepEqual(alignmentFindings([icon(20, 56), icon(23, 53), second]), [])
+  const found = alignmentFindings([icon(20, 56), icon(24, 54), second])
+  assert.equal(found.length, 1)
+  assert.match(found[0] ?? "", /leading icon .* 4 px apart/)
 })
