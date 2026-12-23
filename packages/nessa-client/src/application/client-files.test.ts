@@ -13,6 +13,7 @@ import {
   HELD_FILE_BUSY_RETRY_DELAYS_MS,
   HELD_FILE_RANGE_BYTES,
 } from "./held-file-read.js"
+import { refusalCode } from "./refusal-code.js"
 import { NessaSessionUnavailableError } from "./managed-session.js"
 
 const ticket = "cd".repeat(32)
@@ -23,6 +24,10 @@ const page = new TextEncoder().encode("<!doctype html>")
 const sha256 = (value: Uint8Array) => createHash("sha256").update(value).digest("hex")
 const described = { ticket: pageTicket, size: page.byteLength, sha256: sha256(page) }
 const image = { ticket, mimeType: "image/heic", bytes }
+
+const artifactId = "ab".repeat(16)
+const sized = (size: number) =>
+  Object.defineProperty(new Blob([]), "size", { value: size })
 
 const neverAsked = () => Promise.reject(new Error("The test expected no request"))
 
@@ -88,8 +93,11 @@ it("[GROUPS-009|test|upload-ends-once] tells a refusal by its code, and `applied
   expect(large).toMatchObject({
     code: "image_too_large",
     applied: "unknown",
+    listed: true,
     details: { status: 413 },
   })
+  expect(refusalCode(large)).toBe("image_too_large")
+  expect(refusalCode(new Error("Not added", { cause: large }))).toBe("image_too_large")
   expect(await refused(503, { code: "audit_unavailable", applied: "no" })).toMatchObject({
     code: "audit_unavailable",
     applied: "no",
@@ -152,12 +160,20 @@ it("[GROUPS-009|test|upload-ends-once] says why an upload got no answer, and sto
 
 it("[GROUPS-009|test|refused-before-sending] sends nothing that could not be what was meant", async () => {
   const { files: client } = files()
+  const held = named(content(1))
   for (const wrong of [
     client.upload({ ...image, ticket: "not-a-ticket" }),
     client.upload({ ...image, mimeType: "image/png; q=1" }),
     client.upload({ ...image, bytes: new Blob([]) }),
-    client.read({ ...named(content(1)), size: 0 }),
-    client.read({ ...named(content(1)), size: bounds.maxUploadBytes + 1 }),
+    client.upload({ ...image, bytes: sized(bounds.maxUploadBytes + 1) }),
+    client.read({ ...held, conversationId: "x" }),
+    client.read({ ...held, artifactId }),
+    client.read({ ...held, conversationId: undefined }),
+    client.read({ ...held, conversationId: undefined, artifactId: "x" }),
+    client.read({ ...held, digest: "nope" }),
+    client.read({ ...held, mimeType: "image/png; q=1" }),
+    client.read({ ...held, size: 0 }),
+    client.read({ ...held, size: bounds.maxUploadBytes + 1 }),
     client.readAppResource({ ...described, ticket: `${pageTicket}\n` }),
     client.readAppResource({ ...described, size: bounds.maxMcpResourceBytes + 1 }),
     client.readAppResource({ ...described, sha256: "ab" }),
@@ -174,6 +190,7 @@ it("[GROUPS-009|test|app-page-as-described] hands an app's page over only when i
   expect(await outcome(404, new Uint8Array())).toMatchObject({
     name: "Refusal",
     code: "not_found",
+    applied: "unknown",
   })
   expect(await outcome(503, new Uint8Array())).toMatchObject({
     name: "Refusal",
@@ -186,12 +203,50 @@ it("[GROUPS-009|test|app-page-as-described] hands an app's page over only when i
     await outcome(200, page.slice(1)),
     await outcome(200, changed),
   ])
-    expect(error).toMatchObject({ name: "CallFailed", reason: "unreadable" })
+    expect(error).toMatchObject({
+      name: "CallFailed",
+      reason: "unreadable",
+      applied: "unknown",
+    })
   const longer = { ...described, size: described.size + 1 }
   expect(await failure(answering(200, page).readAppResource(longer))).toMatchObject({
     name: "CallFailed",
     reason: "unreadable",
   })
+})
+
+it("[GROUPS-009|test|upload-ends-once] sends a file at exactly the contract's bound", async () => {
+  const put = vi.fn(async () => ({ status: 200, body: stored }))
+  const largest = { ...image, bytes: sized(bounds.maxUploadBytes) }
+  await expect(files({ upload: { put } }).files.upload(largest)).resolves.toEqual(stored)
+})
+
+it("[GROUPS-009|test|app-page-as-described] stops for a caller who leaves, also while the page is checked", async () => {
+  let ending: AbortSignal | undefined
+  const get = vi.fn(({ signal }: { signal?: AbortSignal }) => {
+    ending = signal
+    return new Promise<never>(() => {})
+  })
+  const caller = new AbortController()
+  const left = failure(
+    files({ resources: { get } }).files.readAppResource(described, caller),
+  )
+  caller.abort()
+  expect(await left).toMatchObject({ reason: "cancelled", applied: "unknown" })
+  expect(ending?.aborted).toBe(true)
+
+  const late = new AbortController()
+  const digest = vi.spyOn(crypto.subtle, "digest").mockImplementationOnce(async () => {
+    late.abort()
+    return createHash("sha256").update(page).digest().buffer as ArrayBuffer
+  })
+  const answered = files({
+    resources: { get: async () => ({ status: 200, bytes: page }) },
+  })
+  expect(await failure(answered.files.readAppResource(described, late))).toMatchObject({
+    reason: "cancelled",
+  })
+  digest.mockRestore()
 })
 
 it("[GROUPS-009|test|app-page-as-described] gives up on a page when its ticket has run out", async () => {
@@ -232,6 +287,18 @@ it.each([1, HELD_FILE_RANGE_BYTES, 2 * HELD_FILE_RANGE_BYTES + 1000])(
     )
   },
 )
+
+it("[GROUPS-009|test|held-file-as-named] names the file and nothing else the caller's object holds", async () => {
+  const value = content(3)
+  const { conversationId: _, ...file } = named(value)
+  const readRange = holding(value)
+  const shown = { ...file, artifactId, title: "Plan" }
+  await files({ readRange }).files.read(shown)
+  expect(readRange).toHaveBeenCalledExactlyOnceWith(
+    { ...file, artifactId, offset: 0, maxBytes: HELD_FILE_RANGE_BYTES },
+    {},
+  )
+})
 
 it("[GROUPS-009|test|held-file-as-named] hands over nothing when the bytes are not the ones named", async () => {
   const value = content(100)

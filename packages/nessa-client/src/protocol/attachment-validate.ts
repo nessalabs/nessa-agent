@@ -33,11 +33,15 @@ export const MAX_FILE_PATH_BYTES = bounds.maxFilePathBytes
 export const IMAGE_ATTACHMENT_TYPES = bounds.imageMimeTypes
 
 const digestPattern = /^sha256:[0-9a-f]{64}$/
+const artifactIdPattern = /^[0-9a-f]{32}$/
 const ticketPattern = /^[0-9a-f]{64}$/
 const mediaTypePattern = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/
 
 export function validDigest(value: unknown): value is string {
   return typeof value === "string" && digestPattern.test(value)
+}
+export function validArtifactId(value: unknown): value is string {
+  return typeof value === "string" && artifactIdPattern.test(value)
 }
 export function validUploadTicket(value: unknown): value is string {
   return typeof value === "string" && ticketPattern.test(value)

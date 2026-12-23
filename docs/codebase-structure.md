@@ -2705,9 +2705,9 @@ always comes back. An upload body comes back only when it was small JSON, and a
 resource body only for a `200`, cut off one byte past `maxBytes`. The caller of the
 port decides what either means. After an abort, the ticket may
 or may not be spent. A ticket is a secret and is never logged.
-`application/client-files.ts` is that caller for our screens, at `client.files`. The
-older API files `attachment-api.ts` and `mcp-apps-api.ts` still are for the class and
-for a plugin's page.
+`application/client-files.ts` is that caller at `client.files`, for new code and for
+each screen as it moves. The older API files `attachment-api.ts` and `mcp-apps-api.ts`
+still are for the class, which our screens use until then, and for a plugin's page.
 
 The client has four entrances. `entrances/session.ts` puts a connected session
 together for the first two, and `entrances/connected-client.ts` makes from it what

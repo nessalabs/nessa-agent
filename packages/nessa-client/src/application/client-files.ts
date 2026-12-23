@@ -8,11 +8,14 @@ import {
   artifactReadRange,
   MAX_UPLOAD_BYTES,
   storedAttachment,
+  validArtifactId,
+  validDigest,
   validMediaType,
   validSize,
   validUploadTicket,
   type StoredAttachment,
 } from "../protocol/attachment-validate.js"
+import { conversationIdPattern } from "../protocol/conversation-validate.js"
 import {
   validResourceDigest,
   validResourceSize,
@@ -28,6 +31,7 @@ import {
 import { NessaSessionUnavailableError } from "./managed-session.js"
 import { refusalCode } from "./refusal-code.js"
 import { sha256Hex } from "./sha256-hex.js"
+import { wait } from "./wait.js"
 
 export type FileOptions = { readonly signal?: AbortSignal }
 
@@ -109,19 +113,22 @@ function refusedOverHttp(method: string, code: string, status: number, said?: un
 const unreadable = (method: string, applied: Applied, problem: string) =>
   failed(method, "unreadable", applied, new Error(problem))
 
-function pause(clock: Clock, ms: number, signal: AbortSignal | undefined) {
-  return new Promise<void>((resolve, reject) => {
-    const abandon = () => {
-      stop()
-      reject(failed(READ, "cancelled", "no", signal?.reason))
-    }
-    const stop = clock.after(ms, () => {
-      signal?.removeEventListener("abort", abandon)
-      resolve()
-    })
-    if (signal?.aborted) return abandon()
-    signal?.addEventListener("abort", abandon, { once: true })
-  })
+function heldFile(file: HeldFileParams): HeldFileParams {
+  const { conversationId, artifactId, digest, mimeType, size } = file
+  if ((conversationId === undefined) === (artifactId === undefined))
+    throw new TypeError("Name a conversation or an artifact, and not both")
+  if (conversationId !== undefined && !conversationIdPattern.test(conversationId))
+    throw new TypeError("Conversation ID must be a canonical lowercase UUID")
+  if (artifactId !== undefined && !validArtifactId(artifactId))
+    throw new TypeError("Artifact ID must be 32 lowercase hexadecimal digits")
+  if (!validDigest(digest))
+    throw new TypeError("Digest must be sha256: and 64 lowercase hexadecimal digits")
+  if (!validMediaType(mimeType))
+    throw new TypeError("Media type must be lowercase, without parameters")
+  if (!validSize(size, MAX_UPLOAD_BYTES))
+    throw new TypeError(`Size must be 1-${MAX_UPLOAD_BYTES} bytes`)
+  const holder = conversationId === undefined ? { artifactId } : { conversationId }
+  return { ...holder, digest, mimeType, size }
 }
 
 export function clientFiles({
@@ -135,10 +142,12 @@ export function clientFiles({
       try {
         return await readRange(range, options)
       } catch (error) {
-        const wait = HELD_FILE_BUSY_RETRY_DELAYS_MS[tried]
-        if (refusalCode(error) !== "temporarily_unavailable" || wait === undefined)
+        const delay = HELD_FILE_BUSY_RETRY_DELAYS_MS[tried]
+        if (refusalCode(error) !== "temporarily_unavailable" || delay === undefined)
           throw error
-        await pause(clock, wait, options.signal)
+        await wait(clock, delay, options.signal).catch((reason: unknown) => {
+          throw failed(READ, "cancelled", "no", reason)
+        })
       }
     }
   }
@@ -175,10 +184,8 @@ export function clientFiles({
       }
     },
     async read(file: HeldFileParams, options: FileOptions = {}) {
-      const { size, digest, mimeType } = file
-      if (!validSize(size, MAX_UPLOAD_BYTES))
-        throw new TypeError(`Size must be 1-${MAX_UPLOAD_BYTES} bytes`)
-      const asked = { ...file }
+      const asked = heldFile(file)
+      const { size, digest, mimeType } = asked
       const { signal } = options
       const bytes = new Uint8Array(size)
       for (let offset = 0; offset < size; offset += HELD_FILE_RANGE_BYTES) {
@@ -214,7 +221,9 @@ export function clientFiles({
       if (status === 503) throw refusedOverHttp(RESOURCE, "unavailable", status)
       if (status !== 200)
         throw unreadable(RESOURCE, "unknown", `The gateway answered ${status}`)
-      if (bytes.byteLength !== size || (await sha256Hex(bytes)) !== sha256)
+      const asDescribed = bytes.byteLength === size && (await sha256Hex(bytes)) === sha256
+      if (signal?.aborted) throw failed(RESOURCE, "cancelled", "unknown", signal.reason)
+      if (!asDescribed)
         throw unreadable(RESOURCE, "unknown", "The bytes are not the ones described")
       return bytes
     },

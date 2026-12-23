@@ -1,3 +1,4 @@
+import { sha256Hex } from "../application/sha256-hex.js"
 import type { RpcRequester } from "../ports/session-port.js"
 import {
   bounds,
@@ -24,14 +25,9 @@ export async function readTransfer(
     bytes.set(part, offset)
     offset += part.length
   }
-  if ((await sha256(bytes)) !== transfer.digest)
+  if ((await sha256Hex(bytes)) !== transfer.digest)
     throw new Error("Invalid transfer response")
   return bytes
-}
-
-export async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))
-  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("")
 }
 
 export function fromBase64(text: string): Uint8Array<ArrayBuffer> {

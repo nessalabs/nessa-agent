@@ -13,6 +13,7 @@ import {
 } from "../application/connect-retry.js"
 import { RetryableConnectError } from "../ports/retryable-connect-error.js"
 import { nodeGatewayEndpointSource } from "../transport/local-gateway-endpoint.js"
+import { createHash } from "node:crypto"
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -246,7 +247,7 @@ describe("product connection recovery", () => {
     },
   )
 
-  it("rediscovers and reloads credentials before each managed reconnect", async () => {
+  it("[GROUPS-009|test|on-the-gateway-of-now] rediscovers and reloads credentials before each managed reconnect", async () => {
     const endpoints = ["ws://127.0.0.1:9137", "ws://127.0.0.1:9138"]
     const endpointSource = { load: vi.fn(async () => endpoints.shift()) }
     const credentialSource = { load: vi.fn(async () => "current-credential") }
@@ -298,7 +299,56 @@ describe("product connection recovery", () => {
     expect(uploadRequest.mock.calls[0]?.[1]).toMatchObject({
       headers: { "x-nessa-upload-ticket": ticket },
     })
+
+    const bytes = new TextEncoder().encode("<!doctype html>")
+    const sha256 = createHash("sha256").update(bytes).digest("hex")
+    const described = { ticket: "a".repeat(43), size: bytes.byteLength, sha256 }
+    const resourceRequest = vi.fn(async () => new Response(bytes, { status: 200 }))
+    vi.stubGlobal("fetch", resourceRequest)
+    await expect(client.files.readAppResource(described)).resolves.toEqual(bytes)
+    expect(resourceRequest).toHaveBeenCalledExactlyOnceWith(
+      "http://127.0.0.1:9138/mcp-resources",
+      expect.objectContaining({
+        method: "GET",
+        headers: { "x-nessa-resource-ticket": described.ticket },
+      }),
+    )
+
+    const file = {
+      artifactId: "ab".repeat(16),
+      digest: `sha256:${sha256}`,
+      mimeType: "text/html",
+      size: bytes.byteLength,
+    }
+    const asked = vi.spyOn(sockets[1], "send").mockImplementation(() => {})
+    const reading = client.files.read(file)
+    const frame = JSON.parse(asked.mock.calls[0][0])
+    expect(frame).toMatchObject({
+      method: "artifact.read",
+      params: { ...file, offset: 0, maxBytes: 32768 },
+    })
+    sockets[1].message({
+      type: "res",
+      id: frame.id,
+      ok: true,
+      payload: {
+        requestId: frame.params.requestId,
+        offset: 0,
+        data: Buffer.from(bytes).toString("base64"),
+      },
+    })
+    expect(await (await reading).text()).toBe("<!doctype html>")
+
+    const caller = new AbortController()
+    const left = client.files.read(file, caller)
+    caller.abort()
+    await expect(left).rejects.toMatchObject({ reason: "cancelled" })
+
     client.close()
+    await expect(client.files.readAppResource(described)).rejects.toMatchObject({
+      reason: "not_connected",
+      applied: "no",
+    })
   })
 
   it("[GROUPS-009|test|on-the-gateway-of-now] rejects a different gateway before restoring a pinned client's events or RPCs", async () => {

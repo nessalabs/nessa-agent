@@ -21,6 +21,7 @@ import {
   attachmentBegin,
   MAX_UPLOAD_BYTES,
   storedAttachment,
+  validArtifactId,
   validDigest,
   validMediaType,
   validSize,
@@ -156,7 +157,6 @@ export type AttachmentApi = {
   ) => Promise<Blob>
 }
 
-const artifactIdPattern = /^[0-9a-f]{32}$/
 const utf8 = new TextEncoder()
 
 /**
@@ -282,7 +282,7 @@ export function createAttachmentApi(
     async fetch(holder, file, options = {}) {
       if (typeof holder === "string" && !conversationIdPattern.test(holder))
         throw new TypeError("Conversation ID must be a canonical lowercase UUID")
-      if (typeof holder !== "string" && !artifactIdPattern.test(holder.artifactId))
+      if (typeof holder !== "string" && !validArtifactId(holder.artifactId))
         throw new TypeError("Artifact ID must be 32 lowercase hexadecimal digits")
       const held =
         typeof holder === "string"

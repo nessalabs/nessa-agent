@@ -25,8 +25,8 @@ Sources:
 - Groups and actions have their new names now. Parameters, answers and error
   codes keep the contract's names of today, because translating them at run time
   would be a second contract. The rename changes those for everyone at once.
-- `connect(options)` answers with the groups and the connection's own state, and
-  nothing else. New code uses only that.
+- `connect(options)` answers with the groups, `files` and the connection's own
+  state, and nothing else. New code uses only that.
 - `NessaClient.connect` answers with today's class, which carries the same groups
   at `calls`. They share one connection, so a screen can move by itself. The
   class goes when the last screen has moved. Nothing new may use it.
