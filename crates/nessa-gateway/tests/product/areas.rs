@@ -4,10 +4,12 @@ use std::time::Duration;
 use async_trait::async_trait;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::{NoParams, ProductLane, SharedRefusal};
-use nessa_protocol::product::generated::{GroupListResult, GroupView, ProductMethod};
+use nessa_protocol::product::generated::{
+    GroupListResult, GroupView, ProductMethod, MAX_PAYLOAD_BYTES,
+};
 use nessa_protocol::product::methods::{GroupList, GroupListError};
 use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, SharedInitiator};
-use nessa_telemetry::{Event, Runs, Shape, Sink, StartedBy, Telemetry};
+use nessa_telemetry::{Event, Failure, Runs, Shape, Sink, StartedBy, Telemetry};
 use serde_json::{json, Value};
 use tokio::sync::Semaphore;
 
@@ -20,6 +22,7 @@ use nessa_auth::domain::MembershipRole;
 enum Does {
     Panics,
     IsOut,
+    TellsWhyItIsOut,
     Refuses,
     IsTooLarge,
 }
@@ -40,6 +43,10 @@ impl Handle<GroupList> for Area {
         match self.does {
             Does::Panics => panic!("a handler that breaks"),
             Does::IsOut => Err(Refused::Because(GroupListError::GroupStoreUnavailable)),
+            Does::TellsWhyItIsOut => {
+                Run::here().raise_failed(Failure::new("store", "read", "disk"), None);
+                Err(Refused::Because(GroupListError::GroupStoreUnavailable))
+            }
             Does::Refuses => Err(Refused::Shared(SharedRefusal::RevisionMoved {
                 revision: 9,
             })),
@@ -164,6 +171,9 @@ async fn spec_devrun_001_an_area_tells_an_outage_once_and_a_refusal_never() {
     let out = world(Does::IsOut).await;
     assert_eq!(code(out.list().await), "group_store_unavailable");
     assert_eq!(out.told(), ["group.list group_store_unavailable"]);
+    let explained = world(Does::TellsWhyItIsOut).await;
+    assert_eq!(code(explained.list().await), "group_store_unavailable");
+    assert_eq!(explained.told(), ["read disk"]);
     let refuses = world(Does::Refuses).await;
     assert_eq!(code(refuses.list().await), "revision_conflict");
     assert!(refuses.told().is_empty());
@@ -245,5 +255,59 @@ fn spec_gwcall_005_what_a_caller_was_admitted_as() {
         ),
     ] {
         assert_eq!(admitted_as(&initiation), Some(expected));
+    }
+}
+
+#[derive(Clone, Default)]
+struct Lines(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Lines {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn spec_gwcall_011_the_gateway_writes_one_line_for_each_end() {
+    let lines = Lines::default();
+    let writer = lines.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let _here = tracing::subscriber::set_default(subscriber);
+    for (does, how, happened) in [
+        (Does::Refuses, "Refused(\"revision_conflict\")", "Some(No)"),
+        (
+            Does::IsOut,
+            "Refused(\"group_store_unavailable\")",
+            "Some(No)",
+        ),
+        (Does::Panics, "Broke", "Some(No)"),
+    ] {
+        lines.0.lock().unwrap().clear();
+        let _ = world(does).await.list().await;
+        let text = String::from_utf8(lines.0.lock().unwrap().clone()).unwrap();
+        let ends: Vec<_> = text
+            .lines()
+            .filter(|line| line.contains("a request ended"))
+            .collect();
+        assert_eq!(ends.len(), 1, "{text}");
+        for part in [
+            "method=\"group.list\"",
+            "principal=\"principal\"",
+            &format!("how={how}"),
+            &format!("happened={happened}"),
+            "took_ms=",
+            "run=",
+        ] {
+            assert!(ends[0].contains(part), "{part}: {}", ends[0]);
+        }
+        assert_eq!(ends[0].matches("run{").count(), 1, "{}", ends[0]);
     }
 }

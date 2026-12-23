@@ -278,7 +278,10 @@ async fn spec_gwcall_011_a_call_an_area_answers_is_journaled_when_denied() {
     let denials: Vec<_> = records
         .iter()
         .filter(|record| record.event == SessionEvent::Denied)
-        .map(|record| record.method.as_deref())
+        .map(|record| {
+            let who = record.principal.as_ref().map(PrincipalId::as_str);
+            (record.method.as_deref(), who)
+        })
         .collect();
-    assert_eq!(denials, [Some("group.list")]);
+    assert_eq!(denials, [(Some("group.list"), Some("principal"))]);
 }

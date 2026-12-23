@@ -1164,7 +1164,10 @@ product route fixture they build on is `pub` behind the gateway's
 `test-support` feature. The default log filter in `core/logging.rs` names every
 Nessa crate the gateway is built from: a filter of named targets drops the rest.
 
-Every request takes one way in, [`nessa-gateway-frame`](../crates/nessa-gateway-frame/src/lib.rs).
+Requests take one way in, [`nessa-gateway-frame`](../crates/nessa-gateway-frame/src/lib.rs),
+once their method has moved to an area. `group.*` has. `answered_by_areas!` in
+`crates/nessa-gateway/src/product/areas.rs` lists the moved ones, and the table
+says where each kind belongs.
 Its rules are [one way into the gateway](../design/features/gateway/gateway-call.md);
 its chart and model are [Carry one request through the gateway](state/services/gateway/gateway-call.md).
 
@@ -1191,8 +1194,8 @@ keeps the record of how a request ended.
 `nessa-server` puts an area together and hands its `Routes` to `nessa-gateway`,
 which never names an area. An area holds only the ports it uses and never depends
 on another area. It decodes nothing, limits nothing and asks no policy: the way
-in did that before a handler runs. An area crate with nothing in it yet is waiting for its methods, which `nessa-gateway`
-still answers.
+in did that before a handler runs. `nessa-gateway` still answers
+the methods that have not moved.
 
 A lane is a pool of places shared by every socket, kept apart so one kind of
 work can't hold up another:

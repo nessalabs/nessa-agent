@@ -319,8 +319,8 @@ pub struct AccountRoutes {
     pub sessions: Option<Arc<dyn nessa_auth::application::session::SessionJournal>>,
     pub admin: Option<Arc<dyn CredentialAdmin>>,
     pub windows: Option<Arc<dyn nessa_auth::application::credential_admin::WindowCredentials>>,
-    /// The organization's groups (`group.*`). `None` answers
-    /// `group_store_unavailable`.
+    /// The organization's groups, for the budgets and owners that name one.
+    /// `group.*` itself is answered by its area.
     pub groups: Option<Arc<dyn GroupAdmin>>,
     pub people: Option<Arc<dyn nessa_auth::application::people_admin::PersonAdmin>>,
     pub hosted_people: Option<HostedPeopleRoutes>,
@@ -578,6 +578,10 @@ impl ProductRouteState {
     pub fn with_areas(mut self, areas: nessa_gateway_frame::Routes) -> Self {
         self.areas = Arc::new(super::areas::set_up(&self.areas, areas));
         self
+    }
+
+    pub fn methods_not_set_up(&self) -> Vec<&'static str> {
+        self.areas.routes().waiting()
     }
 
     pub fn with_live_docs(mut self, hub: crate::live_docs::DocHub) -> Self {

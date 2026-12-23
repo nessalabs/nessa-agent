@@ -6,20 +6,22 @@ use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_frame::{
     AdmittedAs, Allowed, End, Ends, Gate, How, NotAdmitted, Refusal, Routes, WayIn, Wire,
 };
-use nessa_protocol::product::generated::MAX_PAYLOAD_BYTES;
+use nessa_product_values::{ErrorCode, SharedRefusal};
 use nessa_protocol::product::methods;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::domain::agent_execution::executions::{Initiation, Initiator};
 use nessa_telemetry::Run;
 use serde_json::Value;
+use tracing::Instrument;
 
 use super::admission::Admitted;
 use super::request_runs;
 use super::session_journal::SocketJournal;
 use super::socket::{
-    admission_code, current_identity, failure, failure_with_details, success, valid_product_request,
+    admission_code, current_identity, failure, failure_with_details, fits, success,
+    valid_product_request,
 };
-use super::state::ProductRouteState;
+use super::state::{note_limit, ProductRouteState};
 
 macro_rules! answered_by_areas {
     ($($method:ident)*) => {
@@ -88,8 +90,11 @@ impl Wire for SocketWire {
 
     fn answer(&self, frame: &str, answer: &Value) -> Option<OutgoingMessage> {
         let message = success(frame, answer);
-        let text = message.to_wire_text().ok()?;
-        (text.len() <= MAX_PAYLOAD_BYTES as usize).then_some(message)
+        if !fits(&message) {
+            note_limit("product.max_payload_bytes");
+            return None;
+        }
+        Some(message)
     }
 
     fn refusal(&self, frame: &str, refusal: Refusal) -> OutgoingMessage {
@@ -158,52 +163,46 @@ struct RunEnds {
 
 impl Ends for RunEnds {
     fn ended(&self, end: &End) {
+        self.record(end, "a request ended");
         match &end.how {
-            How::Answered => {}
+            How::Answered | How::CallerLeft => {}
             How::Refused(code) => self.refused(end, code),
-            How::LaneFull { .. } => self.refused(end, "temporarily_unavailable"),
-            How::Broke => self.lost(end, "broke"),
-            How::DeadlinePassed => self.lost(end, "deadline_passed"),
-            How::CallerLeft => tracing::info!(
-                method = end.method,
-                happened = ?end.happened,
-                "the caller left before the answer"
-            ),
+            How::LaneFull { .. } => self.refused(end, SharedRefusal::Busy.code()),
+            How::Broke => request_runs::broke(&self.run, end.method, "broke"),
+            How::DeadlinePassed => {
+                request_runs::broke(&self.run, end.method, "deadline_passed");
+            }
         }
     }
 
     fn ended_late(&self, end: &End) {
-        tracing::warn!(
-            method = end.method,
-            how = ?end.how,
-            happened = ?end.happened,
-            took_ms = end.took.as_millis() as u64,
-            "work ended after its answer was due"
-        );
+        self.record(end, "a request's work ended after its answer");
     }
 
     fn carry(&self, work: BoxFuture<'static, ()>) -> BoxFuture<'static, ()> {
-        Box::pin(request_runs::carried(&self.run, work))
+        Box::pin(self.run.carry(work.in_current_span()))
     }
 }
 
 impl RunEnds {
+    fn record(&self, end: &End, message: &'static str) {
+        tracing::info!(
+            run = %self.run.id(),
+            method = end.method,
+            principal = end.session.context().principal_id().as_str(),
+            how = ?end.how,
+            happened = ?end.happened,
+            took_ms = end.took.as_millis() as u64,
+            "{message}"
+        );
+    }
+
     fn refused(&self, end: &End, code: &str) {
         super::conversation::trace_refused(end.method, code);
         request_runs::told(&self.run, end.method, code);
         if let Some(journal) = self.journal.as_ref().filter(|_| code == "forbidden") {
             journal.denied(&end.session, end.method);
         }
-    }
-
-    fn lost(&self, end: &End, problem: &str) {
-        tracing::error!(
-            method = end.method,
-            happened = ?end.happened,
-            problem,
-            "the answer to a request was lost"
-        );
-        request_runs::broke(&self.run, end.method, problem);
     }
 }
 

@@ -40,8 +40,12 @@ impl GroupAdmin for Registry {
         Box::pin(async { Err(AccessError::Denied) })
     }
 
-    fn groups<'a>(&'a self, _: &'a OrganizationId) -> PortFuture<'a, GroupsView, GroupAdminError> {
-        Box::pin(async {
+    fn groups<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+    ) -> PortFuture<'a, GroupsView, GroupAdminError> {
+        Box::pin(async move {
+            assert_eq!(organization.as_str(), "acme");
             if let Some(error) = *self.fails.lock().unwrap() {
                 return Err(error);
             }
@@ -58,12 +62,10 @@ impl GroupAdmin for Registry {
                     named("design", Some("root"), "Design"),
                     named("root", None, "All"),
                 ],
-                members: vec![GroupMember {
-                    group: group("design"),
-                    membership: MembershipId::new("ada-here").unwrap(),
-                    principal: PrincipalId::new("ada").unwrap(),
-                    name: Some(PersonName::new("Ada").unwrap()),
-                }],
+                members: vec![
+                    member("ada-here", "ada", "Ada"),
+                    member("ben-here", "ben", "Ben"),
+                ],
             })
         })
     }
@@ -85,7 +87,7 @@ impl GroupAdmin for Registry {
 }
 
 #[derive(Default)]
-struct Names(Option<(&'static str, u64)>);
+struct Names(Option<(BTreeMap<&'static str, &'static str>, Option<u64>)>);
 
 impl PersonAdmin for Names {
     fn rename<'a>(&'a self, _: PersonRenameRequest) -> PortFuture<'a, u64, PersonAdminError> {
@@ -102,13 +104,17 @@ impl PersonAdmin for Names {
 
     fn names_with_revision<'a>(
         &'a self,
-        _: &'a OrganizationId,
+        organization: &'a OrganizationId,
         people: &'a [PrincipalId],
     ) -> PortFuture<'a, (BTreeMap<PrincipalId, PersonName>, Option<u64>), PersonAdminError> {
         Box::pin(async move {
-            let (name, revision) = self.0.ok_or(PersonAdminError::Unavailable)?;
-            let named = |person: &PrincipalId| (person.clone(), PersonName::new(name).unwrap());
-            Ok((people.iter().map(named).collect(), Some(revision)))
+            assert_eq!(organization.as_str(), "acme");
+            let (names, revision) = self.0.as_ref().ok_or(PersonAdminError::Unavailable)?;
+            let named = |person: &PrincipalId| {
+                let name = PersonName::new(*names.get(person.as_str())?).unwrap();
+                Some((person.clone(), name))
+            };
+            Ok((people.iter().filter_map(named).collect(), *revision))
         })
     }
 }
@@ -199,6 +205,15 @@ fn group(id: &str) -> GroupId {
     GroupId::new(id).unwrap()
 }
 
+fn member(membership: &str, principal: &str, name: &str) -> GroupMember {
+    GroupMember {
+        group: group("design"),
+        membership: MembershipId::new(membership).unwrap(),
+        principal: PrincipalId::new(principal).unwrap(),
+        name: Some(PersonName::new(name).unwrap()),
+    }
+}
+
 fn invalid<E>() -> Option<Refused<E>> {
     Some(Refused::Shared(SharedRefusal::InvalidRequest))
 }
@@ -223,22 +238,27 @@ async fn groups_are_listed_root_first_with_their_member_counts() {
         .iter()
         .map(|group| (group.id.as_str(), group.member_count))
         .collect();
-    assert_eq!(seen, [("root", 0), ("design", 1)]);
+    assert_eq!(seen, [("root", 0), ("design", 2)]);
 }
 
 #[tokio::test]
 async fn members_carry_the_names_people_have_now() {
-    for (names, expected) in [
-        (Names(Some(("Ada L", 9))), ("Ada L", 9)),
-        (Names::default(), ("Ada", 7)),
+    let now = |revision| Names(Some((BTreeMap::from([("ben", "Ben K")]), revision)));
+    for (names, revision, expected) in [
+        (now(Some(9)), 9, ["Ada", "Ben K"]),
+        (now(None), 7, ["Ada", "Ben K"]),
+        (Names::default(), 7, ["Ada", "Ben"]),
     ] {
-        let world = world(names);
-        let page: GroupMembersResult = world
+        let page: GroupMembersResult = world(names)
             .ask::<GroupMembers>(json!({ "groupId": "design" }))
             .await
             .unwrap();
-        assert_eq!(page.members[0].display_name.as_deref(), Some(expected.0));
-        assert_eq!(page.revision, expected.1);
+        let seen: Vec<_> = page
+            .members
+            .iter()
+            .map(|member| member.display_name.as_deref().unwrap())
+            .collect();
+        assert_eq!((page.revision, seen), (revision, expected.to_vec()));
     }
 }
 
@@ -317,7 +337,12 @@ async fn each_new_group_gets_an_id_of_its_own() {
     let second = world.ask::<GroupCreate>(params).await.unwrap();
     assert_ne!(first.group_id, second.group_id);
     let asked = world.registry.changed.lock().unwrap();
-    assert_eq!(asked[0].change.group().as_str(), first.group_id);
+    let expected = GroupChange::Create {
+        id: group(&first.group_id),
+        parent: group("root"),
+        name: GroupName::new("Design").unwrap(),
+    };
+    assert_eq!(asked[0].change, expected);
 }
 
 #[tokio::test]
@@ -366,7 +391,7 @@ async fn an_id_or_a_name_no_group_holds_reaches_no_registry() {
 }
 
 #[tokio::test]
-async fn spec_livedoc_015_only_a_saved_change_asks_who_reaches_what() {
+async fn spec_livedoc_015_a_change_that_may_be_saved_asks_who_reaches_what() {
     let world = world(Names::default());
     let delete = || json!({ "revision": 3, "groupId": "design" });
     world.ask::<GroupList>(json!({})).await.unwrap();
@@ -376,6 +401,9 @@ async fn spec_livedoc_015_only_a_saved_change_asks_who_reaches_what() {
     *world.registry.fails.lock().unwrap() = Some(GroupAdminError::Capacity);
     world.refuses::<GroupDelete>(delete()).await.unwrap();
     assert_eq!(world.told(), 1);
+    *world.registry.fails.lock().unwrap() = Some(GroupAdminError::Unavailable);
+    world.refuses::<GroupDelete>(delete()).await.unwrap();
+    assert_eq!(world.told(), 2);
 }
 
 async fn ends<M: Method>(params: serde_json::Value, rules: &[(GroupRefusal, &str)])

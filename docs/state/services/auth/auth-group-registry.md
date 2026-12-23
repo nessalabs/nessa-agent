@@ -15,6 +15,8 @@ sources:
   - crates/nessa-auth/src/application/group_admin.rs
   - crates/nessa-auth/src/adapters/local/registry/groups.rs
   - crates/nessa-gateway-people/src/groups/changes.rs
+  - crates/nessa-gateway-people/src/groups/reads.rs
+  - crates/nessa-gateway-people/src/groups/refusals.rs
   - verification/eval/enterprise/stories/groups-two-edits.ts
   - verification/eval/enterprise/stories/groups-delete.ts
   - verification/eval/enterprise/stories/groups-delete-empty.ts

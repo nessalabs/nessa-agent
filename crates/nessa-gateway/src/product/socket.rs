@@ -4309,12 +4309,15 @@ fn correlatable_invalid_request(text: &str) -> Option<OutgoingMessage> {
     Some(failure(request_id, "invalid_request"))
 }
 
-pub(super) fn bounded_success(id: &str, payload: &impl serde::Serialize) -> OutgoingMessage {
-    let response = success(id, payload);
-    if response
+pub(super) fn fits(response: &OutgoingMessage) -> bool {
+    response
         .to_wire_text()
         .is_ok_and(|text| text.len() <= MAX_PAYLOAD_BYTES as usize)
-    {
+}
+
+pub(super) fn bounded_success(id: &str, payload: &impl serde::Serialize) -> OutgoingMessage {
+    let response = success(id, payload);
+    if fits(&response) {
         response
     } else {
         failure(id, "response_too_large")

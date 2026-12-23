@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nessa_auth::application::group_admin::GroupChangeRequest;
+use nessa_auth::application::group_admin::{GroupAdminError, GroupChangeRequest};
 use nessa_auth::domain::{GroupChange, GroupId, GroupName, MembershipId};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::SharedRefusal;
@@ -33,8 +33,10 @@ impl GroupsArea {
             at: self.clock.unix_seconds(),
         };
         let changed = self.groups.change(request, &self.owned_work).await;
+        if matches!(changed, Ok(_) | Err(GroupAdminError::Unavailable)) {
+            self.reaches.may_have_changed();
+        }
         let changed = changed.map_err(unchanged)?;
-        self.reaches.may_have_changed();
         Ok(GroupChangeResult {
             revision: changed.revision,
             group_id,

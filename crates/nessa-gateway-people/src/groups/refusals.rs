@@ -43,7 +43,7 @@ macro_rules! reads {
 }
 
 macro_rules! changes {
-    ($($error:ident { $($rule:ident => $code:ident,)* })*) => {
+    ($($error:ident { $($rule:ident => $code:ident,)* } never { $($never:ident)* })*) => {
         reads! { $($error)* }
         $(
             impl Unchanged for $error {
@@ -52,7 +52,7 @@ macro_rules! changes {
                 fn rule(refusal: GroupRefusal) -> Option<Self> {
                     match refusal {
                         $(GroupRefusal::$rule => Some(Self::$code),)*
-                        _ => None,
+                        $(GroupRefusal::$never => None,)*
                     }
                 }
             }
@@ -67,11 +67,11 @@ changes! {
         ParentNotFound => GroupParentNotFound,
         TooDeep => GroupTooDeep,
         MemberNotFound => GroupMemberNotFound,
-    }
+    } never { NotFound RootFixed Cycle HasChildren OwnsResources Shared AlreadyMember NotMember IdTaken }
     GroupRenameError {
         NotFound => GroupNotFound,
         MemberNotFound => GroupMemberNotFound,
-    }
+    } never { ParentNotFound RootFixed Cycle TooDeep HasChildren OwnsResources Shared AlreadyMember NotMember IdTaken }
     GroupMoveError {
         NotFound => GroupNotFound,
         ParentNotFound => GroupParentNotFound,
@@ -79,7 +79,7 @@ changes! {
         Cycle => GroupCycle,
         TooDeep => GroupTooDeep,
         MemberNotFound => GroupMemberNotFound,
-    }
+    } never { HasChildren OwnsResources Shared AlreadyMember NotMember IdTaken }
     GroupDeleteError {
         NotFound => GroupNotFound,
         RootFixed => GroupRootFixed,
@@ -87,17 +87,17 @@ changes! {
         OwnsResources => GroupOwnsResources,
         Shared => GroupHasShares,
         MemberNotFound => GroupMemberNotFound,
-    }
+    } never { ParentNotFound Cycle TooDeep AlreadyMember NotMember IdTaken }
     GroupAddMemberError {
         NotFound => GroupNotFound,
         RootFixed => GroupRootFixed,
         AlreadyMember => GroupAlreadyMember,
         MemberNotFound => GroupMemberNotFound,
-    }
+    } never { ParentNotFound Cycle TooDeep HasChildren OwnsResources Shared NotMember IdTaken }
     GroupRemoveMemberError {
         NotFound => GroupNotFound,
         RootFixed => GroupRootFixed,
         NotMember => GroupNotMember,
         MemberNotFound => GroupMemberNotFound,
-    }
+    } never { ParentNotFound Cycle TooDeep HasChildren OwnsResources Shared AlreadyMember IdTaken }
 }

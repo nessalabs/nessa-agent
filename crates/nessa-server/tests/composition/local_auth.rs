@@ -551,11 +551,11 @@ async fn startup_records_offline_credential_rotations_once() {
     }
 
     let leader = super::super::leader::lead(&config).await.unwrap();
-    drop(
-        product_state(&config, Arc::new(StartupClock), None, &leader)
-            .await
-            .unwrap(),
-    );
+    let product = product_state(&config, Arc::new(StartupClock), None, &leader)
+        .await
+        .unwrap();
+    assert!(product.routes.methods_not_set_up().is_empty());
+    drop(product);
     leader.release().await.unwrap();
     assert_eq!(log.load().await.unwrap(), captured);
 }
