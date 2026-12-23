@@ -11,7 +11,7 @@
         "owner_phone_test_support",
         "catalogue_receiver_store"
       ],
-      "files": 63
+      "files": 62
     },
     {
       "from": "crates/nessa-mcp-authorization/src/infrastructure/mod.rs",

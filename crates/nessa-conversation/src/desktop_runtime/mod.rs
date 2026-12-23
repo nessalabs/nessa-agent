@@ -9,4 +9,3 @@
 //! even when it uses identical runtime content.
 pub mod application;
 pub mod domain;
-pub mod infrastructure;

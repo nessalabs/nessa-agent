@@ -70,6 +70,7 @@ nessa-webhooks = { path = "../nessa-webhooks" }
 nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-backup = { path = "../nessa-backup" }
 nessa-conversation = { path = "../nessa-conversation" }
+nessa-conversation-local = { path = "../nessa-conversation-local" }
 nessa-conversation-stores = { path = "../nessa-conversation-stores" }
 nessa-changes = { path = "../nessa-changes" }
 nessa-changes-git = { path = "../nessa-changes-git" }

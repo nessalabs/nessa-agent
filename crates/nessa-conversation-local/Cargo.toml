@@ -1,0 +1,39 @@
+[package]
+name = "nessa-conversation-local"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The files, sockets and HTTP of this computer behind nessa-conversation's ports"
+
+[dependencies]
+nessa-conversation = { path = "../nessa-conversation" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
+nessa-auth = { path = "../nessa-auth" }
+nessa-https-archives = { path = "../nessa-https-archives" }
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-telemetry = { path = "../nessa-telemetry" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
+async-trait = "0.1"
+futures-util = "0.3"
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider", "http2", "stream", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "time", "io-util", "io-std"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+nessa-agent-domain = { path = "../nessa-agent-domain" }
+nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }
+nessa-conversation-core = { path = "../nessa-conversation-core" }
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
+nessa-mcp-client = { path = "../nessa-mcp-client" }
+tempfile = "3"
+tokio = { version = "1", features = ["process", "test-util"] }
+
+[lints]
+workspace = true
