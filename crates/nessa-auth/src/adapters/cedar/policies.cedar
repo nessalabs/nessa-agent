@@ -432,7 +432,7 @@ forbid (
 )
 unless {
     resource has appAsks && resource has appRights &&
-    !resource.appAsks.containsAny(["environment", "linkedFiles", "otherChat"]) &&
+    !resource.appAsks.containsAny(["environment", "linkedFiles", "otherChat", "decisionsCall"]) &&
     (!resource.appAsks.contains("webPage") ||
         resource.appRights.containsAny([
             { group: "workspace", access: "change", reach: "own" },

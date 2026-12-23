@@ -763,6 +763,15 @@ fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
             &["startCall"],
         ))
     };
+    rows.push(deny(
+        "app-call-is-its-chats",
+        call(app_call(
+            STARTS_CALL,
+            Reach::Everywhere,
+            &AppRight::ALL,
+            &["startCall", "decisionsCall"],
+        )),
+    ));
     for chats in [AppRight::ChatsChange, AppRight::ChatsChangeEverywhere] {
         rows.push(allow(
             "app-call-changes-chats",

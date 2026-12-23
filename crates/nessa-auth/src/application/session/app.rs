@@ -132,6 +132,7 @@ pub enum AppCallAsk {
     StartLead,
     StartChat,
     StartCall,
+    DecisionsCall,
     /// A new conversation in a named environment.
     Environment,
     /// A message linking files or uploads from this computer.
@@ -148,6 +149,7 @@ impl AppCallAsk {
             Self::StartLead => "startLead",
             Self::StartChat => "startChat",
             Self::StartCall => "startCall",
+            Self::DecisionsCall => "decisionsCall",
             Self::Environment => "environment",
             Self::LinkedFiles => "linkedFiles",
             Self::WebPage => "webPage",

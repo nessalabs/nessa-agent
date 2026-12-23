@@ -612,6 +612,13 @@ fn spec_appright_018_a_call_says_it_starts_one() {
         asked(&mut call, Some("ch_aaaaaaaaaa")),
         everywhere(&[AppCallAsk::StartCall])
     );
+    for place in [json!("decisions"), json!(null)] {
+        let mut call = frame("voice.startCall", json!({ "place": place }));
+        assert_eq!(
+            asked(&mut call, None),
+            everywhere(&[AppCallAsk::StartCall, AppCallAsk::DecisionsCall])
+        );
+    }
 }
 
 #[test]

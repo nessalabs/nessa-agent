@@ -1083,6 +1083,7 @@ mod tests {
             AppCallAsk::FullAccess,
             AppCallAsk::StartLead,
             AppCallAsk::StartCall,
+            AppCallAsk::DecisionsCall,
             AppCallAsk::Environment,
         ] {
             assert!(

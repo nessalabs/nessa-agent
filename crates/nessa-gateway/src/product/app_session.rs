@@ -663,9 +663,6 @@ async fn dispatch(
             });
             super::terminal::dispatch(state, app, frame, link.as_ref()).await
         }
-        AppRightGroup::Voice if frame.params.get("place").is_some() => {
-            nothing_done(&frame.id, "forbidden")
-        }
         AppRightGroup::Voice => super::voice::dispatch(state, app, frame).await,
         AppRightGroup::Workspace if method == ProductMethod::ReferenceOpen => {
             super::app_references::open(state, session, frame).await
@@ -803,6 +800,9 @@ fn asked(
             } else {
                 AppRightReach::Everywhere
             };
+        }
+        "voice.startCall" if frame.params.get("place").is_some() => {
+            asked.asks.push(AppCallAsk::DecisionsCall);
         }
         "conversation.send" | "conversation.steer" => {
             let links = |key: &str| {

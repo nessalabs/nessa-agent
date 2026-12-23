@@ -486,7 +486,7 @@ authorizes by, so it is never handed to that one.
   (plugin-runs-command, read-types-nothing).
 - APPRIGHT-018: `spec_appright_018_*` in
   `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
-  (call-needs-the-chat, no-decisions-call), `app-call-changes-chats` in the
+  (call-needs-the-chat, no-decisions-call), `app-call-changes-chats` and `app-call-is-its-chats` in the
   `nessa-auth` policy table, and eval story
   `verification/eval/desktop/stories/app-right-voice.ts` over a running gateway
   (plugin-starts-call).
