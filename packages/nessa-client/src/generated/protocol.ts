@@ -54,6 +54,10 @@ export interface GatewayError {
   /** Server-provided explanation of the rejection. */
 
   message: string
+  /**
+   * What a refused call may have done. After no, nothing happened and calling again is safe. After unknown, it may have happened, so read the state first.
+   */
+  applied: "no" | "unknown"
   /** Optional structured context; its shape depends on the error code. */
 
   details?: unknown
@@ -256,6 +260,7 @@ export const RuntimeStatus = {
   Unavailable: "unavailable",
   Error: "error",
 } as const
+export const Applied = { No: "no", Unknown: "unknown" } as const
 export const ClientPlatform = {
   Node: "node",
   Browser: "browser",

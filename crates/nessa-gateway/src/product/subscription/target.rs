@@ -26,7 +26,7 @@ use crate::product::{
     conversation::{caller, read_view, trace_conversation_index},
     passive_read::deadlines::{PASSIVE_READ_TIMEOUT, RECORD_SEND_TIMEOUT},
     read_access,
-    socket::{admit_now, failure, success},
+    socket::{admit_now, nothing_done, success},
     state::{note_limit, ProductRouteState},
 };
 use crate::timer::clock;
@@ -1179,7 +1179,7 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
     let refuse = |code: &str, slot: Arc<OwnedSemaphorePermit>| {
         drop(deliveries.offer(
             &id,
-            Outgoing::Reply(failure(&request, code)),
+            Outgoing::Reply(nothing_done(&request, code)),
             Deadline::Last(clock::now() + DELIVERY_TIMEOUT),
             Some(slot),
         ));

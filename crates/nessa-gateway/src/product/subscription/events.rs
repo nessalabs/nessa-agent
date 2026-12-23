@@ -10,7 +10,7 @@ use crate::conversation::application::{
     ConversationEventError, ConversationService, EventProgress, ThreadEvent,
 };
 use crate::product::conversation::caller;
-use crate::product::socket::{failure, success};
+use crate::product::socket::{nothing_done, success};
 use crate::product::ProductRouteState;
 use crate::timer::clock;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -57,7 +57,7 @@ pub(super) async fn run(run: Run) {
         ($code:expr) => {{
             drop(deliveries.offer(
                 &id,
-                Outgoing::Reply(failure(&request, $code)),
+                Outgoing::Reply(nothing_done(&request, $code)),
                 Deadline::Last(clock::now() + DELIVERY_TIMEOUT),
                 slot.take(),
             ));

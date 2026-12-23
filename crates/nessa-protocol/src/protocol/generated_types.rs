@@ -11,6 +11,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use nessa_product_values::Applied;
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ClientInfo {
@@ -51,6 +53,7 @@ pub struct GatewayError {
     pub code: String,
     /// Server-provided explanation of the rejection.
     pub message: String,
+    pub applied: Applied,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     /// Optional structured context; its shape depends on the error code.
     pub details: Option<serde_json::Value>,
@@ -227,6 +230,11 @@ pub struct WebhookStatus {
     /// Most recent non-attempt refusal in this process; it can remain after progress and is not current authority or a delivery outcome.
     pub last_refusal: Option<WebhookRefusal>,
 }
+pub fn wire_shape_applied(value: &Value) -> bool {
+    value
+        .as_str()
+        .is_some_and(|text| ["no", "unknown"].contains(&text))
+}
 pub fn wire_shape_gateway_error(value: &Value) -> bool {
     value.as_object().is_some_and(|object| {
         object.get("code").is_some_and(|field| {
@@ -235,12 +243,15 @@ pub fn wire_shape_gateway_error(value: &Value) -> bool {
         }) && object.get("message").is_some_and(|field| {
             let _ = field;
             field.is_string()
+        }) && object.get("applied").is_some_and(|field| {
+            let _ = field;
+            wire_shape_applied(field)
         }) && object.get("details").is_none_or(|field| {
             let _ = field;
             true
         }) && object
             .keys()
-            .all(|key| ["code", "message", "details"].contains(&key.as_str()))
+            .all(|key| ["code", "message", "applied", "details"].contains(&key.as_str()))
     })
 }
 pub fn wire_shape_res_frame(value: &Value) -> bool {

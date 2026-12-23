@@ -8,7 +8,7 @@ use crate::conversation::application::{
 use crate::product::{
     artifacts::own_session,
     conversation::caller,
-    socket::{admit_now, failure, success},
+    socket::{admit_now, nothing_done, success},
     state::ProductRouteState,
 };
 use crate::timer::clock;
@@ -153,7 +153,7 @@ pub(super) async fn run(run: Run) {
     let refuse = |code: &str, slot: Arc<OwnedSemaphorePermit>| {
         drop(deliveries.offer(
             &id,
-            Outgoing::Reply(failure(&request, code)),
+            Outgoing::Reply(nothing_done(&request, code)),
             Deadline::Last(clock::now() + DELIVERY_TIMEOUT),
             Some(slot),
         ));

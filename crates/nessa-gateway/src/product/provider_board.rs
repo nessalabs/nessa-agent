@@ -1,6 +1,6 @@
 use super::issues::requested_owner;
 use super::provider_probe::{guarded, project_admission, Purpose};
-use super::socket::{admit_now, bounded_success, failure};
+use super::socket::{admit_now, bounded_success, failure, read_only};
 use super::state::ProductRouteState;
 use crate::providers::{
     board::{DiscussKey, Job, MirrorJob, Open, Scope, Withheld},
@@ -571,6 +571,10 @@ impl Ticket {
             mut response,
         } = self;
         let id = response.id.clone();
+        let method = match close {
+            Some(_) => product_method::PROVIDERS_CLOSE_ISSUE,
+            None => product_method::ISSUE_LIST,
+        };
         let result = tokio::spawn(async move {
             if let Some(snapshot) = close {
                 let probe = state.probe_for(&session).ok_or(UNAVAILABLE)?;
@@ -629,11 +633,12 @@ impl Ticket {
             Ok((bounded_success(&response.id, &payload), Some(*guards)))
         })
         .await;
-        match result {
+        let (message, guards) = match result {
             Ok(Ok(answer)) => answer,
             Ok(Err(code)) => (failure(&id, code), None),
             Err(_) => (failure(&id, UNAVAILABLE), None),
-        }
+        };
+        (read_only(method, message), guards)
     }
 }
 

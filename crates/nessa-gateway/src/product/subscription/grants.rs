@@ -13,7 +13,7 @@ use crate::conversation::application::{
 };
 use crate::product::{
     read_access::{self, paired_receiver},
-    socket::{failure, success},
+    socket::{nothing_done, success},
 };
 use crate::timer::clock;
 use nessa_protocol::product::generated::{
@@ -70,7 +70,7 @@ pub(super) async fn run(run: Run) {
     let refuse = |code: &str, slot: Arc<OwnedSemaphorePermit>| {
         drop(deliveries.offer(
             &id,
-            Outgoing::Reply(failure(&request, code)),
+            Outgoing::Reply(nothing_done(&request, code)),
             Deadline::Last(clock::now() + DELIVERY_TIMEOUT),
             Some(slot),
         ));

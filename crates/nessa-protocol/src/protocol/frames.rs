@@ -4,6 +4,7 @@ use super::generated_types::{
     wire_shape_event_frame, wire_shape_res_frame, GatewayError, RESPONSE_PRESENCE,
 };
 use super::json::unique_value;
+use nessa_product_values::Applied;
 use serde::de::Error;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Error as JsonError, Value};
@@ -116,9 +117,20 @@ impl ResponseFrame {
             error: Some(GatewayError {
                 code: code.to_string(),
                 message: message.to_string(),
+                applied: Applied::Unknown,
                 details,
             }),
         }
+    }
+
+    /// The same frame, saying what a refused call may have done. A refusal
+    /// that nobody says this of answers [`Applied::Unknown`].
+    #[must_use]
+    pub fn applied(mut self, applied: Applied) -> Self {
+        if let Some(error) = &mut self.error {
+            error.applied = applied;
+        }
+        self
     }
 }
 
@@ -185,7 +197,8 @@ mod tests {
                 frame["payload"] = Value::Null;
             }
             if index & 1 != 0 {
-                frame["error"] = serde_json::json!({"code":"refused", "message":""});
+                frame["error"] =
+                    serde_json::json!({"code":"refused", "message":"", "applied":"no"});
             }
             assert_eq!(
                 OutgoingMessage::decode(&frame.to_string()).is_ok(),
@@ -197,6 +210,35 @@ mod tests {
             OutgoingMessage::decode(r#"{"type":"res","id":"1","ok":true,"payload":null}"#).unwrap();
         assert!(
             matches!(null, OutgoingMessage::Response(frame) if frame.payload == Some(Value::Null))
+        );
+    }
+
+    #[test]
+    fn spec_contract_019_a_refusal_says_whether_it_may_have_happened() {
+        let refusal = ResponseFrame::failure("1", "refused", "");
+        let read = |frame: ResponseFrame| serde_json::to_value(frame).unwrap()["error"].clone();
+        assert_eq!(read(refusal.clone())["applied"], "unknown");
+        assert_eq!(read(refusal.applied(Applied::No))["applied"], "no");
+        for applied in [None, Some("yes"), Some("No")] {
+            let mut error = serde_json::json!({"code":"refused", "message":""});
+            if let Some(applied) = applied {
+                error["applied"] = applied.into();
+            }
+            let frame = serde_json::json!({"type":"res", "id":"1", "ok":false, "error":error});
+            assert!(!wire_shape_res_frame(&frame), "{applied:?}");
+            assert!(serde_json::from_value::<ResponseFrame>(frame).is_err());
+        }
+    }
+
+    #[test]
+    fn spec_contract_019_the_schema_spells_the_same_two_answers() {
+        let common: Value =
+            serde_json::from_str(include_str!("../../../../protocol/schemas/v1/common.json"))
+                .unwrap();
+        let spelled = [Applied::No, Applied::Unknown].map(Applied::as_str);
+        assert_eq!(
+            common["$defs"]["Applied"]["enum"],
+            serde_json::json!(spelled)
         );
     }
 
