@@ -410,7 +410,7 @@ was.
 `mcp.sendMessage` puts an app's text into its conversation as the person's
 turn, written by the app; `mcp.updateModelContext` holds what a mount gives
 the model until a message carries it. Both run in the conversation service
-(`service/tools/app_calls.rs`, with the submission path in `service.rs`), and what
+(`service/tools/app_calls.rs`, with the submission path in `service/sending/submit.rs`), and what
 a conversation's apps hold is `app_reviews.rs`'s, under its one lock. The
 wire contract is [protocol/README.md](../../protocol/README.md#an-mcp-apps-calls).
 
@@ -830,8 +830,8 @@ requests; what they may carry is `mcpAppRequestProblem.message` and
 client refuses early only what the schema refuses at the wire; blank text,
 both parts together and the structure's shape stay the gateway's (M3, C3,
 C4). Both wait `mcpAppDeadlines.callToolMs`. Whether a refusal is certain is
-`rejectedBeforeDispatch`'s one reading of each code
-(`application/conversation-mutation-error.ts`), the same for every method: `turn_running` and `mcp_cancelled` are certain, and
+the gateway's `applied` (SESSAREA-016), which the client reads whatever the code
+(CALL-011): `turn_running` and `mcp_cancelled` are certain, and
 `mcp_cancelled` from either method means nothing was sent or held.
 
 **Recorded limit.** No published deadline covers opening a closed
@@ -852,7 +852,7 @@ gives up first gets the uncertain outcome a lost answer always is, as
 | K6 | a server name outside 1 to `maxMcpNameBytes` UTF-8 bytes | `TypeError` before any request | 2b |
 | K7 | a message answer without `executionId`, an empty one, one past `maxExecutionIdBytes`, one with a lone surrogate, or with an unknown field | `NessaMcpAppError{code: undefined, uncertain: true}` | 2b |
 | K8 | a context answer acknowledging another `requestId`, or `applied: false`, which the gateway does not answer a context it took (`product/mcp_apps.rs` builds its one success `applied: true`) | `NessaMcpAppError{code: undefined, uncertain: true}`; other methods' `applied` is unchanged | 2b |
-| K9 | `turn_running` | `NessaMcpAppError{code: turn_running, uncertain: false}`; each other code as `rejectedBeforeDispatch` reads it | 2b |
+| K9 | `turn_running` | `NessaMcpAppError{code: turn_running, uncertain: false}`; each other code as the gateway's `applied` says | 2b |
 | K10 | a view's `messages[].app` / `pending[].app` malformed, or a pending entry's author differs from its message's | view refused | 2a |
 
 ### Tests (client)
@@ -893,15 +893,16 @@ bounds — stays the gateway's and the client's to say.
   `ServerAnswer` when the client is certain of it; `invalid` with the
   client's words when `mcpAppRequestProblem.message` / `.context` refuse it
   before anything is sent; or `uncertain`. Whether the gateway may have taken
-  the request is the client's to say (`NessaMcpAppError.uncertain`), and the
+  the request is the gateway's to say (`NessaMcpAppError.uncertain`), and the
   adapter asks it first: an uncertain error that the table would read as
   refused, busy or server-gone is `{kind: "uncertain", serverGone}`, never a
   refusal, so an app does not send again a message that may already be the
   conversation's turn. Only `temporarily_unavailable` (M15) and M14's codes
   (`audit_unavailable`, `conversation_storage_unavailable`,
   `agent_operation_failed`) can be answered after the agent may have the
-  message; `conversation_closed` and `mcp_session_unavailable` are uncertain
-  because the client cannot prove they were refused before dispatch. Only
+  message; each of these, `conversation_closed` and `mcp_session_unavailable`
+  too, is certain when the gateway says nothing happened (CALL-011): a full
+  lane's `temporarily_unavailable` is a certain busy. Only
   then is a code read through `outcomes` in `mcp-app-server.ts`, by
   `answerFor`, the same table `tools/call` reads, for its words and for
   whether the server is gone; `turn_running` is `{refused: "turn-running"}`,
@@ -915,9 +916,8 @@ bounds — stays the gateway's and the client's to say.
   | uncertain | `internal` "The request failed"; the notice too when the table places the code as server-gone | the same |
   | failed (no code, an answer not believed, a fault) | `internal` "The request failed", logged | the same |
 
-  So `temporarily_unavailable`, `conversation_closed` and
-  `mcp_session_unavailable` are uncertain, and `conversation_not_found` and
-  `conversation_deleted` are a certain server-gone.
+  So one code can be either, as the gateway says: `temporarily_unavailable`
+  from a full lane is certain, and from a call under way it is not.
 - **D-C. A context.** `text` from `contentText`, `structuredContentJson` as
   `JSON.stringify(structuredContent)`, absent parts left out: `{}`,
   `content: []` or only empty blocks send `{}`, a clear (C7). `{}` back means
@@ -999,8 +999,8 @@ bounds — stays the gateway's and the client's to say.
 | D2 | live | a non-text block, no `role: user`, or an empty list | — | `invalidParams` when read; nothing sent |
 | D3 | live | text empty after the join, past `MAX_MCP_MESSAGE_BYTES`, or a lone surrogate | — | `invalidParams`, with the client's words; nothing sent |
 | D4 | live | `turn_running`, `mcp_approval_denied` / `_expired`, `mcp_cancelled`, `invalid_request`, `mcp_request_too_large`, `mcp_app_unknown`, `mcp_server_mismatch` | — | `{isError: true}`; nothing in the transcript |
-| D5 | live | `temporarily_unavailable`, which the client marks uncertain | — | `internal` "The request failed": the agent may have the message, so it is not told as a refusal |
-| D6 | live | `conversation_not_found` / `_deleted` (certain); `conversation_closed` or `mcp_session_unavailable` (uncertain) | — | certain: `{isError: true}`; uncertain: `internal` "The request failed"; either way the "server has stopped" notice |
+| D5 | live | `temporarily_unavailable`, which the gateway could not call certain | — | `internal` "The request failed": the agent may have the message, so it is not told as a refusal |
+| D6 | live | `conversation_not_found` / `_deleted` (certain); `conversation_closed` or `mcp_session_unavailable`, certain only when the gateway says so | — | certain: `{isError: true}`; uncertain: `internal` "The request failed"; either way the "server has stopped" notice |
 | D7 | live | no code, an unbelieved answer, a fault | — | `internal` "The request failed", logged |
 | D8 | waiting | `within` passes | — | `internal` "timed out". A review still open may still be allowed, and its message lands labelled without the app being told (recorded limit, as for `tools/call`) |
 | D9 | message in review | each poll round while it waits | — | the card is drawn (origin app, ask message, `<tool> {"text":…}`). Allow → `{}`; Deny → `{isError: true}` |
@@ -1008,7 +1008,7 @@ bounds — stays the gateway's and the client's to say.
 | D11 | live | `ui/update-model-context` with text and/or `structuredContent` | — | `{text?, structuredContentJson?}` sent; `{}` |
 | D12 | live | `{}`, `content: []`, or only empty text blocks | — | `{}` sent (a clear); `{}` |
 | D13 | live | a part past `MAX_MCP_CONTEXT_BYTES`, or a lone surrogate | — | `invalidParams`; nothing sent |
-| D14 | live | `mcp_request_too_large`, `invalid_request`, `mcp_cancelled`, `mcp_app_unknown` (certain); `temporarily_unavailable`, `conversation_closed`, `mcp_session_unavailable` (uncertain) | — | certain: an error with the words, as for `tools/call`; uncertain: `internal` "The request failed", with the notice for a server gone |
+| D14 | live | `mcp_request_too_large`, `invalid_request`, `mcp_cancelled`, `mcp_app_unknown` (certain); `temporarily_unavailable`, `conversation_closed`, `mcp_session_unavailable` (certain only when the gateway says so) | — | certain: an error with the words, as for `tools/call`; uncertain: `internal` "The request failed", with the notice for a server gone |
 | D15 | one update in flight for this mount | a second update, or a clear, from the same mount | queued | sent once the first answers, whatever it answered; dropped unsent if, when its turn comes, the bridge has answered it (a timeout too) or the mount is released; another mount's goes at once |
 | D16 | no conversation port | either request | — | `methodNotFound`; capabilities omit both |
 | D17 | — | a view message or pending entry with `app` | — | the label "Sent by `<tool>`, from `<server>`"; the person's own messages carry none |

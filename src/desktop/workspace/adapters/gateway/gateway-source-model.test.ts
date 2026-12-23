@@ -128,7 +128,13 @@ describe("gateway selection requests", () => {
             "a",
             "request",
             undefined,
-            new NessaRpcError(code, "not parsed"),
+            new NessaRpcError(
+              code,
+              "not parsed",
+              undefined,
+              undefined,
+              uncertain ? "unknown" : "no",
+            ),
           ),
         ),
       )

@@ -1,12 +1,21 @@
 use super::*;
+use crate::application::session_key::conversation_session;
+use crate::application::SubmittedMessage;
 use crate::application::{ScheduleActor, ScheduledMessageStore, SelectionChange, SelectionRequest};
 use crate::conversation_test_support::ColdHistory;
 use crate::infrastructure::LocalScheduledMessages;
 use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::sessions::CommittedCompleteness;
+use nessa_agent_ports::agent_execution::sessions::CommittedFreshness;
+use nessa_agent_ports::agent_execution::sessions::CommittedSession;
+use nessa_agent_ports::agent_execution::sessions::SessionStorageLease;
 use nessa_agent_ports::agent_execution::sessions::{CommittedStatus, StorageFuture};
 use nessa_local_database::rusqlite::Connection;
+use nessa_session_view::domain::ConversationModelId;
+use nessa_session_view::view::ConversationDisposition;
 use std::collections::VecDeque;
 use std::sync::Mutex as StdMutex;
+use uuid::Uuid;
 
 #[tokio::test]
 async fn cold_history_recovers_the_saved_selection() {

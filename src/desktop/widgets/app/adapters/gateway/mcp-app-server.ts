@@ -37,6 +37,7 @@ import {
   NessaMcpAppError,
   NessaMcpResourceError,
   NessaRequestTooLargeError,
+  NessaSessionUnavailableError,
   type McpAppsApi,
   type McpReadResourceResult,
 } from "@nessa/client/internal"
@@ -280,16 +281,13 @@ function readResult(described: McpReadResourceResult, text: string): JsonObject 
   }
 }
 
-/**
- * Whether trying a release again may change the outcome. Not a release the
- * client refused to send (`TypeError`: an address it cannot carry), and not
- * one the gateway refused before applying it (`uncertain` false). A lost
- * answer, a closed socket, a timeout or a busy gateway (`temporarily_unavailable`,
- * which the client counts as uncertain) may all have left it untaken.
- */
 function releaseMayLand(error: unknown): boolean {
   if (error instanceof TypeError) return false
-  return !(error instanceof NessaConversationControlError) || error.uncertain
+  if (!(error instanceof NessaConversationControlError) || error.uncertain) return true
+  return (
+    error.code === ConversationErrorCode.TemporarilyUnavailable ||
+    error.cause instanceof NessaSessionUnavailableError
+  )
 }
 
 /**

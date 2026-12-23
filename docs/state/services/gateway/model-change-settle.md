@@ -18,6 +18,7 @@ sources:
   - crates/nessa-conversation/src/application/service/moving/model_changes.rs
   - crates/nessa-conversation/src/application/service/sending/scheduled_messages.rs
   - crates/nessa-conversation/src/application/service.rs
+  - crates/nessa-conversation/src/application/service/moving/selection.rs
   - crates/nessa-conversation/src/application/service/creating/opening_resources.rs
   - crates/nessa-conversation/src/application/environment.rs
   - crates/nessa-conversation/src/application/service/sending/mutation.rs
