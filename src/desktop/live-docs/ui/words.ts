@@ -1,3 +1,4 @@
+import type { Lost } from "../application/ports"
 import type { DocEnded, NotSaved } from "../model/doc"
 
 const overWords: Readonly<Record<DocEnded, string>> = {
@@ -20,11 +21,14 @@ export function overNote(reason: DocEnded): string {
   return overWords[reason]
 }
 
-export function notSavedNote(title: string, reason: NotSaved) {
+export function notSavedNote(title: string, { id, reason, words }: Lost) {
+  const typed = words.trim()
   return {
+    key: `live-doc:${id}`,
     title: title
       ? `Your last typing in ${title} wasn’t saved`
-      : "Your last typing wasn’t saved",
-    body: notSavedWords[reason],
+      : "Your last typing in a document wasn’t saved",
+    body: typed ? `${notSavedWords[reason]} You typed: ${typed}` : notSavedWords[reason],
+    ...(typed ? { details: typed, copyLabel: "Copy what you typed" } : {}),
   }
 }

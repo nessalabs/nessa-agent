@@ -7,20 +7,22 @@ export interface DocClient {
 }
 
 export interface DocLink {
-  follow(listener: (docs: DocsApi | undefined) => void): () => void
+  follow(listener: (docs: DocsApi | undefined) => void, removed?: () => void): () => void
 }
 
 export function gatewayDocLink({
   connected,
+  isRemoved = () => false,
   after,
   retryMs,
 }: {
   connected: () => Promise<DocClient>
+  isRemoved?: () => boolean
   after: (ms: number, run: () => void) => () => void
   retryMs: number
 }): DocLink {
   return {
-    follow(listener) {
+    follow(listener, removed) {
       let stopped = false
       let release: (() => void) | undefined
       const retry = () => {
@@ -41,7 +43,9 @@ export function gatewayDocLink({
             show(client.connectionState)
           },
           () => {
-            if (!stopped) retry()
+            if (stopped) return
+            retry()
+            if (isRemoved()) removed?.()
           },
         )
       }

@@ -1442,7 +1442,10 @@ pub(super) async fn product_state(
             (shared_service.artifact_store(), shared_service.live_docs())
         {
             let people = product.accounts.people.clone();
-            let hub = nessa_gateway::live_docs::DocHub::new(docs.clone(), people);
+            let mut hub = nessa_gateway::live_docs::DocHub::new(docs.clone(), people);
+            if let Some(secrets) = &deployment_secrets {
+                hub = hub.with_typing_keys(secrets.doc_typing_keys().await?);
+            }
             shared_docs = shared_account.map(|account| super::shared_docs::Inputs {
                 account,
                 docs: docs.clone(),

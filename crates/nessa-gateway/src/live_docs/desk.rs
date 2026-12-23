@@ -1,3 +1,4 @@
+use super::typing::{TypingKey, TypingKeys};
 use super::wire::{signals, DocSignal, Told, PIECE_BYTES};
 use async_trait::async_trait;
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError};
@@ -24,6 +25,7 @@ pub type DocSignals = mpsc::Receiver<DocSignal>;
 pub struct DocHub {
     docs: Arc<LiveDocs>,
     people: Option<Arc<dyn PersonAdmin>>,
+    typing: Option<Arc<TypingKeys>>,
 }
 
 #[derive(Clone, Debug)]
@@ -69,7 +71,16 @@ pub struct DocDesk {
 
 impl DocHub {
     pub fn new(docs: Arc<LiveDocs>, people: Option<Arc<dyn PersonAdmin>>) -> Self {
-        Self { docs, people }
+        Self {
+            docs,
+            people,
+            typing: None,
+        }
+    }
+
+    pub fn with_typing_keys(mut self, keys: TypingKeys) -> Self {
+        self.typing = Some(Arc::new(keys));
+        self
     }
 
     pub fn ask_access_again(&self) {
@@ -265,6 +276,11 @@ impl DocDesk {
         };
         tokio::spawn(forward.run(joined.events, begun));
         Ok(told)
+    }
+
+    pub fn typing_key(&self, doc: &str) -> Option<TypingKey> {
+        let keys = self.hub.typing.as_ref()?;
+        Some(keys.key(&self.owner.organization, &self.owner.principal, doc))
     }
 
     pub fn part(&self, live_id: &str, part: usize) -> Result<Option<Vec<u8>>, DocRefusal> {

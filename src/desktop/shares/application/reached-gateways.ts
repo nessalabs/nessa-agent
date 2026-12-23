@@ -126,6 +126,10 @@ export function reachedGatewayId(gatewayKey: string, route: number): string {
   return `guest:${gatewayKey}.${route}`
 }
 
+export function lastingGatewayId(gatewayId: string): string {
+  return gatewayId.startsWith("guest:") ? gatewayId.replace(/\.\d+$/, "") : gatewayId
+}
+
 /** A gateway's guest chats as its source is told them: each says the gateway is away while it is. */
 export function reachedGuests(
   gateway: ReachedGateway,
