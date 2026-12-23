@@ -1774,7 +1774,7 @@ fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
 }
 
 #[tokio::test]
-async fn spec_follow_027_every_restore_gives_the_gateway_a_new_name_and_a_restart_does_not() {
+async fn spec_follow_027_places_carry_the_stores_name() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
     nessa_local_storage::create_directory(&data).unwrap();
@@ -1787,33 +1787,14 @@ async fn spec_follow_027_every_restore_gives_the_gateway_a_new_name_and_a_restar
         .set("NESSA_IDENTITY_MEMBERS", "roster")
         .set("NESSA_IDENTITY_FIRST_ADMIN", "ada@example.com");
     let config = Environment::load(&env).unwrap();
-    let namespace = config.auth_directory.as_ref().unwrap().parent().unwrap();
-    let copy = dir.path().join("copy");
-    std::fs::create_dir_all(&copy).unwrap();
-    std::fs::write(copy.join("journal.txt"), "nessa-restore-journal/1\n").unwrap();
     let leader = super::super::leader::lead_now(&config).await.unwrap();
-    let started = || async {
-        let product = product_state(&config, Arc::new(StartupClock), None, &leader)
-            .await
-            .unwrap();
-        product.routes.follow_name.as_ref().clone()
-    };
-    let restore = || {
-        super::super::serving_restore::install_serving_stores(namespace, &copy).unwrap();
-    };
-    let first = started().await;
-    assert_eq!(started().await, first);
-    restore();
-    let second = started().await;
-    assert_ne!(second, first);
-    restore();
-    assert_eq!(
-        started().await,
-        second,
-        "a restore that is already in place"
-    );
-    std::fs::remove_dir_all(namespace.join("conversations")).unwrap();
-    restore();
-    let third = started().await;
-    assert!(third != second && third != first, "the same copy once more");
+    let product = product_state(&config, Arc::new(StartupClock), None, &leader)
+        .await
+        .unwrap();
+    let stores = leader.store_incarnation().to_string().replace('-', "");
+    let namespace = config.auth_directory.as_ref().unwrap().parent().unwrap();
+    let kept = std::fs::read_to_string(nessa_gateway::env::incarnation_file(namespace)).unwrap();
+    assert_eq!(kept.replace('-', ""), stores);
+    let name = format!("{:?}", product.routes.follow_name);
+    assert!(name.contains(&stores), "{name}");
 }

@@ -182,7 +182,7 @@
   {
     "edit": "a conversation store",
     "crate": "nessa-conversation-stores",
-    "most": 81000,
+    "most": 80000,
     "goal": {
       "crate": "nessa-conversation-stores",
       "most": 80000,

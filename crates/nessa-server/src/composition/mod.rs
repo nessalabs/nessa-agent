@@ -54,7 +54,6 @@ pub use root::CompositionRoot;
 
 #[cfg(feature = "eval")]
 mod eval_control;
-mod follow_name;
 #[cfg(feature = "eval")]
 pub use eval_control::eval_control;
 

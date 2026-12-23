@@ -420,6 +420,40 @@ fn a_read_of_a_conversation_that_was_not_deferred_does_not_walk_the_restore() {
 }
 
 #[test]
+fn spec_follow_027_every_restore_renames_the_stores_before_it_replaces_one() {
+    let root = tempfile::tempdir().unwrap();
+    let live = root.path().join("live");
+    let metadata = live.join("records/conversation-metadata");
+    fs::create_dir_all(&metadata).unwrap();
+    fs::write(
+        metadata.join("conversation-conv-real"),
+        br#"{"id":"conv-real","organizationId":"acme","owner":{"kind":"person","id":"ada"},"agent":"claude","model":"opus","approvalMode":"ask","creationRevision":3,"changeRevision":4}"#,
+    )
+    .unwrap();
+    fs::write(live.join("journal.txt"), "nessa-restore-journal/1\n").unwrap();
+    let namespace = root.path().join("gateway");
+    fs::create_dir(&namespace).unwrap();
+    let named = || fs::read_to_string(namespace.join("deployment.incarnation")).unwrap();
+    let first = nessa_gateway::env::write_fresh_incarnation(&namespace)
+        .unwrap()
+        .to_string();
+
+    fs::write(live.join("deferred.txt"), b"not a deferred list\n").unwrap();
+    assert!(install_serving_stores(&namespace, &live).is_err());
+    let halfway = named();
+    assert_ne!(halfway, first, "a restore that stopped halfway");
+    fs::remove_file(live.join("deferred.txt")).unwrap();
+    install_serving_stores(&namespace, &live).unwrap();
+    let installed = named();
+    assert_ne!(installed, halfway, "the restore that went on");
+    install_serving_stores(&namespace, &live).unwrap();
+    assert_eq!(named(), installed, "a restart after the restore");
+    fs::remove_dir_all(namespace.join("conversations")).unwrap();
+    install_serving_stores(&namespace, &live).unwrap();
+    assert_ne!(named(), installed, "the same copy once more");
+}
+
+#[test]
 fn a_failed_metadata_install_publishes_nothing() {
     let root = tempfile::tempdir().unwrap();
     let live = root.path().join("live");

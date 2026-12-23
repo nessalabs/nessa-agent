@@ -89,6 +89,10 @@ test("a store incarnation written outside its three writers is refused", () => {
       "crates/nessa-server/src/composition/restore_command.rs",
       "write_fresh_incarnation(ns)",
     ],
+    [
+      "crates/nessa-server/src/composition/serving_restore.rs",
+      "write_fresh_incarnation(ns)",
+    ],
     ["crates/nessa-deployment/tests/leadership.rs", "lease.adopt_restore(store)"],
   ])
   assert.deepEqual(
