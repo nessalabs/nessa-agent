@@ -52,7 +52,7 @@ once. When Nessa can't tell whether a change arrived, it says so and never says
 ## Plan
 
 - [x] `client` The client, its ports and a stand-in service that checks every signature and fails on demand.
-- [ ] `gateway` Sign in and out with the device's token. One reader of the service's address: `parse_service_base` gives way to `ServiceAddress`.
+- [ ] `gateway` Sign in and out with the device's token. One reader of the service's address: `parse_service_base` gives way to `ServiceAddress`. `OwnDevices` gets the computer's own sign-in. Before it reads the list, it refuses a phone that names another account and limits how often strangers can make it read, because each read counts toward the person's own limit.
 - [ ] `guard` A check that only this client's adapter sends to the service, with a list of today's own adapters that each later step makes shorter until it is empty.
 - [ ] `callers` Publishing, copies, account key, builders, shared documents, directory, usage and webhooks move one at a time. Each move deletes that crate's HTTP client and its own tries: publishing also loses `PAUSES` and `maybe_done`, and account key, copies and publishing keep their request ids as this `RequestId`. Publishing's calls are then logged as `nessa-cloud`, and the story that reads that log moves with it.
 - [x] `socket` Open a socket with a signed request that ends with its sign-in.

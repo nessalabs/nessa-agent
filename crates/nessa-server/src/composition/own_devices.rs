@@ -15,7 +15,7 @@ where
             .devices()
             .await
             .map_err(|error| match error.problem() {
-                CallProblem::SignInRequired | CallProblem::SignInEnded => DevicesUnread::SignedOut,
+                CallProblem::SignInRequired => DevicesUnread::SignedOut,
                 _ => DevicesUnread::Unavailable,
             })
     }

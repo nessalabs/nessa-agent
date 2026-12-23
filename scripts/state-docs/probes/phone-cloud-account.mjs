@@ -45,24 +45,31 @@ export const probes = [
   without("LookBeforeKeeping", "Keep a sign-in after the person signed out", [
     "SignedOutStaysSignedOut",
   ]),
-  without("KeepWhatWasFinished", "Drop a finished sign-in because a later one began", [
-    "TheLatestStays",
-  ]),
+  forOnePerson(
+    without("KeepWhatWasFinished", "Drop a finished sign-in because a later one began", [
+      "TheLatestStays",
+    ]),
+  ),
   without("LeaveTheOtherPerson", "Forget the other person's sign-in", [
     "NothingIsLeftBehind",
   ]),
   without("LeaveWhatIsNotKept", "Forget a sign-in that wasn't kept", [
     "NothingIsLeftBehind",
   ]),
-  without("HearOnlyForItsOwn", "Believe a refusal of an earlier sign-in", [
-    "ToldOnlyWhenTrue",
-  ]),
+  forOnePerson(
+    without("HearOnlyForItsOwn", "Believe a refusal of an earlier sign-in", [
+      "ToldOnlyWhenTrue",
+    ]),
+  ),
   without(
     "DoubtBeforeFinishing",
     "Finish a sign-in without noting that it may replace one",
     ["WhatIsKeptCounts"],
   ),
   without("DoubtWhatIsNotKept", "Forget that a sign-in that wasn't kept replaced one", [
+    "WhatIsKeptCounts",
+  ]),
+  without("DoubtWhatMayArrive", "Forget that an earlier request may still arrive", [
     "WhatIsKeptCounts",
   ]),
   reaches("NeverToldOfAnEnd", "The phone can hear that it was removed"),

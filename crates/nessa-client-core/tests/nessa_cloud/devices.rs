@@ -227,8 +227,17 @@ async fn spec_phonecloud_007_another_device_is_removed() {
 async fn spec_phonecloud_007_a_device_that_is_gone_counts_as_removed() {
     let world = World::new();
     world.sign_in(ANN).await.unwrap();
-    world.service.next([Fault::Says(refusal(404, not_found()))]);
-    world.phone.remove_device("sign_in_gone").await.unwrap();
+    let other = DeviceCard {
+        device: "device_e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2".to_owned(),
+        kind: DeviceKind::Phone,
+        name: "Old phone".to_owned(),
+        signing: [8; 32],
+        sealing: [9; 32],
+    };
+    let other = world.service.sign_in(ANN, &other).sign_in().to_owned();
+    world.phone.remove_device(&other).await.unwrap();
+    assert_eq!(world.rows(ANN).len(), 1);
+    world.phone.remove_device(&other).await.unwrap();
     world.service.next(vec![Fault::NeverLeaves; 20]);
     assert_eq!(
         world.phone.remove_device("sign_in_other").await,

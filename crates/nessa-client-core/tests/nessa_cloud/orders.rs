@@ -7,6 +7,8 @@ enum Step {
     SignsIn(&'static str),
     FinishesTooLate(&'static str),
     LosesTheAnswer(&'static str),
+    LosesTheRequest(&'static str),
+    ArrivesLate,
     SignsOut,
     IsRefused,
     IsRefusedLate,
@@ -14,13 +16,16 @@ enum Step {
     Leaves,
 }
 
-const STEPS: [Step; 11] = [
+const STEPS: [Step; 14] = [
     Step::SignsIn(ANN),
     Step::SignsIn(BEN),
     Step::FinishesTooLate(ANN),
     Step::FinishesTooLate(BEN),
     Step::LosesTheAnswer(ANN),
     Step::LosesTheAnswer(BEN),
+    Step::LosesTheRequest(ANN),
+    Step::LosesTheRequest(BEN),
+    Step::ArrivesLate,
     Step::SignsOut,
     Step::IsRefused,
     Step::IsRefusedLate,
@@ -40,6 +45,7 @@ struct Place {
     listed: BTreeSet<(String, String)>,
     earlier: Vec<String>,
     lost: BTreeSet<String>,
+    late: Vec<&'static str>,
 }
 
 impl Place {
@@ -76,7 +82,18 @@ impl Walk {
             Step::LosesTheAnswer(account) => {
                 let token = self.finishes(&mut place, account);
                 place.lost.insert(token.sign_in().to_owned());
-                record.replaced(Replaced::Maybe)
+                record.finishes(START_MS)
+            }
+            Step::LosesTheRequest(account) => {
+                place.late.push(account);
+                record.finishes(START_MS)
+            }
+            Step::ArrivesLate => {
+                for account in std::mem::take(&mut place.late) {
+                    let token = self.finishes(&mut place, account);
+                    place.lost.insert(token.sign_in().to_owned());
+                }
+                record
             }
             Step::SignsOut => record.signed_out(),
             Step::IsRefused => match current {
@@ -136,7 +153,13 @@ impl Walk {
             assert!(is_known, "{path:?}");
         }
         if let Some(token) = place.record.token() {
-            let may_be_replaced = place.record.is_replaced() == Replaced::Maybe;
+            let may_be_replaced = matches!(
+                place.record.standing,
+                Standing::SignedIn {
+                    replaced: Replaced::Maybe,
+                    ..
+                }
+            );
             assert!(place.is_listed(token) || may_be_replaced, "{path:?}");
             assert!(!place.record.leaving.contains(token), "{path:?}");
         }
@@ -173,6 +196,7 @@ fn start() -> (Walk, Place) {
         listed: BTreeSet::new(),
         earlier: vec![],
         lost: BTreeSet::new(),
+        late: vec![],
     };
     (walk, place)
 }
@@ -181,7 +205,7 @@ fn start() -> (Walk, Place) {
 fn spec_phonecloud_004_in_every_order_each_listed_sign_in_is_known() {
     let (mut walk, place) = start();
     walk.all(&place, &mut vec![], 4);
-    assert_eq!(walk.visited, 1 + 11 + 121 + 1_331 + 14_641);
+    assert_eq!(walk.visited, 1 + 14 + 196 + 2_744 + 38_416);
 }
 
 #[test]

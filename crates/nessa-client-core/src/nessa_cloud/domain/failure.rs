@@ -42,7 +42,6 @@ pub enum CloudFailure {
 impl From<CallError> for CloudFailure {
     fn from(error: CallError) -> Self {
         match error.problem() {
-            CallProblem::SignInRequired => Self::EndedElsewhere,
             CallProblem::SignInEnded => Self::Superseded,
             CallProblem::SlowDown { .. } => Self::RateLimited,
             CallProblem::ClockOff => Self::ClockOff,

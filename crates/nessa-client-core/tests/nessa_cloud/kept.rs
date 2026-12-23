@@ -88,3 +88,20 @@ async fn spec_phonecloud_001_a_renewed_token_is_kept() {
     assert_eq!(world.phone.devices().await.unwrap().len(), 1);
     assert_eq!(world.phone.account().unwrap(), signed_in(ANN));
 }
+
+#[tokio::test(start_paused = true)]
+async fn spec_phonecloud_001_the_id_and_keys_are_kept_before_the_service_has_them() {
+    let mut world = World::new();
+    world.service.next(vec![Fault::LosesTheAnswer; 4]);
+    assert_eq!(world.sign_in(ANN).await, Err(CloudFailure::Unreachable));
+    let first = world.service.devices_of(ANN)[0].clone();
+    world.restart();
+    world.sign_in(ANN).await.unwrap();
+    let rows = world.service.devices_of(ANN);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        (&rows[0].device, &rows[0].signing),
+        (&first.device, &first.signing)
+    );
+    assert_ne!(rows[0].sign_in, first.sign_in);
+}

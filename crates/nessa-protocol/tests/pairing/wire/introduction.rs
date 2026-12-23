@@ -1,6 +1,6 @@
 use crate::pairing::wire::{
     decode_reply, decode_request, encode_introduction_refused, encode_request, AccountIntroduction,
-    DeviceIntroduction, NativePairingReply, NativePairingRequest, NativeWireError,
+    NativePairingReply, NativePairingRequest, NativeWireError, PhoneOnListIntroduction,
     MAX_ENROLLMENT_ENVELOPE_BYTES,
 };
 use nessa_auth::domain::pairing::{AttemptId, IntroductionRefusal};
@@ -84,8 +84,8 @@ fn spec_ndev_014_every_refusal_cause_round_trips_and_says_nothing_else() {
     assert!(decode_reply(br#"{"kind":"introductionRefused","cause":"signedOut"}"#).is_err());
 }
 
-fn device_introduction() -> DeviceIntroduction {
-    DeviceIntroduction {
+fn device_introduction() -> PhoneOnListIntroduction {
+    PhoneOnListIntroduction {
         attempt: AttemptId::new([0x55; 16]),
         account: "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1".into(),
         device: "device_d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1".into(),

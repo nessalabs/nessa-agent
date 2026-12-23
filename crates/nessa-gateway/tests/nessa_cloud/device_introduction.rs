@@ -11,7 +11,7 @@ use nessa_cloud_sealing::{
     SigningSecret,
 };
 use nessa_device_pairing::application::{Introducing, IntroductionVerifier};
-use nessa_protocol::pairing::wire::DeviceIntroduction;
+use nessa_protocol::pairing::wire::PhoneOnListIntroduction;
 use nessa_timer::clock::sleep;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
@@ -84,8 +84,11 @@ fn row() -> Device {
     }
 }
 
-fn introduction(signer: u8, change: impl FnOnce(&mut DeviceIntroduction)) -> DeviceIntroduction {
-    let mut said = DeviceIntroduction {
+fn introduction(
+    signer: u8,
+    change: impl FnOnce(&mut PhoneOnListIntroduction),
+) -> PhoneOnListIntroduction {
+    let mut said = PhoneOnListIntroduction {
         attempt: AttemptId::new([0x55; 16]),
         account: ACCOUNT.to_owned(),
         device: DEVICE.to_owned(),
@@ -100,7 +103,7 @@ fn introduction(signer: u8, change: impl FnOnce(&mut DeviceIntroduction)) -> Dev
     said
 }
 
-fn statement(said: &DeviceIntroduction) -> Vec<u8> {
+fn statement(said: &PhoneOnListIntroduction) -> Vec<u8> {
     introduction_statement(IntroductionStatement {
         account: &said.account,
         device: &said.device,
@@ -116,7 +119,7 @@ fn statement(said: &DeviceIntroduction) -> Vec<u8> {
 
 async fn verify_for(
     devices: &Arc<Devices>,
-    said: &DeviceIntroduction,
+    said: &PhoneOnListIntroduction,
     gateway: [u8; 32],
     device: [u8; 32],
 ) -> Result<VerifiedIntroduction, IntroductionRefusal> {
@@ -132,7 +135,7 @@ async fn verify_for(
 
 async fn verify(
     devices: &Arc<Devices>,
-    said: &DeviceIntroduction,
+    said: &PhoneOnListIntroduction,
 ) -> Result<VerifiedIntroduction, IntroductionRefusal> {
     verify_for(devices, said, GATEWAY, DEVICE_KEY).await
 }
@@ -175,7 +178,7 @@ async fn spec_ndev_065_the_list_is_read_for_each_introduction() {
 #[tokio::test]
 async fn spec_ndev_066_a_phone_that_is_not_on_the_list_is_refused() {
     let devices = Arc::new(Devices::listing(vec![row()]));
-    let others: [fn(&mut DeviceIntroduction); 3] = [
+    let others: [fn(&mut PhoneOnListIntroduction); 3] = [
         |said| said.account = "account_b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2".to_owned(),
         |said| said.device = "device_e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2".to_owned(),
         |said| said.sign_in = "sign_in_0".to_owned(),

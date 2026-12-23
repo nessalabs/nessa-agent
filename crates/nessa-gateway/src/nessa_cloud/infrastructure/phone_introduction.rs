@@ -17,7 +17,7 @@ use nessa_protocol::nessa_cloud::{
     fingerprint::short_fingerprint_of,
     tokens::verify_phone_token,
 };
-use nessa_protocol::pairing::wire::{AccountIntroduction, DeviceIntroduction};
+use nessa_protocol::pairing::wire::{AccountIntroduction, PhoneOnListIntroduction};
 use nessa_timer::clock::timeout;
 
 use crate::nessa_cloud::application::{
@@ -92,7 +92,7 @@ impl CloudIntroductionVerifier {
 
     async fn check_listed(
         &self,
-        wire: &DeviceIntroduction,
+        wire: &PhoneOnListIntroduction,
         gateway_key: [u8; 32],
         device_key: DeviceKey,
         now_ms: u64,

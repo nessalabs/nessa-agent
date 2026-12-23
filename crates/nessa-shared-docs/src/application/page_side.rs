@@ -2,11 +2,11 @@ use super::locked::{digest_of, open, Bytes, Cover};
 use super::ports::{Answer, KeyProblem, NewContent, ServiceProblem, SharedDocPorts};
 use crate::domain::{after_refusal, key_for_room, Rest, Then};
 use nessa_account_key::application::KeySecret;
-use nessa_account_key::domain::new_id;
 use nessa_cloud_contract::{
     KeyRef, LiveContent, LivePage, Mode, PageRole, Refusal, RoomKeyRequest, SavedContent,
     UploadedContent,
 };
+use nessa_cloud_sealing::random_id;
 use nessa_shared_docs_core::switch::{next_step, Page as SwitchPage, Step};
 use std::future::Future;
 
@@ -57,7 +57,7 @@ impl PageSide {
     }
 
     pub(super) fn request(&self) -> Kept<String> {
-        new_id(&*self.ports.entropy, "request_").map_err(|_| Then::AGAIN)
+        random_id(&*self.ports.entropy, "request_").map_err(|_| Then::AGAIN)
     }
 
     pub(super) async fn page(&self) -> Kept<LivePage> {

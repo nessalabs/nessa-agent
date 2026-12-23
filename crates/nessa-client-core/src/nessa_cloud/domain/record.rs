@@ -6,6 +6,7 @@ use nessa_cloud_sealing::{
 };
 
 const MOST_LEAVING: usize = 8;
+const CODE_WORKS_MS: u64 = 60_000;
 
 /// Who this phone is signed in as.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -58,6 +59,12 @@ pub(crate) enum Replaced {
     Maybe,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Doubt {
+    replaced: Replaced,
+    unheard_until_ms: Option<u64>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Standing {
     SignedOut,
@@ -74,6 +81,7 @@ pub(crate) enum Standing {
 pub(crate) struct PhoneRecord {
     pub(crate) identity: PhoneIdentity,
     pub(crate) standing: Standing,
+    pub(crate) unheard_until_ms: Option<u64>,
     pub(crate) leaving: Vec<DeviceToken>,
     pub(crate) seen: Vec<SeenComputer>,
 }
@@ -83,6 +91,7 @@ impl PhoneRecord {
         Self {
             identity,
             standing: Standing::SignedOut,
+            unheard_until_ms: None,
             leaving: Vec::new(),
             seen: Vec::new(),
         }
@@ -116,7 +125,10 @@ impl PhoneRecord {
         self.seen.retain(|seen| seen.account == token.account());
         self.standing = Standing::SignedIn {
             token,
-            replaced: Replaced::No,
+            replaced: match self.unheard_until_ms {
+                Some(_) => Replaced::Maybe,
+                None => Replaced::No,
+            },
         };
         self.bounded()
     }
@@ -129,14 +141,27 @@ impl PhoneRecord {
         self.bounded()
     }
 
-    pub(crate) fn is_replaced(&self) -> Replaced {
-        match self.standing {
-            Standing::SignedIn { replaced, .. } => replaced,
-            Standing::SignedOut | Standing::EndedElsewhere { .. } => Replaced::No,
+    pub(crate) fn doubt(&self, now_ms: u64) -> Doubt {
+        Doubt {
+            replaced: match self.standing {
+                Standing::SignedIn { replaced, .. } => replaced,
+                Standing::SignedOut | Standing::EndedElsewhere { .. } => Replaced::No,
+            },
+            unheard_until_ms: self.unheard_until_ms.filter(|until| now_ms < *until),
         }
     }
 
-    pub(crate) fn replaced(mut self, now: Replaced) -> Self {
+    pub(crate) fn finishes(mut self, now_ms: u64) -> Self {
+        self.unheard_until_ms = Some(now_ms.saturating_add(CODE_WORKS_MS));
+        self.replaced(Replaced::Maybe)
+    }
+
+    pub(crate) fn heard(mut self, earlier: Doubt) -> Self {
+        self.unheard_until_ms = earlier.unheard_until_ms;
+        self.replaced(earlier.replaced)
+    }
+
+    fn replaced(mut self, now: Replaced) -> Self {
         if let Standing::SignedIn { replaced, .. } = &mut self.standing {
             *replaced = now;
         }

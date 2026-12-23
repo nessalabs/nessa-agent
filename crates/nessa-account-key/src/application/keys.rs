@@ -3,7 +3,7 @@ use std::sync::Arc;
 use nessa_account_key_core::{is_skipped, read_record, Following, Offered, Reading, Seen};
 use nessa_cloud_contract::{AccountKey, AccountKeyHolder, DeviceIntroduction, ServerAccess};
 use nessa_cloud_sealing::{
-    open_account_secret, AccountKeys as KeyPairs, AccountSecret, AccountSecretFor,
+    open_account_secret, random_id, AccountKeys as KeyPairs, AccountSecret, AccountSecretFor,
     AccountSecretLock, Entropy, SealingProblem,
 };
 use tokio::sync::{watch, Mutex};
@@ -17,10 +17,10 @@ use super::{
     RecoveryCodes, Session, SignedIn, StoreProblem, TypedCode, VaultCode,
 };
 use crate::domain::{
-    code_of, devices_of, earlier_secret, first_record, names_each_device_once, new_id,
-    next_version, own_secret, same_key, staying, still_approved, with_device, Accepted,
-    AccountKeyProblem, Behind, CodeHalves, DeviceCard, Draft, Held, Kept, KeyServiceProblem,
-    KnownKey, OwnKey, Replacing, Settled,
+    code_of, devices_of, earlier_secret, first_record, names_each_device_once, next_version,
+    own_secret, same_key, staying, still_approved, with_device, Accepted, AccountKeyProblem,
+    Behind, CodeHalves, DeviceCard, Draft, Held, Kept, KeyServiceProblem, KnownKey, OwnKey,
+    Replacing, Settled,
 };
 
 pub(super) const MOST_TRIES: usize = 4;
@@ -490,7 +490,7 @@ impl AccountKeys {
         cause: &'static str,
     ) -> Result<(), AccountKeyProblem> {
         let record = AuditRecord {
-            operation_id: new_id(&*self.world.entropy, "operation_")?,
+            operation_id: random_id(&*self.world.entropy, "operation_")?,
             account: session.account,
             device: session.device,
             initiator,
@@ -511,7 +511,7 @@ impl AccountKeys {
         let By { initiator, reached } = by.into();
         self.writes_every_end().await?;
         let mut record = AuditRecord {
-            operation_id: new_id(&*self.world.entropy, "operation_")?,
+            operation_id: random_id(&*self.world.entropy, "operation_")?,
             account: line.session().account.clone(),
             device: line.session().device.clone(),
             initiator,
@@ -855,7 +855,7 @@ impl AccountKeys {
             .introduces_all(&mut draft.locks)?;
         let keys = KeyPairs::of(&own.secret)?;
         let revision = draft.revision();
-        let request = draft.sign(new_id(&*self.world.entropy, "request_")?, &keys)?;
+        let request = draft.sign(random_id(&*self.world.entropy, "request_")?, &keys)?;
         match open.line.save_account_key(on, &request).await {
             Ok(record) => {
                 if record.revision != revision || record.signature != request.signature {

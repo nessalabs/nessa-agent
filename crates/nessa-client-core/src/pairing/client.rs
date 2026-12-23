@@ -25,8 +25,8 @@ use nessa_protocol::pairing::{
         NativeDeadline, NativeSocket, NativeWakeReport, WakeEndpoint, WakeEndpoints,
     },
     wire::{
-        self, DeviceIntroduction, NativePairingReply, NativePairingRequest, NativePairingStatus,
-        NativeWireError,
+        self, NativePairingReply, NativePairingRequest, NativePairingStatus, NativeWireError,
+        PhoneOnListIntroduction,
     },
     EnrollmentChannel, NativeFrameError,
 };
@@ -262,7 +262,7 @@ impl NativeEnrollmentClient {
             let signature = introduction.key.sign(&statement);
             send(
                 &mut channel,
-                NativePairingRequest::IntroduceDevice(DeviceIntroduction {
+                NativePairingRequest::IntroduceDevice(PhoneOnListIntroduction {
                     attempt: AttemptId::new(attempt),
                     account: introduction.account,
                     device: introduction.device,

@@ -16,10 +16,10 @@ model:
   config: tla/services/gateway/PhoneCloudAccount.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T12:15:43.846Z
+  date: 2026-12-23T13:09:58.865Z
   config: tla/services/gateway/PhoneCloudAccount.cfg
-  modelDigest: eafd158b3c33c8c98849a2f2c2be022ef2e9f5f949ccc79a96ae08e3e8cfe0bc
-  states: 1714
+  modelDigest: 446b0557482afe7e4af3670058381d139da14fa798085f8ac471c056f802bc28
+  states: 1938
   held:
     - TypeOK
     - NothingIsLeftBehind
@@ -35,7 +35,8 @@ modelCheck:
 The phone is a device like any other
 ([device contract](https://github.com/nessalabs/nessa-pages/blob/build/nessa-cloud/contract/devices/devices.md)).
 It makes its id and its two keys once and keeps them in one keychain item,
-together with the sign-in it works with. This page follows that sign-in.
+together with the sign-in it works with. They are saved before the service gets
+them, so a sign-in whose answer was lost never leaves a second phone on the list. This page follows that sign-in.
 
 ## The sign-in on the phone
 
@@ -61,7 +62,10 @@ Signing in again as the same person replaces the earlier sign-in at the service
 before the phone has the new one, and the phone can't know yet whose sign-in it
 is. So before it finishes one, it notes that the sign-in it works with may be
 replaced. The note goes when the service says no, or when the new one is for
-somebody else. It stays when the answer never came. A refusal with that note
+somebody else. It stays when the answer never came. The request may then still
+reach the service while its code works, one minute, and replace a later sign-in
+too. So a sign-in that is finished within that minute carries the note from the
+start. A refusal with that note
 signs the phone out without a reason, since "removed somewhere else" may be untrue.
 
 ## One sign-in from the browser to the phone
@@ -87,7 +91,8 @@ out, that is all the phone sends.
 ## Rules the model checks
 
 Three sign-ins, the second as the same or as another person, one sign-out, and either
-a lost answer or a removal from another device. The keychain can fail at any time. Refusals can arrive late.
+one mishap: a lost answer, a removal from another device, or a keychain that fails. Refusals can arrive late, and
+so can the request whose answer was lost.
 
 | Rule | Meaning |
 |---|---|

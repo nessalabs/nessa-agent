@@ -3,7 +3,7 @@ use super::{
     ports::CloudKeychain,
 };
 use crate::nessa_cloud::domain::{
-    CloudAccount, CloudFailure, PhoneIdentity, PhoneRecord, Replaced, SeenComputer,
+    CloudAccount, CloudFailure, Doubt, PhoneIdentity, PhoneRecord, SeenComputer,
 };
 use async_trait::async_trait;
 use nessa_cloud_client::{
@@ -108,11 +108,10 @@ impl Book {
             return Err(CloudFailure::Superseded);
         }
         let open = self.opened(&mut page)?;
-        let earlier = open.record.is_replaced();
-        if open.record.token().is_some() && earlier == Replaced::No {
-            let next = open.record.clone().replaced(Replaced::Maybe);
-            self.save(open, next)?;
-        }
+        let now_ms = self.cloud.service_now_ms();
+        let earlier = open.record.doubt(now_ms);
+        let next = open.record.clone().finishes(now_ms);
+        self.save(open, next)?;
         Ok(Finishing {
             book: self,
             attempt,
@@ -271,7 +270,7 @@ impl From<CloudAccount> for CloudFailure {
 pub(super) struct Finishing<'a> {
     book: &'a Arc<Book>,
     attempt: Attempt,
-    earlier: Replaced,
+    earlier: Doubt,
     _turn: AsyncMutexGuard<'a, ()>,
 }
 
@@ -282,7 +281,7 @@ impl Finishing<'_> {
         }
         let mut page = self.book.page();
         if let Ok(open) = self.book.opened(&mut page) {
-            let next = open.record.clone().replaced(self.earlier);
+            let next = open.record.clone().heard(self.earlier);
             self.book.save_or_remember(open, next);
         }
     }
@@ -294,11 +293,15 @@ impl Finishing<'_> {
         let kept = if was_signed_out {
             Err(CloudFailure::Superseded)
         } else {
-            let next = open.record.clone().signed_in(token.clone());
+            let next = open
+                .record
+                .clone()
+                .heard(self.earlier)
+                .signed_in(token.clone());
             self.book.save(open, next)
         };
         kept.map(|()| open.record.account()).inspect_err(|_| {
-            let next = open.record.clone().replaced(self.earlier).given_up(token);
+            let next = open.record.clone().heard(self.earlier).given_up(token);
             self.book.save_or_remember(open, next);
         })
     }

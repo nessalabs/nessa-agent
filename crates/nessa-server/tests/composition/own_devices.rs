@@ -10,7 +10,7 @@ use zeroize::Zeroizing;
 const ADDRESS: &str = "https://cloud.example";
 const ACCOUNT: &str = "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
 
-fn signed_in() -> (StandInCloud, SignedInClient) {
+fn signed_in() -> (StandInCloud, StandInSignIn, SignedInClient) {
     let address = || ServiceAddress::read(ADDRESS).unwrap();
     let service = StandInCloud::new(
         address(),
@@ -31,11 +31,12 @@ fn signed_in() -> (StandInCloud, SignedInClient) {
             sealing: [9; 32],
         },
     );
+    let sign_in = StandInSignIn::new(token, SeedKey::new(secret()));
     let client = CloudClient::builder(address(), service.clone())
         .build()
         .unwrap()
-        .signed_in(StandInSignIn::new(token, SeedKey::new(secret())));
-    (service, client)
+        .signed_in(sign_in.clone());
+    (service, sign_in, client)
 }
 
 #[tokio::test]
@@ -46,7 +47,7 @@ async fn spec_ndev_066_nobody_signed_in_here_has_no_devices() {
             .await,
         Err(DevicesUnread::SignedOut)
     );
-    let (service, client) = signed_in();
+    let (service, _, client) = signed_in();
     let own = OwnDevices(move || Ok(client.clone()));
     let list = own.read_now().await.unwrap();
     assert_eq!(list.account, ACCOUNT);
@@ -56,8 +57,18 @@ async fn spec_ndev_066_nobody_signed_in_here_has_no_devices() {
 
 #[tokio::test(start_paused = true)]
 async fn spec_ndev_066_a_service_that_does_not_answer_is_unavailable() {
-    let (service, client) = signed_in();
+    let (service, _, client) = signed_in();
     service.next(vec![Fault::NeverLeaves; 20]);
+    assert_eq!(
+        OwnDevices(move || Ok(client.clone())).read_now().await,
+        Err(DevicesUnread::Unavailable)
+    );
+}
+
+#[tokio::test]
+async fn spec_ndev_066_signing_in_again_meanwhile_is_unavailable() {
+    let (_, sign_in, client) = signed_in();
+    sign_in.end();
     assert_eq!(
         OwnDevices(move || Ok(client.clone())).read_now().await,
         Err(DevicesUnread::Unavailable)

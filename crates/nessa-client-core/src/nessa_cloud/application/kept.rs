@@ -13,6 +13,7 @@ struct Item {
     signing: Zeroizing<String>,
     sealing: Zeroizing<String>,
     standing: KeptStanding,
+    unheard_until_ms: Option<u64>,
     leaving: Vec<Zeroizing<String>>,
     seen: Vec<KeptComputer>,
 }
@@ -64,6 +65,7 @@ pub(super) fn encode(record: &PhoneRecord) -> Result<Zeroizing<Vec<u8>>, CloudFa
                 account: account.clone(),
             },
         },
+        unheard_until_ms: record.unheard_until_ms,
         leaving: record.leaving.iter().map(text_of).collect(),
         seen: record
             .seen
@@ -110,6 +112,7 @@ pub(super) fn decode(bytes: &[u8]) -> Option<PhoneRecord> {
             },
             KeptStanding::EndedElsewhere { account } => Standing::EndedElsewhere { account },
         },
+        unheard_until_ms: item.unheard_until_ms,
         leaving: item.leaving.into_iter().map(ours).collect::<Option<_>>()?,
         seen: item
             .seen

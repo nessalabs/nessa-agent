@@ -1,4 +1,5 @@
 use super::*;
+use std::time::Duration;
 
 #[tokio::test(start_paused = true)]
 async fn spec_phonecloud_004_signing_out_ends_it_at_the_service() {
@@ -50,10 +51,11 @@ async fn spec_phonecloud_004_another_person_ends_the_first_ones_sign_in() {
 #[tokio::test(start_paused = true)]
 async fn spec_phonecloud_004_a_sign_in_that_cannot_be_kept_is_ended() {
     let world = World::new();
-    world.keychain.is_full.store(true, Ordering::SeqCst);
+    world.keychain.fails_on.store(2, Ordering::SeqCst);
     assert_eq!(world.sign_in(ANN).await, Err(CloudFailure::Store));
     assert_eq!(world.phone.account().unwrap(), CloudAccount::SignedOut);
     assert_eq!(world.rows(ANN).len(), 1);
+    world.keychain.is_full.store(true, Ordering::SeqCst);
     assert_eq!(
         world.phone.finish_signing_out().await,
         Err(CloudFailure::Store)
@@ -195,4 +197,37 @@ async fn spec_phonecloud_005_a_later_refusal_does_not_undo_a_lost_answer() {
     world.service.next([Fault::Says(refusal(404, not_found()))]);
     assert_eq!(world.sign_in(ANN).await, Err(CloudFailure::TooLate));
     assert_eq!(world.phone.devices().await, Err(CloudFailure::SignedOut));
+}
+
+async fn signs_in_while_another_is_on_its_way(world: &World, after: Duration) {
+    world.sign_in(ANN).await.unwrap();
+    world.service.next(vec![Fault::ArrivesLate; 4]);
+    assert_eq!(world.sign_in(ANN).await, Err(CloudFailure::Unreachable));
+    tokio::time::advance(after).await;
+    world.sign_in(ANN).await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_phonecloud_005_a_request_that_arrives_late_is_not_from_elsewhere() {
+    let mut world = World::new();
+    signs_in_while_another_is_on_its_way(&world, Duration::ZERO).await;
+    let kept = world.rows(ANN);
+    world.service.deliver_what_is_late();
+    assert_ne!(world.rows(ANN), kept);
+    world.restart();
+    assert_eq!(world.phone.devices().await, Err(CloudFailure::SignedOut));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_phonecloud_005_a_request_that_is_too_late_leaves_no_doubt() {
+    let world = World::new();
+    signs_in_while_another_is_on_its_way(&world, Duration::from_secs(60)).await;
+    let kept = world.rows(ANN);
+    world.service.deliver_what_is_late();
+    assert_eq!(world.rows(ANN), kept);
+    world.service.remove(&kept[0]);
+    assert_eq!(
+        world.phone.devices().await,
+        Err(CloudFailure::EndedElsewhere)
+    );
 }

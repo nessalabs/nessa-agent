@@ -71,6 +71,8 @@ names its account, device and sign-in, and holds no token. The computer reads th
 account's device list from Nessa Cloud for each such introduction, and never uses
 a kept copy. The phone must be on that list, as a phone, and the signature must be
 by the key the list names. What happens after that is the same for both.
+The app doesn't give this check its own sign-in yet, so today it answers each one
+`unavailable`.
 
 | The computer finds | Answer |
 |---|---|

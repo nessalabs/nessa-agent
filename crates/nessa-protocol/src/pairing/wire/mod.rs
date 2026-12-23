@@ -94,7 +94,7 @@ pub struct AccountIntroduction {
 /// Untrusted introduction of a phone that is signed in to Nessa Cloud, without
 /// its token. The gateway looks the sign-in up in its own account's list.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DeviceIntroduction {
+pub struct PhoneOnListIntroduction {
     /// Fresh attempt chosen by the phone; the claimed record's attempt.
     pub attempt: AttemptId,
     /// The account the phone is signed in to.
@@ -164,7 +164,7 @@ pub enum NativePairingRequest {
     /// enrollment that still waits for the owner's approval.
     Introduce(AccountIntroduction),
     /// The same ask by a phone on this gateway's own Nessa Cloud device list.
-    IntroduceDevice(DeviceIntroduction),
+    IntroduceDevice(PhoneOnListIntroduction),
 }
 /// Client-side decoded enrollment state; no variant grants product access.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -355,19 +355,21 @@ pub fn decode_request(bytes: &[u8]) -> Result<NativePairingRequest, NativeWireEr
             platform,
             issued_at_ms,
             signature,
-        } => Ok(NativePairingRequest::IntroduceDevice(DeviceIntroduction {
-            attempt: AttemptId::new(attempt),
-            account: account.into_owned(),
-            device: device.into_owned(),
-            sign_in: sign_in.into_owned(),
-            device_name: device_name.into_owned(),
-            platform: platform.into_owned(),
-            issued_at_ms,
-            signature: signature
-                .as_ref()
-                .try_into()
-                .map_err(|_| NativeWireError::Invalid)?,
-        })),
+        } => Ok(NativePairingRequest::IntroduceDevice(
+            PhoneOnListIntroduction {
+                attempt: AttemptId::new(attempt),
+                account: account.into_owned(),
+                device: device.into_owned(),
+                sign_in: sign_in.into_owned(),
+                device_name: device_name.into_owned(),
+                platform: platform.into_owned(),
+                issued_at_ms,
+                signature: signature
+                    .as_ref()
+                    .try_into()
+                    .map_err(|_| NativeWireError::Invalid)?,
+            },
+        )),
     }
 }
 /// Encode a client request without retaining an unbounded serde output buffer.

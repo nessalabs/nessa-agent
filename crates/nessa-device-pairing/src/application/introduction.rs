@@ -11,12 +11,12 @@ use nessa_auth::{
         Resource,
     },
 };
-use nessa_protocol::pairing::wire::{AccountIntroduction, DeviceIntroduction};
+use nessa_protocol::pairing::wire::{AccountIntroduction, PhoneOnListIntroduction};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Introducing<'a> {
     Account(&'a AccountIntroduction),
-    Device(&'a DeviceIntroduction),
+    Device(&'a PhoneOnListIntroduction),
 }
 
 pub trait IntroductionVerifier: Send + Sync {

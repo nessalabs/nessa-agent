@@ -58,6 +58,7 @@ struct Keychain {
     item: Mutex<Option<Vec<u8>>>,
     is_locked: AtomicBool,
     is_full: AtomicBool,
+    fails_on: AtomicUsize,
     saves: AtomicUsize,
 }
 
@@ -83,7 +84,9 @@ impl CloudKeychain for Keychain {
         if self.is_full.load(Ordering::SeqCst) {
             return Err(CloudFailure::Store);
         }
-        self.saves.fetch_add(1, Ordering::SeqCst);
+        if self.saves.fetch_add(1, Ordering::SeqCst) + 1 == self.fails_on.load(Ordering::SeqCst) {
+            return Err(CloudFailure::Store);
+        }
         self.put(bytes);
         Ok(())
     }
