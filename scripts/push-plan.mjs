@@ -112,7 +112,7 @@ if (invoked) {
   const base = argv[0] === "--" ? null : gitBase(gitOutput)
   if (argv[0] !== "--" && base === null) {
     process.stderr.write(
-      "pre-push: no merge base with origin/main or main, so the changed paths are unknown. " +
+      "pre-push: no merge base with main or a build branch, so the changed paths are unknown. " +
         "Fetch main (`git fetch origin main`) and push again.\n",
     )
     process.exit(1)

@@ -1,8 +1,18 @@
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 
-import { buildSteps, buildTestPlan, parseArgs, resolveCommand } from "./just-test.mjs"
+import {
+  buildSteps,
+  buildTestPlan,
+  discoverChangedFiles,
+  parseArgs,
+  resolveCommand,
+} from "./just-test.mjs"
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url))
 
@@ -125,4 +135,48 @@ test("buildSteps for all delegates to pnpm check", () => {
   const plan = buildTestPlan(["AGENTS.md"], ROOT, { all: true })
   const steps = buildSteps("all", plan)
   assert.deepEqual(steps, [{ name: "pnpm-check", cmd: "pnpm", args: ["check"] }])
+})
+
+function repository(t) {
+  const root = mkdtempSync(join(tmpdir(), "just-test-base-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" }
+  for (const name of Object.keys(env))
+    if (/^GIT_(DIR|WORK_TREE|INDEX_FILE|PREFIX|COMMON_DIR)$/u.test(name)) delete env[name]
+  const git = (...args) =>
+    execFileSync("git", ["-C", root, ...args], { encoding: "utf8", env }).trim()
+  const commit = (file) => {
+    writeFileSync(join(root, file), file)
+    git("add", file)
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", file)
+    return git("rev-parse", "HEAD")
+  }
+  git("init", "-q", "-b", "main")
+  return { root, git, commit }
+}
+
+test("changed files start at the nearest of main and the build branches", (t) => {
+  const { root, git, commit } = repository(t)
+  const main = commit("main.txt")
+  git("update-ref", "refs/remotes/origin/main", main)
+  git("checkout", "-q", "-b", "claude/piece")
+  const build = commit("build.txt")
+  git("update-ref", "refs/remotes/origin/build/wave", build)
+  commit("piece.txt")
+  assert.deepEqual(discoverChangedFiles(root), { base: build, files: ["piece.txt"] })
+
+  git("checkout", "-q", "-b", "build/wave")
+  assert.deepEqual(discoverChangedFiles(root), {
+    base: main,
+    files: ["build.txt", "piece.txt"],
+  })
+})
+
+test("committed changes without a merge base are refused, not skipped", (t) => {
+  const { root, git, commit } = repository(t)
+  git("update-ref", "refs/remotes/origin/main", commit("main.txt"))
+  git("checkout", "-q", "--orphan", "other")
+  commit("other.txt")
+  git("branch", "-D", "main")
+  assert.throws(() => discoverChangedFiles(root), /no merge base .*--base/)
 })
