@@ -298,6 +298,13 @@ pub enum ConnectEnd {
 }
 
 impl ConnectEnd {
+    pub fn is_outage(self) -> bool {
+        match self {
+            Self::StoreUnavailable | Self::AuditUnavailable => true,
+            Self::Denied | Self::Expired | Self::Rejected | Self::VaultLocked => false,
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Denied => "denied",

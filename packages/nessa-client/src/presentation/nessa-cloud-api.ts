@@ -31,7 +31,7 @@ function validSignIn(signIn: NessaCloudSignInState): boolean {
       Boolean(signIn.cause) && signIn.url === undefined && signIn.provider === undefined
     )
   }
-  if (signIn.cause !== undefined) return false
+  if (signIn.cause !== undefined || signIn.runId !== undefined) return false
   if (signIn.url === undefined) return true
   const parsed = URL.canParse(signIn.url) ? new URL(signIn.url) : null
   return parsed?.protocol === "https:" || parsed?.protocol === "http:"

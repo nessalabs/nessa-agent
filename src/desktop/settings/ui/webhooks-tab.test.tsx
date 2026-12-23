@@ -11,6 +11,7 @@ import {
   NessaRpcError,
   type NessaCloudHookCreateResult,
   type NessaCloudHookSummary,
+  type NessaCloudStatus,
 } from "@nessa/client"
 import { ClipboardProvider } from "../../../conversation"
 import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
@@ -261,7 +262,7 @@ describe("WebhooksTab", () => {
     expect(host.textContent).not.toContain("Repo alerts")
   })
 
-  it("shows typed refusal copy inside create dialog on quota refusal", async () => {
+  it("[DEVRUN-008|test|webhook-refused] shows typed refusal copy and no code inside create dialog on quota refusal", async () => {
     const webhooksGateway: NessaCloudWebhooksGateway = {
       list: async () => ({
         state: "connected",
@@ -270,7 +271,12 @@ describe("WebhooksTab", () => {
       }),
       create: async () => {
         throw new NessaCloudHooksError(
-          new NessaRpcError("nessa_cloud_quota_exceeded", "limit"),
+          new NessaRpcError(
+            "nessa_cloud_quota_exceeded",
+            "limit",
+            undefined,
+            "7K2MQ4RT9XWB",
+          ),
         )
       },
       revoke: vi.fn(),
@@ -333,6 +339,57 @@ describe("WebhooksTab", () => {
     expect(
       document.querySelector('[data-webhooks="dialog-error"]')?.textContent,
     ).toContain("plan tier")
+    expect(document.querySelector(".cloud-error-code")).toBeNull()
+  })
+
+  it("[DEVRUN-008|test|webhooks-read-again] takes an unread list's error and code away once the list is read", async () => {
+    let connect = (_: NessaCloudStatus) => {}
+    const cloud: NessaCloudGateway = {
+      ...cloudDisconnected,
+      read: () => new Promise((resolve) => (connect = resolve)),
+    }
+    const list = vi
+      .fn<NessaCloudWebhooksGateway["list"]>()
+      .mockRejectedValueOnce(
+        new NessaCloudHooksError(
+          new NessaRpcError("internal_error", "No.", undefined, "7K2MQ4RT9XWB"),
+        ),
+      )
+      .mockResolvedValue({
+        state: "connected",
+        streamState: NessaCloudHooksStreamState.Live,
+        hooks: [],
+      })
+    const webhooksGateway: NessaCloudWebhooksGateway = {
+      list,
+      create: vi.fn(),
+      revoke: vi.fn(),
+      quota: () => Promise.reject(new Error("No.")),
+      deadLetters: async () => ({ items: [] }),
+      dismissDeadLetter: vi.fn(),
+    }
+    await act(async () =>
+      root.render(
+        <NessaCloudProvider gateway={cloud}>
+          <NessaCloudWebhooksProvider gateway={webhooksGateway}>
+            <WebhooksTab />
+          </NessaCloudWebhooksProvider>
+        </NessaCloudProvider>,
+      ),
+    )
+    expect(host.textContent).toContain("could not be read")
+    expect(host.querySelector(".cloud-error-code code")?.textContent).toBe(
+      "7K2M-Q4RT-9XWB",
+    )
+    await act(async () =>
+      connect({
+        state: "connected",
+        account: { userId: "u1", tier: "free", expiresAt: 1_800_000_000 },
+      }),
+    )
+    expect(list).toHaveBeenCalledTimes(2)
+    expect(host.textContent).not.toContain("could not be read")
+    expect(host.querySelector(".cloud-error-code")).toBeNull()
   })
 
   it("preserves in-progress create dialog fields when conversations update", async () => {
@@ -349,7 +406,7 @@ describe("WebhooksTab", () => {
           open
           conversations={firstList}
           busy={false}
-          error=""
+          error={{ text: "" }}
           created={undefined}
           onOpenChange={() => {}}
           onCreate={onCreate}
@@ -377,7 +434,7 @@ describe("WebhooksTab", () => {
           open
           conversations={secondList}
           busy={false}
-          error=""
+          error={{ text: "" }}
           created={undefined}
           onOpenChange={() => {}}
           onCreate={onCreate}
@@ -497,7 +554,7 @@ describe("WebhooksTab", () => {
     expect(document.querySelector('[data-webhooks="created-secret"]')).toBeNull()
   })
 
-  it("closes revoke confirmation dialog and surfaces refusal text when revoke fails", async () => {
+  it("[DEVRUN-008|test|webhook-outage] closes revoke confirmation dialog and surfaces refusal text and its code when revoke fails", async () => {
     const existing: NessaCloudHookSummary = {
       hookId: "whk_fail_revoke",
       label: "Fail revoke hook",
@@ -516,7 +573,12 @@ describe("WebhooksTab", () => {
       create: vi.fn(),
       revoke: async () => {
         throw new NessaCloudHooksError(
-          new NessaRpcError("nessa_cloud_upstream_unavailable", "down"),
+          new NessaRpcError(
+            "nessa_cloud_upstream_unavailable",
+            "down",
+            undefined,
+            "7K2MQ4RT9XWB",
+          ),
         )
       },
       quota: async () => ({
@@ -568,5 +630,8 @@ describe("WebhooksTab", () => {
     })
     expect(document.querySelector('[data-webhooks="revoke-dialog"]')).toBeNull()
     expect(host.textContent).toContain("webhook service could not be reached")
+    expect(host.querySelector(".cloud-error-code code")?.textContent).toBe(
+      "7K2M-Q4RT-9XWB",
+    )
   })
 })
