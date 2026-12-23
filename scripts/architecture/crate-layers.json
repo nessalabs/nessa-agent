@@ -653,11 +653,6 @@
       "piece": "P"
     },
     {
-      "from": "nessa-conversation-stores",
-      "to": "nessa-session-store",
-      "piece": "V"
-    },
-    {
       "from": "nessa-gateway",
       "to": "nessa-account-key",
       "piece": "cloud"

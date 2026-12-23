@@ -1,8 +1,7 @@
 //! Translate an admitted receiver into the exact SDK record source scope.
 
 use crate::application::PrincipalRecordScope;
-use nessa_session_records::RecordStreamIdentity;
-use nessa_session_store::NessaRecordSource;
+use nessa_session_records::{OpenRecordStream, RecordStreamIdentity};
 use nessa_session_view::read_scope::{
     passive_read_selector, validate_record_selector, ReadRefusal, ReceiverReadScope,
 };
@@ -13,7 +12,7 @@ use nessa_sync::replication::domain::{Id, Scope};
 /// complete requested scope before invoking `head` or `page`.
 pub fn exact_record_scope(
     admitted: &ReceiverReadScope,
-    source: &NessaRecordSource,
+    source: &dyn OpenRecordStream,
     requested: &Scope,
 ) -> Result<Scope, ReadRefusal> {
     exact_scope_with(admitted, requested, |receiver, epoch| {
@@ -68,7 +67,7 @@ pub(super) fn principal_scope_from_identity(
 /// Both admitted entries must still match the actual opened SDK source.
 pub(super) fn exact_principal_record_scope(
     admitted: &PrincipalRecordScope,
-    source: &NessaRecordSource,
+    source: &dyn OpenRecordStream,
     requested: &Scope,
 ) -> Result<(), ReadRefusal> {
     admitted.validate(requested)?;
