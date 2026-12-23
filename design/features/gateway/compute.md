@@ -29,8 +29,13 @@ start one, stop some, run a command, private address.
   API. Nessa uses the JavaScript one (`modal` on npm, 0.12.1, Apache-2.0),
   bundled into one file that the gateway embeds and runs with Node, once for
   each call: one question on its input, one answer on its output.
-- **Lambda** publishes a web API and no client of its own, so Nessa speaks the
-  API (`https://cloud.lambda.com/api/v1`), and SSH to run commands.
+- **Lambda** publishes a web API and no client of its own. Nessa has one in
+  Rust, `crates/nessa-lambda-client`, which knows nothing of groups or jobs and
+  can be used by itself. Commands go over SSH, which is in `nessa-compute`.
+
+Saurav, 2026-12-23, on Lambda having none: "how about to create a client for
+them in rust?". Modal stays on its own client: a Rust one would have to copy a
+private protocol that Modal may change at any time.
 
 ## Decisions
 
@@ -101,7 +106,7 @@ Lambda the next start or a stop finds both.
 - **COMPUTE-010**: At Lambda a launch carries everything a listing reads back. The account's other machines and the ones that ended are not Nessa's. Offers say the price and where there is room.
   Required scenarios: a-launch-carries-what-a-listing-reads-back, only-live-machines-of-nessas-are-listed, offers-say-price-and-where-there-is-room
 - **COMPUTE-011**: A failed call to Lambda reads as what a retry may assume: refused, not sent, or perhaps done. A stop ends the rest when one machine is already gone. Calls keep the pace Lambda allows, and a launch that waits for its turn holds up no other call.
-  Required scenarios: every-refusal-reads-as-what-a-retry-may-assume, a-stop-ends-the-rest-when-one-is-already-gone, calls-keep-lambdas-pace
+  Required scenarios: every-refusal-reads-as-what-a-retry-may-assume, a-stop-ends-the-rest-when-one-is-already-gone, a-machine-that-goes-during-the-stop-is-not-found, calls-keep-lambdas-pace
 - **COMPUTE-012**: A command at Lambda runs over SSH as the account's user. The private key is only in a file of the owner's that goes with the call. A command that never ran is told from one that may have.
   Required scenarios: a-command-runs-over-ssh-with-the-key-only-in-a-private-file, a-command-that-never-ran-is-told-from-one-that-may-have, machines-tell-their-private-address
 - **COMPUTE-013**: Connecting an account makes an SSH key of Nessa's own there. The API key goes only to an `https` address, or to this computer.
@@ -110,6 +115,8 @@ Lambda the next start or a stop finds both.
   Required scenarios: a-machine-is-asked-for-through-modals-client, only-live-machines-of-nessas-are-listed, a-command-keeps-its-bytes, start-carries-name-tags-gpu-and-time, a-taken-name-answers-its-machine, a-listing-reads-the-tags-back
 - **COMPUTE-015**: A failed call to Modal reads as what a retry may assume. The client the gateway embeds is the one its source builds, and it runs in Node.
   Required scenarios: every-failure-reads-as-what-a-retry-may-assume, the-shipped-client-runs-in-node-and-answers, a-gone-machine-is-stopped, modals-errors-have-kinds, the-shipped-client-is-this-source
+- **COMPUTE-016**: Lambda's client makes the calls Lambda documents for machines, images, SSH keys and filesystems, reads their answers, and names why a call was refused. A detail nobody needs, missing or odd, never hides a machine. An ID that could change the address of a call is not sent.
+  Required scenarios: every-call-is-the-one-lambda-documents, every-refusal-has-its-reason, a-clear-no-is-a-no-whatever-the-status, what-nessa-can-do-without-never-hides-a-machine, an-odd-id-is-not-sent
 
 ## Not known until a real account is used
 
@@ -139,7 +146,7 @@ live run, which costs money and needs Saurav's keys, has to check:
 
 - [x] `pieces` Groups, commands, jobs and the audit events (`crates/nessa-compute`).
 - [x] `modal` The bundled client (`packages/modal-client`) and its adapter.
-- [x] `lambda` The API and SSH adapter.
+- [x] `lambda` The API client (`crates/nessa-lambda-client`) and the SSH adapter.
 - [ ] `gateway` The keys in the vault, the gateway methods with their Cedar
   actions, the record of an account being connected, the sweep, and the evaluation check of a conversation or person that
   uses them. Until this lands nothing in Nessa calls the crate.
@@ -147,7 +154,7 @@ live run, which costs money and needs Saurav's keys, has to check:
 
 ## Verification
 
-- `cargo test -p nessa-compute`: the rules against a provider in memory, an HTTP
+- `cargo test -p nessa-compute -p nessa-lambda-client`: the rules against a provider in memory, an HTTP
   stand-in for Lambda, stand-in `ssh` and `node` programs, and the embedded
   client in real Node against an address that refuses it. Jobs run their real
   scripts in a real shell.

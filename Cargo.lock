@@ -4132,12 +4132,10 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "nessa-compute",
+ "nessa-lambda-client",
  "nessa-local-storage",
  "nessa-ssh-forward",
  "nessa-timer",
- "nessa-types",
- "reqwest 0.13.4",
- "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4554,6 +4552,21 @@ dependencies = [
  "nessa-kms-aws",
  "nessa-secrets",
  "nessa-timer",
+ "serde",
+ "serde_json",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
+name = "nessa-lambda-client"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "nessa-timer",
+ "nessa-types",
+ "reqwest 0.13.4",
+ "rustls",
  "serde",
  "serde_json",
  "tokio",

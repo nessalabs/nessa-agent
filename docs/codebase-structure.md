@@ -846,7 +846,8 @@ client is held to the same canonical record by the cross-runtime fixture in
 values and the plan of a group; `application/compute.rs` starts, stops and
 sweeps groups through the `ComputeProvider` port, `application/jobs.rs` makes
 long jobs out of its commands, and `application/audit.rs` is the port their
-evidence goes to. `infrastructure/lambda.rs` speaks Lambda's API and SSH;
+evidence goes to. `infrastructure/lambda.rs` uses `crates/nessa-lambda-client`
+(Lambda's API, with no knowledge of groups) and SSH;
 `infrastructure/modal.rs` runs Modal's own JavaScript client in Node, once for
 each call. That client is `packages/modal-client`, built into
 `infrastructure/modal/helper.mjs` by `pnpm --dir packages/modal-client build`.
