@@ -9,7 +9,8 @@ use nessa_agent_engine::agent_execution::{
     providers::ProviderIdentity,
     sessions::{SessionChange, SessionSaveUnit, SessionSnapshot, SessionStorage},
 };
-use nessa_session_store::{RecordReadStatus, RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES};
+use nessa_session_records::{RecordReadStatus, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES};
+use nessa_session_store::RecordStorage;
 use nessa_sync::replication::{
     application::{RecordSource, SourceError},
     domain::{Id, Page, PageRequest},

@@ -4,9 +4,7 @@ use super::{
     record::READ_PAGE,
     record_changes::RecordChanges,
     save_batch::SaveCommits,
-    save_group::{GroupProgress, Header, SaveIdentity, EMPTY_CHAIN, HEADER_BYTES},
-    snapshot,
-    stream_fact::{self, FactCommitError, FactRead, FactScanner, FramedFact},
+    stream_fact::{self, FactCommitError, FactRead, FactScanner},
 };
 use event_stream::{Cursor, EventRuntime, NewEvent, StreamKey};
 use nessa_agent_domain::agent_execution::sessions::{ProviderContext, SessionId};
@@ -14,6 +12,13 @@ use nessa_agent_engine::agent_execution::sessions::{
     records::{continuation::Continuation, AppliedUnits, FactKey, FactKind},
     SessionChange, SessionLoad, SessionLoadState, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionSnapshot, StorageError,
+};
+use nessa_session_records::{
+    save_group::{
+        validate_unit_payload, GroupProgress, Header, SaveIdentity, EMPTY_CHAIN, HEADER_BYTES,
+    },
+    snapshot,
+    stream_fact::{frame_fact, FramedFact},
 };
 use nessa_sync::replication::domain::Id;
 use sha2::{Digest, Sha256};
@@ -283,7 +288,7 @@ impl RecordWriter {
         let mut chain = EMPTY_CHAIN;
         for (index, unit) in units.iter().enumerate() {
             let payload = snapshot::encode_semantic_batch(unit.changes())?;
-            super::save_group::validate_unit_payload(payload.as_slice())?;
+            validate_unit_payload(payload.as_slice())?;
             let ordinal = u64::try_from(index).map_err(|_| corrupt("save unit count exhausted"))?;
             let header = Header::unit(identity.clone(), ordinal, chain, payload.as_slice());
             chain = header.chain(payload.len() as u64);
@@ -422,7 +427,7 @@ impl RecordWriter {
                 ranges.clear();
                 retained = 0;
             }
-            let frames = stream_fact::frame_fact(&fact, next_offset + 1)
+            let frames = frame_fact(&fact, next_offset + 1)
                 .map_err(|error| self.live_error(FactCommitError::Frame(error)))?;
             let adding = payload_bytes(&frames);
             let start = framed.len();
@@ -498,7 +503,7 @@ impl RecordWriter {
             return Ok(None);
         };
         let payload = snapshot::encode_semantic_batch(unit.changes())?;
-        super::save_group::validate_unit_payload(payload.as_slice())?;
+        validate_unit_payload(payload.as_slice())?;
         if Sha256::digest(&payload).as_slice() != header.payload {
             return Err(corrupt(
                 "immutable save unit encoding changed after preflight",

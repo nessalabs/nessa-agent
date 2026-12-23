@@ -18,6 +18,7 @@ sources:
   - "crates/nessa-gateway/src/product/record_read/dispatch.rs"
   - "crates/nessa-protocol/src/product/record_read.rs"
   - "crates/nessa-session-store/src/record_source.rs"
+  - "crates/nessa-session-records/src/physical_record.rs"
   - "crates/nessa-protocol/src/product/generated.rs"
   - "protocol/product/v1.json"
   - "crates/nessa-gateway/src/product/state.rs"

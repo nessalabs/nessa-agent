@@ -363,11 +363,11 @@ const nessaRelay = schema["x-nessaRelay"]
 }
 
 const sdkFrames = readFileSync(
-  resolve(root, "crates/nessa-session-store/src/stream_fact.rs"),
+  resolve(root, "crates/nessa-session-records/src/stream_fact.rs"),
   "utf8",
 )
 const sdkSource = readFileSync(
-  resolve(root, "crates/nessa-session-store/src/record_source.rs"),
+  resolve(root, "crates/nessa-session-records/src/physical_record.rs"),
   "utf8",
 )
 const maxOrdinaryResponseBytes = schema["x-frameBytes"]?.maxPayloadBytes

@@ -111,8 +111,9 @@ pub struct TranscriptFold {
     freshness: CommittedFreshness,
 }
 
+#[doc(hidden)]
 #[derive(Clone)]
-pub(super) enum FoldEvent {
+pub enum FoldEvent {
     Change {
         position: u64,
         index: u64,
@@ -125,10 +126,12 @@ pub(super) enum FoldEvent {
 }
 
 impl TranscriptFold {
-    pub(super) fn capture_events(&mut self) {
+    #[doc(hidden)]
+    pub fn capture_events(&mut self) {
         self.capture_events = true;
     }
-    pub(super) fn take_events(&mut self) -> Vec<FoldEvent> {
+    #[doc(hidden)]
+    pub fn take_events(&mut self) -> Vec<FoldEvent> {
         std::mem::take(&mut self.events)
     }
 
@@ -165,12 +168,9 @@ impl TranscriptFold {
 
     /// Seed an allocation-only cache fixture; this supplies no source lineage
     /// or restorable checkpoint evidence. Physical fixtures use real frames.
-    #[cfg(test)]
-    pub(super) fn from_test_snapshot(
-        scope: Scope,
-        snapshot: SessionSnapshot,
-        applied: u64,
-    ) -> Self {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn from_test_snapshot(scope: Scope, snapshot: SessionSnapshot, applied: u64) -> Self {
         let mut fold = Self::new(scope).unwrap();
         fold.published = Some(Arc::new(snapshot.clone()));
         fold.published_facts = applied;
@@ -207,7 +207,7 @@ impl TranscriptFold {
     /// cannot be established. This performs no I/O or provider effects.
     ///
     /// ```
-    /// use nessa_session_store::{TranscriptError, TranscriptFold};
+    /// use nessa_session_records::{TranscriptError, TranscriptFold};
     /// use nessa_sync::replication::domain::Scope;
     /// # fn observe_authenticated(scope: Scope) -> Result<(), TranscriptError> {
     /// let mut transcript = TranscriptFold::new(scope.clone())?;
@@ -272,7 +272,7 @@ impl TranscriptFold {
     /// publication is separate from this transaction.
     ///
     /// ```
-    /// use nessa_session_store::{
+    /// use nessa_session_records::{
     ///     TranscriptCheckpoint, TranscriptError, TranscriptFold,
     /// };
     /// use nessa_sync::replication::domain::Record;
@@ -668,15 +668,14 @@ impl TranscriptFold {
         }
     }
 
-    #[cfg(test)]
-    pub(super) fn snapshot_materializations(&self) -> usize {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn snapshot_materializations(&self) -> usize {
         self.committed.materializations()
     }
 
-    pub(super) fn committed_session(
-        &self,
-        observed_head: u64,
-    ) -> Result<CommittedSession, StorageError> {
+    #[doc(hidden)]
+    pub fn committed_session(&self, observed_head: u64) -> Result<CommittedSession, StorageError> {
         CommittedSession::from_transcript(
             SessionId::new(self.scope.stream().as_str())
                 .map_err(|_| StorageError::IdentityMismatch)?,
@@ -701,12 +700,14 @@ impl TranscriptFold {
         self.unreadable_truncated
     }
 
-    #[cfg(test)]
-    pub(super) fn assert_retained_accounting(&self) {
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn assert_retained_accounting(&self) {
         self.committed.assert_retained_accounting();
     }
 
-    pub(super) fn retained_bytes(&self) -> usize {
+    #[doc(hidden)]
+    pub fn retained_bytes(&self) -> usize {
         let scope = [
             &self.scope.receiver(),
             &self.scope.origin(),
@@ -1104,7 +1105,12 @@ impl Drop for TranscriptTransaction<'_> {
 }
 
 #[cfg(test)]
+#[path = "../tests/session_records/stored_checkpoint.rs"]
+mod stored_checkpoint;
+
+#[cfg(test)]
 mod tests {
+    use super::stored_checkpoint::checkpoint_fixture_with_leases;
     use super::*;
     use crate::{
         save_group::{Header, SaveIdentity, EMPTY_CHAIN},
@@ -1266,89 +1272,6 @@ mod tests {
 
     fn checkpoint_fixture(state: SessionSnapshot) -> TranscriptFold {
         checkpoint_fixture_with_leases(state, Vec::new())
-    }
-
-    /// As [`checkpoint_fixture`], with `leases` saved after the opening and
-    /// its inputs: every lease record the stream holds, of which the state's
-    /// lease keeps only the latest lease's.
-    fn checkpoint_fixture_with_leases(
-        state: SessionSnapshot,
-        leases: Vec<nessa_agent_engine::agent_execution::sessions::LeaseRecord>,
-    ) -> TranscriptFold {
-        // Existing allocation fixtures now obtain their valid checkpoint lineage
-        // from the same public lease and source API used by consumers.
-        std::thread::spawn(move || {
-            use crate::{RecordStorage, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES};
-            use nessa_agent_engine::agent_execution::sessions::{SessionSaveUnit, SessionStorage};
-            use nessa_sync::replication::{
-                application::RecordSource, domain::PageRequest, infrastructure::MAX_PAGE_PAYLOAD,
-            };
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap();
-            runtime.block_on(async move {
-                let directory = tempfile::tempdir().unwrap();
-                let storage = RecordStorage::new(directory.path().join("records")).unwrap();
-                let session = state.id.clone();
-                let lease = storage.open(session.clone()).await.unwrap();
-                let opening = SessionChange::Opened {
-                    id: session.clone(),
-                    provider: state.provider.clone(),
-                    context: state.provider_context.clone(),
-                };
-                let units = std::iter::once(opening)
-                    .chain(
-                        state
-                            .invocations
-                            .iter()
-                            .cloned()
-                            .map(|record| SessionChange::InputAccepted(Box::new(record))),
-                    )
-                    .chain(leases.into_iter().map(SessionChange::Lease))
-                    .map(|change| SessionSaveUnit::new(vec![change]).unwrap())
-                    .collect();
-                let binding = lease.load().await.unwrap().binding().clone();
-                lease.save_changes(binding, units).await.unwrap();
-                let source = storage
-                    .record_source(&session, id("origin"))
-                    .await
-                    .unwrap()
-                    .unwrap();
-                let fold = tokio::task::spawn_blocking(move || {
-                    let mut source = source;
-                    let scope = source.scope(id("receiver"), id("access"));
-                    let head = source.head(&scope).unwrap();
-                    let mut fold = TranscriptFold::new(scope.clone()).unwrap();
-                    let mut after = 0;
-                    while after < head {
-                        let page = source
-                            .page(&PageRequest {
-                                scope: scope.clone(),
-                                after,
-                                target: head,
-                                max_records: 64,
-                                max_payload_bytes: MAX_PAGE_PAYLOAD,
-                                max_record_bytes: MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
-                            })
-                            .unwrap();
-                        assert!(!page.records.is_empty());
-                        after = page.records.last().unwrap().position;
-                        fold.apply(&page.records).unwrap();
-                    }
-                    drop(source);
-                    fold
-                })
-                .await
-                .unwrap();
-                assert_eq!(fold.snapshot(), Some(&state));
-                drop(lease);
-                storage.shutdown().await.unwrap();
-                fold
-            })
-        })
-        .join()
-        .unwrap()
     }
 
     fn accepted_input(name: &str) -> SessionChange {
