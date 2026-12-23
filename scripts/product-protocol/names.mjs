@@ -91,6 +91,8 @@ function rows({ names, manifest, definitions }, add) {
   for (const name of Object.keys(names.undeclaredEvents))
     if (Object.hasOwn(manifest.events, name))
       add(`event ${name} is declared now: move its row to events`)
+  for (const name of Object.keys(names.comingMethods))
+    if (methods.has(name)) add(`method ${name} has come: move its row to methods`)
   for (const name of Object.keys(names.moving))
     if (!methods.has(name) && !Object.hasOwn(manifest.events, name))
       add(`${name} was moving and is gone: drop its line from moving`)
@@ -127,7 +129,7 @@ function sharedNames(pairs, merged, what, add) {
 
 /** NAMES-002: two things never end up with one name, unless the table says so. */
 function unique({ names, definitions }, add) {
-  const methods = Object.entries(names.methods)
+  const methods = Object.entries({ ...names.methods, ...names.comingMethods })
   sharedNames(
     methods.map(([today, { name }]) => [today, name]),
     names.mergedMethods,
@@ -202,7 +204,10 @@ function wording({ names, manifest, definitions }, add) {
   for (const [noun, { area, client }] of Object.entries(nouns))
     if (areaOf.get(client) !== area)
       add(`noun ${noun} is in ${area}, but its client group ${client} is not`)
-  for (const [today, row] of Object.entries(names.methods)) {
+  for (const [today, row] of Object.entries({
+    ...names.methods,
+    ...names.comingMethods,
+  })) {
     const words = wordsOf(row.name, verbs)
     const noun = words && own(nouns, words.noun)
     if (!noun) {
@@ -214,7 +219,8 @@ function wording({ names, manifest, definitions }, add) {
     const call = clientCall(row.name, names)
     if (row.client !== call)
       add(`${today}: the client call is ${call}, not ${row.client}`)
-    const answer = own(manifest.methods, today)?.result
+    if (!Object.hasOwn(manifest.methods, today)) continue
+    const answer = manifest.methods[today].result
     const answered = Object.keys(own(definitions, answer)?.properties ?? {}).map(
       (field) => own(own(names.fields, answer) ?? {}, field) ?? field,
     )
@@ -222,7 +228,9 @@ function wording({ names, manifest, definitions }, add) {
       add(`${today}: ${row.name} lists, but its answer has no items`)
   }
   const usedVerbs = new Set(
-    Object.values(names.methods).map(({ name }) => wordsOf(name, verbs)?.verb),
+    Object.values({ ...names.methods, ...names.comingMethods }).map(
+      ({ name }) => wordsOf(name, verbs)?.verb,
+    ),
   )
   for (const verb of Object.keys(verbs))
     if (!usedVerbs.has(verb)) add(`verb ${verb} is explained but no method uses it`)
@@ -242,8 +250,10 @@ function wording({ names, manifest, definitions }, add) {
         `field ${type}.${field}`,
         own(own(names.fields, type) ?? {}, field) ?? field,
       ])
-    // The names of plugin permissions are replaced as a whole, by pluginPermissions.
-    for (const value of type === "AppCapability" ? [] : (schema.enum ?? []))
+    // What a plugin's rights are called follows from rightGroups.
+    for (const value of ["AppCapability", "AppRight"].includes(type)
+      ? []
+      : (schema.enum ?? []))
       final.push([
         `value ${type} ${value}`,
         own(own(names.errors, type) ?? {}, value) ??
@@ -323,12 +333,10 @@ function rights({ names, manifest }, add) {
       add(`${today}: ${row.permission} is not a listed permission`)
     const words = wordsOf(row.name, names.verbs)
     if (!words) continue
-    const [subject, right] = row.permission.split(":")
-    const group = own(names.nouns, words.noun)?.client
-    if (
-      ![words.noun, group].includes(subject) &&
-      !(subject === "tabs" && group === "window")
-    )
+    const [subject, right] = row.permission.split(".")
+    const noun = own(names.nouns, words.noun)
+    const subjects = noun?.permission ? [noun.permission] : [words.noun, noun?.client]
+    if (!subjects.includes(subject) && row.permission !== names.paired.permission)
       add(`${today}: ${row.permission} is not about ${row.name}`)
     const reads = ["read", "history"].includes(right)
     const unexpected = right !== "manage" && reads !== readingVerbs.has(words.verb)
@@ -394,55 +402,34 @@ function holders({ names, manifest, policy, policyActions, paired, secondChecks 
     if (!policyActions.includes(action)) add(`policy action ${action} is gone`)
 }
 
-/**
- * NAMES-005: what a plugin was allowed still covers the calls it covered, and
- * what it newly covers is written down.
- */
-function pluginRights({ names, definitions, pluginMethods, pluginCalls }, add) {
-  differences(
-    new Set(Object.keys(names.pluginPermissions)),
-    new Set(definitions.AppCapability?.enum ?? []),
-    "plugin permission",
-    add,
-  )
-  const listed = (permission) =>
-    Object.hasOwn(names.permissions, permission) ||
-    Object.hasOwn(names.pluginReach, permission)
-  for (const [today, row] of Object.entries(names.methods)) {
-    const asks = row.pluginPermission ?? []
-    if (pluginMethods.has(today) !== asks.length > 0)
-      add(`${today}: a pluginPermission goes with a call plugins can make`)
-    for (const permission of asks)
-      if (!listed(permission)) add(`${today}: ${permission} is not listed`)
-  }
-  for (const [capability, list] of Object.entries(names.pluginPermissions)) {
-    for (const permission of list)
-      if (!listed(permission))
-        add(`plugin permission ${capability}: ${permission} is not listed`)
-    const before = own(pluginCalls, capability) ?? []
-    const after = Object.entries(names.methods)
-      .filter(([, row]) => row.pluginPermission?.some((name) => list.includes(name)))
-      .map(([today]) => today)
-    for (const method of before)
-      if (!after.includes(method)) add(`plugin permission ${capability} loses ${method}`)
-    const gained = after.filter((method) => !before.includes(method)).sort()
-    const written = [...(own(names.pluginGains, capability) ?? [])].sort()
-    if (gained.join() !== written.join())
-      add(
-        `plugin permission ${capability} gains [${gained}], pluginGains says [${written}]`,
-      )
-  }
-}
-
 /** NAMES-005: what plugins may call, and what our own plugins and examples do. */
-function plugins({ names, pluginMethods, calls, programs }, add) {
+function plugins({ names, manifest, calls, programs }, add) {
+  const newRight = (right) => {
+    const [group, ...rest] = right.split(".")
+    return [own(names.rightGroups, group) ?? group, ...rest].join(".")
+  }
+  for (const [today, row] of Object.entries({
+    ...names.methods,
+    ...names.comingMethods,
+  })) {
+    if (row.right === null) continue
+    const [subject, ...rest] = row.right.split(".")
+    if (!/^(read|change)(\.everywhere)?$/.test(rest.join(".")))
+      add(`${today}: ${row.right} is not a right to read or to change`)
+    if (row.permission?.split(".")[0] !== subject)
+      add(`${today}: the right ${row.right} and ${row.permission} name two groups`)
+  }
+  if (manifest.rightGroups)
+    for (const [today, row] of Object.entries(names.methods)) {
+      const declared = own(manifest.methods, today)?.right
+      const right = declared ? newRight(declared) : null
+      if (row.right !== right) add(`${today}: its right is ${right}, not ${row.right}`)
+    }
   const files = Object.values(names.callers).map(({ file }) => file)
   for (const program of programs)
     if (!files.some((file) => file === program || file.startsWith(`${program}/`)))
       add(`${program} is not among the callers`)
   for (const [today, row] of Object.entries(names.methods)) {
-    if (row.plugins !== pluginMethods.has(today))
-      add(`${today}: plugins ${row.plugins ? "cannot" : "can"} call it`)
     const callers = [...calls].filter(([, used]) => used.has(today)).map(([by]) => by)
     if ([...(row.calledBy ?? [])].sort().join() !== callers.sort().join())
       add(`${today}: is called by [${callers}], the table says [${row.calledBy ?? []}]`)
@@ -452,7 +439,10 @@ function plugins({ names, pluginMethods, calls, programs }, add) {
     if (!used.size) add(`${caller} calls nothing the check can see`)
     if (how !== "plugin page") continue
     for (const method of used)
-      if (!pluginMethods.has(method))
+      if (
+        own(names.methods, method)?.right === null &&
+        !Object.hasOwn(names.moving, method)
+      )
         add(`${caller} calls ${method}, which plugins cannot`)
   }
 }
@@ -493,36 +483,29 @@ function sessions({ names, definitions }, add) {
 export function namesProblems(input) {
   const problems = []
   const add = (problem) => problems.push(problem)
-  for (const rule of [
-    rows,
-    unique,
-    wording,
-    shapes,
-    rights,
-    holders,
-    plugins,
-    pluginRights,
-    sessions,
-  ])
+  for (const rule of [rows, unique, wording, shapes, rights, holders, plugins, sessions])
     rule(input, add)
   return problems
 }
 
 /**
- * The methods a page or a program calls, read from its source. A page names
- * them; a program uses the client, whose flat calls `flat` explains.
+ * The methods a page or a program calls, read from its source: named in a
+ * message to the window, or called on the client, whose flat calls `flat`
+ * explains.
  */
-export function callsIn(source, methods, { how, flat = {} }) {
+export function callsIn(source, methods, flat = {}) {
   const found = new Set()
-  if (how === "plugin page") {
-    for (const [, name] of source.matchAll(/["'`]([a-zA-Z]+(?:\.[a-zA-Z]+)+)["'`]/g))
-      if (methods.has(name)) found.add(name)
-    if (source.includes("nessa/open")) found.add("reference.open")
-    return found
+  for (const [, name] of source.matchAll(/["'`]([a-zA-Z]+(?:\.[a-zA-Z]+)+)["'`]/g))
+    if (methods.has(name)) found.add(name)
+  if (/nessa\/open|\bnessa\.open\(/.test(source)) found.add("reference.open")
+  for (const [, group, call] of source.matchAll(/\bclient\.(\w+)\.(\w+)\(/g)) {
+    const method = [group, group.replace(/s$/, "")]
+      .map((noun) => `${noun}.${call}`)
+      .find((name) => methods.has(name))
+    if (!method)
+      throw new Error(`client.${group}.${call}() is not a method the check knows`)
+    found.add(method)
   }
-  for (const [, group, call] of source.matchAll(/\bclient\.(\w+)\.(\w+)\(/g))
-    if (methods.has(`${group}.${call}`)) found.add(`${group}.${call}`)
-    else throw new Error(`client.${group}.${call}() is not a method the check knows`)
   for (const [, call] of source.matchAll(/\bclient\.(\w+)\(/g)) {
     if (call === "close" || call === "onClose") continue
     if (!Object.hasOwn(flat, call))

@@ -18,40 +18,143 @@ seen this page. Screens keep the word "chat".
 
 ## What a plugin can call
 
-All 21 calls. The last column says which of our own plugins and examples use
-the call today.
+A plugin writes `nessa.client.sessions.send(…)`. There are 74 calls, in nine
+groups. What a plugin may do follows main since 2026-12-23: a method that a
+plugin may call names one right, and the person says yes to rights. This page
+changes only their spelling. Our own plugins and examples use 12 of the
+calls today: `sessions.list`, `sessions.create`, `sessions.fork`, `sessions.send`, `issues.create`, `artifacts.create`, `plugins.listRecords`, `plugins.getRecord`, `plugins.setRecord`, `plugins.deleteRecord`, `window.show`, `connection.getGatewayHealth`.
 
-| Call | What it does | Today | Used by |
+### Sessions
+
+| Call | What it does | Today | Right |
 | --- | --- | --- | --- |
-| `sessions.list` | List sessions | `conversation.list` | outside-dashboard, student-workspace |
-| `sessions.listAll` | List every session, a page at a time | `conversation.observe` | |
-| `sessions.get` | Read one session as it is now | `conversation.read` | |
-| `sessions.getEarlier` | Read what came before, a stretch at a time | `conversation.readEarlier` | |
-| `sessions.create` | Start a session | `conversation.create` | experiments, product-client |
-| `sessions.fork` | Start a session from a copy of another | `conversation.fork` | side-chat |
-| `sessions.send` | Send the next message | `conversation.send` | experiments, product-client |
-| `sessions.steer` | Send a message into the turn that is running | `conversation.steer` | |
-| `sessions.stopTurn` | Stop a turn | `conversation.stop` | |
-| `sessions.getReceipt` | Learn what became of a request | `conversation.receipt` | |
-| `sessions.getNote` | Learn what became of a note | `conversation.messageStatus` | |
-| `issues.create` | Open an issue | `issue.create` | student-workspace |
-| `issues.list` | List issues | `issue.list` | |
-| `issues.get` | Read one issue | `issue.read` | |
-| `artifacts.create` | Save a file as a new artifact | `artifact.save` | student-workspace |
-| `plugins.listRecords` | List the plugin's own records | `record.list` | experiments |
-| `plugins.getRecord` | Read a record | `record.read` | experiments |
-| `plugins.setRecord` | Keep a value at a key | `record.write` | experiments |
-| `plugins.deleteRecord` | Delete a record | `record.delete` | experiments |
-| `window.openTab` | Open a tab beside the plugin | `tab.open` | |
-| `window.show` | Show a session in the window | `reference.open` | experiments, side-chat |
+| `sessions.list` | List sessions | `conversation.list` | `sessions.read` |
+| `sessions.listAll` | List every session, a page at a time | `conversation.observe` | `sessions.read` |
+| `sessions.get` | Read one session as it is now | `conversation.read` | `sessions.read` |
+| `sessions.getEarlier` | Read what came before, a stretch at a time | `conversation.readEarlier` | `sessions.read` |
+| `sessions.create` | Start a session | `conversation.create` | `sessions.change` |
+| `sessions.fork` | Start a session from a copy of another | `conversation.fork` | `sessions.change` |
+| `sessions.send` | Send the next message | `conversation.send` | `sessions.change` |
+| `sessions.steer` | Send a message into the turn that is running | `conversation.steer` | `sessions.change` |
+| `sessions.stopTurn` | Stop a turn | `conversation.stop` | `sessions.change` |
+| `sessions.getReceipt` | Learn what became of a request | `conversation.receipt` | `sessions.read` |
+| `sessions.getNote` | Learn what became of a note | `conversation.messageStatus` | `sessions.read` |
+
+### Issues
+
+| Call | What it does | Today | Right |
+| --- | --- | --- | --- |
+| `issues.list` | List issues | `issue.list` | `issues.read` |
+| `issues.get` | Read one issue | `issue.read` | `issues.read` |
+| `issues.create` | Open an issue | `issue.create` | `issues.change` |
+
+### Artifacts and attached files
+
+| Call | What it does | Today | Right |
+| --- | --- | --- | --- |
+| `artifacts.list` | List artifacts | `artifact.library` | `artifacts.read` |
+| `artifacts.get` | Read what an artifact is | `artifact.get` | `artifacts.read` |
+| `artifacts.read` | Read its bytes | `artifact.read` | `artifacts.read` |
+| `artifacts.listVersions` | List its versions | `artifact.versions` | `artifacts.read` |
+| `artifacts.listComments` | List its comments | `artifact.comments` | `artifacts.read` |
+| `artifacts.listReplies` | List the replies to a comment | `artifact.replies` | `artifacts.read` |
+| `artifacts.create` | Save a file as a new artifact | `artifact.save` | `artifacts.change` |
+| `artifacts.addVersion` | Save a new version | `artifact.revise` | `artifacts.change` |
+| `artifacts.addComment` | Comment on it | `artifact.comment` | `artifacts.change` |
+| `artifacts.addReply` | Reply to a comment | `artifact.reply` | `artifacts.change` |
+| `artifacts.resolveComment` | Mark a comment as settled | `artifact.resolve` | `artifacts.change` |
+| `sessions.beginAttachmentUpload` | Begin to upload a file for a message | `attachment.begin` | `artifacts.change` |
+| `sessions.writeAttachmentUpload` | Send the next bytes of that file | `attachment.write` | `artifacts.change` |
+
+### The plugin's own records
+
+| Call | What it does | Today | Right |
+| --- | --- | --- | --- |
+| `plugins.listRecords` | List the plugin's own records | `record.list` | `records.read` |
+| `plugins.getRecord` | Read a record | `record.read` | `records.read` |
+| `plugins.setRecord` | Keep a value at a key | `record.write` | `records.change` |
+| `plugins.deleteRecord` | Delete a record | `record.delete` | `records.change` |
+
+### Projects and changed files
+
+| Call | What it does | Today | Right |
+| --- | --- | --- | --- |
+| `projects.list` | List projects | `channel.list` | `projects.read` |
+| `projects.getIcon` | Read a project's icon | `channel.icon` | `projects.read` |
+| `projects.listRules` | List a project's rules | `project.rules` | `projects.read` |
+| `sessions.listChanges` | List what a session changed in files | `changes.read` | `projects.read` |
+| `sessions.readChangeFile` | Read one of those files | `changes.file` | `projects.read` |
+| `sessions.getChangeGuide` | Read the guide to a change | `changes.guide.read` | `projects.read` |
+| `sessions.setChangeGuide` | Write the guide to a change | `changes.guide.set` | `projects.change` |
+| `projects.create` | Make a project | `channel.create` | `projects.change.everywhere` |
+| `projects.setCoordinator` | Turn the coordinator on or off | `channel.setCoordinator` | `projects.change` |
+| `projects.setDefaults` | Choose what new sessions start with | `channel.setDefaults` | `projects.change` |
+| `projects.packFolder` | Pack the project's folder, to take it elsewhere | `channel.folderPack` | `projects.change` |
+| `projects.readFolderPack` | Read the packed folder | `channel.folderRead` | `projects.change` |
+
+### The window
+
+| Call | What it does | Today | Right |
+| --- | --- | --- | --- |
+| `window.get` | Read what is on screen | `workspace.read` | `window.read.everywhere` |
+| `window.show` | Show a session in the window | `reference.open` | `window.change` |
+| `window.arrange` | Arrange the window | `workspace.arrange` | `window.change.everywhere` |
+| `window.closePane` | Close a pane | `workspace.closePane` | `window.change.everywhere` |
+
+### Agents
+
+| Call | What it does | Today | Right |
+| --- | --- | --- | --- |
+| `agents.list` | List the agents | `agents.list` | `agents.read` |
+| `agents.listDetails` | List them with their models and settings | `agents.describe` | `agents.read` |
+| `agents.listRuntimes` | List their programs, and which are ready | `agents.runtimeStatus` | `agents.read` |
+| `agents.setEnabled` | Turn an agent on or off | `agents.setEnabled` | `agents.change.everywhere` |
+| `agents.setLaunchSource` | Choose which program an agent starts from | `agents.setLaunchSource` | `agents.change.everywhere` |
+| `agents.setExecutablePath` | Point to a program by path | `agents.setExecutablePath` | `agents.change.everywhere` |
+| `agents.setNativeHooks` | Let an agent run its own hooks | `agents.setNativeHooks` | `agents.change.everywhere` |
+| `agents.applyLaunchSources` | Restart, so that a choice of program holds | `agents.applyLaunchSources` | `agents.change.everywhere` |
+| `agents.checkRuntimes` | Look for the programs again | `agents.recheckRuntimes` | `agents.change.everywhere` |
+
+### Computers and boxes
+
+| Call | What it does | Today | Right |
+| --- | --- | --- | --- |
+| `connection.getGatewayHealth` | Ask if the gateway is well | `server.health` | `machines.read.everywhere` |
+| `connection.getGatewayActivity` | See what runs on it now | `server.activity` | `machines.read.everywhere` |
+| `connection.getGatewayReach` | See how it can be reached | `server.reach` | `machines.read.everywhere` |
+| `machines.getOverview` | See the computers Nessa runs on | `devices.list` | `machines.read.everywhere` |
+| `machines.listRemoteGateways` | List gateways on other computers | `remote.list` | `machines.read.everywhere` |
+| `machines.removeRemoteGateway` | Take one off the list | `remote.remove` | `machines.change.everywhere` |
+| `machines.getBoxProvider` | Read which cloud makes boxes | `cloud.read` | `machines.read.everywhere` |
+| `machines.setBoxProvider` | Choose it | `cloud.choose` | `machines.change.everywhere` |
+| `machines.listBoxes` | List cloud boxes | `cloud.boxes.list` | `machines.read.everywhere` |
+| `machines.renameBox` | Rename a box | `cloud.boxes.rename` | `machines.change.everywhere` |
+| `machines.sleepBox` | Put a box to sleep | `cloud.boxes.sleep` | `machines.change.everywhere` |
+| `machines.wakeBox` | Wake it | `cloud.boxes.wake` | `machines.change.everywhere` |
+| `machines.deleteBox` | Delete it | `cloud.boxes.delete` | `machines.change.everywhere` |
+
+### Usage and cost limits
+
+| Call | What it does | Today | Right |
+| --- | --- | --- | --- |
+| `account.getUsageSummary` | Sum tokens and cost | `usage.summary` | `usage.read.everywhere` |
+| `account.listUsageModelRequests` | List requests to models | `modelUsage.list` | `usage.read.everywhere` |
+| `account.listBudgets` | List cost limits | `budget.list` | `usage.read.everywhere` |
+| `account.setBudget` | Set a limit | `budget.set` | `usage.change.everywhere` |
+| `account.deleteBudget` | Delete a limit | `budget.remove` | `usage.change.everywhere` |
+
+`window.get` comes with main and has no method on this branch yet. The gateway's
+own three calls are in the client's `connection` group, the usage calls in
+`account`, records in `plugins`, attachments and changes in `sessions`. The right
+says what the call touches, the group says where a program looks for it.
 
 A call takes one object. An id says what it is the id of, a guard starts with
 `if`, and a list answers `items`:
 
 ```ts
-const { items, next, more } = await nessa.issues.list({ projectId, after })
-await nessa.sessions.send({ sessionId, turnId, requestId, text, attachments: [], files: [] })
-await nessa.plugins.setRecord({ key, json, ifRevision: 4 })
+const { items, next, more } = await nessa.client.issues.list({ projectId, after })
+await nessa.client.sessions.send({ sessionId, turnId, requestId, text, attachments: [], files: [] })
+await nessa.client.plugins.setRecord({ key, json, ifRevision: 4 })
 ```
 
 How a list goes on still differs from call to call, and a rename can't mend it.
@@ -62,32 +165,24 @@ changed. One rule for all of them is a proposal below.
 
 ### What a plugin asks the person for
 
-A plugin asks in the same words as everything else in Nessa, `<what>:read` or
-`<what>:write`. Twelve permissions replace fourteen.
+A right is a group, `read` or `change`, and how far it reaches. Without
+`.everywhere` it is the plugin's own work: its project, its sessions, its
+records. To change includes to read, and everywhere includes its own.
 
-| The plugin asks for | What the person allows | Today |
-| --- | --- | --- |
-| `sessions:read` | Read its own sessions and those of its project | `list`, `read`, `subscribe` |
-| `sessions:write` | Start sessions, send to its own and stop them | `create`, `send`, `stop` |
-| `allSessions:read` | The same reading, in every session of the person | `readOthers` |
-| `allSessions:write` | The same changes in every session of the person, those with full access to the computer included. Start sessions in any project and with full access. With `allSessions:read`, copy one with `sessions.fork` | `allChats`, which gives both |
-| `issues:read`, `issues:write` | Issues of its own project | `issues` |
-| `allIssues:read`, `allIssues:write` | With the two above: issues of every project | `allIssues`, together with `issues` |
-| `artifacts:write` | Save artifacts under the plugin's name | `artifacts` |
-| `records:read`, `records:write` | Keep its own records | `records` |
-| `tabs:write` | Open tabs, and show a session in the window | `tabs` |
+Main has these rights already. Three groups get the word this page uses for the
+same thing, and nothing else about a right changes, so no person is asked again
+for something new:
 
-**This part is more than a rename, and it is a choice to make:**
+| Main says | Here |
+| --- | --- |
+| `chats.read`, `chats.change`, … | `sessions.read`, `sessions.change`, … |
+| `workspace.read.everywhere`, `workspace.change`, … | `window.read.everywhere`, `window.change`, … |
+| `devices.read.everywhere`, … | `machines.read.everywhere`, … |
+| `issues`, `artifacts`, `records`, `usage`, `agents`, `projects`, `everything` | the same |
 
-- Three permissions become one, twice. A plugin that may only start sessions
-  today could also send to them and stop them, and one that may only list its
-  sessions could also read them. So every installed plugin asks the person
-  again; no old yes is carried over. `pluginGains` in the table lists the calls
-  each old permission would gain, and the check holds that list.
-- Starting a session in the plugin's own project, or an agent on an issue,
-  needs `tabs` as well today. That moves to `sessions:write`, where a person
-  would look for it, so `tabs:write` alone no longer allows it.
-- `github` goes away. A plugin can ask for it today, and nothing honours it.
+`devices` changes because it will mean the computers and phones signed in to a
+Nessa Cloud account, which is something else. `workspace` changes because the
+client's group for the same calls is `window`.
 
 ### When a call is refused
 
@@ -99,9 +194,8 @@ something more exact, such as `session_not_found`. Today those nine have
 answer is `audit_unavailable`, because then the caller must look what happened.
 
 A plugin can't follow a session yet: it reads again. Our programs outside Nessa
-sign in as the person and may call everything the person may, so what they call
-besides these 21 (`connection.getGatewayHealth`, `sessions.follow`,
-`voice.getStatus`) is no plugin call.
+sign in as the person and may call everything the person may, so what else they
+call (`sessions.follow`, `voice.getStatus`) is no plugin call.
 
 ## The rest, in one minute
 
@@ -195,18 +289,22 @@ unless `keptSessionWords` in the table says why it was right already.
 
 ### Permissions
 
-A permission is `<what>:read`, `:write`, or `:manage` for what only an admin
-does. The what is a client group, or something smaller that people decide about
-by itself: docs, pages, copies, the account key, records, tabs. The same words name what a credential holds, what a plugin asks for and
-what our policy (Cedar) decides. There are 47, and `names.json` lists them.
-Four have another word, because the policy already tells them apart:
+A credential's permission is spelled the way a plugin's right is, `<what>.read`
+or `<what>.change`, and `<what>.manage` for what only an admin does. The what is
+the word the plugin's right has for the same call. So `sessions.change` means one
+thing in a credential, in a plugin's request and in our policy (Cedar). There are
+45, and `names.json` lists them. Four have another word,
+because the policy already tells them apart:
 
-- `sessions:history` reads stored records, transcripts and attachments.
-- `pages:publish` and `pages:share` are apart from `pages:read`.
-- `organization:visit` signs what a visitor shows to another gateway.
+- `sessions.history` reads stored records, transcripts and attachments.
+- `pages.publish` and `pages.share` are apart from `pages.read`.
+- `organization.visit` signs what a visitor shows to another gateway.
 
-Holding is said, never guessed: `sessions:write` does not include
-`sessions:read`.
+Two differences between a credential and a plugin stay as they are. A plugin's
+`change` includes `read`, and a credential holds each by itself. And a plugin may
+ask for some of what only an admin's credential does, such as cost limits: the
+call then needs `usage.manage` from a credential and `usage.change.everywhere`
+from a plugin.
 
 No credential can do more after the rename. Each new permission stands for one
 decision of today's policy: the same grant, the same conditions, the same
@@ -216,13 +314,13 @@ other reads of the organization, so a credential given only
 
 Two rules stay beside the permissions, because they decide more than a name can:
 
-- A paired gateway holds `sessions:history` and the other names for what
+- A paired gateway holds `sessions.history` and the other names for what
   `conversation.read` gives today. Inside what it was granted, a rule of its own
-  lets it read and use sessions with that. It never gets `sessions:read`.
+  lets it read and use sessions with that. It never gets `sessions.read`.
   `paired` lists the 11 reads and 11 commands.
 - Some calls ask the policy a second question, most often whether the owner's
   own window is asking. `secondChecks` lists them by the file that asks. Calls
-  that reach an issue provider also ask for `issues:manage`.
+  that reach an issue provider also ask for `issues.manage`.
 
 ## Proposals, not part of the rename
 
@@ -249,16 +347,23 @@ the place. `moving` in `names.json` lists them.
 
 - **Following.** Each thing keeps its own call, such as `sessions.follow`. The
   rest becomes one `follows.stop` and two events, `follows.changed` and
-  `follows.ended`. All `unfollow` calls, `issues.getFollowPage`,
-  `grants.getFollowPage` and ten events go.
+  `follows.ended`. All `unfollow` calls, `grants.getFollowPage` and
+  ten events go. `issues.listChildren` stays as a plain read.
 - **Devices.** `devices` will mean the computers and phones signed in to a
-  person's Nessa Cloud account. It takes in `copies.listComputers` and four
-  `accountKey` calls. The machines area doesn't use the word.
+  person's Nessa Cloud account. It takes in `copies.listComputers`,
+  `accountKey.listDevices` and `accountKey.removeDevice`. Approving a new device
+  stays with the account key. The machines area doesn't use the word.
+
+- **What main brings.** `comingMethods` holds rows for `workspace.read` and the
+  thirteen `compute.*` calls. When main is merged, the check asks to move each
+  to `methods` and to compare every right with the one main declares. A method
+  nobody has named yet fails the check with its name. `window.openTab` goes then,
+  because on main a page opens its own tabs through `window.nessa`.
 
 ## What the rename script can't do alone
 
 - **Permissions** need new policy text and new rows in the policy's own tests.
-  Splitting `conversation.write` into 18 permissions is a change of code.
+  Splitting `conversation.write` into 17 permissions is a change of code.
 - **`…AtMs` and `…AtSeconds`** come from each field's description. Whoever runs
   the script checks them against the code that fills the field.
 - **Shared refusals** merge codes. A screen that tells two of them apart needs
@@ -273,22 +378,22 @@ the place. `moving` in `names.json` lists them.
 ## Requirements
 
 - **NAMES-001**: The table has one row for each method and event the contract has, and every type, field, error code and value it renames is in the schema.
-  Required scenarios: table-as-it-is, row-missing, row-left-over
+  Required scenarios: table-as-it-is, row-missing, row-left-over, coming
 - **NAMES-002**: No two methods, client calls, events, types, fields of one type, or error codes get the same new name, unless the table lists them as merged.
   Required scenarios: one-name-twice, listed-merge
 - **NAMES-003**: A new name is a listed noun and a listed verb. Its area and its client call follow from it. What is called `list` answers `items`. No retired word is left, and a guard, a page and a moment are spelled one way.
   Required scenarios: unknown-words, area-and-client, client-calls, list-answers-items, retired-words, one-spelling
 - **NAMES-004**: A method has one permission, about the thing it touches and what it does to it. Each permission stands for one decision of today's policy, so no credential can do more, except where the table says a holder loses it. The policy's other actions, what a paired gateway reaches and every second question to the policy are listed.
   Required scenarios: right-fits, no-wider-holder, policy-actions, reading-policies
-- **NAMES-005**: The methods marked for plugins are those the gateway lets plugins call, and every method our own plugins and examples call is marked with who calls it. A plugin permission loses nothing it allows today, and what it gains is listed.
-  Required scenarios: plugin-flag, plugin-rights, own-callers, reading-sources
+- **NAMES-005**: A plugin's right for a method is the one the manifest declares, with the group's new word, once the manifest declares rights. A right and the method's permission name one group. Every method our own plugins and examples call is marked with who calls it, and a plugin page calls only what plugins may.
+  Required scenarios: plugin-rights, own-callers, reading-sources
 - **NAMES-006**: Nothing that says `session` today for another reason than a piece of work with an agent still says it after the rename.
   Required scenarios: two-sessions
 
 ## Verification
 
 All six: `scripts/product-protocol/names.test.mjs`, which holds the table against
-the manifest, the schema, the gateway's list for plugins, the Cedar policy and
+the manifest, the schema, the Cedar policy and
 the sources of our plugins. It runs with `pnpm protocol:check`. Each rule's tests
 break the real table and expect it to be found. The check can't judge meaning:
 that a code merged into `unavailable` really means that, or that a name fits what

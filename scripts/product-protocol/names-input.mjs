@@ -15,22 +15,8 @@ const json = (path) => JSON.parse(read(path))
 const flatCalls = {
   createThread: ["conversation.create"],
   sendMessage: ["conversation.send"],
+  stopThread: ["conversation.stop"],
   subscribe: ["conversation.subscribeEvents", "conversation.unsubscribe"],
-}
-
-/** The methods the gateway lets a plugin call, from the source that decides. */
-export function pluginMethodsIn(source, constants) {
-  const list = /const APP_METHODS: \[&str; (\d+)\] = \[([\s\S]*?)\];/.exec(source)
-  if (!list) throw new Error("app_session.rs no longer has the list APP_METHODS")
-  const found = new Set()
-  for (const [, literal, constant] of list[2].matchAll(/"([a-zA-Z.]+)"|\b([A-Z_]+)\b/g)) {
-    const method =
-      literal ?? new RegExp(`const ${constant}: &str = "([^"]+)"`).exec(constants)?.[1]
-    if (!method) throw new Error(`APP_METHODS names ${constant}, which has no value here`)
-    found.add(method)
-  }
-  if (found.size !== Number(list[1])) throw new Error("APP_METHODS was only partly read")
-  return found
 }
 
 /**
@@ -61,25 +47,6 @@ export function policyIn(policies) {
       { held, conditions: conditions.sort().join("\n") },
     ]),
   )
-}
-
-/** The methods each plugin capability admits by itself, from the policy. */
-export function pluginCallsIn(policies) {
-  const calls = {}
-  for (const text of policies.split(/^@id\(/m)) {
-    if (!/^"app_call\.\w+"\)\s+permit/.test(text)) continue
-    const quoted = (part) =>
-      [...(part ?? "").matchAll(/"([^"]+)"/g)].map(([, name]) => name)
-    const allowed = quoted(/appCapabilities\.contains(?:Any)?\(([^)]*)\)/.exec(text)?.[1])
-    const methods = quoted(
-      /(\[[^\]]*\])\.contains\(resource\.appMethod\)/.exec(text)?.[1] ??
-        /resource\.appMethod == ("[^"]+")/.exec(text)?.[1],
-    )
-    if (!allowed.length || !methods.length)
-      throw new Error(`the check cannot read the policy ${text.split(")")[0]}`)
-    for (const capability of allowed) (calls[capability] ??= []).push(...methods)
-  }
-  return calls
 }
 
 /** What a paired gateway reaches with its reading grant, from the code that decides. */
@@ -120,7 +87,6 @@ export function namesInput() {
     definitions: json("protocol/product/v1.json").$defs,
     policyActions: Object.keys(json(`${cedar}/schema.json`).Nessa.actions),
     policy: policyIn(policies),
-    pluginCalls: pluginCallsIn(policies),
     paired: pairedIn(read(`${product}/read_access.rs`)),
     secondChecks: secondChecksIn(
       Object.fromEntries(
@@ -133,14 +99,10 @@ export function namesInput() {
       ...programsIn("packages/nessa-client/examples"),
       ...programsIn("crates/nessa-app-package/shipped"),
     ],
-    pluginMethods: pluginMethodsIn(
-      read(`${product}/app_session.rs`),
-      read(`${product}/app_tabs.rs`),
-    ),
     calls: new Map(
-      Object.entries(names.callers).map(([caller, { how, file }]) => [
+      Object.entries(names.callers).map(([caller, { file }]) => [
         caller,
-        callsIn(read(file), methods, { how, flat: flatCalls }),
+        callsIn(read(file), methods, flatCalls),
       ]),
     ),
   }

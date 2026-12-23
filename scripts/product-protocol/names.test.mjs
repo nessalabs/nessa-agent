@@ -1,14 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { callsIn, clientCall, namesProblems } from "./names.mjs"
-import {
-  namesInput,
-  pairedIn,
-  pluginCallsIn,
-  pluginMethodsIn,
-  policyIn,
-  secondChecksIn,
-} from "./names-input.mjs"
+import { namesInput, pairedIn, policyIn, secondChecksIn } from "./names-input.mjs"
 
 const real = namesInput()
 
@@ -207,42 +200,42 @@ test("[NAMES-004|test|right-fits] a permission is about the thing and what is do
     finds(({ names }) => {
       names.methods[method].permission = name
     }, problem)
-  permission("conversation.send", "sessions:read", /sessions:read for sessions\.send/)
-  permission("conversation.read", "sessions:write", /sessions:write for sessions\.get/)
-  permission("conversation.send", "projects:write", /projects:write is not about/)
-  permission("conversation.send", "sessions:talk", /sessions:talk is not a listed/)
+  permission("conversation.send", "sessions.read", /sessions.read for sessions\.send/)
+  permission("conversation.read", "sessions.write", /sessions.write for sessions\.get/)
+  permission("conversation.send", "projects.write", /projects.write is not about/)
+  permission("conversation.send", "sessions.talk", /sessions.talk is not a listed/)
   permission("conversation.send", null, /exactly when it has a grant/)
   finds(({ names }) => {
     names.unexpectedRights["conversation.send"] = "No reason."
   }, /unexpectedRights says why, or goes/)
   finds(({ names }) => {
-    names.permissions["sessions:talk"] = { means: "Talk.", heldWith: "server.read" }
-  }, /permission sessions:talk has no method/)
+    names.permissions["sessions.talk"] = { means: "Talk.", heldWith: "server.read" }
+  }, /permission sessions.talk has no method/)
 })
 
 test("[NAMES-004|test|no-wider-holder] a permission stands for one decision of today's policy", () => {
   finds(({ names }) => {
-    names.methods["conversation.read"].permission = "sessions:history"
-  }, /conversation\.read: sessions:history comes with conversation\.read/)
+    names.methods["conversation.read"].permission = "sessions.history"
+  }, /conversation\.read: sessions.history comes with conversation\.read/)
   finds(({ names }) => {
-    names.methods["accountKey.approve"].permission = "accountKey:read"
-  }, /accountKey:read has methods the policy decides in another way/)
+    names.methods["accountKey.approve"].permission = "accountKey.read"
+  }, /accountKey.read has methods the policy decides in another way/)
   finds(({ names }) => delete names.narrowed["enterprise.people"], /enterprise\.people: /)
   finds(({ names }) => {
     names.narrowed["conversation.send"] = "No reason."
   }, /conversation\.send: .*narrowed must/)
   finds(({ policy }) => delete policy["page.share"], /never permits page\.share/)
   finds(({ names }) => {
-    names.secondChecks["page_builds.rs"]["conversation.write"] = "artifacts:burn"
-  }, /secondChecks page_builds\.rs: artifacts:burn/)
+    names.secondChecks["page_builds.rs"]["conversation.write"] = "artifacts.burn"
+  }, /secondChecks page_builds\.rs: artifacts.burn/)
   finds(({ secondChecks }) => {
     secondChecks["issues.rs"] = { "owner.surface": true }
   }, /second check issues\.rs owner\.surface has no row/)
   finds(({ paired }) => paired.reads.delete("grants.page"), /paired read grants\.page/)
   finds(({ paired }) => paired.commands.add("issue.read"), /paired command issue\.read/)
   finds(({ names }) => {
-    names.paired.permission = "sessions:peek"
-  }, /paired: sessions:peek is not listed/)
+    names.paired.permission = "sessions.peek"
+  }, /paired: sessions.peek is not listed/)
 })
 
 test("[NAMES-004|test|policy-actions] every action of the policy has a row", () => {
@@ -251,41 +244,48 @@ test("[NAMES-004|test|policy-actions] every action of the policy has a row", () 
     /policy action page\.burn/,
   )
   finds(({ names }) => {
-    names.policyChecks["page.burn"] = "pages:burn"
+    names.policyChecks["page.burn"] = "pages.burn"
   }, /policy action page\.burn is gone/)
 })
 
-test("[NAMES-005|test|plugin-rights] what a plugin gains or loses is written down", () => {
-  finds(
-    ({ names }) => delete names.pluginPermissions.send,
-    /plugin permission send has no/,
+/** The manifest as it is once plugins ask for rights by server group. */
+function withRights({ manifest, names }) {
+  const today = Object.fromEntries(
+    Object.entries(names.rightGroups).map(([before, after]) => [after, before]),
   )
+  manifest.rightGroups = {}
+  for (const [method, { right }] of Object.entries(names.methods)) {
+    if (!right) continue
+    const [group, ...rest] = right.split(".")
+    manifest.methods[method].right = [today[group] ?? group, ...rest].join(".")
+  }
+}
+
+test("[NAMES-005|test|plugin-rights] the table and the manifest agree on plugins", () => {
+  assert.deepEqual(broken(withRights), [])
+  finds((input) => {
+    withRights(input)
+    input.manifest.methods["group.rename"].right = "projects.change"
+  }, /group\.rename: its right is projects\.change, not null/)
+  finds((input) => {
+    withRights(input)
+    input.manifest.methods["conversation.send"].right = "chats.read"
+  }, /conversation\.send: its right is sessions\.read/)
   finds(({ names }) => {
-    names.pluginPermissions.send = ["sessions:talk"]
-  }, /plugin permission send: sessions:talk is not listed/)
+    names.methods["conversation.send"].right = "issues.change"
+  }, /issues\.change and sessions\.change name two groups/)
   finds(({ names }) => {
-    names.pluginPermissions.issues = []
-  }, /plugin permission issues loses issue\.create/)
-  finds(({ names }) => {
-    names.pluginPermissions.list = ["sessions:write"]
-  }, /plugin permission list gains/)
-  finds(({ names }) => {
-    names.methods["conversation.fork"].pluginPermission = ["sessions:write"]
-  }, /plugin permission create gains .*conversation\.fork/)
-  finds(({ names }) => {
-    names.methods["conversation.fork"].pluginPermission = ["sessions:talk"]
-  }, /conversation\.fork: sessions:talk is not listed/)
-  finds(({ names }) => {
-    names.methods["group.rename"].pluginPermission = ["records:write"]
-  }, /group\.rename: a pluginPermission goes with/)
+    names.methods["conversation.send"].right = "sessions.send"
+  }, /sessions\.send is not a right/)
 })
 
-test("[NAMES-005|test|plugin-flag] the table and the gateway agree on plugins", () => {
-  finds(({ pluginMethods }) => pluginMethods.add("group.rename"), /plugins can call it/)
-  finds(
-    ({ pluginMethods }) => pluginMethods.delete("issue.read"),
-    /plugins cannot call it/,
-  )
+test("[NAMES-001|test|coming] a method that has come moves to its place", () => {
+  finds(({ manifest }) => {
+    manifest.methods["compute.run"] = { params: null, grant: null }
+  }, /method compute\.run has come/)
+  finds(({ names }) => {
+    names.comingMethods["compute.run"].name = "computeGroups.launch"
+  }, /computeGroups\.launch is not a listed noun/)
 })
 
 test("[NAMES-005|test|own-callers] what our plugins and examples call is marked", () => {
@@ -316,33 +316,14 @@ test("[NAMES-006|test|two-sessions] a sign-in never keeps the word session", () 
 
 test("[NAMES-005|test|reading-sources] calls are read, and an unknown one is not skipped", () => {
   const methods = new Set(["issue.read", "conversation.create"])
-  const page = { how: "plugin page" }
-  assert.deepEqual(
-    [...callsIn('call("issue.read"); x("a.b")', methods, page)],
-    ["issue.read"],
-  )
-  const program = { how: "client", flat: { createThread: ["conversation.create"] } }
-  assert.deepEqual(
-    [
-      ...callsIn(
-        "client.createThread(); client.issue.read(); client.close()",
-        methods,
-        program,
-      ),
-    ],
-    ["issue.read", "conversation.create"],
-  )
-  assert.throws(() => callsIn("client.other()", methods, program), /client\.other/)
-  assert.throws(() => callsIn("client.issue.other()", methods, program), /issue\.other/)
-  assert.throws(() => pluginMethodsIn("", ""), /APP_METHODS/)
-  assert.throws(
-    () => pluginMethodsIn("const APP_METHODS: [&str; 1] = [TAB];", ""),
-    /names TAB/,
-  )
-  assert.throws(
-    () => pluginMethodsIn('const APP_METHODS: [&str; 2] = ["a.b"];', ""),
-    /partly read/,
-  )
+  const flat = { createThread: ["conversation.create"] }
+  const read = (source) => [...callsIn(source, methods, flat)]
+  assert.deepEqual(read('call("issue.read"); x("a.b")'), ["issue.read"])
+  assert.deepEqual(read("nessa.open(chat)"), ["reference.open"])
+  assert.deepEqual(read("client.issues.read(); client.close()"), ["issue.read"])
+  assert.deepEqual(read("client.createThread()"), ["conversation.create"])
+  assert.throws(() => read("client.other()"), /client\.other/)
+  assert.throws(() => read("client.issue.other()"), /issue\.other/)
 })
 
 test("[NAMES-004|test|reading-policies] conditions come from permits and forbids alike", () => {
@@ -364,7 +345,6 @@ unless { context.day != "sunday" };
     () => policyIn(permit("a", "one") + permit("a", "two")),
     /with one and with two/,
   )
-  assert.throws(() => pluginCallsIn('@id("app_call.x")\npermit ()'), /cannot read/)
   const handler =
     'admit_grant(state, session, "a.b")\n#[cfg(test)]\nmod tests { admit_grant(s, "c.d") }'
   assert.deepEqual(secondChecksIn({ "x.rs": handler }), { "x.rs": { "a.b": true } })
