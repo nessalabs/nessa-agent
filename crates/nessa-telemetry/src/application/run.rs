@@ -197,10 +197,10 @@ pub fn spawn<Work>(work: Work) -> tokio::task::JoinHandle<Work::Output>
 where
     Work: Future<Output: Send + 'static> + Send + 'static,
 {
-    match (Run::current(), background_name()) {
-        (Some(run), _) => tokio::spawn(run.carry(work)),
-        (None, Some(name)) => tokio::spawn(background(name, work)),
-        (None, None) => tokio::spawn(work),
+    match Held::now().0 {
+        Belongs::To(run) => tokio::spawn(run.carry(work)),
+        Belongs::Background(name) => tokio::spawn(background(name, work)),
+        Belongs::Nowhere => tokio::spawn(work),
     }
 }
 
@@ -209,12 +209,40 @@ where
 pub fn blocking<Out: Send + 'static>(
     work: impl FnOnce() -> Out + Send + 'static,
 ) -> tokio::task::JoinHandle<Out> {
-    let (run, name) = (Run::current(), background_name());
-    tokio::task::spawn_blocking(move || match (run, name) {
-        (Some(run), _) => run.within(work),
-        (None, Some(name)) => BACKGROUND.sync_scope(name, work),
-        (None, None) => work(),
-    })
+    let held = Held::now();
+    tokio::task::spawn_blocking(move || held.within(work))
+}
+
+/// What a task belongs to: its run, else the name of its background work, else
+/// nothing. For whoever starts tasks for others and can't use [`spawn`].
+#[derive(Clone, Debug)]
+pub struct Held(Belongs);
+
+#[derive(Clone, Debug)]
+enum Belongs {
+    To(Run),
+    Background(&'static str),
+    Nowhere,
+}
+
+impl Held {
+    /// What the task that asks belongs to.
+    pub fn now() -> Self {
+        Self(match (Run::current(), background_name()) {
+            (Some(run), _) => Belongs::To(run),
+            (None, Some(name)) => Belongs::Background(name),
+            (None, None) => Belongs::Nowhere,
+        })
+    }
+
+    /// Do `work`, which waits for nothing, as part of it.
+    pub fn within<Out>(&self, work: impl FnOnce() -> Out) -> Out {
+        match &self.0 {
+            Belongs::To(run) => run.within(work),
+            Belongs::Background(name) => BACKGROUND.sync_scope(name, work),
+            Belongs::Nowhere => work(),
+        }
+    }
 }
 
 /// One call to a service outside this computer, as part of the run it is made
