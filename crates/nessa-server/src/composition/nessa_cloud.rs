@@ -1,4 +1,3 @@
-//! Nessa Cloud account sign-in and encrypted incoming webhooks, composed once per run.
 use std::{path::Path, sync::Arc};
 
 use nessa_account_key::{application::SignedIn, infrastructure::cloud::CloudCalls};
@@ -23,17 +22,16 @@ use nessa_gateway::nessa_cloud::{
         infrastructure::CloudDevices,
     },
     infrastructure::{
-        CloudGatewayIdentity, CloudIntroductionAudit, CloudIntroductionVerifier,
-        DurableNessaCloudAudit, LoopbackCloudCallbacks, NessaCloudConfig, NessaCloudVaultAccess,
-        VaultDeviceIdentities, VaultSignIns,
+        CloudIntroductionAudit, CloudIntroductionVerifier, DurableNessaCloudAudit,
+        LoopbackCloudCallbacks, NessaCloudConfig, NessaCloudVaultAccess, VaultDeviceIdentities,
+        VaultSignIns,
     },
     publish::SignedInAccounts,
     usage::{infrastructure::CloudAccountRecord, CloudUsageReader, UsageService},
     webhooks::{
-        application::NessaCloudWebhooks,
+        application::{NessaCloudWebhooks, WebhookPorts},
         infrastructure::{
-            BinaryWsStreamConnector, EventBindingTurnAdmitter, HpkeHooksCrypto,
-            SignedHooksHttpClient, VaultCloudWebhooksStore,
+            EventBindingTurnAdmitter, SenderSignatures, SignedInInboxes, VaultCloudWebhooksStore,
         },
     },
 };
@@ -98,26 +96,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         },
     };
 
-    let identity = match CloudGatewayIdentity::load_or_create(&namespace.join("nessa-cloud")) {
-        Ok(identity) => Arc::new(identity),
-        Err(problem) => {
-            tracing::error!(
-                ?problem,
-                "Nessa Cloud is off this run: gateway identity key could not be opened"
-            );
-            return None;
-        }
-    };
-
     let clock = Arc::new(SystemClock);
-    let control = match SignedHooksHttpClient::new(identity.clone(), clock.clone()) {
-        Ok(client) => Arc::new(client),
-        Err(_) => {
-            tracing::error!("Nessa Cloud is off this run: hooks HTTP client could not be built");
-            return None;
-        }
-    };
-
     let vault_access = Arc::new(NessaCloudVaultAccess(vault.clone()));
     let audit = Arc::new(DurableNessaCloudAudit::new(
         conversation_root(namespace)
@@ -209,7 +188,11 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
     }
 
     let records: Arc<dyn UsageService> = Arc::new(CloudAccountRecord(calls.clone()));
-    let accounts = Arc::new(SignedInAccounts::new(held.clone(), calls, records.clone()));
+    let accounts = Arc::new(SignedInAccounts::new(
+        held.clone(),
+        calls.clone(),
+        records.clone(),
+    ));
     let usage = Arc::new(CloudUsageReader::new(held.clone(), records));
 
     let admitter = Arc::new(EventBindingTurnAdmitter::new(
@@ -220,17 +203,18 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
         clock.clone(),
     ));
 
-    let webhooks = NessaCloudWebhooks::new(
-        vault_access,
-        held.clone(),
-        Arc::new(VaultCloudWebhooksStore(vault)),
-        Arc::new(HpkeHooksCrypto::new(config.issuer_public_key)),
-        control,
-        Arc::new(BinaryWsStreamConnector::new(identity)),
-        admitter.clone(),
+    let webhooks = NessaCloudWebhooks::new(WebhookPorts {
+        access: vault_access,
+        inboxes: Arc::new(SignedInInboxes {
+            connections: held.clone(),
+            calls: calls.clone(),
+        }),
+        store: Arc::new(VaultCloudWebhooksStore(vault)),
+        signatures: Arc::new(SenderSignatures::new(Some(config.issuer_public_key))),
+        admitter: admitter.clone(),
         audit,
         clock,
-    );
+    });
     let watcher: Arc<dyn CloudConnectionWatcher> = webhooks.clone();
     connections.add_watcher(Arc::downgrade(&watcher));
 

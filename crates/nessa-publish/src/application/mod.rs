@@ -22,7 +22,7 @@ pub use offer::Offer;
 pub use ports::{
     Account, AccountProblem, Accounts, After, AppsStay, ArtifactProblem, ArtifactVersion,
     ArtifactVersions, AuditRecord, AuditUnavailable, Builder, Builders, Caller, CardAnswer, Found,
-    FoundLive, KeyProblem, KeySecret, Ledger, LedgerUnavailable, Opened, Outcome, PageAct,
+    FoundLive, KeyProblem, KeySecret, Ledger, LedgerUnavailable, Listed, Opened, Outcome, PageAct,
     PageKeys, PagesAudit, PagesService, Session, SharedContent,
 };
 pub use publishing::{Publish, Shown, Want};

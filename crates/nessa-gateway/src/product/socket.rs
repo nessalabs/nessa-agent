@@ -1890,8 +1890,8 @@ fn dispatch_authorized<'a>(
         }
         ProductMethod::NessaCloudHooksList
         | ProductMethod::NessaCloudHooksCreate
+        | ProductMethod::NessaCloudHooksSetSigningSecret
         | ProductMethod::NessaCloudHooksRevoke
-        | ProductMethod::NessaCloudHooksQuota
         | ProductMethod::NessaCloudHooksDeadLetters
         | ProductMethod::NessaCloudHooksDismissDeadLetter => {
             Box::pin(async move { super::nessa_cloud_hooks::dispatch(state, session, frame).await })
@@ -1925,6 +1925,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::PageSetLive
         | ProductMethod::PageSetServerUnlock
         | ProductMethod::PageSetAccess
+        | ProductMethod::PageReplaceLink
         | ProductMethod::PageSetOptions
         | ProductMethod::PageTakeDown
         | ProductMethod::PageDelete => {

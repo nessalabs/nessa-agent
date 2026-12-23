@@ -2953,13 +2953,6 @@
       "permission": "cloud.manage",
       "right": null
     },
-    "nessaCloudHooks.quota": {
-      "name": "webhooks.getQuota",
-      "area": "cloud",
-      "client": "cloud.getWebhookQuota",
-      "permission": "cloud.manage",
-      "right": null
-    },
     "nessaCloudHooks.list": {
       "name": "webhooks.list",
       "area": "cloud",
@@ -2985,6 +2978,13 @@
       "name": "webhooks.revoke",
       "area": "cloud",
       "client": "cloud.revokeWebhook",
+      "permission": "cloud.manage",
+      "right": null
+    },
+    "nessaCloudHooks.setSigningSecret": {
+      "name": "webhooks.setSigningSecret",
+      "area": "cloud",
+      "client": "cloud.setWebhookSigningSecret",
       "permission": "cloud.manage",
       "right": null
     },
@@ -3168,6 +3168,13 @@
       "area": "cloud",
       "client": "cloud.restorePageSave",
       "permission": "pages.publish",
+      "right": null
+    },
+    "page.replaceLink": {
+      "name": "pages.replaceLink",
+      "area": "cloud",
+      "client": "cloud.replacePageLink",
+      "permission": "pages.share",
       "right": null
     },
     "page.setAccess": {
@@ -4532,7 +4539,7 @@
     "NessaCloudHookCreateParams": "WebhooksCreateParams",
     "NessaCloudHookCreateResult": "WebhooksCreateResult",
     "NessaCloudHookRevokeParams": "WebhooksRevokeParams",
-    "NessaCloudHooksQuotaResult": "WebhooksGetQuotaResult",
+    "NessaCloudHookSetSigningSecretParams": "WebhooksSetSigningSecretParams",
     "NessaCloudDismissDeadLetterParams": "WebhooksRemoveDeadLetterParams",
     "ConversationExpectedSelection": "SessionExpectedSelection",
     "ConversationSwitchAgentResult": "SessionsSetAgentResult",
@@ -4579,6 +4586,7 @@
     "PageReleasesResult": "PagesListReleasesResult",
     "PageRestoreParams": "PagesRestoreReleaseParams",
     "PageSetAccessParams": "PagesSetAccessParams",
+    "PageReplaceLinkParams": "PagesReplaceLinkParams",
     "PageSetOptionsParams": "PagesSetOptionsParams",
     "PageSetLiveParams": "PagesSetLiveParams",
     "PageSetServerUnlockParams": "PagesSetServerUnlockParams",
@@ -5113,7 +5121,11 @@
     },
     "NessaCloudHooksListResult": { "hooks": "items" },
     "NessaCloudHookCreateParams": { "conversationId": "sessionId" },
-    "NessaCloudDeadLetter": { "id": "deadLetterId", "receivedAt": "receivedAtSeconds" },
+    "NessaCloudDeadLetter": {
+      "id": "deadLetterId",
+      "conversationId": "sessionId",
+      "at": "atSeconds"
+    },
     "NessaCloudDismissDeadLetterParams": { "id": "deadLetterId" },
     "DirectorySearchResult": { "people": "items", "after": "next" },
     "DirectoryTeamsResult": { "teams": "items" },
@@ -5142,6 +5154,7 @@
     "PageReleasesResult": { "releases": "items" },
     "PageRestoreParams": { "expectedChange": "ifRevision" },
     "PageSetAccessParams": { "expectedChange": "ifRevision" },
+    "PageReplaceLinkParams": { "expectedChange": "ifRevision" },
     "PageSetOptionsParams": { "expectedChange": "ifRevision" },
     "PageSetLiveParams": { "expectedLiveChange": "ifLiveRevision" },
     "PageTakeDownParams": { "expectedChange": "ifRevision" },
@@ -5500,10 +5513,8 @@
     "NessaCloudHooksErrorCode": {
       "nessa_cloud_not_configured": "cloud_not_set_up",
       "nessa_cloud_not_connected": "cloud_not_connected",
-      "nessa_cloud_token_expired": "cloud_sign_in_expired",
       "conversation_not_found": "session_not_found",
       "conversation_forbidden": "not_allowed",
-      "nessa_cloud_quota_exceeded": "cloud_limit_reached",
       "nessa_cloud_upstream_unavailable": "cloud_unreachable",
       "nessa_cloud_storage_unavailable": "unavailable",
       "nessa_cloud_audit_unavailable": "audit_unavailable"

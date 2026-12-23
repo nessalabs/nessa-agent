@@ -4948,7 +4948,6 @@ dependencies = [
  "nessa-github",
  "nessa-github-access",
  "nessa-host-core",
- "nessa-hpke",
  "nessa-https-archives",
  "nessa-images",
  "nessa-installed-apps",
@@ -5009,7 +5008,6 @@ dependencies = [
  "url",
  "uuid",
  "workspace_sdk",
- "x25519-dalek 2.0.1",
  "zeroize",
 ]
 

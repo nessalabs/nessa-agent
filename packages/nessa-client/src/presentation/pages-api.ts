@@ -27,6 +27,7 @@ import {
   type PageReleasesResult,
   type PageRemovePersonParams,
   type PageRemovePersonResult,
+  type PageReplaceLinkParams,
   type PageRestoreParams,
   type PageRestoreSaveParams,
   type PageRestoreSaveResult,
@@ -59,6 +60,7 @@ export type PagesApi = {
   publish(params: PagePublishParams): Promise<PageChangeResult>
   restore(params: PageRestoreParams): Promise<PageChangeResult>
   setAccess(params: PageSetAccessParams): Promise<PageChangeResult>
+  replaceLink(params: PageReplaceLinkParams): Promise<PageChangeResult>
   setOptions(params: PageSetOptionsParams): Promise<PageChangeResult>
   setLive(params: PageSetLiveParams): Promise<PageChangeResult>
   setServerUnlock(params: PageSetServerUnlockParams): Promise<PageChangeResult>
@@ -141,6 +143,7 @@ export function createPagesApi(port: RpcRequester): PagesApi {
     publish: (params) => call(ProductMethod.PagePublish, params),
     restore: (params) => call(ProductMethod.PageRestore, params),
     setAccess: (params) => call(ProductMethod.PageSetAccess, params),
+    replaceLink: (params) => call(ProductMethod.PageReplaceLink, params),
     setOptions: (params) => call(ProductMethod.PageSetOptions, params),
     setLive: (params) => call(ProductMethod.PageSetLive, params),
     setServerUnlock: (params) => call(ProductMethod.PageSetServerUnlock, params),

@@ -2387,17 +2387,17 @@
       "lane": "requests",
       "result": "NessaCloudHookCreateResult"
     },
+    "nessaCloudHooks.setSigningSecret": {
+      "params": "NessaCloudHookSetSigningSecretParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "NessaCloudHooksListResult"
+    },
     "nessaCloudHooks.revoke": {
       "params": "NessaCloudHookRevokeParams",
       "grant": "credential.manage",
       "lane": "requests",
       "result": "NessaCloudHooksListResult"
-    },
-    "nessaCloudHooks.quota": {
-      "params": null,
-      "grant": "credential.manage",
-      "lane": "requests",
-      "result": "NessaCloudHooksQuotaResult"
     },
     "nessaCloudHooks.deadLetters": {
       "params": null,
@@ -2595,6 +2595,12 @@
     },
     "page.setAccess": {
       "params": "PageSetAccessParams",
+      "grant": "page.share",
+      "lane": "requests",
+      "result": "PageChangeResult"
+    },
+    "page.replaceLink": {
+      "params": "PageReplaceLinkParams",
       "grant": "page.share",
       "lane": "requests",
       "result": "PageChangeResult"

@@ -184,6 +184,10 @@ impl StandInKeyService {
             .unwrap_or_default()
     }
 
+    pub fn replace_key(&self, key: &str, versions: Vec<ArtifactKey>) {
+        hold(&self.stored).keys.insert(key.to_owned(), versions);
+    }
+
     pub fn hold_back_saves(&self, holds_back: bool) {
         hold(&self.stored).holds_back = holds_back;
     }

@@ -141,6 +141,7 @@ export const answerRules: AnswerRules = {
   "nessaCloud.cancelSignIn": nessaCloudStatus,
   "nessaCloud.disconnect": nessaCloudStatus,
   "nessaCloudHooks.list": nessaCloudHooks,
+  "nessaCloudHooks.setSigningSecret": nessaCloudHooks,
   "nessaCloudHooks.revoke": nessaCloudHooks,
   "nessaCloudHooks.create": ({ hook }) => {
     if (!webAddress(hook.url)) throw new TypeError("Invalid Nessa Cloud webhook URL")

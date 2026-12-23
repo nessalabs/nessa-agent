@@ -32,6 +32,7 @@ impl PageViews for Views {
                 kind: PageKind::App,
                 title: read.address,
                 url: read.url,
+                link: None,
                 state: PageState::Live,
                 access: PageAccess::Public,
                 role: PageRole::Owner,

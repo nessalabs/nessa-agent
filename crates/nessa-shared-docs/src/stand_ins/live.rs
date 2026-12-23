@@ -2,8 +2,8 @@ use super::live_room::{name, LeavesOut, Line, Room, Sent};
 use crate::application::{Answer, LiveService, NewContent, RoomLine, ServiceProblem};
 use async_trait::async_trait;
 use nessa_cloud_contract::{
-    EndReason, LiveContent, LiveMessage, LiveMessageRequest, LivePage, LiveRefusal, Mode, PageRole,
-    Person, Refusal, RoomKeyRequest, SavedContent, UploadedContent,
+    EndReason, KeyRef, LiveContent, LiveMessage, LiveMessageRequest, LivePage, LiveRefusal, Mode,
+    PageRole, Person, Refusal, RoomKeyRequest, SavedContent, UploadedContent,
 };
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -159,6 +159,14 @@ impl StandInLive {
             page.room = room.clone();
             page.mode = mode;
             page.revision += 1;
+        }
+        room
+    }
+
+    pub fn open_by_link(&self, page: &str, key: KeyRef) -> String {
+        let room = self.change_mode(page, Mode::Private);
+        if let Some(opened) = self.lock().rooms.get_mut(&room) {
+            opened.key = Some(key);
         }
         room
     }

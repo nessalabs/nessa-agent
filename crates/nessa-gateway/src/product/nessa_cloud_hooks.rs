@@ -5,22 +5,18 @@ use super::{
 use crate::conversation::application::{AccessAction, ConversationError};
 use crate::nessa_cloud::{
     application::CloudCaller,
-    domain::CloudTier,
     webhooks::{
-        application::{CreatedHookView, HooksListView, WebhooksError},
-        domain::{
-            DeadLetterEntry, DeadLetterReason, HookProvider, HookRecord, HooksStreamState,
-            QuotaSummary,
-        },
+        application::{CreatedHookView, HooksListView, NewHook, WebhooksError},
+        domain::{DeadLetterEntry, DeadLetterReason, HookProvider, HookRecord, HooksStreamState},
     },
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{
     NessaCloudDeadLetter, NessaCloudDeadLetterReason, NessaCloudDeadLettersResult,
     NessaCloudDismissDeadLetterParams, NessaCloudHookCreateParams, NessaCloudHookCreateResult,
-    NessaCloudHookProvider, NessaCloudHookRevokeParams, NessaCloudHookSummary,
-    NessaCloudHooksErrorCode, NessaCloudHooksListResult, NessaCloudHooksQuotaResult,
-    NessaCloudHooksStreamState, NessaCloudTier,
+    NessaCloudHookProvider, NessaCloudHookRevokeParams, NessaCloudHookSetSigningSecretParams,
+    NessaCloudHookSummary, NessaCloudHooksErrorCode, NessaCloudHooksListResult,
+    NessaCloudHooksStreamState,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_session_view::domain::ConversationId;
@@ -65,13 +61,28 @@ pub(super) async fn dispatch(
             match webhooks
                 .create_hook(
                     caller,
-                    params.label,
-                    from_wire_provider(params.provider),
-                    params.conversation_id,
+                    NewHook {
+                        label: params.label,
+                        provider: from_wire_provider(params.provider),
+                        conversation_id: params.conversation_id,
+                    },
                 )
                 .await
             {
                 Ok(created) => success(&frame.id, &map_created_wire(created)),
+                Err(err) => failure(&frame.id, map_error_code(err).as_str()),
+            }
+        }
+        "nessaCloudHooks.setSigningSecret" => {
+            let params = serde_json::from_value::<NessaCloudHookSetSigningSecretParams>;
+            let Ok(params) = params(frame.params) else {
+                return failure(&frame.id, NessaCloudHooksErrorCode::InvalidRequest.as_str());
+            };
+            let given = webhooks
+                .set_signing_secret(caller, &params.hook_id, params.signing_secret)
+                .await;
+            match given {
+                Ok(view) => success(&frame.id, &map_list_wire(view)),
                 Err(err) => failure(&frame.id, map_error_code(err).as_str()),
             }
         }
@@ -85,15 +96,6 @@ pub(super) async fn dispatch(
             };
             match webhooks.revoke_hook(caller, params.hook_id).await {
                 Ok(view) => success(&frame.id, &map_list_wire(view)),
-                Err(err) => failure(&frame.id, map_error_code(err).as_str()),
-            }
-        }
-        "nessaCloudHooks.quota" => {
-            if frame.params != json!({}) {
-                return failure(&frame.id, NessaCloudHooksErrorCode::InvalidRequest.as_str());
-            }
-            match webhooks.quota().await {
-                Ok(summary) => success(&frame.id, &map_quota_wire(summary)),
                 Err(err) => failure(&frame.id, map_error_code(err).as_str()),
             }
         }
@@ -115,7 +117,7 @@ pub(super) async fn dispatch(
             else {
                 return failure(&frame.id, NessaCloudHooksErrorCode::InvalidRequest.as_str());
             };
-            match webhooks.dismiss_dead_letter(params.id).await {
+            match webhooks.dismiss_dead_letter(caller, params.id).await {
                 Ok(items) => success(&frame.id, &map_dead_letters_wire(items)),
                 Err(err) => failure(&frame.id, map_error_code(err).as_str()),
             }
@@ -201,15 +203,6 @@ fn to_wire_stream_state(state: HooksStreamState) -> NessaCloudHooksStreamState {
     }
 }
 
-fn to_wire_tier(tier: CloudTier) -> NessaCloudTier {
-    match tier {
-        CloudTier::Free => NessaCloudTier::Free,
-        CloudTier::Pro => NessaCloudTier::Pro,
-        CloudTier::Max => NessaCloudTier::Max,
-        CloudTier::Custom => NessaCloudTier::Custom,
-    }
-}
-
 fn to_wire_hook(hook: HookRecord) -> NessaCloudHookSummary {
     NessaCloudHookSummary {
         hook_id: hook.hook_id().as_str().to_owned(),
@@ -220,6 +213,7 @@ fn to_wire_hook(hook: HookRecord) -> NessaCloudHookSummary {
         created_at: hook.created_at_seconds(),
         last_delivered_at: hook.last_delivered_at_seconds(),
         delivered_count: hook.delivered_count(),
+        needs_signing_secret: hook.needs_signing_secret(),
     }
 }
 
@@ -249,31 +243,18 @@ fn map_list_wire(view: HooksListView) -> NessaCloudHooksListResult {
 fn map_created_wire(created: CreatedHookView) -> NessaCloudHookCreateResult {
     NessaCloudHookCreateResult {
         hook: to_wire_hook(created.hook),
-        signing_secret: created.signing_secret_hex.as_str().to_owned(),
+        signing_secret: created.new_secret.map(|secret| secret.as_str().to_owned()),
         signature_header: created.signature_header.to_owned(),
-    }
-}
-
-fn map_quota_wire(summary: QuotaSummary) -> NessaCloudHooksQuotaResult {
-    NessaCloudHooksQuotaResult {
-        tier: to_wire_tier(summary.tier),
-        daily_ingest_used: summary.daily_ingest_used,
-        daily_ingest_limit: summary.daily_ingest_limit,
-        daily_egress_used_bytes: summary.daily_egress_used_bytes,
-        daily_egress_limit_bytes: summary.daily_egress_limit_bytes,
-        queued_events: summary.queued_events,
-        queued_events_limit: summary.queued_events_limit,
-        queued_bytes: summary.queued_bytes,
-        queued_bytes_limit: summary.queued_bytes_limit,
     }
 }
 
 fn to_wire_reason(reason: DeadLetterReason) -> NessaCloudDeadLetterReason {
     match reason {
+        DeadLetterReason::GivenUp => NessaCloudDeadLetterReason::GivenUp,
         DeadLetterReason::UnknownHook => NessaCloudDeadLetterReason::UnknownHook,
-        DeadLetterReason::UnknownKey => NessaCloudDeadLetterReason::UnknownKey,
-        DeadLetterReason::DecryptionFailed => NessaCloudDeadLetterReason::DecryptionFailed,
-        DeadLetterReason::InvalidEnvelope => NessaCloudDeadLetterReason::InvalidEnvelope,
+        DeadLetterReason::CannotBeOpened => NessaCloudDeadLetterReason::CannotBeOpened,
+        DeadLetterReason::Unreadable => NessaCloudDeadLetterReason::Unreadable,
+        DeadLetterReason::NoSigningSecret => NessaCloudDeadLetterReason::NoSigningSecret,
         DeadLetterReason::MissingSignature => NessaCloudDeadLetterReason::MissingSignature,
         DeadLetterReason::DuplicateSignature => NessaCloudDeadLetterReason::DuplicateSignature,
         DeadLetterReason::InvalidSignature => NessaCloudDeadLetterReason::InvalidSignature,
@@ -283,23 +264,30 @@ fn to_wire_reason(reason: DeadLetterReason) -> NessaCloudDeadLetterReason {
         DeadLetterReason::ConversationUnavailable => {
             NessaCloudDeadLetterReason::ConversationUnavailable
         }
+        DeadLetterReason::TurnRefused => NessaCloudDeadLetterReason::TurnRefused,
+        DeadLetterReason::TurnUnconfirmed => NessaCloudDeadLetterReason::TurnUnconfirmed,
+        DeadLetterReason::EventIdReused => NessaCloudDeadLetterReason::EventIdReused,
     }
 }
 
 fn map_dead_letters_wire(items: Vec<DeadLetterEntry>) -> NessaCloudDeadLettersResult {
+    let items = items.into_iter().map(|item| {
+        let hook = item.hook();
+        NessaCloudDeadLetter {
+            id: item.id().to_owned(),
+            hook_id: hook.map(|hook| hook.hook_id.as_str().to_owned()),
+            hook_label: hook
+                .and_then(|hook| hook.label.as_ref())
+                .map(|label| label.as_str().to_owned()),
+            provider: hook.and_then(|hook| hook.provider).map(to_wire_provider),
+            conversation_id: item.conversation_id().map(str::to_owned),
+            count: item.count(),
+            at: item.at_seconds(),
+            reason: to_wire_reason(item.reason()),
+        }
+    });
     NessaCloudDeadLettersResult {
-        items: items
-            .into_iter()
-            .map(|item| NessaCloudDeadLetter {
-                id: item.id().to_owned(),
-                hook_id: item.hook_id().to_owned(),
-                hook_label: item.hook_label().map(str::to_owned),
-                provider: item.provider().map(to_wire_provider),
-                seq: item.seq(),
-                received_at: item.received_at_seconds(),
-                reason: to_wire_reason(item.reason()),
-            })
-            .collect(),
+        items: items.collect(),
     }
 }
 
@@ -307,12 +295,11 @@ fn map_error_code(error: WebhooksError) -> NessaCloudHooksErrorCode {
     match error {
         WebhooksError::VaultLocked => NessaCloudHooksErrorCode::VaultLocked,
         WebhooksError::NotConnected => NessaCloudHooksErrorCode::NessaCloudNotConnected,
-        WebhooksError::TokenExpired => NessaCloudHooksErrorCode::NessaCloudTokenExpired,
         WebhooksError::InvalidRequest => NessaCloudHooksErrorCode::InvalidRequest,
         WebhooksError::HookLimitReached => NessaCloudHooksErrorCode::HookLimitReached,
         WebhooksError::HookNotFound => NessaCloudHooksErrorCode::HookNotFound,
         WebhooksError::DeadLetterNotFound => NessaCloudHooksErrorCode::DeadLetterNotFound,
-        WebhooksError::QuotaExceeded => NessaCloudHooksErrorCode::NessaCloudQuotaExceeded,
+        WebhooksError::Paused => NessaCloudHooksErrorCode::WebhooksPaused,
         WebhooksError::UpstreamUnavailable => {
             NessaCloudHooksErrorCode::NessaCloudUpstreamUnavailable
         }

@@ -899,7 +899,7 @@ const alike: Partial<Record<keyof ProductMethods, readonly (keyof ProductMethods
     "nessaCloud.cancelSignIn",
     "nessaCloud.disconnect",
   ],
-  "nessaCloudHooks.list": ["nessaCloudHooks.revoke"],
+  "nessaCloudHooks.list": ["nessaCloudHooks.setSigningSecret", "nessaCloudHooks.revoke"],
   "pairing.status": ["pairing.deny", "pairing.cancel"],
   "channel.create": ["channel.setCoordinator", "channel.setDefaults", "channel.setHome"],
   "replyStyle.read": ["replyStyle.set"],

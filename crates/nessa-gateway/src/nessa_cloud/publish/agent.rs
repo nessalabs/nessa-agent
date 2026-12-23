@@ -9,13 +9,13 @@ use nessa_auth::{
     },
     domain::{Action, AudienceId, Resource},
 };
-use nessa_cloud_contract::{Mode, PageAccess, PageKind, PageOptions, PageStanding};
+use nessa_cloud_contract::{PageKind, PageOptions, PageReach, PageStanding};
 use nessa_publish::{
     application::{
-        AuditRecord, Caller, CardAnswer, Offer, Outcome, PageAct, Pages, Publish, PublishFirst,
-        Shown, Want,
+        AuditRecord, Caller, CardAnswer, Offer, Outcome, PageAct, PageView, Pages, Publish,
+        PublishFirst, Shown, Want,
     },
-    domain::{is_name, is_note, public_address, PageProblem},
+    domain::{is_name, is_note, public_address, Access, PageProblem},
 };
 use nessa_session_view::view::{
     ConversationPublishAccess, ConversationPublishAsk, ConversationPublishKind,
@@ -125,8 +125,9 @@ impl PagesForAgents {
                     artifact: ready.shown.artifact_id.clone(),
                     version: ready.shown.version,
                     access: Some(match ready.shown.access {
-                        ConversationPublishAccess::Public => Mode::Public,
-                        ConversationPublishAccess::Private => Mode::Private,
+                        ConversationPublishAccess::Public => PageReach::Public,
+                        ConversationPublishAccess::Link => PageReach::Link,
+                        ConversationPublishAccess::Private => PageReach::Private,
                     }),
                     opened: match wanted(ready) {
                         Ok(Want::First(first)) => Some(first.opened()),
@@ -149,7 +150,7 @@ impl PagesForAgents {
             (PageAccessAsk::Private, None) => (ConversationPublishAccess::Private, None, None),
             (PageAccessAsk::Public, Some(name)) if is_name(&name) => {
                 let held = offer.page.as_ref().filter(|page| {
-                    page.page.mode == Mode::Public
+                    page.page.reach == PageReach::Public
                         && page.record.as_ref().and_then(|record| record.name.as_ref())
                             == Some(&name)
                 });
@@ -213,6 +214,10 @@ fn answered(how: CardAnswer, by: Option<&ReviewAnswerer>) -> Outcome {
     }
 }
 
+fn address_to_give(page: &PageView) -> Option<String> {
+    (page.page.reach != PageReach::Link).then(|| page.url.clone())
+}
+
 fn cause(problem: PageProblem) -> String {
     problem.cause().to_owned()
 }
@@ -226,9 +231,10 @@ fn wanted(ready: &ReadyToPublish) -> Result<Want, String> {
         }),
         (None, None) => Ok(Want::First(PublishFirst {
             access: match (shown.access, &shown.name) {
-                (ConversationPublishAccess::Private, _) => PageAccess::Private,
+                (ConversationPublishAccess::Private, _) => Access::Private,
+                (ConversationPublishAccess::Link, _) => Access::Link,
                 (ConversationPublishAccess::Public, Some(name)) => {
-                    PageAccess::Public { name: name.clone() }
+                    Access::Public { name: name.clone() }
                 }
                 (ConversationPublishAccess::Public, None) => {
                     return Err("invalid_request".to_owned())
@@ -281,13 +287,14 @@ impl AgentPages for PagesForAgents {
                 version,
                 title: offer.title,
                 kind: shown_kind(offer.kind),
-                access: match page.page.mode {
-                    Mode::Public => ConversationPublishAccess::Public,
-                    Mode::Private => ConversationPublishAccess::Private,
+                access: match page.page.reach {
+                    PageReach::Public => ConversationPublishAccess::Public,
+                    PageReach::Link => ConversationPublishAccess::Link,
+                    PageReach::Private => ConversationPublishAccess::Private,
                 },
                 name: None,
                 together: page.live.as_ref().is_some_and(|live| live.together),
-                url: Some(page.url),
+                url: address_to_give(&page),
                 taken_down: matches!(page.page.standing, PageStanding::TakenDown { .. }),
                 page_id: Some(page.page.page),
                 note: publish.note,
@@ -372,8 +379,8 @@ impl AgentPages for PagesForAgents {
         );
         let view = self.pages.publish(&person, &publish).await.map_err(cause)?;
         Ok(AgentPublished {
+            url: address_to_give(&view),
             page: view.page.page,
-            url: view.url,
             version: publish.version,
         })
     }

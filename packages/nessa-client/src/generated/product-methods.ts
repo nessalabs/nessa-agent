@@ -482,8 +482,8 @@ import type {
   NessaCloudHookCreateParams,
   NessaCloudHookCreateResult,
   NessaCloudHookRevokeParams,
+  NessaCloudHookSetSigningSecretParams,
   NessaCloudHooksListResult,
-  NessaCloudHooksQuotaResult,
   NessaCloudStatus,
   OrgAttestGatewayParams,
   OrgAttestSessionParams,
@@ -524,6 +524,7 @@ import type {
   PageReleasesResult,
   PageRemovePersonParams,
   PageRemovePersonResult,
+  PageReplaceLinkParams,
   PageRestoreParams,
   PageRestoreSaveParams,
   PageRestoreSaveResult,
@@ -1838,13 +1839,13 @@ export interface ProductMethods {
     params: NessaCloudHookCreateParams
     result: NessaCloudHookCreateResult
   }
+  "nessaCloudHooks.setSigningSecret": {
+    params: NessaCloudHookSetSigningSecretParams
+    result: NessaCloudHooksListResult
+  }
   "nessaCloudHooks.revoke": {
     params: NessaCloudHookRevokeParams
     result: NessaCloudHooksListResult
-  }
-  "nessaCloudHooks.quota": {
-    params: Record<string, never>
-    result: NessaCloudHooksQuotaResult
   }
   "nessaCloudHooks.deadLetters": {
     params: Record<string, never>
@@ -1968,6 +1969,11 @@ export interface ProductMethods {
   }
   "page.setAccess": {
     params: Omit<PageSetAccessParams, "requestId">
+    result: PageChangeResult
+    requestId: true
+  }
+  "page.replaceLink": {
+    params: Omit<PageReplaceLinkParams, "requestId">
     result: PageChangeResult
     requestId: true
   }

@@ -11859,14 +11859,16 @@ impl NessaCloudHooksStreamState {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum NessaCloudDeadLetterReason {
+    #[serde(rename = "given_up")]
+    GivenUp,
     #[serde(rename = "unknown_hook")]
     UnknownHook,
-    #[serde(rename = "unknown_key")]
-    UnknownKey,
-    #[serde(rename = "decryption_failed")]
-    DecryptionFailed,
-    #[serde(rename = "invalid_envelope")]
-    InvalidEnvelope,
+    #[serde(rename = "cannot_be_opened")]
+    CannotBeOpened,
+    #[serde(rename = "unreadable")]
+    Unreadable,
+    #[serde(rename = "no_signing_secret")]
+    NoSigningSecret,
     #[serde(rename = "missing_signature")]
     MissingSignature,
     #[serde(rename = "duplicate_signature")]
@@ -11881,14 +11883,21 @@ pub enum NessaCloudDeadLetterReason {
     UnauthorizedCreator,
     #[serde(rename = "conversation_unavailable")]
     ConversationUnavailable,
+    #[serde(rename = "turn_refused")]
+    TurnRefused,
+    #[serde(rename = "turn_unconfirmed")]
+    TurnUnconfirmed,
+    #[serde(rename = "event_id_reused")]
+    EventIdReused,
 }
 impl NessaCloudDeadLetterReason {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::GivenUp => "given_up",
             Self::UnknownHook => "unknown_hook",
-            Self::UnknownKey => "unknown_key",
-            Self::DecryptionFailed => "decryption_failed",
-            Self::InvalidEnvelope => "invalid_envelope",
+            Self::CannotBeOpened => "cannot_be_opened",
+            Self::Unreadable => "unreadable",
+            Self::NoSigningSecret => "no_signing_secret",
             Self::MissingSignature => "missing_signature",
             Self::DuplicateSignature => "duplicate_signature",
             Self::InvalidSignature => "invalid_signature",
@@ -11896,6 +11905,9 @@ impl NessaCloudDeadLetterReason {
             Self::BudgetExceeded => "budget_exceeded",
             Self::UnauthorizedCreator => "unauthorized_creator",
             Self::ConversationUnavailable => "conversation_unavailable",
+            Self::TurnRefused => "turn_refused",
+            Self::TurnUnconfirmed => "turn_unconfirmed",
+            Self::EventIdReused => "event_id_reused",
         }
     }
 }
@@ -11907,8 +11919,6 @@ pub enum NessaCloudHooksErrorCode {
     NessaCloudNotConfigured,
     #[serde(rename = "nessa_cloud_not_connected")]
     NessaCloudNotConnected,
-    #[serde(rename = "nessa_cloud_token_expired")]
-    NessaCloudTokenExpired,
     #[serde(rename = "invalid_request")]
     InvalidRequest,
     #[serde(rename = "hook_limit_reached")]
@@ -11921,8 +11931,8 @@ pub enum NessaCloudHooksErrorCode {
     ConversationNotFound,
     #[serde(rename = "conversation_forbidden")]
     ConversationForbidden,
-    #[serde(rename = "nessa_cloud_quota_exceeded")]
-    NessaCloudQuotaExceeded,
+    #[serde(rename = "webhooks_paused")]
+    WebhooksPaused,
     #[serde(rename = "nessa_cloud_upstream_unavailable")]
     NessaCloudUpstreamUnavailable,
     #[serde(rename = "nessa_cloud_storage_unavailable")]
@@ -11936,14 +11946,13 @@ impl NessaCloudHooksErrorCode {
             Self::VaultLocked => "vault_locked",
             Self::NessaCloudNotConfigured => "nessa_cloud_not_configured",
             Self::NessaCloudNotConnected => "nessa_cloud_not_connected",
-            Self::NessaCloudTokenExpired => "nessa_cloud_token_expired",
             Self::InvalidRequest => "invalid_request",
             Self::HookLimitReached => "hook_limit_reached",
             Self::HookNotFound => "hook_not_found",
             Self::DeadLetterNotFound => "dead_letter_not_found",
             Self::ConversationNotFound => "conversation_not_found",
             Self::ConversationForbidden => "conversation_forbidden",
-            Self::NessaCloudQuotaExceeded => "nessa_cloud_quota_exceeded",
+            Self::WebhooksPaused => "webhooks_paused",
             Self::NessaCloudUpstreamUnavailable => "nessa_cloud_upstream_unavailable",
             Self::NessaCloudStorageUnavailable => "nessa_cloud_storage_unavailable",
             Self::NessaCloudAuditUnavailable => "nessa_cloud_audit_unavailable",
@@ -11962,6 +11971,7 @@ pub struct NessaCloudHookSummary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_delivered_at: Option<u64>,
     pub delivered_count: u64,
+    pub needs_signing_secret: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -11981,7 +11991,8 @@ pub struct NessaCloudHookCreateParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NessaCloudHookCreateResult {
     pub hook: NessaCloudHookSummary,
-    pub signing_secret: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signing_secret: Option<String>,
     pub signature_header: String,
 }
 #[derive(Deserialize, Serialize)]
@@ -11991,28 +12002,24 @@ pub struct NessaCloudHookRevokeParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct NessaCloudHooksQuotaResult {
-    pub tier: NessaCloudTier,
-    pub daily_ingest_used: u64,
-    pub daily_ingest_limit: u64,
-    pub daily_egress_used_bytes: u64,
-    pub daily_egress_limit_bytes: u64,
-    pub queued_events: u64,
-    pub queued_events_limit: u64,
-    pub queued_bytes: u64,
-    pub queued_bytes_limit: u64,
+pub struct NessaCloudHookSetSigningSecretParams {
+    pub hook_id: String,
+    pub signing_secret: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NessaCloudDeadLetter {
     pub id: String,
-    pub hook_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hook_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hook_label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<NessaCloudHookProvider>,
-    pub seq: u64,
-    pub received_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    pub count: u64,
+    pub at: u64,
     pub reason: NessaCloudDeadLetterReason,
 }
 #[derive(Deserialize, Serialize)]
@@ -12679,6 +12686,8 @@ impl PageErrorCode {
 pub enum PageAccess {
     #[serde(rename = "public")]
     Public,
+    #[serde(rename = "link")]
+    Link,
     #[serde(rename = "private")]
     Private,
 }
@@ -12686,6 +12695,7 @@ impl PageAccess {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Public => "public",
+            Self::Link => "link",
             Self::Private => "private",
         }
     }
@@ -12759,6 +12769,8 @@ pub struct PageSummary {
     pub kind: PageKind,
     pub title: String,
     pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
     pub state: PageState,
     pub access: PageAccess,
     pub role: PageRole,
@@ -12972,6 +12984,13 @@ pub struct PageSetAccessParams {
     pub access: PageAccess,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageReplaceLinkParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub expected_change: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -14630,8 +14649,8 @@ pub mod product_method {
     pub const NESSA_CLOUD_DISCONNECT: &str = "nessaCloud.disconnect";
     pub const NESSA_CLOUD_HOOKS_LIST: &str = "nessaCloudHooks.list";
     pub const NESSA_CLOUD_HOOKS_CREATE: &str = "nessaCloudHooks.create";
+    pub const NESSA_CLOUD_HOOKS_SET_SIGNING_SECRET: &str = "nessaCloudHooks.setSigningSecret";
     pub const NESSA_CLOUD_HOOKS_REVOKE: &str = "nessaCloudHooks.revoke";
-    pub const NESSA_CLOUD_HOOKS_QUOTA: &str = "nessaCloudHooks.quota";
     pub const NESSA_CLOUD_HOOKS_DEAD_LETTERS: &str = "nessaCloudHooks.deadLetters";
     pub const NESSA_CLOUD_HOOKS_DISMISS_DEAD_LETTER: &str = "nessaCloudHooks.dismissDeadLetter";
     pub const ARTIFACT_CREATE: &str = "artifact.create";
@@ -14665,6 +14684,7 @@ pub mod product_method {
     pub const PAGE_RESTORE: &str = "page.restore";
     pub const PAGE_RESTORE_SAVE: &str = "page.restoreSave";
     pub const PAGE_SET_ACCESS: &str = "page.setAccess";
+    pub const PAGE_REPLACE_LINK: &str = "page.replaceLink";
     pub const PAGE_SET_OPTIONS: &str = "page.setOptions";
     pub const PAGE_SET_LIVE: &str = "page.setLive";
     pub const PAGE_SET_SERVER_UNLOCK: &str = "page.setServerUnlock";
@@ -14925,7 +14945,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 456
+                items.len() <= 457
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -15323,8 +15343,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "nessaCloud.disconnect",
     "nessaCloudHooks.list",
     "nessaCloudHooks.create",
+    "nessaCloudHooks.setSigningSecret",
     "nessaCloudHooks.revoke",
-    "nessaCloudHooks.quota",
     "nessaCloudHooks.deadLetters",
     "nessaCloudHooks.dismissDeadLetter",
     "artifact.create",
@@ -15358,6 +15378,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "page.restore",
     "page.restoreSave",
     "page.setAccess",
+    "page.replaceLink",
     "page.setOptions",
     "page.setLive",
     "page.setServerUnlock",
@@ -15792,8 +15813,8 @@ pub enum ProductMethod {
     NessaCloudDisconnect,
     NessaCloudHooksList,
     NessaCloudHooksCreate,
+    NessaCloudHooksSetSigningSecret,
     NessaCloudHooksRevoke,
-    NessaCloudHooksQuota,
     NessaCloudHooksDeadLetters,
     NessaCloudHooksDismissDeadLetter,
     ArtifactCreate,
@@ -15827,6 +15848,7 @@ pub enum ProductMethod {
     PageRestore,
     PageRestoreSave,
     PageSetAccess,
+    PageReplaceLink,
     PageSetOptions,
     PageSetLive,
     PageSetServerUnlock,
@@ -16254,8 +16276,8 @@ impl ProductMethod {
         ProductMethod::NessaCloudDisconnect,
         ProductMethod::NessaCloudHooksList,
         ProductMethod::NessaCloudHooksCreate,
+        ProductMethod::NessaCloudHooksSetSigningSecret,
         ProductMethod::NessaCloudHooksRevoke,
-        ProductMethod::NessaCloudHooksQuota,
         ProductMethod::NessaCloudHooksDeadLetters,
         ProductMethod::NessaCloudHooksDismissDeadLetter,
         ProductMethod::ArtifactCreate,
@@ -16289,6 +16311,7 @@ impl ProductMethod {
         ProductMethod::PageRestore,
         ProductMethod::PageRestoreSave,
         ProductMethod::PageSetAccess,
+        ProductMethod::PageReplaceLink,
         ProductMethod::PageSetOptions,
         ProductMethod::PageSetLive,
         ProductMethod::PageSetServerUnlock,
@@ -16721,8 +16744,10 @@ impl ProductMethod {
             "nessaCloud.disconnect" => Some(ProductMethod::NessaCloudDisconnect),
             "nessaCloudHooks.list" => Some(ProductMethod::NessaCloudHooksList),
             "nessaCloudHooks.create" => Some(ProductMethod::NessaCloudHooksCreate),
+            "nessaCloudHooks.setSigningSecret" => {
+                Some(ProductMethod::NessaCloudHooksSetSigningSecret)
+            }
             "nessaCloudHooks.revoke" => Some(ProductMethod::NessaCloudHooksRevoke),
-            "nessaCloudHooks.quota" => Some(ProductMethod::NessaCloudHooksQuota),
             "nessaCloudHooks.deadLetters" => Some(ProductMethod::NessaCloudHooksDeadLetters),
             "nessaCloudHooks.dismissDeadLetter" => {
                 Some(ProductMethod::NessaCloudHooksDismissDeadLetter)
@@ -16758,6 +16783,7 @@ impl ProductMethod {
             "page.restore" => Some(ProductMethod::PageRestore),
             "page.restoreSave" => Some(ProductMethod::PageRestoreSave),
             "page.setAccess" => Some(ProductMethod::PageSetAccess),
+            "page.replaceLink" => Some(ProductMethod::PageReplaceLink),
             "page.setOptions" => Some(ProductMethod::PageSetOptions),
             "page.setLive" => Some(ProductMethod::PageSetLive),
             "page.setServerUnlock" => Some(ProductMethod::PageSetServerUnlock),
@@ -17189,8 +17215,8 @@ impl ProductMethod {
             ProductMethod::NessaCloudDisconnect => "nessaCloud.disconnect",
             ProductMethod::NessaCloudHooksList => "nessaCloudHooks.list",
             ProductMethod::NessaCloudHooksCreate => "nessaCloudHooks.create",
+            ProductMethod::NessaCloudHooksSetSigningSecret => "nessaCloudHooks.setSigningSecret",
             ProductMethod::NessaCloudHooksRevoke => "nessaCloudHooks.revoke",
-            ProductMethod::NessaCloudHooksQuota => "nessaCloudHooks.quota",
             ProductMethod::NessaCloudHooksDeadLetters => "nessaCloudHooks.deadLetters",
             ProductMethod::NessaCloudHooksDismissDeadLetter => "nessaCloudHooks.dismissDeadLetter",
             ProductMethod::ArtifactCreate => "artifact.create",
@@ -17224,6 +17250,7 @@ impl ProductMethod {
             ProductMethod::PageRestore => "page.restore",
             ProductMethod::PageRestoreSave => "page.restoreSave",
             ProductMethod::PageSetAccess => "page.setAccess",
+            ProductMethod::PageReplaceLink => "page.replaceLink",
             ProductMethod::PageSetOptions => "page.setOptions",
             ProductMethod::PageSetLive => "page.setLive",
             ProductMethod::PageSetServerUnlock => "page.setServerUnlock",
@@ -17653,8 +17680,8 @@ impl ProductMethod {
             ProductMethod::NessaCloudDisconnect => Some("credential.manage"),
             ProductMethod::NessaCloudHooksList => Some("credential.manage"),
             ProductMethod::NessaCloudHooksCreate => Some("credential.manage"),
+            ProductMethod::NessaCloudHooksSetSigningSecret => Some("credential.manage"),
             ProductMethod::NessaCloudHooksRevoke => Some("credential.manage"),
-            ProductMethod::NessaCloudHooksQuota => Some("credential.manage"),
             ProductMethod::NessaCloudHooksDeadLetters => Some("credential.manage"),
             ProductMethod::NessaCloudHooksDismissDeadLetter => Some("credential.manage"),
             ProductMethod::ArtifactCreate => Some("artifacts.change"),
@@ -17688,6 +17715,7 @@ impl ProductMethod {
             ProductMethod::PageRestore => Some("page.publish"),
             ProductMethod::PageRestoreSave => Some("page.publish"),
             ProductMethod::PageSetAccess => Some("page.share"),
+            ProductMethod::PageReplaceLink => Some("page.share"),
             ProductMethod::PageSetOptions => Some("page.share"),
             ProductMethod::PageSetLive => Some("page.share"),
             ProductMethod::PageSetServerUnlock => Some("page.share"),
@@ -18423,8 +18451,8 @@ impl ProductMethod {
             ProductMethod::NessaCloudDisconnect => None,
             ProductMethod::NessaCloudHooksList => None,
             ProductMethod::NessaCloudHooksCreate => None,
+            ProductMethod::NessaCloudHooksSetSigningSecret => None,
             ProductMethod::NessaCloudHooksRevoke => None,
-            ProductMethod::NessaCloudHooksQuota => None,
             ProductMethod::NessaCloudHooksDeadLetters => None,
             ProductMethod::NessaCloudHooksDismissDeadLetter => None,
             ProductMethod::ArtifactCreate => None,
@@ -18462,6 +18490,7 @@ impl ProductMethod {
             ProductMethod::PageRestore => None,
             ProductMethod::PageRestoreSave => None,
             ProductMethod::PageSetAccess => None,
+            ProductMethod::PageReplaceLink => None,
             ProductMethod::PageSetOptions => None,
             ProductMethod::PageSetLive => None,
             ProductMethod::PageSetServerUnlock => None,
@@ -18892,8 +18921,8 @@ impl ProductMethod {
             ProductMethod::NessaCloudDisconnect => false,
             ProductMethod::NessaCloudHooksList => false,
             ProductMethod::NessaCloudHooksCreate => false,
+            ProductMethod::NessaCloudHooksSetSigningSecret => false,
             ProductMethod::NessaCloudHooksRevoke => false,
-            ProductMethod::NessaCloudHooksQuota => false,
             ProductMethod::NessaCloudHooksDeadLetters => false,
             ProductMethod::NessaCloudHooksDismissDeadLetter => false,
             ProductMethod::ArtifactCreate => false,
@@ -18927,6 +18956,7 @@ impl ProductMethod {
             ProductMethod::PageRestore => false,
             ProductMethod::PageRestoreSave => false,
             ProductMethod::PageSetAccess => false,
+            ProductMethod::PageReplaceLink => false,
             ProductMethod::PageSetOptions => false,
             ProductMethod::PageSetLive => false,
             ProductMethod::PageSetServerUnlock => false,
@@ -19354,8 +19384,8 @@ impl ProductMethod {
             ProductMethod::NessaCloudDisconnect => true,
             ProductMethod::NessaCloudHooksList => false,
             ProductMethod::NessaCloudHooksCreate => true,
+            ProductMethod::NessaCloudHooksSetSigningSecret => true,
             ProductMethod::NessaCloudHooksRevoke => true,
-            ProductMethod::NessaCloudHooksQuota => false,
             ProductMethod::NessaCloudHooksDeadLetters => false,
             ProductMethod::NessaCloudHooksDismissDeadLetter => true,
             ProductMethod::ArtifactCreate => true,
@@ -19389,6 +19419,7 @@ impl ProductMethod {
             ProductMethod::PageRestore => true,
             ProductMethod::PageRestoreSave => true,
             ProductMethod::PageSetAccess => true,
+            ProductMethod::PageReplaceLink => true,
             ProductMethod::PageSetOptions => true,
             ProductMethod::PageSetLive => true,
             ProductMethod::PageSetServerUnlock => true,
@@ -19817,8 +19848,8 @@ impl ProductMethod {
             ProductMethod::NessaCloudDisconnect => ProductLane::Requests,
             ProductMethod::NessaCloudHooksList => ProductLane::Requests,
             ProductMethod::NessaCloudHooksCreate => ProductLane::Requests,
+            ProductMethod::NessaCloudHooksSetSigningSecret => ProductLane::Requests,
             ProductMethod::NessaCloudHooksRevoke => ProductLane::Requests,
-            ProductMethod::NessaCloudHooksQuota => ProductLane::Requests,
             ProductMethod::NessaCloudHooksDeadLetters => ProductLane::Requests,
             ProductMethod::NessaCloudHooksDismissDeadLetter => ProductLane::Requests,
             ProductMethod::ArtifactCreate => ProductLane::Controls,
@@ -19852,6 +19883,7 @@ impl ProductMethod {
             ProductMethod::PageRestore => ProductLane::Requests,
             ProductMethod::PageRestoreSave => ProductLane::Requests,
             ProductMethod::PageSetAccess => ProductLane::Requests,
+            ProductMethod::PageReplaceLink => ProductLane::Requests,
             ProductMethod::PageSetOptions => ProductLane::Requests,
             ProductMethod::PageSetLive => ProductLane::Requests,
             ProductMethod::PageSetServerUnlock => ProductLane::Requests,
@@ -20299,8 +20331,8 @@ impl ProductMethod {
             ProductMethod::NessaCloudDisconnect => Some(&["NessaCloudStatus"]),
             ProductMethod::NessaCloudHooksList => Some(&["NessaCloudHooksListResult"]),
             ProductMethod::NessaCloudHooksCreate => Some(&["NessaCloudHookCreateResult"]),
+            ProductMethod::NessaCloudHooksSetSigningSecret => Some(&["NessaCloudHooksListResult"]),
             ProductMethod::NessaCloudHooksRevoke => Some(&["NessaCloudHooksListResult"]),
-            ProductMethod::NessaCloudHooksQuota => Some(&["NessaCloudHooksQuotaResult"]),
             ProductMethod::NessaCloudHooksDeadLetters => Some(&["NessaCloudDeadLettersResult"]),
             ProductMethod::NessaCloudHooksDismissDeadLetter => {
                 Some(&["NessaCloudDeadLettersResult"])
@@ -20336,6 +20368,7 @@ impl ProductMethod {
             ProductMethod::PageRestore => Some(&["PageChangeResult"]),
             ProductMethod::PageRestoreSave => Some(&["PageRestoreSaveResult"]),
             ProductMethod::PageSetAccess => Some(&["PageChangeResult"]),
+            ProductMethod::PageReplaceLink => Some(&["PageChangeResult"]),
             ProductMethod::PageSetOptions => Some(&["PageChangeResult"]),
             ProductMethod::PageSetLive => Some(&["PageChangeResult"]),
             ProductMethod::PageSetServerUnlock => Some(&["PageChangeResult"]),
@@ -21641,14 +21674,15 @@ impl ProductMethod {
                     params,
                 )?)
             }
+            ProductMethod::NessaCloudHooksSetSigningSecret => {
+                ProductParams::NessaCloudHooksSetSigningSecret(decode::<
+                    methods::NessaCloudHooksSetSigningSecret,
+                >(params)?)
+            }
             ProductMethod::NessaCloudHooksRevoke => {
                 ProductParams::NessaCloudHooksRevoke(decode::<methods::NessaCloudHooksRevoke>(
                     params,
                 )?)
-            }
-            ProductMethod::NessaCloudHooksQuota => {
-                decode::<methods::NessaCloudHooksQuota>(params)?;
-                ProductParams::NessaCloudHooksQuota
             }
             ProductMethod::NessaCloudHooksDeadLetters => {
                 decode::<methods::NessaCloudHooksDeadLetters>(params)?;
@@ -21744,6 +21778,9 @@ impl ProductMethod {
             }
             ProductMethod::PageSetAccess => {
                 ProductParams::PageSetAccess(decode::<methods::PageSetAccess>(params)?)
+            }
+            ProductMethod::PageReplaceLink => {
+                ProductParams::PageReplaceLink(decode::<methods::PageReplaceLink>(params)?)
             }
             ProductMethod::PageSetOptions => {
                 ProductParams::PageSetOptions(decode::<methods::PageSetOptions>(params)?)
@@ -22291,8 +22328,8 @@ pub enum ProductParams {
     NessaCloudDisconnect,
     NessaCloudHooksList,
     NessaCloudHooksCreate(NessaCloudHookCreateParams),
+    NessaCloudHooksSetSigningSecret(NessaCloudHookSetSigningSecretParams),
     NessaCloudHooksRevoke(NessaCloudHookRevokeParams),
-    NessaCloudHooksQuota,
     NessaCloudHooksDeadLetters,
     NessaCloudHooksDismissDeadLetter(NessaCloudDismissDeadLetterParams),
     ArtifactCreate(ArtifactCreateParams),
@@ -22326,6 +22363,7 @@ pub enum ProductParams {
     PageRestore(PageRestoreParams),
     PageRestoreSave(PageRestoreSaveParams),
     PageSetAccess(PageSetAccessParams),
+    PageReplaceLink(PageReplaceLinkParams),
     PageSetOptions(PageSetOptionsParams),
     PageSetLive(PageSetLiveParams),
     PageSetServerUnlock(PageSetServerUnlockParams),
@@ -22782,8 +22820,10 @@ impl ProductParams {
             ProductParams::NessaCloudDisconnect => ProductMethod::NessaCloudDisconnect,
             ProductParams::NessaCloudHooksList => ProductMethod::NessaCloudHooksList,
             ProductParams::NessaCloudHooksCreate(_) => ProductMethod::NessaCloudHooksCreate,
+            ProductParams::NessaCloudHooksSetSigningSecret(_) => {
+                ProductMethod::NessaCloudHooksSetSigningSecret
+            }
             ProductParams::NessaCloudHooksRevoke(_) => ProductMethod::NessaCloudHooksRevoke,
-            ProductParams::NessaCloudHooksQuota => ProductMethod::NessaCloudHooksQuota,
             ProductParams::NessaCloudHooksDeadLetters => ProductMethod::NessaCloudHooksDeadLetters,
             ProductParams::NessaCloudHooksDismissDeadLetter(_) => {
                 ProductMethod::NessaCloudHooksDismissDeadLetter
@@ -22819,6 +22859,7 @@ impl ProductParams {
             ProductParams::PageRestore(_) => ProductMethod::PageRestore,
             ProductParams::PageRestoreSave(_) => ProductMethod::PageRestoreSave,
             ProductParams::PageSetAccess(_) => ProductMethod::PageSetAccess,
+            ProductParams::PageReplaceLink(_) => ProductMethod::PageReplaceLink,
             ProductParams::PageSetOptions(_) => ProductMethod::PageSetOptions,
             ProductParams::PageSetLive(_) => ProductMethod::PageSetLive,
             ProductParams::PageSetServerUnlock(_) => ProductMethod::PageSetServerUnlock,

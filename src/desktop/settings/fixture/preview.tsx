@@ -146,62 +146,81 @@ const nessaCloudFixture: NessaCloudGateway = {
   disconnect: async () => ({ state: "disconnected" }),
   open: () => {},
 }
+const sendersWithTheirOwnSecret = new Set(["linear", "stripe", "sentry"])
 const webhooksFixture: NessaCloudWebhooksGateway = {
   list: async () => ({
     state: "connected",
     streamState: "live",
     hooks: [
       {
-        hookId: "whk_preview_github",
+        hookId: "hook_preview_github",
         label: "GitHub PR alerts",
         provider: "github",
         conversationId: "11111111-1111-4111-8111-111111111111",
-        url: "https://eu1.hooks.nessalabs.ai/hooks/whk_preview_github",
+        url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
         createdAt: 1_750_000_000,
         deliveredCount: 4,
+        needsSigningSecret: false,
+      },
+      {
+        hookId: "hook_preview_stripe",
+        label: "Payments",
+        provider: "stripe",
+        conversationId: "11111111-1111-4111-8111-111111111111",
+        url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
+        createdAt: 1_750_000_050,
+        deliveredCount: 0,
+        needsSigningSecret: true,
       },
     ],
   }),
   create: async (input) => ({
     hook: {
-      hookId: "whk_preview_created",
+      hookId: "hook_preview_created",
       label: input.label,
       provider: input.provider,
       conversationId: input.conversationId,
-      url: "https://eu1.hooks.nessalabs.ai/hooks/whk_preview_created",
+      url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
       createdAt: 1_750_000_100,
       deliveredCount: 0,
+      needsSigningSecret: sendersWithTheirOwnSecret.has(input.provider),
     },
-    signingSecret: "4a8b1c9d0e2f3a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b",
+    ...(sendersWithTheirOwnSecret.has(input.provider)
+      ? {}
+      : {
+          signingSecret:
+            "4a8b1c9d0e2f3a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b",
+        }),
     signatureHeader: "x-hub-signature-256",
   }),
+  setSigningSecret: async () => webhooksFixture.list(),
   revoke: async () => ({
     state: "connected",
     streamState: "idle",
     hooks: [],
   }),
-  quota: async () => ({
-    tier: "free",
-    dailyIngestUsed: 18,
-    dailyIngestLimit: 1_000,
-    dailyEgressUsedBytes: 12_288,
-    dailyEgressLimitBytes: 52_428_800,
-    queuedEvents: 0,
-    queuedEventsLimit: 250,
-    queuedBytes: 0,
-    queuedBytesLimit: 10_485_760,
-  }),
   deadLetters: async () => ({
     items: [
       {
         id: "dl_1",
-        hookId: "whk_preview_github",
+        hookId: "hook_preview_github",
         hookLabel: "GitHub PR alerts",
         provider: "github",
-        seq: 5,
-        receivedAt: 1_750_000_060,
+        count: 3,
+        at: 1_750_000_060,
         reason: "invalid_signature",
       },
+      { id: "dl_2", count: 12, at: 1_750_000_070, reason: "given_up" },
+      {
+        id: "dl_3",
+        hookId: "hook_preview_github",
+        hookLabel: "GitHub PR alerts",
+        provider: "github",
+        count: 1,
+        at: 1_750_000_080,
+        reason: "turn_unconfirmed",
+      },
+      { id: "dl_4", count: 7, at: 1_750_000_090, reason: "unknown_hook" },
     ],
   }),
   dismissDeadLetter: async () => ({ items: [] }),

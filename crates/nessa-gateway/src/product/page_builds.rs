@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_builders::application::{Caller, DraftAsk, Place, Taken};
 use nessa_builders::domain::{BuildersProblem, PagesProblem, Published};
-use nessa_cloud_contract::{Mode, Save};
+use nessa_cloud_contract::{PageReach, Save};
 use nessa_protocol::product::generated::{
     ArtifactPlace, Page, PageAccess, PageArtifactResult, PageChangeResult, PageCheckOutParams,
     PageCloseDraftParams, PageCopyParams, PageErrorCode, PageLiveRelease, PagePublishDraftParams,
@@ -32,10 +32,11 @@ pub(super) fn caller(session: &AuthenticatedSession) -> Caller {
     }
 }
 
-fn mode(access: PageAccess) -> Mode {
+fn reach(access: PageAccess) -> PageReach {
     match access {
-        PageAccess::Public => Mode::Public,
-        PageAccess::Private => Mode::Private,
+        PageAccess::Public => PageReach::Public,
+        PageAccess::Link => PageReach::Link,
+        PageAccess::Private => PageReach::Private,
     }
 }
 
@@ -252,7 +253,7 @@ pub(super) async fn dispatch(
                         &caller,
                         &params.request_id,
                         &params.page_id,
-                        mode(params.access),
+                        reach(params.access),
                         over,
                     )
                     .await

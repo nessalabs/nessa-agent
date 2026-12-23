@@ -1,5 +1,5 @@
 use nessa_builders_core::{decide_release, has_release, merging, Known, ReleaseDecision};
-use nessa_cloud_contract::{Member, Page, PageStanding, ReleaseSummary};
+use nessa_cloud_contract::{Member, PageRecord as Page, PageStanding, ReleaseSummary};
 
 use super::people::member_of;
 use super::service::{PageBuilders, MOST_PAGES};

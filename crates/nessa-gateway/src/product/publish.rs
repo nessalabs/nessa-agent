@@ -5,8 +5,7 @@ use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_builders::application::Caller as BuildersCaller;
 use nessa_cloud_contract::{
-    AnyoneMay, Mode, PageAccess as Access, PageKind as Kind, PageOptions as Options,
-    PageRole as Role, PageStanding,
+    AnyoneMay, PageKind as Kind, PageOptions as Options, PageReach, PageRole as Role, PageStanding,
 };
 use nessa_protocol::product::generated::{
     Page, PageAccess, PageAccessFixed, PageAnyoneRole, PageChangeResult, PageChangedDetails,
@@ -21,7 +20,7 @@ use nessa_publish::{
         Caller, ChangeAsk, LiveSettings, PageView, Pages, Publish, PublishFirst, ReleaseView,
         Restore, SetAccess, VisitDay, Want,
     },
-    domain::{is_name, is_note, Elsewhere, PageProblem},
+    domain::{is_name, is_note, Access, Elsewhere, PageProblem},
 };
 use serde::Serialize;
 use time::OffsetDateTime;
@@ -178,6 +177,11 @@ async fn answer(pages: &Pages, caller: &Caller, id: &str, params: ProductParams)
             let done = pages.set_access(caller, &set).await?;
             changed(id, set.ask.request, &done)
         }
+        ProductParams::PageReplaceLink(params) => {
+            let ask = ask(params.request_id, params.page_id, params.expected_change)?;
+            let done = pages.replace_link(caller, &ask).await?;
+            changed(id, ask.request, &done)
+        }
         ProductParams::PageSetOptions(params) => {
             let ask = ask(params.request_id, params.page_id, params.expected_change)?;
             let done = pages
@@ -323,6 +327,7 @@ fn ask(request_id: String, page: String, expected: u64) -> Result<ChangeAsk, Ref
 fn access(wanted: PageAccess, name: Option<String>) -> Result<Access, Refused> {
     match (wanted, name) {
         (PageAccess::Private, None) => Ok(Access::Private),
+        (PageAccess::Link, None) => Ok(Access::Link),
         (PageAccess::Public, Some(name)) => valid(is_name(&name), Access::Public { name }),
         _ => Err(INVALID),
     }
@@ -420,10 +425,12 @@ fn summary(view: &PageView) -> PageSummary {
             .clone()
             .unwrap_or_else(|| view.page.address.clone()),
         url: view.url.clone(),
+        link: view.link.clone(),
         state,
-        access: match view.page.mode {
-            Mode::Public => PageAccess::Public,
-            Mode::Private => PageAccess::Private,
+        access: match view.page.reach {
+            PageReach::Public => PageAccess::Public,
+            PageReach::Link => PageAccess::Link,
+            PageReach::Private => PageAccess::Private,
         },
         role: to_wire_role(view.role),
         artifact_version: release
@@ -452,7 +459,7 @@ fn page(view: &PageView) -> Result<Page, Refused> {
             change: live.revision,
         },
         badge: view.badge,
-        server_unlock: (view.page.mode == Mode::Private).then_some(false),
+        server_unlock: (view.page.reach == PageReach::Private).then_some(false),
         access_fixed: view.access_fixed.then_some(PageAccessFixed::SharedContent),
         draft: view.draft.as_ref().map(|draft| PageDraft {
             release: draft.release.clone(),

@@ -28,13 +28,16 @@ export function gatewayOf(change: PageChange): string {
 function firstOf({ artifact, version, to, rules }: FirstPublish) {
   const { options, together, anyone } = rules
   const { artifactId } = artifact
-  return {
-    artifactId,
-    version,
-    first:
-      to.access === "public"
-        ? { access: to.access, name: to.name, options, together, anyone }
-        : { access: to.access, options: { ...options, searchable: false }, together },
+  const unlisted = { ...options, searchable: false }
+  switch (to.access) {
+    case "public":
+      return { artifactId, version, first: { ...to, options, together, anyone } }
+    case "link": {
+      const locked = { ...unlisted, copies: false }
+      return { artifactId, version, first: { ...to, options: locked, together, anyone } }
+    }
+    case "private":
+      return { artifactId, version, first: { ...to, options: unlisted, together } }
   }
 }
 
@@ -122,14 +125,16 @@ export async function pageCall(
       return (pages, requestId) =>
         pages.setAccess({ requestId, pageId, expectedChange, access: "public", name })
     }
-    case "make_private":
+    case "make_link_only":
+    case "make_private": {
+      const { over: expectedChange } = change
+      const access = change.kind === "make_private" ? "private" : "link"
       return (pages, requestId) =>
-        pages.setAccess({
-          requestId,
-          pageId,
-          expectedChange: change.over,
-          access: "private",
-        })
+        pages.setAccess({ requestId, pageId, expectedChange, access })
+    }
+    case "renew_link":
+      return (pages, requestId) =>
+        pages.replaceLink({ requestId, pageId, expectedChange: change.over })
     case "set_options": {
       const { options, over: expectedChange } = change
       return (pages, requestId) =>

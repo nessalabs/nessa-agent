@@ -79,8 +79,8 @@ stateDiagram-v2
   Required scenarios: slow-answer, window-weather
 - **CLOUDUI-006**: The sample window opens with `?cloud=<state>` on every cloud state of the mock, and with `&cloudWeather=<weather>` on every weather. An unknown name is refused, and a window that names none has no cloud parts.
   Required scenarios: mock-scenes, scene-opens, trip-standing, key-standing, real-versions, unknown-scene, no-scene
-- **CLOUDUI-007**: A page is public or private. Going private keeps the people on its list and no one else, gives it another address, keeps only the version people see, and ends opening by link, search and reading by our servers. Servers read a private page only after its owner lets them. A page that cannot change says why in `accessFixed`, and changing it anyway is refused.
-  Required scenarios: shared-content, going-private, going-public, other-mode, paused-mode, private-stays-private, servers-read
+- **CLOUDUI-007**: A page is open to everyone, to anyone with its link, or only to the people on its list. Going link only gives it another address and a link of its own, which only the page itself says. The link can be made anew, ends with the choice, and turns copying, search and reading by our servers off. Going private keeps the people on its list and no one else, gives it another address, keeps only the version people see, and ends opening by link, search and reading by our servers. Servers read a private page only after its owner lets them. A page that cannot change says why in `accessFixed`, and changing it anyway is refused.
+  Required scenarios: shared-content, going-private, going-public, by-link, other-mode, paused-mode, private-stays-private, servers-read
 - **CLOUDUI-008**: Limits come from the source. A page over the limit is refused with the limit, and no limit is `null`. A page taken down still counts until it is deleted.
   Required scenarios: page-limit, meter, usage-follows
 - **CLOUDUI-009**: An artifact's place is one of published, synced or only here. A page taken down is not published.

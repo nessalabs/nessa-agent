@@ -336,6 +336,14 @@ function scriptedGateway(scenario: ShareScenario, nowMs: () => number) {
         }
       case "terminal.list":
         return { ok: true, payload: { terminals: [] } }
+      case "accountKey.status":
+        return {
+          ok: false,
+          error: {
+            code: "nessa_cloud_not_configured",
+            message: "nessa_cloud_not_configured",
+          },
+        }
       case "pairing.pending":
         return { ok: true, payload: { complete: true, items: [] } }
       case "conversation.shares": {

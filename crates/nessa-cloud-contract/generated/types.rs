@@ -330,6 +330,14 @@ pub struct ChangeOwnSettingsRequest {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ChangePageListingRequest {
+    pub request_id: RequestId,
+    pub revision: Revision,
+    pub listing: Option<PageListing>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ChangePageModeRequest {
     pub request_id: RequestId,
     pub revision: Revision,
@@ -785,6 +793,26 @@ pub struct FeatureSwitches {
 
 pub type FilePath = String;
 
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum FindingStanding {
+    #[serde(rename = "not_listed")]
+    NotListed,
+    #[serde(rename = "not_live")]
+    NotLive,
+    #[serde(rename = "stopped")]
+    Stopped,
+    #[serde(rename = "hidden")]
+    Hidden,
+    #[serde(rename = "publishing_off")]
+    PublishingOff,
+    #[serde(rename = "new_account")]
+    NewAccount,
+    #[serde(rename = "soon")]
+    Soon,
+    #[serde(rename = "shown")]
+    Shown,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FinishSignInRequest {
@@ -804,6 +832,33 @@ pub struct FollowedKey {
     pub continues: Signature,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approved: Option<Signature>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
+pub enum FoundOrder {
+    #[serde(rename = "newest")]
+    Newest,
+    #[serde(rename = "most_opened")]
+    MostOpened,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundPage {
+    pub kind: PageKind,
+    pub address: PageAddress,
+    pub url: String,
+    pub name: OneLine,
+    pub line: OneLine,
+    pub picture: Option<String>,
+    pub copies: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundPagePage {
+    pub items: Vec<FoundPage>,
+    pub next: Option<Cursor>,
 }
 
 pub type Generation = u64;
@@ -833,6 +888,15 @@ pub struct Held {
     pub room: RoomId,
     pub generation: Generation,
     pub order: Order,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HideFoundPageRequest {
+    pub request_id: RequestId,
+    pub revision: Revision,
+    pub hidden: bool,
+    pub reason: ChangeReason,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1366,6 +1430,8 @@ pub enum NewPageReach {
     Private,
 }
 
+pub type OneLine = String;
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenForTaskRequest {
@@ -1526,6 +1592,8 @@ pub struct Page {
     pub url: String,
     pub mode: Mode,
     pub options: PageOptions,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listing: Option<PageListing>,
     pub room: RoomId,
     pub standing: PageStanding,
     pub draft: Option<Draft>,
@@ -1547,6 +1615,15 @@ pub type PageAddress = String;
 
 pub type PageCode = String;
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageFinding {
+    pub page: PageId,
+    pub standing: FindingStanding,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_until_ms: Option<TimeMs>,
+}
+
 pub type PageId = String;
 
 #[derive(Clone, Debug, PartialEq, Eq, Copy, Serialize, Deserialize)]
@@ -1567,6 +1644,15 @@ pub struct PageLink {
     pub url: String,
     pub key: Option<KeyRef>,
     pub link_since_ms: TimeMs,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PageListing {
+    pub name: OneLine,
+    pub line: OneLine,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<FilePath>,
 }
 
 pub type PageName = String;
@@ -1604,6 +1690,8 @@ pub struct PageRecord {
     pub kind: PageKind,
     pub address: PageAddress,
     pub options: PageOptions,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listing: Option<PageListing>,
     pub room: RoomId,
     pub standing: PageStanding,
     pub draft: Option<Draft>,
@@ -1902,13 +1990,6 @@ pub struct RenewTokenRequest {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RenewVisitorRequest {
-    pub token: SignedToken,
-    pub origin: PageOrigin,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct RenewedToken {
     pub token: DeviceToken,
 }
@@ -2033,6 +2114,30 @@ pub type RequestProof = String;
 pub struct RestoreSaveRequest {
     pub request_id: RequestId,
     pub revision: Revision,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewedPage {
+    pub page: PageId,
+    pub standing: FindingStanding,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_until_ms: Option<TimeMs>,
+    pub owner: AccountId,
+    pub kind: PageKind,
+    pub url: String,
+    pub listing: Option<PageListing>,
+    pub picture: Option<String>,
+    pub hidden: bool,
+    pub revision: Revision,
+    pub first_shown_at_ms: Option<TimeMs>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewedPagePage {
+    pub items: Vec<ReviewedPage>,
+    pub next: Option<Cursor>,
 }
 
 pub type Revision = u64;
@@ -2361,14 +2466,6 @@ pub struct StopCopiesRequest {
 pub struct StoredFile {
     pub digest: Digest,
     pub bytes: ByteCount,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SwapPageCodeRequest {
-    pub code: PageCode,
-    pub value: TabValue,
-    pub origin: PageOrigin,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2878,6 +2975,26 @@ pub const END_SIGN_IN: Route = Route {
     path: "/_api/v1/devices/sign-ins/{signIn}/end",
 };
 
+pub const FIND_PAGES: Route = Route {
+    method: "GET",
+    path: "/_api/v1/finding/pages",
+};
+
+pub const READ_PAGE_FINDING: Route = Route {
+    method: "GET",
+    path: "/_api/v1/finding/pages/{page}",
+};
+
+pub const HIDE_FOUND_PAGE: Route = Route {
+    method: "POST",
+    path: "/_api/v1/finding/pages/{page}/hide",
+};
+
+pub const LIST_LISTED_PAGES: Route = Route {
+    method: "GET",
+    path: "/_api/v1/finding/review",
+};
+
 pub const READ_ACCOUNT_PROFILE: Route = Route {
     method: "GET",
     path: "/_api/v1/identity/accounts/{account}",
@@ -2886,16 +3003,6 @@ pub const READ_ACCOUNT_PROFILE: Route = Route {
 pub const ASK_TO_OPEN_PAGE: Route = Route {
     method: "POST",
     path: "/_api/v1/identity/page-codes",
-};
-
-pub const SWAP_PAGE_CODE: Route = Route {
-    method: "POST",
-    path: "/_api/v1/identity/page-codes/swap",
-};
-
-pub const RENEW_VISITOR: Route = Route {
-    method: "POST",
-    path: "/_api/v1/identity/visitors/renew",
 };
 
 pub const GET_ACCOUNT_KEY: Route = Route {
@@ -3151,6 +3258,11 @@ pub const READ_PAGE_LINK: Route = Route {
 pub const REPLACE_PAGE_LINK: Route = Route {
     method: "POST",
     path: "/_api/v1/pages/{page}/link/replace",
+};
+
+pub const CHANGE_PAGE_LISTING: Route = Route {
+    method: "POST",
+    path: "/_api/v1/pages/{page}/listing",
 };
 
 pub const CHANGE_PAGE_MODE: Route = Route {

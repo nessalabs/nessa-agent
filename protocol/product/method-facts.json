@@ -798,7 +798,7 @@
     "nessaCloudHooks.list": { "changes": false, "repeat": "safe" },
     "nessaCloudHooks.create": { "changes": true, "repeat": "once" },
     "nessaCloudHooks.revoke": { "changes": true, "repeat": "safe", "ends": "hookId" },
-    "nessaCloudHooks.quota": { "changes": false, "repeat": "safe" },
+    "nessaCloudHooks.setSigningSecret": { "changes": true, "repeat": "once" },
     "nessaCloudHooks.deadLetters": { "changes": false, "repeat": "safe" },
     "nessaCloudHooks.dismissDeadLetter": { "changes": true, "repeat": "once" },
     "artifact.create": {
@@ -904,6 +904,7 @@
     "page.restore": { "changes": true, "repeat": "once" },
     "page.restoreSave": { "changes": true, "repeat": "once" },
     "page.setAccess": { "changes": true, "repeat": "once" },
+    "page.replaceLink": { "changes": true, "repeat": "once" },
     "page.setOptions": { "changes": true, "repeat": "once" },
     "page.setLive": { "changes": true, "repeat": "once" },
     "page.setServerUnlock": { "changes": true, "repeat": "once" },

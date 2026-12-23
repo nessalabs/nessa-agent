@@ -4906,6 +4906,16 @@ impl Method for NessaCloudHooksCreate {
     type Answer = dto::NessaCloudHookCreateResult;
     type Error = dto::NessaCloudHooksErrorCode;
 }
+pub struct NessaCloudHooksSetSigningSecret;
+impl Method for NessaCloudHooksSetSigningSecret {
+    const NAME: &'static str = "nessaCloudHooks.setSigningSecret";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("credential.manage");
+    type Params = dto::NessaCloudHookSetSigningSecretParams;
+    type Answer = dto::NessaCloudHooksListResult;
+    type Error = dto::NessaCloudHooksErrorCode;
+}
 pub struct NessaCloudHooksRevoke;
 impl Method for NessaCloudHooksRevoke {
     const NAME: &'static str = "nessaCloudHooks.revoke";
@@ -4914,16 +4924,6 @@ impl Method for NessaCloudHooksRevoke {
     const GRANT: Option<&'static str> = Some("credential.manage");
     type Params = dto::NessaCloudHookRevokeParams;
     type Answer = dto::NessaCloudHooksListResult;
-    type Error = dto::NessaCloudHooksErrorCode;
-}
-pub struct NessaCloudHooksQuota;
-impl Method for NessaCloudHooksQuota {
-    const NAME: &'static str = "nessaCloudHooks.quota";
-    const CHANGES: bool = false;
-    const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
-    type Params = NoParams;
-    type Answer = dto::NessaCloudHooksQuotaResult;
     type Error = dto::NessaCloudHooksErrorCode;
 }
 pub struct NessaCloudHooksDeadLetters;
@@ -5253,6 +5253,16 @@ impl Method for PageSetAccess {
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("page.share");
     type Params = dto::PageSetAccessParams;
+    type Answer = dto::PageChangeResult;
+    type Error = dto::PageErrorCode;
+}
+pub struct PageReplaceLink;
+impl Method for PageReplaceLink {
+    const NAME: &'static str = "page.replaceLink";
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("page.share");
+    type Params = dto::PageReplaceLinkParams;
     type Answer = dto::PageChangeResult;
     type Error = dto::PageErrorCode;
 }

@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState } from "react"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
 import type { PublishSource } from "../application/ports"
-import type { PageAccess } from "../model/page"
 import { shareScreen } from "../model/share"
 import { PageClash } from "./builders"
 import { DeleteAnyPage } from "./delete-page"
 import { FirstPublish } from "./first-publish"
 import { LiveApp, LiveDoc } from "./live-page"
-import { GoPrivate, GoPublic } from "./mode-ask"
+import { AccessAsk, type Asked } from "./mode-ask"
 import { ReadShown } from "./read-shown"
 import { FrameCancel, ShareFrame } from "./share-frame"
 import { NotPublished, PageStopped, Stop } from "./stops"
@@ -27,7 +26,7 @@ export function ShareBox({
   onLeave?: () => void
 }) {
   const sidebar = useSidebarView()
-  const [asked, setAsked] = useState<PageAccess | null>(null)
+  const [asked, setAsked] = useState<Asked | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const { read, reread } = sharing
   const [merging, setMerging] = useState(false)
@@ -36,9 +35,9 @@ export function ShareBox({
     dropRefusal(sharing)
     onClose()
   }, [sharing, onClose])
-  const ask = (access: PageAccess) => {
+  const ask = (next: Asked) => {
     dropRefusal(sharing)
-    setAsked(access)
+    setAsked(next)
   }
   const answered = useCallback(() => setAsked(null), [])
   const deleted = useCallback(() => {
@@ -99,11 +98,15 @@ export function ShareBox({
       return <PageStopped page={screen.page} onClose={close} />
     case "live": {
       const { page } = screen
-      if (asked === "public")
-        return <GoPublic sharing={sharing} page={page} onDone={answered} />
-      if (asked === "private")
+      if (asked !== null)
         return (
-          <GoPrivate sharing={sharing} page={page} people={people} onDone={answered} />
+          <AccessAsk
+            asked={asked}
+            sharing={sharing}
+            page={page}
+            people={people}
+            onDone={answered}
+          />
         )
       if (merging)
         return (
@@ -122,7 +125,7 @@ export function ShareBox({
           page={page}
           people={people}
           clash={clash}
-          onAccess={ask}
+          onAsk={ask}
           onMerge={() => {
             dropRefusal(sharing)
             setMerging(true)

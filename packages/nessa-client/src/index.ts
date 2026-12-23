@@ -710,9 +710,9 @@ export {
   type NessaCloudHookCreateParams,
   type NessaCloudHookCreateResult,
   type NessaCloudHookRevokeParams,
+  type NessaCloudHookSetSigningSecretParams,
   type NessaCloudHookSummary,
   type NessaCloudHooksListResult,
-  type NessaCloudHooksQuotaResult,
   type NessaCloudSignInState,
   type NessaCloudStatus,
 } from "./generated/product.js"

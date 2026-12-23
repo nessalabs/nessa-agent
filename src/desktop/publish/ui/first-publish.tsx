@@ -53,7 +53,7 @@ export function FirstPublish({
       kind: "publish",
       artifact,
       version,
-      to: isPublic ? { access: "public", name: field.name } : { access: "private" },
+      to: access === "public" ? { access, name: field.name } : { access },
       rules: { ...rules, together },
     })
   const keyFirst = useKeyFirst(artifact.gatewayId, publish)
@@ -84,7 +84,9 @@ export function FirstPublish({
         <AddressField {...field} disabled={busy} />
       ) : (
         <p className="publish-lead">
-          It gets a private link. Only people you add can open it.
+          {access === "link"
+            ? "It gets a secret link. Anyone who has it can open it, without an account."
+            : "It gets a private link. Only people you add can open it."}
         </p>
       )}
       <div className="publish-rows">

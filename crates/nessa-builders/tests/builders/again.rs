@@ -1,7 +1,7 @@
 use nessa_builders::application::{DraftAsk, KeptRequests};
 use nessa_builders::domain::{digest_of, BuildersProblem, PagesProblem};
 use nessa_builders::infrastructure::stand_in::{Fault, StandInShelf};
-use nessa_cloud_contract::{Mode, PageKind};
+use nessa_cloud_contract::{PageKind, PageReach};
 
 use super::support::{caller, open_records, two_builders, Nessa, TwoBuilders, BOTH};
 
@@ -22,7 +22,7 @@ async fn maya_publishes(both: &TwoBuilders, bytes: &[u8]) -> String {
             &caller(),
             &format!("take-{}", bytes.len()),
             &both.page,
-            Mode::Public,
+            PageReach::Public,
             None,
         )
         .await
@@ -87,7 +87,7 @@ async fn spec_pagebuild_009_an_answer_names_the_release_it_took() {
         let take = || async {
             both.dana
                 .builders
-                .take_in(&caller(), "two", &both.page, Mode::Public, None)
+                .take_in(&caller(), "two", &both.page, PageReach::Public, None)
                 .await
                 .unwrap()
         };
@@ -109,7 +109,7 @@ async fn spec_pagebuild_009_a_version_made_before_a_stop_keeps_its_release() {
             let (builders, page) = (&maya.builders, &both.page);
             async move {
                 builders
-                    .take_in(&caller(), request, page, Mode::Public, None)
+                    .take_in(&caller(), request, page, PageReach::Public, None)
                     .await
             }
         };
@@ -139,12 +139,12 @@ async fn spec_pagebuild_009_a_request_is_for_one_thing() {
         both.maya.publish(&other, "other", 1).await.unwrap();
         let builders = &both.maya.builders;
         builders
-            .take_in(&caller(), "same", &both.page, Mode::Public, None)
+            .take_in(&caller(), "same", &both.page, PageReach::Public, None)
             .await
             .unwrap();
         assert_eq!(
             builders
-                .take_in(&caller(), "same", &other, Mode::Public, None)
+                .take_in(&caller(), "same", &other, PageReach::Public, None)
                 .await,
             Err(BuildersProblem::RequestReused)
         );
@@ -165,9 +165,9 @@ async fn spec_pagebuild_009_two_windows_make_one_artifact() {
         let me = caller();
         let (one, two) = tokio::join!(
             maya.builders
-                .take_in(&me, "one", &both.page, Mode::Public, None),
+                .take_in(&me, "one", &both.page, PageReach::Public, None),
             maya.builders
-                .take_in(&me, "two", &both.page, Mode::Public, None),
+                .take_in(&me, "two", &both.page, PageReach::Public, None),
         );
         assert_eq!(one.unwrap().filed, two.unwrap().filed);
         assert_eq!(maya.shelf.artifacts().len(), 1);
@@ -182,12 +182,12 @@ async fn spec_pagebuild_003_a_merge_still_waits_after_another_release() {
         maya_publishes(&both, b"first+maya").await;
         let builders = &both.dana.builders;
         builders
-            .take_in(&caller(), "merge", &both.page, Mode::Public, Some(2))
+            .take_in(&caller(), "merge", &both.page, PageReach::Public, Some(2))
             .await
             .unwrap();
         maya_publishes(&both, b"first+maya+maya").await;
         let taken = builders
-            .take_in(&caller(), "next", &both.page, Mode::Public, None)
+            .take_in(&caller(), "next", &both.page, PageReach::Public, None)
             .await
             .unwrap();
         assert_eq!(taken.filed.version, 4);
@@ -207,12 +207,12 @@ async fn spec_pagebuild_003_a_new_artifact_waits_for_no_merge() {
         maya_publishes(&both, b"first+maya").await;
         let builders = &both.dana.builders;
         builders
-            .take_in(&caller(), "merge", &both.page, Mode::Public, Some(2))
+            .take_in(&caller(), "merge", &both.page, PageReach::Public, Some(2))
             .await
             .unwrap();
         both.dana.shelf.remove("app");
         let taken = builders
-            .take_in(&caller(), "again", &both.page, Mode::Public, None)
+            .take_in(&caller(), "again", &both.page, PageReach::Public, None)
             .await
             .unwrap();
         assert_ne!(taken.filed.artifact, "app");
@@ -277,7 +277,7 @@ async fn spec_pagebuild_009_already_in_is_remembered() {
         let builders = &both.dana.builders;
         let take = |page: String| async move {
             builders
-                .take_in(&caller(), "same", &page, Mode::Public, None)
+                .take_in(&caller(), "same", &page, PageReach::Public, None)
                 .await
         };
         let first = take(both.page.clone()).await.unwrap();
@@ -308,7 +308,7 @@ async fn spec_pagebuild_009_what_was_made_is_found_first() {
         let take = || async {
             both.maya
                 .builders
-                .take_in(&caller(), "take", &both.page, Mode::Public, None)
+                .take_in(&caller(), "take", &both.page, PageReach::Public, None)
                 .await
         };
         *both.maya.requests.forget_answers.lock().unwrap() = true;
@@ -331,7 +331,7 @@ async fn spec_pagebuild_009_a_removed_release_does_not_block_a_request() {
         let maya = Nessa::of(&both.service, "user_maya", via);
         let take = || async {
             maya.builders
-                .take_in(&caller(), "take", &both.page, Mode::Public, None)
+                .take_in(&caller(), "take", &both.page, PageReach::Public, None)
                 .await
         };
         maya.shelf.refuse_next_filing();
@@ -372,7 +372,7 @@ async fn spec_pagebuild_009_a_deleted_artifact_does_not_block_a_request() {
         let take = || async {
             both.dana
                 .builders
-                .take_in(&caller(), "take", &both.page, Mode::Public, None)
+                .take_in(&caller(), "take", &both.page, PageReach::Public, None)
                 .await
         };
         both.dana.shelf.refuse_next_filing();
@@ -393,7 +393,7 @@ async fn spec_pagebuild_003_a_late_retry_does_not_move_the_merge() {
             let page = both.page.clone();
             async move {
                 builders
-                    .take_in(&caller(), request, &page, Mode::Public, Some(over))
+                    .take_in(&caller(), request, &page, PageReach::Public, Some(over))
                     .await
             }
         };
@@ -428,7 +428,7 @@ async fn spec_pagebuild_003_a_refused_merge_does_not_wait() {
         let builders = &both.dana.builders;
         assert_eq!(
             builders
-                .take_in(&caller(), "merge", &both.page, Mode::Public, Some(2))
+                .take_in(&caller(), "merge", &both.page, PageReach::Public, Some(2))
                 .await,
             Err(BuildersProblem::NewerVersion { newest: 3 })
         );
@@ -444,7 +444,7 @@ async fn spec_pagebuild_009_a_forgotten_request_is_not_answered_with_another_rel
         let maya = &both.maya;
         let take = || async {
             maya.builders
-                .take_in(&caller(), "take", &both.page, Mode::Public, None)
+                .take_in(&caller(), "take", &both.page, PageReach::Public, None)
                 .await
         };
         take().await.unwrap();
@@ -472,7 +472,7 @@ async fn spec_pagebuild_002_an_old_release_that_was_removed_was_still_live() {
         let take = |request: &'static str| {
             let page = both.page.clone();
             async move {
-                dana.take_in(&caller(), request, &page, Mode::Public, None)
+                dana.take_in(&caller(), request, &page, PageReach::Public, None)
                     .await
             }
         };
@@ -503,7 +503,7 @@ async fn spec_pagebuild_002_what_is_already_in_needs_no_list_of_releases() {
         both.dana.pages.fail_next("releases", [Fault::Offline]);
         both.dana
             .builders
-            .take_in(&caller(), "one", &both.page, Mode::Public, None)
+            .take_in(&caller(), "one", &both.page, PageReach::Public, None)
             .await
             .unwrap();
     }
@@ -517,7 +517,7 @@ async fn spec_pagebuild_009_a_refused_request_can_be_decided_again() {
         let take = || async {
             both.dana
                 .builders
-                .take_in(&caller(), "take", &both.page, Mode::Public, None)
+                .take_in(&caller(), "take", &both.page, PageReach::Public, None)
                 .await
         };
         both.dana.shelf.edit_before_next_add(b"first+dana");

@@ -10632,7 +10632,7 @@ export const NessaCloudHookProvider = {
 } as const
 export type NessaCloudHookProvider =
   (typeof NessaCloudHookProvider)[keyof typeof NessaCloudHookProvider]
-/** Current lifecycle state of the gateway's outbound encrypted webhook inbox WebSocket stream. */
+/** Whether the gateway follows its webhook inbox at Nessa Cloud over a live connection. */
 export const NessaCloudHooksStreamState = {
   Idle: "idle",
   Connecting: "connecting",
@@ -10641,12 +10641,13 @@ export const NessaCloudHooksStreamState = {
 } as const
 export type NessaCloudHooksStreamState =
   (typeof NessaCloudHooksStreamState)[keyof typeof NessaCloudHooksStreamState]
-/** Why an encrypted incoming webhook delivery was rejected locally without starting a conversation turn. */
+/** Why a webhook was set aside. given_up: Nessa Cloud no longer had it, so nobody read it. no_signing_secret: it came before the sending service's signing secret was given. turn_unconfirmed: a turn may have started, so look in the chat before sending it again. */
 export const NessaCloudDeadLetterReason = {
+  GivenUp: "given_up",
   UnknownHook: "unknown_hook",
-  UnknownKey: "unknown_key",
-  DecryptionFailed: "decryption_failed",
-  InvalidEnvelope: "invalid_envelope",
+  CannotBeOpened: "cannot_be_opened",
+  Unreadable: "unreadable",
+  NoSigningSecret: "no_signing_secret",
   MissingSignature: "missing_signature",
   DuplicateSignature: "duplicate_signature",
   InvalidSignature: "invalid_signature",
@@ -10654,6 +10655,9 @@ export const NessaCloudDeadLetterReason = {
   BudgetExceeded: "budget_exceeded",
   UnauthorizedCreator: "unauthorized_creator",
   ConversationUnavailable: "conversation_unavailable",
+  TurnRefused: "turn_refused",
+  TurnUnconfirmed: "turn_unconfirmed",
+  EventIdReused: "event_id_reused",
 } as const
 export type NessaCloudDeadLetterReason =
   (typeof NessaCloudDeadLetterReason)[keyof typeof NessaCloudDeadLetterReason]
@@ -10662,14 +10666,13 @@ export const NessaCloudHooksErrorCode = {
   VaultLocked: "vault_locked",
   NessaCloudNotConfigured: "nessa_cloud_not_configured",
   NessaCloudNotConnected: "nessa_cloud_not_connected",
-  NessaCloudTokenExpired: "nessa_cloud_token_expired",
   InvalidRequest: "invalid_request",
   HookLimitReached: "hook_limit_reached",
   HookNotFound: "hook_not_found",
   DeadLetterNotFound: "dead_letter_not_found",
   ConversationNotFound: "conversation_not_found",
   ConversationForbidden: "conversation_forbidden",
-  NessaCloudQuotaExceeded: "nessa_cloud_quota_exceeded",
+  WebhooksPaused: "webhooks_paused",
   NessaCloudUpstreamUnavailable: "nessa_cloud_upstream_unavailable",
   NessaCloudStorageUnavailable: "nessa_cloud_storage_unavailable",
   NessaCloudAuditUnavailable: "nessa_cloud_audit_unavailable",
@@ -10678,7 +10681,7 @@ export type NessaCloudHooksErrorCode =
   (typeof NessaCloudHooksErrorCode)[keyof typeof NessaCloudHooksErrorCode]
 /** Secret-free summary of a registered encrypted incoming webhook. */
 export interface NessaCloudHookSummary {
-  /** Opaque Nessa Cloud webhook identifier (whk_...). */
+  /** Nessa Cloud's identifier of the webhook address (hook_...). */
   hookId: string
   /** Human-readable webhook label shown in Settings. */
   label: string
@@ -10686,7 +10689,7 @@ export interface NessaCloudHookSummary {
   provider: NessaCloudHookProvider
   /** Target Nessa conversation receiving verified turns from this webhook. */
   conversationId: string
-  /** Public HTTPS webhook ingest endpoint URL on the Nessa Cloud inbox cell. */
+  /** Address at Nessa Cloud that another service sends to. Whoever knows it can send, so it is a secret. */
   url: string
   /** Unix timestamp in seconds when this webhook was registered. */
   createdAt: number
@@ -10694,6 +10697,8 @@ export interface NessaCloudHookSummary {
   lastDeliveredAt?: number
   /** Total count of verified turns admitted into the target conversation by this webhook. */
   deliveredCount: number
+  /** True until the signing secret that the sending service made is given with nessaCloudHooks.setSigningSecret. Webhooks that arrive before that are set aside. */
+  needsSigningSecret: boolean
 }
 /** Current Nessa Cloud webhook connection, stream state, and registered hooks. */
 export interface NessaCloudHooksListResult {
@@ -10704,7 +10709,7 @@ export interface NessaCloudHooksListResult {
   /** All encrypted incoming webhooks stored on this gateway. */
   hooks: NessaCloudHookSummary[]
 }
-/** Register a new HPKE encrypted incoming webhook bound to a target conversation. */
+/** Make a webhook address at Nessa Cloud bound to a target conversation. */
 export interface NessaCloudHookCreateParams {
   /** Human-readable name for the new webhook. */
   label: string
@@ -10713,61 +10718,49 @@ export interface NessaCloudHookCreateParams {
   /** Existing writable conversation that will receive verified webhook turns. */
   conversationId: string
 }
-/** Newly created encrypted incoming webhook and its one-time HMAC signing secret. */
+/** New webhook address, and its signing secret when the gateway made it. */
 export interface NessaCloudHookCreateResult {
   /** Secret-free summary of the newly created webhook. */
   hook: NessaCloudHookSummary
-  /** One-time 32-byte hex HMAC signing secret to paste into the external webhook sender. Never returned again. */
-  signingSecret: string
-  /** Required HTTP signature header name enforced at the inbox edge and verified locally. */
+  /** The signing secret the gateway made, to paste into the sending service. Never returned again. Left out for services that make their own (stripe, linear, sentry) and for github_app, which Nessa Cloud signs. */
+  signingSecret?: string
+  /** HTTP header that carries the sender's signature, checked on this gateway. */
   signatureHeader: string
 }
-/** Revoke an encrypted incoming webhook. */
+/** Remove a webhook address. */
 export interface NessaCloudHookRevokeParams {
-  /** Identifier of the webhook to revoke remotely and delete locally. */
+  /** Webhook address to remove. It leaves the list at once. */
   hookId: string
 }
-/** Account-wide encrypted webhook inbox usage and tier limits. */
-export interface NessaCloudHooksQuotaResult {
-  /** Active Nessa Cloud plan tier governing account-wide webhook limits. */
-  tier: NessaCloudTier
-  /** Webhook events accepted today across the signed-in Nessa Cloud account. */
-  dailyIngestUsed: number
-  /** Maximum webhook events accepted per UTC day for this account tier. */
-  dailyIngestLimit: number
-  /** Sealed bytes delivered today across the signed-in Nessa Cloud account. */
-  dailyEgressUsedBytes: number
-  /** Maximum sealed bytes delivered per UTC day for this account tier. */
-  dailyEgressLimitBytes: number
-  /** Unacknowledged sealed events currently queued in the remote inbox. */
-  queuedEvents: number
-  /** Maximum queued events retained while gateways are offline. */
-  queuedEventsLimit: number
-  /** Unacknowledged sealed ciphertext bytes currently queued in the remote inbox. */
-  queuedBytes: number
-  /** Maximum queued ciphertext bytes retained while gateways are offline. */
-  queuedBytesLimit: number
+/** Give the signing secret that the sending service made. Refused for github_app, which Nessa Cloud signs. */
+export interface NessaCloudHookSetSigningSecretParams {
+  /** Webhook address whose signing secret this is. */
+  hookId: string
+  /** The signing secret as the sending service shows it. Never returned by any method. */
+  signingSecret: string
 }
-/** Secret-free summary of a rejected incoming webhook delivery. */
+/** One webhook that was set aside, or a number of them that Nessa Cloud gave up on. */
 export interface NessaCloudDeadLetter {
-  /** Local dead-letter record identifier. */
+  /** Identifier of this entry on this gateway. */
   id: string
-  /** Webhook identifier carried on the rejected delivery. */
-  hookId: string
-  /** Saved webhook label when the hook matched a local registration. */
+  /** Webhook address it came to. Absent for given_up, and for an entry about several addresses. */
+  hookId?: string
+  /** Label of that address, when this gateway still has it. */
   hookLabel?: string
-  /** Saved provider preset when the hook matched a local registration. */
+  /** Sending service of that address, when this gateway still has it. */
   provider?: NessaCloudHookProvider
-  /** Inbox delivery sequence number acknowledged after dead-lettering. */
-  seq: number
-  /** Unix timestamp in seconds authenticated in the HPKE AAD when the inbox received the event. */
-  receivedAt: number
-  /** Typed local rejection reason. */
+  /** Chat it was sent to, where a turn may have started. */
+  conversationId?: string
+  /** How many webhooks this entry is about, at most. Webhooks set aside for the same reason share one entry when the same address sent them or when room is short. */
+  count: number
+  /** Unix timestamp in seconds when the newest of them arrived, or for given_up when this gateway found out. */
+  at: number
+  /** Why it was set aside. */
   reason: NessaCloudDeadLetterReason
 }
-/** Recent rejected incoming webhook deliveries recorded in the local dead-letter ring. */
+/** Webhooks that were set aside, newest last. */
 export interface NessaCloudDeadLettersResult {
-  /** Bounded ring of recent rejected incoming webhook deliveries. */
+  /** The newest webhooks that were set aside. */
   items: NessaCloudDeadLetter[]
 }
 /** Dismiss one local webhook dead-letter entry. */
@@ -11291,8 +11284,8 @@ export const PageErrorCode = {
   PageAuditUnavailable: "page_audit_unavailable",
 } as const
 export type PageErrorCode = (typeof PageErrorCode)[keyof typeof PageErrorCode]
-/** public: anyone with the address can open it, and there is no key. private: only the people on its list, encrypted end to end unless its owner lets Nessa's servers unlock it. */
-export const PageAccess = { Public: "public", Private: "private" } as const
+/** public: anyone with the address can open it, and there is no key. link: anyone with its link can open it, and nobody finds it any other way; it is encrypted, and its key is only in the link. private: only the people on its list, encrypted end to end unless its owner lets Nessa's servers unlock it. */
+export const PageAccess = { Public: "public", Link: "link", Private: "private" } as const
 export type PageAccess = (typeof PageAccess)[keyof typeof PageAccess]
 /** app: HTML, served as a website at its own address. doc: a Markdown document. */
 export const PageKind = { App: "app", Doc: "doc" } as const
@@ -11324,8 +11317,10 @@ export interface PageSummary {
   kind: PageKind
   /** Its title: the artifact's name here, or its address when this gateway holds none. */
   title: string
-  /** The whole link to copy. A private page's has a random address and its title after #, which this gateway adds and Nessa pages is never told; the link opens the page whatever follows #. */
+  /** Its address. For a public or private page it is the whole link to copy: a private page's has a random address and its title after #, which this gateway adds and Nessa pages is never told; the link opens the page whatever follows #. For a page that opens by its link it lets in only the people on its list; link is the one to copy. */
   url: string
+  /** The whole link to copy, with the key that opens the page after #. Whoever has it can open the page. Present while access is link and this gateway could read it. */
+  link?: string
   /** Whether it opens. */
   state: PageState
   /** Who can open it. */
@@ -11347,10 +11342,10 @@ export interface PageSummary {
 export interface PageOptions {
   /** Whether people may make their own copy of it. */
   copies: boolean
-  /** Whether search engines may list it. True is refused invalid_request while private, and going private turns it off. */
+  /** Whether search engines may list it. True is refused invalid_request unless the page is public, and any other access turns it off. */
   searchable: boolean
 }
-/** What people who are not on the list may do on a public page. A public doc only has view. */
+/** What people who are not on the list may do on a public page, or on one they opened by its link. On such a doc they can only view. */
 export const PageAnyoneRole = { Edit: "edit", Comment: "comment", View: "view" } as const
 export type PageAnyoneRole = (typeof PageAnyoneRole)[keyof typeof PageAnyoneRole]
 /** Why a page can't be switched between public and private. */
@@ -11457,7 +11452,7 @@ export interface PageChangedDetails {
 }
 /** What a first release needs besides the artifact. */
 export interface PageFirst {
-  /** The person's own part of its address; Nessa pages adds a dash and their username. Required when public. Refused invalid_request when private: a private page gets a random one, so its address gives no name away. */
+  /** The person's own part of its address; Nessa pages adds a dash and their username. Required when public. Refused invalid_request otherwise: any other page gets a random one, so its address gives no name away. */
   name?: string
   /** Who can open it. */
   access: PageAccess
@@ -11529,7 +11524,7 @@ export interface PageRestoreParams {
   /** The release goes live because it is the page's draft. When someone closed or replaced that draft, the call is refused stale_change and changes nothing. */
   fromDraft?: boolean
 }
-/** Make a page public or private and publish its live release again for the new access. Its list of people stays and earlier releases go. Its address changes: a private page gets a new random one, and a public one the name given. Private closes it at once for everyone who is not on the list. Remove anyone who should not keep it before calling this. Until it is up again only the owner can open it. */
+/** Choose who can open a page and publish its live release again for the new access. Its list of people stays and earlier releases go. Its address changes: a public page gets the name given, and any other a new random one. Private closes it at once for everyone who is not on the list. Remove anyone who should not keep it before calling this. Until it is up again only the owner can open it. */
 export interface PageSetAccessParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -11539,8 +11534,17 @@ export interface PageSetAccessParams {
   expectedChange: number
   /** Who can open it. */
   access: PageAccess
-  /** As PageFirst.name: required when public, and may be refused address_taken; refused invalid_request when private. */
+  /** As PageFirst.name: required when public, and may be refused address_taken; refused invalid_request otherwise. */
   name?: string
+}
+/** Give a page that opens by its link a new link. The earlier one stops at once, also for people who have the page open and are not on its list. The page stays up and its key stays the same. Refused invalid_request when the page doesn't open by a link. The owner only. */
+export interface PageReplaceLinkParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
+  expectedChange: number
 }
 /** Change what the owner allows on a page. */
 export interface PageSetOptionsParams {
@@ -12658,7 +12662,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 456,
+  maxReadyMethods: 457,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -13271,8 +13275,8 @@ export const ProductMethod = {
   NessaCloudDisconnect: "nessaCloud.disconnect",
   NessaCloudHooksList: "nessaCloudHooks.list",
   NessaCloudHooksCreate: "nessaCloudHooks.create",
+  NessaCloudHooksSetSigningSecret: "nessaCloudHooks.setSigningSecret",
   NessaCloudHooksRevoke: "nessaCloudHooks.revoke",
-  NessaCloudHooksQuota: "nessaCloudHooks.quota",
   NessaCloudHooksDeadLetters: "nessaCloudHooks.deadLetters",
   NessaCloudHooksDismissDeadLetter: "nessaCloudHooks.dismissDeadLetter",
   ArtifactCreate: "artifact.create",
@@ -13306,6 +13310,7 @@ export const ProductMethod = {
   PageRestore: "page.restore",
   PageRestoreSave: "page.restoreSave",
   PageSetAccess: "page.setAccess",
+  PageReplaceLink: "page.replaceLink",
   PageSetOptions: "page.setOptions",
   PageSetLive: "page.setLive",
   PageSetServerUnlock: "page.setServerUnlock",
@@ -13868,8 +13873,8 @@ export const productReadyMethods = [
   "nessaCloud.disconnect",
   "nessaCloudHooks.list",
   "nessaCloudHooks.create",
+  "nessaCloudHooks.setSigningSecret",
   "nessaCloudHooks.revoke",
-  "nessaCloudHooks.quota",
   "nessaCloudHooks.deadLetters",
   "nessaCloudHooks.dismissDeadLetter",
   "artifact.create",
@@ -13903,6 +13908,7 @@ export const productReadyMethods = [
   "page.restore",
   "page.restoreSave",
   "page.setAccess",
+  "page.replaceLink",
   "page.setOptions",
   "page.setLive",
   "page.setServerUnlock",
@@ -14328,8 +14334,8 @@ export const productMethodGrants = {
   "nessaCloud.disconnect": "credential.manage",
   "nessaCloudHooks.list": "credential.manage",
   "nessaCloudHooks.create": "credential.manage",
+  "nessaCloudHooks.setSigningSecret": "credential.manage",
   "nessaCloudHooks.revoke": "credential.manage",
-  "nessaCloudHooks.quota": "credential.manage",
   "nessaCloudHooks.deadLetters": "credential.manage",
   "nessaCloudHooks.dismissDeadLetter": "credential.manage",
   "artifact.create": "artifacts.change",
@@ -14363,6 +14369,7 @@ export const productMethodGrants = {
   "page.restore": "page.publish",
   "page.restoreSave": "page.publish",
   "page.setAccess": "page.share",
+  "page.replaceLink": "page.share",
   "page.setOptions": "page.share",
   "page.setLive": "page.share",
   "page.setServerUnlock": "page.share",
