@@ -2581,6 +2581,11 @@ The five-mode saved-output race is in the client's
 `tests/read_only_sync/infrastructure/saved_output.rs`, beside the private cache
 hook and production formatter; the gateway retains a real public-API saved-output
 check.
+`tests/read_only_sync/gateway/session/random_reads.rs` runs the public retained
+read over real connections to a stand-in gateway whose chats are added, edited,
+deleted, taken away and given back between and during reads, with refusals, lost
+connections and reopened files, and checks that the saved list and one chat's
+records end up equal to the gateway's.
 `crates/nessa-server/examples/protected_sync_bench.rs` is a non-CI harness that runs the same flow
 against a real `nessa server` and real client processes and reports timings and
 bytes on the wire as JSON. [Two-window chat latency](design/multiplayer-latency.md)
@@ -3115,11 +3120,13 @@ People and agents edit one Markdown document at once through
 
 | Where | What it owns |
 | --- | --- |
-| `crates/nessa-docs-core` | With no I/O: the state of a document's change log and the versions it owes, where an edit's words are, when a version is due, whose change it may be, and the limits |
-| `crates/nessa-docs/src/application/session.rs` | One open document: the only writer of its change log |
+| `crates/nessa-docs-core` | With no I/O: the versions a document owes, where an edit's words are, when a version is due, and the limits |
+| `crates/nessa-docs/src/application/session.rs` | One open document: its versions and agent edits, over the sync engine's `LogSession`, which is the only writer of its change log |
+| `crates/nessa-docs/src/application/host.rs` | What the engine needs from here: `DocLog` and `DocAccess` as its store and its access, and what a write says about versions |
+| `crates/nessa-docs/src/application/merge.rs` | `DocMerge` as the engine's merge |
 | `crates/nessa-docs/src/application/service.rs` | Which documents are open, making owed versions, tending each document on its own, and which ones to look at again |
-| `crates/nessa-docs/src/application/ports.rs` | `DocMerge`, `DocLog`, `DocVersions`, `DocAccess` and `DocClock` |
-| `crates/nessa-docs/src/infrastructure` | Yrs, the SQL change log, versions in the artifact store and the wall clock |
+| `crates/nessa-docs/src/application/ports.rs` | `DocLog`, `DocVersions`, `DocAccess`, `DocMerge` and `DocClock` |
+| `crates/nessa-docs/src/infrastructure` | The SQL change log, versions in the artifact store, the one text of a document in the engine's Yrs merge, and the wall clock |
 | `crates/nessa-docs/src/stand_ins` | An in-memory version of every port, with faults a test can order |
 | `crates/nessa-docs/src/application/tending.rs` | What runs beside open documents: recovery at start, and the tick |
 | `crates/nessa-conversation/src/application/service/live_documents.rs` | What a chat saves into a Markdown document: the caller's words for `LiveDocs::save`, and its refusals in the chat's. It also tells the chats that show a document of each new version |
@@ -3134,8 +3141,7 @@ product::docs ──▶ live_docs::DocDesk, ConversationService (edit_artifact, 
 application::LiveDocs ──one for each open document──▶ application::session
        │ asks                                              │ decides with
        ▼                                                   ▼
-application::ports                                    nessa-docs-core
-  DocMerge     ◀── infrastructure::YrsMerge, stand_ins::PlainMerge
+application::ports                                    nessa-docs-core, nessa_sync::shared_log
   DocLog       ◀── infrastructure::SqlDocLog, stand_ins::MemoryDocLog
   DocVersions  ◀── infrastructure::ArtifactVersions, stand_ins::MemoryVersions
   DocAccess    ◀── nessa-gateway live_docs::ArtifactAccess, stand_ins::MemoryAccess
@@ -3225,7 +3231,8 @@ answer `not_available_yet`.
 A computer's encrypted copies in Nessa Cloud are made, removed and read by
 [`nessa-copies`](../crates/nessa-copies/src/lib.rs). Its rules are
 [encrypted copies](../design/features/gateway/cloud-copies.md). The
-sending is the sync engine's publisher, `nessa_sync::publishing`.
+sending is the sync engine's publisher and the reading its `ShelfReader`, both in
+`nessa_sync::publishing`.
 
 | Where | What it owns |
 | --- | --- |
@@ -3233,9 +3240,9 @@ sending is the sync engine's publisher, `nessa_sync::publishing`.
 | `crates/nessa-copies/src/application/engine` | The sync engine's ports: which artifacts are wanted, packing and sealing one, the cloud as a shelf, the store and the sign-in |
 | `crates/nessa-copies/src/application/copies.rs` | `Copies`: the engine's publisher, and what wakes it |
 | `crates/nessa-copies/src/application/control.rs` | What a person asks for: turning copies on and off and leaving an artifact out; and stopping at sign-out |
-| `crates/nessa-copies/src/application/opening.rs` | Whether a copy from the cloud is trusted, for sending, locking again and reading |
+| `crates/nessa-copies/src/application/engine/opening.rs` | Whether a copy from the cloud is trusted, for sending, locking again and reading |
 | `crates/nessa-copies/src/application/lock_again.rs` | Locking or signing a copy again for a new key, also for another computer's copies |
-| `crates/nessa-copies/src/application/reading.rs` | Listing and reading copies, which needs no loop |
+| `crates/nessa-copies/src/application/reading.rs` | Listing and reading copies over the engine's reader, and what a person is told when it fails |
 | `crates/nessa-copies/src/application/ports.rs` | `CopyService`, `CopyKeys`, `CopySource`, `CopiesStore`, `SignIns` and `CopyClock` |
 | `crates/nessa-copies/src/application/sealing` | What a part and the details are sealed as |
 | `crates/nessa-copies/src/infrastructure` | The cloud over HTTP, the SQL store and the wall clock |

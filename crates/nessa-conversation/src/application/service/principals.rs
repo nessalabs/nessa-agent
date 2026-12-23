@@ -508,6 +508,7 @@ impl ConversationService {
                 Err(error) => return Err(error),
             }
         }
+        self.delete_owned_artifacts(caller, &caller.owner()).await?;
         Ok(deleted)
     }
 }

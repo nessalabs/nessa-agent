@@ -165,7 +165,6 @@ import {
   type WaitingReview,
 } from "./workspace/adapters/gateway/review-notices"
 import {
-  heldFileReader,
   HeldFileReadError,
   monotonicWallClock,
   sha256Digest,
@@ -237,7 +236,9 @@ import {
   paintedRoom,
   rememberedFilter,
   rememberedPins,
+  asOutputsClient,
   outputsGateway,
+  heldFilesGateway,
   artifactChangeHub,
   artifactsGateway,
   asArtifactsClient,
@@ -265,7 +266,6 @@ import {
   type ActiveWorkspaceStore,
   type DesktopGatewayRegistry,
   LOCAL_GATEWAY_ID,
-  parseQualifiedId,
   multiGatewaySource,
   multiTerminalGateway,
   multiChannelGateway,
@@ -689,19 +689,14 @@ export function createDesktopDependencies(
     )
   const sampleArtifacts = samples?.artifacts
   const heldFiles: HeldFileReader = source
-    ? (sessionId, file, signal) => {
-        const { gatewayId, rawId } = parseQualifiedId(sessionId)
-        const read = heldFileReader(async () => {
-          if (gatewayId === LOCAL_GATEWAY_ID)
-            return (await source.connected()).attachments
-          const guest = reachedClient(gatewayId)
-          if (guest) return (await guest).attachments
-          if (!gatewayRegistry) throw new HeldFileReadError("unavailable")
-          return gatewayRegistry.remoteAttachmentApi(gatewayId)
-        })
-        return read(rawId, file, signal)
-      }
-    : async (_sessionId, file) => {
+    ? heldFilesGateway(async (gatewayId) => {
+        if (gatewayId === LOCAL_GATEWAY_ID) return (await source.connected()).attachments
+        const guest = reachedClient(gatewayId)
+        if (guest) return (await guest).attachments
+        if (!gatewayRegistry) throw new HeldFileReadError("unavailable")
+        return gatewayRegistry.remoteAttachmentApi(gatewayId)
+      })
+    : async (_holder, file) => {
         const text = sampleArtifacts?.bytes(file.digest)
         if (text === undefined) throw new HeldFileReadError("not-held")
         return new Blob([text], { type: file.mimeType })
@@ -958,14 +953,21 @@ export function createDesktopDependencies(
       : samples?.decisions,
     decisionInsights: source ? gatewayInsights : samples?.decisionInsights,
     decisionsCall: source ? undefined : samples?.decisionsCall,
-    cloud: publish ? { ...activeGateways.cloud, publish } : samples?.cloud,
+    cloud: publish
+      ? {
+          ...activeGateways.cloud,
+          publish,
+          on: (gatewayId) => settingsGatewaysOf(gatewayId).cloud,
+        }
+      : samples?.cloud,
     libraryFolders: samples?.libraryFolders,
     outputs:
       options.outputs ??
       (source
         ? outputsGateway({
-            local: () => source.connected(),
+            local: async () => asOutputsClient(await source.connected()),
             remote: remoteClient,
+            newId,
           })
         : undefined),
     changes: source

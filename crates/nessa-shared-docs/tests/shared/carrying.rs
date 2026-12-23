@@ -1,5 +1,5 @@
 use crate::outsider::{all_the_same, Outsider};
-use crate::world::{World, PAGE};
+use crate::world::{Dice, World, PAGE};
 use nessa_cloud_contract::{EndReason, Mode};
 use nessa_docs::application::LiveEvent;
 use nessa_docs::domain::{AuthorKind, PersonId, WriterId};
@@ -7,7 +7,9 @@ use nessa_docs_core::edits::Splice;
 use nessa_shared_docs::application::Carried;
 use nessa_shared_docs::stand_ins::Fault;
 use nessa_timer::clock;
+use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::Semaphore;
 
 const BOTH: [Mode; 2] = [Mode::Private, Mode::Public];
 
@@ -103,23 +105,6 @@ async fn spec_shareddoc_005_unsaved_content_comes_back() {
     }
 }
 
-struct Dice(u64);
-
-impl Dice {
-    fn roll(&mut self, below: usize) -> usize {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1);
-        usize::try_from((self.0 >> 33) % below as u64).unwrap()
-    }
-
-    fn splice(&mut self, text: &str) -> (usize, usize) {
-        let at = self.roll(text.len() + 1);
-        (at, self.roll((text.len() - at).min(3) + 1))
-    }
-}
-
 #[tokio::test(start_paused = true)]
 async fn spec_shareddoc_005_random_edits() {
     for seed in 0..24 {
@@ -174,7 +159,7 @@ async fn spec_shareddoc_006_outside_person_is_the_author() {
     all_the_same(&world, &mut [&mut zoe]).await;
     let heard = ana.hears().await;
     let by = heard.iter().find_map(|event| match event {
-        LiveEvent::Changed { by, .. } => Some(by),
+        LiveEvent::Changed { by, .. } => by.as_ref(),
         _ => None,
     });
     assert_eq!(by.unwrap().kind, AuthorKind::Outside);
@@ -391,4 +376,30 @@ async fn spec_shareddoc_005_cursors_leave_with_the_connection() {
     assert!(gone
         .iter()
         .any(|event| matches!(event, LiveEvent::Presence { data: None, .. })));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_018_typing_goes_on_during_a_slow_copy() {
+    let world = World::shared(Mode::Private, "one").await;
+    let mut ana = world.window().await;
+    let mut zoe = Outsider::invited(&world, "zoe", 1).await;
+    zoe.adds(" zoe").await;
+    all_the_same(&world, &mut [&mut zoe]).await;
+    let gate = Arc::new(Semaphore::new(0));
+    world.live.fail_next(Fault::Slow(gate.clone()));
+    let through = world.live.head(&world.room);
+    world.live.ask_for_a_copy(&world.room);
+    clock::sleep(Duration::from_secs(1)).await;
+    ana.adds(&world, " ana").await;
+    zoe.adds(" more").await;
+    clock::sleep(Duration::from_secs(5)).await;
+    zoe.hears().await;
+    assert!(zoe.copy.text().contains("ana"), "{}", zoe.copy.text());
+    assert!(world.text().await.contains("more"));
+    assert_eq!(world.live.saved_through(&world.room), None);
+    gate.add_permits(1);
+    clock::sleep(Duration::from_secs(1)).await;
+    assert_eq!(world.live.saved_through(&world.room), Some(through));
+    let mut max = Outsider::invited(&world, "max", 2).await;
+    all_the_same(&world, &mut [&mut zoe, &mut max]).await;
 }

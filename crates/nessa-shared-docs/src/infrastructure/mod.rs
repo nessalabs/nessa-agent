@@ -3,6 +3,7 @@ mod app_moving;
 mod app_script;
 mod live_http;
 mod live_socket;
+mod slow_line;
 
 pub use account_keys::{AccountPageKeys, PageKeyReaders};
 pub use app_moving::{MovingLimits, ProcessAppMoving};

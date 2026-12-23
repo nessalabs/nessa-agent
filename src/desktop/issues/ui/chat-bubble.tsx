@@ -25,10 +25,13 @@ export function ChatBubble({ space, tab }: { space: string; tab: ArtifactTab }) 
   const dispatch = useWorkspaceDispatch()
   const { sessionId, shown } = tab.chat
   const held = useWorkspaceSelector((root) => holdsChat(root.workspace, sessionId))
-  const readable = useWorkspaceSelector((root) => readsChats(root.workspace, sessionId))
+  const readable = useWorkspaceSelector(
+    (root) => sessionId !== null && readsChats(root.workspace, sessionId),
+  )
   const { id } = tab
   useEffect(() => {
-    if (!held && readable) void dispatch(learnChatFate(space, id, sessionId))
+    if (sessionId !== null && !held && readable)
+      void dispatch(learnChatFate(space, id, sessionId))
   }, [dispatch, space, id, sessionId, held, readable])
   const standing = chatStanding(tab, held)
   if (tab.gone && !shown && standing !== "there") return null

@@ -61,7 +61,7 @@ it("[LIBACT-006|test|pages-wait-for-places] asks for a further page only once th
     act(() =>
       root.render(
         <Provider store={store}>
-          <FeedFoot feed={feed} waiting={waiting} onMore={more} />
+          <FeedFoot feed={feed} waiting={waiting} onMore={more} onAgain={() => {}} />
         </Provider>,
       ),
     )

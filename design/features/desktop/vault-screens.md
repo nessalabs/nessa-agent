@@ -67,6 +67,10 @@ stateDiagram-v2
   Required scenarios: native-operations, native-lost-confirmation, native-one-at-a-time, gateway-operations
 - **VAULTSCREEN-009**: In a real window against a real gateway, a person sets four digits, keeps the code, waits after five wrong passwords, gets back in with the code and sets four new digits.
   Required scenarios: four-digits-in-the-window
+- **VAULTSCREEN-010**: Returning to the window reads the vault again without taking the open form away. What was typed stays, and so does the reason a password was refused. A refusal that was only about that moment, such as another session having the vault, goes once the vault could be read.
+  Required scenarios: passing-refusal-goes, refusal-stays-after-a-return, form-stays-after-a-return
+- **VAULTSCREEN-011**: One dialog serves everyone who waits for the vault. It goes away when the last of them leaves, not the first.
+  Required scenarios: another-still-waits
 
 ## Alternatives
 

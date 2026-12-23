@@ -5,7 +5,7 @@ use super::{
     socket::{failure, success},
     state::ProductRouteState,
 };
-use crate::conversation::application::error_code;
+use crate::conversation::application::{error_code, ArtifactReach, CommentReader};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::product::generated::{ArtifactOpenedParams, ArtifactOpenedResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
@@ -25,14 +25,15 @@ pub(super) async fn dispatch(
         return failure(&frame.id, "invalid_request");
     };
     let caller = super::conversation::caller(session, frame.id.clone());
-    let answer = match (
-        conversation_id(&params.conversation_id),
-        artifact(&params.artifact_id),
-    ) {
-        (Ok(id), Ok(artifact)) => service.artifact_opened(&caller, &id, &artifact).await,
-        (Err(error), _) | (_, Err(error)) => Err(error),
+    let answer = async {
+        let reach = match params.conversation_id.as_deref() {
+            Some(chat) => ArtifactReach::Chat(conversation_id(chat)?, CommentReader::Checked),
+            None => ArtifactReach::Artifact,
+        };
+        let artifact = artifact(&params.artifact_id)?;
+        service.artifact_opened(&caller, &reach, &artifact).await
     };
-    match answer {
+    match answer.await {
         Ok(marked) => success(&frame.id, &ArtifactOpenedResult { marked }),
         Err(error) => failure(&frame.id, error_code(&error).as_str()),
     }

@@ -584,7 +584,7 @@ async fn startup_refuses_an_unreadable_committed_fence_source() {
     let log = FileDeletionLog::open(namespace.join("backup")).unwrap();
     let empty = log.load().await.unwrap();
     let (before, _) = empty.append(
-        nessa_backup::domain::DeletionFence::conversation("previously-deleted", false).unwrap(),
+        nessa_backup::domain::DeletionFence::conversation("previously-deleted", 7, false).unwrap(),
     );
     log.store(&empty, &before).await.unwrap();
     let config = startup_environment(&namespace);

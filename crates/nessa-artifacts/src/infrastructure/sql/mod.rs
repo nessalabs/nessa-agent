@@ -8,9 +8,9 @@ pub use schema::SCHEMA;
 use crate::application::{
     owned_text, owner_text, Artifact, ArtifactOwner, ArtifactVersion, ArtifactWrite, AuditAction,
     AuditEntry, Changed, ChatArtifacts, ChatLink, CommentWrite, CommentWritten, CommentsRead,
-    FacetsBound, FencedChat, LibraryFacet, LibraryWalk, LinkedArtifact, ListedArtifact, Marked,
-    OpenedMark, Released, RemovedArtifact, RepliesRead, WriteRequest, WriteTarget, WritingChat,
-    Written,
+    FacetsBound, FencedChat, LibraryFacet, LibraryWalk, Linked, LinkedArtifact, ListedArtifact,
+    Marked, OpenedMark, Released, RemovedArtifact, RepliesRead, UnlinkBy, WriteRequest,
+    WriteTarget, WritingChat, Written,
 };
 use crate::application::{ArtifactRecords, RecordsError, StoredFile};
 use crate::domain::{BlobName, CommentId, FoldedName, Refusal, MAX_RECEIPTS};
@@ -655,12 +655,87 @@ fn insert_link(
     Ok(())
 }
 
-fn link(tx: &mut dyn Tx, id: &ArtifactId, event: &Event<'_>) -> Result<Changed, RecordsError> {
+fn link_answer(
+    tx: &mut dyn Tx,
+    id: &ArtifactId,
+    action: AuditAction,
+    conversation: &ConversationId,
+    event: &Event<'_>,
+) -> Result<Option<Linked>, RecordsError> {
+    let Some(row) = tx.query_opt(
+        "SELECT action, conversation, change, applied FROM link_receipts
+         WHERE artifact = ? AND principal = ? AND request = ?",
+        params![
+            id.to_string(),
+            event.by.principal_id(),
+            event.by.request_id()
+        ],
+    )?
+    else {
+        return Ok(None);
+    };
+    let same_ask = row.get::<String>(0)? == action.as_str()
+        && row.get::<String>(1)? == conversation.to_string();
+    if !same_ask {
+        return Err(RecordsError::Refused(Refusal::RequestConflict));
+    }
+    Ok(Some(Linked {
+        changed: Changed {
+            id: *id,
+            change: row.get(2)?,
+        },
+        applied: row.get::<i64>(3)? != 0,
+    }))
+}
+
+fn keep_link_answer(
+    tx: &mut dyn Tx,
+    action: AuditAction,
+    conversation: &ConversationId,
+    event: &Event<'_>,
+    linked: Linked,
+) -> Result<Linked, RecordsError> {
+    let artifact = linked.changed.id.to_string();
+    let position: u64 = tx
+        .query_one(
+            "SELECT CAST(COALESCE(MAX(position), 0) + 1 AS BIGINT) FROM link_receipts
+             WHERE artifact = ?",
+            params![artifact],
+        )?
+        .get(0)?;
+    tx.execute(
+        "INSERT INTO link_receipts(artifact, principal, request, action, conversation,
+             position, change, applied)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        params![
+            artifact,
+            event.by.principal_id(),
+            event.by.request_id(),
+            action.as_str(),
+            conversation.to_string(),
+            position,
+            linked.changed.change,
+            i64::from(linked.applied)
+        ],
+    )?;
+    tx.execute(
+        "DELETE FROM link_receipts WHERE artifact = ? AND position <= ?",
+        params![artifact, position.saturating_sub(MAX_RECEIPTS)],
+    )?;
+    Ok(linked)
+}
+
+fn link(tx: &mut dyn Tx, id: &ArtifactId, event: &Event<'_>) -> Result<Linked, RecordsError> {
     let Some(conversation) = event.conversation else {
         return Err(RecordsError::Refused(Refusal::NotFound));
     };
     let chat_gone = lock_scope(tx, &chat_scope(conversation))?;
     let head = lock_artifact(tx, id)?;
+    if head.is_some() {
+        if let Some(before) = link_answer(tx, id, AuditAction::Linked, conversation, event)? {
+            return Ok(before);
+        }
+    }
     let chat_links = chat_links(tx, conversation)?;
     let decision = decide_link(LinkFacts {
         chat_gone,
@@ -672,24 +747,33 @@ fn link(tx: &mut dyn Tx, id: &ArtifactId, event: &Event<'_>) -> Result<Changed, 
             None => false,
         },
     });
-    match (decision, head) {
-        (LinkDecision::Refused(refusal), _) => Err(RecordsError::Refused(refusal)),
-        (_, None) => Err(RecordsError::Refused(Refusal::NotFound)),
-        (LinkDecision::Unchanged, Some(head)) => Ok(Changed {
-            id: head.id,
-            change: head.change,
-        }),
+    let linked = match (decision, head) {
+        (LinkDecision::Refused(refusal), _) => return Err(RecordsError::Refused(refusal)),
+        (_, None) => return Err(RecordsError::Refused(Refusal::NotFound)),
+        (LinkDecision::Unchanged, Some(head)) => Linked {
+            changed: head.changed(),
+            applied: false,
+        },
         (LinkDecision::Link { named }, Some(head)) => {
             let name = named.then(|| head.name.as_str());
             insert_link(tx, conversation, id, name, event.at_ms)?;
             let changed = bump(tx, &head)?;
             event.keep(tx, AuditAction::Linked, changed, None, name)?;
-            Ok(changed)
+            Linked {
+                changed,
+                applied: true,
+            }
         }
-    }
+    };
+    keep_link_answer(tx, AuditAction::Linked, conversation, event, linked)
 }
 
-fn unlink(tx: &mut dyn Tx, id: &ArtifactId, event: &Event<'_>) -> Result<Changed, RecordsError> {
+fn unlink(
+    tx: &mut dyn Tx,
+    id: &ArtifactId,
+    standing: UnlinkBy,
+    event: &Event<'_>,
+) -> Result<Linked, RecordsError> {
     let Some(conversation) = event.conversation else {
         return Err(RecordsError::Refused(Refusal::NotFound));
     };
@@ -697,31 +781,23 @@ fn unlink(tx: &mut dyn Tx, id: &ArtifactId, event: &Event<'_>) -> Result<Changed
     let Some(head) = lock_artifact(tx, id)? else {
         return Err(RecordsError::Refused(Refusal::NotFound));
     };
-    match link_name(tx, conversation, id)? {
-        None => {
-            let change = tx
-                .query_opt(
-                    "SELECT change FROM audit
-                     WHERE artifact = ? AND action = ? AND conversation = ? AND principal = ?
-                       AND request = ?
-                     ORDER BY position DESC LIMIT 1",
-                    params![
-                        id.to_string(),
-                        AuditAction::Unlinked.as_str(),
-                        conversation.to_string(),
-                        event.by.principal_id(),
-                        event.by.request_id()
-                    ],
-                )?
-                .ok_or(RecordsError::Refused(Refusal::NotFound))?
-                .get(0)?;
-            Ok(Changed {
-                id: head.id,
-                change,
-            })
-        }
-        Some(name) => take_link(tx, &head, conversation, name.as_deref(), event),
+    if let Some(before) = link_answer(tx, id, AuditAction::Unlinked, conversation, event)? {
+        return Ok(before);
     }
+    let unlinked = match link_name(tx, conversation, id)? {
+        None if standing == UnlinkBy::ChatOwner => {
+            return Err(RecordsError::Refused(Refusal::NotFound));
+        }
+        None => Linked {
+            changed: head.changed(),
+            applied: false,
+        },
+        Some(name) => Linked {
+            changed: take_link(tx, &head, conversation, name.as_deref(), event)?,
+            applied: true,
+        },
+    };
+    keep_link_answer(tx, AuditAction::Unlinked, conversation, event, unlinked)
 }
 
 fn take_link(
@@ -778,6 +854,7 @@ fn remove(
         "comment_threads",
         "comment_replies",
         "comment_receipts",
+        "link_receipts",
     ] {
         tx.execute(
             &format!("DELETE FROM {table} WHERE artifact = ?"),
@@ -1096,7 +1173,7 @@ impl ArtifactRecords for SqlArtifactRecords {
         conversation: ConversationId,
         by: ActionContext,
         at_ms: u64,
-    ) -> Result<Changed, RecordsError> {
+    ) -> Result<Linked, RecordsError> {
         self.write_with(move |tx| {
             let event = Event {
                 conversation: Some(&conversation),
@@ -1114,8 +1191,9 @@ impl ArtifactRecords for SqlArtifactRecords {
         id: ArtifactId,
         conversation: ConversationId,
         by: ActionContext,
+        standing: UnlinkBy,
         at_ms: u64,
-    ) -> Result<Changed, RecordsError> {
+    ) -> Result<Linked, RecordsError> {
         self.write_with(move |tx| {
             let event = Event {
                 conversation: Some(&conversation),
@@ -1123,7 +1201,7 @@ impl ArtifactRecords for SqlArtifactRecords {
                 by: &by,
                 at_ms,
             };
-            unlink(tx, &id, &event)
+            unlink(tx, &id, standing, &event)
         })
         .await
     }

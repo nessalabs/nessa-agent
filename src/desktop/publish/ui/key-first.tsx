@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react"
 import { AccountKeyStep } from "../../account-key/ui/account-key-step"
-import { useCloudSources } from "../../cloud"
+import { CloudSourcesOf, useCloudSources } from "../../cloud"
+
+export const waitingForKey = "Waiting for your key…"
 
 export interface KeyFirst {
   readonly isAsking: boolean
@@ -9,19 +11,22 @@ export interface KeyFirst {
 }
 
 export function useKeyFirst(gatewayId: string, send: () => void): KeyFirst {
-  const { accountKey } = useCloudSources()
+  const cloud = useCloudSources()
+  const there = cloud.on ? cloud.on(gatewayId) : cloud
   const [isAsking, setIsAsking] = useState(false)
   return {
     isAsking,
-    start: () => (accountKey ? setIsAsking(true) : send()),
+    start: () => (there?.accountKey ? setIsAsking(true) : send()),
     step: isAsking ? (
-      <AccountKeyStep
-        account={gatewayId}
-        onEnd={(end) => {
-          setIsAsking(false)
-          if (end.kind === "ready") send()
-        }}
-      />
+      <CloudSourcesOf sources={there}>
+        <AccountKeyStep
+          account={gatewayId}
+          onEnd={(end) => {
+            setIsAsking(false)
+            if (end.kind === "ready") send()
+          }}
+        />
+      </CloudSourcesOf>
     ) : null,
   }
 }

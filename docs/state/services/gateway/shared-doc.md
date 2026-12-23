@@ -7,7 +7,7 @@ parent: gateway
 summary: The owner's gateway carries a document's changes to and from the
   document's live room in Nessa Cloud, and the gateway's document stays the
   truth.
-sourceRevision: "a82e70482c019a854d6e919b14b2dd9d0e9b3c0b"
+sourceRevision: "d626829565fde7cecb20848efa3ada6d7221d746"
 sources:
   - design/features/gateway/shared-docs.md
   - crates/nessa-shared-docs-core/src/carry.rs
@@ -19,12 +19,12 @@ model:
   spec: tla/services/gateway/SharedDocCarry.tla
   config: tla/services/gateway/SharedDocCarry.cfg
 modelCheck:
-  sourceRevision: "660084a449b40e600c9228633e4622e279fcc793"
+  sourceRevision: "d626829565fde7cecb20848efa3ada6d7221d746"
   checker: tlc-1.7.4
-  date: 2026-12-22T11:18:16.561Z
+  date: 2026-12-22T22:56:21.421Z
   config: tla/services/gateway/SharedDocCarry.cfg
-  modelDigest: 816ef9f5528c819a2a48bd03230fa6bab84604860c48d29aa0641edd6feff797
-  states: 1572
+  modelDigest: b2894fef6f436fdc83787424366135176ca7c6bdfcd786f2df683a6879681a4f
+  states: 1846
   held:
     - BothSidesTheSame
     - NothingForgotten
@@ -70,7 +70,7 @@ outside is sent back to the people who typed it.
 | Connection lost | An unanswered change keeps its id, and the room keeps one change for each id. |
 | The gateway stops | `held`, the mirror and the unanswered change are gone. The carrier starts from the room's saved copy. A change sent twice merges to the same text. |
 | The person signs out of Nessa Cloud | The carrier stops and leaves the room at once. A locked vault only means that nobody can say who is signed in, so it changes nothing. |
-| The room asks for a saved copy | The mirror goes, with `held` as its place. |
+| The room asks for a saved copy | The mirror goes, with `held` as its place. Changes go both ways while the copy is on its way. If the connection ends first, the copy is given up and the room asks again. |
 | A change the document can't take | It is skipped, and the ones after it that fit are still taken. At the room's end the carrier replaces the room's content with the document. |
 | Someone else replaced the content | The room's generation is new, so the carrier starts from its beginning. |
 

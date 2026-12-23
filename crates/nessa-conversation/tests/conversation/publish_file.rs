@@ -307,7 +307,7 @@ async fn a_deleted_output_is_gone_and_its_name_starts_a_new_artifact() {
         ArtifactId::parse(first["structuredContent"]["artifactId"].as_str().unwrap()).unwrap();
     fixture
         .service
-        .unpublish(fixture.source.clone(), caller("write"), artifact)
+        .delete_artifact(caller("write"), artifact)
         .await
         .unwrap();
     assert!(outputs(&fixture).await.is_empty());
@@ -346,7 +346,7 @@ async fn a_deleted_output_is_gone_and_its_name_starts_a_new_artifact() {
     assert!(matches!(
         fixture
             .service
-            .unpublish(fixture.source.clone(), caller("write-again"), artifact)
+            .delete_artifact(caller("write-again"), artifact)
             .await,
         Err(crate::application::ConversationError::ArtifactNotFound)
     ));
@@ -642,10 +642,11 @@ async fn a_revise_answers_its_retry_once_and_every_answer_lets_its_upload_go() {
             .any(|hold| hold.stored().digest() == stored.digest())
     };
 
+    let longest = "r".repeat(nessa_artifacts::application::WriteRequest::MAX_ID_BYTES);
     let mine = upload(b"# Plan\n\nmine\n").await;
     let written = fixture
         .service
-        .revise(fixture.source.clone(), caller("revise-1"), ask(&mine, 1))
+        .revise(fixture.source.clone(), caller(&longest), ask(&mine, 1))
         .await
         .unwrap();
     assert_eq!((written.id, written.version), (id, 2));
@@ -653,7 +654,7 @@ async fn a_revise_answers_its_retry_once_and_every_answer_lets_its_upload_go() {
     let mine = upload(b"# Plan\n\nmine\n").await;
     let again = fixture
         .service
-        .revise(fixture.source.clone(), caller("revise-1"), ask(&mine, 1))
+        .revise(fixture.source.clone(), caller(&longest), ask(&mine, 1))
         .await
         .unwrap();
     let answered = nessa_artifacts::application::Written {
@@ -685,9 +686,11 @@ async fn a_revise_answers_its_retry_once_and_every_answer_lets_its_upload_go() {
     let listing = fixture
         .service
         .artifact_versions(
-            &fixture.source,
+            &crate::application::ArtifactReach::Chat(
+                fixture.source.clone(),
+                crate::application::CommentReader::Checked,
+            ),
             &caller("read"),
-            crate::application::CommentReader::Checked,
             &id,
         )
         .await
@@ -701,10 +704,12 @@ async fn a_revise_answers_its_retry_once_and_every_answer_lets_its_upload_go() {
         fixture
             .service
             .artifact_versions(
-                &fixture.source,
+                &crate::application::ArtifactReach::Chat(
+                    fixture.source.clone(),
+                    crate::application::CommentReader::Checked
+                ),
                 &stranger,
-                crate::application::CommentReader::Checked,
-                &id,
+                &id
             )
             .await,
         Err(ConversationError::NotFound)
@@ -712,12 +717,12 @@ async fn a_revise_answers_its_retry_once_and_every_answer_lets_its_upload_go() {
 
     fixture
         .service
-        .unpublish(fixture.source.clone(), caller("write"), id)
+        .delete_artifact(caller("write"), id)
         .await
         .unwrap();
     let after = fixture
         .service
-        .revise(fixture.source.clone(), caller("revise-1"), ask(&mine, 1))
+        .revise(fixture.source.clone(), caller(&longest), ask(&mine, 1))
         .await;
     assert!(
         matches!(after, Err(ConversationError::ArtifactNotFound)),
@@ -817,7 +822,10 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
     let asked = fixture
         .service
         .write_artifact_comment(
-            fixture.source.clone(),
+            crate::application::ArtifactReach::Chat(
+                fixture.source.clone(),
+                crate::application::CommentReader::Checked,
+            ),
             caller("comment"),
             caller("comment"),
             artifact,
@@ -846,9 +854,8 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
     let again = fixture
         .service
         .artifact_comments(
-            fixture.source.clone(),
+            crate::application::ArtifactReach::Chat(fixture.source.clone(), CommentReader::Checked),
             caller("read"),
-            CommentReader::Checked,
             artifact,
             None,
         )
@@ -891,9 +898,11 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
         fixture
             .service
             .artifact_comments(
-                fixture.source.clone(),
+                crate::application::ArtifactReach::Chat(
+                    fixture.source.clone(),
+                    CommentReader::Checked,
+                ),
                 caller("read"),
-                CommentReader::Checked,
                 artifact,
                 None,
             )
@@ -910,7 +919,10 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
     let gone_thread = fixture
         .service
         .write_artifact_comment(
-            fixture.source.clone(),
+            crate::application::ArtifactReach::Chat(
+                fixture.source.clone(),
+                crate::application::CommentReader::Checked,
+            ),
             caller("gone-comment"),
             caller("gone-comment"),
             gone_artifact,
@@ -928,7 +940,7 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
         .to_string();
     fixture
         .service
-        .unpublish(fixture.source.clone(), caller("write"), gone_artifact)
+        .delete_artifact(caller("write"), gone_artifact)
         .await
         .unwrap();
     let removed = tools
@@ -981,7 +993,10 @@ async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_i
     let thread = fixture
         .service
         .write_artifact_comment(
-            fixture.source.clone(),
+            crate::application::ArtifactReach::Chat(
+                fixture.source.clone(),
+                crate::application::CommentReader::Checked,
+            ),
             caller("comment"),
             caller("comment"),
             artifact,
@@ -1020,7 +1035,10 @@ async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_i
     fixture
         .service
         .write_artifact_comment(
-            fixture.source.clone(),
+            crate::application::ArtifactReach::Chat(
+                fixture.source.clone(),
+                crate::application::CommentReader::Checked,
+            ),
             caller("resolve"),
             caller("resolve"),
             artifact,
@@ -1079,7 +1097,10 @@ async fn an_agent_lists_the_chats_artifacts_newest_first_with_their_open_threads
         fixture
             .service
             .write_artifact_comment(
-                fixture.source.clone(),
+                crate::application::ArtifactReach::Chat(
+                    fixture.source.clone(),
+                    crate::application::CommentReader::Checked,
+                ),
                 caller(text),
                 caller(text),
                 ArtifactId::parse(&plan).unwrap(),
@@ -1210,11 +1231,7 @@ async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts()
 
     fixture
         .service
-        .unpublish(
-            fixture.source.clone(),
-            caller("delete"),
-            ArtifactId::parse(&id).unwrap(),
-        )
+        .delete_artifact(caller("delete"), ArtifactId::parse(&id).unwrap())
         .await
         .unwrap();
     fixture
@@ -1273,7 +1290,10 @@ async fn a_send_from_a_comment_thread_is_refused_unless_the_store_holds_it() {
     let thread = fixture
         .service
         .write_artifact_comment(
-            fixture.source.clone(),
+            crate::application::ArtifactReach::Chat(
+                fixture.source.clone(),
+                crate::application::CommentReader::Checked,
+            ),
             caller("comment"),
             caller("comment"),
             ArtifactId::parse(&id).unwrap(),
@@ -1322,11 +1342,7 @@ async fn a_send_from_a_comment_thread_is_refused_unless_the_store_holds_it() {
     let admitted = send("asked", ask(&id, &thread)).await.unwrap();
     fixture
         .service
-        .unpublish(
-            fixture.source.clone(),
-            caller("delete"),
-            ArtifactId::parse(&id).unwrap(),
-        )
+        .delete_artifact(caller("delete"), ArtifactId::parse(&id).unwrap())
         .await
         .unwrap();
     let retried = send("asked", ask(&id, &thread)).await.unwrap();
@@ -1614,16 +1630,12 @@ async fn spec_artstore_012_a_write_whose_caller_went_away_is_waited_for() {
 
     let removing = Gate::default();
     records.next(RecordsFault::Slow(removing.clone()));
-    let mut unpublish = Box::pin(service.unpublish(
-        fixture.source.clone(),
-        caller("unpublish"),
-        kept[0].artifact.id,
-    ));
+    let mut deleting = Box::pin(service.delete_artifact(caller("delete"), kept[0].artifact.id));
     tokio::select! {
-        early = &mut unpublish => panic!("the record is held: {early:?}"),
+        early = &mut deleting => panic!("the record is held: {early:?}"),
         () = removing.reached() => {}
     }
-    drop(unpublish);
+    drop(deleting);
     let moving = service.inner.owner_moves.moving();
     assert!(tokio::time::timeout(moments, moving).await.is_err());
     removing.open();
@@ -1709,7 +1721,7 @@ async fn spec_artstore_003_a_publish_asked_again_answers_the_first_even_when_the
 
 #[cfg(unix)]
 #[tokio::test]
-async fn an_unpublish_asked_again_is_answered_as_the_first() {
+async fn spec_artstore_024_a_delete_asked_again_is_answered_as_the_first() {
     let fixture = published().await;
     let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
     let mut tools = client(&fixture).await;
@@ -1721,15 +1733,12 @@ async fn an_unpublish_asked_again_is_answered_as_the_first() {
     for _ in 0..2 {
         fixture
             .service
-            .unpublish(fixture.source.clone(), caller("write"), id)
+            .delete_artifact(caller("write"), id)
             .await
             .unwrap();
     }
     assert!(matches!(
-        fixture
-            .service
-            .unpublish(fixture.source.clone(), caller("another"), id)
-            .await,
+        fixture.service.delete_artifact(caller("another"), id).await,
         Err(crate::application::ConversationError::ArtifactNotFound)
     ));
     let _ = release.send(());

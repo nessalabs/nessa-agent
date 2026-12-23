@@ -1,11 +1,11 @@
-use super::connection::{LiveEvents, Piece};
-use super::ports::{AccessAsk, DocPorts, LoggedDoc, VersionRefusal};
-use super::session::{may, receipt, Session};
+use super::ports::{AccessAsk, DocPorts, LiveEvents, LoggedDoc, VersionRefusal};
+use super::session::{receipt, Session};
 use crate::domain::{
     Author, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, Request, ThreadId, WriterId,
 };
 use nessa_docs_core::edits::TextEdit;
-use nessa_docs_core::saved_log::EndReason;
+use nessa_sync::shared_log::application::Outside as Whose;
+use nessa_sync::shared_log::domain::Piece;
 use nessa_timer::clock::{self, Instant};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -43,6 +43,13 @@ impl Outside {
     pub(super) fn person(&self) -> &PersonId {
         match self {
             Self::Person(person) | Self::Several(person) => person,
+        }
+    }
+
+    pub(super) fn whose(&self) -> Whose<PersonId> {
+        match self {
+            Self::Person(person) => Whose::One(person.clone()),
+            Self::Several(_) => Whose::Several,
         }
     }
 }
@@ -143,18 +150,18 @@ async fn close(
     let ended = session.take().and_then(|open| open.ended());
     match ended {
         None => Ok(()),
-        Some(EndReason::Idle) => {
+        Some(ConnectionEnd::Idle) => {
             slot.finished();
             slot.look_again(false);
             Ok(())
         }
-        Some(EndReason::Reload) => {
-            slot.look_again(true);
-            Ok(())
-        }
-        Some(EndReason::Removed) => {
+        Some(ConnectionEnd::Removed) => {
             forget(ports, doc, slot).await?;
             Err(DocRefusal::NotFound)
+        }
+        Some(_) => {
+            slot.look_again(true);
+            Ok(())
         }
     }
 }
@@ -174,8 +181,7 @@ fn joined<'a>(
     live: &LiveId,
 ) -> Result<&'a mut Session, DocRefusal> {
     let open = session.as_mut().ok_or(DocRefusal::Ended)?;
-    open.ready()?;
-    if !open.has(live.writer) {
+    if open.ready().is_err() || !open.has(live.writer) {
         return Err(DocRefusal::Ended);
     }
     Ok(open)
@@ -222,7 +228,8 @@ impl LiveDocs {
     }
 
     async fn may(&self, doc: &DocId, by: &Caller, ask: AccessAsk) -> Result<bool, DocRefusal> {
-        may(&self.ports, doc, by, ask).await
+        let answer = self.ports.access.may(doc, by, ask).await;
+        answer.ok_or(DocRefusal::Unavailable)
     }
 
     pub async fn join(
@@ -263,8 +270,8 @@ impl LiveDocs {
                 writer: joined.writer,
             },
             can_write: joined.can_write,
-            head: joined.head,
-            change: joined.change,
+            head: joined.place,
+            change: joined.lacking,
             events: joined.events,
         })
     }
@@ -420,7 +427,7 @@ impl LiveDocs {
     pub async fn text(&self, doc: &DocId) -> Result<String, DocRefusal> {
         let slot = self.slot(doc);
         let mut session = slot.session.lock().await;
-        Ok(opened(&self.ports, doc, &slot, &mut session).await?.text())
+        opened(&self.ports, doc, &slot, &mut session).await?.text()
     }
 
     pub async fn access_changed(&self, doc: Option<&DocId>, person: Option<&PersonId>) {
@@ -441,7 +448,7 @@ impl LiveDocs {
         let slot = self.slot(doc);
         let mut session = slot.session.lock().await;
         if let Some(mut open) = session.take() {
-            open.end(EndReason::Removed);
+            open.end(ConnectionEnd::Removed);
         }
         forget(&self.ports, doc, &slot).await
     }

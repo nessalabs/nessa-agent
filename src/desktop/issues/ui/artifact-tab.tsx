@@ -11,9 +11,9 @@ import type { ArtifactChoices } from "../../workspace/model/chat-details"
 import type { FilePart } from "../../workspace/model/transcript"
 import { ArtifactDocument } from "../../workspace/ui/artifacts/artifact-document"
 import { ArtifactGlyph } from "../../workspace/ui/artifacts/artifact-glyph"
-import { useMarkOpened } from "../../workspace/ui/artifacts/use-artifact"
+import { useArtifactKey, useMarkOpened } from "../../workspace/ui/artifacts/use-artifact"
 import { issuesActions } from "../adapters/store/issues-store"
-import { hideArtifactChat } from "../adapters/store/project-tabs-commands"
+import { hideArtifactChat, holdsChat } from "../adapters/store/project-tabs-commands"
 import { hasNewChat, type ArtifactTab } from "../model/project-tabs"
 import "./artifact-tab.css"
 
@@ -27,9 +27,19 @@ export default function ArtifactTabPage({
   panes: ReactNode
 }) {
   const dispatch = useWorkspaceDispatch()
-  const { sessionId, file } = tab
+  const { gatewayId, file } = tab
   const { artifactId } = file
-  useMarkOpened(sessionId, artifactId)
+  const beside = tab.chat.sessionId
+  const listed = useWorkspaceSelector(
+    (root) => beside !== null && selectSession(root, beside) !== undefined,
+  )
+  const held = useWorkspaceSelector((root) => holdsChat(root.workspace, beside))
+  const artifact = useArtifactKey({
+    gatewayId,
+    artifactId,
+    sessionId: listed && beside !== null ? beside : tab.sessionId,
+  })
+  useMarkOpened(artifact)
   const [width] = artifactPageWidth.usePreference()
   const onChoices = useCallback(
     (choices: Partial<ArtifactChoices>) =>
@@ -50,8 +60,8 @@ export default function ArtifactTabPage({
   return (
     <div className="artifact-tab" data-artifact-tab={artifactId}>
       <ArtifactDocument
-        sessionId={sessionId}
-        artifactId={artifactId}
+        artifact={artifact}
+        chat={held && beside !== null ? beside : undefined}
         file={file}
         choices={tab.choices}
         onChoices={onChoices}
@@ -112,7 +122,9 @@ function BesideChat({
   panes: ReactNode
 }) {
   const dispatch = useWorkspaceDispatch()
-  const chat = useWorkspaceSelector((root) => selectSession(root, tab.chat.sessionId))
+  const chat = useWorkspaceSelector((root) =>
+    tab.chat.sessionId === null ? undefined : selectSession(root, tab.chat.sessionId),
+  )
   const fresh = hasNewChat(tab)
   return (
     <aside className="artifact-tab-chat" aria-label="Chat">

@@ -14,7 +14,7 @@ model:
   config: tla/services/gateway/ArtifactLinks.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-22T08:24:30.380Z
+  date: 2026-12-22T20:19:35.461Z
   config: tla/services/gateway/ArtifactLinks.cfg
   modelDigest: 4c87c8ef8e5a9f317cc8db734bdf2f3cdae0bdb732151848201aeddb9a9d3f8a
   states: 1211
@@ -55,6 +55,8 @@ stateDiagram-v2
   that checked the chat before the deletion is refused.
 - Each transaction gives the artifact its next change number, the removal
   too.
+- A link made or taken away by hand is asked once, as
+  [Link and unlink by hand](artifact-link-requests.md) says.
 
 ## Rules the model checks
 

@@ -15,8 +15,8 @@ the copies of a computer that is off.
 The sending itself is the sync engine's publisher, `nessa_sync::publishing`. It
 decides what happens next, in which order, and what is tried again. Its two
 charts and their checked models say what an entry and a run may do:
-[one published item](https://github.com/nessalabs/sync-engine/blob/3a61fbfed6ea14538071c446ddd3ffe2d962bb98/docs/state/published-item.md) and
-[a publishing run](https://github.com/nessalabs/sync-engine/blob/3a61fbfed6ea14538071c446ddd3ffe2d962bb98/docs/state/publishing-run.md). An
+[one published item](https://github.com/nessalabs/sync-engine/blob/71dd64ee76f12bc5e82a0198a78f8adaba070efa/docs/state/published-item.md) and
+[a publishing run](https://github.com/nessalabs/sync-engine/blob/71dd64ee76f12bc5e82a0198a78f8adaba070efa/docs/state/publishing-run.md). An
 entry there is a copy here, the shelf is Nessa Cloud and the source is the
 artifact store. The gateway brings the artifacts, the keys, the cloud's requests
 and the database.
@@ -47,6 +47,7 @@ and the database.
 | --- | --- |
 | What an artifact says, whose it is and its change number | The artifact store |
 | The next step of a run or a copy, the waits, and that signing out lets only the stop through | The sync engine, `nessa_sync::publishing` |
+| What a reader holds, for how long, and that nothing is shown after a sign-out or a lock | The sync engine's `ShelfReader` |
 | Whether this computer keeps copies, which artifacts are left out, and what each copy is known to say | The copies store, `crates/nessa-copies` |
 | What the cloud holds, its run, attempts and revisions | Nessa pages |
 | How much may be kept | Nessa cloud. The gateway only passes on the refusal |
@@ -55,7 +56,7 @@ and the database.
 
 ## Decisions
 
-- **Send with the sync engine.** Saurav asked for one engine under all syncing.
+- **Send and read with the sync engine.** Saurav asked for one engine under all syncing.
   What it decides is written and checked there, and not again here. The gateway
   keeps what only it knows: which artifacts are wanted, what a copy is made of,
   what a person is told, and the records.
@@ -100,7 +101,7 @@ and the database.
 - **COPY-002**: A stop at any step repeats safely. An artifact is called copied only when the cloud holds that change of it, and a copy that may exist is never forgotten. A write to the store that was given up on changes nothing once another one was made: each says which version of the facts it read, and a version is never used twice.
   Required scenarios: every-step-broken, crash-between-save-and-record, changed-while-sending, late-removal, already-removed, comment-changed-then-crash, late-store-write
 - **COPY-003**: When changes and failures end, each copy says what its artifact says, and artifacts deleted, given away or left out have no copy.
-  Required scenarios: catches-up, deleted-artifact, left-out, given-away, lost-hint, a-copy-that-should-not-be-there
+  Required scenarios: catches-up, deleted-artifact, left-out, given-away, lost-hint, a-copy-that-should-not-be-there, random-days
 - **COPY-004**: Copies stopped from another device turn off here too, at the next save or the next comparison, within 6 hours, also when there is nothing to send. They stay off until the person turns them on.
   Required scenarios: stopped-elsewhere, stopped-elsewhere-with-nothing-to-send
 - **COPY-005**: Signing out, or signing in as someone else, drops the work in hand. Signing out tries the stop up to three times within 10 seconds, 2.5 seconds each, with a failed write to the store counting as a failed try, with the sign-in it was handed, and then finishes. A stop that failed stays owed for that account and is done first when it signs in here again. Another account never stops or sends anything for it. While signing out, nothing else is sent, apart from a key change that had already begun, and copies can't be turned on; a request asked before or during the sign-out, or before another account signed in, changes nothing after it. A start whose answer was lost is sent again with its own request id before the stop.
@@ -182,6 +183,12 @@ Reading a piece costs at most two parts, and the last one is kept.
 
 ## Known limits
 
+- When Nessa Cloud's copies are put back from a backup, the run count of every device
+  and its open run need a much higher number before devices connect again, and runs
+  that were stopped since the backup have to be stopped again. Otherwise a computer
+  could take an older copy that was sealed again elsewhere for its own newer one. That
+  is a step of the restore, not of this gateway. A computer that turned copies on after
+  the backup turns them off, and the person has to turn them on again.
 - The store is open only on a gateway that has agents. Without it copies
   can't be turned on, and the methods that need it answer `copies_storage_unavailable`.
 

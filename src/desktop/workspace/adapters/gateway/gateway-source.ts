@@ -225,7 +225,6 @@ export interface GatewayClient {
     | "archive"
     | "rename"
     | "delete"
-    | "unpublish"
   > &
     Partial<Pick<ConversationApi, "message" | "startFresh" | "whoami">>
   /** Where a message's images are put before it names them. */

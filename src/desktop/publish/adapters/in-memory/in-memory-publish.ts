@@ -236,9 +236,12 @@ export function inMemoryPublish(seed: PublishSeed, ports: StandInPorts): InMemor
             }),
           ),
       ),
-    pages: (after) =>
+    pages: (gatewayId, after) =>
       part.answer(() => {
-        const { items, next } = pageOf([...pages.values()], atOnce, after)
+        const there = [...pages.values()].filter(
+          ({ page }) => (page.artifact?.gatewayId ?? LOCAL_GATEWAY_ID) === gatewayId,
+        )
+        const { items, next } = pageOf(there, atOnce, after)
         return {
           pages: items.map((each) => summaryOf(shown(each))),
           ...(next ? { next } : {}),

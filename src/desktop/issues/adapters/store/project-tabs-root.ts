@@ -144,8 +144,8 @@ export function drawnConversation(places: PlacesState): Drawn | null {
   if (tab.kind === "chats" && tab.peek !== null)
     return { kind: "chat", project, sessionId: tab.peek }
   if (tab.kind === "artifact") {
-    if (!tab.chat.shown) return null
-    const { sessionId } = tab.chat
+    const { sessionId, shown } = tab.chat
+    if (!shown || sessionId === null) return null
     const { artifactId, version } = tab.file
     return hasNewChat(tab)
       ? { kind: "chat", project, sessionId, about: { artifactId, version } }
@@ -661,7 +661,7 @@ function withArtifactPanes(root: Root): Root {
       const { shown, sessionId } = tab.chat
       const key = `${project}/${tab.id}`
       const kept = (layout: PaneLayout | null) =>
-        shown ? onlyChat(layout, sessionId) : null
+        shown && sessionId !== null ? onlyChat(layout, sessionId) : null
       if (key === front) drawn = kept(drawn)
       const saved = layouts[key] ?? null
       if (kept(saved) !== saved) layouts = { ...layouts, [key]: kept(saved) }

@@ -18,7 +18,7 @@ import { lostWords, refusalWords } from "../refusal-words"
 import type { PublishedPage } from "../../model/page"
 import type { PagePerson } from "../../model/people"
 import type { ShareRead } from "../../model/share"
-import type { Sharing } from "../use-sharing"
+import { useShowsPress, type Sharing } from "../use-sharing"
 import { maySend, type HeldChange, type HeldView } from "../../../cloud/model/held"
 import type { Shown } from "../../../teams/model/team-reads"
 import { isBusy } from "./press-note"
@@ -126,6 +126,7 @@ function pageRead<T>(
 }
 
 export function useBuilding(sharing: Sharing): Pressed<Building, PageChange> {
+  useShowsPress(sharing, isBuilding)
   const read = pageRead(sharing, ({ clash }, page) => ({ page, clash }))
   return usePressed({ ...sharing, read }, (change) =>
     isBuilding(change) ? undefined : lostWords(change),
@@ -135,6 +136,7 @@ export function useBuilding(sharing: Sharing): Pressed<Building, PageChange> {
 export function useEveryone(
   sharing: Sharing,
 ): Pressed<readonly PagePerson[], PageChange> {
+  useShowsPress(sharing, isAboutPeople)
   const everyone = pageRead(sharing, ({ people }) => people)
   const read: Shown<readonly PagePerson[]> =
     everyone.kind !== "read" || everyone.value !== null

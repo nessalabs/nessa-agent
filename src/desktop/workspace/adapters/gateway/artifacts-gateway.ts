@@ -19,6 +19,7 @@ import {
 } from "../../model/artifact-library"
 import { parseQualifiedId } from "../../model/gateway-id"
 import { readAllComments } from "./artifact-comment-pages"
+import { withOrWithoutChat } from "./without-chat"
 import { channelIdFrom, gatewayChannelRef } from "./gateway-views"
 
 type ConversationArtifact = Awaited<ReturnType<ArtifactsApi["get"]>>["artifact"]
@@ -143,13 +144,27 @@ function commentOf(comment: WireComment): ArtifactComment {
   }
 }
 
+interface ArtifactTarget {
+  readonly conversationId?: string
+  readonly artifactId: string
+}
+
 export function artifactsGateway(
   client: (gatewayId: string) => Promise<ArtifactsClient>,
   wait: (ms: number) => Promise<void>,
 ): ArtifactSource {
-  const on = async (key: ArtifactKey) => {
-    const { gatewayId, rawId } = parseQualifiedId(key.sessionId)
-    return { api: await client(gatewayId), conversationId: rawId }
+  const through = async <T>(
+    key: ArtifactKey,
+    run: (artifacts: ArtifactsApi, target: ArtifactTarget) => Promise<T>,
+  ): Promise<T> => {
+    const { artifacts } = await client(key.gatewayId)
+    const { artifactId } = key
+    return withOrWithoutChat(
+      key,
+      (conversationId) => run(artifacts, { conversationId, artifactId }),
+      () => run(artifacts, { artifactId }),
+      (error) => refusalOf(error) === "not-found",
+    )
   }
   const reading = async <T>(run: () => Promise<T>): Promise<T> => {
     try {
@@ -171,67 +186,59 @@ export function artifactsGateway(
   }
   return {
     newest: (key) =>
-      reading(async () => {
-        const { api, conversationId } = await on(key)
-        const answer = await api.artifacts.versions({
-          conversationId,
-          artifactId: key.artifactId,
-        })
-        const versions = answer.versions.map(artifactVersionOf)
-        const version = versions.at(-1)
-        if (!version) throw new ArtifactRefused("not-found")
-        return { version, edits: threadEditsOf(versions), change: answer.change }
-      }),
+      reading(() =>
+        through(key, async (artifacts, target) => {
+          const answer = await artifacts.versions(target)
+          const versions = answer.versions.map(artifactVersionOf)
+          const version = versions.at(-1)
+          if (!version) throw new ArtifactRefused("not-found")
+          return {
+            version,
+            edits: threadEditsOf(versions),
+            change: answer.change,
+            editable: target.conversationId !== undefined,
+          }
+        }),
+      ),
     comments: (key) =>
-      reading(async () => {
-        const { api, conversationId } = await on(key)
-        const { artifactId } = key
-        const listed = await readAllComments({
-          threads: (cursor) =>
-            api.artifacts.comments({
-              conversationId,
-              artifactId,
-              ...(cursor === undefined ? {} : { cursor }),
-            }),
-          replies: (commentId, before) =>
-            api.artifacts.replies({ conversationId, artifactId, commentId, before }),
-        })
-        return { comments: listed.comments.map(commentOf), change: listed.change }
-      }),
+      reading(() =>
+        through(key, async (artifacts, target) => {
+          const listed = await readAllComments({
+            threads: (cursor) =>
+              artifacts.comments({
+                ...target,
+                ...(cursor === undefined ? {} : { cursor }),
+              }),
+            replies: (commentId, before) =>
+              artifacts.replies({ ...target, commentId, before }),
+          })
+          return { comments: listed.comments.map(commentOf), change: listed.change }
+        }),
+      ),
     comment: (key, requestId, { version, anchor, text }) =>
-      commentWrite(async () => {
-        const { api, conversationId } = await on(key)
-        return api.artifacts.comment({
-          conversationId,
-          requestId,
-          artifactId: key.artifactId,
-          version,
-          ...(anchor ? { anchor } : {}),
-          text,
-        })
-      }),
+      commentWrite(() =>
+        through(key, (artifacts, target) =>
+          artifacts.comment({
+            ...target,
+            requestId,
+            version,
+            ...(anchor ? { anchor } : {}),
+            text,
+          }),
+        ),
+      ),
     reply: (key, requestId, commentId, text) =>
-      commentWrite(async () => {
-        const { api, conversationId } = await on(key)
-        return api.artifacts.reply({
-          conversationId,
-          requestId,
-          artifactId: key.artifactId,
-          commentId,
-          text,
-        })
-      }),
+      commentWrite(() =>
+        through(key, (artifacts, target) =>
+          artifacts.reply({ ...target, requestId, commentId, text }),
+        ),
+      ),
     resolve: (key, requestId, commentId, resolved) =>
-      commentWrite(async () => {
-        const { api, conversationId } = await on(key)
-        return api.artifacts.resolve({
-          conversationId,
-          requestId,
-          artifactId: key.artifactId,
-          commentId,
-          resolved,
-        })
-      }),
+      commentWrite(() =>
+        through(key, (artifacts, target) =>
+          artifacts.resolve({ ...target, requestId, commentId, resolved }),
+        ),
+      ),
     async library(gatewayId, ask) {
       try {
         const api = await client(gatewayId)
@@ -255,15 +262,16 @@ export function artifactsGateway(
     },
     async opened(key) {
       try {
-        const { api, conversationId } = await on(key)
-        await api.artifacts.opened({ conversationId, artifactId: key.artifactId })
+        await through(key, (artifacts, target) => artifacts.opened(target))
       } catch {
         return
       }
     },
     async revise(key, commit) {
+      if (key.sessionId === undefined) return { kind: "refused", refusal: "not-found" }
       try {
-        const { api, conversationId } = await on(key)
+        const api = await client(key.gatewayId)
+        const conversationId = parseQualifiedId(key.sessionId).rawId
         const bytes = new Blob([commit.text], { type: commit.mimeType })
         const stored = await stageFile(
           () => api.attachments,

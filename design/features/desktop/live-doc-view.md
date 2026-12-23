@@ -79,7 +79,7 @@ try and don't start again when a new version is shown.
 - **LIVEUI-001**: A document that was joined once never falls back to the old way of editing, and one that can't be live, or isn't joined within 10 seconds, always does. Access that ends is not that: it ends the view, also before the first join was read. After it is over nothing brings it back in that view.
   Required scenarios: every-order, ended-while-opening, refused-first, no-answer, one-wait, joined-in-time, newest-while-opening, a-draft-from-elsewhere
 - **LIVEUI-002**: A person can type only while the document is joined, they pressed Edit, and they may write. Losing the connection does not stop them.
-  Required scenarios: read-only, typing-while-away, type-with-others-read-only-away-and-closed, the-same-in-webkit
+  Required scenarios: read-only, no-chat, typing-while-away, type-with-others-read-only-away-and-closed, the-same-in-webkit
 - **LIVEUI-003**: A draft on this device is finished the old way before the document opens live.
   Required scenarios: a-draft-first, saved-while-typing
 - **LIVEUI-004**: Everyone else in the document is shown beside Share, a person once, and nothing is shown when no one else is there. What one person types shows in the other's window, and it is a version of the document once both have closed it.
@@ -88,8 +88,8 @@ try and don't start again when a new version is shown.
   Required scenarios: told-after-closing, a-refusal-that-passed
 - **LIVEUI-006**: A document whose access ended or that was deleted shows the reason and none of its text.
   Required scenarios: access-ends, access-ends-while-opening, deleted
-- **LIVEUI-007**: The outline, copying, saving as a file and comments use the live text. A comment on a passage is offered only while the live text is the saved version, because a comment names a version. It keeps the version that it was started on, and so does a question to the agent. Its highlight stays on that passage when words nearby change, and goes when the passage does.
-  Required scenarios: outline-follows, comment-on-the-saved-text, copies-what-is-shown, the-same-passage, the-version-it-was-started-on
+- **LIVEUI-007**: The outline, copying, saving as a file and comments use the live text. A copy that fails is told. A comment on a passage is offered only while the live text is the saved version, because a comment names a version. It keeps the version that it was started on, and so does a question to the agent. Its highlight stays on that passage when words nearby change, and goes when the passage does.
+  Required scenarios: outline-follows, comment-on-the-saved-text, copies-what-is-shown, a-copy-that-failed, the-same-passage, the-version-it-was-started-on
 
 ## Decisions
 

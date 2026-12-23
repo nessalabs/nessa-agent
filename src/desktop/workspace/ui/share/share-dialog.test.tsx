@@ -134,7 +134,7 @@ describe("the share dialog", () => {
   it("with no linked device, says so in one line and offers the way to link one", async () => {
     const opened: unknown[] = []
     const record = (event: Event) =>
-      opened.push(event instanceof CustomEvent ? event.detail : undefined)
+      opened.push(event instanceof CustomEvent ? event.detail.tab : undefined)
     window.addEventListener("nessa:open-settings", record)
     try {
       const store = await render(inMemorySharing({ now: testNow, targets: [] }))

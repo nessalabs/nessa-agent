@@ -13,6 +13,7 @@ import {
   loadWorkspace,
   sendMessage,
 } from "../../workspace/adapters/store/commands"
+import { artifactIn } from "../../workspace/model/artifacts"
 import { workspaceActions } from "../../workspace/adapters/store/slice"
 import { openAppView } from "../../workspace/adapters/store/app-commands"
 import { createQuestionFlights } from "../../workspace/application/question-flights"
@@ -244,7 +245,7 @@ describe("the Library as a place with tabs", () => {
     })
     expect(front().chat.shown).toBe(false)
     await press("Show chat")
-    const started = front().chat.sessionId
+    const started = front().chat.sessionId ?? ""
     expect(started).not.toBe("a")
     expect(host.querySelector(".artifact-tab-chat")?.textContent).toContain(
       "Its first chat was deleted.",
@@ -286,7 +287,7 @@ describe("the Library as a place with tabs", () => {
       await settle()
     })
     await press("Show chat")
-    const sessionId = front().chat.sessionId
+    const sessionId = front().chat.sessionId ?? ""
     source.refuse("send", "unavailable")
     await act(async () => {
       await store.dispatch(sendMessage({ sessionId, initiator: "person", text: "One" }))
@@ -477,7 +478,7 @@ describe("the Library as a place with tabs", () => {
   it("[LIBTAB-003|test] offers no new chat about an artifact that is deleted too", async () => {
     const { source, artifacts, front } = await openPlan()
     await act(async () => {
-      artifacts.unpublish({ sessionId: "a", artifactId: "plan" })
+      artifacts.unpublish(artifactIn("a", "plan"))
       source.eraseChat("a")
       await settle()
     })

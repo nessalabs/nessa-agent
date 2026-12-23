@@ -3,6 +3,7 @@ import { everything, type LibraryQuestion } from "./library-ask"
 import {
   noFeed,
   rowsDrawn,
+  staleCursor,
   stepLibraryFeed,
   toFetch,
   type LibraryFeed,
@@ -122,7 +123,7 @@ function cursorAt(from: number) {
   return { incarnation: "i", seq: from }
 }
 
-function moves(world: World): readonly World[] {
+function moves(world: World, refuses: boolean): readonly World[] {
   const out: World[] = []
   if (world.asks < 3)
     for (const [index, question] of questions.entries())
@@ -181,6 +182,17 @@ function moves(world: World): readonly World[] {
       flights: world.flights.filter((_, i) => i !== index),
       feed: stepLibraryFeed(world.feed, answer),
     })
+    if (refuses && flight.from > 0)
+      out.push({
+        ...world,
+        flights: world.flights.filter((_, i) => i !== index),
+        feed: stepLibraryFeed(world.feed, {
+          type: "refused",
+          asked: flight.asked,
+          gatewayId: flight.gatewayId,
+          refusal: "stale-cursor",
+        }),
+      })
   })
   out.push({ ...world, feed: stepLibraryFeed(world.feed, { type: "wantMore", rows: 1 }) })
   return out
@@ -190,7 +202,7 @@ function ids(feed: LibraryFeed) {
   return feed.shown.map((each) => each.artifactId)
 }
 
-function explore(check: (world: World) => void): number {
+function explore(check: (world: World) => void, refuses = false): number {
   const start: World = {
     feed: stepLibraryFeed(noFeed, {
       type: "asked",
@@ -209,7 +221,7 @@ function explore(check: (world: World) => void): number {
     if (seen.has(key)) continue
     seen.add(key)
     check(world)
-    queue.push(...moves(world))
+    queue.push(...moves(world, refuses))
   }
   return seen.size
 }
@@ -245,12 +257,17 @@ describe("library feed, every ordering of asks, fetches and answers", () => {
     })
   })
 
-  it("[LIBRARY-022|property|a-refresh-keeps-rows-until-answered] keeps drawing the old rows through a refresh until every computer answered", () => {
+  it("[LIBRARY-022|property|a-refresh-keeps-rows-until-answered] keeps drawing the old rows through a refresh until every computer answered and the list is as long again", () => {
     explore(({ feed }) => {
-      const first = feed.gateways.some((gateway) => gateway.next === "first")
-      if (feed.held !== null) expect(first).toBe(true)
+      if (feed.held !== null) {
+        const first = feed.gateways.some((gateway) => gateway.next === "first")
+        const short = feed.shown.length < Math.min(feed.held.length, feed.wanted)
+        expect(first || short || staleCursor(feed)).toBe(true)
+        const onItsWay = feed.gateways.some((gateway) => gateway.loading)
+        expect(onItsWay || toFetch(feed).length > 0 || staleCursor(feed)).toBe(true)
+      }
       if (feed.held === null) expect(rowsDrawn(feed)).toBe(feed.shown)
-    })
+    }, true)
   })
 
   it("[LIBRARY-026|property|the-menu-offers-the-union-once-every-computer-answered] offers the current question's kinds once every computer answered its first page, and only some asked question's kinds before", () => {

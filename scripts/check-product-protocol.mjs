@@ -803,6 +803,7 @@ const contractTests = spawnSync(
   process.execPath,
   [
     "--test",
+    "scripts/product-protocol/answer-shapes.test.mjs",
     "scripts/product-protocol/core-contract.test.mjs",
     "scripts/product-protocol/event-metadata.test.mjs",
     "scripts/product-protocol/phone-wire.test.mjs",
