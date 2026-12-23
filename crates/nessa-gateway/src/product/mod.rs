@@ -37,6 +37,7 @@ mod app_records;
 mod app_references;
 mod app_session;
 mod app_tabs;
+mod areas;
 mod artifact_comments;
 mod artifact_library;
 mod artifact_opened;
@@ -92,6 +93,8 @@ mod conversation;
 mod directory;
 mod github;
 mod github_feed;
+#[cfg(test)]
+#[path = "../../tests/product/groups.rs"]
 mod groups;
 mod id_page;
 mod installed_apps;

@@ -11,7 +11,8 @@ implemented. The generator emits `ProductMethod` (with `as_str`, `parse`,
 method declares its `lane`, which selects both the socket's response lane and
 the gateway pool in `product/admission.rs` (`Admission`); the top-level
 handler route is an exhaustive match on `ProductMethod`, and a request passes
-`Request`, `Admitted` and `Authorized` on its way to it. Still string-based, and
+`Request`, `Admitted` and `Authorized` on its way to it. A method that moved to an
+area goes from `Admitted` through [the one way in](../../design/features/gateway/gateway-call.md) instead. Still string-based, and
 still proposed below: the admission plan (`paired_action`, the own-check list,
 paired-share actions), handler modules' own exact-name cases, and the synthetic
 extension compile probe. The catalogue below is the snapshot the design was
