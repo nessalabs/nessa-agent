@@ -1,13 +1,16 @@
-use std::time::Duration;
+use std::{
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 
 use nessa_cloud_client::{
     contract::Refusal,
-    stand_in::{refusal, Fault},
+    stand_in::{refusal, success, Fault, StandInCloud, StandInSignIn},
     Applied, Arrival, CallProblem, CloudClient, CloudRequest, Method, ServiceAddress, SetupError,
     Target,
 };
 
-use crate::support::{World, ANN, DAY};
+use crate::support::{card, key, TestClock, World, ANN, DAY};
 
 fn notes() -> Target {
     Target::of(&["notes"]).unwrap()
@@ -248,6 +251,36 @@ async fn spec_cloudcall_005_a_sign_in_that_ends_ends_its_upload() {
     let error = upload.await.unwrap().unwrap_err();
     assert_eq!(*error.problem(), CallProblem::SignInEnded);
     assert_eq!(error.applied(), Applied::Unknown);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_cloudcall_005_an_answer_that_comes_as_the_sign_in_ends_is_not_told() {
+    let clock = TestClock::new();
+    let address = ServiceAddress::read("https://cloud.example").unwrap();
+    let ends = Arc::new(OnceLock::<StandInSignIn>::new());
+    let (now, at_the_answer) = (clock.clone(), Arc::clone(&ends));
+    let cloud = StandInCloud::new(
+        address.clone(),
+        move || now.true_ms(),
+        move |_| {
+            at_the_answer.get().unwrap().end();
+            success(&"kept")
+        },
+    );
+    let sign_in = StandInSignIn::new(cloud.sign_in(ANN, &card(2)), key(2));
+    assert!(ends.set(sign_in.clone()).is_ok());
+    let client = CloudClient::builder(address, cloud.clone())
+        .clock(clock)
+        .build()
+        .unwrap();
+    let error = client
+        .signed_in(sign_in)
+        .read::<String>(notes())
+        .await
+        .unwrap_err();
+    assert_eq!(*error.problem(), CallProblem::SignInEnded);
+    assert_eq!(error.applied(), Applied::Unknown);
+    assert_eq!(cloud.done().len(), 1);
 }
 
 #[tokio::test(start_paused = true)]
