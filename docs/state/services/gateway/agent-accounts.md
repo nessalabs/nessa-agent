@@ -16,7 +16,7 @@ summary: "The gateway's account registry is the one owner of every process that
 sources:
   - docs/design/agent-accounts.md
   - crates/nessa-gateway-machines/src/agents/application/ports.rs
-  - crates/nessa-conversation/src/application/service/parking.rs
+  - crates/nessa-conversation/src/application/service/ending/parking.rs
   - crates/nessa-acp/src/process.rs
   - crates/nessa-agent-ports/src/agent_execution/providers/executable_use.rs
 sourceRevision: "cf177f7e809decf513ef09754bfcb1931671c3d2"
@@ -247,7 +247,7 @@ The lease follows the shape of the existing launch lease in
 [`ports.rs`](../../../../crates/nessa-gateway-machines/src/agents/application/ports.rs):
 a value the launcher holds while the process runs, dropped when it ends. A
 harness stays alive between turns, and
-[parking](../../../../crates/nessa-conversation/src/application/service/parking.rs)
+[parking](../../../../crates/nessa-conversation/src/application/service/ending/parking.rs)
 does not stop it while someone follows the chat. A harness runs in its own
 process group
 ([`process.rs`](../../../../crates/nessa-acp/src/process.rs)), so

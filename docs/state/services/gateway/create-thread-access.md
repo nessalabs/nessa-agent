@@ -13,8 +13,8 @@ summary: create_thread may ask the thread it makes to start at an access (ask,
   request_conflict.
 sources:
   - docs/state/tla/services/gateway/CreateThreadAccess.tla
-  - crates/nessa-conversation/src/application/service/agent_tools.rs
-  - crates/nessa-conversation/src/application/service/owned_threads.rs
+  - crates/nessa-conversation/src/application/service/tools/agent_tools.rs
+  - crates/nessa-conversation/src/application/service/creating/owned_threads.rs
   - crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar
 model:
   spec: tla/services/gateway/CreateThreadAccess.tla

@@ -1164,7 +1164,7 @@ async fn owned_threads_use_channel_start_and_an_asked_access_but_no_channel_over
             Some(channel.id().clone())
         );
         let record =
-            super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &child)
+            super::super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &child)
                 .await
                 .unwrap()
                 .unwrap();
@@ -1193,13 +1193,13 @@ async fn owned_threads_use_channel_start_and_an_asked_access_but_no_channel_over
             Some(channel.id().clone())
         );
         let record =
-            super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &named)
+            super::super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &named)
                 .await
                 .unwrap()
                 .unwrap();
         assert_eq!(record.approval_mode(), mode);
         let child_lifetime = ownership
-            .child_lifetime_for_session(&super::super::conversation_session(&child))
+            .child_lifetime_for_session(&super::super::super::conversation_session(&child))
             .unwrap();
         let binding = ownership
             .spawn_binding_for_lifetime(&child_lifetime)
@@ -1251,11 +1251,13 @@ async fn owned_threads_use_channel_start_and_an_asked_access_but_no_channel_over
                 original,
                 "exact replay retains its original Ready receipt after the parent's preset changes"
             );
-            let retained =
-                super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &child)
-                    .await
-                    .unwrap()
-                    .unwrap();
+            let retained = super::super::super::load_conversation(
+                fixture.service.inner.metadata.as_ref(),
+                &child,
+            )
+            .await
+            .unwrap()
+            .unwrap();
             assert_eq!(retained.approval_mode(), ConversationApprovalMode::Auto);
             assert_eq!(
                 ownership
@@ -1289,7 +1291,7 @@ async fn owned_threads_use_channel_start_and_an_asked_access_but_no_channel_over
             .await
             .unwrap();
         let started =
-            super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &asked)
+            super::super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &asked)
                 .await
                 .unwrap()
                 .unwrap();
@@ -1311,7 +1313,7 @@ async fn owned_threads_use_channel_start_and_an_asked_access_but_no_channel_over
                     .await,
                 Err(CreationFailure::Target(ConversationError::InvalidInput))
             ));
-            assert!(super::super::load_conversation(
+            assert!(super::super::super::load_conversation(
                 fixture.service.inner.metadata.as_ref(),
                 &refused
             )
@@ -3050,10 +3052,11 @@ async fn spec_plugin_003_an_apps_issue_lead_is_the_persons_chat_made_for_the_app
         )
         .await
         .unwrap();
-    let stored = super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &lead)
-        .await
-        .unwrap()
-        .expect("the lead is kept");
+    let stored =
+        super::super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &lead)
+            .await
+            .unwrap()
+            .expect("the lead is kept");
     assert_eq!(stored.owner(), &caller("person", "x").owner());
     assert_eq!(stored.made_for(), Some(&app));
     fixture
@@ -3133,10 +3136,11 @@ async fn spec_plugin_003_a_governed_apps_issue_lead_starts_before_its_gate_and_n
     .unwrap()
     .unwrap();
     assert_eq!(filed.load(std::sync::atomic::Ordering::SeqCst), 1);
-    let stored = super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &lead)
-        .await
-        .unwrap()
-        .expect("the lead is kept");
+    let stored =
+        super::super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &lead)
+            .await
+            .unwrap()
+            .expect("the lead is kept");
     assert_eq!(stored.made_for(), Some(&app));
 
     fixture
@@ -3175,7 +3179,7 @@ async fn spec_plugin_003_a_governed_apps_issue_lead_starts_before_its_gate_and_n
     ));
     assert_eq!(filed.load(std::sync::atomic::Ordering::SeqCst), 1);
     assert!(
-        super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &late)
+        super::super::super::load_conversation(fixture.service.inner.metadata.as_ref(), &late)
             .await
             .unwrap()
             .is_none()

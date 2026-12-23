@@ -8,7 +8,7 @@ parent: "extensions-ui"
 sources:
   - "docs/design/mcp-app-calls.md"
   - "crates/nessa-conversation/src/mcp_servers/domain/app_call.rs"
-  - "crates/nessa-conversation/src/application/service/app_calls.rs"
+  - "crates/nessa-conversation/src/application/service/tools/app_calls.rs"
   - "crates/nessa-conversation/src/application/service.rs"
   - "crates/nessa-conversation/src/application/app_reviews.rs"
   - "crates/nessa-conversation/src/application/mcp_apps.rs"
