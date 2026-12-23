@@ -8,6 +8,9 @@
 [role="status"] + .cloud-error-code {
   display: flex;
 }
+.cloud-error-code > [data-error-copy] {
+  margin-block: -5px;
+}
 .cloud-error-code > code {
   font-variant-numeric: tabular-nums;
   user-select: text;

@@ -7,9 +7,10 @@ import type {
   KeyDevice,
   KeyRequest,
 } from "../../cloud"
-import { inRun, mayHaveHappened } from "../../cloud/model/refusal"
+import { inRun, mayHaveHappened, runOf } from "../../cloud/model/refusal"
 import { answerView } from "./approving"
 import { computersView } from "./computers"
+import { makingText, makingView } from "./making"
 import { newSession, openingView } from "./opening"
 import { newCodeView, replacedView } from "./replaced"
 import { whoCanUnlock } from "./who-can-unlock"
@@ -48,6 +49,7 @@ const kinds = [
   { kind: "gone" },
   { kind: "wrong_code" },
   { kind: "recovery_code_needed" },
+  { kind: "recovery_code_missing" },
 ] as const
 const inRunOf = (run: string): readonly CloudRefusal[] =>
   kinds.map((refusal) => inRun(refusal, run))
@@ -56,6 +58,7 @@ const asked: readonly AccountKeyChange[] = [
   { kind: "stop_asking" },
   { kind: "confirm", requestId: "r", number: "418207" },
   { kind: "approve", requestId: "r", number: "418207" },
+  { kind: "create" },
   { kind: "accept_replaced", version: 1 },
   { kind: "accept_replaced", version: 2 },
   { kind: "replace_code", old: "lost" },
@@ -97,6 +100,18 @@ it("[DEVRUN-008|property|account-key] tells a code with every outage, and with n
       for (const value of standings) {
         const heard = { value, refusal }
         check(whoCanUnlock(heard, change))
+        for (const code of ["unasked", "asked", "made"] as const)
+          for (const sent of [true, false])
+            for (const vaultHere of [true, false]) {
+              const view = makingView(
+                heard,
+                change,
+                { sent, code },
+                { opening: false, vaultHere },
+              )
+              if (view.kind === "problem")
+                check({ text: makingText(view.refusal), runId: runOf(view.refusal) })
+            }
         for (const typing of [true, false])
           for (const ended of [true, false])
             check(openingView(heard, change, typing, { ...newSession, ended }))

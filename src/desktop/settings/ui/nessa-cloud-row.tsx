@@ -118,11 +118,13 @@ export function useNessaCloudConnection(
           })
           if (value.signIn?.state === "failed") {
             setError({ text: nessaCloudSignInFailureText(value.signIn.cause) })
-          } else if (value.state === "connected") {
-            if (moved || readError.current) setError(noNessaCloudProblem)
-            readError.current = false
-            if (moved && value.signIn?.state !== "waiting") setDialogOpen(false)
+          } else {
+            const connected = value.state === "connected"
+            if (readError.current || (moved && connected)) setError(noNessaCloudProblem)
+            if (moved && connected && value.signIn?.state !== "waiting")
+              setDialogOpen(false)
           }
+          readError.current = false
           if (wanted.current) readNow.current()
         })
         .catch((cause: unknown) => {

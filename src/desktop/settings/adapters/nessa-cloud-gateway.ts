@@ -124,20 +124,9 @@ export interface NessaCloudProblem {
 
 export const noNessaCloudProblem: NessaCloudProblem = { text: "" }
 
-const outages: Readonly<Record<NessaCloudErrorCode, boolean>> = {
-  [NessaCloudErrorCode.VaultLocked]: false,
-  [NessaCloudErrorCode.NessaCloudNotConfigured]: false,
-  [NessaCloudErrorCode.InvalidRequest]: false,
-  [NessaCloudErrorCode.NessaCloudStorageUnavailable]: true,
-  [NessaCloudErrorCode.NessaCloudAuditUnavailable]: true,
-  [NessaCloudErrorCode.NessaCloudCallbackUnavailable]: true,
-}
-
 export function nessaCloudProblem(cause: unknown, fallback: string): NessaCloudProblem {
   if (!(cause instanceof NessaCloudAccountError)) return { text: fallback }
-  const { refusal, runId } = cause
-  const text = nessaCloudErrorText(refusal, fallback)
-  return refusal === undefined || outages[refusal] ? { text, runId } : { text }
+  return { text: nessaCloudErrorText(cause.refusal, fallback), runId: cause.runId }
 }
 
 export function nessaCloudDetail(

@@ -321,9 +321,8 @@ describe("the gateway's copies", () => {
       changes: [],
       after: () => () => {},
     })
-    const isOutage = kind === "unavailable" || kind === "unanswered"
     expect(await refusalFrom(copies.standing())).toEqual(
-      isOutage ? { kind, runId: "R1" } : { kind },
+      kind === "unavailable" ? { kind, runId: "R1" } : { kind },
     )
   })
 

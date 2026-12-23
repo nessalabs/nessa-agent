@@ -213,7 +213,8 @@ describe("NessaCloudRow and native sign-in modal", () => {
 
   it.each([
     ["nessa_cloud_storage_unavailable", "7K2M-Q4RT-9XWB"],
-    ["an answer that never came", "7K2M-Q4RT-9XWB"],
+    ["internal_error", "7K2M-Q4RT-9XWB"],
+    ["forbidden", undefined],
     ["nessa_cloud_not_configured", undefined],
   ])(
     "[DEVRUN-008|test|sign-in] shows a code in the dialog and the row for an outage only: %s",

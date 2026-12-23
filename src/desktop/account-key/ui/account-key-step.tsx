@@ -142,7 +142,11 @@ function Making({ account, onEnd }: StepProps) {
 }
 
 function isTold(told: CloudRefusal | undefined, refusal: CloudRefusal): boolean {
-  return told?.kind === refusal.kind && runOf(told) === runOf(refusal)
+  return (
+    told !== undefined &&
+    makingText(told) === makingText(refusal) &&
+    runOf(told) === runOf(refusal)
+  )
 }
 
 function Problem({
