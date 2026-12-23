@@ -264,6 +264,22 @@ async fn spec_compute_020_a_group_is_rented_used_and_given_back() {
     assert_eq!(long["cut"], true);
     assert_eq!(text(&long["stdout"]).len(), 24 * 1024);
 
+    let nobody = json!({ "cloud": "lambda", "group": "g", "machine": 5, "script": "true", "seconds": 5 });
+    assert_eq!(rented.code("compute.run", nobody).await, "compute_not_found");
+
+    let stopped = rented.ok("compute.stop", group.clone()).await;
+    assert_eq!(stopped["stopped"], 1);
+    assert_eq!(rented.code("compute.group", group).await, "compute_not_found");
+    let gone = rented.ok("compute.disconnect", lambda).await;
+    assert_eq!(gone["accounts"][0]["connected"], false);
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn spec_compute_020_a_job_is_started_read_and_stopped() {
+    let rented = rented(&["credential.manage"]).await;
+    rented.connect().await;
+    rented.ok("compute.start", start()).await;
     let job = json!({ "job": "train", "script": "head -c 30000 /dev/zero | tr '\\0' x; exit 4" });
     rented.ok("compute.startJob", on_first(job)).await;
     let mut output = String::new();
@@ -280,14 +296,6 @@ async fn spec_compute_020_a_group_is_rented_used_and_given_back() {
     rented
         .ok("compute.stopJob", on_first(json!({ "job": "train" })))
         .await;
-    let nobody = json!({ "cloud": "lambda", "group": "g", "machine": 5, "script": "true", "seconds": 5 });
-    assert_eq!(rented.code("compute.run", nobody).await, "compute_not_found");
-
-    let stopped = rented.ok("compute.stop", group.clone()).await;
-    assert_eq!(stopped["stopped"], 1);
-    assert_eq!(rented.code("compute.group", group).await, "compute_not_found");
-    let gone = rented.ok("compute.disconnect", lambda).await;
-    assert_eq!(gone["accounts"][0]["connected"], false);
 }
 
 #[tokio::test]
