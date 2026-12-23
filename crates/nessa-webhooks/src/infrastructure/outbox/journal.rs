@@ -6,8 +6,8 @@ use crate::application::{
     DeliveryCause, OutboxError, MAX_REGISTRATIONS, PENDING_LIMIT, RETAINED_LIMIT,
 };
 use crate::domain::{Delivery, Phase};
+use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{params, Connection, Result as SqlResult, Transaction};
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_timer::clock;
 use nessa_timer::clock::Instant;
 use std::path::Path;

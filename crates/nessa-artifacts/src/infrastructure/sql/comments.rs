@@ -7,7 +7,7 @@ use crate::domain::{
     CommentChange, CommentId, CommentRefusal, CommentReply, CommentText, CommentThread, Refusal,
 };
 use nessa_agent_engine::agent_execution::sessions::ArtifactId;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sql::{params, Row, Tx};
 use std::collections::HashMap;
 
