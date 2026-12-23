@@ -18,6 +18,7 @@ import { ordinaryWaitMs } from "../domain/method-waits.js"
 import { bounds, ProductMethod } from "../generated/product.js"
 import type {
   ConversationArtifactReference,
+  ConversationCommandReceipt,
   ConversationCreateResult,
   ConversationListResult,
   ConversationMessageDelivery,
@@ -71,7 +72,6 @@ import type {
   ConversationWebhookResetResult,
   ConversationToolPolicy,
   ApprovalMode,
-  PermissionRule,
   ImageAttachment,
   LinkedFile,
   UploadedFileAttachment,
@@ -82,37 +82,12 @@ import {
   uploadedFilesProblem,
 } from "../protocol/attachment-validate.js"
 import {
-  conversationId,
   conversationIdPattern,
-  conversationList,
-  conversationMessageReceipt,
-  conversationMessageStatus,
-  conversationDecisions,
   decisionExplain,
   decisionForgetNote,
-  decisionHelperQueue,
-  decisionHelperSettingsState,
-  decisionLog,
-  decisionOverview,
   decisionSetHelper,
-  decisionShowAnyway,
   pauseAutoPickApplied,
-  projectRules,
-  ruleChange,
   validOwnerAskId,
-  conversationObserve,
-  conversationView,
-  conversationEarlier,
-  conversationReceipt,
-  conversationCommandReceipt,
-  conversationMutation,
-  conversationSwitch,
-  conversationReorder,
-  conversationApprovalMode,
-  conversationUsageLimitAutoContinue,
-  conversationModel,
-  conversationShareResult,
-  conversationShares,
   maxPolicyRevision,
   minExpectedPolicyRevision,
   conversationPermission,
@@ -121,7 +96,6 @@ import {
   reviewKeyPattern,
 } from "../protocol/conversation-validate.js"
 import { decimal } from "../protocol/passive-read-validate.js"
-import { recordHead, validRecordScope } from "../protocol/record-read-validate.js"
 import { permissionFields, type PermissionTarget } from "../domain/permission-target.js"
 import { checkedRequests } from "./checked-requests.js"
 import { checkedShape, fitsProductShape } from "../protocol/product-shape.js"
@@ -873,66 +847,7 @@ export function preparedSubmissionFields(
   return prepared
 }
 
-function record(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null
-    ? (value as Record<string, unknown>)
-    : null
-}
-
-function field(value: Record<string, unknown>, name: string): unknown {
-  return Object.hasOwn(value, name) ? value[name] : undefined
-}
-
-function rememberedRules(
-  value: unknown,
-  requestId: string,
-): ConversationPermissionRulesResult {
-  const body = record(value)
-  const rules = body && field(body, "rules")
-  if (!body || field(body, "requestId") !== requestId || !Array.isArray(rules))
-    throw new TypeError("Invalid permission rules")
-  return {
-    requestId,
-    rules: rules.map((rule) => {
-      const row = record(rule)
-      const effect = row && field(row, "effect")
-      const source = row && field(row, "source")
-      const site = row && field(row, "site")
-      if (
-        !row ||
-        typeof field(row, "id") !== "string" ||
-        typeof field(row, "revision") !== "string" ||
-        typeof field(row, "workspace") !== "string" ||
-        typeof source !== "string" ||
-        typeof field(row, "tool") !== "string" ||
-        (site !== undefined && typeof site !== "string") ||
-        (effect !== "allow" && effect !== "deny")
-      )
-        throw new TypeError("Invalid permission rule")
-      const listed: PermissionRule = {
-        id: field(row, "id") as string,
-        revision: field(row, "revision") as string,
-        workspace: field(row, "workspace") as string,
-        source: source as PermissionRule["source"],
-        tool: field(row, "tool") as string,
-        ...(typeof site === "string" ? { site } : {}),
-        effect,
-      }
-      return listed
-    }),
-  }
-}
-
-function revokedRule(
-  value: unknown,
-  requestId: string,
-): ConversationRevokePermissionRuleResult {
-  const body = record(value)
-  const applied = body && field(body, "applied")
-  if (!body || field(body, "requestId") !== requestId || typeof applied !== "boolean")
-    throw new TypeError("Invalid permission rule revocation")
-  return { requestId, applied }
-}
+const answered = <T>(value: unknown) => value as T
 
 export function createConversationApi(
   port: RpcRequester,
@@ -1010,7 +925,7 @@ export function createConversationApi(
     return mutate(
       method,
       { conversationId, requestId, ...fields },
-      (value) => conversationMutation(value, requestId),
+      answered<ConversationMutationResult>,
       false,
       permissionAnswer,
     )
@@ -1075,31 +990,13 @@ export function createConversationApi(
         ? "ConversationReadTranscriptParams"
         : "ConversationSearchTranscriptParams",
     )
-    const page = checkedShape(
-      method,
-      await session.request(method, params),
-      "TranscriptPage",
-    ) as TranscriptPage
-    if (
-      page.conversationId !== id ||
-      (options.before !== undefined &&
-        page.next !== undefined &&
-        page.next >= options.before)
-    )
-      throw new Error("Mismatched transcript page")
-    return page
+    return (await session.request(method, params)) as TranscriptPage
   }
   return {
-    whoami: async (id) => {
-      const method = ProductMethod.ConversationWhoami
-      const result = checkedShape(
-        method,
-        await session.request(method, { conversationId: validConversationId(id) }),
-        "SessionIdentity",
-      ) as SessionIdentity
-      if (result.conversationId !== id) throw new Error("Mismatched session identity")
-      return result
-    },
+    whoami: async (id) =>
+      (await session.request(ProductMethod.ConversationWhoami, {
+        conversationId: validConversationId(id),
+      })) as SessionIdentity,
     readTranscript: (id, options = {}) =>
       transcriptPage(id, ProductMethod.ConversationReadTranscript, options),
     searchTranscript: (id, options) =>
@@ -1108,19 +1005,7 @@ export function createConversationApi(
       const method = ProductMethod.ConversationReadAttachment
       const params = { ...options, conversationId: validConversationId(id) }
       checkedShape(method, params, "ConversationReadAttachmentParams")
-      const range = checkedShape(
-        method,
-        await session.request(method, params),
-        "TranscriptAttachmentRange",
-      ) as TranscriptAttachmentRange
-      if (
-        range.attachmentId !== params.attachmentId ||
-        range.offset !== (params.offset ?? 0) ||
-        (range.nextOffset !== undefined &&
-          (range.nextOffset <= range.offset || range.nextOffset >= range.size))
-      )
-        throw new Error("Mismatched attachment range")
-      return range
+      return (await session.request(method, params)) as TranscriptAttachmentRange
     },
     create: (options = {}) => {
       const id = validConversationId(options.conversationId ?? newId())
@@ -1154,7 +1039,7 @@ export function createConversationApi(
           ...environment,
           ...channelId,
         },
-        (value) => conversationId(value, id),
+        answered<ConversationCreateResult>,
       )
     },
     setModel: (id, model, options = {}) => {
@@ -1171,7 +1056,7 @@ export function createConversationApi(
             ? {}
             : { agent: boundedText(options.agent, "Agent", 32) }),
         },
-        (value) => conversationModel(value, requestId, model),
+        answered<ConversationSetModelResult>,
         false,
       )
     },
@@ -1183,7 +1068,7 @@ export function createConversationApi(
       return mutate(
         ProductMethod.ConversationSwitchAgent,
         { conversationId: id, requestId, agent, model },
-        (value) => conversationSwitch(value, requestId),
+        answered<ConversationSwitchAgentResult>,
         false,
       )
     },
@@ -1193,7 +1078,7 @@ export function createConversationApi(
       return mutate(
         ProductMethod.ConversationStartFresh,
         { conversationId: id, requestId },
-        (value) => conversationMutation(value, requestId),
+        answered<ConversationMutationResult>,
         false,
       )
     },
@@ -1210,7 +1095,7 @@ export function createConversationApi(
           ...(options.title === undefined ? {} : { title: options.title }),
           ...(options.side === undefined ? {} : { side: options.side }),
         },
-        (value) => conversationId(value, id),
+        answered<ConversationCreateResult>,
       )
     },
     setApprovalMode: (id, mode, options = {}) => {
@@ -1219,29 +1104,22 @@ export function createConversationApi(
       return mutate(
         ProductMethod.ConversationSetApprovalMode,
         { conversationId: id, requestId, mode },
-        (value) => conversationApprovalMode(value, requestId, mode),
+        answered<ConversationSetApprovalModeResult>,
         false,
       )
     },
     setUsageLimitAutoContinue: async (enabled, options = {}) => {
       const requestId = boundedText(options.requestId ?? newId(), "Request ID", 256)
-      return conversationUsageLimitAutoContinue(
-        await session.request(ProductMethod.ConversationSetUsageLimitAutoContinue, {
-          requestId,
-          enabled,
-        }),
+      return (await session.request(ProductMethod.ConversationSetUsageLimitAutoContinue, {
         requestId,
         enabled,
-      )
+      })) as ConversationSetUsageLimitAutoContinueResult
     },
     list: async (options = {}) =>
-      conversationList(
-        await session.request(
-          ProductMethod.ConversationList,
-          options.archived === undefined ? {} : { archived: options.archived },
-        ),
-        options.archived ?? false,
-      ),
+      (await session.request(
+        ProductMethod.ConversationList,
+        options.archived === undefined ? {} : { archived: options.archived },
+      )) as ConversationListResult,
     observe: async (options = {}) => {
       const cursor =
         options.cursor === undefined
@@ -1261,34 +1139,25 @@ export function createConversationApi(
                   : { owner: observeOwner(options.cursor.owner) }),
               },
             }
-      return conversationObserve(
-        await session.request(ProductMethod.ConversationObserve, {
-          ...(options.archived === undefined ? {} : { archived: options.archived }),
-          ...cursor,
-        }),
-        options.archived ?? false,
-      )
+      return (await session.request(ProductMethod.ConversationObserve, {
+        ...(options.archived === undefined ? {} : { archived: options.archived }),
+        ...cursor,
+      })) as ConversationObserveResult
     },
     read: async (id) =>
-      conversationView(
-        await session.request(ProductMethod.ConversationRead, {
-          conversationId: validConversationId(id),
-        }),
-        id,
-      ),
+      (await session.request(ProductMethod.ConversationRead, {
+        conversationId: validConversationId(id),
+      })) as ConversationView,
     readEarlier: async (id, before, after) =>
-      conversationEarlier(
-        await session.request(ProductMethod.ConversationReadEarlier, {
-          conversationId: validConversationId(id),
-          ...(typeof before === "number" ? { beforeTurn: before } : { before }),
-          ...(after === undefined
-            ? {}
-            : typeof after === "number"
-              ? { fromTurn: after }
-              : { after }),
-        }),
-        id,
-      ),
+      (await session.request(ProductMethod.ConversationReadEarlier, {
+        conversationId: validConversationId(id),
+        ...(typeof before === "number" ? { beforeTurn: before } : { before }),
+        ...(after === undefined
+          ? {}
+          : typeof after === "number"
+            ? { fromTurn: after }
+            : { after }),
+      })) as ConversationEarlier,
     prepare: (conversationId, text, attachments, files, options = {}) =>
       prepareSubmission({
         conversationId,
@@ -1349,7 +1218,7 @@ export function createConversationApi(
         },
         (value) =>
           Object.freeze({
-            ...conversationReceipt(value, executionId),
+            ...(value as ConversationReceipt),
             conversationId,
             requestId,
             target,
@@ -1368,17 +1237,14 @@ export function createConversationApi(
       return mutate(
         ProductMethod.ConversationMessage,
         { conversationId: id, requestId, text, delivery },
-        (value) => conversationMessageReceipt(value, requestId),
+        answered<ConversationMessageReceipt>,
       )
     },
     messageStatus: async (id, requestId) =>
-      conversationMessageStatus(
-        await session.request(ProductMethod.ConversationMessageStatus, {
-          conversationId: validConversationId(id),
-          requestId: boundedText(requestId, "Request ID", 256),
-        }),
-        requestId,
-      ),
+      (await session.request(ProductMethod.ConversationMessageStatus, {
+        conversationId: validConversationId(id),
+        requestId: boundedText(requestId, "Request ID", 256),
+      })) as ConversationMessageStatusResult,
     remove: (target, options) => {
       const { conversationId, executionId } = executionFields(target)
       return action(
@@ -1406,7 +1272,7 @@ export function createConversationApi(
       return mutate(
         ProductMethod.ConversationReorder,
         { conversationId: id, requestId, executionIds: Object.freeze([...executionIds]) },
-        (value) => conversationReorder(value, requestId),
+        answered<ConversationReorderResult>,
         false,
       )
     },
@@ -1430,7 +1296,7 @@ export function createConversationApi(
           questionId,
           choices: capturedChoices,
         },
-        (value) => conversationMutation(value, requestId),
+        answered<ConversationMutationResult>,
         false,
       )
     },
@@ -1493,27 +1359,23 @@ export function createConversationApi(
       return mutate(
         ProductMethod.ConversationStop,
         { conversationId: id, requestId, executionId },
-        (value) => conversationCommandReceipt(value, requestId),
+        answered<ConversationCommandReceipt>,
         false,
       )
     },
     permissionRules: async (options = {}) => {
       const requestId = boundedText(options.requestId ?? newId(), "Request ID", 256)
-      return rememberedRules(
-        await session.request(ProductMethod.ConversationPermissionRules, { requestId }),
+      return (await session.request(ProductMethod.ConversationPermissionRules, {
         requestId,
-      )
+      })) as ConversationPermissionRulesResult
     },
     revokePermissionRule: async (ruleId, options = {}) => {
       const requestId = boundedText(options.requestId ?? newId(), "Request ID", 256)
       boundedText(ruleId, "Rule ID", 256)
-      return revokedRule(
-        await session.request(ProductMethod.ConversationRevokePermissionRule, {
-          requestId,
-          ruleId,
-        }),
+      return (await session.request(ProductMethod.ConversationRevokePermissionRule, {
         requestId,
-      )
+        ruleId,
+      })) as ConversationRevokePermissionRuleResult
     },
     archive: (id, options) => action(ProductMethod.ConversationArchive, id, {}, options),
     unarchive: (id, options) =>
@@ -1526,16 +1388,14 @@ export function createConversationApi(
       return mutate(
         ProductMethod.ConversationRename,
         { conversationId: id, requestId, title },
-        (value) => conversationMutation(value, requestId),
+        answered<ConversationMutationResult>,
         false,
       )
     },
     decisions: async (id) =>
-      conversationDecisions(
-        await session.request(ProductMethod.ConversationDecisions, {
-          conversationId: validConversationId(id),
-        }),
-      ),
+      (await session.request(ProductMethod.ConversationDecisions, {
+        conversationId: validConversationId(id),
+      })) as ConversationDecisionsResult,
     pauseAutoPick: async (id, askId, paused) => {
       if (!validOwnerAskId(askId)) throw new Error("Invalid ask ID")
       const answer = await session.request(ProductMethod.ConversationPauseAutoPick, {
@@ -1567,16 +1427,20 @@ export function createConversationApi(
       if (options.limit !== undefined) params.limit = options.limit
       if (!fitsProductShape(params, "DecisionLogParams"))
         throw new TypeError("Invalid decision log params")
-      return decisionLog(await session.request(ProductMethod.DecisionLog, params))
+      return (await session.request(
+        ProductMethod.DecisionLog,
+        params,
+      )) as DecisionLogResult
     },
     decisionOverview: async (projectId) => {
       const params: { projectId?: string } = {}
       if (projectId !== undefined) params.projectId = projectId
       if (!fitsProductShape(params, "DecisionOverviewParams"))
         throw new TypeError("Invalid decision overview params")
-      return decisionOverview(
-        await session.request(ProductMethod.DecisionOverview, params),
-      )
+      return (await session.request(
+        ProductMethod.DecisionOverview,
+        params,
+      )) as DecisionOverviewResult
     },
     projectRules: async (projectId, options = {}) => {
       const params: ProjectRulesParams = {
@@ -1591,7 +1455,10 @@ export function createConversationApi(
       }
       if (!fitsProductShape(params, "ProjectRulesParams"))
         throw new TypeError("Invalid project rules params")
-      return projectRules(await session.request(ProductMethod.ProjectRules, params))
+      return (await session.request(
+        ProductMethod.ProjectRules,
+        params,
+      )) as ProjectRulesResult
     },
     changeRule: async (input) => {
       const params: RuleChangeParams = {
@@ -1600,15 +1467,16 @@ export function createConversationApi(
       }
       if (!fitsProductShape(params, "RuleChangeParams"))
         throw new TypeError("Invalid rule change params")
-      return ruleChange(await session.request(ProductMethod.RuleChange, params))
+      return (await session.request(ProductMethod.RuleChange, params)) as RuleChangeResult
     },
     decisionHelperSettings: async (projectId) => {
       const params = projectId === undefined ? {} : { projectId }
       if (!fitsProductShape(params, "DecisionHelperSettingsParams"))
         throw new TypeError("Invalid decision helperSettings params")
-      return decisionHelperSettingsState(
-        await session.request(ProductMethod.DecisionHelperSettings, params),
-      )
+      return (await session.request(
+        ProductMethod.DecisionHelperSettings,
+        params,
+      )) as DecisionHelperSettingsState
     },
     setDecisionHelper: async (params) => {
       if (!fitsProductShape(params, "DecisionSetHelperParams"))
@@ -1621,17 +1489,19 @@ export function createConversationApi(
       const params = projectId === undefined ? {} : { projectId }
       if (!fitsProductShape(params, "DecisionHelperQueueParams"))
         throw new TypeError("Invalid decision helperQueue params")
-      return decisionHelperQueue(
-        await session.request(ProductMethod.DecisionHelperQueue, params),
-      )
+      return (await session.request(
+        ProductMethod.DecisionHelperQueue,
+        params,
+      )) as DecisionHelperQueueResult
     },
     showDecisionAnyway: async (convId, askId) => {
       const params = { conversationId: convId, askId }
       if (!fitsProductShape(params, "DecisionShowAnywayParams"))
         throw new TypeError("Invalid decision showAnyway params")
-      return decisionShowAnyway(
-        await session.request(ProductMethod.DecisionShowAnyway, params),
-      )
+      return (await session.request(
+        ProductMethod.DecisionShowAnyway,
+        params,
+      )) as DecisionShowAnywayResult
     },
     forgetDecisionNote: async (noteId) => {
       const params = { noteId }
@@ -1669,7 +1539,7 @@ export function createConversationApi(
           ...(frozen === undefined ? {} : { policy: frozen }),
           ...expectedRevision(options),
         },
-        (value) => conversationShareResult(value, requestId),
+        answered<ConversationShareResult>,
       )
     },
     unshare: (id, credentialId, options = {}) => {
@@ -1679,7 +1549,7 @@ export function createConversationApi(
       return mutate(
         ProductMethod.ConversationUnshare,
         { conversationId: id, requestId, credentialId, ...expectedRevision(options) },
-        (value) => conversationMutation(value, requestId),
+        answered<ConversationMutationResult>,
       )
     },
     webhookCursor: async (id, credentialId, options = {}) => {
@@ -1693,8 +1563,10 @@ export function createConversationApi(
         credentialId,
         ...(includeSourceHead === undefined ? {} : { includeSourceHead }),
       }
-      const value = await session.request(ProductMethod.ConversationWebhookCursor, params)
-      return webhookCursorResult(value, id, includeSourceHead === true)
+      return (await session.request(
+        ProductMethod.ConversationWebhookCursor,
+        params,
+      )) as ConversationWebhookCursorResult
     },
     resetWebhookCursor: (id, credentialId, requestId) => {
       validConversationId(id)
@@ -1704,68 +1576,16 @@ export function createConversationApi(
       return mutate(
         ProductMethod.ConversationWebhookReset,
         { conversationId: id, credentialId, requestId },
-        (value) => webhookResetResult(value, id, requestId),
+        answered<ConversationWebhookResetResult>,
       )
     },
     shares: async (id, options) => {
       const pageSize = sharePageSize(options.pageSize)
-      const page = conversationShares(
-        await session.request(ProductMethod.ConversationShares, {
-          conversationId: validConversationId(id),
-          pageSize,
-          ...shareCursor(options.cursor),
-        }),
-      )
-      // The schema allows up to the published page size. This call asked for
-      // `pageSize`, and an answer past that is not the page it asked for.
-      if (page.items.length > pageSize)
-        throw new Error("Invalid conversation shares page")
-      return page
+      return (await session.request(ProductMethod.ConversationShares, {
+        conversationId: validConversationId(id),
+        pageSize,
+        ...shareCursor(options.cursor),
+      })) as ConversationSharesResult
     },
   }
-}
-
-function webhookCursorResult(
-  value: unknown,
-  conversation: string,
-  includeSourceHead: boolean,
-): ConversationWebhookCursorResult {
-  const item = record(value)
-  if (
-    !item ||
-    (item.observedSourceHead !== undefined) !== includeSourceHead ||
-    !validRecordScope(item.scope) ||
-    item.scope.stream !== conversation ||
-    (item.resetRequired ? item.requestId === null : item.requestId !== null)
-  ) {
-    throw new TypeError("Invalid registered webhook checkpoint")
-  }
-  if (includeSourceHead) {
-    const head = recordHead(item.observedSourceHead)
-    if (
-      head.scope.stream !== conversation ||
-      head.scope.receiver !== item.scope.receiver ||
-      head.scope.accessEpoch !== item.scope.accessEpoch
-    )
-      throw new TypeError("Invalid registered webhook source selector")
-  }
-  return item as unknown as ConversationWebhookCursorResult
-}
-function webhookResetResult(
-  value: unknown,
-  conversation: string,
-  requestId: string,
-): ConversationWebhookResetResult {
-  const item = record(value)
-  if (
-    !item ||
-    item.requestId !== requestId ||
-    item.receiptId === requestId ||
-    !validRecordScope(item.scope) ||
-    item.scope.stream !== conversation ||
-    item.position !== "0"
-  ) {
-    throw new TypeError("Invalid observed-incarnation reset receipt")
-  }
-  return item as unknown as ConversationWebhookResetResult
 }

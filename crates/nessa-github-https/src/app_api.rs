@@ -4,10 +4,10 @@ use async_trait::async_trait;
 use serde::Deserialize;
 
 use super::api::{Answer, GithubHttps};
-use crate::github::application::{
+use nessa_github::application::{
     AppApiFailure, AppPrivateKey, ConvertedApp, GithubAppApi, InstallationFacts, MintedToken,
 };
-use crate::github::domain::AccessToken;
+use nessa_github::domain::AccessToken;
 
 const APP_BODY_LIMIT: usize = 65_536;
 const MAX_SLUG_BYTES: usize = 100;

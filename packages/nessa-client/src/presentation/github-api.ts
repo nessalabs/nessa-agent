@@ -18,7 +18,6 @@ import {
 import {
   githubAddComment,
   githubComments,
-  githubConnection,
   githubFeed,
   githubReactComment,
   githubRepositories,
@@ -66,7 +65,7 @@ export function createGithubApi(port: RpcRequester): GithubApi {
     params: Record<string, unknown> = {},
   ): Promise<GithubConnection> {
     try {
-      return githubConnection(await session.request(method, params))
+      return (await session.request(method, params)) as GithubConnection
     } catch (cause) {
       throw new NessaGithubError(method, cause)
     }

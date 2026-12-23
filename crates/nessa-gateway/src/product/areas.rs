@@ -47,6 +47,11 @@ answered_by_areas! {
     GroupDelete
     GroupAddMember
     GroupRemoveMember
+    FolderList
+    FolderCreate
+    FolderRename
+    FolderMove
+    FolderDelete
     OwnerChoices
     OwnerPeople
     PersonRename

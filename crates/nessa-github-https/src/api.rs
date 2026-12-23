@@ -10,12 +10,12 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::Value;
 
-use super::app::GithubApp;
-use crate::github::application::{
+use nessa_github::application::GithubApp;
+use nessa_github::application::{
     ApiFailure, DeviceAuthorization, DeviceCode, GithubAnswerMeta, GithubApi, GithubBody,
     GithubReadFailure, GithubResponse, PollAnswer, RefreshedTokens,
 };
-use crate::github::domain::{
+use nessa_github::domain::{
     AccessToken, GithubAccount, GithubReadKind, GithubRepository, GithubUserRead, GithubWriteKind,
 };
 use nessa_https_archives::infrastructure::https_archives::install_tls_backend;

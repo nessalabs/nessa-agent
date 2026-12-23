@@ -16,6 +16,8 @@ sources:
   - "src/session/adapters/lifecycle/session-lifecycle.tsx"
   - "src/session/adapters/client/authentication-failure.ts"
   - "crates/nessa-gateway/src/product/socket.rs"
+  - "crates/nessa-gateway/src/product/socket/sign_in.rs"
+  - "crates/nessa-gateway/src/product/socket/standing.rs"
   - "crates/nessa-auth/src/application/session.rs"
 diagramLinks:
   Supervisor: surface-session-supervision

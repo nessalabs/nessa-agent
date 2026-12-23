@@ -6,6 +6,7 @@ import { sandboxMethods } from "../model/sandbox-methods"
 import {
   SandboxedDocumentFrame,
   pageCall,
+  pageForget,
   pageOpen,
   pageListening,
   pageActivated,
@@ -42,6 +43,7 @@ function recorder() {
     listening: () => said.push("listening"),
     pressed: () => said.push("pressed"),
     heard: (call) => heard.push(call),
+    forgotten: (id) => heard.push({ forgotten: id }),
     open: () => said.push("open"),
     left: () => said.push("left"),
   }
@@ -144,6 +146,18 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
       expect(heard).toEqual([expected])
     },
   )
+
+  it("[PAGECLIENT-009|test|given-up-is-not-sent] hears which call the page gave up", () => {
+    const { link, heard } = recorder()
+    render(link, () => {})
+    const forget = (params?: unknown) =>
+      say({ jsonrpc: "2.0", method: pageForget, params })
+    forget({ id: "early" })
+    say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    forget({ id: "nessa-client-1" })
+    forget()
+    expect(heard).toEqual([{ forgotten: "nessa-client-1" }, { forgotten: undefined }])
+  })
 
   it("[PAGECLIENT-001|test|there-before-the-page] writes the client before the page, and only where it is given", () => {
     const { link } = recorder()

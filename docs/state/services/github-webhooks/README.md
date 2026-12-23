@@ -23,9 +23,9 @@ sources:
   - packages/github-webhooks/migrations/0003_fair_use.sql
   - packages/github-webhooks/src/relay/infrastructure/budget.ts
   - crates/nessa-local-database/src/encryption.rs
-  - crates/nessa-gateway/src/secrets/keychain.rs
-  - crates/nessa-gateway/src/secrets/macos.rs
-  - crates/nessa-gateway/src/secrets/linux.rs
+  - crates/nessa-keychain/src/keychain.rs
+  - crates/nessa-keychain/src/macos.rs
+  - crates/nessa-keychain/src/linux.rs
   - crates/nessa-gateway/src/github/infrastructure/token_vault.rs
   - crates/nessa-gateway/src/github_relay/infrastructure/vault.rs
   - crates/nessa-gateway/src/github_relay/application/ports.rs

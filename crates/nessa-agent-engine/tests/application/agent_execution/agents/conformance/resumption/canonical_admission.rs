@@ -198,7 +198,7 @@ async fn caller_created_successor(source_first: bool) {
     }
     let snapshot = storage.snapshot();
     assert_eq!(resumed_turn_id(&snapshot.invocations, &original_id), None);
-    assert!(owed_turn_ids(&snapshot.invocations).contains(&original_id));
+    assert!(owed_turn_ids(&snapshot).contains(&original_id));
     let saved = MemoryStorage::default();
     saved.0.lock().unwrap().snapshot = Some(snapshot);
     bounded(agent.close(actor())).await.unwrap();
@@ -213,7 +213,7 @@ async fn caller_created_successor(source_first: bool) {
         .find(|turn| turn.execution_id() == &original_id)
         .expect("the unrelated ID cannot pay the original work");
     assert_eq!(resumed_turn_id(&before.invocations, &original_id), None);
-    assert!(owed_turn_ids(&before.invocations).contains(&original_id));
+    assert!(owed_turn_ids(&before).contains(&original_id));
     assert!(matches!(
         restored.resume_turn(&owed, resumer()).await,
         Err(AgentError::SubmissionConflict)
@@ -277,7 +277,7 @@ async fn an_immediate_caller_input_after_an_owed_stop_is_not_a_queued_successor(
     let history = storage.snapshot().invocations;
     assert_eq!(history[1].submission, SubmissionMode::Immediate);
     assert_eq!(resumed_turn_id(&history, &id), None);
-    assert!(owed_turn_ids(&history).contains(&id));
+    assert!(owed_turn_ids(&storage.snapshot()).contains(&id));
     assert!(agent
         .owed_turns()
         .await
@@ -302,7 +302,7 @@ async fn an_exact_queued_caller_input_after_a_recorded_stop_is_not_a_resume() {
     let snapshot = storage.snapshot();
     assert!(snapshot.invocations[1].resumed_from.is_none());
     assert_eq!(resumed_turn_id(&snapshot.invocations, &id), None);
-    assert!(owed_turn_ids(&snapshot.invocations).contains(&id));
+    assert!(owed_turn_ids(&snapshot).contains(&id));
     let saved = MemoryStorage::default();
     saved.0.lock().unwrap().snapshot = Some(snapshot);
     bounded(agent.close(actor())).await.unwrap();
@@ -355,7 +355,7 @@ async fn a_real_resume_retains_its_admission_relationship_after_restore() {
         resumed_turn_id(&snapshot.invocations, turn.execution_id()),
         Some(next.id().clone())
     );
-    assert!(!owed_turn_ids(&snapshot.invocations).contains(turn.execution_id()));
+    assert!(!owed_turn_ids(&snapshot).contains(turn.execution_id()));
     let saved = MemoryStorage::default();
     saved.0.lock().unwrap().snapshot = Some(snapshot);
     bounded(agent.close(actor())).await.unwrap();
@@ -455,7 +455,7 @@ fn ordinary_enqueue_winning_after_resume_settlement_keeps_its_origin() {
             let history = storage.snapshot().invocations;
             assert!(history[1].resumed_from.is_none());
             assert_eq!(resumed_turn_id(&history, owed.execution_id()), None);
-            assert!(owed_turn_ids(&history).contains(owed.execution_id()));
+            assert!(owed_turn_ids(&storage.snapshot()).contains(owed.execution_id()));
             bounded(agent.close(actor())).await.unwrap();
             drop(queued);
         });

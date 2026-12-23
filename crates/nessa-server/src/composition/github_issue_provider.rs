@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use nessa_gateway::cli::entrypoint::IssueProviderCommand;
 use nessa_gateway::github::application::GithubApi;
-use nessa_gateway::github::infrastructure::GithubHttps;
+use nessa_github_https::GithubHttps;
 use nessa_github_provider::application::provider::GithubProvider;
 use nessa_github_provider::application::sign_in::{sign_in, SignInStore};
 use nessa_github_provider::infrastructure::contract::Contract;
@@ -14,7 +14,8 @@ use nessa_github_provider::infrastructure::handed_sign_in::{
 use nessa_github_provider::infrastructure::intent_files::IntentFiles;
 use nessa_github_provider::infrastructure::lineage_files::LineageFiles;
 use nessa_github_provider::infrastructure::mcp::{self, Stopped};
-use nessa_github_provider::infrastructure::sign_in_store::KeychainSignIns;
+use nessa_github_provider::infrastructure::sign_in_store::{KeychainSignIns, SECRET_PURPOSE};
+use nessa_keychain::KeychainSecret;
 use serde_json::json;
 use tokio::io::{AsyncWriteExt, BufReader};
 
@@ -50,10 +51,10 @@ pub(super) async fn execute(command: IssueProviderCommand) -> Result<(), RunErro
         let handed = handed.ok_or_else(|| failed("the handed GitHub sign-in is unusable"))?;
         return serve(data, github()?, Arc::new(handed)).await;
     }
-    let sign_ins: Arc<dyn SignInStore> = Arc::new(
-        KeychainSignIns::new(&data)
-            .map_err(|_| failed("the OS credential store is unavailable"))?,
-    );
+    let unavailable = || failed("the OS credential store is unavailable");
+    let secret = KeychainSecret::new(&data, SECRET_PURPOSE).map_err(|_| unavailable())?;
+    let sign_ins: Arc<dyn SignInStore> =
+        Arc::new(KeychainSignIns::over(Box::new(secret), &data).map_err(|_| unavailable())?);
     match command {
         IssueProviderCommand::Serve => serve(data, github()?, sign_ins).await,
         IssueProviderCommand::SignIn => {
