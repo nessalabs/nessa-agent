@@ -377,6 +377,33 @@ describe("the two-changes box", () => {
     },
   )
 
+  it("[BUILDUI-002|test|merged-through-the-gateway] doesn't say that it publishes while the merge is still being answered", async () => {
+    const { publish } = worldOf("build-merge")
+    let isDone = false
+    let look: () => void = () => {}
+    const { show } = worldOf("build-merge", {
+      change: () => new Promise(() => {}),
+      page: async (id) => {
+        const page = await publish.page(id)
+        return isDone && page.ready
+          ? { ...page, ready: { ...page.ready, version: 6 } }
+          : page
+      },
+      clash: async (id) => (isDone ? null : publish.clash(id)),
+      follow: (changed) => {
+        look = changed
+        return () => {}
+      },
+    })
+    await show(clashBox())
+    await press("Merge with agent")
+    isDone = true
+    act(look)
+    await settle()
+    expect(shown()).toContain("Both changes are in")
+    expect(button("Publish version 6")?.disabled).toBe(true)
+  })
+
   it("[BUILDUI-002|test|reopened] a box opened again before its press is confirmed still says that both changes are in", async () => {
     const { show, hold, letGo } = await quickAgent()
     const onSettled = vi.fn()

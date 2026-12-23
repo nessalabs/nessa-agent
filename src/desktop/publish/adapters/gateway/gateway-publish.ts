@@ -72,7 +72,12 @@ export function gatewayPublish({
   changes,
 }: GatewayPublishPorts): PublishSource {
   const changesAsked = heldPresses<PageCall>()
-  const mergesAsked = new Map<string, { readonly at: number }>()
+  const mergesAsked = new Map<string, Map<string, number>>()
+  const askedOn = (pageId: string) => {
+    const asked = mergesAsked.get(pageId) ?? new Map<string, number>()
+    mergesAsked.set(pageId, asked)
+    return asked
+  }
   const listeners = new Set<() => void>()
   const tell = () => {
     for (const listener of [...listeners]) listener()
@@ -165,9 +170,10 @@ export function gatewayPublish({
         const isAsked = here !== undefined && standing.merging !== undefined
         const isMerging =
           isAsked &&
-          (now() - (mergesAsked.get(pageId)?.at ?? -Infinity) < chatStartsWithinMs ||
+          (now() - Math.max(...askedOn(pageId).values()) < chatStartsWithinMs ||
             (await isChatAtWork(chats, parseQualifiedId(pageId).gatewayId, here)))
-        return clashOf(standing, { here, lastLive, isMerging })
+        const latest = isAsked && !isMerging ? await standingHere(pages, rawId) : standing
+        return latest ? clashOf(latest, { here, lastLive, isMerging }) : null
       }),
     visits: (pageId, span) =>
       onPage(pageId, async ({ pages }, rawId) => {
@@ -198,22 +204,16 @@ export function gatewayPublish({
           const call = await changesAsked(requestId, change, () =>
             pageCall(client, chats, change),
           )
-          const merges = change.kind === "merge" ? change.pageId : undefined
-          const before = merges === undefined ? undefined : mergesAsked.get(merges)
-          const mark = { at: now() }
-          const markAsked = () => {
-            if (merges !== undefined) mergesAsked.set(merges, { at: now() })
-          }
-          if (merges !== undefined) mergesAsked.set(merges, mark)
+          const asked = change.kind === "merge" ? askedOn(change.pageId) : undefined
+          const before = asked?.get(requestId)
+          asked?.set(requestId, now())
           try {
             await call(client.pages, requestId)
-            markAsked()
+            asked?.set(requestId, now())
           } catch (cause) {
-            if (mayHaveHappened(refusalFrom(cause))) markAsked()
-            else if (merges !== undefined && mergesAsked.get(merges) === mark) {
-              if (before) mergesAsked.set(merges, before)
-              else mergesAsked.delete(merges)
-            }
+            if (mayHaveHappened(refusalFrom(cause))) asked?.set(requestId, now())
+            else if (before === undefined) asked?.delete(requestId)
+            else asked?.set(requestId, before)
             throw await sharper(client, change, cause)
           }
         }),

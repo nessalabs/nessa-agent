@@ -61,7 +61,8 @@ export function clashStep({ page, clash }: Building): ClashStep {
 
 export interface MergeWatch {
   readonly last: Building & { readonly clash: PageClash }
-  readonly stage: "idle" | "running" | "cleared" | "decided"
+  readonly isRunning: boolean
+  readonly gone: "no" | "seen" | "sure"
 }
 
 export interface WatchedRead extends Building {
@@ -74,33 +75,34 @@ export function watchMerge(
   { page, clash, press, isOutdated }: WatchedRead,
 ): MergeWatch | null {
   if (clash === null) {
-    if (watch?.stage === "running") return { ...watch, stage: "cleared" }
-    if (watch?.stage === "cleared" && !isOutdated) return { ...watch, stage: "decided" }
+    if (watch?.gone === "no") return { ...watch, gone: "seen" }
+    if (watch?.gone === "seen" && !isOutdated) return { ...watch, gone: "sure" }
     return watch
   }
   const isSameRead = watch?.last.page === page && watch.last.clash === clash
   const isAsked =
     (press.kind === "sending" || press.kind === "confirming") &&
     press.change.kind === "merge"
-  const wasRunning = isSameRead && watch.stage === "running" && press.kind !== "refused"
-  const stage =
-    clash.merge.kind === "merging" || isAsked || wasRunning ? "running" : "idle"
-  return isSameRead && watch.stage === stage ? watch : { last: { page, clash }, stage }
+  const wasRunning = isSameRead && watch.isRunning && press.kind !== "refused"
+  const isRunning = clash.merge.kind === "merging" || isAsked || wasRunning
+  return isSameRead && watch.isRunning === isRunning
+    ? watch
+    : { last: { page, clash }, isRunning, gone: "no" }
 }
 
 export function stepAfter(watch: MergeWatch | null, building: Building): ClashStep {
   const { page, clash } = building
-  const wasRunning =
+  const isWatched =
     clash === null &&
     watch !== null &&
-    watch.stage !== "idle" &&
     watch.last.page.pageId === page.pageId &&
     page.state === "live"
-  if (!wasRunning) return clashStep(building)
-  const { last, stage } = watch
-  if (stage !== "decided") return { kind: "merging", clash: last.clash }
+  if (!isWatched) return clashStep(building)
+  const { last, isRunning, gone } = watch
+  if (gone !== "sure")
+    return isRunning ? { kind: "merging", clash: last.clash } : clashStep(last)
   const { ready } = page
-  return ready && ready.version > (last.page.ready?.version ?? 0)
+  return isRunning && ready && ready.version > (last.page.ready?.version ?? 0)
     ? clashStep({
         page,
         clash: { ...last.clash, merge: { kind: "merged", version: ready.version } },

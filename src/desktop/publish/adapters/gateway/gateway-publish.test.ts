@@ -279,28 +279,55 @@ describe("what only a gateway can answer", () => {
     expect(await stepNow()).toBe("merging")
   })
 
-  it("[CLOUDUI-013|test|merge-just-asked] a press refused late leaves alone a merge that another press started meanwhile", async () => {
-    const stopped = { hasLive: true, newest: 6, merging: 4 }
+  it.each([false, true])(
+    "[CLOUDUI-013|test|merge-just-asked] a press refused late leaves alone a merge that another press started meanwhile, that one refused too: %s",
+    async (isRefusedToo) => {
+      const stopped = { hasLive: true, newest: 6, merging: 4 }
+      const { source, gateway, pageId } = gatewayWorld("build-merge", {
+        standing: { ...stopped, hasLive: false },
+        chat: "idle",
+      })
+      const refusals: ((cause: unknown) => void)[] = []
+      const checkOut = vi
+        .spyOn(gateway.client.pages, "checkOut")
+        .mockImplementation(() => new Promise((_, reject) => refusals.push(reject)))
+      const merge = async (press: string) => {
+        const overClash = (await source.clash(pageId))?.change ?? 0
+        return source.change(press, {
+          kind: "merge",
+          pageId,
+          overClash,
+          access: "public",
+        })
+      }
+      const first = refusedBy(merge("press-1"))
+      await vi.waitFor(() => expect(checkOut).toHaveBeenCalledTimes(1))
+      if (!isRefusedToo) gateway.set({ standing: stopped })
+      const second = refusedBy(merge("press-2"))
+      if (isRefusedToo) await vi.waitFor(() => expect(checkOut).toHaveBeenCalledTimes(2))
+      else expect(await second).toBeUndefined()
+      for (const refuse of refusals) refuse(new CloudRefused({ kind: "changed_since" }))
+      expect((await first)?.kind).toBe("changed_since")
+      await second
+      gateway.set({ standing: stopped })
+      expect((await source.clash(pageId))?.merge.kind).toBe(
+        isRefusedToo ? "failed" : "merging",
+      )
+    },
+  )
+
+  it("[CLOUDUI-013|test|merge-stopped] an agent that saves and stops while the page is being read did not fail", async () => {
     const { source, gateway, pageId } = gatewayWorld("build-merge", {
-      standing: { ...stopped, hasLive: false },
+      standing: { hasLive: true, newest: 6, merging: 4 },
       chat: "idle",
     })
-    const { pages } = gateway.client
-    let refuse: (cause: unknown) => void = () => {}
-    const first = vi
-      .spyOn(pages, "checkOut")
-      .mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)))
-    const merge = async (press: string) => {
-      const overClash = (await source.clash(pageId))?.change ?? 0
-      return source.change(press, { kind: "merge", pageId, overClash, access: "public" })
-    }
-    const late = refusedBy(merge("press-1"))
-    await vi.waitFor(() => expect(first).toHaveBeenCalled())
-    gateway.set({ standing: stopped })
-    await merge("press-2")
-    refuse(new CloudRefused({ kind: "changed_since" }))
-    expect((await late)?.kind).toBe("changed_since")
-    expect((await source.clash(pageId))?.merge.kind).toBe("merging")
+    expect((await source.clash(pageId))?.merge.kind).toBe("failed")
+    const index = gateway.chats.index
+    vi.spyOn(gateway.chats, "index").mockImplementation(async () => {
+      gateway.set({ standing: { hasLive: true, newest: 7, merging: undefined } })
+      return index()
+    })
+    expect(await source.clash(pageId)).toBeNull()
   })
 
   it("[CLOUDUI-013|test|merge-just-asked] a merge that was refused is not starting", async () => {

@@ -53,7 +53,7 @@ export function PageClash({
   useEffect(() => {
     if (!page) return
     const next = watchMerge(watch, { page, clash, press: change, isOutdated })
-    if (next?.stage === "cleared" && watch?.stage === "running") readAfresh()
+    if (next?.gone === "seen" && watch?.gone === "no") readAfresh()
     setWatch(next)
   }, [watch, page, clash, change, isOutdated, readAfresh])
   const step = page ? stepAfter(watch, { page, clash }) : undefined
@@ -86,7 +86,9 @@ export function PageClash({
   const next = step.kind === "merged" ? step.publish : "merge" in step ? step.merge : null
   const isAgain =
     change.kind === "unsure" && next !== null && isSamePress(change.change, next)
-  const isMoving = isBusy(change) || step.kind === "merging"
+  const isPublishing = change.kind !== "none" && change.change.kind === "update"
+  const isMoving =
+    step.kind === "merging" || (isBusy(change) && (!isMerged || isPublishing))
   return (
     <ShareFrame
       title={isMerged ? "Both changes are in" : `${step.clash.theirs.by} published first`}
