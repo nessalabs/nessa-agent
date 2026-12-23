@@ -533,7 +533,7 @@ fn dispatch(
                     pumps(sessions).remove(&id);
                     outbox.push(Item::Control(HelperMessage::OpenFailed {
                         id,
-                        may_have_run: matches!(error, TerminalError::StartUnsure(_)),
+                        may_have_run: matches!(error, super::TerminalError::StartUnsure(_)),
                         reason: format!("{error:?}"),
                     }));
                 }
