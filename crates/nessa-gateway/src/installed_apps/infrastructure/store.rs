@@ -311,7 +311,8 @@ mod tests {
     #[tokio::test]
     async fn store_work_keeps_its_run_and_a_broken_one_is_lost() {
         let folder = tempfile::tempdir().unwrap();
-        let store = SqliteAppStore::open(&folder.path().join("apps.sqlite3")).unwrap();
+        let store =
+            SqliteAppStore::open(&folder.path().join("private").join("apps.sqlite3")).unwrap();
         let run_store_work = store.runner();
         let told = told_in(async move {
             let tell =
