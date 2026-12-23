@@ -97,6 +97,8 @@ it("[GROUPS-009|test|upload-ends-once] tells a refusal by its code, and `applied
     details: { status: 413 },
   })
   expect(refusalCode(large)).toBe("image_too_large")
+  const unnamed = new Refusal("issue.follow", "", "no", { message: "", listed: false })
+  expect(refusalCode(unnamed)).toBeUndefined()
   expect(refusalCode(new Error("Not added", { cause: large }))).toBe("image_too_large")
   expect(await refused(503, { code: "audit_unavailable", applied: "no" })).toMatchObject({
     code: "audit_unavailable",
@@ -113,6 +115,7 @@ it("[GROUPS-009|test|upload-ends-once] tells a refusal by its code, and `applied
     const error = await refused(status, body)
     expect(error).toBeInstanceOf(CallFailed)
     expect(error).toMatchObject({ reason: "unreadable", applied: "unknown" })
+    expect((error as Error).cause).toBeInstanceOf(Error)
     expect(String((error as Error).cause)).not.toContain(ticket)
   }
 })
