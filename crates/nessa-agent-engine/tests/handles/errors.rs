@@ -508,7 +508,7 @@ fn spec_embed_006_turn_reads_applied_from_the_record() {
             applied,
             owed,
             ran: true,
-            behind: false,
+            stopped_itself: false,
         });
         let turn = TurnError::new(&AgentError::Closed, record);
         assert_eq!((turn.applied(), turn.owed()), (applied, owed));
@@ -540,7 +540,7 @@ fn spec_embed_005_a_turn_that_was_never_given_did_not_start() {
         applied: Applied::Unknown,
         owed: true,
         ran,
-        behind: false,
+        stopped_itself: false,
     };
     let lost = AgentError::Transport("pipe".into());
     let why = |ran| TurnError::new(&lost, Some(record(ran))).why().clone();

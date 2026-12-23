@@ -36,17 +36,19 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc, Mutex,
 };
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{mpsc, oneshot, watch, Notify};
 
-/// Refuses every record while `refusing`.
+/// Refuses every record while `refusing`, and one after `refuse_once`.
 #[derive(Default)]
 pub struct Audit {
     pub refusing: AtomicBool,
+    pub refuse_once: AtomicBool,
 }
 impl ExecutionAudit for Audit {
     fn record(&self, _: ExecutionAuditRecord) -> AgentFuture<'_, ()> {
         Box::pin(async {
-            if self.refusing.load(Ordering::SeqCst) {
+            let once = self.refuse_once.swap(false, Ordering::SeqCst);
+            if once || self.refusing.load(Ordering::SeqCst) {
                 Err(AgentError::AuditFailure)
             } else {
                 Ok(())
@@ -156,6 +158,39 @@ impl AgentProvider for Broken {
 /// Asks for a permission when a message says so, or a question, and says which
 /// answer it got. On "break" the turn is lost and the program has to be released.
 pub struct Asking(Arc<Session>);
+
+/// A stand-in whose program never gets ready, until it is told to stop.
+pub struct NeverOpens {
+    capabilities: EffectiveCapabilities,
+    pub opening: Arc<Notify>,
+}
+impl NeverOpens {
+    pub fn new() -> Self {
+        Self {
+            capabilities: capabilities(),
+            opening: Arc::default(),
+        }
+    }
+}
+impl AgentProvider for NeverOpens {
+    fn harness_host_identity(&self) -> HarnessHostIdentity<'_> {
+        HarnessHostIdentity::local()
+    }
+    fn identity(&self) -> ProviderIdentity {
+        ProviderIdentity::new("stand-in", "stand-in", "stand-in").unwrap()
+    }
+    fn capabilities(&self) -> &EffectiveCapabilities {
+        &self.capabilities
+    }
+    fn open(&self, request: ProviderOpenRequest) -> ProviderOpenFuture<'_> {
+        self.opening.notify_one();
+        let (_, _, mut control) = request.into_parts();
+        Box::pin(async move {
+            control.wait().await;
+            Err(ProviderOpenError::no_resources(AgentError::Closed))
+        })
+    }
+}
 
 /// What releasing the program does.
 #[derive(Clone, Copy, PartialEq, Eq)]

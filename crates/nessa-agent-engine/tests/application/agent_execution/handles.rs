@@ -1,7 +1,7 @@
 //! What a program that embeds an agent sees through its handles.
 mod fixtures;
 
-use self::fixtures::{Asking, Audit, Broken, Release, Storage};
+use self::fixtures::{Asking, Audit, Broken, NeverOpens, Release, Storage};
 use super::support::{
     capabilities, capabilities_within, close_action, AgentProvider, ExecutionOutcome,
     PermissionOptionId, Resumed, SessionId, SessionManager, TokenLimits,
@@ -665,7 +665,7 @@ async fn spec_embed_005_a_turn_behind_a_failed_one_was_not_closed() {
     within(agent.reviews().deny(&review)).await.unwrap();
     within(broken.result()).await.unwrap_err();
     let error = within(behind.result()).await.unwrap_err();
-    assert_eq!(error.why(), &TurnFault::Behind);
+    assert_eq!(error.why(), &TurnFault::Stopped);
     assert_eq!((error.applied(), error.owed()), (Applied::Unknown, true));
 }
 
@@ -694,4 +694,48 @@ async fn spec_embed_021_a_released_session_opens_again_at_once() {
         within(turn.result()).await.unwrap();
         assert!(within(agent.close(Close::Now)).await.unwrap().released());
     }
+}
+
+#[tokio::test]
+async fn spec_embed_005_a_message_whose_record_was_refused_was_stopped_and_not_closed() {
+    let host = Host::new();
+    let agent = host.start(stand_in([])).await;
+    host.audit.refusing.store(true, Ordering::SeqCst);
+    let error = within(agent.send("hello")).await.unwrap_err();
+    let SendError::Unrecorded { turn, .. } = error else {
+        panic!("{error:?}");
+    };
+    let error = within(turn.result()).await.unwrap_err();
+    assert_eq!(error.why(), &TurnFault::Stopped);
+}
+
+#[tokio::test]
+async fn spec_embed_021_a_failed_start_does_not_wait_for_a_waiting_close() {
+    let host = Host::new();
+    let program = NeverOpens::new();
+    let opening = program.opening.clone();
+    let agent = host.open(program).await;
+    let starting = agent.clone();
+    let starting = tokio::spawn(async move { starting.start().await.map_err(drop) });
+    within(opening.notified()).await;
+    host.audit.refuse_once.store(true, Ordering::SeqCst);
+    let unrecorded = within(agent.send("hello")).await.unwrap_err();
+    assert!(matches!(unrecorded, SendError::Unrecorded { .. }));
+    within(starting).await.unwrap().unwrap_err();
+    let _waiting = within(agent.send("behind")).await.unwrap();
+    let closer = agent.clone();
+    let closing = tokio::spawn(async move { closer.close(Close::WhenIdle).await });
+    let refused = within(async {
+        loop {
+            match agent.send("late").await {
+                Ok(_) => tokio::task::yield_now().await,
+                Err(error) => return error,
+            }
+        }
+    })
+    .await;
+    assert!(matches!(refused, SendError::Closed), "{refused:?}");
+    within(agent.start()).await.unwrap_err();
+    assert!(within(agent.close(Close::Now)).await.unwrap().released());
+    within(closing).await.unwrap().unwrap();
 }

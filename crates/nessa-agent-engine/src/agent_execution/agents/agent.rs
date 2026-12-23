@@ -1584,6 +1584,14 @@ impl Agent {
     pub(crate) fn follow(&self, turn: ExecutionId) -> Arc<TurnFeed> {
         self.inner.updates.follow(turn)
     }
+    /// Wait until no task of this agent is left, unless a close waits for its
+    /// taken work: that one may wait for as long as somebody holds the agent.
+    pub(crate) async fn tasks_ended(&self) {
+        tokio::select! {
+            () = self.inner.manager.tasks_ended() => {}
+            () = self.inner.lifecycle.drains() => {}
+        }
+    }
     /// Why this agent takes no new work, or `None` when it does.
     pub(crate) fn stopped(&self) -> Option<Stopped> {
         self.inner.lifecycle.stopped()
@@ -2300,6 +2308,7 @@ impl Agent {
                                 self.inner.lifecycle.start_stop_for(work_generation, SessionCloseRequest::ExecutionFailed);
                             }
                             if let Err(error) = self.inner.manager.validate_observation_owner(&event).and_then(|()| event.validate_payload_size()) {
+                                self.inner.updates.lost(event.execution_id());
                                 let (failure, confirmed) = self.stop_after_observation_failure(error, ObservationFailureCause::ExecutionFailed).await;
                                 observation_failure = Some(failure);
                                 ended = true;
@@ -2552,7 +2561,7 @@ impl Agent {
                                     }
                                 }
                                 Err(error) => {
-                                    self.inner.updates.lost(&input.execution_id);
+                                    self.inner.updates.lost(event.execution_id());
                                     pending_save_failure = Some(error);
                                 }
                             }
@@ -2946,7 +2955,7 @@ impl Agent {
         async { answered.await.map_err(|(error, _known)| error) }
     }
     /// [`Self::answer_question`], and on failure whether the question still waits:
-    /// `Pending` when the agent was sent nothing, otherwise `Unknown`.
+    /// `Pending` when the agent is known to have been sent nothing, otherwise `Unknown`.
     pub(crate) fn answer_question_known(
         &self,
         answer: QuestionAnswer,

@@ -108,7 +108,8 @@ The message left owed is recorded as stopped by the end of its host, the cause
 that today already leaves a turn owed. A second `agent.start()` joins the first
 and gets its answer; once the agent was closed, it answers that. After a failed start it gets that failure again; a new try
 is a new `Agent`. A start that failed with nothing left, and a close that released
-everything, answer only when no task of the agent is left. Once its handles are
+everything, answer only when no task of the agent is left. A failed start
+does not wait for that while a close waits for taken work. Once its handles are
 dropped, the session can then be opened again at once. If `builder.open()` itself cannot release what it opened, the
 agent it hands back can only be closed.
 

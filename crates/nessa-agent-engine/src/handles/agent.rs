@@ -146,7 +146,7 @@ impl Agent {
             errors::start_failure(&error, left.then(|| self.clone()))
         });
         if matches!(started, Err(StartError::Failed { .. })) {
-            engine.session_manager().tasks_ended().await;
+            engine.tasks_ended().await;
         }
         started
     }

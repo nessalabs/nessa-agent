@@ -252,9 +252,10 @@ struct Broken {
 pub enum TurnFault {
     /// The agent was closed first.
     Closed,
-    /// A turn ahead of it failed, so this one was not run. The agent itself was
-    /// not closed.
-    Behind,
+    /// The agent stopped by itself after a failure, such as one of another turn,
+    /// before this turn ended. Nobody closed it, and it may go on:
+    /// [`Agent::send`](crate::handles::Agent::send) says.
+    Stopped,
     /// The turn never ran, because the agent was not able to take it.
     NotStarted(StartFault),
     /// The message could not be given to the agent as it is.
@@ -288,8 +289,8 @@ impl TurnError {
                 also = also.after(&first);
                 TurnFault::AfterEnd(outcome)
             }
-            (None, Fault::Closed) if record.is_some_and(|record| record.behind) => {
-                TurnFault::Behind
+            (None, Fault::Closed) if record.is_some_and(|record| record.stopped_itself) => {
+                TurnFault::Stopped
             }
             (None, Fault::Closed) => TurnFault::Closed,
             (
@@ -378,7 +379,7 @@ impl fmt::Display for TurnFault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Closed => f.write_str("the agent was closed before the turn ended"),
-            Self::Behind => f.write_str("the turn did not run: one ahead of it failed"),
+            Self::Stopped => f.write_str("the agent stopped after a failure before the turn ended"),
             Self::NotStarted(why) => write!(f, "the turn did not run: {why}"),
             Self::Refused(why) => why.fmt(f),
             Self::HookRefused(why) => f.write_str(why),
@@ -402,7 +403,7 @@ pub enum ReviewError {
     Invalid(String),
     /// The answer did not reach the agent program for certain.
     Undelivered {
-        /// `No` when the review still waits for its answer.
+        /// `No` when the agent was not given the answer.
         applied: Applied,
         /// What went wrong.
         because: Aftermath,

@@ -566,6 +566,19 @@ impl SessionLifecycle {
             }
         }
     }
+    /// Wait until a close waits for the taken work to end.
+    pub(super) async fn drains(&self) {
+        let mut changed = self.changed.subscribe();
+        while self
+            .state
+            .lock()
+            .expect("session lifecycle")
+            .draining
+            .is_none()
+        {
+            let _ = changed.changed().await;
+        }
+    }
     /// Why the agent takes no new work, or `None` when it does.
     pub(super) fn stopped(&self) -> Option<Stopped> {
         let closing = {
@@ -1823,6 +1836,7 @@ impl SessionLifecycle {
             });
             drain.stopped.subscribe()
         };
+        self.changed.send_replace(());
         IdleStop {
             closer,
             changed,
