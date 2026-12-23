@@ -548,6 +548,50 @@
       "only": ["nessa-gateway-desk"]
     }
   },
+  "outside": [
+    "async-io",
+    "axum",
+    "boat_client",
+    "dbus-secret-service",
+    "event-stream/postgres",
+    "event-stream/sqlite",
+    "fs2",
+    "hyper",
+    "hyper-util",
+    "keyring",
+    "libc",
+    "mdns-sd",
+    "opentelemetry-otlp",
+    "pty-runtime",
+    "pty-runtime-infrastructure",
+    "reqwest",
+    "rusqlite",
+    "rustls",
+    "rustls-platform-verifier",
+    "security-framework",
+    "security-framework-sys",
+    "shepherd",
+    "socket2",
+    "sysinfo",
+    "tauri",
+    "tauri-plugin-updater",
+    "tempfile",
+    "tokio-postgres",
+    "tokio-rustls",
+    "tokio-tungstenite",
+    "tokio/fs",
+    "tokio/io-std",
+    "tokio/net",
+    "tokio/process",
+    "tokio/signal",
+    "tracing-appender",
+    "tungstenite",
+    "webkit2gtk",
+    "windows-sys",
+    "workspace_sdk",
+    "wry",
+    "zbus"
+  ],
   "expected": {
     "nessa-agent-ports": "S",
     "nessa-contract-cloud": "C",
@@ -580,9 +624,19 @@
       "piece": "S"
     },
     {
+      "from": "nessa-changes",
+      "to": "libc",
+      "piece": "P"
+    },
+    {
       "from": "nessa-client-core",
       "to": "nessa-agent-engine",
       "piece": "S"
+    },
+    {
+      "from": "nessa-conversation",
+      "to": "libc",
+      "piece": "V"
     },
     {
       "from": "nessa-conversation",
@@ -600,15 +654,50 @@
       "piece": "S"
     },
     {
+      "from": "nessa-conversation",
+      "to": "nessa-telemetry",
+      "piece": "V"
+    },
+    {
+      "from": "nessa-conversation",
+      "to": "reqwest",
+      "piece": "V"
+    },
+    {
+      "from": "nessa-conversation",
+      "to": "rustls",
+      "piece": "P"
+    },
+    {
+      "from": "nessa-conversation",
+      "to": "tempfile",
+      "piece": "P"
+    },
+    {
+      "from": "nessa-conversation",
+      "to": "tokio/io-std",
+      "piece": "V"
+    },
+    {
+      "from": "nessa-conversation",
+      "to": "tokio/net",
+      "piece": "V"
+    },
+    {
+      "from": "nessa-conversation",
+      "to": "tokio/process",
+      "piece": "P"
+    },
+    {
+      "from": "nessa-conversation",
+      "to": "workspace_sdk",
+      "piece": "P"
+    },
+    {
       "from": "nessa-conversation-stores",
       "to": "nessa-sdk",
       "piece": "S",
       "movedFrom": "nessa-conversation"
-    },
-    {
-      "from": "nessa-conversation",
-      "to": "nessa-telemetry",
-      "piece": "V"
     },
     {
       "from": "nessa-docs",
@@ -633,11 +722,6 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-app-package",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-installed-apps",
       "piece": "P"
     },
     {
@@ -689,6 +773,11 @@
       "from": "nessa-gateway",
       "to": "nessa-cloud-sealing",
       "piece": "cloud"
+    },
+    {
+      "from": "nessa-gateway",
+      "to": "nessa-compute",
+      "piece": "P"
     },
     {
       "from": "nessa-gateway",
@@ -753,6 +842,11 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-images",
+      "piece": "P"
+    },
+    {
+      "from": "nessa-gateway",
+      "to": "nessa-installed-apps",
       "piece": "P"
     },
     {
@@ -828,11 +922,6 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-ssh-forward",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-compute",
       "piece": "P"
     },
     {
