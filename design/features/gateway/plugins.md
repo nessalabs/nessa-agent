@@ -255,7 +255,7 @@ trust tag, and the app then shows under Installed.
   `nessa-app-package` bundles those bytes with `include_bytes!` and is the
   only reader of them (`shipped_package`, which verifies them and refuses
   bytes that are not the listed digest). The first entry is Student workspace, the package in
-  `packages/nessa-client/examples/student-workspace` (one 642 KB page,
+  `packages/nessa-client/examples/student-workspace` (one 614 KB page,
   inside the 2 MiB, 8-file profile). The second is Experiments, built in
   nessa-extensions and copied to `crates/nessa-app-package/shipped/experiments`. The third is
   [Side chat](../desktop/side-chat.md), the package in
