@@ -40,7 +40,10 @@ of the wire, and the compiler should tell them when they disagree.
   person, owner, enterprise and organization rule methods have theirs, and so do
   `directory.search`, `directory.teams`, `org.keys`, `org.attest*`, `share.offer*`,
   `org.link*`, `org.unlink`, `org.gatewayProof`, `guest.key`, `guest.dial`,
-  `guest.hangUp`, `credential.*` and `browser.loginCode`. A method without that list has the enum
+  `guest.hangUp`, `credential.*`, `browser.loginCode`, the rest of `share.*`,
+  `directory.share`, `directory.revoke`, `directory.grants`, `conversation.share`,
+  `conversation.unshare`, `conversation.shares`, `guest.refresh`, `owner.transfer`,
+  `visitor.statement`, `profile.*`, `connector.*` and `githubApp.*`. A method without that list has the enum
   that `scripts/product-protocol/method-errors.mjs` names for its handler, or
   `UnlistedCode`. Such an enum can name codes the method never gives, and a
   handler can still give a code outside it, such as a shared one or

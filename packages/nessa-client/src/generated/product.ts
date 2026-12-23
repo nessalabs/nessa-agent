@@ -498,7 +498,7 @@ export interface ShareCandidateTeam {
   /** How many people reach it. */
   people: number
 }
-/** Why the gateway refused a share method; nothing changed. invalid_request: a malformed resource, subject, access or end time, or an end time not after now. share_not_found: the work does not exist or the caller is not in its owner. share_subject_not_found: no active person or live team of the organization has that id. share_changed: the share is no longer at expectedRevision. share_capacity: the work already holds 64 shares. share_store_unavailable: the shares could not be read or saved. */
+/** Why the gateway refused a share method. invalid_request: a malformed resource, subject, access or end time, or an end time not after now. share_not_found: the work does not exist or the caller is not in its owner. share_subject_not_found: no active person or live team of the organization has that id. share_changed: the share is no longer at expectedRevision. share_capacity: the work already holds 64 shares. share_store_unavailable: the shares could not be read or saved; when the answer says so, a change may have been saved. */
 export const ShareErrorCode = {
   InvalidRequest: "invalid_request",
   ShareNotFound: "share_not_found",
@@ -3450,6 +3450,11 @@ export interface ConversationReceiptResult {
   stage?: ConversationCommandStage
   /** Present when the saved stage is settled. */
   outcome?: ConversationCommandOutcome
+}
+/** Attached to conversation.share refused capabilities_refused. */
+export interface ConversationCapabilitiesRefusedDetails {
+  /** The ids of the policies that refused; empty when no permit matched. */
+  policies: string[]
 }
 /** A settled refusal of conversation.setModel or conversation.switchAgent, independent of the diagnostic error code. An unresolved selection carries no such evidence. */
 export interface ConversationSelectionErrorDetails {
@@ -7286,7 +7291,7 @@ export interface WorkspaceWindow {
   /** The panes' columns, left to right. */
   columns: WorkspaceColumn[]
 }
-/** Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. place_changed: channel.setHome named an expectedVersion that is not the channel's place version now; nothing changed, read the channel again. box_not_found: channel.setHome named a box this gateway's Cloud Box store does not hold, or holds refused or deleted; nothing changed. channel_folder_too_large: channel.folderPack packed the folder past x-channelRules.maxCopyBytes, even without its .git, or channel.folderSeed found the copy would unpack past sixteen times that; nothing was kept or written. channel_copy_gone: channel.folderRead named a digest that is not the channel's last pack; pack it again. channel_copy_mismatch: the bytes channel.folderSeed staged do not have the digest named; they were let go, send the copy again from offset 0. channel_holds_issues: owner.transfer named a channel whose project still has issues or an issue source under its owner; issues do not move with a channel yet, so nothing moved. owner_required: on a hosted organization gateway work cannot be owned by a person; channel.create and owner.transfer must name a team or the organization. profile_not_usable: owner.transfer would move a conversation bound to a profile the new owner may not use, or names a profileId the new owner may not use. */
+/** Why the gateway refused a channel method. invalid_request: a name, notes, path or model that is not one a channel holds (a relative path, or resources past x-channelRules.maxResourceBytes, among them), or an agent this gateway has no runtime for. forbidden: the access policy does not let the caller make or list channels; a paired device never may. conversations_not_configured: this gateway runs no conversations. channel_folder_not_found: the chosen folder does not exist. channel_folder_not_a_directory: the chosen folder is a file. channel_folder_refused: the chosen folder is one agents must not work in: the root of a drive, a system folder or one that holds a system folder, the home folder or one that holds it, or the gateway's own data folder, one that holds it, or anything inside it other than a folder under its channels folder. channel_resource_not_found: a file or folder to attach does not exist. channel_limit_reached: the caller keeps the most channels a person may (x-channelRules.maxChannels). channel_request_conflict: the requestId already made another channel; nothing was made. channel_storage_unavailable: the channel or its folder could not be saved or made; nothing was kept, except that owner.transfer may have moved a part: ask again to finish it. temporarily_unavailable: the gateway is busy or stopping; ask again. channel_issues_source_not_found / _not_connected / _unauthorized / _unreachable: the GitHub repository named in issues could not be resolved (no such repository for this sign-in, no GitHub sign-in, GitHub refused it, or did not answer); nothing was made. place_changed: channel.setHome named an expectedVersion that is not the channel's place version now; nothing changed, read the channel again. box_not_found: channel.setHome named a box this gateway's Cloud Box store does not hold, or holds refused or deleted; nothing changed. channel_folder_too_large: channel.folderPack packed the folder past x-channelRules.maxCopyBytes, even without its .git, or channel.folderSeed found the copy would unpack past sixteen times that; nothing was kept or written. channel_copy_gone: channel.folderRead named a digest that is not the channel's last pack; pack it again. channel_copy_mismatch: the bytes channel.folderSeed staged do not have the digest named; they were let go, send the copy again from offset 0. channel_holds_issues: owner.transfer named a channel whose project still has issues or an issue source under its owner; issues do not move with a channel yet, so nothing moved. owner_required: on a hosted organization gateway work cannot be owned by a person; channel.create and owner.transfer must name a team or the organization. profile_not_usable: owner.transfer would move a conversation bound to a profile the new owner may not use, or names a profileId the new owner may not use. */
 export const ChannelErrorCode = {
   InvalidRequest: "invalid_request",
   Forbidden: "forbidden",
@@ -9929,7 +9934,7 @@ export interface VisitorStatementResult {
   statement: string
   /** When the statement expires, Unix milliseconds. */
   untilMs: number
-  /** The home organization's origin. */
+  /** The origin of the organization being visited. */
   origin: string
 }
 /** Keep the caller's dial to a teammate's personal gateway with a guest session statement the organization signed for this gateway's guest key. The dial belongs to the person behind the caller; their windows share it. An older statement than the held one is kept out, not refused. */
@@ -9968,7 +9973,7 @@ export const GuestDialErrorCode = {
 } as const
 export type GuestDialErrorCode =
   (typeof GuestDialErrorCode)[keyof typeof GuestDialErrorCode]
-/** Why the gateway refused guest.refresh; the held session is unchanged. not_a_guest: the caller is not a guest session. guest_session_ended: the held session was replaced, released or has ended. statement_*: the statement failed that check (statement_older: not newer than the held one; statement_other_key: for another key or person). */
+/** Why the gateway refused guest.refresh; the held session is unchanged. temporarily_unavailable (shared by every method): the link could not be read or the change not written down. not_a_guest: the caller is not a guest session. guest_session_ended: the held session was replaced, released or has ended. statement_*: the statement failed that check (statement_older: not newer than the held one; statement_other_key: for another key or person). */
 export const GuestErrorCode = {
   InvalidRequest: "invalid_request",
   NotAGuest: "not_a_guest",
@@ -10139,7 +10144,7 @@ export interface ConnectorCreateParams {
   /** github_app: the installation id. */
   installationId?: number
 }
-/** Why the gateway refused a connector method; nothing changed. github_app_not_registered: a github_app connector needs the organization's GitHub App (githubApp.register). github_installation_unknown: GitHub has no installation of the organization's App with that id. github_app_unavailable: the App's key or GitHub could not be reached. connector_in_use: a profile still attaches it (remove). connector_busy: a refresh or revoke of it is in flight. Others as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails). connector_forbidden: the caller may see the connector or its owner but may not change it (an organization-owned connector is changed only by an admin). */
+/** Why the gateway refused a connector method. github_app_not_registered: a github_app connector needs the organization's GitHub App (githubApp.register). github_installation_unknown: GitHub has no installation of the organization's App with that id. github_app_unavailable: the App's key or GitHub could not be reached. connector_in_use: a profile still attaches it (remove). connector_store_unavailable: connectors or their sign-ins could not be read or saved; when a save got no answer, the refusal says that the change may have happened. connector_url_invalid, connector_registration_unsupported and connector_discovery_failed as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails). connector_forbidden: the caller may see the connector or its owner but may not change it (an organization-owned connector is changed only by an admin). */
 export const ConnectorErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
@@ -10149,10 +10154,8 @@ export const ConnectorErrorCode = {
   ConnectorUrlInvalid: "connector_url_invalid",
   ConnectorRegistrationUnsupported: "connector_registration_unsupported",
   ConnectorDiscoveryFailed: "connector_discovery_failed",
-  ConnectorBusy: "connector_busy",
   ConnectorCapacity: "connector_capacity",
   ConnectorStoreUnavailable: "connector_store_unavailable",
-  AuditUnavailable: "audit_unavailable",
   ConnectorForbidden: "connector_forbidden",
   GithubAppNotRegistered: "github_app_not_registered",
   GithubAppUnavailable: "github_app_unavailable",
@@ -10453,7 +10456,7 @@ export interface ProfileConnectorParams {
   /** A team or org connector id. */
   connectorId: string
 }
-/** Why the gateway refused a profile method; nothing changed. invalid_request: a malformed id, name or field. revision_conflict: the organization's profiles moved past the revision the change named (details: ProfileRevisionConflictDetails). profile_not_found: no profile has that id in the caller's organization, or the caller may not see it. profile_owner_not_found: the owner is not a live group of the organization. profile_agent_unsupported: the agent cannot run a team chat on an API key (OpenCode and Kiro until their egress path exists). profile_model_unknown: the model is not in the catalogue for that agent. connector_not_found: no team or org connector has that id. connector_not_attachable: the connector is owned by a person, or by a team other than the profile's owner, and only the profile's team or the organization may own a connector it uses. profile_in_use: conversations are still bound to the profile. profile_capacity: the organization already holds 256 profiles, or the profile 32 connectors. profile_store_unavailable: profiles could not be read or saved. profile_forbidden: the caller may see the profile or its owner but may not change it (an organization-owned profile is changed only by an admin). */
+/** Why the gateway refused a profile method. invalid_request: a malformed id, name or field. revision_conflict: the organization's profiles moved past the revision the change named (details: ProfileRevisionConflictDetails). profile_not_found: no profile has that id in the caller's organization, or the caller may not see it. profile_owner_not_found: the owner is not a live group of the organization. profile_agent_unsupported: the agent cannot run a team chat on an API key (OpenCode and Kiro until their egress path exists). profile_model_unknown: the model is not in the catalogue for that agent. connector_not_found: no team or org connector has that id. connector_not_attachable: the connector is owned by a person, or by a team other than the profile's owner, and only the profile's team or the organization may own a connector it uses. profile_in_use: conversations are still bound to the profile. profile_capacity: the organization already holds 256 profiles, or the profile 32 connectors. profile_store_unavailable: profiles could not be read or saved; when a save got no answer, the refusal says that the change may have happened. profile_forbidden: the caller may see the profile or its owner but may not change it (an organization-owned profile is changed only by an admin). */
 export const ProfileErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
@@ -10828,6 +10831,40 @@ export const DirectoryErrorCode = {
 } as const
 export type DirectoryErrorCode =
   (typeof DirectoryErrorCode)[keyof typeof DirectoryErrorCode]
+/** Why this gateway vouches for nobody in visitor.statement; nothing was sealed, and the refusal is recorded when the journal can be written. not_active_member: the caller is no active member of this organization in the enterprise. not_person_session: only a person's own window may ask. sharing_in_off: this organization takes nothing shared from others. target_has_no_origin: the organization has no address to visit. target_not_joined: toward is not another organization of this enterprise. view_too_old: this gateway holds no enterprise view, or one past its maximum age; ask again. */
+export const VisitorStatementErrorCode = {
+  NotActiveMember: "not_active_member",
+  NotPersonSession: "not_person_session",
+  SharingInOff: "sharing_in_off",
+  TargetHasNoOrigin: "target_has_no_origin",
+  TargetNotJoined: "target_not_joined",
+  ViewTooOld: "view_too_old",
+} as const
+export type VisitorStatementErrorCode =
+  (typeof VisitorStatementErrorCode)[keyof typeof VisitorStatementErrorCode]
+/** Why a chat's grants were not changed or read. capabilities_refused: the policy does not let this party comment or drive; details.policies are the ids of the policies that refused. conversation_deleted: a deleted chat takes no new grant; one can still be taken away. conversation_not_found: the caller has no such chat. conversation_storage_unavailable: the grants could not be read or saved; try again. conversations_not_configured: this gateway runs no chats. share_grant_changed: the grant is no longer at expectedPolicyRevision. share_target_not_paired: the credential is no active paired device, peer gateway or registered webhook of the chat's owner that may read. */
+export const DeviceGrantErrorCode = {
+  CapabilitiesRefused: "capabilities_refused",
+  ConversationDeleted: "conversation_deleted",
+  ConversationNotFound: "conversation_not_found",
+  ConversationStorageUnavailable: "conversation_storage_unavailable",
+  ConversationsNotConfigured: "conversations_not_configured",
+  ShareGrantChanged: "share_grant_changed",
+  ShareTargetNotPaired: "share_target_not_paired",
+} as const
+export type DeviceGrantErrorCode =
+  (typeof DeviceGrantErrorCode)[keyof typeof DeviceGrantErrorCode]
+/** Why the gateway refused directory.share, directory.revoke or directory.grants. directory_unavailable: the grants or the pairing could not be read or saved, or the decision could not be recorded; when the answer says so, a change may have been saved. not_found: there is no such folder. not_a_file: the path is not a folder. unsupported: the folder's path is not text. request_conflict: the request id was used for something else. share_target_not_paired: no device is paired with that credential. */
+export const FolderGrantErrorCode = {
+  DirectoryUnavailable: "directory_unavailable",
+  NotAFile: "not_a_file",
+  NotFound: "not_found",
+  RequestConflict: "request_conflict",
+  ShareTargetNotPaired: "share_target_not_paired",
+  Unsupported: "unsupported",
+} as const
+export type FolderGrantErrorCode =
+  (typeof FolderGrantErrorCode)[keyof typeof FolderGrantErrorCode]
 /** Find people across the enterprise by name or email, a page at a time. */
 export interface DirectorySearchParams {
   /** Text to find in a person's name or verified email, case ignored, surrounding spaces ignored; empty finds everyone. */

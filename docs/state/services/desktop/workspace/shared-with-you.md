@@ -11,7 +11,7 @@ summary: The person work is shared with finds it under Shared with you
   that their access ended; a refused step reads again.
 sources:
   - docs/state/tla/services/desktop/workspace/SharedWithYou.tla
-  - crates/nessa-gateway/src/product/shares.rs
+  - crates/nessa-gateway-people/src/sharing/reading.rs
   - src/desktop/shares/model/shares.ts
   - src/desktop/shares/ui/shares-context.tsx
   - src/desktop/shares/ui/shared-with-you.tsx

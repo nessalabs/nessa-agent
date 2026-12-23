@@ -1495,27 +1495,58 @@ export interface ProductMethods {
     params: Omit<ConversationShareParams, "requestId">
     result: ConversationShareResult
     requestId: true
+    errors:
+      | "capabilities_refused"
+      | "conversation_deleted"
+      | "conversation_not_found"
+      | "conversation_storage_unavailable"
+      | "conversations_not_configured"
+      | "share_grant_changed"
+      | "share_target_not_paired"
   }
   "conversation.unshare": {
     params: Omit<ConversationUnshareParams, "requestId">
     result: ConversationMutationResult
     requestId: true
+    errors:
+      | "conversation_deleted"
+      | "conversation_not_found"
+      | "conversation_storage_unavailable"
+      | "conversations_not_configured"
+      | "share_grant_changed"
   }
   "conversation.shares": {
     params: ConversationSharesParams
     result: ConversationSharesResult
+    errors:
+      | "conversation_deleted"
+      | "conversation_not_found"
+      | "conversation_storage_unavailable"
+      | "conversations_not_configured"
   }
   "directory.share": {
     params: Omit<DirectoryShareParams, "requestId">
     result: DirectoryShareResult
     requestId: true
+    errors:
+      | "directory_unavailable"
+      | "not_a_file"
+      | "not_found"
+      | "request_conflict"
+      | "share_target_not_paired"
+      | "unsupported"
   }
   "directory.revoke": {
     params: Omit<DirectoryRevokeParams, "requestId">
     result: DirectoryRevokeResult
     requestId: true
+    errors: "directory_unavailable" | "request_conflict" | "share_target_not_paired"
   }
-  "directory.grants": { params: DirectoryGrantsParams; result: DirectoryGrantsResult }
+  "directory.grants": {
+    params: DirectoryGrantsParams
+    result: DirectoryGrantsResult
+    errors: "directory_unavailable"
+  }
   "conversation.permissionRules": {
     params: ConversationPermissionRulesParams
     result: ConversationPermissionRulesResult
@@ -1542,6 +1573,13 @@ export interface ProductMethods {
     params: Omit<OwnerTransferParams, "requestId">
     result: OwnerTransferResult
     requestId: true
+    errors:
+      | "channel_holds_issues"
+      | "channel_request_conflict"
+      | "channel_storage_unavailable"
+      | "conversations_not_configured"
+      | "owner_required"
+      | "profile_not_usable"
   }
   "owner.choices": {
     params: Record<string, never>
@@ -1749,16 +1787,39 @@ export interface ProductMethods {
     params: Omit<ShareGrantParams, "requestId">
     result: ShareChangeResult
     requestId: true
+    errors:
+      | "share_not_found"
+      | "share_subject_not_found"
+      | "share_changed"
+      | "share_capacity"
+      | "share_store_unavailable"
   }
   "share.revoke": {
     params: Omit<ShareRevokeParams, "requestId">
     result: ShareChangeResult
     requestId: true
+    errors: "share_not_found" | "share_changed" | "share_store_unavailable"
   }
-  "share.list": { params: ShareListParams; result: ShareListResult }
-  "share.received": { params: ShareReceivedParams; result: ShareReceivedResult }
-  "share.chats": { params: ShareChatsParams; result: ShareChatsResult }
-  "share.candidates": { params: ShareCandidatesParams; result: ShareCandidatesResult }
+  "share.list": {
+    params: ShareListParams
+    result: ShareListResult
+    errors: "share_not_found" | "share_store_unavailable"
+  }
+  "share.received": {
+    params: ShareReceivedParams
+    result: ShareReceivedResult
+    errors: "share_store_unavailable"
+  }
+  "share.chats": {
+    params: ShareChatsParams
+    result: ShareChatsResult
+    errors: "share_store_unavailable"
+  }
+  "share.candidates": {
+    params: ShareCandidatesParams
+    result: ShareCandidatesResult
+    errors: "share_store_unavailable"
+  }
   "org.keys": { params: Record<string, never>; result: OrgKeysResult; errors: never }
   "org.attestGateway": {
     params: OrgAttestGatewayParams
@@ -1993,7 +2054,24 @@ export interface ProductMethods {
     result: OrgLinkStatusResult
     errors: "org_link_unavailable"
   }
-  "guest.refresh": { params: GuestRefreshParams; result: GuestRefreshResult }
+  "guest.refresh": {
+    params: GuestRefreshParams
+    result: GuestRefreshResult
+    errors:
+      | "guest_session_ended"
+      | "not_a_guest"
+      | "statement_bad_signature"
+      | "statement_expired"
+      | "statement_malformed"
+      | "statement_not_yet_valid"
+      | "statement_older"
+      | "statement_other_gateway"
+      | "statement_other_key"
+      | "statement_other_organization"
+      | "statement_too_long"
+      | "statement_unknown_signer"
+      | "statement_wrong_kind"
+  }
   "guest.key": {
     params: Record<string, never>
     result: GuestKeyResult
@@ -2022,7 +2100,17 @@ export interface ProductMethods {
     result: EmptyResult
     errors: "guest_unavailable" | "org_not_linked"
   }
-  "visitor.statement": { params: VisitorStatementParams; result: VisitorStatementResult }
+  "visitor.statement": {
+    params: VisitorStatementParams
+    result: VisitorStatementResult
+    errors:
+      | "not_active_member"
+      | "not_person_session"
+      | "sharing_in_off"
+      | "target_has_no_origin"
+      | "target_not_joined"
+      | "view_too_old"
+  }
   "budget.list": { params: Record<string, never>; result: BudgetListResult }
   "budget.set": {
     params: Omit<BudgetSetParams, "requestId">
@@ -2047,37 +2135,81 @@ export interface ProductMethods {
     result: ModelAccountChangeResult
     requestId: true
   }
-  "profile.list": { params: ProfileListParams; result: ProfileListResult }
+  "profile.list": {
+    params: ProfileListParams
+    result: ProfileListResult
+    errors: "profile_store_unavailable"
+  }
   "profile.save": {
     params: Omit<ProfileSaveParams, "requestId">
     result: ProfileChangeResult
     requestId: true
+    errors:
+      | "profile_not_found"
+      | "profile_owner_not_found"
+      | "profile_agent_unsupported"
+      | "profile_model_unknown"
+      | "profile_capacity"
+      | "profile_store_unavailable"
+      | "profile_forbidden"
   }
   "profile.remove": {
     params: Omit<ProfileRemoveParams, "requestId">
     result: ProfileChangeResult
     requestId: true
+    errors:
+      | "profile_not_found"
+      | "profile_in_use"
+      | "profile_store_unavailable"
+      | "profile_forbidden"
   }
   "profile.attachConnector": {
     params: Omit<ProfileConnectorParams, "requestId">
     result: ProfileChangeResult
     requestId: true
+    errors:
+      | "profile_not_found"
+      | "connector_not_found"
+      | "connector_not_attachable"
+      | "profile_capacity"
+      | "profile_store_unavailable"
+      | "profile_forbidden"
   }
   "profile.detachConnector": {
     params: Omit<ProfileConnectorParams, "requestId">
     result: ProfileChangeResult
     requestId: true
+    errors: "profile_not_found" | "profile_store_unavailable" | "profile_forbidden"
   }
-  "connector.list": { params: ConnectorListParams; result: ConnectorListResult }
+  "connector.list": {
+    params: ConnectorListParams
+    result: ConnectorListResult
+    errors: "connector_store_unavailable"
+  }
   "connector.create": {
     params: Omit<ConnectorCreateParams, "requestId">
     result: ConnectorChangeResult
     requestId: true
+    errors:
+      | "connector_not_found"
+      | "connector_owner_not_found"
+      | "connector_url_invalid"
+      | "connector_capacity"
+      | "connector_store_unavailable"
+      | "connector_forbidden"
+      | "github_app_not_registered"
+      | "github_app_unavailable"
+      | "github_installation_unknown"
   }
   "connector.remove": {
     params: Omit<ConnectorRefParams, "requestId">
     result: ConnectorChangeResult
     requestId: true
+    errors:
+      | "connector_not_found"
+      | "connector_in_use"
+      | "connector_store_unavailable"
+      | "connector_forbidden"
   }
   "conversation.setProfile": {
     params: Omit<ConversationSetProfileParams, "requestId">
@@ -2088,17 +2220,32 @@ export interface ProductMethods {
     params: Omit<ConnectorRefParams, "requestId">
     result: ConnectorAuthorizeResult
     requestId: true
+    errors:
+      | "connector_not_found"
+      | "connector_registration_unsupported"
+      | "connector_discovery_failed"
+      | "connector_capacity"
+      | "connector_store_unavailable"
+      | "connector_forbidden"
   }
   "connector.revoke": {
     params: Omit<ConnectorRefParams, "requestId">
     result: ConnectorChangeResult
     requestId: true
+    errors: "connector_not_found" | "connector_store_unavailable" | "connector_forbidden"
   }
-  "githubApp.read": { params: GithubAppReadParams; result: GithubAppReadResult }
+  "githubApp.read": {
+    params: GithubAppReadParams
+    result: GithubAppReadResult
+    errors:
+      "connector_store_unavailable" | "connector_forbidden" | "github_app_unavailable"
+  }
   "githubApp.register": {
     params: Omit<GithubAppRegisterParams, "requestId">
     result: GithubAppRegisterResult
     requestId: true
+    errors:
+      "connector_store_unavailable" | "connector_forbidden" | "github_app_unavailable"
   }
   "nessaCloud.status": { params: Record<string, never>; result: NessaCloudStatus }
   "nessaCloud.signIn": { params: Record<string, never>; result: NessaCloudStatus }

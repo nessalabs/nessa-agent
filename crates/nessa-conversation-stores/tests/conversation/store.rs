@@ -3758,6 +3758,28 @@ async fn a_retried_share_replays_its_answer_and_never_undoes_a_later_unshare() {
     assert_eq!(journaled, 2);
 }
 
+#[tokio::test]
+async fn a_retried_unshare_replays_its_answer_and_never_undoes_a_later_share() {
+    use crate::application::{ShareGrantTransition, ShareGrants};
+    let opened = opened();
+    let id = new_id();
+    opened.store.create(owned(&id)).await.unwrap();
+    assert!(grant(&opened.store, &id, "phone").await);
+    let unshare = || {
+        grant_change(
+            ShareGrantTransition::Revoke,
+            &id,
+            None,
+            "phone-credential",
+            "unshare-1",
+        )
+    };
+    assert!(opened.store.change(unshare()).await.unwrap().applied);
+    assert!(grant(&opened.store, &id, "phone").await);
+    assert!(opened.store.change(unshare()).await.unwrap().applied);
+    assert!(opened.store.is_granted(&id, "phone").await.unwrap());
+}
+
 /// Row G17: a conversation holds at most
 /// `MAX_SHARE_GRANTS_PER_CONVERSATION` grants, so its shares answer fits one
 /// frame; one more is refused and writes nothing.

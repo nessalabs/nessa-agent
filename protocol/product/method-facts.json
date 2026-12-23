@@ -25,7 +25,11 @@
       "shape": "McpServersAuthorizationHeldDetails",
       "always": true
     },
-    "mcp_server_remote_error": { "shape": "McpRemoteErrorDetails", "always": false }
+    "mcp_server_remote_error": { "shape": "McpRemoteErrorDetails", "always": false },
+    "capabilities_refused": {
+      "shape": "ConversationCapabilitiesRefusedDetails",
+      "always": true
+    }
   },
   "methods": {
     "session.authenticate": { "changes": true, "repeat": "once" },
@@ -726,21 +730,68 @@
     "conversation.share": {
       "changes": true,
       "repeat": "remembered",
+      "errors": [
+        "capabilities_refused",
+        "conversation_deleted",
+        "conversation_not_found",
+        "conversation_storage_unavailable",
+        "conversations_not_configured",
+        "share_grant_changed",
+        "share_target_not_paired"
+      ],
       "proofs": [
         "crates/nessa-conversation-stores/tests/conversation/store.rs::a_retried_share_replays_its_answer_and_never_undoes_a_later_unshare"
       ]
     },
-    "conversation.unshare": { "changes": true, "repeat": "once" },
-    "conversation.shares": { "changes": false, "repeat": "safe" },
+    "conversation.unshare": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-conversation-stores/tests/conversation/store.rs::a_retried_unshare_replays_its_answer_and_never_undoes_a_later_share"
+      ],
+      "errors": [
+        "conversation_deleted",
+        "conversation_not_found",
+        "conversation_storage_unavailable",
+        "conversations_not_configured",
+        "share_grant_changed"
+      ]
+    },
+    "conversation.shares": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "conversation_deleted",
+        "conversation_not_found",
+        "conversation_storage_unavailable",
+        "conversations_not_configured"
+      ]
+    },
     "directory.share": {
       "changes": true,
       "repeat": "remembered",
+      "errors": [
+        "directory_unavailable",
+        "not_a_file",
+        "not_found",
+        "request_conflict",
+        "share_target_not_paired",
+        "unsupported"
+      ],
       "proofs": [
         "crates/nessa-conversation-stores/tests/conversation/directory_grants.rs::a_retried_request_answers_its_first_change_and_a_reused_id_conflicts"
       ]
     },
-    "directory.revoke": { "changes": true, "repeat": "once" },
-    "directory.grants": { "changes": false, "repeat": "safe" },
+    "directory.revoke": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["directory_unavailable", "request_conflict", "share_target_not_paired"]
+    },
+    "directory.grants": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["directory_unavailable"]
+    },
     "conversation.permissionRules": { "changes": false, "repeat": "safe" },
     "conversation.revokePermissionRule": { "changes": true, "repeat": "once" },
     "workspace.publish": { "changes": true, "repeat": "once" },
@@ -748,7 +799,18 @@
     "workspace.arrange": { "changes": true, "repeat": "once" },
     "workspace.closePane": { "changes": true, "repeat": "once" },
     "channel.create": { "changes": true, "repeat": "once" },
-    "owner.transfer": { "changes": true, "repeat": "once" },
+    "owner.transfer": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "channel_holds_issues",
+        "channel_request_conflict",
+        "channel_storage_unavailable",
+        "conversations_not_configured",
+        "owner_required",
+        "profile_not_usable"
+      ]
+    },
     "owner.choices": { "changes": false, "repeat": "safe", "errors": [] },
     "owner.people": { "changes": false, "repeat": "safe", "errors": [] },
     "channel.list": { "changes": false, "repeat": "safe" },
@@ -879,12 +941,42 @@
       "errors": ["follow_limit_reached", "issue_not_permitted"]
     },
     "issue.children": { "changes": false, "repeat": "safe" },
-    "share.grant": { "changes": true, "repeat": "once" },
-    "share.revoke": { "changes": true, "repeat": "once" },
-    "share.list": { "changes": false, "repeat": "safe" },
-    "share.received": { "changes": false, "repeat": "safe" },
-    "share.chats": { "changes": false, "repeat": "safe" },
-    "share.candidates": { "changes": false, "repeat": "safe" },
+    "share.grant": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "share_not_found",
+        "share_subject_not_found",
+        "share_changed",
+        "share_capacity",
+        "share_store_unavailable"
+      ]
+    },
+    "share.revoke": {
+      "changes": true,
+      "repeat": "once",
+      "errors": ["share_not_found", "share_changed", "share_store_unavailable"]
+    },
+    "share.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["share_not_found", "share_store_unavailable"]
+    },
+    "share.received": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["share_store_unavailable"]
+    },
+    "share.chats": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["share_store_unavailable"]
+    },
+    "share.candidates": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["share_store_unavailable"]
+    },
     "org.keys": { "changes": false, "repeat": "safe", "errors": [] },
     "org.attestGateway": {
       "changes": true,
@@ -1164,7 +1256,25 @@
       "repeat": "safe",
       "errors": ["org_link_unavailable"]
     },
-    "guest.refresh": { "changes": true, "repeat": "once" },
+    "guest.refresh": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "guest_session_ended",
+        "not_a_guest",
+        "statement_bad_signature",
+        "statement_expired",
+        "statement_malformed",
+        "statement_not_yet_valid",
+        "statement_older",
+        "statement_other_gateway",
+        "statement_other_key",
+        "statement_other_organization",
+        "statement_too_long",
+        "statement_unknown_signer",
+        "statement_wrong_kind"
+      ]
+    },
     "guest.key": {
       "changes": false,
       "repeat": "safe",
@@ -1194,7 +1304,18 @@
       "repeat": "once",
       "errors": ["guest_unavailable", "org_not_linked"]
     },
-    "visitor.statement": { "changes": true, "repeat": "once" },
+    "visitor.statement": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "not_active_member",
+        "not_person_session",
+        "sharing_in_off",
+        "target_has_no_origin",
+        "target_not_joined",
+        "view_too_old"
+      ]
+    },
     "budget.list": { "changes": false, "repeat": "safe" },
     "budget.set": { "changes": true, "repeat": "safe", "guard": "revision" },
     "budget.remove": { "changes": true, "repeat": "safe", "guard": "revision" },
@@ -1203,19 +1324,131 @@
     "modelAccount.get": { "changes": false, "repeat": "safe" },
     "modelAccount.setKey": { "changes": true, "repeat": "safe", "guard": "revision" },
     "modelAccount.clearKey": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "profile.list": { "changes": false, "repeat": "safe" },
-    "profile.save": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "profile.remove": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "profile.attachConnector": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "profile.detachConnector": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "connector.list": { "changes": false, "repeat": "safe" },
-    "connector.create": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "connector.remove": { "changes": true, "repeat": "safe", "guard": "revision" },
+    "profile.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["profile_store_unavailable"]
+    },
+    "profile.save": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision",
+      "errors": [
+        "profile_not_found",
+        "profile_owner_not_found",
+        "profile_agent_unsupported",
+        "profile_model_unknown",
+        "profile_capacity",
+        "profile_store_unavailable",
+        "profile_forbidden"
+      ]
+    },
+    "profile.remove": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision",
+      "errors": [
+        "profile_not_found",
+        "profile_in_use",
+        "profile_store_unavailable",
+        "profile_forbidden"
+      ]
+    },
+    "profile.attachConnector": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision",
+      "errors": [
+        "profile_not_found",
+        "connector_not_found",
+        "connector_not_attachable",
+        "profile_capacity",
+        "profile_store_unavailable",
+        "profile_forbidden"
+      ]
+    },
+    "profile.detachConnector": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision",
+      "errors": ["profile_not_found", "profile_store_unavailable", "profile_forbidden"]
+    },
+    "connector.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["connector_store_unavailable"]
+    },
+    "connector.create": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision",
+      "answeredWithin": 70,
+      "errors": [
+        "connector_not_found",
+        "connector_owner_not_found",
+        "connector_url_invalid",
+        "connector_capacity",
+        "connector_store_unavailable",
+        "connector_forbidden",
+        "github_app_not_registered",
+        "github_app_unavailable",
+        "github_installation_unknown"
+      ]
+    },
+    "connector.remove": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision",
+      "answeredWithin": 70,
+      "errors": [
+        "connector_not_found",
+        "connector_in_use",
+        "connector_store_unavailable",
+        "connector_forbidden"
+      ]
+    },
     "conversation.setProfile": { "changes": true, "repeat": "once" },
-    "connector.authorize": { "changes": true, "repeat": "once" },
-    "connector.revoke": { "changes": true, "repeat": "once" },
-    "githubApp.read": { "changes": false, "repeat": "safe" },
-    "githubApp.register": { "changes": true, "repeat": "once" },
+    "connector.authorize": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 120,
+      "errors": [
+        "connector_not_found",
+        "connector_registration_unsupported",
+        "connector_discovery_failed",
+        "connector_capacity",
+        "connector_store_unavailable",
+        "connector_forbidden"
+      ]
+    },
+    "connector.revoke": {
+      "changes": true,
+      "repeat": "once",
+      "answeredWithin": 70,
+      "errors": [
+        "connector_not_found",
+        "connector_store_unavailable",
+        "connector_forbidden"
+      ]
+    },
+    "githubApp.read": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "connector_store_unavailable",
+        "connector_forbidden",
+        "github_app_unavailable"
+      ]
+    },
+    "githubApp.register": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "connector_store_unavailable",
+        "connector_forbidden",
+        "github_app_unavailable"
+      ]
+    },
     "nessaCloud.status": { "changes": false, "repeat": "safe" },
     "nessaCloud.signIn": { "changes": true, "repeat": "once" },
     "nessaCloud.cancelSignIn": { "changes": true, "repeat": "once" },

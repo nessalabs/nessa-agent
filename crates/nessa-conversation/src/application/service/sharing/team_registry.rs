@@ -1,6 +1,6 @@
 use super::super::{ConversationCaller, ConversationService};
 use crate::application::agent_profiles::{
-    AgentProfile, OrganizationGroups, ProfileApplied, ProfileChange, TeamProfiles,
+    AgentProfile, OrganizationGroups, ProfileApplied, ProfileChange, ProfileRefusal, TeamProfiles,
 };
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
@@ -12,20 +12,53 @@ use nessa_auth::domain::{AppNamespace, GroupId, MembershipRole, OwnerRef};
 use nessa_conversation_core::ConversationId;
 use nessa_deployment_core::Revision;
 use nessa_mcp_authorization::application::team_connectors::{
-    ConnectorApplied, ConnectorChange, ConnectorId, ConnectorSet, TeamConnector, TeamStoreError,
-    GITHUB_APP_KIND,
+    ConnectorApplied, ConnectorChange, ConnectorId, ConnectorRefusal, ConnectorSet, TeamConnector,
+    TeamStoreError, GITHUB_APP_KIND,
 };
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TeamRegistryError {
+    Invalid,
     Forbidden,
     OwnerNotFound,
     NotAttachable,
+    AgentUnsupported,
+    ModelUnknown,
+    ProfileNotFound,
+    ProfileInUse,
+    ProfileCapacity,
+    ConnectorNotFound,
+    ConnectorInUse,
+    ConnectorCapacity,
     Stale(Revision),
     Reused,
-    Refused(&'static str),
     Unavailable,
+    Unsettled,
+}
+
+impl From<ProfileRefusal> for TeamRegistryError {
+    fn from(refusal: ProfileRefusal) -> Self {
+        match refusal {
+            ProfileRefusal::NotFound => Self::ProfileNotFound,
+            ProfileRefusal::AgentUnsupported => Self::AgentUnsupported,
+            ProfileRefusal::OwnerFixed => Self::Invalid,
+            ProfileRefusal::InUse => Self::ProfileInUse,
+            ProfileRefusal::Capacity => Self::ProfileCapacity,
+            ProfileRefusal::ConnectorNotFound => Self::ConnectorNotFound,
+        }
+    }
+}
+
+impl From<ConnectorRefusal> for TeamRegistryError {
+    fn from(refusal: ConnectorRefusal) -> Self {
+        match refusal {
+            ConnectorRefusal::NotFound => Self::ConnectorNotFound,
+            ConnectorRefusal::InUse => Self::ConnectorInUse,
+            ConnectorRefusal::Capacity => Self::ConnectorCapacity,
+            ConnectorRefusal::IdTaken => Self::Reused,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -72,6 +105,26 @@ fn unseen() -> Revision {
 fn store(error: TeamStoreError) -> TeamRegistryError {
     tracing::warn!(%error, "team registry could not be read or saved");
     TeamRegistryError::Unavailable
+}
+
+fn saving(error: TeamStoreError) -> TeamRegistryError {
+    let settled = matches!(error, TeamStoreError::Deposed);
+    let unavailable = store(error);
+    if settled {
+        unavailable
+    } else {
+        TeamRegistryError::Unsettled
+    }
+}
+
+fn asked_before(
+    repeat: Result<RegistryApplied, TeamRegistryError>,
+) -> Option<Result<RegistryApplied, TeamRegistryError>> {
+    match repeat {
+        Err(TeamRegistryError::Stale(_)) => None,
+        Err(TeamRegistryError::Unsettled) => Some(Err(TeamRegistryError::Unavailable)),
+        settled => Some(settled),
+    }
 }
 
 const GITHUB_APP_RESOURCE: &str = "github-app";
@@ -266,7 +319,7 @@ impl ConversationService {
                         .await
                         .map_err(|_| TeamRegistryError::Unavailable)?
                         .filter(|record| record.organization() == organization)
-                        .ok_or(TeamRegistryError::Refused("invalid_request"))?;
+                        .ok_or(TeamRegistryError::Invalid)?;
                 self.access()
                     .admit(&record, caller)
                     .map_err(|refusal| listing_refusal(ConversationError::from(refusal)))?;
@@ -332,12 +385,9 @@ impl ConversationService {
         let team = self.team()?;
         let organization = &who.caller.organization_id;
         let request = &kept_request(who.caller, request);
-        match self
-            .profile_settled(organization, unseen(), request, change.clone())
-            .await
-        {
-            Err(TeamRegistryError::Stale(_)) => {}
-            settled => return settled,
+        let repeat = self.profile_settled(organization, unseen(), request, change.clone());
+        if let Some(settled) = asked_before(repeat.await) {
+            return settled;
         }
         now?;
         let groups = self.organization_groups(who.caller).await?;
@@ -371,16 +421,16 @@ impl ConversationService {
                     .profile_settled(organization, expected, request, change)
                     .await
             }
-            (_, _) => return Err(TeamRegistryError::Refused("profile_not_found")),
+            (_, _) => return Err(TeamRegistryError::ProfileNotFound),
         };
         let allowed = match &change {
             ProfileChange::Attach(_, connector) => {
                 let connectors = team.connectors.read(organization).await.map_err(store)?;
                 let Some(attached) = connectors.connectors.get(connector) else {
-                    return Err(TeamRegistryError::Refused("connector_not_found"));
+                    return Err(TeamRegistryError::ConnectorNotFound);
                 };
                 if !self.connector_allowed(who, AccessAction::ConnectorRead, attached, &groups)? {
-                    return Err(TeamRegistryError::Refused("connector_not_found"));
+                    return Err(TeamRegistryError::ConnectorNotFound);
                 }
                 let connector_owner = OwnerRef::Group(attached.owner.clone());
                 let fact = ConnectorFact {
@@ -423,7 +473,7 @@ impl ConversationService {
             .profiles
             .apply(organization, expected, request, change)
             .await
-            .map_err(store)?
+            .map_err(saving)?
         {
             ProfileApplied::Committed(revision) => Ok(RegistryApplied {
                 applied: true,
@@ -435,7 +485,7 @@ impl ConversationService {
             }),
             ProfileApplied::Stale(revision) => Err(TeamRegistryError::Stale(revision)),
             ProfileApplied::Reused => Err(TeamRegistryError::Reused),
-            ProfileApplied::Refused(refusal) => Err(TeamRegistryError::Refused(refusal.code())),
+            ProfileApplied::Refused(refusal) => Err(refusal.into()),
         }
     }
 
@@ -493,12 +543,9 @@ impl ConversationService {
         let team = self.team()?;
         let organization = &who.caller.organization_id;
         let request = &kept_request(who.caller, request);
-        match self
-            .connector_settled(organization, unseen(), request, change.clone())
-            .await
-        {
-            Err(TeamRegistryError::Stale(_)) => {}
-            settled => return settled,
+        let repeat = self.connector_settled(organization, unseen(), request, change.clone());
+        if let Some(settled) = asked_before(repeat.await) {
+            return settled;
         }
         let groups = self.organization_groups(who.caller).await?;
         let set = team.connectors.read(organization).await.map_err(store)?;
@@ -525,7 +572,7 @@ impl ConversationService {
                     .connector_settled(organization, expected, request, change)
                     .await
             }
-            (_, _) => return Err(TeamRegistryError::Refused("connector_not_found")),
+            (_, _) => return Err(TeamRegistryError::ConnectorNotFound),
         };
         if !self.connector_allowed(who, AccessAction::ConnectorManage, &subject, &groups)? {
             return Err(TeamRegistryError::Forbidden);
@@ -590,10 +637,10 @@ impl ConversationService {
             return Err(TeamRegistryError::Stale(set.revision));
         }
         let Some(kept) = set.connectors.get(id) else {
-            return Err(TeamRegistryError::Refused("connector_not_found"));
+            return Err(TeamRegistryError::ConnectorNotFound);
         };
         if !self.connector_allowed(who, AccessAction::ConnectorRead, kept, &groups)? {
-            return Err(TeamRegistryError::Refused("connector_not_found"));
+            return Err(TeamRegistryError::ConnectorNotFound);
         }
         if !self.connector_allowed(who, AccessAction::ConnectorManage, kept, &groups)? {
             return Err(TeamRegistryError::Forbidden);
@@ -613,7 +660,7 @@ impl ConversationService {
             .connectors
             .apply(organization, expected, request, change)
             .await
-            .map_err(store)?
+            .map_err(saving)?
         {
             ConnectorApplied::Committed(revision) => Ok(RegistryApplied {
                 applied: true,
@@ -625,7 +672,7 @@ impl ConversationService {
             }),
             ConnectorApplied::Stale(revision) => Err(TeamRegistryError::Stale(revision)),
             ConnectorApplied::Reused => Err(TeamRegistryError::Reused),
-            ConnectorApplied::Refused(refusal) => Err(TeamRegistryError::Refused(refusal.code())),
+            ConnectorApplied::Refused(refusal) => Err(refusal.into()),
         }
     }
 }
@@ -635,7 +682,7 @@ fn listing_refusal(error: ConversationError) -> TeamRegistryError {
         ConversationError::Unavailable
         | ConversationError::Metadata
         | ConversationError::Storage(_) => TeamRegistryError::Unavailable,
-        _ => TeamRegistryError::Refused("invalid_request"),
+        _ => TeamRegistryError::Invalid,
     }
 }
 

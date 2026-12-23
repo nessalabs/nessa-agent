@@ -56,6 +56,11 @@ export const methodErrorEnums = {
   ],
   ChangesErrorCode: ["changes."],
   ChannelErrorCode: ["channel.", "owner."],
+  DeviceGrantErrorCode: [
+    "conversation.share",
+    "conversation.unshare",
+    "conversation.shares",
+  ],
   CloudBoxErrorCode: ["cloud.boxes."],
   ComputeErrorCode: ["compute."],
   CloudErrorCode: ["cloud.read", "cloud.choose"],
@@ -74,6 +79,7 @@ export const methodErrorEnums = {
   EnterpriseLeaveErrorCode: ["enterprise.leave"],
   EnterpriseJoinErrorCode: enterpriseInviteMethods,
   EnterpriseAdminErrorCode: enterpriseAdminMethods,
+  FolderGrantErrorCode: ["directory.share", "directory.revoke", "directory.grants"],
   FollowErrorCode: ["agents.follow", "artifact.follow", "grants.follow", "issue.follow"],
   GithubErrorCode: ["github."],
   GroupErrorCode: ["group."],
@@ -133,6 +139,7 @@ export const methodErrorEnums = {
   TabErrorCode: ["tab.open"],
   TerminalErrorCode: ["terminal."],
   VaultErrorCode: ["vault."],
+  VisitorStatementErrorCode: ["visitor.statement"],
 }
 
 export function errorEnumsByMethod(methods, defs, table = methodErrorEnums) {

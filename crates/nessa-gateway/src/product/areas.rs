@@ -58,6 +58,21 @@ answered_by_areas! {
     ConversationArchive
     ConversationUnarchive
     ConversationDelete
+    ConversationShare
+    ConversationUnshare
+    ConversationShares
+    ProfileList
+    ProfileSave
+    ProfileRemove
+    ProfileAttachConnector
+    ProfileDetachConnector
+    ConnectorList
+    ConnectorCreate
+    ConnectorRemove
+    ConnectorAuthorize
+    ConnectorRevoke
+    GithubAppRead
+    GithubAppRegister
     ConversationPermissionRules
     ConversationRevokePermissionRule
     ReplyStyleRead
@@ -86,6 +101,7 @@ answered_by_areas! {
     McpServersRevoke
     OwnerChoices
     OwnerPeople
+    OwnerTransfer
     PersonRename
     PersonMembership
     PersonInvite
@@ -129,11 +145,22 @@ answered_by_areas! {
     GuestKey
     GuestDial
     GuestHangUp
+    GuestRefresh
+    VisitorStatement
     CredentialIssue
     CredentialIssueWindow
     CredentialList
     CredentialRevoke
     BrowserLoginCode
+    ShareGrant
+    ShareRevoke
+    ShareList
+    ShareReceived
+    ShareChats
+    ShareCandidates
+    DirectoryShare
+    DirectoryRevoke
+    DirectoryGrants
     RecordList
     RecordRead
     RecordWrite

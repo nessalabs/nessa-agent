@@ -1305,6 +1305,11 @@ pub(super) async fn product_state(
     let visitor_policy: Arc<dyn nessa_enterprise::application::VisitorPolicyEvaluator> = Arc::new(
         nessa_enterprise::infrastructure::cedar::CedarVisitorPolicy::new().map_err(setup_error)?,
     );
+    let offers = Arc::new(nessa_gateway_people::EnterpriseOffers::new(
+        linked.clone(),
+        visitor_offers.clone(),
+        visitor_policy.clone(),
+    ));
     let visitor_roster = Arc::new(nessa_enterprise::link::visitor::VisitorRoster::new(
         nessa_enterprise::link::visitor::VisitorRosterConfig {
             view_cache: enterprise.link.cache().clone(),
@@ -1341,8 +1346,6 @@ pub(super) async fn product_state(
         policy: visitor_policy,
         origin: visitor_origin,
         statement_signer,
-        offer_sync: tokio::sync::Mutex::new(()),
-        offer_reconcile_wake: tokio::sync::Notify::new(),
     }));
     product = product.with_people(Arc::new(
         nessa_enterprise::link::application::ViewCachePersonNames::new(
@@ -1568,60 +1571,15 @@ pub(super) async fn product_state(
         if let Some((tickets, audit)) = resource_route {
             product = product.with_resource_tickets(tickets, audit);
         }
-        if let (Some(service), Some(enterprise), Some(visitor_rt)) = (
-            product.conversation.service.as_ref(),
-            product.accounts.enterprise.as_ref(),
-            product.accounts.visitor.as_ref(),
-        ) {
-            let mut views = enterprise.link.cache().subscribe_views();
-            let mut pending = nessa_gateway::product::restore_enterprise_offers(
-                service,
-                &organization,
-                enterprise,
-                visitor_rt,
-                product.clock.unix_milliseconds(),
-            )
-            .await;
-            let service = service.clone();
-            let organization = organization.clone();
-            let enterprise = enterprise.clone();
-            let visitor_rt = visitor_rt.clone();
+        if let Some(service) = product.conversation.service.clone() {
             let clock = product.clock.clone();
-            leader.scheduler().spawn(
-                "enterprise_offer_reconcile",
-                Box::pin(async move {
-                    loop {
-                        if pending {
-                            tokio::select! {
-                                res = views.changed() => {
-                                    if res.is_err() {
-                                        break;
-                                    }
-                                }
-                                () = visitor_rt.offer_reconcile_wake.notified() => {}
-                                () = nessa_timer::clock::sleep(std::time::Duration::from_secs(5)) => {}
-                            }
-                        } else {
-                            tokio::select! {
-                                res = views.changed() => {
-                                    if res.is_err() {
-                                        break;
-                                    }
-                                }
-                                () = visitor_rt.offer_reconcile_wake.notified() => {}
-                            }
-                        }
-                        pending = nessa_gateway::product::restore_enterprise_offers(
-                            &service,
-                            &organization,
-                            &enterprise,
-                            &visitor_rt,
-                            clock.unix_milliseconds(),
-                        )
-                        .await;
-                    }
-                }),
-            );
+            let following = offers
+                .clone()
+                .restore_and_follow(service, organization.clone(), clock);
+            let following = Box::pin(following.await);
+            leader
+                .scheduler()
+                .spawn("enterprise_offer_reconcile", following);
         }
         if let Some(settings) = mcp_server_settings {
             product = product.with_mcp_server_settings(settings);
@@ -1638,6 +1596,7 @@ pub(super) async fn product_state(
         org_registry.clone(),
         attest,
         prover,
+        offers,
     ) {
         product = product.with_areas(people);
     }

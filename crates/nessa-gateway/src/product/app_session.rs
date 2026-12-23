@@ -649,10 +649,6 @@ async fn dispatch(
         AppRightGroup::Workspace if method == ProductMethod::TabOpen => {
             app_tabs::answer(state, session, &frame.id).await
         }
-        AppRightGroup::Sharing => {
-            let person = session.binding().person();
-            super::shares::dispatch(state, app, Some(person), frame).await
-        }
         AppRightGroup::Terminals => {
             let link = state.terminals.hub.as_ref().map(|hub| {
                 let as_principal = |principal: &str| crate::terminal::TerminalOwner {
@@ -677,7 +673,7 @@ async fn dispatch(
             let person = session.binding().person();
             super::workspace::control(state, app, Some(person), frame).await
         }
-        AppRightGroup::Records => nothing_done(&frame.id, "forbidden"),
+        AppRightGroup::Records | AppRightGroup::Sharing => nothing_done(&frame.id, "forbidden"),
         AppRightGroup::Issues => match own_project {
             Some(project) => {
                 super::issues::dispatch_for_app(state, session, journal, project, frame).await

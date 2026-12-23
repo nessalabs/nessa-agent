@@ -1,5 +1,8 @@
 use super::*;
-use nessa_gateway_people::{GatewayProver, LinkingArea, ThisGateway};
+use nessa_contract_people::shapes::ShareChatsResult;
+use nessa_gateway_people::{
+    GatewayProver, GuestSessionArea, GuestSessions, LinkingArea, NotShared, SharedChats, SharingArea, ThisGateway,
+};
 use crate::conversation::application::{
     ResourceShareChange, ResourceShareTransition, ResourceShares, SharedTarget,
 };
@@ -8,7 +11,7 @@ use nessa_auth::adapters::guest_roster::GuestRoster;
 use nessa_auth::adapters::org_statement::{seal, SignerError, StatementSigner};
 use nessa_auth::adapters::pairing::NativeIdentity;
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
-use nessa_auth::application::org_link::{OrgLink, OrgLinkParts};
+use nessa_auth::application::org_link::{OrgLink, OrgLinkParts, OrgLinks};
 use nessa_auth::application::pairing::PrivateKeyMaterial;
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
 use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, StatementKind};
@@ -256,11 +259,24 @@ async fn linked() -> Linked {
         people: fixture.state.owner_phone.purpose.clone(),
     });
     registered.access = Arc::new(RegistryOnly(fixture.state.access.clone()));
+    let sessions = Arc::new(
+        DurableSessionJournal::new(journal.path().join("sessions"), fixture.state.clock.clone())
+            .unwrap(),
+    );
+    let guest_sessions = GuestSessionArea {
+        sessions: Some(Arc::new(GuestSessions {
+            roster: roster.clone(),
+            this_gateway: org.gateway,
+            organization: organization.clone(),
+            audience: fixture.state.audience().clone(),
+            links: Arc::new(HeldLink(fixture.service.clone())),
+            journal: sessions.clone(),
+            clock: fixture.state.clock.clone(),
+        })),
+    };
     let state = registered
-        .with_session_journal(Arc::new(
-            DurableSessionJournal::new(journal.path().join("sessions"), fixture.state.clock.clone())
-                .unwrap(),
-        ))
+        .with_areas(guest_sessions.routes())
+        .with_session_journal(sessions)
         .with_guests(Arc::new(GuestRoutes {
             roster,
             this_gateway: org.gateway,
@@ -276,11 +292,37 @@ async fn linked() -> Linked {
     }
 }
 
+struct HeldLink(Arc<ConversationService>);
+
+impl OrgLinks for HeldLink {
+    fn current(&self) -> PortFuture<'_, Option<OrgLink>, AccessError> {
+        Box::pin(async move { crate::product::ServiceLinks(&self.0).current().await })
+    }
+}
+
 struct NoProof;
 
 impl GatewayProver for NoProof {
     fn prove(&self, _: &OrganizationId, _: &PrincipalId, _: u64) -> Option<[u8; 64]> {
         None
+    }
+}
+
+struct ProjectChats(Arc<ConversationService>);
+
+#[async_trait::async_trait]
+impl SharedChats for ProjectChats {
+    async fn in_project(
+        &self,
+        caller: &nessa_gateway_frame::Caller,
+        project: &str,
+    ) -> Result<ShareChatsResult, NotShared> {
+        let by = crate::conversation::application::ConversationCaller::signed_in(caller.session(), caller.frame().to_owned());
+        let read = self.0.shared_chats(&by, project).await?;
+        Ok(ShareChatsResult {
+            chats: read.chats.into_iter().map(crate::product::wire_summary).collect(),
+            complete: read.complete,
+        })
     }
 }
 
@@ -1060,6 +1102,16 @@ async fn a_guest_lists_the_chats_of_a_project_shared_with_it() {
         ..
     } = linked().await;
     let outside = fixture.create().await;
+    let folder = TempDir::new().unwrap();
+    let sharing = SharingArea {
+        shares: Some(fixture.service.clone()),
+        chats: Some(Arc::new(ProjectChats(fixture.service.clone()))),
+        groups: crate::product::groups::registry(&folder),
+        admission: None,
+        offers: None,
+        clock: state.clock.clone(),
+    };
+    let state = state.with_areas(sharing.routes());
     let now = state.clock.unix_milliseconds();
     let key = identity(43).device_key();
     let mut guest = Guest::open(state.clone(), key);

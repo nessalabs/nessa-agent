@@ -6,16 +6,12 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use futures_util::StreamExt;
-use nessa_auth::adapters::org_statement::{open, seal, StatementSigner};
-use nessa_auth::application::session::{
-    AuthenticatedSession, SessionEnd, SessionEvent, SessionKind, SessionRecord, VisitorRecordFacts,
-};
-use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, MAX_SESSION_LIFE_MS};
+use nessa_auth::adapters::org_statement::{open, StatementSigner};
+use nessa_auth::application::session::{AuthenticatedSession, SessionEnd};
 use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
-use nessa_contract_people::shapes::{VisitorStatementParams, VisitorStatementResult};
-use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
-use nessa_enterprise::domain::{vouch_facts, PersonId, ShareSubject, Sharing, VisitorVouchFacts};
+use nessa_auth::domain::{GroupId, OrganizationId};
+use nessa_enterprise::application::VisitorPolicyEvaluator;
+use nessa_enterprise::domain::{PersonId, ShareSubject};
 use nessa_enterprise::link::visitor::{
     sharing_out_now as linked_sharing_out, verify_dial_proof, OfferLedger, VisitorAdmitError,
     VisitorGate, VisitorRoster, VisitorSession,
@@ -36,8 +32,6 @@ pub struct VisitorRuntime {
     pub policy: Arc<dyn VisitorPolicyEvaluator>,
     pub origin: String,
     pub statement_signer: Arc<dyn StatementSigner>,
-    pub offer_sync: tokio::sync::Mutex<()>,
-    pub offer_reconcile_wake: tokio::sync::Notify,
 }
 
 #[derive(Deserialize)]
@@ -92,199 +86,6 @@ struct VisitorStatusResult {
     person: String,
     dialed_revision: u64,
     until_ms: u64,
-}
-
-pub async fn handle_vouch(
-    state: &ProductRouteState,
-    session: &AuthenticatedSession,
-    has_grant: bool,
-    frame: RequestFrame,
-) -> OutgoingMessage {
-    let Ok(params) = serde_json::from_value::<VisitorStatementParams>(frame.params) else {
-        return failure(&frame.id, "invalid_request");
-    };
-    let Some(toward) = OrganizationId::new(params.toward).ok() else {
-        return failure(&frame.id, "invalid_request");
-    };
-    let Some(window_key) = DeviceKey::from_hex(&params.window_key) else {
-        return failure(&frame.id, "invalid_request");
-    };
-    let (Some(enterprise), Some(visitor_rt)) = (
-        state.accounts.enterprise.as_ref(),
-        state.accounts.visitor.as_ref(),
-    ) else {
-        return failure(&frame.id, "unavailable");
-    };
-
-    let caller_principal = session.context().principal_id();
-    let resolved_person = enterprise.local_person(caller_principal).await;
-    let snapshot = enterprise
-        .registry
-        .snapshot(enterprise.link.organization())
-        .await
-        .ok();
-    let now_ms = state.clock.unix_milliseconds();
-    let view = enterprise.link.cache().held();
-    let registry_revision = snapshot.as_ref().map_or(0, |snap| snap.revision);
-
-    let (vouch_check, person_id, target_origin, effective_sharing_in, view_ent, view_rev) =
-        match view.as_ref() {
-            Some(view) => {
-                let (check, pid) = match resolved_person {
-                    Some(person_id) => (
-                        vouch_facts(view, &person_id, &toward, now_ms),
-                        Some(person_id),
-                    ),
-                    None => (
-                        nessa_enterprise::domain::VouchFacts {
-                            target_joined: toward != *view.organization()
-                                && view.is_joined(&toward),
-                            active_member_here: false,
-                            view_fresh: nessa_enterprise::domain::fresh(view, now_ms),
-                        },
-                        None,
-                    ),
-                };
-                let sharing_in = snapshot
-                    .as_ref()
-                    .and_then(|snap| snap.rule.as_ref())
-                    .map(|rule| rule.sharing_in)
-                    .unwrap_or_else(|| view.policy().sharing_in == Sharing::On);
-                let origin = view
-                    .org(&toward)
-                    .and_then(|entry| entry.origin.as_ref())
-                    .map(|origin| origin.as_str().to_owned());
-                (
-                    check,
-                    pid,
-                    origin,
-                    sharing_in,
-                    view.enterprise().as_str().to_owned(),
-                    view.revision().get(),
-                )
-            }
-            None => (
-                nessa_enterprise::domain::VouchFacts {
-                    target_joined: false,
-                    active_member_here: false,
-                    view_fresh: false,
-                },
-                resolved_person,
-                None,
-                false,
-                String::new(),
-                0,
-            ),
-        };
-
-    let facts = VisitorVouchFacts {
-        is_person_session: session.kind() == SessionKind::Person,
-        has_grant,
-        view_fresh: vouch_check.view_fresh,
-        target_joined: vouch_check.target_joined,
-        active_member_here: vouch_check.active_member_here,
-        sharing_in_on: effective_sharing_in,
-        target_has_origin: target_origin.is_some(),
-    };
-    if let VisitorDecision::Deny(code) = visitor_rt.policy.evaluate_vouch(&facts) {
-        if let Some(journal) = state.accounts.sessions.as_ref() {
-            let static_code = vouch_code(&code);
-            let person_principal = person_id
-                .as_ref()
-                .and_then(|pid| PrincipalId::new(pid.as_str()).ok())
-                .unwrap_or_else(|| caller_principal.clone());
-            let record = build_vouch_record(VouchRecordInput {
-                event: SessionEvent::VouchRefused(static_code),
-                kind: session.kind(),
-                credential: session.context().credential_id(),
-                caller_principal,
-                organization: enterprise.link.organization(),
-                person: person_principal,
-                window_key,
-                enterprise: view_ent,
-                statement_view_revision: view_rev,
-                registry_revision,
-                toward: &toward,
-                rule: Some(static_code),
-                until_ms: 0,
-            });
-            let _ = journal.record(record).await;
-        }
-        return failure(&frame.id, &code);
-    }
-
-    let (Some(view), Some(person_id), Some(origin)) = (view, person_id, target_origin) else {
-        return failure(&frame.id, "unavailable");
-    };
-    let groups: Vec<GroupId> = snapshot
-        .as_ref()
-        .map(|snap| {
-            snap.teams
-                .iter()
-                .filter(|team| {
-                    team.members
-                        .iter()
-                        .any(|m| m.as_str() == person_id.as_str() || m == caller_principal)
-                })
-                .map(|team| team.group.clone())
-                .collect()
-        })
-        .unwrap_or_default();
-    let until_ms = now_ms.saturating_add(MAX_SESSION_LIFE_MS);
-    let Ok(person_principal) = PrincipalId::new(person_id.as_str()) else {
-        return failure(&frame.id, "unavailable");
-    };
-    let Ok(stmt) = OrgStatement::new(
-        enterprise.link.organization().clone(),
-        visitor_rt.statement_signer.public_key(),
-        now_ms,
-        until_ms,
-        StatementBody::VisitorSession {
-            person: person_principal.clone(),
-            window_key,
-            toward: toward.clone(),
-            enterprise: view.enterprise().as_str().to_owned(),
-            view_revision: view.revision().get(),
-            registry_revision,
-            groups,
-        },
-    ) else {
-        return failure(&frame.id, "unavailable");
-    };
-
-    let Ok(sealed) = seal(&stmt, visitor_rt.statement_signer.as_ref()) else {
-        return failure(&frame.id, "unavailable");
-    };
-
-    if let Some(journal) = state.accounts.sessions.as_ref() {
-        let record = build_vouch_record(VouchRecordInput {
-            event: SessionEvent::Vouched,
-            kind: SessionKind::Person,
-            credential: session.context().credential_id(),
-            caller_principal,
-            organization: enterprise.link.organization(),
-            person: person_principal,
-            window_key,
-            enterprise: view.enterprise().as_str().to_owned(),
-            statement_view_revision: view.revision().get(),
-            registry_revision,
-            toward: &toward,
-            rule: None,
-            until_ms,
-        });
-        if journal.record(record).await.is_err() {
-            return failure(&frame.id, "unavailable");
-        }
-    }
-
-    success(
-        &frame.id,
-        &VisitorStatementResult {
-            statement: sealed,
-            until_ms,
-            origin,
-        },
-    )
 }
 
 pub async fn visitor_session_upgrade(
@@ -521,9 +322,6 @@ pub(super) async fn shared_answer(
     let answer = match way_in::standing(state, identity, &frame).await {
         Err(code) => nothing_done(&frame.id, code),
         Ok(initiation) => match method.as_str() {
-            "share.received" | "share.chats" => {
-                super::shares::dispatch(state, identity, None, frame).await
-            }
             "artifact.read" => super::attachment::dispatch_read(state, identity, frame).await,
             _ => super::conversation::dispatch_from(state, identity, frame, initiation, None).await,
         },
@@ -702,123 +500,15 @@ fn decode_hex_64(hex: &str) -> Option<[u8; 64]> {
     Some(out)
 }
 
-fn vouch_code(code: &str) -> &'static str {
-    match code {
-        "not_person_session" => "not_person_session",
-        "grant_missing" => "grant_missing",
-        "view_too_old" => "view_too_old",
-        "target_not_joined" => "target_not_joined",
-        "not_active_member" => "not_active_member",
-        "sharing_in_off" => "sharing_in_off",
-        "target_has_no_origin" => "target_has_no_origin",
-        _ => "denied",
-    }
-}
-
-struct VouchRecordInput<'a> {
-    event: SessionEvent,
-    kind: SessionKind,
-    credential: &'a nessa_auth::domain::CredentialId,
-    caller_principal: &'a PrincipalId,
-    organization: &'a OrganizationId,
-    person: PrincipalId,
-    window_key: DeviceKey,
-    enterprise: String,
-    statement_view_revision: u64,
-    registry_revision: u64,
-    toward: &'a OrganizationId,
-    rule: Option<&'static str>,
-    until_ms: u64,
-}
-
-fn build_vouch_record(input: VouchRecordInput<'_>) -> SessionRecord {
-    SessionRecord {
-        event: input.event,
-        kind: input.kind,
-        session: input.credential.as_str().to_owned(),
-        credential: Some(input.credential.clone()),
-        principal: Some(input.caller_principal.clone()),
-        organization: Some(input.organization.clone()),
-        initiator: Some(input.caller_principal.clone()),
-        method: Some("visitor.statement".to_owned()),
-        guest: None,
-        visitor: Some(VisitorRecordFacts {
-            signer: input.organization.clone(),
-            person: input.person,
-            window_key: input.window_key,
-            enterprise: input.enterprise,
-            statement_view_revision: input.statement_view_revision,
-            registry_revision: input.registry_revision,
-            b_view_revision: 0,
-            subject: format!("org:{}", input.toward.as_str()),
-            dialed_revision: 0,
-            rule: input.rule,
-            until_ms: input.until_ms,
-        }),
-        bridge: None,
-        app: None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn vouch_records_attribute_initiator_to_caller_principal() {
-        let credential = nessa_auth::domain::CredentialId::new("cred_1").unwrap();
-        let caller = PrincipalId::new("person_caller").unwrap();
-        let org_a = OrganizationId::new("org_a").unwrap();
-        let org_b = OrganizationId::new("org_b").unwrap();
-        let window_key = DeviceKey::new([7u8; 32]);
-
-        let vouched = build_vouch_record(VouchRecordInput {
-            event: SessionEvent::Vouched,
-            kind: SessionKind::Person,
-            credential: &credential,
-            caller_principal: &caller,
-            organization: &org_a,
-            person: caller.clone(),
-            window_key,
-            enterprise: "ent_1".to_owned(),
-            statement_view_revision: 3,
-            registry_revision: 2,
-            toward: &org_b,
-            rule: None,
-            until_ms: 900_000,
-        });
-        assert_eq!(vouched.initiator.as_ref(), Some(&caller));
-        assert_eq!(vouched.principal.as_ref(), Some(&caller));
-        assert_eq!(vouched.method.as_deref(), Some("visitor.statement"));
-
-        let refused = build_vouch_record(VouchRecordInput {
-            event: SessionEvent::VouchRefused("sharing_in_off"),
-            kind: SessionKind::Person,
-            credential: &credential,
-            caller_principal: &caller,
-            organization: &org_a,
-            person: caller.clone(),
-            window_key,
-            enterprise: "ent_1".to_owned(),
-            statement_view_revision: 3,
-            registry_revision: 2,
-            toward: &org_b,
-            rule: Some("sharing_in_off"),
-            until_ms: 0,
-        });
-        assert_eq!(refused.initiator.as_ref(), Some(&caller));
-        assert_eq!(refused.principal.as_ref(), Some(&caller));
-        assert_eq!(refused.method.as_deref(), Some("visitor.statement"));
-    }
 
     struct TestClock(std::sync::atomic::AtomicU64);
 
     impl TestClock {
         fn new(now_ms: u64) -> Self {
             Self(std::sync::atomic::AtomicU64::new(now_ms))
-        }
-        fn set(&self, now_ms: u64) {
-            self.0.store(now_ms, std::sync::atomic::Ordering::Release);
         }
     }
 
@@ -961,92 +651,7 @@ mod tests {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn build_signed_view(
-        authority: &nessa_enterprise::infrastructure::signer::AuthoritySigner,
-        enterprise_id: &nessa_enterprise::domain::EnterpriseId,
-        org_a: &OrganizationId,
-        org_b: &OrganizationId,
-        person_id: &PersonId,
-        signer_key: DeviceKey,
-        revision: u64,
-        issued_at_ms: u64,
-        standing: nessa_enterprise::domain::Standing,
-    ) -> nessa_enterprise::application::SignedView {
-        use nessa_enterprise::domain::{
-            AuthorityTlsRoots, Binding, ClientId, EnterpriseName, EnterpriseView, IdentitySource,
-            Issuer, Membership, MembershipSource, OrgEntry, OrgKeys, OrgName, OrgPolicy, OrgState,
-            Revision, Subject, ViewParts, ViewPerson, DEFAULT_MAX_AGE_MS, DIGEST_BYTES,
-        };
-        use nessa_types::http_origin::HttpOrigin;
-        use std::collections::BTreeSet;
-
-        let people = vec![ViewPerson::from_parts(
-            person_id.clone(),
-            BTreeSet::from([Binding {
-                issuer: Issuer::new("https://idp.example").unwrap(),
-                client: ClientId::new("client-1").unwrap(),
-                subject: Subject::new("sub-ada").unwrap(),
-            }]),
-            None,
-            nessa_auth::domain::PersonName::new("Ada").unwrap(),
-            standing,
-            None,
-            Revision::FIRST,
-        )];
-        let memberships = BTreeSet::from([Membership {
-            person: person_id.clone(),
-            organization: org_a.clone(),
-        }]);
-        let orgs = vec![
-            OrgEntry {
-                organization: org_a.clone(),
-                name: OrgName::new("Org A").unwrap(),
-                state: OrgState::Joined,
-                keys: OrgKeys::new(vec![signer_key]).unwrap(),
-                origin: Some(HttpOrigin::parse("https://a.example").unwrap()),
-                effective_policy: OrgPolicy::OPEN,
-            },
-            OrgEntry {
-                organization: org_b.clone(),
-                name: OrgName::new("Org B").unwrap(),
-                state: OrgState::Joined,
-                keys: OrgKeys::new(vec![DeviceKey::new([2u8; 32])]).unwrap(),
-                origin: Some(HttpOrigin::parse("https://b.example").unwrap()),
-                effective_policy: OrgPolicy::OPEN,
-            },
-        ];
-        let view = EnterpriseView::new(ViewParts {
-            enterprise: enterprise_id.clone(),
-            name: EnterpriseName::new("Acme").unwrap(),
-            of_one: false,
-            organization: org_a.clone(),
-            revision: Revision::new(revision).unwrap(),
-            issued_at_ms,
-            max_age_ms: DEFAULT_MAX_AGE_MS,
-            identity: IdentitySource {
-                issuer: Issuer::new("https://idp.example").unwrap(),
-                client: ClientId::new("client-1").unwrap(),
-                membership: MembershipSource::TokenClaim,
-            },
-            directory_caught_up: true,
-            policy: OrgPolicy::OPEN,
-            orgs,
-            people,
-            memberships,
-            carried: BTreeSet::new(),
-            admins: BTreeSet::new(),
-            teams: Vec::new(),
-            team_members: Vec::new(),
-            offers: BTreeSet::new(),
-            recovery: None,
-            authority_tls_roots: AuthorityTlsRoots::single([1u8; DIGEST_BYTES]),
-            invites: Vec::new(),
-        });
-        authority.sign_view(view).unwrap()
-    }
-
-    async fn vouch_fixture(
+    async fn visitor_fixture(
         clock: Arc<TestClock>,
         view_cache: Arc<nessa_enterprise::link::application::ViewCache>,
         registry: Arc<dyn nessa_auth::application::org_publication::OrganizationRegistry>,
@@ -1178,158 +783,8 @@ mod tests {
             policy: visitor_policy,
             origin: "https://a.example".to_owned(),
             statement_signer,
-            offer_sync: tokio::sync::Mutex::new(()),
-            offer_reconcile_wake: tokio::sync::Notify::new(),
         }));
         (dir, state, session)
-    }
-
-    #[tokio::test]
-    async fn handle_vouch_resamples_clock_and_view_after_registry_reads() {
-        use nessa_auth::adapters::pairing::NativeIdentity;
-        use nessa_auth::application::org_publication::{
-            ExternalSignIn, OrganizationSnapshot, RegistryPerson,
-        };
-        use nessa_auth::application::pairing::PrivateKeyMaterial;
-        use nessa_enterprise::domain::{EnterpriseId, PinnedKeys, Standing, DEFAULT_MAX_AGE_MS};
-        use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
-        use zeroize::Zeroizing;
-
-        let enterprise_id = EnterpriseId::new("ent-1").unwrap();
-        let org_a = OrganizationId::new("org_a").unwrap();
-        let org_b = OrganizationId::new("org_b").unwrap();
-        let person_id = PersonId::from_random([9u8; 17]);
-        let signer = Arc::new(TestSigner(
-            NativeIdentity::restore(PrivateKeyMaterial::new(Zeroizing::new([3u8; 32]))).unwrap(),
-        ));
-        let authority = AuthoritySigner::ephemeral("org_a").unwrap();
-        let pinned = PinnedKeys::new(enterprise_id.clone(), org_a.clone(), authority.key());
-        let snapshot = OrganizationSnapshot {
-            revision: 1,
-            people: vec![RegistryPerson {
-                principal: PrincipalId::new("owner").unwrap(),
-                admin: false,
-                sign_in: Some(ExternalSignIn {
-                    issuer: "https://idp.example".to_owned(),
-                    subject: "sub-ada".to_owned(),
-                }),
-                name: None,
-            }],
-            teams: Vec::new(),
-            rule: None,
-        };
-
-        let vouch_frame = || -> RequestFrame {
-            serde_json::from_value(json!({
-                "type": "req",
-                "id": "r1",
-                "method": "visitor.statement",
-                "params": {
-                    "toward": "org_b",
-                    "windowKey": hex_encode(&[5u8; 32]),
-                }
-            }))
-            .unwrap()
-        };
-
-        let clock_expired = Arc::new(TestClock::new(1_000));
-        let cache_expired = Arc::new(nessa_enterprise::link::application::ViewCache::new(
-            pinned.clone(),
-            Arc::new(Ed25519ViewCheck),
-        ));
-        let _ = cache_expired.offer(&build_signed_view(
-            &authority,
-            &enterprise_id,
-            &org_a,
-            &org_b,
-            &person_id,
-            signer.public_key(),
-            1,
-            1_000,
-            Standing::Active,
-        ));
-        let clock_hook = clock_expired.clone();
-        let reg_expired = Arc::new(ShiftingRegistry {
-            snapshot: snapshot.clone(),
-            calls: std::sync::atomic::AtomicUsize::new(0),
-            on_second_snapshot: Some(Box::new(move || {
-                clock_hook.set(1_000 + DEFAULT_MAX_AGE_MS + 1);
-            })),
-        });
-        let (_dir1, state1, session1) = vouch_fixture(
-            clock_expired,
-            cache_expired,
-            reg_expired,
-            &org_a,
-            signer.public_key(),
-            signer.clone(),
-        )
-        .await;
-        let resp1 = handle_vouch(&state1, &session1, true, vouch_frame()).await;
-        match resp1 {
-            OutgoingMessage::Response(frame) => {
-                assert_eq!(
-                    frame.error.as_ref().map(|e| e.code.as_str()),
-                    Some("view_too_old")
-                );
-            }
-            OutgoingMessage::Event(_) => panic!("expected response frame"),
-        }
-
-        let clock_suspended = Arc::new(TestClock::new(1_000));
-        let cache_suspended = Arc::new(nessa_enterprise::link::application::ViewCache::new(
-            pinned,
-            Arc::new(Ed25519ViewCheck),
-        ));
-        let _ = cache_suspended.offer(&build_signed_view(
-            &authority,
-            &enterprise_id,
-            &org_a,
-            &org_b,
-            &person_id,
-            signer.public_key(),
-            1,
-            1_000,
-            Standing::Active,
-        ));
-        let suspended_view = build_signed_view(
-            &authority,
-            &enterprise_id,
-            &org_a,
-            &org_b,
-            &person_id,
-            signer.public_key(),
-            2,
-            1_000,
-            Standing::Suspended,
-        );
-        let cache_hook = cache_suspended.clone();
-        let reg_suspended = Arc::new(ShiftingRegistry {
-            snapshot,
-            calls: std::sync::atomic::AtomicUsize::new(0),
-            on_second_snapshot: Some(Box::new(move || {
-                let _ = cache_hook.offer(&suspended_view);
-            })),
-        });
-        let (_dir2, state2, session2) = vouch_fixture(
-            clock_suspended,
-            cache_suspended,
-            reg_suspended,
-            &org_a,
-            signer.public_key(),
-            signer,
-        )
-        .await;
-        let resp2 = handle_vouch(&state2, &session2, true, vouch_frame()).await;
-        match resp2 {
-            OutgoingMessage::Response(frame) => {
-                assert_eq!(
-                    frame.error.as_ref().map(|e| e.code.as_str()),
-                    Some("not_active_member")
-                );
-            }
-            OutgoingMessage::Event(_) => panic!("expected response frame"),
-        }
     }
 
     #[tokio::test]
@@ -1362,7 +817,7 @@ mod tests {
             calls: std::sync::atomic::AtomicUsize::new(0),
             on_second_snapshot: None,
         });
-        let (_dir, state, _session) = vouch_fixture(
+        let (_dir, state, _session) = visitor_fixture(
             Arc::new(TestClock::new(1_000)),
             cache,
             reg,

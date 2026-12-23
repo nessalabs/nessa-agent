@@ -3919,7 +3919,6 @@
   "gatewayReader": ["machines.read", "agents.read"],
   "secondChecks": {
     "guest_bridge_route.rs": { "owner.surface": "window.own" },
-    "shares.rs": { "owner.surface": "window.own" },
     "second_right.rs": { "owner.surface": "window.own" },
     "webhook_reset.rs": { "sessions.history": "sessions.history" },
     "page_builds.rs": { "artifacts.change": "artifacts.change" },
@@ -4137,6 +4136,7 @@
     "ConversationCommandReceipt": "SessionCommandReceipt",
     "ConversationReceiptParams": "SessionsGetReceiptParams",
     "ConversationReceiptResult": "SessionsGetReceiptResult",
+    "ConversationCapabilitiesRefusedDetails": "SessionCapabilitiesRefusedDetails",
     "ConversationSelectionErrorDetails": "SessionSelectionErrorDetails",
     "ConversationSelectionOutcome": "SessionSelectionOutcome",
     "ConversationPermissionSelectionState": "SessionPermissionSelectionState",
@@ -5248,6 +5248,23 @@
       "org_policy_capacity": "organization_policy_limit_reached"
     },
     "EnterpriseAdminErrorCode": { "revision_conflict": "revision_moved" },
+    "DeviceGrantErrorCode": {
+      "capabilities_refused": "capabilities_refused",
+      "conversation_deleted": "session_deleted",
+      "conversation_not_found": "session_not_found",
+      "conversation_storage_unavailable": "unavailable",
+      "conversations_not_configured": "not_supported",
+      "share_grant_changed": "revision_moved",
+      "share_target_not_paired": "device_not_paired"
+    },
+    "FolderGrantErrorCode": {
+      "directory_unavailable": "unavailable",
+      "not_a_file": "not_a_folder",
+      "not_found": "path_not_found",
+      "request_conflict": "request_reused",
+      "share_target_not_paired": "device_not_paired",
+      "unsupported": "folder_not_supported"
+    },
     "ShareErrorCode": {
       "share_changed": "revision_moved",
       "share_capacity": "share_limit_reached",
@@ -5490,6 +5507,7 @@
       "guest_unavailable": "unavailable"
     },
     "GuestErrorCode": { "guest_session_ended": "guest_ended" },
+    "VisitorStatementErrorCode": { "not_person_session": "not_a_person" },
     "BudgetErrorCode": {
       "revision_conflict": "revision_moved",
       "budget_capacity": "budget_limit_reached",
@@ -5497,7 +5515,6 @@
     },
     "ConnectorErrorCode": {
       "revision_conflict": "revision_moved",
-      "connector_busy": "busy",
       "connector_capacity": "connector_limit_reached",
       "connector_store_unavailable": "unavailable",
       "connector_forbidden": "not_allowed"

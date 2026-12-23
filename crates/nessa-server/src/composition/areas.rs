@@ -2,10 +2,15 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth::application::group_admin::OwnerWorkStores;
+use nessa_auth::application::org_link::{OrgLink, OrgLinks};
 use nessa_auth::application::org_publication::OrganizationRegistry;
+use nessa_auth::application::ports::{AccessError, Clock, PortFuture};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{CredentialId, PrincipalId};
-use nessa_conversation::application::ConversationService;
+use nessa_contract_people::shapes::ShareChatsResult;
+use nessa_conversation::application::{
+    ConversationCaller, ConversationError, ConversationService, GrantedShare, ReviewBoard,
+};
 use nessa_device_pairing::tunnel::application::{DeviceTunnelSecrets, SecretRevocation};
 use nessa_gateway::browser_session::application::{LoginCodeRefusal, LoginCodes};
 use nessa_gateway::browser_session::domain::value_objects::LoginGrant;
@@ -13,14 +18,21 @@ use nessa_gateway::browser_session::entrypoint::new_login_code;
 use nessa_gateway::guest_bridge::application::{DialRefusal, GuestBridges};
 use nessa_gateway::live_docs::DocHub;
 use nessa_gateway::product::visitor::VisitorRuntime;
-use nessa_gateway::product::{bridge_path, ProductRouteState, ServiceLinks};
-use nessa_gateway_frame::Routes;
+use nessa_gateway::product::{bridge_path, wire_summary, ProductRouteState, ServiceLinks};
+use nessa_gateway::webhooks::application::{AdmitDelivery, ShareWebhookConversation};
+use nessa_gateway::webhooks::infrastructure::WebhookRuntime;
+use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_people::{
-    AttestArea, BrowserLoginCodes, CredentialsArea, EnterpriseArea, GatewayProver, GroupsArea,
-    GuestVisits, LinkingArea, MintedCode, NotMinted, OrgAttest, OrgLinkKeeper, OrgPolicyArea,
-    OwnersArea, PeopleArea, Roster, RuleFollower, StillKept, ThisGateway, TunnelSecrets,
-    VisitRefusal, WhoReaches, Withdrawn,
+    AttestArea, BrowserLoginCodes, ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke,
+    ConnectorSignIns, CredentialsArea, EnterpriseArea, EnterpriseOffers, FolderGrants, FoldersArea,
+    GatewayProver, GroupsArea, GuestSessionArea, GuestSessions, GuestVisits, LinkingArea,
+    MintedCode, NotMinted, NotShared, OfferedModels, OrgAttest, OrgLinkKeeper, OrgPolicyArea,
+    OrganizationApp, OwnerTransfers, OwnersArea, PeopleArea, Roster, RuleFollower, SharedChats,
+    SharingArea, SignerSeal, StillKept, TeamArea, TeamGithub, TeamRegistry, ThisGateway,
+    TransferArea, TunnelSecrets, VisitRefusal, Voucher, VouchingArea, WebhookGrants, WhoReaches,
+    Withdrawn, WorkShares,
 };
+use nessa_types::agents::AgentId;
 
 pub(super) fn people(
     product: &ProductRouteState,
@@ -29,6 +41,7 @@ pub(super) fn people(
     registry: Arc<dyn OrganizationRegistry>,
     attest: Option<OrgAttest>,
     prover: Option<Arc<dyn GatewayProver>>,
+    offers: Arc<EnterpriseOffers>,
 ) -> Option<Routes> {
     let groups = product.accounts.groups.clone()?;
     let people = product.accounts.people.clone()?;
@@ -64,30 +77,221 @@ pub(super) fn people(
     });
     let service = product.conversation.service.clone();
     let guests = product.accounts.guests.as_ref();
-    let linking = LinkingArea {
-        links: service
-            .clone()
-            .map(|service| service as Arc<dyn OrgLinkKeeper>),
-        this_gateway: guests.zip(prover).map(|(guests, prover)| ThisGateway {
-            key: guests.this_gateway,
-            prover,
-            guests: guests.roster.clone(),
-        }),
-        visits: product
-            .accounts
-            .bridges
-            .clone()
-            .zip(service)
-            .map(|(bridges, service)| {
-                Arc::new(Bridges { bridges, service }) as Arc<dyn GuestVisits>
+    let linking =
+        LinkingArea {
+            links: service
+                .clone()
+                .map(|service| service as Arc<dyn OrgLinkKeeper>),
+            this_gateway: guests.zip(prover).map(|(guests, prover)| ThisGateway {
+                key: guests.this_gateway,
+                prover,
+                guests: guests.roster.clone(),
             }),
+            visits: product.accounts.bridges.clone().zip(service.clone()).map(
+                |(bridges, service)| Arc::new(Bridges { bridges, service }) as Arc<dyn GuestVisits>,
+            ),
+            clock: product.clock.clone(),
+        };
+    let sharing = SharingArea {
+        shares: service
+            .clone()
+            .map(|service| service as Arc<dyn WorkShares>),
+        chats: service
+            .clone()
+            .map(|service| Arc::new(ProjectChats(service)) as Arc<dyn SharedChats>),
+        groups: groups.groups.clone(),
+        admission: product.accounts.group_admission.clone(),
+        offers: Some(offers),
         clock: product.clock.clone(),
+    };
+    let read = product.reads.passive_read.as_ref();
+    let folders = FoldersArea {
+        grants: service.map(|service| service as Arc<dyn FolderGrants>),
+        devices: read.map(|(devices, _, _)| devices.clone()),
     };
     let own = groups.routes().join(owners.routes()).join(people.routes());
     let own = own.join(enterprise.routes()).join(org_policy.routes());
     let own = own.join(linking.routes());
+    let own = own.join(transfers(product)).join(visits(product));
     let own = own.join(credentials(product));
+    let own = own.join(chat_grants(product));
+    let own = own.join(sharing.routes());
+    let own = own.join(folders.routes());
     Some(own.join(attest.map_or_else(Routes::new, AttestArea::routes)))
+}
+
+pub(super) fn chat_grants(product: &ProductRouteState) -> Routes {
+    let read = product.reads.passive_read.as_ref();
+    let policy = product.reads.conversation_access.as_ref();
+    let grants = read
+        .zip(policy)
+        .map(|((devices, conversations, grants), policy)| {
+            Arc::new(ChatGrants {
+                conversations: conversations.clone(),
+                devices: devices.clone(),
+                grants: grants.clone(),
+                access: product.access.clone(),
+                gateway: product.gateway.clone(),
+                policy: policy.clone(),
+                inventory: product.conversation.fence_capture.clone(),
+            })
+        });
+    let webhooks = product.accounts.webhooks.clone();
+    let webhooks = webhooks.map(|runtime| {
+        Arc::new(RegisteredWebhooks {
+            runtime,
+            clock: product.clock.clone(),
+        }) as Arc<dyn WebhookGrants>
+    });
+    let rules = product.conversation.permission_rules.clone();
+    let area = ChatGrantsArea {
+        grants,
+        webhooks,
+        reviews: rules.map(|rules| rules as Arc<dyn ReviewBoard>),
+        clock: product.clock.clone(),
+    };
+    area.routes()
+}
+
+pub(super) fn team(product: &ProductRouteState) -> Routes {
+    let registry = product.conversation.service.clone();
+    let sign_ins = product.mcp.team.clone();
+    let github = product.mcp.github_app.clone();
+    let github = github.zip(product.mcp.github_tokens.clone());
+    let area = TeamArea {
+        registry: registry.map(|service| service as Arc<dyn TeamRegistry>),
+        access: product.access.clone(),
+        admission: product.accounts.group_admission.clone(),
+        models: Arc::new(ListedModels(product.clone())),
+        sign_ins: sign_ins.map(|team| team as Arc<dyn ConnectorSignIns>),
+        github: github.map(|(registrations, tokens)| {
+            Arc::new(OrganizationApp {
+                registrations,
+                tokens,
+            }) as Arc<dyn TeamGithub>
+        }),
+        clock: product.clock.clone(),
+    };
+    area.routes()
+}
+
+struct ListedModels(ProductRouteState);
+
+impl OfferedModels for ListedModels {
+    fn offers(&self, agent: AgentId, model: &str) -> Option<bool> {
+        let listed = self.0.agents_listing()?;
+        let mut offered = listed.agents.iter();
+        Some(offered.any(|option| {
+            let mut models = option.models.iter();
+            option.agent == agent.name() && models.any(|listed| listed.model_id == model)
+        }))
+    }
+}
+
+fn transfers(product: &ProductRouteState) -> Routes {
+    let service = product.conversation.service.clone();
+    let area = TransferArea {
+        transfers: service.map(|service| service as Arc<dyn OwnerTransfers>),
+        admission: product.accounts.group_admission.clone(),
+    };
+    area.routes()
+}
+
+fn visits(product: &ProductRouteState) -> Routes {
+    let accounts = &product.accounts;
+    let journal = accounts.sessions.as_ref();
+    let service = product.conversation.service.as_ref();
+    let guests = accounts.guests.as_ref().zip(journal).zip(service);
+    let sessions = guests.map(|((guests, journal), service)| {
+        Arc::new(GuestSessions {
+            roster: guests.roster.clone(),
+            this_gateway: guests.this_gateway,
+            organization: guests.organization.clone(),
+            audience: product.audience().clone(),
+            links: Arc::new(HeldLink(service.clone())),
+            journal: journal.clone(),
+            clock: product.clock.clone(),
+        })
+    });
+    let visitors = accounts.enterprise.as_ref().zip(accounts.visitor.as_ref());
+    let voucher = visitors
+        .zip(journal)
+        .map(|((linked, visitors), journal)| Voucher {
+            linked: linked.clone(),
+            policy: visitors.policy.clone(),
+            seal: Arc::new(SignerSeal(visitors.statement_signer.clone())),
+            journal: journal.clone(),
+        });
+    let vouching = VouchingArea {
+        voucher,
+        clock: product.clock.clone(),
+    };
+    GuestSessionArea { sessions }
+        .routes()
+        .join(vouching.routes())
+}
+
+struct HeldLink(Arc<ConversationService>);
+
+impl OrgLinks for HeldLink {
+    fn current(&self) -> PortFuture<'_, Option<OrgLink>, AccessError> {
+        Box::pin(async move { ServiceLinks(&self.0).current().await })
+    }
+}
+
+struct RegisteredWebhooks {
+    runtime: Arc<WebhookRuntime>,
+    clock: Arc<dyn Clock>,
+}
+
+#[async_trait]
+impl WebhookGrants for RegisteredWebhooks {
+    async fn is_webhook(&self, credential: &CredentialId) -> Result<bool, ConversationError> {
+        let kept = self.runtime.is_webhook(credential).await;
+        kept.map_err(|_| ConversationError::Metadata)
+    }
+
+    async fn share(
+        &self,
+        grants: Arc<ChatGrants>,
+        grant: ChatGrant,
+    ) -> Result<GrantedShare, ConversationError> {
+        let (runtime, clock) = (self.runtime.clone(), self.clock.clone());
+        let work = async move {
+            let admission = AdmitDelivery {
+                credentials: runtime.credentials(),
+                grants: grants.grants.as_ref(),
+                conversations: grants.conversations.as_ref(),
+                policy: grants.policy.as_ref(),
+                clock: clock.as_ref(),
+                gateway: &grants.gateway,
+            };
+            let share = ShareWebhookConversation {
+                registrations: runtime.store(),
+                admission,
+            };
+            let shared = share.execute(
+                grant.caller,
+                grant.chat,
+                grant.credential,
+                grant.capabilities,
+                grant.policy,
+                grant.expected_revision,
+                grant.at_ms,
+            );
+            shared.await
+        };
+        self.runtime.retain_grant(false, work).await
+    }
+
+    async fn unshare(
+        &self,
+        grants: Arc<ChatGrants>,
+        revoke: ChatRevoke,
+    ) -> Result<bool, ConversationError> {
+        let work = async move { grants.unshare(revoke).await };
+        self.runtime.retain_grant(true, work).await
+    }
 }
 
 pub(super) fn credentials(product: &ProductRouteState) -> Routes {
@@ -106,6 +310,24 @@ pub(super) fn credentials(product: &ProductRouteState) -> Routes {
         clock: product.clock.clone(),
     };
     area.routes()
+}
+
+struct ProjectChats(Arc<ConversationService>);
+
+#[async_trait]
+impl SharedChats for ProjectChats {
+    async fn in_project(
+        &self,
+        caller: &Caller,
+        project: &str,
+    ) -> Result<ShareChatsResult, NotShared> {
+        let by = ConversationCaller::signed_in(caller.session(), caller.frame().to_owned());
+        let read = self.0.shared_chats(&by, project).await?;
+        Ok(ShareChatsResult {
+            chats: read.chats.into_iter().map(wire_summary).collect(),
+            complete: read.complete,
+        })
+    }
 }
 
 struct LiveDocuments(Option<DocHub>);

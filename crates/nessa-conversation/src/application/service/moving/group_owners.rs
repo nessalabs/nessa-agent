@@ -408,7 +408,9 @@ impl ConversationService {
                     self.move_conversation(caller, &record, &to, &moving)
                         .await?,
                 );
-                self.apply_profile_moves(caller, profiles.as_ref()).await?;
+                self.apply_profile_moves(caller, profiles.as_ref())
+                    .await
+                    .map_err(cut_short)?;
                 Ok(OwnerTransferred {
                     from,
                     to,
@@ -483,19 +485,24 @@ impl ConversationService {
                 // so it is either written before this move and seen here, or
                 // made after it under the new owner.
                 let mut moved = 0;
-                for conversation in store.conversations_in(id).await? {
-                    let Some(record) = self.inner.metadata.load(&conversation).await? else {
+                let there = store.conversations_in(id).await;
+                for conversation in there.map_err(cut_short)? {
+                    let record = self.inner.metadata.load(&conversation).await;
+                    let Some(record) = record.map_err(cut_short)? else {
                         continue;
                     };
                     if record.deletion().is_none()
                         && self
                             .move_conversation(caller, &record, &to, &moving)
-                            .await?
+                            .await
+                            .map_err(cut_short)?
                     {
                         moved += 1;
                     }
                 }
-                self.apply_profile_moves(caller, profiles.as_ref()).await?;
+                self.apply_profile_moves(caller, profiles.as_ref())
+                    .await
+                    .map_err(cut_short)?;
                 Ok(OwnerTransferred {
                     from,
                     to,
@@ -531,7 +538,8 @@ impl ConversationService {
             )
             .await?;
         if moved || &from == to {
-            self.move_artifacts(caller, record.id(), to).await?;
+            let artifacts = self.move_artifacts(caller, record.id(), to).await;
+            artifacts.map_err(|_| ConversationError::Metadata)?;
         }
         Ok(moved)
     }
@@ -573,5 +581,12 @@ impl ConversationService {
             Some(record) => ConversationCaller::owner_of(&record, surface, action).map(Some),
             None => Ok(None),
         }
+    }
+}
+
+fn cut_short(error: impl Into<ChannelError>) -> ChannelError {
+    match error.into() {
+        ChannelError::Storage => ChannelError::Storage,
+        _ => ChannelError::Unavailable,
     }
 }

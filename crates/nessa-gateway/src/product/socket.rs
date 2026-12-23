@@ -1513,16 +1513,6 @@ fn dispatch_authorized<'a>(
         ProductMethod::ConversationWebhookCursor | ProductMethod::ConversationWebhookReset => {
             Box::pin(async move { super::webhook_reset::dispatch(state, session, frame).await })
         }
-        ProductMethod::ConversationShare
-        | ProductMethod::ConversationUnshare
-        | ProductMethod::ConversationShares => {
-            Box::pin(async move { super::read_access::dispatch_share(state, session, frame).await })
-        }
-        ProductMethod::DirectoryShare
-        | ProductMethod::DirectoryRevoke
-        | ProductMethod::DirectoryGrants => {
-            Box::pin(async move { super::directory::dispatch(state, session, frame).await })
-        }
         ProductMethod::ChannelCreate
         | ProductMethod::ChannelList
         | ProductMethod::ChannelSetCoordinator
@@ -1531,25 +1521,8 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ChannelFolderPack
         | ProductMethod::ChannelFolderRead
         | ProductMethod::ChannelFolderSeed
-        | ProductMethod::ChannelIcon
-        | ProductMethod::OwnerTransfer => {
+        | ProductMethod::ChannelIcon => {
             Box::pin(async move { super::channel::dispatch(state, session, frame).await })
-        }
-        ProductMethod::ProfileList
-        | ProductMethod::ProfileSave
-        | ProductMethod::ProfileRemove
-        | ProductMethod::ProfileAttachConnector
-        | ProductMethod::ProfileDetachConnector
-        | ProductMethod::ConnectorList
-        | ProductMethod::ConnectorCreate
-        | ProductMethod::ConnectorRemove
-        | ProductMethod::ConnectorAuthorize
-        | ProductMethod::ConnectorRevoke
-        | ProductMethod::GithubAppRead
-        | ProductMethod::GithubAppRegister => {
-            Box::pin(
-                async move { super::team_profiles::dispatch(state, session, method, frame).await },
-            )
         }
         super::areas::answered_by_an_area!() => {
             Box::pin(async move { failure(&frame.id, "unknown_method") })
@@ -1569,20 +1542,6 @@ fn dispatch_authorized<'a>(
             Box::pin(
                 async move { super::model_accounts::dispatch(state, session, method, frame).await },
             )
-        }
-        ProductMethod::ShareGrant
-        | ProductMethod::ShareRevoke
-        | ProductMethod::ShareList
-        | ProductMethod::ShareReceived
-        | ProductMethod::ShareCandidates
-        | ProductMethod::ShareChats => {
-            Box::pin(async move { super::shares::dispatch(state, session, None, frame).await })
-        }
-        ProductMethod::GuestRefresh => {
-            Box::pin(async move { super::guest::refresh(state, session, &frame).await })
-        }
-        ProductMethod::VisitorStatement => {
-            Box::pin(async move { super::visitor::handle_vouch(state, session, true, frame).await })
         }
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             Box::pin(async move { super::trusted_apps::dispatch(state, session, frame).await })
@@ -4614,7 +4573,7 @@ mod tests {
             }
         }
         assert!(
-            reads > 100 && changes > 90,
+            reads > 100 && changes > 70,
             "{reads} reads, {changes} changes"
         );
 

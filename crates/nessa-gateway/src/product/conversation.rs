@@ -2829,9 +2829,7 @@ fn list_result(listed: ConversationList, server_now_ms: u64) -> ConversationList
     }
 }
 
-pub(super) fn wire_summary(
-    entry: nessa_session_view::view::ConversationListEntry,
-) -> ConversationSummary {
+pub fn wire_summary(entry: nessa_session_view::view::ConversationListEntry) -> ConversationSummary {
     ConversationSummary {
         conversation_id: entry.conversation_id,
         title: entry.title,

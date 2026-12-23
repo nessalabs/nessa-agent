@@ -35,9 +35,9 @@ independent choices from the original string:
    before these pools; and
 4. `product/read_access.rs` selects Drive and Comment paired access from exact
    names, gives every other method of a person's own work the Write default, and separately
-   lists methods whose own read/list/follow admission is authoritative. Its share
-   handler also applies paired Share/Unshare/Shares checks after manifest-grant
-   admission.
+   lists methods whose own read/list/follow admission is authoritative. For
+   Share/Unshare/Shares, `ChatGrantsArea` in `nessa-gateway-people` asks the paired
+   check after manifest-grant admission.
 
 Handler modules make further exact-name choices. Subscriptions have
 connection-owned dispatch before the ordinary handler; the handshake and
@@ -64,7 +64,7 @@ The extension path therefore crosses these owners:
 | Handler route | product socket and handler module | Add a top-level route and the handler's exact method case |
 | Response capacity | product socket | Add a lane case only when the Ordinary default is wrong |
 | Execution capacity | product socket | Select a server pool; otherwise the ordinary-request pool is inherited |
-| Paired admission shape | `product/read_access.rs` | Update the own-check list, Drive/Comment choice, or compound paired share action |
+| Paired admission shape | `product/read_access.rs`; `chat_grants/changing.rs` and `listing.rs` in `nessa-gateway-people` | Update the own-check list or Drive/Comment choice; the compound paired share action |
 | Policy verdict | Cedar behind the access ports | Keep deciding whether the admitted principal may act |
 | Client presentation | generated client plus the consuming feature | Add the typed call and its product behavior |
 
@@ -104,7 +104,7 @@ admission, not downstream application policies inside a successful handler.
 | ManifestThenList | Request owner admits generated grant, then conversation handler calls `admit_list` |
 | ManifestThenArtifactRead | Request owner admits generated grant, then attachment reader calls `admit_conversation` before artifact effects |
 | PassiveRecord / PassiveCatalogue | Record/catalogue read facade constructs `AdmitPassiveRead`: generated passive grant, current identity/binding, metadata/grant and policy checks before source work |
-| ManifestThenShare(Share / Unshare / Shares) | Request owner admits generated grant, then `dispatch_share` asks paired-share admission with the typed action before effects; transactional share checks remain in application/storage |
+| ManifestThenShare(Share / Unshare / Shares) | Request owner admits generated grant, then `ChatGrantsArea` asks paired-share admission with the typed action before effects; transactional share checks remain in application/storage |
 | FollowConversation / FollowList / FollowAgents | Subscription owner calls `authorize_batch` before registration and before each batch; conversation follow retains pairing-grant substitution, list follow calls `admit_list`, and agents follow asks its manifest grant |
 | UnsubscribeConversation / UnsubscribeAgents | Socket calls `admit_now` inline before connection-owned stop; conversation unsubscribe retains paired-follow grant substitution and token ownership |
 
@@ -227,9 +227,9 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 | `conversation.subscribe` | `subscription` | Ordinary | ConnectionOwned | FollowConversation |
 | `conversation.subscribeList` | `subscription` | Ordinary | ConnectionOwned | FollowList |
 | `conversation.unsubscribe` | `subscription` | Ordinary | ConnectionOwned | UnsubscribeConversation |
-| `conversation.share` | `read_access::dispatch_share` | Ordinary | Requests | ManifestThenShare(Share) |
-| `conversation.unshare` | `read_access::dispatch_share` | Ordinary | Requests | ManifestThenShare(Unshare) |
-| `conversation.shares` | `read_access::dispatch_share` | Ordinary | Requests | ManifestThenShare(Shares) |
+| `conversation.share` | `nessa_gateway_people::ChatGrantsArea` | Ordinary | Requests | ManifestThenShare(Share) |
+| `conversation.unshare` | `nessa_gateway_people::ChatGrantsArea` | Ordinary | Requests | ManifestThenShare(Unshare) |
+| `conversation.shares` | `nessa_gateway_people::ChatGrantsArea` | Ordinary | Requests | ManifestThenShare(Shares) |
 | `conversation.permissionRules` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
 | `conversation.revokePermissionRule` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
 

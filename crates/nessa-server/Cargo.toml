@@ -35,6 +35,7 @@ eval = ["nessa-eval-control/active", "nessa-enterprise/eval"]
 
 [dependencies]
 nessa-contract-machines = { path = "../nessa-contract-machines" }
+nessa-contract-people = { path = "../nessa-contract-people" }
 nessa-session-view = { path = "../nessa-session-view" }
 url = "2"
 nessa-host-core = { path = "../nessa-host-core" }
@@ -151,7 +152,6 @@ shepherd = { git = "https://github.com/nessalabs/shepherd", rev = "85ee0d55acabf
 [dev-dependencies]
 nessa-product-codecs = { path = "../nessa-product-codecs" }
 nessa-contract-sessions = { path = "../nessa-contract-sessions" }
-nessa-contract-people = { path = "../nessa-contract-people" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 hex = "0.4"
 nessa-account-key = { path = "../nessa-account-key", features = ["stand-in"] }

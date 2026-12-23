@@ -170,7 +170,7 @@ pub use tools::agent_tools::{
     SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use tools::directory_tools::{
-    DirectoryToolAnswer, DirectoryToolRequest, MAX_DIRECTORY_LIST_ENTRIES,
+    DirectoryToolAnswer, DirectoryToolRequest, FolderGrantError, MAX_DIRECTORY_LIST_ENTRIES,
     MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
 };
 pub use tools::terminals::{ConversationFolder, TerminalOrigin, TerminalPlace};

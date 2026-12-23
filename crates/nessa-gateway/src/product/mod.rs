@@ -63,13 +63,13 @@ pub mod wire;
 mod workspace;
 
 pub use chat_access::ChatAccess;
+pub use conversation::wire_summary;
 pub(crate) use following::MOST_ANSWERS_WAITING;
 pub use guest::follow_guests;
 pub use guest_bridge_route::{bridge_path, serve_bridge};
 pub use operational_limits::ConfiguredLimits;
 pub use operational_limits::{InvalidOperationalLimits, OperationalLimits};
 pub use org_link::ServiceLinks;
-pub use shares::restore_enterprise_offers;
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{
@@ -90,7 +90,6 @@ mod cloud_boxes;
 mod compute;
 mod conversation;
 mod credential_shapes;
-mod directory;
 #[cfg(test)]
 #[path = "../../tests/product/groups.rs"]
 mod groups;
@@ -113,12 +112,10 @@ mod provider_board;
 mod provider_probe;
 mod provider_slots;
 mod remote;
-mod team_profiles;
 pub use issues::{
     entry_preview as issue_entry_preview, error_code as issue_error_code,
     wire_entry as issue_entry_wire, wire_issue as issue_wire,
 };
-pub use team_profiles::RegistryPresence;
 mod guest;
 mod guest_bridge_route;
 mod mcp_apps;
@@ -135,7 +132,6 @@ mod pairing_waiting;
 mod peers;
 pub mod preview;
 mod second_right;
-mod shares;
 mod terminal;
 mod voice;
 

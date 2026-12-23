@@ -5180,6 +5180,18 @@ impl ProductMethod {
             ProductMethod::EnterpriseRepin => {
                 within::<nessa_contract_people::methods::EnterpriseRepin>()
             }
+            ProductMethod::ConnectorCreate => {
+                within::<nessa_contract_people::methods::ConnectorCreate>()
+            }
+            ProductMethod::ConnectorRemove => {
+                within::<nessa_contract_people::methods::ConnectorRemove>()
+            }
+            ProductMethod::ConnectorAuthorize => {
+                within::<nessa_contract_people::methods::ConnectorAuthorize>()
+            }
+            ProductMethod::ConnectorRevoke => {
+                within::<nessa_contract_people::methods::ConnectorRevoke>()
+            }
             ProductMethod::PagePublish => within::<nessa_contract_cloud::methods::PagePublish>(),
             ProductMethod::PageSetAccess => {
                 within::<nessa_contract_cloud::methods::PageSetAccess>()

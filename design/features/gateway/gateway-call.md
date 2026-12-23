@@ -222,8 +222,27 @@ no area sets up fails the test that composes a real server.
   says that it may have happened, and visits from this gateway look at the link
   again.
 - `guest.key`, `guest.dial` and `guest.hangUp`: a refusal says that nothing happened,
-  which is said of the call: visits of a link that is gone still end. `guest.refresh`
-  stays with the visitor's own session.
+  which is said of the call: visits of a link that is gone still end.
+- `guest.refresh`: when the link can't be read or the change can't be written down, the
+  answer is `temporarily_unavailable` instead of `guest_session_ended`. The held session
+  is unchanged either way.
+- `owner.transfer`: params that can't be read are refused before a gateway without
+  conversations is. When the move broke off after a part of it was saved, the answer says
+  that it may have happened.
+- `visitor.statement`: when the registry can't be read, or there is no journal to write in,
+  the answer is `temporarily_unavailable`, and nobody is vouched for.
+- `profile.*`, `connector.*` and `githubApp.*`: params that can't be read are refused before
+  a missing store is. A request id used before with other params is refused as
+  `request_reused` instead of `invalid_request`. When the save of a profile, a connector
+  or a sign-in got no answer, the refusal says that it may have happened. A GitHub App
+  connector whose name or owner is not well formed is refused before GitHub is asked.
+  Any refusal of `connector.authorize` that comes after the service was asked says that it
+  may have happened, because a client may be registered there. `connector.authorize` may
+  take 120 seconds, and `connector.create`, `.remove` and `.revoke` 70, because each can
+  wait for the service or for GitHub. A gateway that can't hold the sign-in still refuses
+  every change as unavailable.
+  `connector_busy` and `audit_unavailable` are gone from the connector codes: nothing
+  gave them.
 - `org.unlink`, `org.linkStatus` and `guest.key` take no params, and now refuse any as
   `invalid_request`.
 - `credential.*` and `browser.loginCode`: params that can't be read are refused as
@@ -233,6 +252,23 @@ no area sets up fails the test that composes a real server.
   refused as `credential_store_unavailable`, and the answer says that it may have
   happened. A refused `credential.revoke` that took back a waiting login code says
   so too.
+- `share.grant`, `share.revoke`, `share.list`, `share.received`, `share.chats` and
+  `share.candidates`: a paired device that may not ask, and params that can't be read,
+  are refused before a gateway without conversations is. When the shares couldn't be
+  saved or read back, the answer to a change says that it may have happened. When the
+  teams, the linked organization or the caller's sign-in couldn't be read, it says that
+  nothing happened. The answer to a change is about the share: another organization is
+  told of it afterwards, and told again until it hears.
+- `directory.share` and `directory.revoke`: when the grant couldn't be saved, the
+  answer says that it may have happened. When the pairing or the folder couldn't be
+  read, it says that nothing happened.
+- `conversation.share`, `conversation.unshare` and `conversation.shares`: params of the
+  wrong shape and an id that is no chat's are refused first, also for a paired device
+  and on a gateway without conversations. When the pairing or the webhooks couldn't be
+  read, the answer to a change says that nothing happened, and when the grants couldn't
+  be read or saved, that it may have happened. A chat that couldn't be read is the
+  first on a gateway with webhooks, which reads it before the change begins, and the
+  second on one without. Every store that fails is `conversation_storage_unavailable`.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review

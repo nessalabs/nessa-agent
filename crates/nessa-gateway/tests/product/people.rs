@@ -107,34 +107,6 @@ async fn a_member_is_forbidden_to_rename_anyone_themselves_included() {
     }
 }
 
-#[tokio::test]
-async fn share_candidates_carry_names_and_match_a_query_by_name() {
-    let directory = tempfile::tempdir().unwrap();
-    let (state, session) = session(MembershipRole::Admin, registry(&directory)).await;
-    let everyone = call(&state, &session, "share.candidates", json!({}))
-        .await
-        .unwrap();
-    assert_eq!(
-        everyone["people"],
-        json!([
-            {"principalId": "principal", "displayName": "Ada", "you": true},
-            {"principalId": "reader", "displayName": "Grace", "you": false},
-        ])
-    );
-    let found = call(
-        &state,
-        &session,
-        "share.candidates",
-        json!({"query": "GRA"}),
-    )
-    .await
-    .unwrap();
-    assert_eq!(
-        found["people"],
-        json!([{"principalId": "reader", "displayName": "Grace", "you": false}])
-    );
-}
-
 mod hosted {
     use super::super::groups::{call, code, registry, session_without_areas, with_people_area};
     use super::super::socket::{close_reason, current_identity};
