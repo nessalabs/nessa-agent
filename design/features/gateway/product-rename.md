@@ -50,14 +50,22 @@ flowchart LR
   or to keep it. Without one, nothing is written. A field that keeps its name in one
   type and changes in another needs the new name in that line too. Reviews, decision
   records and evidence say what was, so they keep their words.
-- **Some code no compiler reads**: scripts in plain JavaScript, Swift, and packages
-  outside the three TypeScript projects. There the names in the code itself are
-  listed as well.
+- **Some code no compiler reads**: scripts in plain JavaScript, Swift, HTML, and
+  packages outside the three TypeScript projects. There the names in the code itself
+  are listed as well.
+- **Some typed code has no type for a name.** `request(method, { conversationId })`
+  takes any params, so the type check stays green with an old key. TypeScript says
+  which keys and reads have no declared property behind them, and those are listed.
+- **The start of a name** is listed too. A guard such as `starts_with("session.")`
+  would let everything through after the rename, without an error.
+- **A field that is one plain word**, such as `hooks`, is found in text only between
+  quotes. With a capital in it, such as `conversationId`, it is found anywhere.
 - **The other protocol stays.** `protocol/manifest.json` and what is generated from it
   belong to the transport. The script doesn't touch those files, and asks about a name
   that both protocols have.
-- **When the contract has only new names**, the script looks for old ones that are left
-  in text, and fails when it finds one without a decision to keep it.
+- **When the contract has only new names**, the script looks for old ones that are
+  left: methods, types, fields that no type has any more, and starts of names. It
+  fails when it finds one without a decision to keep it.
 
 ## Running it
 
@@ -71,6 +79,9 @@ It reads the last commit, so commit first. It needs `rust-analyzer`
 (`rustup component add rust-analyzer`), about 11 GB of memory and a quarter of an
 hour. The report has every edit and every undecided match with its line.
 
+A path in `decisions.json` is a glob. `**` doesn't cover folders that start with a
+dot, so `.github/**` and `.claude/**` need lines of their own.
+
 rust-analyzer reads the code for the computer it runs on. Code only for macOS or
 Windows isn't renamed on Linux. It fails to compile in CI, and a person changes it
 there. What rust-analyzer couldn't load is printed when it starts.
@@ -82,7 +93,10 @@ first and then merge. Both sides then have the new names.
 
 - **Copies of the API's shapes.** Code that declares a type of its own with the
   same fields as an API type keeps its field names, because to a compiler it is
-  another type. The type check then fails at each place where the two meet.
+  another type. The type check then fails at each place where the two meet. It can't
+  when the copy goes into a parameter of any type.
+- **The example outside the workspace**, `crates/nessa-sdk/examples/outside`, which
+  rust-analyzer doesn't load. CI builds it.
 - **Values.** `"channel"` as the kind of a share becomes `"project"`, and
   TypeScript can't tell it from another `"channel"`. Those are matches in text.
 - **Codes that became one.** Code that treats two merged codes in two ways needs
@@ -92,7 +106,7 @@ first and then merge. Both sides then have the new names.
 
 ## Requirements
 
-- **RENAME-001**: The plan has one new name for each thing in the contract. A thing the table doesn't know, or that has both its old and its new name in the contract, stops the script.
+- **RENAME-001**: The plan has one new name for each thing in the contract. A method or event the table doesn't know, a value the contract lacks, or a thing that has both its old and its new name stops the script. A type or field without a row keeps its name.
   Required scenarios: todays-names, earlier-table, both-at-once, unknown-thing, two-names
 - **RENAME-002**: The contract keeps its shape and its order. A field is renamed by the type it is in, also in samples, so `revision` can become `ifRevision` in one type and stay in another.
   Required scenarios: field-by-type, nested-and-referenced, samples, merged-codes, shared-errors, one-name-twice
@@ -100,9 +114,9 @@ first and then merge. Both sides then have the new names.
   Required scenarios: declarations, comments-left, other-difference
 - **RENAME-004**: Every use a compiler can see gets the new name, and code that only shares the word doesn't. Two different new names for one place stop the script.
   Required scenarios: typescript-uses, same-word-elsewhere, shorthand, re-exports, unread-file, rust-uses, disagreement
-- **RENAME-005**: Every match in text is renamed or kept by a decision that is written down. An undecided match stops the script. A decision that matches nothing is refused.
-  Required scenarios: method-in-string, permission-of-the-same-name, the-other-protocol, every-kind-of-text, code-no-compiler-reads, records, undecided, stale-decision
-- **RENAME-006**: A second run changes nothing, and fails when an old method, event or type name is left in text without a decision. A run from an earlier table ends with the same contract as a run from today's names.
+- **RENAME-005**: Every match in text is renamed or kept by a decision that is written down. An undecided match stops the script. A decision that matches nothing, isn't well formed, or names something that isn't one of the new names is refused.
+  Required scenarios: method-in-string, permission-of-the-same-name, the-other-protocol, every-kind-of-text, code-no-compiler-reads, untyped-in-typescript, prefix, wrong-decision, records, undecided, stale-decision
+- **RENAME-006**: A second run changes nothing, and fails when an old name is left without a decision to keep it. A run from an earlier table ends with the same contract as a run from today's names.
   Required scenarios: twice, old-names-left, by-way-of-an-earlier-table
 - **RENAME-007**: A dry run writes nothing and lists every edit it would make. A run that stops, also because a file can't be formatted, has written nothing.
   Required scenarios: dry-run, stopped-run

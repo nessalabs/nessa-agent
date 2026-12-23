@@ -27,7 +27,9 @@ const contractPaths = [...Object.values(parts), ...Object.values(samples)].map((
   join(directory, file),
 )
 const isText = (file) =>
-  /\.(rs|tsx?|mjs|js|json|md|cedar|html|swift|sh|py|toml)$/.test(file)
+  !/\.(png|jpe?g|gif|ico|icns|svg|woff2?|ttf|otf|gz|zst|zip|tar|enc|m4a|mp[34]|wasm|lock|log|patch|diff|css)$|pnpm-lock/.test(
+    file,
+  )
 
 const readJson = (root, file) => JSON.parse(readFileSync(join(root, file), "utf8"))
 
@@ -156,8 +158,10 @@ export function openTree(root) {
           .map((file) => join(generatorParts, file)),
       ].map((file) => [file, read(file)]),
     sources: () =>
-      git(root, ["ls-files", "-z"])
+      git(root, ["ls-files", "-s", "-z"])
         .split("\0")
+        .filter((line) => line.startsWith("100"))
+        .map((line) => line.slice(line.indexOf("\t") + 1))
         .filter(
           (file) =>
             isText(file) &&
@@ -165,7 +169,8 @@ export function openTree(root) {
             !outputs.includes(file) &&
             !otherFiles.has(file),
         )
-        .map((file) => [file, read(file)]),
+        .map((file) => [file, read(file)])
+        .filter(([, text]) => !text.includes("\0")),
     elsewhere() {
       const { manifest } = readContract(root)
       const { policyChecks } = readTable(root)

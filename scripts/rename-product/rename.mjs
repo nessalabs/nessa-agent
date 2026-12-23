@@ -3,7 +3,13 @@ import { renameContract } from "./contract.mjs"
 import { applyEdits, joinEdits } from "./edits.mjs"
 import { changesIn, planRename } from "./plan.mjs"
 import { schemaReadEdits } from "./schema-reads.mjs"
-import { decideText, textMatches, wordsOfPlan, wordsOfTable } from "./text.mjs"
+import {
+  decideText,
+  decisionProblems,
+  textMatches,
+  wordsOfPlan,
+  wordsOfTable,
+} from "./text.mjs"
 
 const languageOf = (file) => (file.endsWith(".rs") ? "rust" : "typescript")
 
@@ -24,17 +30,28 @@ function namesDeclared(before, after, plan) {
 }
 
 export async function renameProduct({ tree, table, earlier = [], decisions, tools }) {
+  const wrong = decisionProblems(decisions)
+  if (wrong.length) throw new Error(wrong.join("\n"))
   const contract = tree.contract()
   const plan = planRename({ table, earlier, contract })
   const changes = changesIn(plan)
   if (sum(changes) === 0) {
-    const words = wordsOfTable(table, earlier, tree.elsewhere())
-    const { undecided } = decideText({
-      matches: textMatches({ files: tree.sources(), words }),
+    const words = wordsOfTable(table, earlier, contract)
+    const { edits, undecided } = decideText({
+      matches: textMatches({
+        files: tree.sources(),
+        words,
+        compiled: (file) => /\.(rs|tsx?)$/.test(file),
+      }),
       decisions,
       taken: new Set(),
     })
-    return { changes, files: new Map(), problems: [], undecided }
+    return {
+      changes,
+      files: new Map(),
+      problems: [],
+      undecided: [...undecided, ...edits],
+    }
   }
 
   const words = wordsOfPlan(plan, tree.elsewhere())
@@ -62,15 +79,18 @@ export async function renameProduct({ tree, table, earlier = [], decisions, tool
   const compiled = []
   const missed = []
   const read = new Set()
+  const untyped = []
   for (const [language, rename] of [
     ["typescript", tools.typescript],
     ["rust", tools.rust],
   ]) {
     const result = await rename(
       declared.filter(({ file, names }) => languageOf(file) === language && names.length),
+      words,
     )
     compiled.push(...result.edits)
     missed.push(...result.missed)
+    untyped.push(...(result.untyped ?? []))
     for (const file of result.read ?? []) read.add(file)
   }
   const ours = new Set(generatorSources.map(([file]) => file))
@@ -81,6 +101,7 @@ export async function renameProduct({ tree, table, earlier = [], decisions, tool
     matches: textMatches({
       files: tree.sources().filter(([file]) => !generated.has(file) && !ours.has(file)),
       words,
+      untyped: untyped.filter(({ file }) => !generated.has(file)),
       compiled: (file) => file.endsWith(".rs") || read.has(file),
     }),
     decisions,

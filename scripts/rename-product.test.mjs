@@ -80,7 +80,7 @@ const contract = () => ({
     },
   },
   hints: { "chat.read": { readOnly: true } },
-  exclusions: {},
+  exclusions: { "chat.list": "Not for the phone." },
 })
 
 const table = (session = "session") => {
@@ -177,6 +177,11 @@ test("[RENAME-001|test|unknown-thing] a method or event without a row stops it",
     () => planRename({ table: table(), contract: more }),
     /method chat\.fork is not in the table/,
   )
+  const coming = { ...table(), comingMethods: { "chat.fork": { name: "sessions.fork" } } }
+  assert.equal(
+    planRename({ table: coming, contract: more }).methods.get("chat.fork").target,
+    "sessions.fork",
+  )
   const told = contract()
   told.manifest.events["chat.ended"] = "Chat"
   assert.throws(
@@ -202,7 +207,7 @@ test("[RENAME-001|test|two-names] a thing under both its names stops it", () => 
 })
 
 test("[RENAME-002|test|field-by-type] one word changes in one type and stays in another", () => {
-  const { schema, manifest, hints } = renamed()
+  const { schema, manifest, hints, exclusions } = renamed()
   assert.deepEqual(Object.keys(schema.$defs.SessionsGetParams.properties), [
     "sessionId",
     "ifRevision",
@@ -219,6 +224,7 @@ test("[RENAME-002|test|field-by-type] one word changes in one type and stays in 
   assert.equal(manifest.handshakeMethod, "connection.begin")
   assert.deepEqual(manifest.events, { "sessions.changed": "SessionView" })
   assert.deepEqual(hints, { "sessions.get": { readOnly: true } })
+  assert.deepEqual(exclusions, { "sessions.list": "Not for the phone." })
   assert.deepEqual(Object.keys(manifest.methods), [
     "connection.begin",
     "sessions.get",
@@ -382,25 +388,29 @@ test("[RENAME-003|test|declarations] a list of imports may change its order", ()
 })
 
 test("[RENAME-003|test|other-difference] a type that changed its place stops it", async () => {
-  const { tree, tools } = world(contract(), {})
-  const generate = tools.generate
-  tools.generate = async (next) => {
-    const [[file, text]] = await generate(next)
+  const { tree, tools, asked } = world(contract(), {})
+  const names = table()
+  names.fields = {}
+  const flat = ({ schema }) =>
+    Object.keys(schema.$defs)
+      .map((type) => `export interface ${type} {}\n`)
+      .join("")
+  tree.generated = () => new Map([["generated.ts", flat(contract())]])
+  tools.generate = (next) => {
+    asked.push(next)
     return new Map([
       [
-        file,
-        text
-          .split(/(?=export)/)
+        "generated.ts",
+        flat(next)
+          .split(/(?<=\n)/)
           .reverse()
           .join(""),
       ],
     ])
   }
-  const names = table()
-  names.fields = {}
   await assert.rejects(
     renameProduct({ tree, tools, table: names, decisions: [] }),
-    /stands where|differs in more than names/,
+    /stands where/,
   )
 })
 
@@ -539,6 +549,7 @@ const answer = ({ id, method, params }) => {
     const uri = params.textDocument.uri
     const line = texts.get(uri).split("\\n")[params.position.line]
     const word = /^\\w+/.exec(line.slice(params.position.character))[0]
+    if (word === "moved") return send({ id, result: { documentChanges: [{ kind: "rename" }] } })
     if (word === "refused") return send({ id, error: { code: 1, message: "cannot rename" } })
     const other = new URL("use.rs", uri).href
     send({ id, result: { documentChanges: [uri, other].map((each) => ({
@@ -601,6 +612,22 @@ test("[RENAME-004|test|re-exports] a type's new name is the exported one", () =>
   )
 })
 
+test("[RENAME-004|test|disagreement] what TypeScript refuses or answers twice is told", () => {
+  const declared = (names) => [{ file: "wire.ts", names }]
+  const run = (names) =>
+    scratch(project, (root) =>
+      typescriptEdits({ root, projects: ["tsconfig.json"], declared: declared(names) }),
+    )
+  const keyword = run([{ start: wire.indexOf("string"), from: "string", to: "b" }])
+  assert.equal(keyword.missed.length, 1)
+  const start = wire.indexOf("Chat")
+  const twice = run([
+    { start, from: "Chat", to: "SessionView" },
+    { start, from: "Chat", to: "Talk" },
+  ])
+  assert.throws(() => joinEdits(twice.edits), /would be SessionView and Talk/)
+})
+
 test("[RENAME-004|test|unread-file] a file that no project reads is told", () => {
   const { missed } = scratch({ ...project, "wire.ts": wire }, (root) =>
     typescriptEdits({
@@ -627,12 +654,13 @@ test("[RENAME-004|test|rust-uses] a language server that can't read the code sto
 
 test("[RENAME-004|test|rust-uses] the language server's edits land where it said", async () => {
   const files = {
-    "wire.rs": "pub struct Chat {\n    pub chat_id: String,\n    pub refused: u8,\n}\n",
+    "wire.rs":
+      "pub struct Chat {\n    pub chat_id: String,\n    pub refused: u8,\n    pub moved: u8,\n}\n",
     "use.rs": 'fn id(chat: Chat) { let _ = ("é😀", chat.chat_id); }\n',
     "server.mjs": languageServer,
   }
   const next =
-    "pub struct SessionView {\n    pub session_id: String,\n    pub allowed: u8,\n}\n"
+    "pub struct SessionView {\n    pub session_id: String,\n    pub allowed: u8,\n    pub gone: u8,\n}\n"
   await scratch(files, async (root) => {
     const { edits, missed } = await rustEdits({
       root,
@@ -645,7 +673,10 @@ test("[RENAME-004|test|rust-uses] the language server's edits land where it said
     )
     assert.deepEqual(
       missed.map(({ from, why }) => [from, why]),
-      [["refused", "cannot rename"]],
+      [
+        ["refused", "cannot rename"],
+        ["moved", "asks to rename a file"],
+      ],
     )
   })
 })
@@ -767,6 +798,13 @@ test("[RENAME-005|test|every-kind-of-text] text is found wherever it is written"
     'const a = /["`]/; const b = `x ${call("sessions.get")} sessions.list`',
   )
   assert.deepEqual(words("read(chat.chatId) // it's", inside), [])
+  assert.deepEqual(words('"/result/chatId" + "target.chatId"'), ["chatId", "chatId"])
+  assert.deepEqual(
+    words("const { chatId } = Chat", { file: "a/b.html", compiled: () => false }),
+    ["chatId", "Chat"],
+  )
+  assert.equal(inText("`chat.read()`", [], { file: "a.md" }).text, "`sessions.get()`")
+  assert.deepEqual(words("{ chatId: id }", { file: "a.md" }), ["chatId"])
 })
 
 test("[RENAME-005|test|code-no-compiler-reads] names in such code are asked about", () => {
@@ -779,6 +817,64 @@ test("[RENAME-005|test|code-no-compiler-reads] names in such code are asked abou
       ["code", "Chat"],
     ],
   )
+})
+
+test("[RENAME-005|test|untyped-in-typescript] a key that no type covers is asked about", () => {
+  const files = {
+    ...project,
+    "send.ts": [
+      'import type { Chat } from "./wire"',
+      "declare function request(method: string, params: unknown): any",
+      'request("chat.read", { chatId: "one" })',
+      "export const typed: Chat = { chatId: request('a', {}).chatId }",
+      "export const { chatId } = request('b', 1)",
+      "export const local = ({ chatId: 'x' } as Record<string, string>).chatId",
+    ].join("\n"),
+  }
+  const { untyped, edits } = scratch(files, (root) =>
+    typescriptEdits({
+      root,
+      projects: ["tsconfig.json"],
+      declared: [{ file: "wire.ts", ...declaredRenames(wire, newWire, "typescript") }],
+      words: new Map([["chatId", {}]]),
+    }),
+  )
+  const lines = untyped
+    .filter(({ file }) => file === "send.ts")
+    .map(({ start }) => files["send.ts"].slice(0, start).split("\n").length)
+  assert.deepEqual(lines, [3, 4, 5, 6, 6])
+  assert.ok(edits.some(({ file, from }) => file === "send.ts" && from === "chatId"))
+})
+
+test("[RENAME-005|test|prefix] a start of method names is asked about", () => {
+  const { undecided } = inText('m.starts_with("chat.") // chat.* and session.', [])
+  assert.deepEqual(
+    undecided.map(({ kind, from, targets }) => [kind, from, targets]),
+    [
+      ["prefix", "chat.", ["sessions."]],
+      ["prefix", "chat.", ["sessions."]],
+    ],
+  )
+  assert.equal(
+    inText("`chat.${name}`", [{ paths: "**", do: "rename" }], { file: "a/b.ts" }).text,
+    "`sessions.${name}`",
+  )
+})
+
+test("[RENAME-005|test|wrong-decision] a line that isn't a decision stops it", async () => {
+  const { tree, tools } = world(contract(), {})
+  for (const wrong of [
+    { paths: "*", do: "renme" },
+    { paths: "*", do: "keep", word: ["a"] },
+    { paths: "*", do: "keep", kinds: ["fields"] },
+    { do: "keep" },
+  ])
+    await assert.rejects(
+      renameProduct({ tree, tools, table: table(), decisions: [wrong] }),
+      /not a decision/,
+    )
+  const typo = inText('"chatId"', [{ paths: "**", do: "rename", to: "sesionId" }])
+  assert.equal(typo.undecided.length, 1)
 })
 
 test("[RENAME-005|test|records] what a review or a record said stays", () => {
@@ -795,7 +891,8 @@ test("[RENAME-005|test|records] what a review or a record said stays", () => {
 
 test("[RENAME-005|test|the-other-protocol] its files and names are not ours", () => {
   const tree = openTree(checkout)
-  assert.ok(tree.elsewhere().has("server.health"))
+  for (const name of ["server.health", "conversation.read", "credential.issue"])
+    assert.ok(tree.elsewhere().has(name), name)
   const files = tree.sources().map(([file]) => file)
   assert.ok(!files.includes("packages/nessa-client/src/generated/protocol.ts"))
   assert.ok(!files.includes("protocol/manifest.json"))
@@ -865,11 +962,31 @@ test("[RENAME-006|test|old-names-left] a second run tells which old names are le
   )
   assert.equal(finish(result, { dryRun: false }).failed, true)
   assert.deepEqual((await run([{ paths: "*.ts", do: "keep" }])).undecided, [])
+  assert.equal((await run([{ paths: "*.ts", do: "rename" }])).undecided.length, 2)
+})
+
+test("[RENAME-006|test|old-names-left] it looks at code, fields and starts of names too", async () => {
+  const { tree, tools } = world(renamed(), {
+    "a.mjs": "read(x.chatId, ChatList)",
+    "b.rs": 'x.starts_with("chat.")',
+  })
+  const result = await renameProduct({ tree, tools, table: table(), decisions: [] })
+  assert.deepEqual(
+    result.undecided.map(({ kind, from }) => [kind, from]),
+    [
+      ["code", "chatId"],
+      ["code", "ChatList"],
+      ["prefix", "chat."],
+    ],
+  )
 })
 
 test("[RENAME-006|test|old-names-left] an old word that is also a new one is no leftover", () => {
   const names = { methods: { "a.one": { name: "a.two" }, "a.two": { name: "a.three" } } }
-  const words = wordsOfTable({ ...names, types: {} }, [], new Set())
+  const words = wordsOfTable({ ...names, types: {}, fields: {}, events: {} }, [], {
+    schema: { $defs: {} },
+    manifest: { methods: { "a.two": {}, "a.three": {} }, events: {} },
+  })
   assert.deepEqual([...words.keys()], ["a.one"])
 })
 
@@ -902,6 +1019,57 @@ test("[RENAME-007|test|dry-run] the edits are told and the files untouched", asy
   assert.equal(result.files.get("a.ts"), 'call("sessions.get")')
   assert.match(result.files.get("generated.ts"), /interface SessionView/)
   assert.deepEqual(files, before)
+})
+
+test("[RENAME-007|test|dry-run] edits, text and what is open come together", async () => {
+  const from = contract()
+  const generatedText = generatedOf(from)
+  const { tree, tools } = world(from, {
+    "generate.mjs":
+      'const a = schema.$defs.Chat; say("chatId", "revision", it.Gone, it.ChatList)',
+    "a.ts": 'use(Chat, "chat.read", "chatId", revision)',
+    "b.mjs": "x.chatId",
+    "c.rs": "x.chat_id",
+  })
+  tree.elsewhere = () => new Set(["chat.list"])
+  tools.typescript = (declared, words) => {
+    assert.ok(words.has("chatId"))
+    const start = generatedText.indexOf("Chat {")
+    return {
+      edits: [
+        { file: "a.ts", start: 4, end: 8, from: "Chat", to: "SessionView" },
+        { file: "a.ts", start: 24, end: 30, from: "chatId", to: "typed" },
+        { file: "generated.ts", start, end: start + 4, from: "Chat", to: "SessionView" },
+      ],
+      missed: [],
+      read: new Set(["a.ts"]),
+      untyped: [
+        { file: "a.ts", start: 33, from: "revision" },
+        { file: "generated.ts", start: 0, from: "revision" },
+      ],
+    }
+  }
+  tools.rust = () => ({
+    edits: [],
+    missed: [{ file: "c.rs", start: 1, from: "a", why: "no" }],
+  })
+  const result = await renameProduct({ tree, tools, table: table(), decisions: [] })
+  assert.equal(
+    result.files.get("a.ts"),
+    'use(SessionView, "sessions.get", "typed", revision)',
+  )
+  assert.match(result.files.get("generate.mjs"), /\$defs\.SessionView; say\("sessionId"/)
+  assert.match(result.files.get("generated.ts"), /interface SessionView/)
+  assert.deepEqual(result.problems, ["c.rs at 1: a: no"])
+  assert.deepEqual(
+    result.undecided.map(({ file, kind, from: word }) => [file, kind, word]),
+    [
+      ["generate.mjs", "field", "revision"],
+      ["generate.mjs", "code", "ChatList"],
+      ["a.ts", "untyped", "revision"],
+      ["b.mjs", "code", "chatId"],
+    ],
+  )
 })
 
 test("[RENAME-007|test|stopped-run] what a compiler refused is a problem", async () => {

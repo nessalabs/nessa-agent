@@ -1,3 +1,5 @@
+import { fieldsOf, valuesOf } from "../product-protocol/names.mjs"
+
 const own = (object, key) => (Object.hasOwn(object, key) ? object[key] : undefined)
 
 function presentName(kind, original, target, present, earlier) {
@@ -28,33 +30,6 @@ function renames(kind, targets, earlierTargets, present, required) {
 
 const nameOf = (rows) =>
   Object.fromEntries(Object.entries(rows).map(([key, { name }]) => [key, name]))
-
-export function propertiesOf(definition, names = new Set()) {
-  if (Array.isArray(definition)) for (const part of definition) propertiesOf(part, names)
-  else if (definition && typeof definition === "object")
-    for (const [key, part] of Object.entries(definition)) {
-      if (key === "properties") for (const name of Object.keys(part)) names.add(name)
-      propertiesOf(part, names)
-    }
-  return names
-}
-
-export function valuesOf(definition, field) {
-  const found = new Set()
-  const visit = (node, at) => {
-    if (Array.isArray(node)) for (const part of node) visit(part, at)
-    else if (node && typeof node === "object")
-      for (const [key, part] of Object.entries(node))
-        if (key === "properties")
-          for (const [name, inner] of Object.entries(part)) visit(inner, name)
-        else if (key === "enum" && at === field)
-          for (const value of part) found.add(value)
-        else if (key === "const" && at === field) found.add(part)
-        else visit(part, at)
-  }
-  visit(definition, undefined)
-  return found
-}
 
 function planMethods(table, earlier, contract) {
   const targets = { ...nameOf(table.methods), ...nameOf(table.comingMethods ?? {}) }
@@ -91,7 +66,7 @@ function planEvents(table, earlier, contract) {
 function uniformFields(definitions, fields) {
   const targets = new Map()
   for (const [type, definition] of Object.entries(definitions))
-    for (const name of propertiesOf(definition)) {
+    for (const name of fieldsOf(definition)) {
       const target = fields.get(type)?.get(name)?.target ?? name
       targets.set(name, (targets.get(name) ?? new Set()).add(target))
     }
@@ -128,7 +103,7 @@ export function planRename({ table, earlier = [], contract }) {
         `field of ${original}:`,
         targets,
         earlier.map((old) => own(old.fields, original) ?? {}),
-        propertiesOf(definition),
+        fieldsOf(definition),
         false,
       ),
     )

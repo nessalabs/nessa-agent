@@ -64,10 +64,55 @@ function keyBefore(program, path, position) {
   return name && ts.isShorthandPropertyAssignment(name.parent) ? `${name.text}: ` : ""
 }
 
-export function typescriptEdits({ root, projects, declared }) {
+function untypedNames(tree, checker, words) {
+  const found = []
+  const note = (name) => {
+    if (
+      name &&
+      (ts.isIdentifier(name) || ts.isStringLiteral(name)) &&
+      words.has(name.text)
+    )
+      found.push({
+        start: name.getStart(tree) + (ts.isStringLiteral(name) ? 1 : 0),
+        from: name.text,
+      })
+  }
+  const lacks = (type, name) =>
+    !type ||
+    (type.isUnion() ? type.types : [type]).every(
+      (part) => !checker.getPropertyOfType(part, name),
+    )
+  const visit = (node) => {
+    if (ts.isObjectLiteralExpression(node)) {
+      const type = checker.getContextualType(node)
+      for (const { name } of node.properties)
+        if (name && words.has(name.text) && lacks(type, name.text)) note(name)
+    } else if (ts.isPropertyAccessExpression(node)) {
+      if (words.has(node.name.text) && !checker.getSymbolAtLocation(node.name))
+        note(node.name)
+    } else if (ts.isObjectBindingPattern(node)) {
+      const type = checker.getTypeAtLocation(node)
+      const open = type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)
+      for (const element of node.elements) {
+        const name = element.propertyName ?? element.name
+        if (words.has(name.text) && (open || bindsAny(checker, element))) note(name)
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(tree)
+  return found
+}
+
+function bindsAny(checker, element) {
+  return Boolean(checker.getTypeAtLocation(element).flags & ts.TypeFlags.Any)
+}
+
+export function typescriptEdits({ root, projects, declared, words = new Map() }) {
   const edits = []
   const missed = []
   const read = new Set()
+  const untyped = []
   for (const project of projects) {
     const service = serviceFor(root, project)
     const program = service.getProgram()
@@ -102,10 +147,22 @@ export function typescriptEdits({ root, projects, declared }) {
         }
       }
     }
+    const checker = program.getTypeChecker()
+    for (const tree of program.getSourceFiles()) {
+      const file = relative(root, tree.fileName)
+      if (
+        tree.isDeclarationFile ||
+        file.startsWith("..") ||
+        file.includes("node_modules/")
+      )
+        continue
+      for (const each of untypedNames(tree, checker, words))
+        untyped.push({ file, ...each })
+    }
     service.dispose()
   }
   for (const { file, names } of declared)
     if (!read.has(file))
       missed.push({ file, ...names[0], why: "no project reads this file" })
-  return { edits, missed, read }
+  return { edits, missed, read, untyped }
 }

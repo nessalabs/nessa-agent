@@ -42,8 +42,8 @@ const result = await renameProduct({
   ),
   tools: {
     generate: generatorIn(root),
-    typescript: (declared) =>
-      typescriptEdits({ root, projects: typescriptProjects, declared }),
+    typescript: (declared, words) =>
+      typescriptEdits({ root, projects: typescriptProjects, declared, words }),
     rust: (declared) => rustEdits({ root, declared, report: say }),
   },
 })
