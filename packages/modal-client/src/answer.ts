@@ -81,13 +81,15 @@ async function start(modal: Modal, ask: StartAsk) {
 }
 
 async function stop(modal: Modal, ids: string[]) {
-  await each(ids, async (id) => {
+  const failures = await each(ids, async (id) => {
     try {
       await (await modal.sandboxes.fromId(id)).terminate()
+      return []
     } catch (error) {
-      if (!(error instanceof NotFoundError)) throw error
+      return error instanceof NotFoundError ? [] : [error]
     }
   })
+  for (const failure of failures.flat()) throw failure
   return null
 }
 

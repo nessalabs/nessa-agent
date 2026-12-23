@@ -1,22 +1,11 @@
-set -eu
-folder="$HOME/.nessa/jobs/$job"
-if [ ! -d "$folder" ]; then
-  echo none
-  exit 0
-fi
-alive() {
-  [ -e "$folder/pid" ] || return 1
-  read -r status 2>/dev/null <"/proc/$(cat "$folder/pid")/stat" || return 1
-  case "${status##*) }" in Z* | X*) return 1 ;; esac
-}
 if [ -e "$folder/code" ]; then
   state=ended
-elif [ -e "$folder/stopped" ]; then
-  state=stopped
 elif alive; then
   state=running
 elif [ -e "$folder/code" ]; then
   state=ended
+elif [ -e "$folder/stopped" ]; then
+  state=stopped
 else
   state=lost
 fi

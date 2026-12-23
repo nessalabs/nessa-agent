@@ -5,14 +5,24 @@ mkdir -p "$root"
 chmod 700 "$HOME/.nessa" "$root"
 made="$(mktemp -d "$root/.new.XXXXXX")"
 cat >"$made/script"
+if [ "$(($(wc -c <"$made/script")))" -ne "$size" ]; then
+  rm -rf "$made"
+  echo cut
+  exit 0
+fi
 if mv -T "$made" "$folder" 2>/dev/null; then
   cd "$HOME"
   setsid sh -c '
-    echo "$$" >"$1/pid.new"
-    mv "$1/pid.new" "$1/pid"
-    sh "$1/script" >"$1/output" 2>&1
-    echo "$?" >"$1/code.new"
-    mv "$1/code.new" "$1/code"
+    folder="$1"
+    read -r status <"/proc/$$/stat"
+    set -- ${status##*) }
+    booted="$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo none)"
+    echo "$$ ${20:-0} $booted" >"$folder/pid.new"
+    mv "$folder/pid.new" "$folder/pid"
+    [ ! -e "$folder/stopped" ] || exit 0
+    sh "$folder/script" >"$folder/output" 2>&1
+    echo "$?" >"$folder/code.new"
+    mv "$folder/code.new" "$folder/code"
   ' nessa-job "$folder" </dev/null >/dev/null 2>&1 &
 elif cmp -s "$made/script" "$folder/script"; then
   rm -rf "$made"

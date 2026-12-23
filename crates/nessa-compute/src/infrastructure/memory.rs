@@ -33,6 +33,7 @@ struct Held {
     made: usize,
     calls: Vec<&'static str>,
     faults: HashMap<usize, Fault>,
+    input_left: Option<usize>,
 }
 
 pub struct MemoryProvider {
@@ -58,6 +59,10 @@ impl MemoryProvider {
 
     pub fn fail(&self, call: usize, fault: Fault) {
         locked(&self.held).faults.insert(call, fault);
+    }
+
+    pub fn cut_next_input(&self, left: usize) {
+        locked(&self.held).input_left = Some(left);
     }
 
     pub fn calls(&self) -> Vec<&'static str> {
@@ -152,6 +157,8 @@ impl ComputeProvider for MemoryProvider {
         let home = self.homes.join(machine.id.as_str());
         std::fs::create_dir_all(&home)
             .map_err(|error| ComputeError::Unavailable(error.to_string()))?;
+        let input = command.input();
+        let left = locked(&self.held).input_left.take().unwrap_or(input.len());
         let ended = SystemPrograms
             .run(Program {
                 path: "/bin/sh".into(),
@@ -160,7 +167,7 @@ impl ComputeProvider for MemoryProvider {
                     ("HOME".into(), home.into()),
                     ("PATH".into(), "/usr/local/bin:/usr/bin:/bin".into()),
                 ],
-                input: Zeroizing::new(command.input().to_vec()),
+                input: Zeroizing::new(input[..left].to_vec()),
                 time: command.time(),
                 keep: MOST_OUTPUT_BYTES,
             })
@@ -182,7 +189,7 @@ impl ComputeProvider for MemoryProvider {
 #[derive(Default)]
 pub struct MemoryAudit {
     events: Mutex<Vec<ComputeEvent>>,
-    failing: Mutex<bool>,
+    fails_from: Mutex<Option<usize>>,
 }
 
 impl MemoryAudit {
@@ -191,17 +198,22 @@ impl MemoryAudit {
     }
 
     pub fn fail(&self, failing: bool) {
-        *locked(&self.failing) = failing;
+        *locked(&self.fails_from) = failing.then_some(0);
+    }
+
+    pub fn fail_after(&self, more: usize) {
+        *locked(&self.fails_from) = Some(self.events().len() + more);
     }
 }
 
 #[async_trait]
 impl ComputeAudit for MemoryAudit {
     async fn record(&self, event: ComputeEvent) -> Result<(), String> {
-        if *locked(&self.failing) {
+        let mut events = locked(&self.events);
+        if locked(&self.fails_from).is_some_and(|from| events.len() >= from) {
             return Err("the record is full".to_owned());
         }
-        locked(&self.events).push(event);
+        events.push(event);
         Ok(())
     }
 }

@@ -38,6 +38,10 @@ impl GroupName {
         &self.0
     }
 
+    pub fn unreadable() -> Self {
+        Self("unreadable".to_owned())
+    }
+
     pub fn machine(&self, index: u16) -> String {
         format!("nessa-{}-{index}", self.0)
     }
@@ -91,6 +95,10 @@ impl AskMark {
                 .map(|byte| format!("{byte:02x}"))
                 .collect(),
         )
+    }
+
+    pub fn unreadable() -> Self {
+        Self::of(&[])
     }
 
     pub fn parse(text: &str) -> Result<Self, NameError> {

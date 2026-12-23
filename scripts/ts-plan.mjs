@@ -25,6 +25,9 @@ const CROSS_BOUNDARY_TESTS = {
   "crates/nessa-compute/src/infrastructure/modal/helper.mjs": [
     "packages/modal-client/src/helper.test.ts",
   ],
+  "crates/nessa-compute/tests/fixtures/modal-calls.json": [
+    "packages/modal-client/src/answer.test.ts",
+  ],
   "crates/nessa-conversation/tests/fixtures/artifact-kinds.json": [
     "src/desktop/workspace/model/artifact-kinds.test.ts",
   ],

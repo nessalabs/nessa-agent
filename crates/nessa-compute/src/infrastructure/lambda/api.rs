@@ -202,17 +202,25 @@ impl LambdaApi {
     }
 
     async fn turn(&self, kind: Kind) {
-        let mut turns = self.turns.lock().await;
-        let at = if kind == Kind::Launch {
-            turns.call.max(turns.launch)
-        } else {
-            turns.call
-        };
-        clock::sleep_until(at).await;
-        let now = clock::now();
-        turns.call = now + self.pace.call;
-        if kind == Kind::Launch {
-            turns.launch = now + self.pace.launch;
+        loop {
+            let at = {
+                let mut turns = self.turns.lock().await;
+                let at = if kind == Kind::Launch {
+                    turns.call.max(turns.launch)
+                } else {
+                    turns.call
+                };
+                let now = clock::now();
+                if at <= now {
+                    turns.call = now + self.pace.call;
+                    if kind == Kind::Launch {
+                        turns.launch = now + self.pace.launch;
+                    }
+                    return;
+                }
+                at
+            };
+            clock::sleep_until(at).await;
         }
     }
 

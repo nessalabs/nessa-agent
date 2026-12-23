@@ -6,7 +6,7 @@ use std::{
 };
 
 use nessa_compute::{
-    application::{Compute, Initiator},
+    application::{Action, Compute, Initiator},
     domain::{
         Command, ComputeError, GroupName, GroupRequest, Job, JobName, JobRead, JobState, Machine,
         Refusal, MOST_OUTPUT_BYTES,
@@ -17,16 +17,21 @@ use tempfile::TempDir;
 
 struct World {
     homes: TempDir,
+    provider: Arc<MemoryProvider>,
+    audit: Arc<MemoryAudit>,
     compute: Compute,
     machine: Machine,
 }
 
+fn by() -> Initiator {
+    Initiator::Person("saurav".to_owned())
+}
+
 async fn world() -> World {
     let homes = tempfile::tempdir().unwrap();
-    let compute = Compute::new(
-        Arc::new(MemoryProvider::new(homes.path().to_owned())),
-        Arc::new(MemoryAudit::default()),
-    );
+    let provider = Arc::new(MemoryProvider::new(homes.path().to_owned()));
+    let audit = Arc::new(MemoryAudit::default());
+    let compute = Compute::new(provider.clone(), audit.clone());
     let ask = GroupRequest {
         name: GroupName::parse("one").unwrap(),
         size: 1,
@@ -35,12 +40,11 @@ async fn world() -> World {
         image: None,
         time: Duration::from_secs(600),
     };
-    let group = compute
-        .start(&ask, &Initiator("test".to_owned()), UNIX_EPOCH)
-        .await
-        .unwrap();
+    let group = compute.start(&ask, &by(), UNIX_EPOCH).await.unwrap();
     World {
         homes,
+        provider,
+        audit,
         compute,
         machine: group.machines[0].clone(),
     }
@@ -49,7 +53,7 @@ async fn world() -> World {
 impl World {
     async fn start(&self, name: &str, script: &str) -> Result<Job, ComputeError> {
         self.compute
-            .start_job(&self.machine, &JobName::parse(name).unwrap(), script)
+            .start_job(&self.machine, &JobName::parse(name).unwrap(), script, &by())
             .await
     }
 
@@ -67,7 +71,11 @@ impl World {
 
     async fn run(&self, script: &str) -> String {
         let command = Command::new(script, Vec::new(), Duration::from_secs(20)).unwrap();
-        let end = self.compute.run(&self.machine, &command).await.unwrap();
+        let end = self
+            .compute
+            .run(&self.machine, &command, &by())
+            .await
+            .unwrap();
         String::from_utf8(end.stdout.bytes).unwrap()
     }
 }
@@ -161,14 +169,14 @@ async fn spec_compute_009_a_stop_ends_everything_the_job_started() {
     world
         .run("while [ ! -s \"$HOME/child\" ]; do sleep 0.05; done")
         .await;
-    world.compute.stop_job(&job).await.unwrap();
+    world.compute.stop_job(&job, &by()).await.unwrap();
     let read = world.compute.read_job(&job, 0).await.unwrap();
     assert_eq!(read.state, JobState::Stopped);
     let child = world
         .run("p=$(cat \"$HOME/child\"); cut -d' ' -f3 /proc/$p/stat 2>/dev/null || echo gone")
         .await;
     assert!(["gone\n", "Z\n"].contains(&child.as_str()), "{child:?}");
-    world.compute.stop_job(&job).await.unwrap();
+    world.compute.stop_job(&job, &by()).await.unwrap();
 }
 
 #[tokio::test]
@@ -176,7 +184,7 @@ async fn spec_compute_009_a_job_that_ended_stays_ended() {
     let world = world().await;
     let job = world.start("train", "exit 0").await.unwrap();
     world.until(&job, ended).await;
-    world.compute.stop_job(&job).await.unwrap();
+    world.compute.stop_job(&job, &by()).await.unwrap();
     let read = world.compute.read_job(&job, 0).await.unwrap();
     assert_eq!(read.state, JobState::Ended(0));
 }
@@ -186,7 +194,7 @@ async fn spec_compute_009_a_killed_or_unknown_job_says_so() {
     let world = world().await;
     let job = world.start("train", "sleep 300").await.unwrap();
     world
-        .run("kill -s KILL -- -$(cat \"$HOME/.nessa/jobs/train/pid\")")
+        .run("read -r pid rest <\"$HOME/.nessa/jobs/train/pid\"; kill -s KILL -- \"-$pid\"")
         .await;
     assert_eq!(world.until(&job, ended).await.state, JobState::Lost);
     let unknown = Job {
@@ -198,7 +206,139 @@ async fn spec_compute_009_a_killed_or_unknown_job_says_so() {
         Err(ComputeError::NotFound)
     );
     assert_eq!(
-        world.compute.stop_job(&unknown).await,
+        world.compute.stop_job(&unknown, &by()).await,
         Err(ComputeError::NotFound)
     );
+}
+
+impl World {
+    async fn state(&self, job: &Job) -> JobState {
+        self.compute.read_job(job, 0).await.unwrap().state
+    }
+
+    async fn alive(&self, file: &str) -> bool {
+        let script = format!(
+            "p=$(cat \"$HOME/{file}\"); cut -d' ' -f3 /proc/$p/stat 2>/dev/null || echo gone"
+        );
+        !["gone\n", "Z\n"].contains(&self.run(&script).await.as_str())
+    }
+}
+
+#[tokio::test]
+async fn spec_compute_008_a_cut_script_never_runs() {
+    let world = world().await;
+    let script = "echo ran >\"$HOME/ran\"; rm -rf \"$HOME/run\"";
+    world.provider.cut_next_input(20);
+    assert!(matches!(
+        world.start("train", script).await,
+        Err(ComputeError::Unavailable(_))
+    ));
+    assert_eq!(world.run("ls \"$HOME\"").await, "");
+    let job = world.start("train", script).await.unwrap();
+    assert_eq!(world.until(&job, ended).await.state, JobState::Ended(0));
+}
+
+#[tokio::test]
+async fn spec_compute_009_what_a_job_left_behind_is_ended_too() {
+    let world = world().await;
+    let script = "sleep 300 & echo $! >\"$HOME/child\"";
+    let job = world.start("train", script).await.unwrap();
+    assert_eq!(world.until(&job, ended).await.state, JobState::Ended(0));
+    assert!(world.alive("child").await);
+    world.compute.stop_job(&job, &by()).await.unwrap();
+    assert!(!world.alive("child").await);
+    assert_eq!(world.state(&job).await, JobState::Ended(0));
+}
+
+#[tokio::test]
+async fn spec_compute_009_a_stop_before_the_job_runs_keeps_it_from_running() {
+    let world = world().await;
+    world
+        .run("mkdir -p \"$HOME/.nessa/jobs/train\"; echo 'echo ran >\"$HOME/ran\"' >\"$HOME/.nessa/jobs/train/script\"")
+        .await;
+    let job = Job {
+        machine: world.machine.clone(),
+        name: JobName::parse("train").unwrap(),
+    };
+    world.compute.stop_job(&job, &by()).await.unwrap();
+    assert_eq!(world.state(&job).await, JobState::Stopped);
+    let leader = include_str!("../src/application/jobs/start.sh");
+    let from = leader.find("setsid").unwrap();
+    let to = leader.find("elif").unwrap();
+    let late = format!(
+        "folder=\"$HOME/.nessa/jobs/train\"\n{}wait",
+        &leader[from..to]
+    );
+    world.run(&late).await;
+    assert_eq!(world.state(&job).await, JobState::Stopped);
+    assert_eq!(world.run("ls \"$HOME\"").await, "");
+}
+
+#[tokio::test]
+async fn spec_compute_009_another_process_is_never_taken_for_the_job() {
+    let world = world().await;
+    let job = world.start("train", "sleep 300").await.unwrap();
+    let kept = "$HOME/.nessa/jobs/train/pid";
+    world
+        .run(&format!(
+            "cp \"{kept}\" \"$HOME/pid\"; cut -d' ' -f1 \"{kept}\" >\"$HOME/leader\""
+        ))
+        .await;
+    for other in ["{ print $1, $2, \"boot\" }", "{ print $1, $2 + 1, $3 }"] {
+        world
+            .run(&format!("awk '{other}' \"$HOME/pid\" >\"{kept}\""))
+            .await;
+        assert_eq!(world.state(&job).await, JobState::Lost, "{other}");
+        world.compute.stop_job(&job, &by()).await.unwrap();
+        assert!(world.alive("leader").await, "{other}");
+        world.run("rm \"$HOME/.nessa/jobs/train/stopped\"").await;
+    }
+    world.run(&format!("cp \"$HOME/pid\" \"{kept}\"")).await;
+    assert_eq!(world.state(&job).await, JobState::Running);
+    world.compute.stop_job(&job, &by()).await.unwrap();
+    assert!(!world.alive("leader").await);
+}
+
+#[tokio::test]
+async fn spec_compute_006_commands_and_jobs_are_recorded_with_who_asked() {
+    let world = world().await;
+    let before = world.audit.events().len();
+    world.run("exit 0").await;
+    let job = world.start("train", "sleep 300").await.unwrap();
+    world.compute.stop_job(&job, &by()).await.unwrap();
+    let events = world.audit.events().split_off(before);
+    let actions: Vec<Action> = events.iter().map(|event| event.action.clone()).collect();
+    let name = job.name.clone();
+    assert_eq!(
+        actions,
+        [
+            Action::CommandAsked,
+            Action::CommandEnded(0),
+            Action::JobStartAsked(name.clone()),
+            Action::JobStarted(name.clone()),
+            Action::JobStopped(name),
+        ]
+    );
+    for event in &events {
+        assert_eq!((&event.by, &event.group), (&by(), &world.machine.group));
+        assert_eq!(event.machines, [world.machine.id.clone()]);
+    }
+    world.audit.fail(true);
+    let unrecorded = world.start("other", "echo ran >\"$HOME/ran\"").await;
+    assert!(matches!(
+        unrecorded,
+        Err(ComputeError::AuditFailed { cause: None, .. })
+    ));
+    let asked = Command::new(
+        "echo ran >\"$HOME/ran\"",
+        Vec::new(),
+        Duration::from_secs(5),
+    );
+    let ran = world
+        .compute
+        .run(&world.machine, &asked.unwrap(), &by())
+        .await;
+    assert!(ran.is_err());
+    world.audit.fail(false);
+    assert_eq!(world.run("ls \"$HOME\"").await, "");
 }

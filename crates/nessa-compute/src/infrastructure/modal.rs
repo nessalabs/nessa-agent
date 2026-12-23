@@ -1,7 +1,8 @@
-use std::{ffi::OsString, net::IpAddr, path::PathBuf, sync::Arc, time::Duration};
+use std::{ffi::OsString, io::Write, net::IpAddr, path::PathBuf, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD, Engine};
+use nessa_local_storage::{create_directory, PrivateTempFile};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
@@ -10,15 +11,16 @@ use zeroize::Zeroizing;
 use crate::{
     application::ComputeProvider,
     domain::{
-        AskMark, Command, CommandEnd, ComputeCloud, ComputeError, GroupName, Kept, Machine,
-        MachineId, MachineSpec, MachineState, Offer, Refusal, Regions, MOST_OUTPUT_BYTES,
+        Command, CommandEnd, ComputeCloud, ComputeError, GroupName, Kept, Machine, MachineId,
+        MachineSpec, MachineState, MachineTags, Offer, Refusal, Regions, MOST_OUTPUT_BYTES,
     },
-    infrastructure::{private_files::PrivateFile, Program, ProgramError, Programs},
+    infrastructure::{Program, ProgramError, Programs},
 };
 
 const HELPER: &str = include_str!("modal/helper.mjs");
 const LONGEST_TIME: Duration = Duration::from_secs(24 * 60 * 60);
 const CALL_TIME: Duration = Duration::from_secs(120);
+const REACH_TIME: Duration = Duration::from_secs(60);
 const START_TIME: Duration = Duration::from_secs(30 * 60);
 const MOST_ANSWER_BYTES: usize = 8 * 1024 * 1024;
 const ADDRESS_SCRIPT: &str = "getent ahostsv6 i6pn.modal.local | head -n 1 | cut -d ' ' -f 1";
@@ -173,8 +175,9 @@ impl Part {
     }
 }
 
-fn milliseconds(time: Duration) -> u64 {
-    u64::try_from(time.as_millis()).unwrap_or(u64::MAX)
+fn whole_seconds(time: Duration) -> u64 {
+    let more = u64::from(time.subsec_nanos() > 0);
+    time.as_secs().saturating_add(more).saturating_mul(1_000)
 }
 
 fn shape(gpu: &str, count: u16) -> String {
@@ -202,23 +205,31 @@ fn offers() -> Vec<Offer> {
     .collect()
 }
 
-fn machine(sandbox: &Sandbox) -> Option<Machine> {
+fn machine(sandbox: &Sandbox) -> Result<Option<Machine>, ComputeError> {
+    if sandbox.group.is_empty() {
+        return Ok(None);
+    }
     let state = match sandbox.state.as_str() {
         "ready" => MachineState::Ready,
         "terminating" => MachineState::Stopping,
-        "terminated" => return None,
+        "terminated" => return Ok(None),
         _ => MachineState::Starting,
     };
-    Some(Machine {
-        id: MachineId::parse(&sandbox.id).ok()?,
-        group: GroupName::parse(&sandbox.group).ok()?,
-        index: sandbox.index.parse().ok()?,
-        shape: sandbox.shape.clone(),
-        region: sandbox.region.clone(),
-        ask: AskMark::parse(&sandbox.ask).ok()?,
+    let id = MachineId::parse(&sandbox.id).map_err(|_| {
+        ComputeError::Unavailable("Modal named a machine in a way Nessa cannot read".to_owned())
+    })?;
+    let tags = MachineTags {
+        group: &sandbox.group,
+        index: Some(&sandbox.index),
+        ask: Some(&sandbox.ask),
+        until: Some(&sandbox.until),
+    };
+    Ok(Some(tags.machine(
+        id,
+        &sandbox.shape,
+        sandbox.region.as_deref(),
         state,
-        until: sandbox.until.parse().ok()?,
-    })
+    )))
 }
 
 fn told(told: Told, changes: bool) -> ComputeError {
@@ -255,8 +266,12 @@ impl ModalProvider {
             .map(|byte| format!("{byte:02x}"))
             .collect();
         let path = self.config.folder.join(format!("modal-{name}.mjs"));
-        PrivateFile::write(&self.config.folder, "modal", HELPER.as_bytes())
-            .and_then(|file| file.keep_as(&path))
+        create_directory(&self.config.folder)
+            .and_then(|()| PrivateTempFile::new_in(&self.config.folder))
+            .and_then(|mut file| {
+                file.as_file_mut().write_all(HELPER.as_bytes())?;
+                file.persist(&path)
+            })
             .map_err(|error| {
                 ComputeError::Unavailable(format!("Modal's client could not be written: {error}"))
             })?;
@@ -338,7 +353,11 @@ impl ComputeProvider for ModalProvider {
             group: group.map(GroupName::as_str),
         };
         let sandboxes: Vec<Sandbox> = self.ask(ask, CALL_TIME).await?;
-        Ok(sandboxes.iter().filter_map(machine).collect())
+        let mut machines = Vec::with_capacity(sandboxes.len());
+        for sandbox in &sandboxes {
+            machines.extend(machine(sandbox)?);
+        }
+        Ok(machines)
     }
 
     async fn start(&self, spec: &MachineSpec) -> Result<Machine, ComputeError> {
@@ -356,11 +375,11 @@ impl ComputeProvider for ModalProvider {
             image: spec.image.as_deref().unwrap_or(DEFAULT_IMAGE),
             ask: spec.ask.as_str(),
             until: spec.until,
-            time_ms: milliseconds(spec.time),
+            time_ms: whole_seconds(spec.time),
             private_network: spec.reachable_by_group,
         };
         let sandbox: Sandbox = self.ask(ask, START_TIME).await?;
-        machine(&sandbox)
+        machine(&sandbox)?
             .filter(|machine| {
                 machine.group == spec.group
                     && machine.index == spec.index
@@ -384,10 +403,10 @@ impl ComputeProvider for ModalProvider {
             id: machine.id.as_str(),
             script: command.script(),
             input: Zeroizing::new(STANDARD.encode(command.input())),
-            time_ms: milliseconds(command.time()),
+            time_ms: whole_seconds(command.time()),
             keep: MOST_OUTPUT_BYTES,
         };
-        let ran: Ran = self.ask(ask, command.time()).await?;
+        let ran: Ran = self.ask(ask, command.time() + REACH_TIME).await?;
         Ok(CommandEnd {
             code: ran.code,
             stdout: ran.stdout.kept()?,

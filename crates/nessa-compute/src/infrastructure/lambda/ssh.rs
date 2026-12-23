@@ -1,13 +1,12 @@
-use std::{ffi::OsString, net::IpAddr, path::PathBuf, sync::Arc};
+use std::{ffi::OsString, io::Write, net::IpAddr, path::PathBuf, sync::Arc};
 
+use nessa_local_storage::{create_directory, PrivateTempFile};
+use nessa_ssh_forward::domain::quoted;
 use zeroize::Zeroizing;
 
 use crate::{
     domain::{Command, CommandEnd, ComputeError, MachineId, MOST_OUTPUT_BYTES},
-    infrastructure::{
-        private_files::{private_folder, PrivateFile},
-        Program, ProgramError, Programs,
-    },
+    infrastructure::{Program, ProgramError, Programs},
 };
 
 const USER: &str = "ubuntu";
@@ -19,10 +18,6 @@ pub struct Ssh {
     pub env: Vec<(OsString, OsString)>,
     pub folder: PathBuf,
     pub programs: Arc<dyn Programs>,
-}
-
-fn quoted(text: &str) -> String {
-    format!("'{}'", text.replace('\'', r"'\''"))
 }
 
 impl Ssh {
@@ -46,8 +41,12 @@ impl Ssh {
         let not_kept = |error: std::io::Error| {
             ComputeError::Unavailable(format!("the SSH key could not be written: {error}"))
         };
-        private_folder(&self.folder).map_err(not_kept)?;
-        let identity = PrivateFile::write(&self.folder, "key", key.as_bytes()).map_err(not_kept)?;
+        create_directory(&self.folder).map_err(not_kept)?;
+        let mut identity = PrivateTempFile::new_in(&self.folder).map_err(not_kept)?;
+        identity
+            .as_file_mut()
+            .write_all(key.as_bytes())
+            .map_err(not_kept)?;
         let option = |name: &str, value: OsString| {
             let mut text = OsString::from(format!("{name}="));
             text.push(value);
@@ -123,15 +122,5 @@ impl Ssh {
                 stderr,
             }),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::quoted;
-
-    #[test]
-    fn a_script_reaches_the_remote_shell_whole() {
-        assert_eq!(quoted("echo 'a b' $HOME"), r"'echo '\''a b'\'' $HOME'");
     }
 }

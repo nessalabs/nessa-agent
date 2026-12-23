@@ -16,6 +16,11 @@ use tempfile::TempDir;
 use zeroize::Zeroizing;
 
 const MARK: &str = "0123456789abcdef";
+const AGREED: &str = include_str!("fixtures/modal-calls.json");
+
+fn agreed(part: &str, name: &str) -> Value {
+    serde_json::from_str::<Value>(AGREED).unwrap()[part][name].take()
+}
 
 struct Keys;
 
@@ -77,7 +82,10 @@ impl World {
     }
 
     fn asked(&self) -> Value {
-        serde_json::from_str(&self.read("asked")).unwrap()
+        let mut asked: Value = serde_json::from_str(&self.read("asked")).unwrap();
+        let token = asked.as_object_mut().unwrap().remove("token").unwrap();
+        assert_eq!(token, json!({"id": "ak-1", "secret": "as-secret"}));
+        asked
     }
 }
 
@@ -96,10 +104,9 @@ fn spec() -> MachineSpec {
 }
 
 fn sandbox(state: &str) -> Value {
-    json!({
-        "id": "sb-1", "state": state, "group": "sweep", "index": "1", "shape": "H100x2",
-        "region": "us-east-1", "ask": MARK, "until": "1600"
-    })
+    let mut sandbox = agreed("answers", "start");
+    sandbox["state"] = json!(state);
+    sandbox
 }
 
 async fn machine(world: &World) -> Machine {
@@ -114,15 +121,7 @@ async fn spec_compute_014_a_machine_is_asked_for_through_modals_client() {
     let made = world.provider.start(&spec()).await.unwrap();
     assert_eq!(made.state, MachineState::Starting);
     assert_eq!((made.index, made.until), (1, 1_600));
-    assert_eq!(
-        world.asked(),
-        json!({
-            "token": {"id": "ak-1", "secret": "as-secret"},
-            "op": "start", "name": "nessa-sweep-1", "group": "sweep", "index": 1,
-            "shape": "H100x2", "gpu": "H100:2", "region": "us-east-1", "image": "python:3.12",
-            "ask": MARK, "until": 1600, "timeMs": 600_000, "privateNetwork": true
-        })
-    );
+    assert_eq!(world.asked(), agreed("asks", "start"));
     assert!(!world.read("args").contains("as-secret"));
     assert!(!world.read("env").contains("as-secret"));
     world.answer(&json!({"ok": {
@@ -154,23 +153,24 @@ async fn spec_compute_014_only_live_machines_of_nessas_are_listed() {
             MachineState::Starting
         ]
     );
-    assert_eq!(world.asked()["group"], "sweep");
+    assert_eq!(world.asked(), agreed("asks", "list"));
+    let mut odd = sandbox("ready");
+    odd["until"] = json!("");
+    world.answer(&json!({ "ok": [odd] }));
+    let found = world.provider.list(None).await.unwrap().remove(0);
+    assert_eq!((found.state, found.until), (MachineState::Broken, 0));
 }
 
 #[tokio::test]
 async fn spec_compute_014_a_command_keeps_its_bytes() {
     let world = world();
     let machine = machine(&world).await;
-    world.answer(&json!({"ok": {
-        "code": 3,
-        "stdout": {"bytes": "AP8=", "cut": true},
-        "stderr": {"bytes": "", "cut": false}
-    }}));
-    let command = Command::new("true", vec![0, 255], Duration::from_secs(5)).unwrap();
+    world.answer(&json!({ "ok": agreed("answers", "run") }));
+    let command = Command::new("true", vec![0, 255], Duration::from_millis(4_200)).unwrap();
     let ran = world.provider.run(&machine, &command).await.unwrap();
-    assert_eq!((ran.code, ran.stdout.bytes), (3, vec![0, 255]));
-    assert!(ran.stdout.cut && !ran.stderr.cut);
-    assert_eq!(world.asked()["input"], "AP8=");
+    assert_eq!((ran.code, ran.stdout.bytes), (3, vec![0, 255, 1]));
+    assert!(!ran.stdout.cut && !ran.stderr.cut);
+    assert_eq!(world.asked(), agreed("asks", "run"));
 }
 
 #[tokio::test]
@@ -188,13 +188,18 @@ async fn spec_compute_015_every_failure_reads_as_what_a_retry_may_assume() {
         world.answer(&told(kind));
         assert_eq!(world.provider.start(&spec()).await, Err(expected), "{kind}");
     }
+    let kinds = serde_json::from_str::<Value>(AGREED).unwrap()["refusals"].take();
+    assert_eq!(kinds.as_array().unwrap().len(), 6);
+    let one = [MachineId::parse("sb-aaaaaaaaaaaaaaaaaaaaaa").unwrap()];
+    world.answer(&json!({ "ok": agreed("answers", "stop") }));
+    world.provider.stop(&one).await.unwrap();
+    assert_eq!(world.asked(), agreed("asks", "stop"));
     world.answer(&told("lost"));
     assert_eq!(
         world.provider.list(None).await,
         Err(ComputeError::Unavailable("why".to_owned()))
     );
     std::fs::write(world.folder.path().join("answer"), "Killed").unwrap();
-    let one = [MachineId::parse("sb-1").unwrap()];
     assert!(matches!(
         world.provider.stop(&one).await,
         Err(ComputeError::Uncertain(_))

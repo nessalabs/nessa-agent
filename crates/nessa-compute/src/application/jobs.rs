@@ -1,14 +1,14 @@
 use std::time::Duration;
 
-use super::Compute;
+use super::{compute::settled, Action, Compute, Initiator};
 use crate::domain::{
     Command, CommandEnd, ComputeError, Job, JobName, JobRead, JobState, Machine, Refusal,
     MOST_OUTPUT_BYTES,
 };
 
 const START: &str = include_str!("jobs/start.sh");
-const READ: &str = include_str!("jobs/read.sh");
-const STOP: &str = include_str!("jobs/stop.sh");
+const READ: &str = concat!(include_str!("jobs/alive.sh"), include_str!("jobs/read.sh"));
+const STOP: &str = concat!(include_str!("jobs/alive.sh"), include_str!("jobs/stop.sh"));
 const JOB_CALL: Duration = Duration::from_secs(60);
 const MOST_READ: usize = MOST_OUTPUT_BYTES - 1024;
 
@@ -73,17 +73,33 @@ impl Compute {
         machine: &Machine,
         name: &JobName,
         text: &str,
+        by: &Initiator,
     ) -> Result<Job, ComputeError> {
-        let command = Command::new(&script(START, name, ""), text.as_bytes().to_vec(), JOB_CALL)?;
-        let end = self.provider.run(machine, &command).await?;
-        match first_line(&end)?.0 {
-            "started" => Ok(Job {
+        let size = format!("size={}\n", text.len());
+        let command = Command::new(
+            &script(START, name, &size),
+            text.as_bytes().to_vec(),
+            JOB_CALL,
+        )?;
+        self.record_on(machine, by, Action::JobStartAsked(name.clone()))
+            .await?;
+        let started = match self.answer(machine, &command).await.as_deref() {
+            Ok("started") => Ok(Job {
                 machine: machine.clone(),
                 name: name.clone(),
             }),
-            "differs" => Err(Refusal::JobDiffers.into()),
-            line => Err(unknown(line)),
-        }
+            Ok("differs") => Err(Refusal::JobDiffers.into()),
+            Ok("cut") => Err(ComputeError::Unavailable(
+                "the job's script did not arrive whole".to_owned(),
+            )),
+            Ok(line) => Err(unknown(line)),
+            Err(error) => Err(error.clone()),
+        };
+        let action = match &started {
+            Ok(_) => Action::JobStarted(name.clone()),
+            Err(error) => Action::JobStartFailed(name.clone(), error.clone()),
+        };
+        settled(started, self.record_on(machine, by, action).await)
     }
 
     pub async fn read_job(&self, job: &Job, from: u64) -> Result<JobRead, ComputeError> {
@@ -92,13 +108,23 @@ impl Compute {
         read_answer(&self.provider.run(&job.machine, &command).await?)
     }
 
-    pub async fn stop_job(&self, job: &Job) -> Result<(), ComputeError> {
+    pub async fn stop_job(&self, job: &Job, by: &Initiator) -> Result<(), ComputeError> {
         let command = Command::new(&script(STOP, &job.name, ""), Vec::new(), JOB_CALL)?;
-        let end = self.provider.run(&job.machine, &command).await?;
-        match first_line(&end)?.0 {
-            "stopped" => Ok(()),
-            "none" => Err(ComputeError::NotFound),
-            line => Err(unknown(line)),
-        }
+        let stopped = match self.answer(&job.machine, &command).await.as_deref() {
+            Ok("stopped") => Ok(()),
+            Ok("none") => Err(ComputeError::NotFound),
+            Ok(line) => Err(unknown(line)),
+            Err(error) => Err(error.clone()),
+        };
+        let action = match &stopped {
+            Ok(()) => Action::JobStopped(job.name.clone()),
+            Err(error) => Action::JobStopFailed(job.name.clone(), error.clone()),
+        };
+        settled(stopped, self.record_on(&job.machine, by, action).await)
+    }
+
+    async fn answer(&self, machine: &Machine, command: &Command) -> Result<String, ComputeError> {
+        let end = self.provider.run(machine, command).await?;
+        first_line(&end).map(|(line, _)| line.to_owned())
     }
 }

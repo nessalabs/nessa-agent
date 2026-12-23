@@ -1,4 +1,5 @@
 import { Buffer } from "node:buffer"
+import { readFileSync } from "node:fs"
 
 import * as sdk from "modal"
 import { ModalClient, NotFoundError } from "modal"
@@ -7,7 +8,7 @@ import { describe, expect, it } from "vitest"
 
 import { answer } from "./answer"
 import type { Modal } from "./answer"
-import type { StartAsk } from "./ask"
+import type { Ask, StartAsk } from "./ask"
 import { refused } from "./refused"
 
 type Call = [method: string, request: Record<string, unknown>]
@@ -76,20 +77,14 @@ function controlPlane(held: Held[] = []) {
   return { modal, calls, failures }
 }
 
-const ask: StartAsk = {
-  op: "start",
-  name: "nessa-sweep-1",
-  group: "sweep",
-  index: 1,
-  shape: "H100x2",
-  gpu: "H100:2",
-  region: "us-east-1",
-  image: "python:3.12",
-  ask: "0123456789abcdef",
-  until: 1600,
-  timeMs: 600_000,
-  privateNetwork: true,
+const agreed = JSON.parse(
+  readFileSync("crates/nessa-compute/tests/fixtures/modal-calls.json", "utf8"),
+) as {
+  asks: { list: Ask; start: StartAsk; stop: Ask; run: Ask }
+  answers: { start: unknown; stop: unknown; run: unknown }
+  refusals: string[]
 }
+const ask = agreed.asks.start
 
 const tags = {
   "nessa-group": "sweep",
@@ -112,11 +107,7 @@ const answered = {
 describe("Modal's client, asked by the gateway", () => {
   it("[COMPUTE-014|test|start-carries-name-tags-gpu-and-time] starts one named, tagged machine", async () => {
     const { modal, calls } = controlPlane()
-    expect(await answer(modal, ask)).toEqual({
-      id: gpuMachine,
-      state: "created",
-      ...answered,
-    })
+    expect(await answer(modal, ask)).toEqual(agreed.answers.start)
     const [, app] = calls.find(([method]) => method === "appGetOrCreate") ?? []
     expect(app).toMatchObject({ appName: "nessa" })
     const [, request] = calls.find(([method]) => method === "sandboxCreate") ?? []
@@ -150,7 +141,7 @@ describe("Modal's client, asked by the gateway", () => {
       state: 4,
     }))
     const { modal, calls } = controlPlane(held)
-    const listed = (await answer(modal, { op: "list", group: "sweep" })) as {
+    const listed = (await answer(modal, agreed.asks.list)) as {
       index: string
     }[]
     expect(listed.map((one) => one.index)).toEqual(held.map((_, index) => String(index)))
@@ -176,9 +167,14 @@ describe("Modal's client, asked by the gateway", () => {
           }),
       },
     } as unknown as Modal
-    expect(await answer(modal, { op: "stop", ids: ["gone", "a", "b"] })).toBeNull()
-    expect(stopped).toEqual(["a", "b"])
-    await expect(answer(modal, { op: "stop", ids: ["bad"] })).rejects.toThrow("cut")
+    expect(await answer(modal, { op: "stop", ids: ["gone", "a", "b"] })).toEqual(
+      agreed.answers.stop,
+    )
+    expect(stopped.splice(0)).toEqual(["a", "b"])
+    const many = Array.from({ length: 20 }, (_, index) => `m${index}`)
+    const stopping = answer(modal, { op: "stop", ids: ["bad", ...many] })
+    await expect(stopping).rejects.toThrow("cut")
+    expect(stopped).toEqual(many)
   })
 
   it("[COMPUTE-014|test|a-command-keeps-its-bytes] gives a command its input and cuts long output", async () => {
@@ -209,46 +205,39 @@ describe("Modal's client, asked by the gateway", () => {
                     return Promise.resolve()
                   },
                 },
-                stdout: stream([0, 255], [1, 2]),
-                stderr: stream([1, 2, 3]),
+                stdout: stream([0, 255], [1]),
+                stderr: stream(),
                 wait: () => Promise.resolve(3),
               })
             },
           }),
       },
     } as unknown as Modal
-    const ran = await answer(modal, {
-      op: "run",
-      id: "sb-1",
-      script: "true",
-      input: "AP8=",
-      timeMs: 5,
-      keep: 3,
-    })
-    expect(ran).toEqual({
-      code: 3,
-      stdout: { bytes: Buffer.from([0, 255, 1]).toString("base64"), cut: true },
-      stderr: { bytes: Buffer.from([1, 2, 3]).toString("base64"), cut: false },
-    })
-    expect(command).toEqual([["sh", "-c", "true"], { mode: "binary", timeoutMs: 5 }])
+    expect(await answer(modal, agreed.asks.run)).toEqual(agreed.answers.run)
+    expect(command).toEqual([["sh", "-c", "true"], { mode: "binary", timeoutMs: 5000 }])
     expect(Buffer.concat(given)).toEqual(Buffer.from([0, 255]))
     expect(closed).toBe(true)
+    const kept = async (keep: number) => {
+      const ran = await answer(modal, { ...agreed.asks.run, keep } as Ask)
+      return (ran as { stdout: unknown }).stdout
+    }
+    expect(await kept(2)).toEqual({ bytes: "AP8=", cut: true })
+    expect(await kept(3)).toEqual({ bytes: "AP8B", cut: false })
   })
 
   it("[COMPUTE-015|test|modals-errors-have-kinds] names why Modal refused", () => {
-    expect(
-      [
-        new sdk.ResourceExhaustedError("no GPU"),
-        new sdk.NotFoundError("gone"),
-        new sdk.SandboxTerminatedError("gone"),
-        new sdk.InvalidError("bad"),
-        grpcFailure(16, "key"),
-        grpcFailure(7, "key"),
-        grpcFailure(8, "limit"),
-        grpcFailure(14, "down"),
-        new Error("cut"),
-      ].map((error) => refused(error).kind),
-    ).toEqual([
+    const kinds = [
+      new sdk.ResourceExhaustedError("no GPU"),
+      new sdk.NotFoundError("gone"),
+      new sdk.SandboxTerminatedError("gone"),
+      new sdk.InvalidError("bad"),
+      grpcFailure(16, "key"),
+      grpcFailure(7, "key"),
+      grpcFailure(8, "limit"),
+      grpcFailure(14, "down"),
+      new Error("cut"),
+    ].map((error) => refused(error).kind)
+    expect(kinds).toEqual([
       "noRoom",
       "notFound",
       "notFound",
@@ -259,5 +248,6 @@ describe("Modal's client, asked by the gateway", () => {
       "lost",
       "lost",
     ])
+    expect(new Set(kinds)).toEqual(new Set(agreed.refusals))
   })
 })

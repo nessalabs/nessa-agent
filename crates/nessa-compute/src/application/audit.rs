@@ -1,9 +1,12 @@
 use async_trait::async_trait;
 
-use crate::domain::{ComputeCloud, ComputeError, GroupName, MachineId};
+use crate::domain::{ComputeCloud, ComputeError, GroupName, JobName, MachineId};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Initiator(pub String);
+pub enum Initiator {
+    Person(String),
+    Nessa,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Cause {
@@ -24,6 +27,14 @@ pub enum Action {
     StartFailed(ComputeError),
     Stopped,
     StopFailed(ComputeError),
+    CommandAsked,
+    CommandEnded(i32),
+    CommandFailed(ComputeError),
+    JobStartAsked(JobName),
+    JobStarted(JobName),
+    JobStartFailed(JobName, ComputeError),
+    JobStopped(JobName),
+    JobStopFailed(JobName, ComputeError),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -6,8 +6,8 @@ use zeroize::Zeroizing;
 use crate::{
     application::ComputeProvider,
     domain::{
-        AskMark, Command, CommandEnd, ComputeCloud, ComputeError, GroupName, Machine, MachineId,
-        MachineSpec, MachineState, Offer, Refusal, Regions,
+        Command, CommandEnd, ComputeCloud, ComputeError, GroupName, Machine, MachineId,
+        MachineSpec, MachineState, MachineTags, Offer, Refusal, Regions,
     },
     infrastructure::Programs,
 };
@@ -22,6 +22,7 @@ const LONGEST_TIME: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 const GROUP: &str = "nessa-group";
 const INDEX: &str = "nessa-index";
 const UNTIL: &str = "nessa-until";
+const ENDED: [&str; 2] = ["terminated", "preempted"];
 const ASK: &str = "nessa-ask";
 
 #[derive(Clone)]
@@ -107,12 +108,12 @@ impl LambdaProvider {
     }
 }
 
-fn machine(instance: &Instance) -> Option<Machine> {
+fn machine(instance: &Instance) -> Result<Option<Machine>, ComputeError> {
     let state = match instance.status.as_str() {
         "booting" => MachineState::Starting,
         "active" => MachineState::Ready,
         "terminating" => MachineState::Stopping,
-        "terminated" | "preempted" => return None,
+        ended if ENDED.contains(&ended) => return Ok(None),
         _ => MachineState::Broken,
     };
     let tags: BTreeMap<&str, &str> = instance
@@ -120,16 +121,24 @@ fn machine(instance: &Instance) -> Option<Machine> {
         .iter()
         .map(|tag| (tag.key.as_str(), tag.value.as_str()))
         .collect();
-    Some(Machine {
-        id: MachineId::parse(&instance.id).ok()?,
-        group: GroupName::parse(tags.get(GROUP)?).ok()?,
-        index: tags.get(INDEX)?.parse().ok()?,
-        shape: instance.instance_type.name.clone(),
-        region: Some(instance.region.name.clone()),
-        ask: AskMark::parse(tags.get(ASK)?).ok()?,
+    let Some(group) = tags.get(GROUP) else {
+        return Ok(None);
+    };
+    let id = MachineId::parse(&instance.id).map_err(|_| {
+        ComputeError::Unavailable("Lambda named a machine in a way Nessa cannot read".to_owned())
+    })?;
+    let tags = MachineTags {
+        group,
+        index: tags.get(INDEX).copied(),
+        ask: tags.get(ASK).copied(),
+        until: tags.get(UNTIL).copied(),
+    };
+    Ok(Some(tags.machine(
+        id,
+        &instance.instance_type.name,
+        Some(&instance.region.name),
         state,
-        until: tags.get(UNTIL)?.parse().ok()?,
-    })
+    )))
 }
 
 #[async_trait]
@@ -167,11 +176,12 @@ impl ComputeProvider for LambdaProvider {
     async fn list(&self, group: Option<&GroupName>) -> Result<Vec<Machine>, ComputeError> {
         let account = self.keys.account().await?;
         let instances = self.api.instances(&account.api_key).await?;
-        Ok(instances
-            .iter()
-            .filter_map(machine)
-            .filter(|machine| group.is_none_or(|group| machine.group == *group))
-            .collect())
+        let mut machines = Vec::with_capacity(instances.len());
+        for instance in &instances {
+            machines.extend(machine(instance)?);
+        }
+        machines.retain(|machine| group.is_none_or(|group| machine.group == *group));
+        Ok(machines)
     }
 
     async fn start(&self, spec: &MachineSpec) -> Result<Machine, ComputeError> {
@@ -218,7 +228,7 @@ impl ComputeProvider for LambdaProvider {
                     .iter()
                     .filter(|id| {
                         listed.iter().any(|instance| {
-                            instance.id == id.as_str() && machine(instance).is_some()
+                            instance.id == id.as_str() && !ENDED.contains(&instance.status.as_str())
                         })
                     })
                     .cloned()

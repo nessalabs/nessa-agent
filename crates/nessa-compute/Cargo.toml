@@ -12,7 +12,8 @@ contract-tests = []
 [dependencies]
 async-trait = "0.1"
 base64 = "0.22"
-getrandom = "0.3"
+nessa-local-storage = { path = "../nessa-local-storage" }
+nessa-ssh-forward = { path = "../nessa-ssh-forward" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "json"] }
@@ -27,7 +28,7 @@ zeroize = { version = "=1.9.0", features = ["serde"] }
 axum = "0.8"
 nessa-compute = { path = ".", features = ["contract-tests"] }
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "test-util"] }
 
 [lints]
 workspace = true

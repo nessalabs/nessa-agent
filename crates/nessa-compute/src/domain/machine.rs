@@ -35,6 +35,57 @@ pub struct Machine {
     pub until: u64,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct MachineTags<'a> {
+    pub group: &'a str,
+    pub index: Option<&'a str>,
+    pub ask: Option<&'a str>,
+    pub until: Option<&'a str>,
+}
+
+impl MachineTags<'_> {
+    fn whole(&self) -> Option<(GroupName, u16, AskMark, u64)> {
+        Some((
+            GroupName::parse(self.group).ok()?,
+            self.index?.parse().ok()?,
+            AskMark::parse(self.ask?).ok()?,
+            self.until?.parse().ok()?,
+        ))
+    }
+
+    pub fn machine(
+        &self,
+        id: MachineId,
+        shape: &str,
+        region: Option<&str>,
+        state: MachineState,
+    ) -> Machine {
+        let (group, index, ask, until, state) = match self.whole() {
+            Some((group, index, ask, until)) => (group, index, ask, until, state),
+            None => (
+                GroupName::parse(self.group).unwrap_or_else(|_| GroupName::unreadable()),
+                u16::MAX,
+                AskMark::unreadable(),
+                0,
+                match state {
+                    MachineState::Stopping => state,
+                    _ => MachineState::Broken,
+                },
+            ),
+        };
+        Machine {
+            id,
+            group,
+            index,
+            shape: shape.to_owned(),
+            region: region.map(str::to_owned),
+            ask,
+            state,
+            until,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MachineSpec {
     pub group: GroupName,

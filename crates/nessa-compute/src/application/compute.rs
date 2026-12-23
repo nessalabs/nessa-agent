@@ -1,10 +1,12 @@
 use std::{
     collections::{BTreeMap, HashMap},
     net::IpAddr,
+    pin::pin,
     sync::{Arc, Weak},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use nessa_timer::clock;
 use tokio::sync::{watch, Mutex, OwnedMutexGuard};
 
 use super::{Action, Cause, ComputeAudit, ComputeEvent, ComputeProvider, Initiator};
@@ -13,14 +15,21 @@ use crate::domain::{
     MachineId, MachineSpec, MachineState, Offer, Refusal, Regions, SHORTEST_TIME,
 };
 
+const SETTLE_TIME: Duration = Duration::from_secs(20);
+
 pub struct Compute {
     pub(super) provider: Arc<dyn ComputeProvider>,
     audit: Arc<dyn ComputeAudit>,
     places: Mutex<HashMap<GroupName, Weak<Place>>>,
 }
 
+#[derive(Default)]
+struct Turn {
+    in_doubt: bool,
+}
+
 struct Place {
-    turn: Arc<Mutex<()>>,
+    turn: Arc<Mutex<Turn>>,
     stops: watch::Sender<usize>,
 }
 
@@ -40,8 +49,12 @@ impl Drop for StopWanted {
 }
 
 impl Place {
-    async fn turn(&self) -> OwnedMutexGuard<()> {
+    async fn turn(&self) -> OwnedMutexGuard<Turn> {
         self.turn.clone().lock_owned().await
+    }
+
+    fn stopping(&self) -> bool {
+        *self.stops.borrow() > 0
     }
 
     async fn stop_wanted(&self) {
@@ -55,6 +68,33 @@ impl Place {
 fn seconds(now: SystemTime) -> u64 {
     now.duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
+}
+
+struct Fill {
+    started: Vec<Machine>,
+    failed: Option<(ComputeError, Option<u16>)>,
+}
+
+pub(super) fn settled<T>(
+    done: Result<T, ComputeError>,
+    recorded: Result<(), ComputeError>,
+) -> Result<T, ComputeError> {
+    match (done, recorded) {
+        (Err(cause), Err(ComputeError::AuditFailed { audit, .. }))
+            if !matches!(cause, ComputeError::AuditFailed { .. }) =>
+        {
+            Err(ComputeError::AuditFailed {
+                cause: Some(Box::new(cause)),
+                audit,
+            })
+        }
+        (Ok(done), recorded) => recorded.map(|()| done),
+        (Err(cause), _) => Err(cause),
+    }
+}
+
+fn stopped_meanwhile() -> ComputeError {
+    ComputeError::Uncertain("the group was stopped while it was starting".to_owned())
 }
 
 fn ids(machines: &[Machine]) -> Vec<MachineId> {
@@ -139,7 +179,7 @@ impl Compute {
         }
         plan(ask, &[])?;
         let place = self.place(&ask.name).await;
-        let _turn = place.turn().await;
+        let mut turn = place.turn().await;
         let found = self.provider.list(Some(&ask.name)).await?;
         if found
             .iter()
@@ -147,6 +187,11 @@ impl Compute {
         {
             return Err(ComputeError::Unavailable(
                 "the group of this name is still stopping".to_owned(),
+            ));
+        }
+        if found.iter().any(|machine| machine.until <= seconds(now)) {
+            return Err(ComputeError::Unavailable(
+                "the time of the group of this name is up and it has to end first".to_owned(),
             ));
         }
         let plan = plan(ask, &found)?;
@@ -172,39 +217,61 @@ impl Compute {
             self.stop_machines(&ask.name, by, Cause::Duplicate, plan.stop.clone())
                 .await?;
         }
-        let mut machines = match self.fill(&place, ask, &plan, region, until).await {
-            Ok(started) => started,
-            Err((cause, started)) => {
-                return Err(self.undo(ask, by, &plan, started, cause).await);
+        let filled = self.fill(&place, ask, &plan, region, until).await;
+        let failed = match filled.failed {
+            Some(failed) => failed,
+            None => {
+                let mut machines = plan.keep.clone();
+                machines.extend(filled.started.iter().cloned());
+                machines.sort_by_key(|machine| machine.index);
+                let recorded = self
+                    .record(&ask.name, by, Cause::Asked, Action::Started, ids(&machines))
+                    .await;
+                match recorded {
+                    Ok(()) => {
+                        return Ok(Group {
+                            name: ask.name.clone(),
+                            machines,
+                        })
+                    }
+                    Err(unrecorded) => (unrecorded, None),
+                }
             }
         };
-        machines.extend(plan.keep);
-        machines.sort_by_key(|machine| machine.index);
-        self.record(&ask.name, by, Cause::Asked, Action::Started, ids(&machines))
-            .await?;
-        Ok(Group {
-            name: ask.name.clone(),
-            machines,
-        })
+        Err(self
+            .undo(ask, by, &plan, &filled.started, failed, &mut turn)
+            .await)
     }
 
     pub async fn stop(&self, name: &GroupName, by: &Initiator) -> Result<usize, ComputeError> {
         let place = self.place(name).await;
         let _wanted = StopWanted::on(place.clone());
-        let _turn = place.turn().await;
-        let found = self.provider.list(Some(name)).await?;
+        let mut turn = place.turn().await;
+        let found = match self.provider.list(Some(name)).await {
+            Ok(found) => found,
+            Err(error) => {
+                let action = Action::StopFailed(error.clone());
+                let recorded = self
+                    .record(name, by, Cause::Asked, action, Vec::new())
+                    .await;
+                return settled(Err(error), recorded);
+            }
+        };
         let machines = ids(&found);
-        if machines.is_empty() {
-            return Ok(0);
+        if !machines.is_empty() {
+            self.stop_machines(name, by, Cause::Asked, machines.clone())
+                .await?;
         }
-        self.stop_machines(name, by, Cause::Asked, machines.clone())
-            .await?;
+        if std::mem::take(&mut turn.in_doubt) {
+            return Err(ComputeError::Uncertain(
+                "a machine asked for just before the stop may still appear; stop again".to_owned(),
+            ));
+        }
         Ok(machines.len())
     }
 
     pub async fn stop_expired(
         &self,
-        by: &Initiator,
         now: SystemTime,
     ) -> Result<Vec<(GroupName, Result<usize, ComputeError>)>, ComputeError> {
         let now = seconds(now);
@@ -217,11 +284,9 @@ impl Compute {
             .collect();
         let mut ended = Vec::new();
         for (name, machines) in grouped(expired) {
-            let place = self.place(&name).await;
-            let _turn = place.turn().await;
             let count = machines.len();
             let stopped = self
-                .stop_machines(&name, by, Cause::TimeUp, ids(&machines))
+                .stop_machines(&name, &Initiator::Nessa, Cause::TimeUp, ids(&machines))
                 .await;
             ended.push((name, stopped.map(|()| count)));
         }
@@ -232,8 +297,15 @@ impl Compute {
         &self,
         machine: &Machine,
         command: &Command,
+        by: &Initiator,
     ) -> Result<CommandEnd, ComputeError> {
-        self.provider.run(machine, command).await
+        self.record_on(machine, by, Action::CommandAsked).await?;
+        let ran = self.provider.run(machine, command).await;
+        let action = match &ran {
+            Ok(end) => Action::CommandEnded(end.code),
+            Err(error) => Action::CommandFailed(error.clone()),
+        };
+        settled(ran, self.record_on(machine, by, action).await)
     }
 
     pub async fn private_addresses(
@@ -258,9 +330,15 @@ impl Compute {
         plan: &GroupPlan,
         region: Option<String>,
         until: u64,
-    ) -> Result<Vec<Machine>, (ComputeError, Vec<Machine>)> {
+    ) -> Fill {
         let mut started = Vec::with_capacity(plan.start.len());
         for index in &plan.start {
+            if place.stopping() {
+                return Fill {
+                    started,
+                    failed: Some((stopped_meanwhile(), None)),
+                };
+            }
             let spec = MachineSpec {
                 group: ask.name.clone(),
                 index: *index,
@@ -272,19 +350,29 @@ impl Compute {
                 until,
                 reachable_by_group: ask.size > 1 && region.is_some(),
             };
+            let mut starting = pin!(self.provider.start(&spec));
             let answer = tokio::select! {
                 biased;
-                () = place.stop_wanted() => Err(ComputeError::Uncertain(
-                    "the group was stopped while it was starting".to_owned(),
-                )),
-                answer = self.provider.start(&spec) => answer,
+                () = place.stop_wanted() => clock::timeout(SETTLE_TIME, starting)
+                    .await
+                    .unwrap_or_else(|_| Err(stopped_meanwhile())),
+                answer = &mut starting => answer,
             };
             match answer {
                 Ok(machine) => started.push(machine),
-                Err(cause) => return Err((cause, started)),
+                Err(cause) => {
+                    let in_doubt = matches!(cause, ComputeError::Uncertain(_)).then_some(*index);
+                    return Fill {
+                        started,
+                        failed: Some((cause, in_doubt)),
+                    };
+                }
             }
         }
-        Ok(started)
+        Fill {
+            started,
+            failed: None,
+        }
     }
 
     async fn undo(
@@ -292,41 +380,60 @@ impl Compute {
         ask: &GroupRequest,
         by: &Initiator,
         plan: &GroupPlan,
-        started: Vec<Machine>,
-        cause: ComputeError,
+        started: &[Machine],
+        (cause, in_doubt): (ComputeError, Option<u16>),
+        turn: &mut Turn,
     ) -> ComputeError {
         let listed = self.provider.list(Some(&ask.name)).await;
-        let mut machines = ids(&started);
-        if let Ok(listed) = &listed {
-            for machine in listed {
-                if plan.start.contains(&machine.index) && !machines.contains(&machine.id) {
-                    machines.push(machine.id.clone());
+        let mut machines = ids(started);
+        let mut left = None;
+        match &listed {
+            Ok(listed) => {
+                for machine in listed {
+                    if plan.start.contains(&machine.index) && !machines.contains(&machine.id) {
+                        machines.push(machine.id.clone());
+                    }
+                }
+                turn.in_doubt = in_doubt
+                    .is_some_and(|index| !listed.iter().any(|machine| machine.index == index));
+                if turn.in_doubt {
+                    left = Some(ComputeError::Uncertain(
+                        "the last machine asked for may still appear".to_owned(),
+                    ));
                 }
             }
+            Err(error) => {
+                turn.in_doubt = in_doubt.is_some();
+                left = Some(error.clone());
+            }
         }
-        let stopped = if machines.is_empty() {
-            Ok(())
-        } else {
-            self.stop_machines(&ask.name, by, Cause::StartFailed, machines.clone())
-                .await
-        };
-        let cause = match listed.map(|_| ()).and(stopped) {
-            Ok(()) => cause,
-            Err(cleanup) => ComputeError::LeftRunning {
+        let mut unrecorded = Ok(());
+        if !machines.is_empty() {
+            let stopped = self
+                .stop_machines(&ask.name, by, Cause::StartFailed, machines.clone())
+                .await;
+            match stopped {
+                Err(error @ ComputeError::AuditFailed { cause: None, .. }) => {
+                    unrecorded = Err(error);
+                }
+                Err(error) => left = Some(error),
+                Ok(()) => {}
+            }
+        }
+        let cause = match left {
+            None => cause,
+            Some(cleanup) => ComputeError::LeftRunning {
                 cause: Box::new(cause),
                 cleanup: Box::new(cleanup),
             },
         };
         let action = Action::StartFailed(cause.clone());
-        match self
+        let recorded = self
             .record(&ask.name, by, Cause::Asked, action, machines)
-            .await
-        {
-            Err(ComputeError::AuditFailed { audit, .. }) => ComputeError::AuditFailed {
-                cause: Some(Box::new(cause)),
-                audit,
-            },
-            _ => cause,
+            .await;
+        match settled::<()>(Err(cause.clone()), unrecorded.and(recorded)) {
+            Err(error) => error,
+            Ok(()) => cause,
         }
     }
 
@@ -342,18 +449,19 @@ impl Compute {
             Ok(()) => Action::Stopped,
             Err(error) => Action::StopFailed(error.clone()),
         };
-        match (
-            stopped,
-            self.record(group, by, cause, action, machines).await,
-        ) {
-            (Err(stop), Err(ComputeError::AuditFailed { audit, .. })) => {
-                Err(ComputeError::AuditFailed {
-                    cause: Some(Box::new(stop)),
-                    audit,
-                })
-            }
-            (stopped, recorded) => stopped.and(recorded),
-        }
+        let recorded = self.record(group, by, cause, action, machines).await;
+        settled(stopped, recorded)
+    }
+
+    pub(super) async fn record_on(
+        &self,
+        machine: &Machine,
+        by: &Initiator,
+        action: Action,
+    ) -> Result<(), ComputeError> {
+        let machines = vec![machine.id.clone()];
+        self.record(&machine.group, by, Cause::Asked, action, machines)
+            .await
     }
 
     async fn record(

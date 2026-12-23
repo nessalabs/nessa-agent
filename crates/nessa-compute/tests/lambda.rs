@@ -301,6 +301,26 @@ async fn spec_compute_010_only_live_machines_of_nessas_are_listed() {
         ]
     );
     assert_eq!(world.provider.list(None).await.unwrap().len(), 5);
+    let odd = |key: &str, value: &str| json!([{"key": key, "value": value}]);
+    world.hold(vec![
+        instance("i1", "active", &odd("nessa-group", "a")),
+        instance("i2", "active", &odd("nessa-group", "Not A Name")),
+        instance("i3", "active", &odd("nessa-index", "1")),
+    ]);
+    let found = world.provider.list(None).await.unwrap();
+    let seen: Vec<_> = found
+        .iter()
+        .map(|machine| (machine.group.as_str(), machine.state, machine.until))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("a", MachineState::Broken, 0),
+            ("unreadable", MachineState::Broken, 0)
+        ]
+    );
+    world.hold(vec![instance("", "active", &tags("a", 0))]);
+    assert!(world.provider.list(None).await.is_err());
 }
 
 #[tokio::test]
@@ -396,6 +416,10 @@ async fn spec_compute_011_calls_keep_lambdas_pace() {
     for pair in cloud.asked.windows(2) {
         assert!(pair[1].2 - pair[0].2 >= Duration::from_millis(50));
     }
+    assert!(
+        cloud.asked.last().unwrap().0.ends_with("launch"),
+        "a waiting launch held up another call"
+    );
 }
 
 #[tokio::test]
