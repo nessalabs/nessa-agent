@@ -1,4 +1,3 @@
-//! Nessa Cloud account sign-in and incoming webhooks, composed once per run.
 use std::{path::Path, sync::Arc};
 
 use nessa_account_key::{application::SignedIn, infrastructure::cloud::CloudCalls};

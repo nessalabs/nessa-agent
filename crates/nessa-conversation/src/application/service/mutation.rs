@@ -65,7 +65,6 @@ impl ConversationService {
         let _ = self.inner.commands.set(storage);
     }
 
-    /// Whether `caller` may start a turn in `id` now. Nothing is opened or saved.
     pub async fn may_submit(
         &self,
         id: &ConversationId,

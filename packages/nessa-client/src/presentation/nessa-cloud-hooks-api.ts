@@ -15,19 +15,13 @@ import {
 import { checkedRequests } from "./checked-requests.js"
 
 export type NessaCloudHooksApi = {
-  /** List webhook addresses and whether the gateway is listening, without any signing secret. */
   list(): Promise<NessaCloudHooksListResult>
-  /** Make a webhook address for a chat. Its signing secret is returned here once, when the gateway made it. */
   create(params: NessaCloudHookCreateParams): Promise<NessaCloudHookCreateResult>
-  /** Give the signing secret that the sending service made. No method returns it again. */
   setSigningSecret(
     params: NessaCloudHookSetSigningSecretParams,
   ): Promise<NessaCloudHooksListResult>
-  /** Remove a webhook address. It leaves the list at once. */
   revoke(params: NessaCloudHookRevokeParams): Promise<NessaCloudHooksListResult>
-  /** List the newest webhooks that were set aside. */
   deadLetters(): Promise<NessaCloudDeadLettersResult>
-  /** Take one entry off that list. */
   dismissDeadLetter(
     params: NessaCloudDismissDeadLetterParams,
   ): Promise<NessaCloudDeadLettersResult>
