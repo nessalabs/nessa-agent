@@ -283,16 +283,14 @@ pub(in crate::application::service) fn reply(record: &InvocationRecord) -> Optio
 mod tests {
     use super::*;
     use nessa_agent_domain::agent_execution::{
-        executions::{InvocationKind, SubmissionMode},
-        initiation::Initiation,
+        executions::{Initiation, InvocationKind, SubmissionMode},
         prompts::{PromptText, UserMessage},
     };
     use nessa_agent_ports::agent_execution::{
-        agents::SubmissionAcknowledgement,
-        executions::{ExecutionReport, ExecutionRequest},
+        executions::ExecutionRequest,
         permissions::ActionContext,
-        providers::ProviderSessionState,
-        sessions::InvocationSchedulingEvent,
+        providers::{ExecutionReport, ProviderSessionState},
+        sessions::{InvocationSchedulingEvent, SubmissionAcknowledgement},
     };
 
     fn stopped(given: bool) -> SettledHistory {
