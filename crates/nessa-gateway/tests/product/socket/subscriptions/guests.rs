@@ -1156,7 +1156,18 @@ async fn spec_gwcall_014_a_visitor_by_the_share() {
     use super::super::sessions_area::{stop, Handler, SessionsArea, STOP};
     use nessa_gateway_frame::{testing, AdmittedAs};
 
-    let Linked { fixture, state, .. } = linked().await;
+    let Linked {
+        fixture,
+        state,
+        org,
+        journal: _journal,
+        ..
+    } = linked().await;
+    let key = identity(43).device_key();
+    let now = state.clock.unix_milliseconds();
+    let mut signed_in = Guest::open(state.clone(), key);
+    let ready = signed_in.authenticate(&org.session(&key, now, 1)).await;
+    assert_eq!(ready["ok"], true, "{ready}");
     let (area, routes) = SessionsArea::routes(Handler::Answers);
     let state = state.with_only_area(routes);
     let kai = testing::person("org:acme/kai", "organization");
@@ -1168,9 +1179,9 @@ async fn spec_gwcall_014_a_visitor_by_the_share() {
         frame.params = params;
         crate::product::visitor::shared_answer(&state, &kai, frame)
     };
-    for chat in [&unshared, &read] {
+    for (chat, code) in [(&unshared, "conversation_not_found"), (&read, "forbidden")] {
         let refused = ask(STOP, stop(&chat.to_string())).await;
-        assert!(refused_with(&refused, "conversation_not_found"));
+        assert!(refused_with(&refused, code), "{code}");
     }
     assert!(area.reached_by().is_empty());
     assert!(ask(STOP, stop(&fixture.id.to_string())).await.is_success());
