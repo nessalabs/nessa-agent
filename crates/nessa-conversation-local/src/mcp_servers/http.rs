@@ -235,5 +235,5 @@ mod tests {
 }
 
 #[cfg(all(test, unix))]
-#[path = "../../../tests/mcp_servers/events_beta_http.rs"]
+#[path = "../../tests/mcp_servers/events_beta.rs"]
 mod events_beta_tests;

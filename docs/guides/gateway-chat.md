@@ -365,18 +365,17 @@ send   -> conversation.prepare(id, text, [the returned references])
   If no view has arrived yet, send is declined as `image-input-unknown`, a read
   is requested, and sending again a moment later goes through.
 - **A send the gateway refuses before admission is not "delivery unknown".** The
-  client knows which RPC codes the gateway decides before it admits a message
-  (`invalid_request`, `agent_not_configured`, `agent_startup_deadline`,
-  `image_input_unsupported`, `attachment_not_found`, `attachment_unavailable`,
-  `conversation_not_found`, `conversation_capacity`): those leave `uncertain`
-  false, and the code itself is reported as a typed `ConversationErrorCode`.
+  gateway says with each refusal whether anything was applied, and the client
+  hands both on in a `Refusal`: its `code`, and `applied` as `no` or `unknown`.
+  An earlier try of the same message that may have gone through keeps it at
+  `unknown`.
   `adapters/gateway/effects.ts` is where the panel reads that code, and it
   answers in the panel's own vocabulary — a `CommandFailure` such as
   `agent-startup-deadline`. It is the only place a wire code is read, for
   commands and reads alike; nothing anywhere compares an error's text against
   one. The panel marks the turn not sent, says why in a sentence chosen by that
   reason, and puts the message back in the draft with its images. A code this
-  build has no word for keeps the client's own sentence and carries no reason at
+  build has no word for keeps a general sentence and carries no reason at
   all, rather than being read as one it does know. Any other failure after
   admission was attempted stays uncertain and keeps its explicit retry.
 - **A failed read has its own vocabulary, because a read is not a command.**
