@@ -6,8 +6,8 @@ A person signed in to Nessa Cloud on a Mac and on an iPhone pairs them without
 reading a code off one and typing it on the other (`#2111`). The Mac lists
 itself in the account device directory while it is signed in, native linking is
 on and a relay is served. The phone finds the Mac there, dials it over the relay
-and introduces itself with its issuer-signed phone token. The Mac checks that the
-phone belongs to the account it is signed in to and records a Claimed pairing
+and introduces itself, signed with its own key. The Mac checks on the account's
+device list that the phone belongs to the account it is signed in to and records a Claimed pairing
 for the exact key the phone proved over TLS. The Mac then shows the request in
 Devices, and the phone is paired only after the person at the Mac approves it
 with the existing `pairing.approve`.
@@ -145,6 +145,18 @@ owns the chart. The desktop approval is
 - **NDEV-063**: One classifier, `AccessError::refusal`, splits every access error into one that passes (the authority could not answer now) and one that stands; every admission code and connection close reason follows it.
   Required scenarios: the-classifier-splits-every-access-error, every-admission-code-comes-from-the-one-classifier
 
+- **NDEV-064**: A phone signed in to Nessa Cloud introduces itself with its account, device and sign-in, signed with its device key over the computer's native key, the key its TLS proved, the attempt, the time, its name and its platform. It sends no token.
+  Required scenarios: the-statement-binds-each-of-its-parts, the-statements-bytes-stay-the-same, a-phone-introduces-itself-without-its-token
+
+- **NDEV-065**: The computer checks such an introduction against the device list of its own sign-in, read from Nessa Cloud for each introduction and never from a kept copy. A phone that names another account is refused before anything is read, and the list is read once at a time with two seconds between reads, so that strangers can't use up the person's own limit. It accepts a phone that is on that list now, with that sign-in, whose listed key signed the statement within 300 s of the computer's time. The record names the phone by that key.
+  Required scenarios: a-phone-on-the-list-is-verified, the-list-is-read-for-each-introduction, strangers-cannot-cause-many-reads
+
+- **NDEV-066**: A phone of another account, one that isn't on the list, or a later or earlier sign-in of the same phone is refused `notThisAccount`, and so is every phone when the computer is signed out. A statement for another computer, key or attempt, one signed by another key, a computer's row and an old time are `invalid`. When the list can't be read, or the computer signs in again meanwhile, the answer is `unavailable`.
+  Required scenarios: a-phone-that-is-not-on-the-list-is-refused, a-changed-or-replayed-introduction-is-invalid, a-list-that-cannot-be-read-is-unavailable
+
+- **NDEV-067**: End to end over real native TLS, a phone on the list introduces itself, the owner approves it, and it becomes Active. After it is removed from the list a new introduction is refused.
+  Required scenarios: a-listed-phone-is-approved-by-the-owner, a-removed-phone-is-refused
+
 ## Plan
 
 - [x] `protocol` Freeze the directory contract, vectors, `Introduce` envelope, `pairing.waiting` and the directory status (NDEV-001 to NDEV-014).
@@ -155,12 +167,15 @@ owns the chart. The desktop approval is
 - [x] `model` Model racing introductions and the `pairing.waiting` forwarder, with negative controls (`AccountIntroducedPhone.tla`, `PairingWaiting.tla`; #2159).
 - [x] `follow-ups` Answer a racing identical ask with its record, retry policy errors in `pairing.waiting` with a growing wait (NDEV-059 to NDEV-061; #2159).
 - [x] `admission` Answer a store or Cedar outage `temporarily_unavailable` at every admission, through one classifier of access errors (NDEV-062, NDEV-063; `AdmissionAnswers.tla`; #2295).
+- [x] `sign-in` Check a phone's introduction against the device list in place of its token (NDEV-064 to NDEV-067).
+- [x] `own-list` The check uses the computer's own sign-in, by [the one client](cloud-client.md).
+- [ ] `one-introduction` Remove the introduction by token once no released phone sends it: `IntroductionMessage`, `AccountIntroduction`, `check_token` and the phone token. Phones from before PHONECLOUD-008 are its last callers.
 
 ## Verification
 
 - Protocol: `crates/nessa-protocol/tests/nessa_cloud_vectors.rs` and `tests/pairing/wire/introduction.rs`.
 - Auth: `crates/nessa-auth/tests/domain/pairing/introduction.rs` and `src/adapters/local/registry/pairing/introductions_tests.rs`.
 - Native connection: `crates/nessa-server/tests/device_pairing/infrastructure/{introduction,listener}.rs`.
-- Gateway: `crates/nessa-gateway/tests/nessa_cloud/{phone_introduction,directory}.rs`, `tests/product/socket/vault.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060), `src/product/socket.rs` (NDEV-062, NDEV-063); auth: `src/application/ports.rs` (NDEV-063).
+- Gateway: `crates/nessa-gateway/tests/nessa_cloud/{phone_introduction,device_introduction,directory}.rs`, `tests/product/socket/vault.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060), `src/product/socket.rs` (NDEV-062, NDEV-063); auth: `src/application/ports.rs` (NDEV-063).
 - Models: [`AccountIntroducedPhone.tla`](../../../docs/state/tla/services/gateway/AccountIntroducedPhone.tla) and [`PairingWaiting.tla`](../../../docs/state/tla/services/gateway/PairingWaiting.tla) and [`AdmissionAnswers.tla`](../../../docs/state/tla/services/gateway/AdmissionAnswers.tla), with their negative controls in `scripts/state-docs/probes/account-introduced-phone.mjs` and `admission-answers.mjs`.
-- End to end: `crates/nessa-server/tests/device_pairing/account_introduction.rs`.
+- End to end: `crates/nessa-server/tests/device_pairing/{account_introduction,device_introduction}.rs`.

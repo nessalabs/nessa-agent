@@ -178,7 +178,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
 
     let directory = Arc::new(NessaCloudDirectory::new(DirectoryInputs {
         connections: held.clone(),
-        devices,
+        devices: devices.clone(),
         reach: match native {
             Some(native) => native.reached().ok_or(NotListedReason::NoRelay),
             None => Err(NotListedReason::LinkingOff),
@@ -196,6 +196,7 @@ pub(super) fn compose(inputs: Inputs<'_>) -> Option<NessaCloudComposition> {
             verifier: Arc::new(CloudIntroductionVerifier::new(
                 config.issuer_public_key,
                 held.signed_in.clone(),
+                devices.clone(),
             )),
             audit: Arc::new(CloudIntroductionAudit::new(audit.clone())),
         });

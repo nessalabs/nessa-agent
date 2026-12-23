@@ -14,7 +14,7 @@ use nessa_gateway::nessa_cloud::{
         infrastructure::{DurableAccountKeyAudit, KeyClock, ReadersOnceKnown},
     },
     application::HeldConnections,
-    directory::application::{AccountDevices, NessaCloudDirectory},
+    directory::application::AccountDevices,
 };
 use nessa_gateway::product::AccountKeyRoutes;
 use nessa_vault::application::Vault;

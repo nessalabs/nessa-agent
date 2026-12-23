@@ -57,7 +57,7 @@ once. When Nessa can't tell whether a change arrived, it says so and never says
 - [x] `callers` Publishing, copies, account key, builders, shared documents, directory and usage use this client. Their own HTTP clients and tries are gone.
 - [ ] `webhooks` Webhooks move with their new inbox.
 - [x] `socket` Open a socket with a signed request that ends with its sign-in.
-- [ ] `phone` The phone's core uses this client in place of its own.
+- [x] `phone` The phone's core uses this client in place of its own.
 
 ## Left out
 

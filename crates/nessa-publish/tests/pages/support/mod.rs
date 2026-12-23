@@ -231,6 +231,7 @@ pub fn fixture_with(service: impl FnOnce(Arc<PagesStandIn>) -> Arc<dyn PagesServ
             account: Account {
                 id: ACCOUNT.to_owned(),
                 username: Some("saurav".to_owned()),
+                needs_username: false,
                 badge: true,
             },
             pages: service(cloud.clone()),

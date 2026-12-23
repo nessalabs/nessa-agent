@@ -2999,7 +2999,8 @@ the signed-in account and keeps nothing,
 [rules](../design/features/gateway/nessa-cloud-usage.md)),
 `infrastructure/service_http.rs` (the one HTTP client setup and answer limit for
 calls to Nessa's own services), `infrastructure/phone_introduction.rs` (the phone
-introduction verifier and audit native pairing binds), ephemeral
+introduction verifier and audit native pairing binds; a phone that signs with its
+own key is looked up through the directory's `AccountDevices` port), ephemeral
 `/nessa-cloud/callback` listener, and durable private audit records under
 `<namespace>/conversations/audit/nessa-cloud`. `product/nessa_cloud.rs`,
 `product/cloud_usage.rs` and `product/nessa_cloud_hooks.rs` serve `nessaCloud.*`
@@ -3016,16 +3017,18 @@ has one handler file per area in `product/`: `artifacts.rs`, `folders.rs`,
 through `not_available.rs`; `tests/product/socket/not_available.rs` holds one
 row per method.
 
-The phone's side is `crates/nessa-client-core/src/nessa_cloud`: phone sign-in
-through nessa-cloud's phone page, the account key and account in one keychain
-item (`CloudKeychain` port), the signed device directory client (PUT/DELETE
-`self`, `GET ?kind=gateway`) and gateway record verification, all over the
-`nessa_protocol::nessa_cloud` owners; tests are its `tests/nessa_cloud/`.
-`pairing/client.rs::introduce` sends the account introduction over TLS pinned
+The phone's side is `crates/nessa-client-core/src/nessa_cloud`
+([rules](../design/features/gateway/phone-cloud-account.md)): `NessaCloud` signs
+in through the website's device page, lists and removes the account's devices
+and introduces the phone, all over `nessa-cloud-client`. `domain/record.rs`
+(`PhoneRecord`) decides what each step does to the phone's one keychain item, and
+`application/book.rs` (`Book`) is the only one that reads or writes it. Tests are
+its `tests/nessa_cloud/`.
+`pairing/client.rs::introduce` sends the signed introduction over TLS pinned
 to the gateway's native key (`tests/pairing/introduce.rs`), and
 `retained::dial_pinned` dials a gateway known only by its relay.
 `crates/nessa-device-client/src/native_nessa_cloud.rs` is the UniFFI surface
-(`NativeNessaCloud`, `NativeCloudGateway`), with
+(`NativeNessaCloud`, `NativeCloudComputer`), with
 `NativeDeviceSession::introduce` (`tests/session/introduce.rs`).
 
 ## Nessa Cloud formats

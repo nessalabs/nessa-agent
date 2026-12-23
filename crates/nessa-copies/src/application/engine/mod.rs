@@ -103,7 +103,7 @@ pub struct RandomIds(Arc<dyn nessa_cloud_sealing::Entropy>);
 
 impl Requests for RandomIds {
     fn new_id(&self) -> Option<Id> {
-        let id = super::sealing::new_id(&*self.0, "request_").ok()?;
+        let id = nessa_cloud_sealing::random_id(&*self.0, "request_").ok()?;
         Id::new(id).ok()
     }
 }

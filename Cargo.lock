@@ -4331,9 +4331,13 @@ dependencies = [
 name = "nessa-client-core"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "base64 0.22.1",
  "futures-util",
+ "hex",
  "nessa-auth",
+ "nessa-cloud-client",
+ "nessa-cloud-sealing",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-projection",
@@ -4344,7 +4348,6 @@ dependencies = [
  "nessa-timer",
  "regex",
  "reqwest 0.13.4",
- "ring",
  "rustls",
  "rustls-platform-verifier",
  "serde",
@@ -4589,6 +4592,7 @@ version = "0.1.0"
 dependencies = [
  "nessa-auth",
  "nessa-client-core",
+ "nessa-cloud-client",
  "nessa-local-storage",
  "nessa-protocol",
  "nessa-sync",
@@ -5375,6 +5379,7 @@ dependencies = [
  "nessa-changes",
  "nessa-client-core",
  "nessa-cloud-client",
+ "nessa-cloud-sealing",
  "nessa-cognito-aws",
  "nessa-compute",
  "nessa-conversation",

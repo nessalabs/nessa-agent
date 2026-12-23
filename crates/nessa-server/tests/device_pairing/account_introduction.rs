@@ -2,8 +2,9 @@ use super::introduction::{introduce_on, phone};
 use super::owner_routes::{blocking, serve};
 use super::product_client::ProductClient;
 use super::support::{sockets, Fixture, NOW_MS, WAIT};
+use async_trait::async_trait;
 use nessa_account_key::{
-    application::SignedIn,
+    application::{Holding, SignedIn},
     infrastructure::stand_in::{sign_in_of, StandInSignIns},
 };
 use nessa_auth::{
@@ -20,8 +21,13 @@ use nessa_auth::{
     },
     domain::pairing::{AttemptId, PairingPhase},
 };
+use nessa_cloud_client::{
+    contract::{Device, DeviceList},
+    Applied, CallError, CallProblem,
+};
 use nessa_device_pairing::infrastructure::{IntroductionWiring, NativeEnrollmentConnections};
 use nessa_gateway::nessa_cloud::{
+    directory::application::{AccountDevices, NewDescription},
     domain::IssuerPublicKey,
     infrastructure::{
         CloudGatewayIdentity, CloudIntroductionAudit, CloudIntroductionVerifier,
@@ -40,6 +46,18 @@ use std::{sync::Arc, time::Duration};
 
 const USER: &str = "user_owner";
 
+struct NoDevices;
+#[async_trait]
+impl AccountDevices for NoDevices {
+    async fn list(&self, _: &Arc<Holding>) -> Result<DeviceList, CallError> {
+        Err(CallError::new(CallProblem::Unavailable, Applied::No))
+    }
+
+    async fn describe(&self, _: &Arc<Holding>, _: NewDescription<'_>) -> Result<Device, CallError> {
+        Err(CallError::new(CallProblem::Unavailable, Applied::No))
+    }
+}
+
 fn issuer() -> CloudGatewayIdentity {
     CloudGatewayIdentity::from_seed(&[0x42; 32]).unwrap()
 }
@@ -49,16 +67,21 @@ fn account_phone() -> CloudGatewayIdentity {
 }
 
 fn sign_in(fixture: &Fixture) {
+    bind(fixture, USER, Arc::new(NoDevices));
+}
+
+pub fn bind(fixture: &Fixture, account: &str, devices: Arc<dyn AccountDevices>) {
     let audit = Arc::new(DurableNessaCloudAudit::new(
         fixture.directory.path().join("nessa-cloud-audit"),
         fixture.time.clone(),
     ));
-    let signed_in = StandInSignIns::of(Some(sign_in_of(USER, "device")));
+    let signed_in = StandInSignIns::of(Some(sign_in_of(account, "device")));
     let issuer = *issuer().public_key().as_bytes();
     fixture.gateway.bind_introductions(IntroductionWiring {
         verifier: Arc::new(CloudIntroductionVerifier::new(
             IssuerPublicKey::from_bytes(issuer),
             Arc::new(SignedIn::new(Arc::new(signed_in))),
+            devices,
         )),
         audit: Arc::new(CloudIntroductionAudit::new(audit)),
     });
@@ -160,7 +183,7 @@ fn reader(fixture: &Fixture) -> String {
     String::from_utf8(evidence.expose_bytes().to_vec()).unwrap()
 }
 
-fn audited(fixture: &Fixture) -> Vec<Value> {
+pub fn audited(fixture: &Fixture) -> Vec<Value> {
     let mut records: Vec<Value> =
         std::fs::read_dir(fixture.directory.path().join("nessa-cloud-audit"))
             .unwrap()

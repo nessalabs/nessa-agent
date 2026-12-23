@@ -1,8 +1,10 @@
-use std::sync::atomic::Ordering;
+use std::sync::{atomic::Ordering, Arc};
 
 use nessa_auth::domain::pairing::{AttemptId, DeviceKey, IntroductionRefusal, InvitationId};
+use nessa_cloud_client::CallProblem;
 use nessa_device_pairing::application::{
-    IntroductionAudit, IntroductionAuditOutcome, IntroductionAuditRecord, IntroductionVerifier,
+    Introducing, IntroductionAudit, IntroductionAuditOutcome, IntroductionAuditRecord,
+    IntroductionVerifier,
 };
 use nessa_protocol::nessa_cloud::{
     devices::IntroductionMessage, fingerprint::short_fingerprint_of, tokens::sign_token,
@@ -12,7 +14,10 @@ use nessa_protocol::pairing::wire::AccountIntroduction;
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde_json::json;
 
-use super::seat::{Seat, NOW_MS};
+use super::{
+    device_introduction::Devices,
+    seat::{Seat, NOW_MS},
+};
 use crate::nessa_cloud::{
     application::CloudAuditEvent,
     domain::IssuerPublicKey,
@@ -23,7 +28,7 @@ const USER: &str = "maya";
 const GATEWAY: [u8; 32] = [0x4b; 32];
 const DEVICE: [u8; 32] = [0x44; 32];
 
-fn issuer() -> (Ed25519KeyPair, IssuerPublicKey) {
+pub(super) fn issuer() -> (Ed25519KeyPair, IssuerPublicKey) {
     let pair = Ed25519KeyPair::from_seed_unchecked(&[0x42; 32]).unwrap();
     let mut key = [0u8; 32];
     key.copy_from_slice(pair.public_key().as_ref());
@@ -110,7 +115,8 @@ impl Introduction {
 }
 
 fn verifier(cloud: &Seat) -> CloudIntroductionVerifier {
-    CloudIntroductionVerifier::new(issuer().1, cloud.signed_in.clone())
+    let unread = Arc::new(Devices::unread(CallProblem::Unavailable));
+    CloudIntroductionVerifier::new(issuer().1, cloud.signed_in.clone(), unread)
 }
 
 async fn verify(
@@ -120,7 +126,12 @@ async fn verify(
     device: [u8; 32],
 ) -> Result<nessa_auth::application::pairing::VerifiedIntroduction, IntroductionRefusal> {
     verifier(cloud)
-        .verify(wire, gateway, DeviceKey::new(device), NOW_MS)
+        .verify(
+            Introducing::Account(wire),
+            gateway,
+            DeviceKey::new(device),
+            NOW_MS,
+        )
         .await
 }
 

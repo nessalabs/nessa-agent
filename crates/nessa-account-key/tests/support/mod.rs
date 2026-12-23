@@ -819,7 +819,7 @@ pub fn stores_unchecked(cloud: &Cloud, account: &str, request: SaveAccountKeyReq
 }
 
 pub fn key_id() -> String {
-    nessa_account_key::domain::new_id(&OsEntropy, "key_").unwrap()
+    nessa_cloud_sealing::random_id(&OsEntropy, "key_").unwrap()
 }
 
 fn staying_in(record: &AccountKey) -> Vec<(DeviceCard, Vec<DeviceIntroduction>)> {
