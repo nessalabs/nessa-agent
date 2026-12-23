@@ -11,19 +11,19 @@ told_of_an_opened_chat! {
         McpToolNotForApp McpRequestTooLarge McpApprovalDenied McpApprovalExpired
         McpSessionUnavailable McpTimedOut McpResultTooLarge
         McpUnreachable McpUnauthorized McpInsufficientScope
-    } => McpRemoteError
+    } => [remote: McpRemoteError]
     McpReadResourceError {
         McpAppUnknown McpServerMismatch McpCancelled
         McpSessionUnavailable McpTimedOut McpResultTooLarge
         McpUnreachable McpUnauthorized McpInsufficientScope
-    } => McpRemoteError
+    } => [remote: McpRemoteError]
     McpSendMessageError {
         McpAppUnknown McpServerMismatch McpCancelled
         McpRequestTooLarge McpApprovalDenied McpApprovalExpired TurnRunning
         SubmissionConflict SubmissionUnresolved ApprovalModeNotApplied ModelChangeUncertain
-        AgentExited ContextNotRestored
+        ContextNotRestored
         ProfileRequired ProfileNotUsable ModelAccountMissing AppLimitReached Revoked
-    }
+    } => [exit: AgentExited]
     McpUpdateModelContextError {
         McpAppUnknown McpServerMismatch McpCancelled
         McpRequestTooLarge

@@ -1,10 +1,14 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use nessa_agent_ports::agent_execution::agents::{
+    AgentError, AgentExit, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
+    AttachmentFailureCode, AttachmentPhase,
+};
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::Written;
 use nessa_auth::domain::PrincipalId;
-use nessa_conversation::application::MAX_APP_ARTIFACT_BYTES;
+use nessa_conversation::application::{ConversationError, MAX_APP_ARTIFACT_BYTES};
 use nessa_conversation::domain::Conversation;
 use nessa_gateway_frame::testing::{person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{AdmittedAs, LaneSizes, Lanes, Refusal, WayIn};
@@ -239,11 +243,63 @@ async fn spec_workarea_037_a_refused_save_says_why_and_may_have_begun() {
             fails: Some(ChatFailed {
                 code,
                 remote: None,
+                exit: None,
                 nothing_happened: false,
             }),
             ..Kept::default()
         });
         let refusal = refusal(kept, plugin(), params()).await;
         assert_eq!((refusal.code, refusal.happened), (told, Happened::Unknown));
+    }
+}
+
+#[tokio::test]
+async fn spec_workarea_037_an_agent_that_did_not_start_and_a_project_that_is_gone_are_named() {
+    let late = AgentStartupStep::new(AgentStartupPhase::Initialize, AgentStartupContext::New);
+    let exit = AgentExit {
+        code: Some(3),
+        signal: None,
+    };
+    let agent = ConversationError::Agent;
+    let exited = AttachmentPhase::Failed(AttachmentFailureCode::AgentExited(AgentExit {
+        code: None,
+        signal: Some(9),
+    }));
+    for (error, code, details) in [
+        (
+            agent(AgentError::AuthenticationRequired { diagnostic: None }),
+            "agent_sign_in_required",
+            None,
+        ),
+        (
+            agent(AgentError::StartupDeadline(late)),
+            "agent_startup_deadline",
+            None,
+        ),
+        (
+            agent(AgentError::AgentExited(exit)),
+            "agent_exited",
+            Some(json!({"code": 3})),
+        ),
+        (
+            agent(AgentError::AttachmentUnavailable(exited)),
+            "agent_exited",
+            Some(json!({"signal": 9})),
+        ),
+        (
+            ConversationError::ChannelNotFound,
+            "channel_not_found",
+            None,
+        ),
+        (ConversationError::OwnerRequired, "owner_required", None),
+        (ConversationError::OutputsFull, "outputs_full", None),
+    ] {
+        let kept = Arc::new(Kept {
+            fails: Some(ChatFailed::of(&error, false)),
+            ..Kept::default()
+        });
+        let refusal = refusal(kept, plugin(), params()).await;
+        assert_eq!((refusal.code, refusal.happened), (code, Happened::Unknown));
+        assert_eq!(refusal.details, details, "{code}");
     }
 }

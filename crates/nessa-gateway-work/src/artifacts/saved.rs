@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_artifacts::application::Written;
 use nessa_conversation::application::{
-    error_code, AppArtifactSave, ConversationCaller, ConversationError, ConversationService,
+    AppArtifactSave, ConversationCaller, ConversationError, ConversationService,
     RequestedConversation,
 };
 use nessa_conversation::domain::ChannelId;
@@ -49,11 +49,7 @@ impl AppSaves for ServiceAppSaves {
             .await
             .map_err(ConversationError::from)
             .flatten()
-            .map_err(|error| ChatFailed {
-                code: error_code(&error),
-                remote: None,
-                nothing_happened: false,
-            })
+            .map_err(|error| ChatFailed::of(&error, false))
     }
 }
 
@@ -69,9 +65,10 @@ impl SavedArea {
 
 told_of_an_opened_chat! {
     ArtifactSaveError {
-        AppLimitReached Revoked CapabilitiesRefused SubmissionConflict SubmissionUnresolved
-        IdempotencyConflict StaleVersion ReplaceRequired NotADocument VersionCap Quota
-    }
+        AgentStartupDeadline AgentSignInRequired ChannelNotFound OwnerRequired MethodUnavailable
+        AppLimitReached Revoked SubmissionConflict SubmissionUnresolved IdempotencyConflict
+        ReplaceRequired VersionCap Quota OutputsFull
+    } => [exit: AgentExited]
 }
 
 #[async_trait]

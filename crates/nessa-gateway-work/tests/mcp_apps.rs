@@ -328,6 +328,7 @@ fn failed(code: Code, nothing_happened: bool) -> ChatFailed {
     ChatFailed {
         code,
         remote: None,
+        exit: None,
         nothing_happened,
     }
 }
@@ -418,6 +419,7 @@ async fn spec_workarea_036_a_busy_lane_an_unlisted_code_and_a_servers_own_error(
     for remote in [remote_details(-32_602, "bad\nparams"), None] {
         let calls = Scripted::failing(ChatFailed {
             remote: remote.clone(),
+            exit: None,
             ..failed(Code::McpRemoteError, false)
         });
         let refusal = refusal(Some(calls), "mcp.callTool", params("mcp.callTool")).await;

@@ -631,7 +631,7 @@ impl ErrorCode for ArtifactReviseError {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ArtifactSaveError {
     ConversationNotFound,
     ConversationDeleted,
@@ -647,6 +647,9 @@ pub enum ArtifactSaveError {
     AgentNotConfigured,
     AgentUnavailable,
     AgentOperationFailed,
+    AgentStartupDeadline,
+    AgentSignInRequired,
+    AgentExited(Option<dto::ConversationAgentExit>),
     ModelUnavailable,
     ModelNotOfferedByProvider,
     ApprovalModeUnavailable,
@@ -655,21 +658,22 @@ pub enum ArtifactSaveError {
     DeferredSourceChanged,
     EnvironmentNotConfigured,
     EnvironmentUnavailable,
+    ChannelNotFound,
+    OwnerRequired,
+    MethodUnavailable,
     AppLimitReached,
     Revoked,
-    CapabilitiesRefused,
     SubmissionConflict,
     SubmissionUnresolved,
     IdempotencyConflict,
-    StaleVersion,
     ReplaceRequired,
-    NotADocument,
     VersionCap,
     Quota,
+    OutputsFull,
 }
 impl ErrorCode for ArtifactSaveError {
     fn code(&self) -> &'static str {
-        match *self {
+        match self {
             Self::ConversationNotFound => "conversation_not_found",
             Self::ConversationDeleted => "conversation_deleted",
             Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
@@ -684,6 +688,9 @@ impl ErrorCode for ArtifactSaveError {
             Self::AgentNotConfigured => "agent_not_configured",
             Self::AgentUnavailable => "agent_unavailable",
             Self::AgentOperationFailed => "agent_operation_failed",
+            Self::AgentStartupDeadline => "agent_startup_deadline",
+            Self::AgentSignInRequired => "agent_sign_in_required",
+            Self::AgentExited(_) => "agent_exited",
             Self::ModelUnavailable => "model_unavailable",
             Self::ModelNotOfferedByProvider => "model_not_offered_by_provider",
             Self::ApprovalModeUnavailable => "approval_mode_unavailable",
@@ -692,17 +699,24 @@ impl ErrorCode for ArtifactSaveError {
             Self::DeferredSourceChanged => "deferred_source_changed",
             Self::EnvironmentNotConfigured => "environment_not_configured",
             Self::EnvironmentUnavailable => "environment_unavailable",
+            Self::ChannelNotFound => "channel_not_found",
+            Self::OwnerRequired => "owner_required",
+            Self::MethodUnavailable => "method_unavailable",
             Self::AppLimitReached => "app_limit_reached",
             Self::Revoked => "revoked",
-            Self::CapabilitiesRefused => "capabilities_refused",
             Self::SubmissionConflict => "submission_conflict",
             Self::SubmissionUnresolved => "submission_unresolved",
             Self::IdempotencyConflict => "idempotency_conflict",
-            Self::StaleVersion => "stale_version",
             Self::ReplaceRequired => "replace_required",
-            Self::NotADocument => "not_a_document",
             Self::VersionCap => "version_cap",
             Self::Quota => "quota",
+            Self::OutputsFull => "outputs_full",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::AgentExited(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
         }
     }
 }
@@ -1087,7 +1101,7 @@ impl ErrorCode for McpReleaseAppError {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum McpSendMessageError {
     ConversationNotFound,
     ConversationDeleted,
@@ -1122,7 +1136,7 @@ pub enum McpSendMessageError {
     SubmissionUnresolved,
     ApprovalModeNotApplied,
     ModelChangeUncertain,
-    AgentExited,
+    AgentExited(Option<dto::ConversationAgentExit>),
     ContextNotRestored,
     ProfileRequired,
     ProfileNotUsable,
@@ -1132,7 +1146,7 @@ pub enum McpSendMessageError {
 }
 impl ErrorCode for McpSendMessageError {
     fn code(&self) -> &'static str {
-        match *self {
+        match self {
             Self::ConversationNotFound => "conversation_not_found",
             Self::ConversationDeleted => "conversation_deleted",
             Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
@@ -1166,13 +1180,19 @@ impl ErrorCode for McpSendMessageError {
             Self::SubmissionUnresolved => "submission_unresolved",
             Self::ApprovalModeNotApplied => "approval_mode_not_applied",
             Self::ModelChangeUncertain => "model_change_uncertain",
-            Self::AgentExited => "agent_exited",
+            Self::AgentExited(_) => "agent_exited",
             Self::ContextNotRestored => "context_not_restored",
             Self::ProfileRequired => "profile_required",
             Self::ProfileNotUsable => "profile_not_usable",
             Self::ModelAccountMissing => "model_account_missing",
             Self::AppLimitReached => "app_limit_reached",
             Self::Revoked => "revoked",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::AgentExited(details) => details.as_ref().map(|details| json!(details)),
+            _ => None,
         }
     }
 }
@@ -3669,7 +3689,7 @@ impl Method for ArtifactSave {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Controls;
     const GRANT: Option<&'static str> = Some("artifacts.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(363000));
     type Params = dto::ArtifactSaveParams;
     type Answer = dto::ArtifactSaveResult;
     type Error = ArtifactSaveError;

@@ -81,8 +81,8 @@ owns which crate may name which.
   Required scenarios: each-method, past-the-bounds, a-refused-caller, no-chats, the-largest-resource
 - **WORKAREA-036**: Each of these methods says why it was refused in its own codes, and whether anything may have happened, as `refused_command` in `nessa-conversation` decides. A server's own error keeps its number and its message.
   Required scenarios: every-method, a-server-s-own-error, an-unlisted-code
-- **WORKAREA-037**: A plugin that saves a file gets a chat of its own for each request, through the port `AppSaves`: the same request names the same chat again. Only a plugin saves this way. A refused save says that it may have begun, because its chat may be there already.
-  Required scenarios: a-saved-file, a-retried-save, only-a-plugin, refused-after-it-began
+- **WORKAREA-037**: A plugin that saves a file gets a chat of its own for each request, through the port `AppSaves`: the same request names the same chat again. Only a plugin saves this way. A refused save says that it may have begun, because its chat may be there already. It names an agent that did not start and a project that is gone, and it waits as long as starting an agent may take.
+  Required scenarios: a-saved-file, a-retried-save, only-a-plugin, refused-after-it-began, an-agent-that-did-not-start
 
 ## Plan
 

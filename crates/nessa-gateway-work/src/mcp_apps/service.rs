@@ -2,10 +2,9 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_conversation::application::{
-    error_code, ConversationCaller, ConversationError, ConversationService, McpAppCall,
-    McpAppContextUpdate, McpAppError, McpAppMessage, McpAppRead, McpAppRef, McpAppResource,
+    ConversationCaller, ConversationError, ConversationService, McpAppCall, McpAppContextUpdate,
+    McpAppMessage, McpAppRead, McpAppRef, McpAppResource,
 };
-use nessa_conversation::mcp_apps_wire::remote_details;
 use nessa_conversation::refused_command::applied;
 use nessa_product_values::Applied;
 use nessa_protocol::product::generated::ProductMethod;
@@ -17,16 +16,7 @@ use crate::chat_refusals::ChatFailed;
 pub struct ServiceAppCalls(pub Arc<ConversationService>);
 
 fn failed(command: ProductMethod) -> impl Fn(ConversationError) -> ChatFailed {
-    move |error| ChatFailed {
-        code: error_code(&error),
-        remote: match error.cause() {
-            ConversationError::McpApp(McpAppError::Remote(Some((code, message)))) => {
-                remote_details(*code, message)
-            }
-            _ => None,
-        },
-        nothing_happened: applied(command, &error) == Applied::No,
-    }
+    move |error| ChatFailed::of(&error, applied(command, &error) == Applied::No)
 }
 
 #[async_trait]
@@ -84,6 +74,9 @@ impl AppCalls for ServiceAppCalls {
 
 #[cfg(test)]
 mod tests {
+    use nessa_conversation::application::McpAppError;
+    use nessa_conversation::mcp_apps_wire::remote_details;
+
     use super::*;
 
     #[test]
@@ -124,6 +117,7 @@ mod tests {
                 let expected = ChatFailed {
                     code,
                     remote: None,
+                    exit: None,
                     nothing_happened,
                 };
                 assert_eq!(failed(command)(error.clone()), expected);

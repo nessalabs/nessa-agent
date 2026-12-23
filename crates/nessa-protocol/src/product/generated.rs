@@ -1162,7 +1162,7 @@ pub struct ConversationStartupFailure {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit: Option<ConversationAgentExit>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationAgentExit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -20060,6 +20060,7 @@ impl ProductMethod {
             ProductMethod::ConversationSend => TimeLimit::Always(Duration::from_millis(363000)),
             ProductMethod::ConversationSteer => TimeLimit::Always(Duration::from_millis(363000)),
             ProductMethod::ConversationDelete => TimeLimit::Always(Duration::from_millis(243000)),
+            ProductMethod::ArtifactSave => TimeLimit::Always(Duration::from_millis(363000)),
             ProductMethod::ConversationCatalogueHead => {
                 TimeLimit::Always(Duration::from_millis(40000))
             }

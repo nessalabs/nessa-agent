@@ -26,7 +26,8 @@
       "always": true
     },
     "mcp_remote_error": { "shape": "McpRemoteErrorDetails", "always": false },
-    "mcp_server_remote_error": { "shape": "McpRemoteErrorDetails", "always": false }
+    "mcp_server_remote_error": { "shape": "McpRemoteErrorDetails", "always": false },
+    "agent_exited": { "shape": "ConversationAgentExit", "always": false }
   },
   "methods": {
     "session.authenticate": { "changes": true, "repeat": "once" },
@@ -354,6 +355,7 @@
     "artifact.save": {
       "changes": true,
       "repeat": "once",
+      "answeredWithin": "workspaceStart",
       "errors": [
         "conversation_not_found",
         "conversation_deleted",
@@ -369,6 +371,9 @@
         "agent_not_configured",
         "agent_unavailable",
         "agent_operation_failed",
+        "agent_startup_deadline",
+        "agent_sign_in_required",
+        "agent_exited",
         "model_unavailable",
         "model_not_offered_by_provider",
         "approval_mode_unavailable",
@@ -377,17 +382,18 @@
         "deferred_source_changed",
         "environment_not_configured",
         "environment_unavailable",
+        "channel_not_found",
+        "owner_required",
+        "method_unavailable",
         "app_limit_reached",
         "revoked",
-        "capabilities_refused",
         "submission_conflict",
         "submission_unresolved",
         "idempotency_conflict",
-        "stale_version",
         "replace_required",
-        "not_a_document",
         "version_cap",
-        "quota"
+        "quota",
+        "outputs_full"
       ]
     },
     "tab.open": { "changes": true, "repeat": "once" },
