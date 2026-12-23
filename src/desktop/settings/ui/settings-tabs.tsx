@@ -8,7 +8,7 @@ import { TeamsTab } from "./teams-tab"
 import { EnterpriseTab } from "../enterprise/ui/enterprise-tab"
 import { UsageTab } from "./usage-tab"
 import { DefaultCloudRow } from "../../clouds/ui/default-cloud-row"
-import { VaultPassphraseControl, useVaultTouchId } from "../../../vault"
+import { VaultPassphraseControl, useVaultSource, useVaultTouchId } from "../../../vault"
 import {
   useCallback,
   useContext,
@@ -16,9 +16,10 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react"
-import { hasNativeHost, replayOnboarding } from "../../../host"
+import { replayOnboarding } from "../../../host"
 import { useIconFamilyPreference } from "../../adapters/icon-family-preference"
 import { useTintFromPicture } from "../../adapters/header-image"
+import { useColorSchemePreference } from "../../adapters/color-scheme-preference"
 import { useThemePreference } from "../../adapters/theme-preference"
 import { useSwitchSurface } from "../../ui/surface-switch"
 import { iconFamilies } from "../../model/icon-family"
@@ -31,8 +32,9 @@ import {
   type SettingsTabId,
 } from "../model/settings-catalogue"
 import { version as appVersion } from "../../../../package.json"
+import { colorSchemeChoices, type ColorSchemeChoice } from "../../model/color-scheme"
 import { desktopThemes } from "../../model/theme"
-import { workspaceLayouts, type WorkspaceLayoutId } from "../../model/workspace-layout"
+import { workspaceLayouts } from "../../model/workspace-layout"
 import { useWorkspaceLayoutPreference } from "../../adapters/workspace-layout-preference"
 import { labelOf } from "../../adapters/key-bindings"
 import { commandName } from "../../installed-apps/model/command-choices"
@@ -63,14 +65,9 @@ import {
   useWorkspaceDispatch,
   useWorkspaceSelector,
 } from "../../workspace"
+import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
 import {
-  DesktopIcon,
-  DesktopIconProvider,
-  iconFamilyDrawings,
-  type DesktopIconRole,
-} from "../../ui/icons"
-import {
-  Choices,
+  Choice,
   FoundSetting,
   Group,
   ItemRow,
@@ -78,7 +75,6 @@ import {
   SettingsKeys,
   RowAction,
   Segmented,
-  SettingGroup,
   SettingsGateOpen,
   Toggle,
 } from "./settings-controls"
@@ -92,7 +88,12 @@ import { GatewaysTab } from "./gateways-tab"
 import { WebhooksTab } from "./webhooks-tab"
 import { DecisionSettingsRows } from "./decision-settings-rows"
 import { ReplyStyleControl } from "./reply-style-control"
-import { useReplyStyleGateway } from "./settings-wiring"
+import {
+  DecisionSettingsContext,
+  GithubContext,
+  useReplyStyleGateway,
+} from "./settings-wiring"
+import { ConnectNote } from "./connect-note"
 import { TerminalResumeRows } from "./terminal-resume-rows"
 import { BrowserTab } from "./browser-settings"
 import { NativeHooksRows } from "./native-hooks-rows"
@@ -163,78 +164,41 @@ function AppearancePage() {
   )
 }
 
-/** What the Icons choice shows of each family: a few of the window's everyday icons. */
-const iconPreview: readonly DesktopIconRole[] = [
-  "sidebar",
-  "search",
-  "newSession",
-  "thinking",
-  "send",
-]
+const colorSchemeIcons: Record<ColorSchemeChoice, DesktopIconRole> = {
+  system: "device",
+  light: "daylight",
+  dark: "nightScene",
+}
 
 function ThemeTab() {
+  const [colorScheme, setColorScheme] = useColorSchemePreference()
   const [theme, setTheme] = useThemePreference()
   const [family, setFamily] = useIconFamilyPreference()
   // Every colour changes at once: one crossfade of the window, not each
   // surface's own transition on its own clock.
   const switchSurface = useSwitchSurface()
   return (
-    <>
-      <SettingGroup id="theme-colour">
-        <Choices
-          options={desktopThemes}
+    <Group>
+      <Row id="color-scheme">
+        <Segmented
+          value={colorScheme}
+          onChange={(next) => void switchSurface(() => setColorScheme(next))}
+          options={colorSchemeChoices}
+          art={(id) => <DesktopIcon name={colorSchemeIcons[id]} />}
+        />
+      </Row>
+      <Row id="theme-colour">
+        <Segmented
           value={theme}
           onChange={(next) => void switchSurface(() => setTheme(next))}
-          art={(id) => (
-            <span
-              className="settings-choice-art settings-theme-preview"
-              data-desktop-theme={id}
-              aria-hidden="true"
-            >
-              <span className="settings-theme-side" />
-              <span className="settings-theme-main">
-                <i />
-                <i />
-                <b />
-              </span>
-              <ChoiceCheck />
-            </span>
-          )}
+          options={desktopThemes}
+          art={(id) => <span className="settings-theme-dot" data-desktop-theme={id} />}
         />
-      </SettingGroup>
-      <SettingGroup id="icon-family">
-        <Choices
-          options={iconFamilies}
-          value={family}
-          onChange={setFamily}
-          art={(id) => (
-            // Each preview draws through its own family, whatever the window uses.
-            <DesktopIconProvider icons={iconFamilyDrawings[id]}>
-              <span
-                className="settings-choice-art settings-icon-preview"
-                aria-hidden="true"
-              >
-                {iconPreview.map((role) => (
-                  <DesktopIcon key={role} name={role} />
-                ))}
-                <ChoiceCheck />
-              </span>
-            </DesktopIconProvider>
-          )}
-        />
-      </SettingGroup>
-    </>
-  )
-}
-
-/** The small mark on a chosen card. Drawn by Nessa's family whatever the card previews. */
-function ChoiceCheck() {
-  return (
-    <span className="settings-choice-check">
-      <DesktopIconProvider icons={iconFamilyDrawings.nessa}>
-        <DesktopIcon name="check" />
-      </DesktopIconProvider>
-    </span>
+      </Row>
+      <Row id="icon-family">
+        <Segmented value={family} onChange={setFamily} options={iconFamilies} />
+      </Row>
+    </Group>
   )
 }
 
@@ -266,7 +230,7 @@ function HeaderTab() {
 function NewTabTab() {
   const [recents, setRecents] = useNewTabRecentsPreference()
   return (
-    <Group title="New tab">
+    <Group>
       <Row id="new-tab-recents">
         <Toggle
           checked={recents === "on"}
@@ -294,25 +258,6 @@ function MotionTab() {
 
 /* ——— Workspace ——— */
 
-/** A small drawing of each layout, so the choice is seen rather than read. */
-function LayoutSketch({ id }: { id: WorkspaceLayoutId }) {
-  // Three columns: sidebar, session list, chat. Sessions in sidebar: a wider
-  const columns =
-    id === "columns"
-      ? ["side", "list", "main"]
-      : id === "issues"
-        ? ["side", "board"]
-        : ["tree", "main"]
-  return (
-    <span className="settings-choice-art settings-sketch" aria-hidden="true">
-      {columns.map((kind, index) => (
-        <span key={index} data-kind={kind} />
-      ))}
-      <ChoiceCheck />
-    </span>
-  )
-}
-
 function WorkspacePage() {
   const [layout, setLayout] = useWorkspaceLayoutPreference()
   const dispatch = useWorkspaceDispatch()
@@ -322,17 +267,19 @@ function WorkspacePage() {
   return (
     <>
       <Section id="layout">
-        <SettingGroup id="workspace-layout">
-          <Choices
-            options={workspaceLayouts}
-            value={layout}
-            onChange={setLayout}
-            art={(id) => <LayoutSketch id={id} />}
-          />
-        </SettingGroup>
+        <Group>
+          <Row id="workspace-layout">
+            <Choice
+              label={setting("workspace-layout").label}
+              value={layout}
+              onChange={setLayout}
+              options={workspaceLayouts}
+            />
+          </Row>
+        </Group>
       </Section>
       <Section id="sessions">
-        <Group title="Sessions">
+        <Group title="Chats">
           <Row id="show-session-list">
             <Toggle
               checked={list}
@@ -441,8 +388,11 @@ function RepliesSection() {
 }
 
 function ChatPage() {
+  const decisions = useContext(DecisionSettingsContext)
+  const replies = useReplyStyleGateway()
   return (
     <>
+      {decisions || replies ? null : <ConnectNote />}
       <Section id="decisions">
         <DecisionSettingsRows />
       </Section>
@@ -457,19 +407,15 @@ function AccountsPage() {
   const isLocal = useActiveWorkspace()?.isLocal ?? true
   const [clouds, setClouds] = useState(0)
   const changed = useCallback(() => setClouds((n) => n + 1), [])
+  const { gateway } = useContext(GithubContext)
   return (
     <>
-      <Group title="Nessa">
+      {gateway ? null : <ConnectNote />}
+      <Group>
         <NessaCloudRow />
-      </Group>
-      <Group title="Code">
         <GithubRow />
+        {isLocal ? <VoiceKeyRow /> : null}
       </Group>
-      {isLocal ? (
-        <Group title="Voice">
-          <VoiceKeyRow />
-        </Group>
-      ) : null}
       <Group title="Cloud workspaces">
         <BoatRow onChange={changed} />
         <Agent37Row onChange={changed} />
@@ -481,8 +427,15 @@ function AccountsPage() {
 }
 
 function SecurityPage() {
+  const vault = useVaultSource()
+  if (!vault)
+    return (
+      <p className="settings-footnote">
+        Open Nessa’s desktop app to change how it locks.
+      </p>
+    )
   return (
-    <Group title="Vault">
+    <Group>
       <Row id="vault-passphrase">
         <VaultPassphraseControl />
       </Row>
@@ -562,7 +515,7 @@ function ModeTab() {
   const advanced = settings.mode === "advanced"
   return (
     <>
-      <Group title="Mode">
+      <Group>
         <Row id="advanced-mode">
           <Toggle
             checked={advanced}
@@ -600,7 +553,7 @@ function ModeTab() {
 function ExperimentalTab() {
   const [preview, setPreview] = useSubagentsPreview()
   return (
-    <Group title="Experimental">
+    <Group>
       <Row id="subagents-preview">
         <Toggle
           checked={preview === "on"}
@@ -611,24 +564,8 @@ function ExperimentalTab() {
   )
 }
 
-/**
- * First-run setup, to see again. Only the desktop app has a setup window to
- * open, so elsewhere the page says that instead of offering a button that
- * could do nothing.
- */
 export function SetupTab() {
   const [state, setState] = useState<"idle" | "opening" | "failed">("idle")
-  if (!hasNativeHost())
-    return (
-      <Group title="Setup">
-        <ItemRow
-          setting="replay-onboarding"
-          label="Replay onboarding"
-          detail="Setup can be replayed in the Nessa app."
-          unavailable
-        />
-      </Group>
-    )
   const replay = () => {
     setState("opening")
     replayOnboarding().then(
@@ -638,7 +575,6 @@ export function SetupTab() {
   }
   return (
     <Group
-      title="Setup"
       note={state === "failed" ? "Setup did not open. Try again in a moment." : undefined}
     >
       <Row id="replay-onboarding">

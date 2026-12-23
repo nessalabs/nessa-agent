@@ -258,7 +258,7 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
     "Still at work: a chat, command or terminal runs here. Sleep it once that finishes.",
   cloud_box_stopping: "Still going to sleep. Try again in a minute.",
   cloud_box_in_use:
-    "A project starts its new sessions here. Switch it to This Mac in its Where it runs first.",
+    "A project starts its new chats here. Switch it to This Mac in its Where it runs first.",
 }
 
 function failureWords(error: unknown, kind: "wake" | "sleep" | "delete"): string {

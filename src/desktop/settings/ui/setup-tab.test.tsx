@@ -4,12 +4,11 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const host = vi.hoisted(() => ({
-  native: true,
   replayOnboarding: vi.fn<() => Promise<void>>(),
 }))
 vi.mock("../../../host", async (original) => ({
   ...(await original<typeof import("../../../host")>()),
-  hasNativeHost: () => host.native,
+  hasNativeHost: () => true,
   replayOnboarding: host.replayOnboarding,
 }))
 
@@ -20,7 +19,6 @@ let root: Root
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  host.native = true
   host.replayOnboarding.mockReset()
   container = document.createElement("div")
   document.body.append(container)
@@ -59,12 +57,5 @@ describe("Settings › Advanced › Setup", () => {
     await act(async () => refuse(new Error("no window")))
     expect(replay()?.disabled).toBe(false)
     expect(container.textContent).toContain("Setup did not open.")
-  })
-
-  it("offers no button where there is no setup window to open", async () => {
-    host.native = false
-    await mount()
-    expect(replay()).toBeNull()
-    expect(container.textContent).toContain("Setup can be replayed in the Nessa app.")
   })
 })

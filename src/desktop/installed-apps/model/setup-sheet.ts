@@ -20,6 +20,14 @@ export type GatewayAsk =
   | "workspace.change.everywhere"
   | "devices.read.everywhere"
   | "devices.change.everywhere"
+  | "terminals.read.everywhere"
+  | "terminals.change.everywhere"
+  | "sharing.read"
+  | "sharing.change"
+  | "sharing.read.everywhere"
+  | "sharing.change.everywhere"
+  | "voice.read.everywhere"
+  | "voice.change.everywhere"
   | "usage.read.everywhere"
   | "usage.change.everywhere"
   | "agents.read"
@@ -28,6 +36,9 @@ export type GatewayAsk =
   | "projects.change"
   | "projects.read.everywhere"
   | "projects.change.everywhere"
+  | "compute.read.everywhere"
+  | "compute.change.everywhere"
+  | "everything"
 
 export type ComputerAsk = "localCode" | "notifications" | "tray"
 
@@ -86,11 +97,25 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     group: "Its project",
     critical: false,
   },
+  "sharing.read": {
+    label: "See who its project and chats are shared with",
+    group: "Its project",
+    critical: false,
+  },
+  "sharing.change": {
+    label: "Share its project and chats with people and teams",
+    group: "Its project",
+    critical: false,
+  },
   "workspace.change": {
     label: "Open chats in Nessa’s window",
     group: "Nessa’s window",
     critical: false,
   },
+  everything: everywhere(
+    "Allow everything",
+    "It can use every permission, now and later, run any program on this computer, share your chats and projects with others, rent machines with your money, and start agents that act without asking you. Nessa’s passwords, keys, sign-in, other plugins and its own permissions stay closed",
+  ),
   "projects.read": {
     label: "See its project’s rules and what changed in its files",
     group: "Its project",
@@ -148,6 +173,30 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     "Manage your computers and cloud boxes",
     "It can see all of them, wake, stop, rename or delete a cloud box for good, choose the cloud new work runs on, and forget a computer you added",
   ),
+  "terminals.read.everywhere": everywhere(
+    "Read all your terminals",
+    "It can read everything typed and printed in each terminal you have open, passwords and keys shown there included",
+  ),
+  "terminals.change.everywhere": everywhere(
+    "Run commands on this computer",
+    "It can open a terminal, read and type into any of yours, and close them. A command can do anything you can do on this computer, and Nessa asks no more",
+  ),
+  "sharing.read.everywhere": everywhere(
+    "See who you share with",
+    "It can see who each of your chats and projects is shared with, the titles of what others share with you, and the people and teams you could share with",
+  ),
+  "sharing.change.everywhere": everywhere(
+    "Share your chats and projects",
+    "It can see everything the permission to see who you share with shows, give anyone in your organization access to any of your chats or projects, and take it away",
+  ),
+  "voice.read.everywhere": everywhere(
+    "See whether voice calls are set up",
+    "It can see whether a voice key is saved and which model a call uses, never the key",
+  ),
+  "voice.change.everywhere": everywhere(
+    "Start voice calls on your key",
+    "It can start calls about the chats it may change, billed to your saved voice key. It gets a pass that starts calls for one minute, never the key itself, and a call can go on after that",
+  ),
   "usage.read.everywhere": everywhere(
     "See all tokens and spend",
     "It can see who used what in which chat, how much each person got done, and your cost limits",
@@ -155,6 +204,14 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   "usage.change.everywhere": everywhere(
     "See all tokens and spend, and change cost limits",
     "It can see who used what in which chat and how much each person got done, and set, raise or remove any cost limit",
+  ),
+  "compute.read.everywhere": everywhere(
+    "See your rented machines",
+    "It can see which accounts you rent machines with, what runs there, what their jobs wrote, and what machines cost",
+  ),
+  "compute.change.everywhere": everywhere(
+    "Rent machines with your money",
+    "It can rent machines on your Boat, Modal and Lambda accounts, which costs you money until they stop, run any program on every one of them, and stop them",
   ),
 }
 
@@ -198,7 +255,9 @@ function startsOff(name: AskName): boolean {
   return askFacts(name).startsOff === true
 }
 
-export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
+const GIVEN_IN_PART: Readonly<
+  Record<Exclude<GatewayAsk, "everything">, readonly GatewayAsk[]>
+> = {
   "chats.read": ["chats.read"],
   "chats.change": ["chats.read", "chats.change"],
   "chats.read.everywhere": ["chats.read", "chats.read.everywhere"],
@@ -237,6 +296,22 @@ export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
   ],
   "devices.read.everywhere": ["devices.read.everywhere"],
   "devices.change.everywhere": ["devices.read.everywhere", "devices.change.everywhere"],
+  "terminals.read.everywhere": ["terminals.read.everywhere"],
+  "terminals.change.everywhere": [
+    "terminals.read.everywhere",
+    "terminals.change.everywhere",
+  ],
+  "sharing.read": ["sharing.read"],
+  "sharing.change": ["sharing.read", "sharing.change"],
+  "sharing.read.everywhere": ["sharing.read", "sharing.read.everywhere"],
+  "sharing.change.everywhere": [
+    "sharing.read",
+    "sharing.change",
+    "sharing.read.everywhere",
+    "sharing.change.everywhere",
+  ],
+  "voice.read.everywhere": ["voice.read.everywhere"],
+  "voice.change.everywhere": ["voice.read.everywhere", "voice.change.everywhere"],
   "usage.read.everywhere": ["usage.read.everywhere"],
   "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
   "agents.read": ["agents.read"],
@@ -250,6 +325,13 @@ export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
     "projects.read.everywhere",
     "projects.change.everywhere",
   ],
+  "compute.read.everywhere": ["compute.read.everywhere"],
+  "compute.change.everywhere": ["compute.read.everywhere", "compute.change.everywhere"],
+}
+
+export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
+  ...GIVEN_IN_PART,
+  everything: [...(Object.keys(GIVEN_IN_PART) as GatewayAsk[]), "everything"],
 }
 
 function given(name: AskName): readonly AskName[] {
@@ -531,23 +613,15 @@ export function trustWords(trust: Trust): string {
 
 export function offBeforeUpdate(
   gateway: {
-    readonly requested: readonly GatewayAsk[]
     readonly turnedOff: readonly GatewayAsk[]
-    readonly added: readonly GatewayAsk[]
   },
   computer: {
     readonly requested: readonly string[]
     readonly granted: readonly string[]
   },
 ): readonly AskName[] {
-  const on = gateway.requested.filter(
-    (name) => !gateway.turnedOff.includes(name) && !gateway.added.includes(name),
-  )
   return [
     ...gateway.turnedOff,
-    ...gateway.added.filter(
-      (name) => startsOff(name) && !on.some((held) => GIVEN[held].includes(name)),
-    ),
     ...computer.requested
       .filter(computerAsk)
       .filter((name) => !computer.granted.includes(name)),

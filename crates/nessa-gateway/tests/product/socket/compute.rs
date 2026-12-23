@@ -2,13 +2,13 @@ use super::*;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_compute::{
     application::Compute,
-    domain::{ComputeCloud, ComputeError},
+    domain::{ComputeCloud, ComputeError, PriceList},
     infrastructure::memory::{Fault, MemoryAudit, MemoryProvider, SHAPE},
 };
 use zeroize::Zeroizing;
 
 use crate::compute::application::{
-    AccountAudit, AccountEvent, AccountMaker, ComputeAccount, ComputeDesk, OfferedKey,
+    AccountAudit, AccountEvent, AccountKey, AccountMaker, ComputeAccount, ComputeDesk, OfferedKey, Prices,
 };
 use crate::secrets::{SecretStore, SecretUnavailable};
 
@@ -63,8 +63,10 @@ async fn rented(grants: &[&str]) -> Rented {
         cloud: ComputeCloud::Lambda,
         ends_machines_itself: false,
         compute: Compute::new(provider.clone(), Arc::new(MemoryAudit::default())),
-        entry: entry.clone(),
-        maker: Arc::new(Taken),
+        key: AccountKey::Saved {
+            entry: entry.clone(),
+            maker: Arc::new(Taken),
+        },
     };
     let desk = Arc::new(ComputeDesk::new(vec![account], Arc::new(Taken)));
     let (state, authority) = fixture(MembershipRole::Admin);
@@ -79,6 +81,38 @@ async fn rented(grants: &[&str]) -> Rented {
         entry,
         _homes: homes,
     }
+}
+
+#[async_trait::async_trait]
+impl Prices for Taken {
+    async fn read(&self) -> Option<PriceList> {
+        nessa_compute::infrastructure::read_prices(
+            br#"{"checkedOn":"2026-12-23","prices":[{"cloud":"boat","shape":"small","gpus":0,"cpus":2,"memoryGib":4,"microsPerHour":18000}]}"#,
+        )
+    }
+}
+
+#[tokio::test]
+async fn spec_compute_025_prices_are_answered_before_any_account_is_connected() {
+    let mut rented = rented(&["credential.manage"]).await;
+    assert_eq!(
+        rented.ok("compute.prices", json!({})).await,
+        json!({ "prices": [], "complete": true })
+    );
+    let desk = ComputeDesk::new(Vec::new(), Arc::new(Taken)).with_prices(Arc::new(Taken));
+    rented.state = rented.state.clone().with_compute(Arc::new(desk));
+    assert_eq!(
+        rented.ok("compute.prices", json!({})).await,
+        json!({
+            "checkedOn": "2026-12-23",
+            "prices": [{ "cloud": "boat", "shape": "small", "gpus": 0, "cpus": 2, "memoryGib": 4, "microsPerHour": 18000 }],
+            "complete": true,
+        })
+    );
+    assert_eq!(
+        rented.code("compute.prices", json!({ "cloud": "boat" })).await,
+        "invalid_request"
+    );
 }
 
 impl Rented {
@@ -131,10 +165,12 @@ async fn spec_compute_020_only_who_manages_the_gateway_rents_machines() {
         .map(|method| method.as_str())
         .filter(|method| method.starts_with("compute."))
         .collect();
-    assert_eq!(methods.len(), 13);
+    assert_eq!(methods.len(), 14);
     for method in methods {
         assert_eq!(rented.code(method, json!({})).await, "forbidden", "{method}");
-        assert!(ProductMethod::parse(method).unwrap().right().is_none());
+        let takes_a_key = ["compute.connect", "compute.disconnect"].contains(&method);
+        let right = ProductMethod::parse(method).unwrap().right();
+        assert_eq!(right.is_none(), takes_a_key, "{method}");
     }
     assert!(rented.provider.calls().is_empty());
     let (state, _) = fixture(MembershipRole::Admin);
@@ -228,6 +264,22 @@ async fn spec_compute_020_a_group_is_rented_used_and_given_back() {
     assert_eq!(long["cut"], true);
     assert_eq!(text(&long["stdout"]).len(), 24 * 1024);
 
+    let nobody = json!({ "cloud": "lambda", "group": "g", "machine": 5, "script": "true", "seconds": 5 });
+    assert_eq!(rented.code("compute.run", nobody).await, "compute_not_found");
+
+    let stopped = rented.ok("compute.stop", group.clone()).await;
+    assert_eq!(stopped["stopped"], 1);
+    assert_eq!(rented.code("compute.group", group).await, "compute_not_found");
+    let gone = rented.ok("compute.disconnect", lambda).await;
+    assert_eq!(gone["accounts"][0]["connected"], false);
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn spec_compute_020_a_job_is_started_read_and_stopped() {
+    let rented = rented(&["credential.manage"]).await;
+    rented.connect().await;
+    rented.ok("compute.start", start()).await;
     let job = json!({ "job": "train", "script": "head -c 30000 /dev/zero | tr '\\0' x; exit 4" });
     rented.ok("compute.startJob", on_first(job)).await;
     let mut output = String::new();
@@ -244,14 +296,6 @@ async fn spec_compute_020_a_group_is_rented_used_and_given_back() {
     rented
         .ok("compute.stopJob", on_first(json!({ "job": "train" })))
         .await;
-    let nobody = json!({ "cloud": "lambda", "group": "g", "machine": 5, "script": "true", "seconds": 5 });
-    assert_eq!(rented.code("compute.run", nobody).await, "compute_not_found");
-
-    let stopped = rented.ok("compute.stop", group.clone()).await;
-    assert_eq!(stopped["stopped"], 1);
-    assert_eq!(rented.code("compute.group", group).await, "compute_not_found");
-    let gone = rented.ok("compute.disconnect", lambda).await;
-    assert_eq!(gone["accounts"][0]["connected"], false);
 }
 
 #[tokio::test]

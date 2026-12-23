@@ -94,11 +94,11 @@
     },
     {
       "method": "terminal.open",
-      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
     },
     {
       "method": "terminal.list",
-      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
     },
     {
       "method": "terminal.attach",
@@ -118,19 +118,23 @@
     },
     {
       "method": "terminal.input",
-      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
     },
     {
       "method": "terminal.history",
       "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
     },
     {
+      "method": "terminal.read",
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
+    },
+    {
       "method": "terminal.close",
-      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
     },
     {
       "method": "terminal.rename",
-      "reason": "A person's terminal: only the window showing it opens, reads or types into it. No agent, CLI or MCP call does."
+      "reason": "A person's terminal: only the window showing it, or a plugin the person allowed, opens, reads or types into it. No agent, CLI or MCP call does."
     },
     {
       "method": "terminal.resumeSettings",
@@ -2487,6 +2491,13 @@
       "grant": "credential.manage",
       "readOnly": false,
       "destructive": true
+    },
+    {
+      "name": "compute.prices",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
     },
     {
       "name": "compute.offers",

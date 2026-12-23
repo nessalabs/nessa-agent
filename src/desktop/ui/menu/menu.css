@@ -42,6 +42,11 @@
   transition: none;
 }
 
+.desktop-popover[role="menu"] [role^="menuitem"] > [data-access-mode-icon] {
+  width: 16px;
+  height: 16px;
+}
+
 .desktop-popover[role="menu"] [role="separator"] {
   background: color-mix(in oklab, var(--foreground) 9%, transparent);
 }

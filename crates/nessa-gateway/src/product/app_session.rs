@@ -11,8 +11,8 @@ use nessa_auth::application::session::{
     ReadCurrentAppSession, ScopedAppSession,
 };
 use nessa_protocol::product::generated::{
-    AgentRuntimeCommandErrorCode, ApprovalMode, AppsErrorCode, ChannelErrorCode,
-    ConversationCreateParams, ProductMethod,
+    AgentRuntimeCommandErrorCode, ApprovalMode, AppsErrorCode, ChannelErrorCode, ComputeErrorCode,
+    ConversationCreateParams, ProductMethod, ShareErrorCode, VoiceErrorCode,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
@@ -143,6 +143,13 @@ async fn app_admitted(
     still_admitted(apps, session.binding().app()).await
 }
 
+fn always_asks(method: &str) -> &'static [AppCallAsk] {
+    match method {
+        "voice.startCall" => &[AppCallAsk::StartCall],
+        _ => &[],
+    }
+}
+
 pub(super) async fn still_reaches(
     state: &ProductRouteState,
     session: &ScopedAppSession,
@@ -161,7 +168,7 @@ pub(super) async fn still_reaches(
                 method,
                 right,
                 reach,
-                asks: &[],
+                asks: always_asks(method),
             },
         ),
     )
@@ -366,11 +373,51 @@ pub(super) async fn answer(
 ) -> OutgoingMessage {
     let method = frame.method.clone();
     let target = target(&frame);
+    let kept = keeps_each_call(&method);
+    if kept
+        && journal
+            .allowed_to_app(session, &method, target.clone())
+            .await
+            .is_err()
+    {
+        return failure(&frame.id, "audit_unavailable");
+    }
     let response = dispatch(state, session, journal, frame, client, own_project).await;
-    if refused_with(&response, "forbidden") || refused_a_change(&method, &response) {
+    let not_made = if kept {
+        !answered(&response) && !refused_with(&response, "terminal_unavailable")
+    } else {
+        refused_with(&response, "forbidden") || refused_a_change(&method, &response)
+    };
+    if not_made {
         journal.denied_to_app(session, &method, target);
+    } else if let Some(opened) = opened_terminal(&method, &response) {
+        if let Err(error) = journal.allowed_to_app(session, &method, Some(opened)).await {
+            tracing::warn!(target: "nessa::terminal", ?error, "the opened terminal was not kept");
+        }
     }
     response
+}
+
+fn answered(response: &OutgoingMessage) -> bool {
+    matches!(response, OutgoingMessage::Response(frame) if frame.ok)
+}
+
+fn opened_terminal(method: &str, response: &OutgoingMessage) -> Option<String> {
+    match response {
+        OutgoingMessage::Response(frame) if method == "terminal.open" => frame
+            .payload
+            .as_ref()?
+            .pointer("/terminal/terminalId")?
+            .as_str()
+            .map(str::to_owned),
+        _ => None,
+    }
+}
+
+fn keeps_each_call(method: &str) -> bool {
+    right_of(method).is_some_and(|right| {
+        right.group == AppRightGroup::Terminals && right.access == AppRightAccess::Change
+    })
 }
 
 const MAX_TARGET_BYTES: usize = 128;
@@ -387,6 +434,12 @@ fn target(frame: &RequestFrame) -> Option<String> {
         let named = scope("id").map_or(kind.to_owned(), |id| format!("{kind}:{id}"));
         return (named.len() <= MAX_TARGET_BYTES).then_some(named);
     }
+    if right_of(&frame.method).is_some_and(|right| right.group == AppRightGroup::Compute) {
+        let named = |field: &str| frame.params.get(field).and_then(Value::as_str);
+        let cloud = named("cloud")?;
+        let target = named("group").map_or(cloud.to_owned(), |group| format!("{cloud}:{group}"));
+        return (target.len() <= MAX_TARGET_BYTES).then_some(target);
+    }
     let named = match frame.method.as_str() {
         "conversation.fork" => frame.params.get("sourceConversationId"),
         "project.rules" => frame.params.get("projectId"),
@@ -395,6 +448,12 @@ fn target(frame: &RequestFrame) -> Option<String> {
         "cloud.boxes.wake" | "cloud.boxes.sleep" | "cloud.boxes.rename" | "cloud.boxes.delete" => {
             frame.params.get("boxId")
         }
+        "share.grant" | "share.revoke" | "share.list" => frame.params.pointer("/resource/id"),
+        "terminal.open" => frame
+            .params
+            .get("conversationId")
+            .or_else(|| frame.params.get("channelId")),
+        method if method.starts_with("terminal.") => frame.params.get("terminalId"),
         "workspace.arrange" => frame.params.pointer("/action/conversationId"),
         method if method.starts_with("agents.") => frame.params.get("agent"),
         "channel.create" => frame
@@ -466,6 +525,41 @@ fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
             "remote_not_configured",
             "vault_locked",
         ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Sharing,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            ShareErrorCode::ShareNotFound.as_str(),
+            ShareErrorCode::ShareSubjectNotFound.as_str(),
+        ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Compute,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            ComputeErrorCode::ComputeNotConfigured.as_str(),
+            ComputeErrorCode::ComputeNotConnected.as_str(),
+            ComputeErrorCode::ComputeInUse.as_str(),
+            ComputeErrorCode::ComputeKeyRefused.as_str(),
+            ComputeErrorCode::ComputeNotFound.as_str(),
+            ComputeErrorCode::ComputeAccountRefused.as_str(),
+            ComputeErrorCode::ComputeShapeNotOffered.as_str(),
+            ComputeErrorCode::ComputeOutOfBounds.as_str(),
+            ComputeErrorCode::ComputeGroupDiffers.as_str(),
+            ComputeErrorCode::ComputeJobDiffers.as_str(),
+            ComputeErrorCode::ComputeRejected.as_str(),
+            ComputeErrorCode::VaultLocked.as_str(),
+        ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Voice,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            "conversation_not_found",
+            VoiceErrorCode::VoiceKeyMissing.as_str(),
+            VoiceErrorCode::VaultLocked.as_str(),
+        ],
         _ => &[],
     };
     codes.iter().any(|code| refused_with(response, code))
@@ -499,6 +593,7 @@ async fn dispatch(
             ProductMethod::AttachmentWrite => super::attachment::dispatch_write(state, frame).await,
             _ => in_chats(state, app, frame, client).await,
         },
+        AppRightGroup::Compute => super::compute::dispatch(state, app, frame).await,
         AppRightGroup::Devices => match method {
             ProductMethod::RemoteList | ProductMethod::RemoteRemove => {
                 super::remote::dispatch(state, app, frame)
@@ -512,6 +607,26 @@ async fn dispatch(
             | ProductMethod::DevicesList => super::socket::server_facts(state, method, frame).await,
             _ => super::cloud_boxes::dispatch(state, app, frame).await,
         },
+        AppRightGroup::Sharing => {
+            let person = session.binding().person();
+            super::shares::dispatch(state, app, Some(person), frame).await
+        }
+        AppRightGroup::Terminals => {
+            let link = state.terminals.hub.as_ref().map(|hub| {
+                let as_principal = |principal: &str| crate::terminal::TerminalOwner {
+                    organization: app.context().organization_id().as_str().to_owned(),
+                    principal: principal.to_owned(),
+                };
+                let owner = as_principal(session.binding().person().as_str());
+                hub.connect_as(owner, as_principal(app.context().principal_id().as_str()))
+                    .0
+            });
+            super::terminal::dispatch(state, app, frame, link.as_ref()).await
+        }
+        AppRightGroup::Voice if frame.params.get("place").is_some() => {
+            failure(&frame.id, "forbidden")
+        }
+        AppRightGroup::Voice => super::voice::dispatch(state, app, frame).await,
         AppRightGroup::Workspace if method == ProductMethod::ReferenceOpen => {
             super::app_references::open(state, session, frame).await
         }
@@ -583,7 +698,7 @@ fn asked(
     };
     let mut asked = Asked {
         reach: right.reach,
-        asks: Vec::new(),
+        asks: always_asks(&frame.method).to_vec(),
     };
     match frame.method.as_str() {
         "conversation.create" => {

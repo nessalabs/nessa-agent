@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { SearchField } from "@nessa-ui/react/search-field"
 import { Tabs, TabsList, TabsTrigger } from "@nessa-ui/react/tabs"
 import { storedPreference } from "../../adapters/stored-preference"
+import { ProjectFolder } from "../../ui/folder/project-folder"
 import { DesktopIcon } from "../../ui/icons"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
 import {
@@ -125,25 +126,19 @@ export function LibraryPage() {
           onValueChange={setTyped}
         />
       </div>
-      {folder === null ? (
-        <Tabs value={tab} onValueChange={(value) => setTab(tabOf(value))}>
-          <TabsList aria-label="Library" className="library-tabs">
-            {(Object.keys(libraryTabs) as LibraryTab[]).map((each) => (
-              <TabsTrigger key={each} value={each} className="library-tab">
-                {libraryTabs[each]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-      ) : null}
-      {browsing ? (
-        <ProjectFolders
-          projects={channels}
-          query={question.query}
-          onOpen={(project) => setFolder(project)}
-        />
-      ) : (
-        <>
+      <div className="library-bar">
+        {folder === null ? (
+          <Tabs value={tab} onValueChange={(value) => setTab(tabOf(value))}>
+            <TabsList aria-label="Library" className="library-tabs">
+              {(Object.keys(libraryTabs) as LibraryTab[]).map((each) => (
+                <TabsTrigger key={each} value={each} className="library-tab">
+                  {libraryTabs[each]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        ) : null}
+        {browsing ? null : (
           <LibraryFilters
             feed={feed}
             question={question}
@@ -151,15 +146,23 @@ export function LibraryPage() {
             layout={layout}
             onLayout={setLayout}
           />
-          <LibraryResults
-            question={scoped}
-            feed={feed}
-            layout={layout}
-            scoped={folder !== null}
-            actions={actions}
-            onMore={wantMore}
-          />
-        </>
+        )}
+      </div>
+      {browsing ? (
+        <ProjectFolders
+          projects={channels}
+          query={question.query}
+          onOpen={(project) => setFolder(project)}
+        />
+      ) : (
+        <LibraryResults
+          question={scoped}
+          feed={feed}
+          layout={layout}
+          scoped={folder !== null}
+          actions={actions}
+          onMore={wantMore}
+        />
       )}
     </div>
   )
@@ -189,17 +192,8 @@ function ProjectFolders({
             data-library-folder={project.name}
             onClick={() => onOpen(project.id)}
           >
-            <span className="library-folder-thumb" aria-hidden="true">
-              <span className="library-folder-back" />
-              <span className="library-folder-front">
-                <span data-w="60" />
-                <span data-w="90" />
-                <span data-w="80" />
-                <span data-w="86" />
-              </span>
-              <span className="library-folder-mark">
-                <DesktopIcon name="folder" size={18} />
-              </span>
+            <span className="library-folder-art" aria-hidden="true">
+              <ProjectFolder id={project.id} name={project.name} />
             </span>
             <span className="library-folder-name">{project.name}</span>
           </button>

@@ -24,7 +24,7 @@ fn with_chat(state: ProductRouteState) -> ProductRouteState {
 }
 
 #[derive(Default)]
-struct Memory(Mutex<Option<Vec<u8>>>);
+pub(super) struct Memory(pub(super) Mutex<Option<Vec<u8>>>);
 
 impl SecretStore for Memory {
     fn read(&self) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>, SecretUnavailable> {
@@ -56,7 +56,10 @@ impl RealtimeProvider for Minting {
 }
 
 #[derive(Default)]
-struct Kept(Mutex<Vec<VoiceRecord>>, std::sync::atomic::AtomicBool);
+pub(super) struct Kept(
+    pub(super) Mutex<Vec<VoiceRecord>>,
+    std::sync::atomic::AtomicBool,
+);
 
 impl VoiceAudit for Kept {
     fn record(&self, record: &VoiceRecord) -> Result<(), AuditUnavailable> {
@@ -69,7 +72,7 @@ impl VoiceAudit for Kept {
     }
 }
 
-fn voice() -> (Arc<VoiceCalls>, Arc<Memory>, Arc<Kept>) {
+pub(super) fn voice() -> (Arc<VoiceCalls>, Arc<Memory>, Arc<Kept>) {
     let memory = Arc::new(Memory::default());
     let kept = Arc::new(Kept::default());
     let calls = Arc::new(VoiceCalls::new(

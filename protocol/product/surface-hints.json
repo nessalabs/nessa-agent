@@ -1054,6 +1054,7 @@
   "compute.accounts": { "readOnly": true, "destructive": false },
   "compute.connect": { "readOnly": false, "destructive": false },
   "compute.disconnect": { "readOnly": false, "destructive": true },
+  "compute.prices": { "readOnly": true, "destructive": false },
   "compute.offers": { "readOnly": true, "destructive": false },
   "compute.groups": { "readOnly": true, "destructive": false },
   "compute.group": { "readOnly": true, "destructive": false },

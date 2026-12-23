@@ -83,6 +83,7 @@ mod issues;
 mod keyed_profile;
 mod leader;
 mod local_auth;
+mod machine_tools;
 #[cfg(unix)]
 mod model_offer_audit;
 #[cfg(unix)]

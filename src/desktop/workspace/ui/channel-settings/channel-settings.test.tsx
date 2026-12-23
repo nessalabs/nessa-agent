@@ -125,7 +125,7 @@ it("says a refused switch is not the person's to make", async () => {
   await switchShown(() => Promise.reject(new ChannelCreationError("forbidden")))
   await chooseCoordinator("Off")
   expect(host.querySelector("[role=alert]")?.textContent).toBe(
-    "You can’t change this channel.",
+    "You can’t change this project.",
   )
   expect(
     host.querySelector("[data-channel-coordinator]")?.getAttribute("data-coordinator-on"),

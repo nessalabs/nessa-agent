@@ -167,14 +167,6 @@ export default story(
             AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)])
 
           await openSettings(page, stepAbort(), "Appearance")
-          const settingsBadge = page.locator(
-            `[data-settings-workspace="${orgGatewayId}"]`,
-          )
-          await settingsBadge.waitFor({ timeout: UI_TIMEOUT_MS })
-          assert.ok(
-            ((await settingsBadge.textContent()) ?? "").includes(orgWorkspaceLabel),
-            "Settings header badge displays active organization workspace name",
-          )
           const deviceGroup = page
             .locator('.settings-nav-group[data-settings-kind="device"]')
             .first()
@@ -196,14 +188,20 @@ export default story(
           await openSettings(page, stepAbort(), "People")
           const heading = page.locator("#settings-heading")
           await waitFor(
-            async () =>
-              ((await heading.textContent()) ?? "").trim() ===
-              `People in ${orgWorkspaceLabel}`,
+            async () => ((await heading.textContent()) ?? "").trim() === "People",
             (matched) => matched,
             stepAbort(),
-            `Settings heading to show People in ${orgWorkspaceLabel}`,
+            "Settings heading to show People",
           )
 
+          const settingsBadge = page.locator(
+            `[data-settings-workspace="${orgGatewayId}"]`,
+          )
+          await settingsBadge.waitFor({ timeout: UI_TIMEOUT_MS })
+          assert.ok(
+            ((await settingsBadge.textContent()) ?? "").includes(orgWorkspaceLabel),
+            "The People page displays active organization workspace name",
+          )
           const inviteButton = page.getByRole("button", { name: "Invite…" })
           await inviteButton.waitFor({ timeout: UI_TIMEOUT_MS })
           await inviteButton.click({ timeout: 15_000 })
@@ -316,13 +314,12 @@ export default story(
 
           await openSettings(page, stepAbort(), "People")
           await waitFor(
-            async () =>
-              ((await heading.textContent()) ?? "").trim() ===
-              `People in ${orgWorkspaceLabel}`,
+            async () => ((await heading.textContent()) ?? "").trim() === "People",
             (matched) => matched,
             stepAbort(),
-            `Settings heading to show People in ${orgWorkspaceLabel} after switching back`,
+            "Settings heading to show People after switching back",
           )
+          await settingsBadge.waitFor({ timeout: UI_TIMEOUT_MS })
           await page
             .locator("[data-people-page]")
             .getByText(/^Invited/)

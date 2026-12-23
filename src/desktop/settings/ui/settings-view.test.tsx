@@ -165,12 +165,14 @@ describe("the keys Settings names", () => {
       expect(settings()?.dataset.sidebar).toBe("closed")
       await act(async () =>
         root.render(
-          <Provider store={testStore()}>
-            {(() => {
-              const Workspace = settingsCategoryPages.workspace
-              return <Workspace />
-            })()}
-          </Provider>,
+          <ClockProvider now={() => 1000} elapsed={() => 1000}>
+            <Provider store={testStore()}>
+              {(() => {
+                const Workspace = settingsCategoryPages.workspace
+                return <Workspace />
+              })()}
+            </Provider>
+          </ClockProvider>,
         ),
       )
       const keys = [...host.querySelectorAll(".settings-kbd")].map(
@@ -388,12 +390,14 @@ describe("what Settings offers", () => {
       try {
         await act(async () =>
           root.render(
-            <Provider store={testStore()}>
-              {(() => {
-                const Workspace = settingsCategoryPages.workspace
-                return <Workspace />
-              })()}
-            </Provider>,
+            <ClockProvider now={() => 1000} elapsed={() => 1000}>
+              <Provider store={testStore()}>
+                {(() => {
+                  const Workspace = settingsCategoryPages.workspace
+                  return <Workspace />
+                })()}
+              </Provider>
+            </ClockProvider>,
           ),
         )
         for (const id of sessionList) {
@@ -478,6 +482,7 @@ describe("what Settings offers", () => {
       expect(button, category.id).toBeDefined()
       await act(async () => button?.click())
       for (const tab of category.tabs) {
+        if ("gate" in tab && tab.gate === "setup") continue
         expect(
           document.querySelector(`[data-section="${tab.id}"]`),
           `${category.id}/${tab.id}`,
@@ -506,7 +511,6 @@ describe("what Settings offers", () => {
       for (const [query, expectedSection] of [
         ["motion", "motion"],
         ["keyboard", "keyboard"],
-        ["setup", "setup"],
       ] as const) {
         await act(async () => {
           setter?.call(search, query)
@@ -575,7 +579,7 @@ describe("Plugins", () => {
         ?.click(),
     )
   const page = () => document.querySelector("[data-plugin-page]")
-  const plugins = "Plugins in This Mac"
+  const plugins = "Plugins"
 
   it("[PLUGIN-017|test|chosen-again-lists] gives the page title back when a plugin page is left by the sidebar or search", async () => {
     await act(async () =>

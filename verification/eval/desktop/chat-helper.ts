@@ -72,7 +72,7 @@ export async function chatsAndHelper(
   }
   const pkg = chatHelperPackage()
   const review = await owner.apps.review(pkg)
-  await owner.apps.install(pkg, review.digest, randomUUID())
+  await owner.apps.install(pkg, review.digest, randomUUID(), { turnedOff: [] })
   const [first, second] = chats
   return [first, second]
 }

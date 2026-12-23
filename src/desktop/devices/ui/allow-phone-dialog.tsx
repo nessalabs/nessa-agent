@@ -5,7 +5,7 @@ import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { useState } from "react"
 import { useNow } from "../../../clock"
 import type { Approval, Enrollment, Outcome } from "../../settings/model/linked-devices"
-import { ago } from "../../workspace/model/decisions"
+import { ago } from "../../model/when"
 import {
   allowAnswer,
   allowPhoneText,

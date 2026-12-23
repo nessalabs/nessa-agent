@@ -475,15 +475,11 @@ export default story(
       )
       await labelInput.fill("GitHub PR webhook")
       const convChoice = page.locator('[data-webhooks="conversation-choice"]')
-      if ((await convChoice.count()) > 0) {
-        if ((await convChoice.getAttribute("data-choice")) !== conversationId) {
-          await convChoice.click()
-          await page
-            .locator(`[role="menuitemradio"][data-value="${conversationId}"]`)
-            .click()
-        }
-      } else {
-        await page.locator('[data-webhooks="conversation-input"]').fill(conversationId)
+      if ((await convChoice.getAttribute("data-choice")) !== conversationId) {
+        await convChoice.click()
+        await page
+          .locator(`[role="menuitemradio"][data-value="${conversationId}"]`)
+          .click()
       }
       await page.locator('[data-webhooks="submit-create"]').click()
 

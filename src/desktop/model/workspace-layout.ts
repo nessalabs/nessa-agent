@@ -8,7 +8,7 @@ import { projectMockOn } from "./project-mock"
  */
 export const workspaceLayouts = [
   { id: "columns", label: "Three columns" },
-  { id: "sidebar", label: "Sessions in sidebar" },
+  { id: "sidebar", label: "Chats in sidebar" },
   { id: "issues", label: "Issues" },
 ] as const
 

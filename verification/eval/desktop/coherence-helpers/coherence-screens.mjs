@@ -72,7 +72,11 @@ const joinCardSources = [
 
 const SHARES = "src/desktop/shares/"
 
-const librarySources = ["src/desktop/library/"]
+const librarySources = [
+  "src/desktop/library/",
+  "src/desktop/ui/file-glyph/",
+  "src/desktop/ui/folder/",
+]
 
 const sharedProjectSources = [
   "shares-preview.html",
@@ -1725,7 +1729,7 @@ export const screens = [
   {
     name: "settings-advanced",
     page: "/settings-preview.html?view=advanced",
-    ready: '[data-section="mock-agents"]',
+    ready: '[data-section="mode"]',
     size: { width: 1440, height: 900 },
     sources: ["src/desktop/settings/ui/launch-source-rows.tsx"],
   },
@@ -2559,6 +2563,18 @@ export const screens = [
     sources: librarySources,
   },
   {
+    name: "library-projects",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openLibrary(page)
+      await page.getByRole("tab", { name: "Projects" }).click()
+      await page.locator("[data-library-folder]").first().waitFor()
+    },
+    sources: librarySources,
+  },
+  {
     name: "issues-library",
     page: "/desktop.html",
     ready: css.workspace,
@@ -2842,6 +2858,19 @@ export const screens = [
   {
     name: "app-setup-sheet-changes-projects",
     page: "/__lightbox/?state=apps-setup-sheet--changes-projects",
+    ready: "[data-setup-sheet]",
+    size: { width: 1280, height: 860 },
+    sources: [
+      "src/desktop/installed-apps/ui/ask-cards.",
+      "src/desktop/installed-apps/ui/setup-sheet.tsx",
+      "src/desktop/installed-apps/ui/setup-sheet.css",
+      "src/desktop/installed-apps/ui/setup-sheet.states.tsx",
+      "src/desktop/installed-apps/model/setup-sheet.ts",
+    ],
+  },
+  {
+    name: "app-setup-sheet-allows-everything",
+    page: "/__lightbox/?state=apps-setup-sheet--allows-everything",
     ready: "[data-setup-sheet]",
     size: { width: 1280, height: 860 },
     sources: [
@@ -3156,7 +3185,8 @@ export const screens = [
     open: async (page) => {
       await page.keyboard.press(keys.settings)
       await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-      await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
+      await page.getByRole("button", { name: "Layout", exact: true }).click()
+      await page.getByRole("menuitemradio", { name: "Issues", exact: true }).click()
       await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
       await page.locator(css.settings).waitFor({ state: "detached" })
       await page.locator(".issues-side-nav button", { hasText: "Tasks" }).first().click()
@@ -3172,7 +3202,8 @@ export const screens = [
     open: async (page) => {
       await page.keyboard.press(keys.settings)
       await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-      await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
+      await page.getByRole("button", { name: "Layout", exact: true }).click()
+      await page.getByRole("menuitemradio", { name: "Issues", exact: true }).click()
       await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
       await page.locator(css.settings).waitFor({ state: "detached" })
       await page.locator(".issues-side-nav button", { hasText: "Tasks" }).first().click()
@@ -3201,7 +3232,7 @@ export const screens = [
     sources: [
       "src/desktop/issues/ui/projects-page.",
       "src/desktop/issues/ui/pinned-projects.",
-      "src/desktop/issues/ui/project-icons.ts",
+      "src/desktop/ui/folder/",
       "src/desktop/issues/ui/issues-sidebar.",
       "src/desktop/issues/ui/general-tabs.tsx",
       "src/desktop/issues/ui/issues-layout.tsx",
@@ -3579,7 +3610,8 @@ async function openLibrary(page) {
 async function chooseIssuesLayout(page) {
   await page.keyboard.press(keys.settings)
   await page.locator(css.settingsCategory, { hasText: "Workspace" }).click()
-  await page.getByRole("radiogroup").getByText("Issues", { exact: true }).click()
+  await page.getByRole("button", { name: "Layout", exact: true }).click()
+  await page.getByRole("menuitemradio", { name: "Issues", exact: true }).click()
   await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
   await page.locator(css.settings).waitFor({ state: "detached" })
 }

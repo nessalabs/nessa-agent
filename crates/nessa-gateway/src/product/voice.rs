@@ -6,11 +6,13 @@ use crate::conversation::application::{
     load_conversation, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
     AccessSubject, RequestShape, VoiceRead, VoiceReadAnswer, VoiceReadFailure,
 };
+use crate::conversation::domain::Conversation;
 use crate::voice::application::{
     ReadNamed, ReadOutcome, VoiceCaller, VoiceCalls, VoiceError, VoiceStatus as Status,
 };
 use crate::voice::decision::CallSetup;
 use crate::voice::domain::{CallGrant, CallTransport, VoiceKey};
+use nessa_auth::application::app_credential::is_app_principal;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::is_interaction_key;
@@ -180,14 +182,45 @@ async fn admit_call(
     let Some((_, conversations, _)) = state.reads.passive_read.as_ref() else {
         return Err(ConversationErrorCode::ConversationsNotConfigured.as_str());
     };
-    let exists = load_conversation(conversations.as_ref(), &id)
+    let found = load_conversation(conversations.as_ref(), &id)
         .await
-        .map_err(|_| "temporarily_unavailable")?
-        .is_some();
-    if exists {
+        .map_err(|_| "temporarily_unavailable")?;
+    if is_app_principal(session.context().principal_id()) {
+        return admit_app(state, session, found.as_ref());
+    }
+    if found.is_some() {
         return Ok(());
     }
     admit_start(state, session).await
+}
+
+fn admit_app(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    found: Option<&Conversation>,
+) -> Result<(), &'static str> {
+    let policy = state
+        .reads
+        .conversation_access
+        .as_deref()
+        .ok_or("temporarily_unavailable")?;
+    let conversation = found.ok_or("conversation_not_found")?;
+    let context = session.context();
+    let ask = AccessAsk::person(
+        AccessAction::Act,
+        conversation,
+        context.organization_id(),
+        context.principal_id(),
+    );
+    answer_of(policy.evaluate(&ask))
+}
+
+fn answer_of(decision: AccessDecision) -> Result<(), &'static str> {
+    match decision {
+        AccessDecision::Allow { .. } => Ok(()),
+        AccessDecision::Deny(AccessDenial::Unavailable) => Err("temporarily_unavailable"),
+        AccessDecision::Deny(_) => Err("conversation_not_found"),
+    }
 }
 
 async fn admit_start(
@@ -240,11 +273,7 @@ async fn admit_start(
         request: RequestShape::default(),
         target: None,
     };
-    match policy.evaluate(&ask) {
-        AccessDecision::Allow { .. } => Ok(()),
-        AccessDecision::Deny(AccessDenial::Unavailable) => Err("temporarily_unavailable"),
-        AccessDecision::Deny(_) => Err("conversation_not_found"),
-    }
+    answer_of(policy.evaluate(&ask))
 }
 
 fn status_answer(frame: &RequestFrame, answer: Result<Status, VoiceError>) -> OutgoingMessage {

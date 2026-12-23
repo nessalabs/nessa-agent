@@ -196,11 +196,11 @@ const refusalWords: Record<Refusal, Record<Asked, string>> = {
   "not-for-app": {
     tool: "This app may not use that tool",
     resource: "This app may not read that resource",
-    conversation: "This app may not speak in this conversation",
+    conversation: "This app may not speak in this chat",
   },
   "too-large": said("The request is larger than the gateway accepts"),
   invalid: said("The gateway refused the request as invalid"),
-  "turn-running": said("The conversation is busy"),
+  "turn-running": said("The chat is busy"),
 }
 
 const failed: ServerAnswer = { kind: "failed" }

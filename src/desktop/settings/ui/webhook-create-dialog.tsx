@@ -64,7 +64,6 @@ export function WebhookCreateDialog({
   onCopy: (text: string) => Promise<void>
 }) {
   const nameId = useId()
-  const conversationInputId = useId()
   const nameInputRef = useRef<HTMLInputElement>(null)
   const wasOpenRef = useRef(false)
   const mountedRef = useRef(true)
@@ -184,7 +183,7 @@ export function WebhookCreateDialog({
           ? created.hook.provider === NessaCloudHookProvider.GithubApp
             ? "Paste this URL in Nessa Cloud → Integrations → GitHub. Nessa Cloud signs deliveries with its issuer key."
             : "Copy this signing secret now — it won’t be shown again."
-          : "Route incoming events from an external service to a conversation."
+          : "Route incoming events from an external service to a chat."
       }
       footer={
         created ? (
@@ -311,17 +310,11 @@ export function WebhookCreateDialog({
               />
 
               <SettingsRow
-                label={
-                  conversations.length > 0 ? (
-                    "Conversation"
-                  ) : (
-                    <label htmlFor={conversationInputId}>Conversation</label>
-                  )
-                }
+                label="Chat"
                 control={
                   conversations.length > 0 ? (
                     <ChoiceMenu
-                      label="Conversation"
+                      label="Chat"
                       value={conversationId}
                       options={conversationOptions}
                       onChange={setConversationId}
@@ -329,17 +322,9 @@ export function WebhookCreateDialog({
                       data-webhooks="conversation-choice"
                     />
                   ) : (
-                    <input
-                      id={conversationInputId}
-                      type="text"
-                      className="settings-input settings-form-short settings-input-mono"
-                      data-webhooks="conversation-input"
-                      placeholder="Conversation ID"
-                      autoComplete="off"
-                      spellCheck={false}
-                      value={conversationId}
-                      onChange={(event) => setConversationId(event.target.value.trim())}
-                    />
+                    <span className="settings-value" data-webhooks="no-chats">
+                      No chats yet
+                    </span>
                   )
                 }
               />

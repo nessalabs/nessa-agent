@@ -24,7 +24,7 @@ import {
   categoryGroup,
   settingsCategoryKind,
   settingsKindLabel,
-  settingsPageTitle,
+  settingsCategory,
   settingsResultKey,
   settingsScope,
   settingsScopes,
@@ -83,7 +83,6 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
     onClose,
     activeWorkspaceId,
     workspaceName,
-    isLocalWorkspace,
     workspaceStatus,
     rootRef,
     toggleRef,
@@ -125,8 +124,7 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
   } = model
   const Page = settingsCategoryPages[category]
   const kind = settingsCategoryKind(category)
-  const pageTitle = settingsPageTitle(category, workspaceName)
-  const pageEyebrow = settingsKindLabel(kind, workspaceName)
+  const pageTitle = settingsCategory(category).label
   const sidebarLabel = `${sidebarAction} (${sidebarShortcut})`
   const scopeListRef = useRef<HTMLDivElement>(null)
   // Where the UI kit's layers opened from a page land — a modal, a menu, a
@@ -232,26 +230,6 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
         >
           <nav className="settings-glass" aria-label="Settings categories">
             <div className="settings-sidebar-top">
-              <div
-                className="settings-workspace-badge"
-                data-settings-workspace={activeWorkspaceId}
-                data-local={isLocalWorkspace || undefined}
-              >
-                <DesktopIcon
-                  name={isLocalWorkspace ? "workspace" : "cloudDevice"}
-                  className="settings-workspace-icon"
-                />
-                <span className="settings-workspace-name">{workspaceName}</span>
-                {workspaceStatus ? (
-                  <span
-                    className="settings-workspace-status"
-                    data-status={workspaceStatus.toLowerCase().replace(/\s+/g, "-")}
-                  >
-                    {workspaceStatus}
-                  </span>
-                ) : null}
-              </div>
-
               <div
                 ref={scopeListRef}
                 className="settings-scopes"
@@ -360,15 +338,12 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
                   const itemKind = settingsCategoryKind(item.id)
                   const group = categoryGroup(item.id)
                   const sectionLabel =
-                    group === "App" ? "App" : settingsKindLabel(itemKind, workspaceName)
+                    group === "App" ? "App" : settingsKindLabel(itemKind)
                   const prevItem = index > 0 ? categories[index - 1] : undefined
                   const prevSectionLabel = prevItem
                     ? categoryGroup(prevItem.id) === "App"
                       ? "App"
-                      : settingsKindLabel(
-                          settingsCategoryKind(prevItem.id),
-                          workspaceName,
-                        )
+                      : settingsKindLabel(settingsCategoryKind(prevItem.id))
                     : undefined
                   const showSection = sectionLabel !== prevSectionLabel
                   return (
@@ -425,19 +400,29 @@ export function SettingsLayout(model: SettingsSurfaceModel) {
             <span className="settings-bar-title" aria-hidden="true">
               {ownHeader ? null : pageTitle}
             </span>
-            <span
-              className="settings-bar-workspace"
-              data-settings-bar-workspace={activeWorkspaceId}
-            >
-              {workspaceName}
-            </span>
           </div>
           <div ref={scrollRef} className="settings-scroll">
             <SettingsGroupSurface.Provider value="card">
               <SettingsPage
                 key={pageKey}
                 title={pageTitle}
-                eyebrow={pageEyebrow}
+                workspace={
+                  kind === "workspace" ? (
+                    <span
+                      className="settings-masthead-workspace"
+                      data-settings-workspace={activeWorkspaceId}
+                    >
+                      {workspaceName}
+                      {workspaceStatus && workspaceStatus !== "Connected" ? (
+                        <span
+                          data-status={workspaceStatus.toLowerCase().replace(/\s+/g, "-")}
+                        >
+                          {workspaceStatus}
+                        </span>
+                      ) : null}
+                    </span>
+                  ) : null
+                }
                 kind={kind}
                 tab={tab}
                 tabs={tabsShown ? tabs : undefined}
@@ -469,7 +454,7 @@ const tabButtonId = (tab: SettingsTabId) => `settings-tab-${tab}`
 
 function SettingsPage({
   title,
-  eyebrow,
+  workspace,
   kind,
   tab,
   tabs,
@@ -479,7 +464,7 @@ function SettingsPage({
 }: {
   ownHeader: boolean
   title: string
-  eyebrow: string
+  workspace: ReactNode
   kind: SettingsCategoryKind
   tab: SettingsTabId
   tabs: readonly SettingsTab[] | undefined
@@ -489,7 +474,7 @@ function SettingsPage({
   return (
     <div className="settings-column settings-page" data-settings-kind={kind}>
       {ownHeader ? null : (
-        <SettingsMasthead title={title} eyebrow={eyebrow} headingId={settingsHeadingId}>
+        <SettingsMasthead title={title} aside={workspace} headingId={settingsHeadingId}>
           {tabs ? <SettingsTabStrip tabs={tabs} selected={tab} onSelect={onTab} /> : null}
         </SettingsMasthead>
       )}

@@ -19,8 +19,7 @@ import { answeredElsewhere, answering } from "../../application/workspace-state"
 import { requestOf, type Request } from "../../model/overview/request"
 import { sessionTime } from "../../model/time-labels"
 import { agentName, agentOf } from "../../model/workspace-index"
-import { AgentTile } from "../chrome/agent-tile"
-import { tileHeight } from "../../../ui/app-face/app-face"
+import { AgentTile, agentTileSide } from "../chrome/agent-tile"
 
 const requestTile = 24
 import { failureCopy, readFailureCopy } from "../failure-copy"
@@ -31,22 +30,6 @@ import { overviewKeys } from "./overview-keys"
 import { SessionPeek } from "./session-peek"
 import type { OnAnswer, Settling } from "./settling"
 
-/**
- * One session waiting on the person, as a row of the list: its title and
- * one line under it. For an agent's command that line is the command itself
- * (the only monospace on the page), which already says what is asked; for an
- * app's tool it is who asks for what; a refusal or a failed read takes its
- * place.
- * The review's answers wait at its end until the row is pointed at or has
- * the keyboard; with the keyboard on the row, Allow once is its default,
- * drawn as pressed-to-be, and ↩ answers with it. Where the review offers always as well as once, holding ⌥
- * turns the once button into that answer, as ⌥ shows the other choice in a
- * Mac menu. The buttons say what they do and carry no tooltip; each names
- * its chord to assistive technology (`aria-keyshortcuts`). Answered and
- * taken, the row waits, quiet, for the session to move on; then it
- * is placed in its current group, and the rows after it close the gap.
- * What became of it is said to a screen reader by the overview.
- */
 export const RequestRow = memo(function RequestRow({
   sessionId,
   current,
@@ -180,7 +163,9 @@ export const RequestRow = memo(function RequestRow({
       <div
         className="agents-request"
         style={
-          { "--agents-request-tile": `${tileHeight(requestTile)}px` } as CSSProperties
+          {
+            "--agents-request-tile": `${agentTileSide(requestTile)}px`,
+          } as CSSProperties
         }
         data-overview-item={sessionId}
         data-phase={settling?.phase}
@@ -205,8 +190,15 @@ export const RequestRow = memo(function RequestRow({
         <AgentTile model={summary.model} size={requestTile} />
         <span className="agents-row-text">
           <span className="agents-row-title agents-truncate">{summary.title}</span>
-          {refused || unreadable || !approval || approval.origin.kind === "app" ? (
-            <span className="agents-request-why agents-truncate">
+          {refused ||
+          unreadable ||
+          !approval ||
+          approval.origin.kind === "app" ||
+          approval.why !== undefined ? (
+            <span
+              className="agents-request-why agents-truncate"
+              title={approval?.why === undefined ? undefined : agentCommand}
+            >
               {refused ? (
                 <span className="agents-request-failure" role="status">
                   {failureCopy(refused)}
@@ -223,8 +215,11 @@ export const RequestRow = memo(function RequestRow({
               )}
             </span>
           ) : null}
-          {approval && approval.origin.kind !== "app" && !refused && !unreadable ? (
-            // An agent's command already says what is asked, so it is the row's second line.
+          {approval &&
+          approval.origin.kind !== "app" &&
+          approval.why === undefined &&
+          !refused &&
+          !unreadable ? (
             <code className="agents-request-command agents-truncate" title={agentCommand}>
               <bdi dir="ltr">{agentCommand}</bdi>
             </code>

@@ -58,6 +58,15 @@
               "id": {
                 "type": "String",
                 "required": true
+              },
+              "owner": {
+                "type": "Entity",
+                "name": "Owner",
+                "required": true
+              },
+              "outside": {
+                "type": "Boolean",
+                "required": true
               }
             },
             "required": false
@@ -771,6 +780,15 @@
           }
         }
       },
+      "share.list": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation", "Channel"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "conversation.read": {
         "appliesTo": {
           "principalTypes": ["Person", "Reader", "WebhookReader"],
@@ -1143,7 +1161,7 @@
       "terminal.use": {
         "appliesTo": {
           "principalTypes": ["Person"],
-          "resourceTypes": ["Catalogue", "Conversation"],
+          "resourceTypes": ["Catalogue", "Conversation", "Channel"],
           "context": {
             "type": "Ask"
           }
@@ -1177,6 +1195,24 @@
         }
       },
       "app.records.read": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "app.machines.read": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "app.machines.use": {
         "appliesTo": {
           "principalTypes": ["AgentTurn"],
           "resourceTypes": ["Conversation"],

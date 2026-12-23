@@ -1,5 +1,6 @@
 const ACCESSES = ["read", "change"]
 const REACHES = ["own", "everywhere"]
+const EVERYTHING = "everything"
 const SCHEMA_REF = "#/$defs/AppRight"
 
 const pascal = (name) =>
@@ -13,6 +14,8 @@ export function appRights(manifest) {
   if (!groups || typeof groups !== "object" || Array.isArray(groups))
     throw new Error("Product manifest rightGroups must be an object")
   for (const [group, spec] of Object.entries(groups)) {
+    if (group === EVERYTHING)
+      throw new Error(`Right group ${EVERYTHING} is the name of the right to all of them`)
     if (!/^[a-z]+$/.test(group))
       throw new Error(`Right group ${group} must be one lowercase word`)
     const named = Object.entries(spec ?? {})
@@ -66,13 +69,20 @@ export function appRights(manifest) {
       })),
     )
   })
-  return { groups: Object.keys(groups), methods, rights }
+  return {
+    groups: Object.keys(groups),
+    methods,
+    rights: [...rights, { name: EVERYTHING }],
+  }
 }
 
 const includes = (held, asked) =>
-  held.group === asked.group &&
-  ACCESSES.indexOf(held.access) >= ACCESSES.indexOf(asked.access) &&
-  REACHES.indexOf(held.reach) >= REACHES.indexOf(asked.reach)
+  held.name === EVERYTHING ||
+  (held.group === asked.group &&
+    ACCESSES.indexOf(held.access) >= ACCESSES.indexOf(asked.access) &&
+    REACHES.indexOf(held.reach) >= REACHES.indexOf(asked.reach))
+
+const startsOff = (right) => right.name === EVERYTHING || right.reach === "everywhere"
 
 const includedBy = (held, rights) => rights.filter((right) => includes(held, right))
 
@@ -106,13 +116,12 @@ ${values.map((value) => `            Self::${pascal(value)} => ${JSON.stringify(
 }
 
 export function appRightsRust({ groups, rights }) {
-  const by = (field, type) =>
-    rights
-      .map(
-        (right) =>
-          `            Self::${pascal(right.name)} => ${type}::${pascal(right[field])},`,
-      )
-      .join("\n")
+  const covers = ({ name, group, access, reach }) =>
+    `            Self::${pascal(name)} => ${
+      group === undefined
+        ? "None"
+        : `Some(AppMethodRight { group: AppRightGroup::${pascal(group)}, access: AppRightAccess::${pascal(access)}, reach: AppRightReach::${pascal(reach)} })`
+    },`
   return `//! What an app may be allowed to do, generated from
 //! \`protocol/product/manifest.json\`. Do not edit.
 
@@ -155,24 +164,11 @@ ${rights.map((right) => `            Self::${pascal(right.name)} => ${JSON.strin
         }
     }
 
-    /// What the right is about.
-    pub const fn group(self) -> AppRightGroup {
+    /// The one part of Nessa the right names, or \`None\` for the right to
+    /// everything, which names none and includes them all.
+    pub const fn covers(self) -> Option<AppMethodRight> {
         match self {
-${by("group", "AppRightGroup")}
-        }
-    }
-
-    /// Whether it reads or changes.
-    pub const fn access(self) -> AppRightAccess {
-        match self {
-${by("access", "AppRightAccess")}
-        }
-    }
-
-    /// Whose work it covers.
-    pub const fn reach(self) -> AppRightReach {
-        match self {
-${by("reach", "AppRightReach")}
+${rights.map(covers).join("\n")}
         }
     }
 
@@ -195,6 +191,18 @@ ${rights
     pub fn includes(self, other: Self) -> bool {
         self.included().contains(&other)
     }
+
+    /// Whether the right is off until the person turns it on: it reaches
+    /// everywhere.
+    pub const fn starts_off(self) -> bool {
+        matches!(
+            self,
+            ${rights
+              .filter(startsOff)
+              .map((right) => `Self::${pascal(right.name)}`)
+              .join(" | ")}
+        )
+    }
 }
 `
 }
@@ -208,6 +216,10 @@ export function appRightsIncludedTs({ rights }) {
 export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> = {
 ${rows.join("\n")}
 }
+/** The rights that are off until the person turns them on. */
+export const appRightsStartOff: readonly AppRight[] = ${JSON.stringify(
+    rights.filter(startsOff).map((right) => right.name),
+  )}
 `
 }
 

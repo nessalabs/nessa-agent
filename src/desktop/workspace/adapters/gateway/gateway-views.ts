@@ -91,7 +91,7 @@ import {
   type MachineSetup,
 } from "../../model/machine-setup"
 import type { ModelControl } from "../../model/model-choice"
-import { toolStep } from "./gateway-steps"
+import { askedReason, toolStep } from "./gateway-steps"
 import { gatewayToolWidget } from "./tool-widget"
 
 const emptyModelControl: ModelControl = Object.freeze({})
@@ -1061,6 +1061,7 @@ export function transcriptFrom(
       : view.permissions.map((entry): Approval => {
           const detail = details.find((each) => each.entry.review === entry.review)
           const asked = detail?.state === "loaded" ? detail.shown : undefined
+          const why = asked && askedReason(asked.toolName, asked.argumentsJson)
           return !asked
             ? {
                 id: approvalId(entry),
@@ -1078,6 +1079,7 @@ export function transcriptFrom(
                 id: approvalId(entry),
                 command: `${asked.toolName} ${asked.argumentsJson}`,
                 reason: asked.title,
+                ...(why === undefined ? {} : { why }),
                 origin: approvalOrigins[asked.origin.kind](asked.origin),
                 options: approvalOptions(asked),
                 ask: asked.ask,

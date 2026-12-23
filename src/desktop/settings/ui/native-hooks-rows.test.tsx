@@ -32,7 +32,7 @@ const toggle = (id: string) =>
 it("rests both rows when this window has no gateway", async () => {
   await act(async () => root.render(<NativeHooksRows />))
   for (const id of ["claude-native-hooks", "codex-native-hooks"]) {
-    expect(row(id)?.textContent).toContain("Not available in this window.")
+    expect(row(id)?.textContent).toContain("Connect to Nessa to change this.")
     expect(row(id)?.getAttribute("data-disabled")).not.toBeNull()
     expect(toggle(id)).toBeNull()
   }
