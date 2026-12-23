@@ -832,7 +832,8 @@ export function createGatewayRegistry(
         newId,
       }),
       channels: channelGateway({
-        connected: () => source.connected() as unknown as Promise<NessaClientType>,
+        connected: async () =>
+          ((await source.connected()) as unknown as NessaClientType).calls,
         agents: () => source.agents(),
       }),
       client: null,

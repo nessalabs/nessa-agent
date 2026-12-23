@@ -302,3 +302,5 @@ export {
   conversationRefusalText,
 } from "../application/conversation-refusals.js"
 export { endedCall } from "../application/call-errors.js"
+export { openIssueSlot } from "../presentation/issue-slots.js"
+export { mcpRemoteErrorDetails } from "../protocol/mcp-app-validate.js"
