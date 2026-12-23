@@ -82,9 +82,18 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
 - **A start is sent by the source, not fetched by the caller.** The board's paging and
   `grants.page` go. `issue.page` also reads the tasks inside a task, which is no
   follow: that becomes a plain `issues.children` read.
-- **A follow tells its state.** `onState` gives `opening`, `live`, `catching up` or
+- **A follow tells its state.** The step is pure, and one loop around it keeps the
+  timers and the connection. `live` is told when the caller asks for the next change, so
+  its screen already shows what it was given. `onState` gives `opening`, `live`, `catching up` or
   `waiting`, with the code when the gateway gave one. Screens show from it what they
   show today, such as "Trying again" or a board that refuses drags.
+- **A connection that is gone for good ends the follow.** The client tells the loop why,
+  for example that the person signed out or that it stopped trying to connect. The loop
+  throws that after what waits, like a refusal. A lost connection that may come back is
+  never thrown.
+- **What the loop needs of a connection** is in `ports/follow-link.ts`: it tells at once
+  whether it is up, and later each change. It may call back before `open` returns.
+  `onState` is synchronous. It is not called for an ending, which the loop throws.
 - **An open is answered at once, before any read.** It only says that the open is well
   formed and within the limit. It takes no request slot, and neither does a stop, so many
   follows can open together after a lost connection. Their reads
@@ -242,6 +251,24 @@ retires the page and its model, or cuts them down to what is left.
 - **FOLLOW-007**: The client's pure follow ends up to date, refused or left in every state it can reach, with places in every part of a start or only at its end; it waits for no more than its room, says `live` only for a complete copy, gives a later start in one piece, goes on inside a start that was cut, and waits longer after each ending.
   Required scenarios: every-state-with-places, every-state-with-room-for-two, every-state-with-late-places, slow-caller, every-state-with-empty-ends, cut-start, longer-waits
   Tier: pr
+- **FOLLOW-008**: Leaving the loop by `break`, `return`, `throw` or from inside `onState` stops the follow once, also before the first answer, and leaves no timer, listener or open follow. A loop nobody reads asks for nothing.
+  Required scenarios: leaving-once, leaving-during-a-pause, never-read, leaving-from-on-state
+  Tier: pr
+- **FOLLOW-009**: An abort ends the loop without throwing. Nothing that waited is given after it, and a later start that is not complete is never shown.
+  Required scenarios: abort-before-reading, abort-in-first-start, abort-in-later-start, abort-with-changes-waiting
+  Tier: pr
+- **FOLLOW-010**: `live` is told only when the caller comes back from a complete copy. A lost connection is told at once, also while the caller is busy. What `onState` throws ends the loop and is thrown from it.
+  Required scenarios: live-after-showing, waiting-told-at-once, reasons-change, read-ahead, on-state-throws
+  Tier: pr
+- **FOLLOW-011**: The loop opens again after a pause that grows with each ending, also for an open that is never answered, takes chance into each pause, starts the pauses over only after ten seconds live without a break, waits for a first connection, and throws a refusal once, after what came before it.
+  Required scenarios: again-after-a-pause, not-all-together, steady-starts-over, unanswered-open, slow-caller, cut-later-start, told-while-opening, refused, offline-start
+  Tier: pr
+- **FOLLOW-012**: Whatever order changes, reads, lost connections, endings, unanswered opens and a replaced store come in, the caller holds only what was once stored, and ends with exactly what is stored now.
+  Required scenarios: seeded-orders
+  Tier: pr
+- **FOLLOW-013**: The loop leaves nothing and never hangs when the connection misbehaves: an open that ends before it returns, a call that throws, a stop that brings other news, late frames of an earlier open, or a connection that is gone for good, whose reason is thrown after what waited.
+  Required scenarios: ends-at-once, gone-for-good, throws, clock-throws, refused-unwatch-throws, lost-by-stopping, stop-leaves-again, late-frames
+  Tier: pr
 
 The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.
 
@@ -252,10 +279,7 @@ The rules below get their numbers with the code that proves them.
 
 | Comes with | Rule | Check |
 |---|---|---|
-| Client | Leaving the loop, `return`, `throw` and the signal each stop once, also before the answer | Fake wire |
-| Client | An abort during a first start, during a later start and between changes ends the loop without throwing, yields nothing more, and leaves what a whole start gave | Fake wire |
-| Client | The state it tells is `live` only after a complete start | Fake wire |
-| Client | An open whose answer never comes is given up with the call's time limit and tried again | Fake wire and clock |
+| Client | The real connection passes the same tests as the fake: frames in order, also before the answer, one time limit for an open, and a stop that frees its place | Shared tests of `FollowLink` |
 | Gateway | The pure engine keeps the model's rules for any source | Kani, trace replay |
 | Gateway | Every source passes one set of tests: watch before read, go on from its own place, a place of another store or another reach, or newer than the newest change, starts afresh, a cut start converges, a closed source | Shared source tests, on a fake and each real one |
 | Gateway | A change too large for a frame ends the follow with `too_large` | Engine test |

@@ -231,6 +231,15 @@ export function ended<Change, Refusal>(
   return { ...follow, tries: follow.tries + 1, phase: { at: "between", resting } }
 }
 
+export function gone<Change, Refusal>(
+  follow: Follow<Change, Refusal>,
+  refusal: Refusal,
+): Follow<Change, Refusal> {
+  const { at } = follow.phase
+  if (at === "refused" || at === "over") return follow
+  return { ...follow, connected: false, phase: { at: "refused", refusal } }
+}
+
 export function unanswered<Change, Refusal>(
   follow: Follow<Change, Refusal>,
   open: number,

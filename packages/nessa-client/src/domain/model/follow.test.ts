@@ -8,6 +8,7 @@ import {
   canTake,
   connected,
   ended,
+  gone,
   FOLLOW_ROOM,
   left,
   lost,
@@ -432,6 +433,19 @@ describe("places", () => {
       start: true,
       changes: [1, 2],
     })
+  })
+})
+
+describe("a connection that is gone for good", () => {
+  it("gives what waits, then throws why, once", () => {
+    const waiting = receiving(following(), wholeOf(1))
+    const over = gone(waiting, "signed_out")
+    expect(thrown(over)).toBeUndefined()
+    const empty = taking(over)
+    expect(thrown(empty)?.refusal).toBe("signed_out")
+    expect(thrown(gone(gone(empty, "later"), "later"))?.refusal).toBe("signed_out")
+    const left = thrown(empty)?.follow
+    expect(left && gone(left, "later")).toBe(left)
   })
 })
 

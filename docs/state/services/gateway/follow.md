@@ -10,6 +10,7 @@ sources:
   - design/features/gateway/following.md
   - crates/nessa-gateway/src/product/subscription/target.rs
   - packages/nessa-client/src/domain/model/follow.ts
+  - packages/nessa-client/src/application/following.ts
 diagramLinks: {}
 model:
   spec: tla/services/gateway/FollowChanges.tla
