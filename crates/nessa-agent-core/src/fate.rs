@@ -348,7 +348,8 @@ impl Fate {
     /// Whether it moved the session on and nothing can undo that. `may_step` is
     /// whether another step of it can follow.
     pub(crate) fn moved_on_for_good(&self, may_step: bool) -> bool {
-        self.first_ran || (!may_step && self.moved_on(false))
+        let ended = self.turn.end.is_some() || self.turn.joined;
+        self.first_ran || ((ended || !may_step) && self.moved_on(false))
     }
 
     /// Whether the host declined it and the ending that says so is still to be

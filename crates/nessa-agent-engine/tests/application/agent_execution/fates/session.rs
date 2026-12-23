@@ -238,6 +238,11 @@ impl Turn {
         })
     }
 
+    fn awaits_its_ending(&self) -> bool {
+        let last = self.record.scheduling.last();
+        self.declined && last.is_some_and(|edge| edge.cause != SchedulingCause::NotResumed)
+    }
+
     fn told(&self, attempts: usize) -> String {
         let edges: Vec<_> = self
             .record
@@ -530,17 +535,24 @@ impl Session {
     fn keeps_only_what_can_matter(&self, live: &[u8]) {
         let owed = self.released.owed(|_| false);
         let owed: Vec<_> = owed.iter().map(|owed| *owed.id).collect();
+        let kept = |root: &u8| self.released.fate(root);
+        let first = |root: u8| self.turns.iter().position(|turn| turn.root == root);
+        let newest = |root: u8| self.turns.iter().rposition(|turn| turn.root == root);
+        let limit = (0..self.roots)
+            .rfind(|root| kept(root).is_some_and(|fate| fate.moved_on(false)))
+            .filter(|root| kept(root).is_some_and(Fate::hit_a_limit));
         let explained = |root: &u8| {
-            let turn = self.turns.iter().rfind(|turn| turn.root == *root).unwrap();
+            let fate = kept(root).unwrap();
             let behind = Some(Owing::Resume {
                 behind_a_failure: true,
             });
-            let fate = self.released.fate(root).unwrap();
+            let owing = fate.owing(false, false);
+            let held = limit.is_some_and(|limit| newest(*root) > first(limit));
             live.contains(root)
                 || owed.contains(root)
-                || turn.declined
-                || fate.owing(false, false) == behind
-                || (fate.owing(false, false).is_some() && live.iter().any(|later| later > root))
+                || self.turns[newest(*root).unwrap()].awaits_its_ending()
+                || (owing == behind && held)
+                || (owing.is_some() && live.iter().any(|later| later > root))
         };
         let unexplained = (0..self.roots)
             .filter(|root| self.released.fate(root).is_some())

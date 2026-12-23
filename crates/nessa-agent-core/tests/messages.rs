@@ -282,3 +282,31 @@ fn spec_embed_014_a_message_that_may_still_be_owed_frees_nothing() {
     run(&mut messages, "b", &[Step::Ended(Cause::Failed)]);
     assert_eq!(owed(&messages, &[]), ["a", "b"]);
 }
+
+#[test]
+fn spec_embed_014_an_ended_message_frees_earlier_ones_while_it_may_still_step() {
+    let mut messages = Messages::default();
+    for id in 0..500_u32 {
+        messages.admit(id, Sent::Queued, true).unwrap();
+        let ending = if id == 499 {
+            Cause::Final
+        } else {
+            Cause::RunnerStopped
+        };
+        messages.step(&id, Step::Ended(ending), true).unwrap();
+    }
+    messages.release(|id| *id == 499);
+    assert_eq!(messages.kept(), 1);
+}
+
+#[test]
+fn spec_embed_014_messages_stopped_behind_a_failure_are_let_go_once_overtaken() {
+    let mut messages = Messages::default();
+    for id in 0..500_u32 {
+        let ending = [Cause::RunnerStopped, Cause::Final][usize::from(id % 2 == 1)];
+        messages.admit(id, Sent::Queued, true).unwrap();
+        messages.step(&id, Step::Ended(ending), true).unwrap();
+        messages.release(|_| false);
+        assert!(messages.kept() <= 2);
+    }
+}
