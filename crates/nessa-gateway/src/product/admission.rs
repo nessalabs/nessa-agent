@@ -45,6 +45,10 @@ impl Admission {
         }))
     }
 
+    pub fn lanes(&self) -> &Lanes {
+        &self.0
+    }
+
     /// Admit `request` to its lane without waiting, or refuse it, naming the
     /// limit it found full.
     pub fn admit(&self, request: Request) -> Result<Admitted, LaneFull> {

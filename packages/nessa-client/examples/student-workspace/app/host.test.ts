@@ -123,7 +123,7 @@ describe("the student workspace asks Nessa through its page's client (PLUGIN-003
       }),
     ])
     answer({ issue })
-    await expect(asked).resolves.toEqual(issue)
+    await expect(asked).resolves.toEqual({ issue })
 
     const again = askForHelp(host, issue.title)
     refuse("forbidden")
