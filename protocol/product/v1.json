@@ -9300,6 +9300,20 @@
       },
       "required": ["found", "requestId"]
     },
+    "ConversationCapabilitiesRefusedDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policies"],
+      "description": "Attached to conversation.share refused capabilities_refused.",
+      "properties": {
+        "policies": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "description": "The ids of the policies that refused; empty when no permit matched."
+        }
+      }
+    },
     "ConversationSelectionErrorDetails": {
       "type": "object",
       "additionalProperties": false,
@@ -27772,6 +27786,19 @@
         "directory_cursor_stale"
       ],
       "description": "Why the gateway refused a directory method; nothing changed. invalid_request: the query is longer than 128 characters or has control characters, or after is not a cursor a page answered. enterprise_not_configured: this gateway runs no organization link. enterprise_unavailable: the gateway holds no enterprise view yet, or (directory.teams of the caller's own organization) the registry could not be read. forbidden (not in this list, shared by every method): a paired device asked; the directory is for the person's own window. directory_view_too_old: the held view is older than its maximum age, so it may still list people who are no longer findable; the gateway is fetching a newer one, ask again. directory_cursor_stale: the view held now is older than the one the search's first page was read from, or a person the query matches has changed since that view (a rename moves their place in the order), so reading on could repeat or skip them; start the search again without after."
+    },
+    "DeviceGrantErrorCode": {
+      "type": "string",
+      "enum": [
+        "capabilities_refused",
+        "conversation_deleted",
+        "conversation_not_found",
+        "conversation_storage_unavailable",
+        "conversations_not_configured",
+        "share_grant_changed",
+        "share_target_not_paired"
+      ],
+      "description": "Why a chat's grants were not changed or read. capabilities_refused: the policy does not let this party comment or drive; details.policies are the ids of the policies that refused. conversation_deleted: a deleted chat takes no new grant; one can still be taken away. conversation_not_found: the caller has no such chat. conversation_storage_unavailable: the grants could not be read or saved; try again. conversations_not_configured: this gateway runs no chats. share_grant_changed: the grant is no longer at expectedPolicyRevision. share_target_not_paired: the credential is no active paired device, peer gateway or registered webhook of the chat's owner that may read."
     },
     "FolderGrantErrorCode": {
       "type": "string",

@@ -576,6 +576,70 @@ impl ErrorCode for FollowsStopError {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConversationShareError {
+    CapabilitiesRefused(dto::ConversationCapabilitiesRefusedDetails),
+    ConversationDeleted,
+    ConversationNotFound,
+    ConversationStorageUnavailable,
+    ConversationsNotConfigured,
+    ShareGrantChanged,
+    ShareTargetNotPaired,
+}
+impl ErrorCode for ConversationShareError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::CapabilitiesRefused(_) => "capabilities_refused",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::ShareGrantChanged => "share_grant_changed",
+            Self::ShareTargetNotPaired => "share_target_not_paired",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::CapabilitiesRefused(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationUnshareError {
+    ConversationNotFound,
+    ConversationStorageUnavailable,
+    ConversationsNotConfigured,
+    ShareGrantChanged,
+}
+impl ErrorCode for ConversationUnshareError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::ShareGrantChanged => "share_grant_changed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationSharesError {
+    ConversationNotFound,
+    ConversationStorageUnavailable,
+    ConversationsNotConfigured,
+}
+impl ErrorCode for ConversationSharesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DirectoryShareError {
     DirectoryUnavailable,
@@ -3545,7 +3609,7 @@ impl Method for ConversationShare {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConversationShareParams;
     type Answer = dto::ConversationShareResult;
-    type Error = UnlistedCode;
+    type Error = ConversationShareError;
 }
 pub struct ConversationUnshare;
 impl Method for ConversationUnshare {
@@ -3556,7 +3620,7 @@ impl Method for ConversationUnshare {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConversationUnshareParams;
     type Answer = dto::ConversationMutationResult;
-    type Error = UnlistedCode;
+    type Error = ConversationUnshareError;
 }
 pub struct ConversationShares;
 impl Method for ConversationShares {
@@ -3567,7 +3631,7 @@ impl Method for ConversationShares {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConversationSharesParams;
     type Answer = dto::ConversationSharesResult;
-    type Error = UnlistedCode;
+    type Error = ConversationSharesError;
 }
 pub struct DirectoryShare;
 impl Method for DirectoryShare {

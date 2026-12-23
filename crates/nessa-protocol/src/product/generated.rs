@@ -3528,6 +3528,11 @@ pub struct ConversationReceiptResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<ConversationCommandOutcome>,
 }
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationCapabilitiesRefusedDetails {
+    pub policies: Vec<String>,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationSelectionErrorDetails {
@@ -12112,6 +12117,36 @@ impl DirectoryErrorCode {
             Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::DirectoryViewTooOld => "directory_view_too_old",
             Self::DirectoryCursorStale => "directory_cursor_stale",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DeviceGrantErrorCode {
+    #[serde(rename = "capabilities_refused")]
+    CapabilitiesRefused,
+    #[serde(rename = "conversation_deleted")]
+    ConversationDeleted,
+    #[serde(rename = "conversation_not_found")]
+    ConversationNotFound,
+    #[serde(rename = "conversation_storage_unavailable")]
+    ConversationStorageUnavailable,
+    #[serde(rename = "conversations_not_configured")]
+    ConversationsNotConfigured,
+    #[serde(rename = "share_grant_changed")]
+    ShareGrantChanged,
+    #[serde(rename = "share_target_not_paired")]
+    ShareTargetNotPaired,
+}
+impl DeviceGrantErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::CapabilitiesRefused => "capabilities_refused",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::ShareGrantChanged => "share_grant_changed",
+            Self::ShareTargetNotPaired => "share_target_not_paired",
         }
     }
 }

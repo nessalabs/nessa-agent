@@ -104,7 +104,7 @@ admission, not downstream application policies inside a successful handler.
 | ManifestThenList | Request owner admits generated grant, then conversation handler calls `admit_list` |
 | ManifestThenArtifactRead | Request owner admits generated grant, then attachment reader calls `admit_conversation` before artifact effects |
 | PassiveRecord / PassiveCatalogue | Record/catalogue read facade constructs `AdmitPassiveRead`: generated passive grant, current identity/binding, metadata/grant and policy checks before source work |
-| ManifestThenShare(Share / Unshare / Shares) | Request owner admits generated grant, then `dispatch_share` asks paired-share admission with the typed action before effects; transactional share checks remain in application/storage |
+| ManifestThenShare(Share / Unshare / Shares) | Request owner admits generated grant, then `ChatGrantsArea` asks paired-share admission with the typed action before effects; transactional share checks remain in application/storage |
 | FollowConversation / FollowList / FollowAgents | Subscription owner calls `authorize_batch` before registration and before each batch; conversation follow retains pairing-grant substitution, list follow calls `admit_list`, and agents follow asks its manifest grant |
 | UnsubscribeConversation / UnsubscribeAgents | Socket calls `admit_now` inline before connection-owned stop; conversation unsubscribe retains paired-follow grant substitution and token ownership |
 
@@ -229,9 +229,9 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 | `conversation.subscribe` | `subscription` | Ordinary | ConnectionOwned | FollowConversation |
 | `conversation.subscribeList` | `subscription` | Ordinary | ConnectionOwned | FollowList |
 | `conversation.unsubscribe` | `subscription` | Ordinary | ConnectionOwned | UnsubscribeConversation |
-| `conversation.share` | `read_access::dispatch_share` | Ordinary | Requests | ManifestThenShare(Share) |
-| `conversation.unshare` | `read_access::dispatch_share` | Ordinary | Requests | ManifestThenShare(Unshare) |
-| `conversation.shares` | `read_access::dispatch_share` | Ordinary | Requests | ManifestThenShare(Shares) |
+| `conversation.share` | `nessa_gateway_people::ChatGrantsArea` | Ordinary | Requests | ManifestThenShare(Share) |
+| `conversation.unshare` | `nessa_gateway_people::ChatGrantsArea` | Ordinary | Requests | ManifestThenShare(Unshare) |
+| `conversation.shares` | `nessa_gateway_people::ChatGrantsArea` | Ordinary | Requests | ManifestThenShare(Shares) |
 | `conversation.permissionRules` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
 | `conversation.revokePermissionRule` | `conversation` | Ordinary | Requests | Request(CatalogueWrite) |
 

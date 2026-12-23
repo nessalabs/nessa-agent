@@ -227,6 +227,12 @@ no area sets up fails the test that composes a real server.
 - `directory.share` and `directory.revoke`: when the grant couldn't be saved, the
   answer says that it may have happened. When the pairing or the folder couldn't be
   read, it says that nothing happened.
+- `conversation.share`, `conversation.unshare` and `conversation.shares`: params that
+  can't be read are refused first, also for a paired device and on a gateway without
+  conversations. When the pairing or the webhooks couldn't be read, the answer to a
+  change says that nothing happened, and when the chat or the grants couldn't be read
+  or saved, that it may have happened. Every store that fails is
+  `conversation_storage_unavailable`.
 - Everything else answers as before, with the same codes.
 
 ## Adversarial review

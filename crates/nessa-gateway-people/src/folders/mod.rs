@@ -5,9 +5,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth::domain::CredentialId;
-use nessa_conversation::application::{
-    binding_of, DirectoryTarget, FolderGrantError, ReceiverAuthority,
-};
+use nessa_conversation::application::{DirectoryTarget, FolderGrantError, ReceiverAuthority};
 use nessa_conversation::domain::{
     DirectoryCapability, DirectoryConstraint, DirectorySubject, DirectorySubjectKind,
 };
@@ -24,7 +22,8 @@ use nessa_protocol::product::methods::{
 };
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
-use refusals::{no_binding, FromFolders, NamesADevice};
+use crate::pairing::binding;
+use refusals::{FromFolders, NamesADevice};
 
 pub struct FolderAsk<'a> {
     pub caller: &'a Caller,
@@ -81,13 +80,13 @@ impl FoldersArea {
         request: String,
     ) -> Result<FolderAsk<'a>, Refused<E>> {
         let binding = match self.devices.as_deref() {
-            Some(devices) => binding_of(devices, caller.session().context()).await,
-            None => Ok(None),
+            Some(devices) => binding(devices, caller).await?,
+            None => None,
         };
         Ok(FolderAsk {
             caller,
             request,
-            paired: binding.map_err(no_binding)?.is_some(),
+            paired: binding.is_some(),
         })
     }
 

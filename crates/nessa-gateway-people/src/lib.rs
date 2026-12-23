@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 
 mod attest;
+mod chat_grants;
 mod credentials;
 mod enterprise;
 mod folders;
@@ -8,10 +9,12 @@ mod groups;
 mod linking;
 mod org_policy;
 mod owners;
+mod pairing;
 mod people;
 mod sharing;
 
 pub use attest::{AttestArea, OrgAttest, OrgSeal, SignerSeal};
+pub use chat_grants::{ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke, WebhookGrants};
 pub use credentials::{
     BrowserLoginCodes, CredentialsArea, MintedCode, NotMinted, StillKept, TunnelSecrets, Withdrawn,
 };

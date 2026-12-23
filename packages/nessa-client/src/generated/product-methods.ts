@@ -1307,15 +1307,32 @@ export interface ProductMethods {
     params: Omit<ConversationShareParams, "requestId">
     result: ConversationShareResult
     requestId: true
+    errors:
+      | "capabilities_refused"
+      | "conversation_deleted"
+      | "conversation_not_found"
+      | "conversation_storage_unavailable"
+      | "conversations_not_configured"
+      | "share_grant_changed"
+      | "share_target_not_paired"
   }
   "conversation.unshare": {
     params: Omit<ConversationUnshareParams, "requestId">
     result: ConversationMutationResult
     requestId: true
+    errors:
+      | "conversation_not_found"
+      | "conversation_storage_unavailable"
+      | "conversations_not_configured"
+      | "share_grant_changed"
   }
   "conversation.shares": {
     params: ConversationSharesParams
     result: ConversationSharesResult
+    errors:
+      | "conversation_not_found"
+      | "conversation_storage_unavailable"
+      | "conversations_not_configured"
   }
   "directory.share": {
     params: Omit<DirectoryShareParams, "requestId">

@@ -2,7 +2,11 @@
   "timeLimits": { "ordinarySeconds": 25, "travelSeconds": 5 },
   "sharedErrorDetails": { "revision_moved": "GroupRevisionConflictDetails" },
   "errorDetails": {
-    "enterprise_refused": { "shape": "EnterpriseRefusedDetails", "always": true }
+    "enterprise_refused": { "shape": "EnterpriseRefusedDetails", "always": true },
+    "capabilities_refused": {
+      "shape": "ConversationCapabilitiesRefusedDetails",
+      "always": true
+    }
   },
   "methods": {
     "session.authenticate": { "changes": true, "repeat": "once" },
@@ -470,12 +474,41 @@
     "conversation.share": {
       "changes": true,
       "repeat": "remembered",
+      "errors": [
+        "capabilities_refused",
+        "conversation_deleted",
+        "conversation_not_found",
+        "conversation_storage_unavailable",
+        "conversations_not_configured",
+        "share_grant_changed",
+        "share_target_not_paired"
+      ],
       "proofs": [
         "crates/nessa-conversation-stores/tests/conversation/store.rs::a_retried_share_replays_its_answer_and_never_undoes_a_later_unshare"
       ]
     },
-    "conversation.unshare": { "changes": true, "repeat": "once" },
-    "conversation.shares": { "changes": false, "repeat": "safe" },
+    "conversation.unshare": {
+      "changes": true,
+      "repeat": "remembered",
+      "proofs": [
+        "crates/nessa-conversation-stores/tests/conversation/store.rs::a_retried_unshare_replays_its_answer_and_never_undoes_a_later_share"
+      ],
+      "errors": [
+        "conversation_not_found",
+        "conversation_storage_unavailable",
+        "conversations_not_configured",
+        "share_grant_changed"
+      ]
+    },
+    "conversation.shares": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "conversation_not_found",
+        "conversation_storage_unavailable",
+        "conversations_not_configured"
+      ]
+    },
     "directory.share": {
       "changes": true,
       "repeat": "remembered",

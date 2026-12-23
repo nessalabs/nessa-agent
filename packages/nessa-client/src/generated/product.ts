@@ -3443,6 +3443,11 @@ export interface ConversationReceiptResult {
   /** Present when the saved stage is settled. */
   outcome?: ConversationCommandOutcome
 }
+/** Attached to conversation.share refused capabilities_refused. */
+export interface ConversationCapabilitiesRefusedDetails {
+  /** The ids of the policies that refused; empty when no permit matched. */
+  policies: string[]
+}
 /** A settled refusal of conversation.setModel or conversation.switchAgent, independent of the diagnostic error code. An unresolved selection carries no such evidence. */
 export interface ConversationSelectionErrorDetails {
   /** The outcome saved against this selection request. */
@@ -10825,6 +10830,18 @@ export const DirectoryErrorCode = {
 } as const
 export type DirectoryErrorCode =
   (typeof DirectoryErrorCode)[keyof typeof DirectoryErrorCode]
+/** Why a chat's grants were not changed or read. capabilities_refused: the policy does not let this party comment or drive; details.policies are the ids of the policies that refused. conversation_deleted: a deleted chat takes no new grant; one can still be taken away. conversation_not_found: the caller has no such chat. conversation_storage_unavailable: the grants could not be read or saved; try again. conversations_not_configured: this gateway runs no chats. share_grant_changed: the grant is no longer at expectedPolicyRevision. share_target_not_paired: the credential is no active paired device, peer gateway or registered webhook of the chat's owner that may read. */
+export const DeviceGrantErrorCode = {
+  CapabilitiesRefused: "capabilities_refused",
+  ConversationDeleted: "conversation_deleted",
+  ConversationNotFound: "conversation_not_found",
+  ConversationStorageUnavailable: "conversation_storage_unavailable",
+  ConversationsNotConfigured: "conversations_not_configured",
+  ShareGrantChanged: "share_grant_changed",
+  ShareTargetNotPaired: "share_target_not_paired",
+} as const
+export type DeviceGrantErrorCode =
+  (typeof DeviceGrantErrorCode)[keyof typeof DeviceGrantErrorCode]
 /** Why the gateway refused directory.share, directory.revoke or directory.grants. directory_unavailable: the grants or the pairing could not be read or saved, or the decision could not be recorded; when the answer says so, a change may have been saved. not_found: there is no such folder. not_a_file: the path is not a folder. unsupported: the folder's path is not text. request_conflict: the request id was used for something else. share_target_not_paired: no device is paired with that credential. */
 export const FolderGrantErrorCode = {
   DirectoryUnavailable: "directory_unavailable",

@@ -3,9 +3,12 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::application::group_admin::OwnerWorkStores;
 use nessa_auth::application::org_publication::OrganizationRegistry;
+use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{CredentialId, PrincipalId};
-use nessa_conversation::application::{ConversationCaller, ConversationService};
+use nessa_conversation::application::{
+    ConversationCaller, ConversationError, ConversationService, GrantedShare, ReviewBoard,
+};
 use nessa_device_pairing::tunnel::application::{DeviceTunnelSecrets, SecretRevocation};
 use nessa_gateway::browser_session::application::{LoginCodeRefusal, LoginCodes};
 use nessa_gateway::browser_session::domain::value_objects::LoginGrant;
@@ -14,13 +17,16 @@ use nessa_gateway::guest_bridge::application::{DialRefusal, GuestBridges};
 use nessa_gateway::live_docs::DocHub;
 use nessa_gateway::product::visitor::VisitorRuntime;
 use nessa_gateway::product::{bridge_path, wire_summary, ProductRouteState, ServiceLinks};
+use nessa_gateway::webhooks::application::{AdmitDelivery, ShareWebhookConversation};
+use nessa_gateway::webhooks::infrastructure::WebhookRuntime;
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_people::{
-    AttestArea, BrowserLoginCodes, CredentialsArea, EnterpriseArea, EnterpriseOffers, FolderGrants,
-    FoldersArea, GatewayProver, GroupsArea, GuestVisits, LinkingArea, MintedCode, NotMinted,
-    NotShared, OrgAttest, OrgLinkKeeper, OrgPolicyArea, OwnersArea, PeopleArea, Roster,
-    RuleFollower, SharedChats, SharingArea, StillKept, ThisGateway, TunnelSecrets, VisitRefusal,
-    WhoReaches, Withdrawn, WorkShares,
+    AttestArea, BrowserLoginCodes, ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke,
+    CredentialsArea, EnterpriseArea, EnterpriseOffers, FolderGrants, FoldersArea, GatewayProver,
+    GroupsArea, GuestVisits, LinkingArea, MintedCode, NotMinted, NotShared, OrgAttest,
+    OrgLinkKeeper, OrgPolicyArea, OwnersArea, PeopleArea, Roster, RuleFollower, SharedChats,
+    SharingArea, StillKept, ThisGateway, TunnelSecrets, VisitRefusal, WebhookGrants, WhoReaches,
+    Withdrawn, WorkShares,
 };
 use nessa_protocol::product::generated::ShareChatsResult;
 
@@ -103,9 +109,98 @@ pub(super) fn people(
     let own = own.join(enterprise.routes()).join(org_policy.routes());
     let own = own.join(linking.routes());
     let own = own.join(credentials(product));
+    let own = own.join(chat_grants(product));
     let own = own.join(sharing.routes());
     let own = own.join(folders.routes());
     Some(own.join(attest.map_or_else(Routes::new, AttestArea::routes)))
+}
+
+pub(super) fn chat_grants(product: &ProductRouteState) -> Routes {
+    let read = product.reads.passive_read.as_ref();
+    let policy = product.reads.conversation_access.as_ref();
+    let grants = read
+        .zip(policy)
+        .map(|((devices, conversations, grants), policy)| {
+            Arc::new(ChatGrants {
+                conversations: conversations.clone(),
+                devices: devices.clone(),
+                grants: grants.clone(),
+                access: product.access.clone(),
+                gateway: product.gateway.clone(),
+                policy: policy.clone(),
+                inventory: product.conversation.fence_capture.clone(),
+            })
+        });
+    let webhooks = product.accounts.webhooks.clone();
+    let webhooks = webhooks.map(|runtime| {
+        Arc::new(RegisteredWebhooks {
+            runtime,
+            clock: product.clock.clone(),
+        }) as Arc<dyn WebhookGrants>
+    });
+    let rules = product.conversation.permission_rules.clone();
+    let area = ChatGrantsArea {
+        grants,
+        webhooks,
+        reviews: rules.map(|rules| rules as Arc<dyn ReviewBoard>),
+        clock: product.clock.clone(),
+    };
+    area.routes()
+}
+
+struct RegisteredWebhooks {
+    runtime: Arc<WebhookRuntime>,
+    clock: Arc<dyn Clock>,
+}
+
+#[async_trait]
+impl WebhookGrants for RegisteredWebhooks {
+    async fn is_webhook(&self, credential: &CredentialId) -> Result<bool, ConversationError> {
+        let kept = self.runtime.is_webhook(credential).await;
+        kept.map_err(|_| ConversationError::Metadata)
+    }
+
+    async fn share(
+        &self,
+        grants: Arc<ChatGrants>,
+        grant: ChatGrant,
+    ) -> Result<GrantedShare, ConversationError> {
+        let (runtime, clock) = (self.runtime.clone(), self.clock.clone());
+        let work = async move {
+            let admission = AdmitDelivery {
+                credentials: runtime.credentials(),
+                grants: grants.grants.as_ref(),
+                conversations: grants.conversations.as_ref(),
+                policy: grants.policy.as_ref(),
+                clock: clock.as_ref(),
+                gateway: &grants.gateway,
+            };
+            let share = ShareWebhookConversation {
+                registrations: runtime.store(),
+                admission,
+            };
+            let shared = share.execute(
+                grant.caller,
+                grant.chat,
+                grant.credential,
+                grant.capabilities,
+                grant.policy,
+                grant.expected_revision,
+                grant.at_ms,
+            );
+            shared.await
+        };
+        self.runtime.retain_grant(false, work).await
+    }
+
+    async fn unshare(
+        &self,
+        grants: Arc<ChatGrants>,
+        revoke: ChatRevoke,
+    ) -> Result<bool, ConversationError> {
+        let work = async move { grants.unshare(revoke).await };
+        self.runtime.retain_grant(true, work).await
+    }
 }
 
 pub(super) fn credentials(product: &ProductRouteState) -> Routes {

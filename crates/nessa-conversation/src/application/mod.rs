@@ -470,11 +470,11 @@ pub use service::{SubmissionSettled, SubmittedCommand, CREATE_STEP};
 pub(crate) use service::{MAX_DECISION_CURSOR_CHARS, MAX_DECISION_PROJECT_ID_CHARS};
 pub use session_key::{conversation_session, session_conversation};
 pub use share_grants::{
-    binding_of, note_candidates, paired_facts, GrantLogEntry, GrantSnapshotEntry, GrantStream,
-    GrantUse, GrantedShare, HeldGrant, Reader, ResourceKind, RevisionHold, ShareConversation,
-    ShareGrant, ShareGrantChange, ShareGrantList, ShareGrantReceipt, ShareGrantTransition,
-    ShareGrants, EMPTY_GRANT_INCARNATION, GRANT_LOG_RETAINED, MAX_DRIVE_GRANTS_PER_CONVERSATION,
-    MAX_POLICY_REVISION, MAX_SHARE_GRANTS_PER_CONVERSATION,
+    binding_of, note_candidates, paired_facts, paired_owner_may, GrantLogEntry, GrantSnapshotEntry,
+    GrantStream, GrantUse, GrantedShare, HeldGrant, Reader, ResourceKind, RevisionHold,
+    ShareConversation, ShareGrant, ShareGrantChange, ShareGrantList, ShareGrantReceipt,
+    ShareGrantTransition, ShareGrants, EMPTY_GRANT_INCARNATION, GRANT_LOG_RETAINED,
+    MAX_DRIVE_GRANTS_PER_CONVERSATION, MAX_POLICY_REVISION, MAX_SHARE_GRANTS_PER_CONVERSATION,
 };
 mod sign_in_reports;
 pub use sign_in_reports::{AgentSignInReports, TurnSignIn};

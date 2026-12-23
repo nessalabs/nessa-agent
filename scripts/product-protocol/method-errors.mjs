@@ -54,6 +54,11 @@ export const methodErrorEnums = {
   ],
   ChangesErrorCode: ["changes."],
   ChannelErrorCode: ["channel.", "owner."],
+  DeviceGrantErrorCode: [
+    "conversation.share",
+    "conversation.unshare",
+    "conversation.shares",
+  ],
   CloudBoxErrorCode: ["cloud.boxes."],
   ComputeErrorCode: ["compute."],
   CloudErrorCode: ["cloud.read", "cloud.choose"],

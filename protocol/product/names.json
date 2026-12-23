@@ -4122,6 +4122,7 @@
     "ConversationCommandReceipt": "SessionCommandReceipt",
     "ConversationReceiptParams": "SessionsGetReceiptParams",
     "ConversationReceiptResult": "SessionsGetReceiptResult",
+    "ConversationCapabilitiesRefusedDetails": "SessionCapabilitiesRefusedDetails",
     "ConversationSelectionErrorDetails": "SessionSelectionErrorDetails",
     "ConversationSelectionOutcome": "SessionSelectionOutcome",
     "ConversationPermissionSelectionState": "SessionPermissionSelectionState",
@@ -5233,6 +5234,15 @@
       "org_policy_capacity": "organization_policy_limit_reached"
     },
     "EnterpriseAdminErrorCode": { "revision_conflict": "revision_moved" },
+    "DeviceGrantErrorCode": {
+      "capabilities_refused": "capabilities_refused",
+      "conversation_deleted": "session_deleted",
+      "conversation_not_found": "session_not_found",
+      "conversation_storage_unavailable": "unavailable",
+      "conversations_not_configured": "not_supported",
+      "share_grant_changed": "revision_moved",
+      "share_target_not_paired": "device_not_paired"
+    },
     "FolderGrantErrorCode": {
       "directory_unavailable": "unavailable",
       "not_a_file": "not_a_folder",

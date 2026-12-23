@@ -1516,11 +1516,6 @@ fn dispatch_authorized<'a>(
         ProductMethod::ConversationWebhookCursor | ProductMethod::ConversationWebhookReset => {
             Box::pin(async move { super::webhook_reset::dispatch(state, session, frame).await })
         }
-        ProductMethod::ConversationShare
-        | ProductMethod::ConversationUnshare
-        | ProductMethod::ConversationShares => {
-            Box::pin(async move { super::read_access::dispatch_share(state, session, frame).await })
-        }
         ProductMethod::ChannelCreate
         | ProductMethod::ChannelList
         | ProductMethod::ChannelSetCoordinator

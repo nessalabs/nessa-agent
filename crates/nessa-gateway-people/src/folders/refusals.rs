@@ -4,7 +4,6 @@ use nessa_product_values::SharedRefusal;
 use nessa_protocol::product::methods::{
     DirectoryGrantsError, DirectoryRevokeError, DirectoryShareError,
 };
-use nessa_session_view::read_scope::ReadRefusal;
 
 use super::invalid;
 
@@ -82,16 +81,4 @@ impl FromFolders for DirectoryGrantsError {
     fn conflict() -> Option<Self> {
         None
     }
-}
-
-pub(super) fn no_binding<E>(refusal: ReadRefusal) -> Refused<E> {
-    Refused::Shared(match refusal {
-        ReadRefusal::Unauthorized => SharedRefusal::NotSignedIn,
-        ReadRefusal::Unverifiable => SharedRefusal::Unavailable,
-        ReadRefusal::WrongOwner
-        | ReadRefusal::InvalidRequest
-        | ReadRefusal::Forbidden
-        | ReadRefusal::WrongReceiver
-        | ReadRefusal::StaleEpoch => SharedRefusal::NotAllowed,
-    })
 }

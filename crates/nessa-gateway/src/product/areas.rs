@@ -52,6 +52,9 @@ answered_by_areas! {
     ConversationArchive
     ConversationUnarchive
     ConversationDelete
+    ConversationShare
+    ConversationUnshare
+    ConversationShares
     ConversationPermissionRules
     ConversationRevokePermissionRule
     ReplyStyleRead
