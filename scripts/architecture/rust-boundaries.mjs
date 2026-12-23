@@ -119,7 +119,7 @@ function pureNetValueReference(item) {
 }
 
 const DOMAIN_CRATES = ["nessa-agent-domain"]
-const APPLICATION_CRATES = ["nessa-agent-engine"]
+const APPLICATION_CRATES = ["nessa-agent-engine", "nessa-agent-ports"]
 const inCrate = (path, names) =>
   names.some((name) => path.includes(`crates/${name}/src/`))
 const crateNames = (names) => names.map((name) => name.replaceAll("-", "_"))

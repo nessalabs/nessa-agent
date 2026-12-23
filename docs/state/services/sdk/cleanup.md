@@ -10,7 +10,7 @@ sources:
   - "crates/nessa-agent-engine/src/agent_execution/agents/lifecycle.rs"
   - "crates/nessa-agent-engine/src/agent_execution/agents/attachment_evidenc\
     e.rs"
-  - "crates/nessa-agent-engine/src/agent_execution/providers/reports.rs"
+  - "crates/nessa-agent-ports/src/agent_execution/providers/reports.rs"
   - "crates/nessa-agent-engine/tests/application/agent_execution/agents/review_regressio\
     ns/cleanup_audit.rs"
   - "crates/nessa-agent-engine/tests/application/agent_execution/agents/coordination/fir\

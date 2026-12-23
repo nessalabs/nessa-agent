@@ -13,7 +13,7 @@ sources:
   - "crates/nessa-conversation/src/application/service.rs"
   - "crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs"
   - "crates/nessa-agent-engine/src/agent_execution/agents/coordination.rs"
-  - "crates/nessa-agent-engine/src/agent_execution/providers/steering.rs"
+  - "crates/nessa-agent-ports/src/agent_execution/providers/steering.rs"
   - "crates/nessa-sdk/docs/agent_execution/scheduling.md"
   - "src/conversation/adapters/store/reorder.test.ts"
   - "crates/nessa-conversation/tests/conversation/reorder.rs"

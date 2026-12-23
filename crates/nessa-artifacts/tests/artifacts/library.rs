@@ -1,6 +1,6 @@
 use crate::support::*;
 use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
-use nessa_agent_engine::agent_execution::sessions::{ArtifactId, ArtifactSource, PublishedFile};
+use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactSource, PublishedFile};
 use nessa_artifacts::application::{
     ArtifactStoreError, ArtifactWrite, ChatArtifacts, FacetsBound, LibraryOrder, LibraryPlace,
     LibraryWalk, ListedArtifact, Marked, OpenedMark, RecordsError, UnlinkBy,

@@ -4,9 +4,9 @@ use super::*;
 use crate::executions::usage_limit::UsageRead;
 use nessa_agent_domain::agent_execution::prompts::{PromptText, UserMessage};
 use nessa_agent_domain::agent_execution::tools::ToolCallUpdate;
-use nessa_agent_engine::agent_execution::executions::ExecutionRequest;
-use nessa_agent_engine::agent_execution::tools::ToolReviewInput;
-use nessa_agent_engine::agent_execution::traces::LocalTraceStore;
+use nessa_agent_ports::agent_execution::executions::ExecutionRequest;
+use nessa_agent_ports::agent_execution::tools::ToolReviewInput;
+use nessa_agent_ports::agent_execution::traces::LocalTraceStore;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -170,7 +170,7 @@ async fn a_close_during_the_usage_read_drops_the_wait_at_once() {
         PermissionAuthoritySource::default(),
         recovery,
         0,
-        nessa_agent_engine::agent_execution::executions::NativeHooksLaunchCause::Open,
+        nessa_agent_ports::agent_execution::executions::NativeHooksLaunchCause::Open,
         None,
         None,
         Arc::new(AtomicBool::new(false)),

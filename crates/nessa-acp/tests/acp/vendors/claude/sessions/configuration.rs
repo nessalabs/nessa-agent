@@ -1,6 +1,6 @@
 //! Ambiguous configuration identities fail before any selected value is trusted.
 use super::verify_config;
-use nessa_agent_engine::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use serde_json::{json, Value};
 
 #[test]

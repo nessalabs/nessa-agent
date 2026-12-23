@@ -6,11 +6,11 @@ import type { NessaRpcError } from "./rpc-error.js"
 export type SendNews =
   | { type: "answered"; payload: unknown }
   | { type: "refused"; error: NessaRpcError }
-  | { type: "lost"; error: NessaConnectionClosedError }
+  | { type: "lost"; error: NessaConnectionClosedError | NessaRpcError }
   | {
       type: "not_sent"
       reason: "not_connected"
-      error: NessaConnectionClosedError | RetryableConnectError
+      error: NessaConnectionClosedError | RetryableConnectError | NessaRpcError
     }
   | { type: "not_sent"; reason: "too_large"; error: NessaRequestTooLargeError }
 

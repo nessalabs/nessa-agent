@@ -23,13 +23,10 @@ use tokio::sync::{watch, Mutex as AsyncMutex, Notify};
 use uuid::Uuid;
 
 use super::{
-    failure::OwnershipFailure,
-    ports::{
-        BindResourcesFailure, BindResourcesRefusal, ChildFactory, ChildResources, LiveRoom,
-        OwnershipAudit, OwnershipStore, PortFailure, PrepareFailure, PrepareRequest,
-    },
     publication::{OwnershipPublication, PublicationTarget, PublicationToken, PublishedState},
     supervision::{effect, synchronous},
+    BindResourcesFailure, BindResourcesRefusal, ChildFactory, ChildResources, LiveRoom,
+    OwnershipAudit, OwnershipFailure, OwnershipStore, PortFailure, PrepareFailure, PrepareRequest,
 };
 use crate::agent_execution::{
     agents::{AgentError, OwnedLifetime},
@@ -1574,7 +1571,7 @@ impl Shared {
         root: &AgentLifetimeId,
         operation: &CloseOperationId,
         target: &AgentLifetimeId,
-        report: super::ports::ResourceReport,
+        report: super::ResourceReport,
     ) -> Result<(), OwnershipFailure> {
         self.with_graph(|graph| {
             self.install_report_on_graph(graph, root, operation, target, report)
@@ -1594,7 +1591,7 @@ impl Shared {
         root: &AgentLifetimeId,
         operation: &CloseOperationId,
         target: &AgentLifetimeId,
-        report: super::ports::ResourceReport,
+        report: super::ResourceReport,
     ) -> Result<(), OwnershipError> {
         let _retained =
             graph.apply_report(root, operation, target, report.physical, report.evidence)?;
@@ -2665,7 +2662,7 @@ impl OwnedLifetime for LifetimeGate {
             let owner = graph.close_owner(&self.lifetime)?;
             let operation = graph.close_operation(&owner)?.clone();
             if self.attachment_only.load(Ordering::Acquire) {
-                let report = super::ports::ResourceReport {
+                let report = super::ResourceReport {
                     physical: if released {
                         PhysicalFact::Released
                     } else {

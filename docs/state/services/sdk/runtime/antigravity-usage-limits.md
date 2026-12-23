@@ -20,7 +20,7 @@ sources:
   - docs/design/usage-limit-continuation.md
   - crates/nessa-acp/src/vendors/antigravity/mod.rs
   - crates/nessa-acp/src/executions/worker.rs
-  - crates/nessa-agent-engine/src/agent_execution/agents/usage_limit.rs
+  - crates/nessa-agent-ports/src/agent_execution/agents/usage_limit.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/AntigravityLimit.tla

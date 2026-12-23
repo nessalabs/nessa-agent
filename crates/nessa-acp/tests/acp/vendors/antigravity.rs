@@ -1,5 +1,5 @@
 use super::*;
-use nessa_agent_engine::dto::ModelMetadataDto;
+use nessa_agent_ports::dto::ModelMetadataDto;
 
 fn recorded() -> Value {
     serde_json::from_str(include_str!(

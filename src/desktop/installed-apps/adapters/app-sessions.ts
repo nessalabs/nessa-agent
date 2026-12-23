@@ -1,4 +1,9 @@
-import { NessaRpcError, type AppRelayApi } from "@nessa/client/internal"
+import {
+  NessaRpcError,
+  pageSessionClosed,
+  type AppRelayApi,
+  type ConnectionState,
+} from "@nessa/client/internal"
 import {
   issueEnds,
   shareStep,
@@ -11,6 +16,8 @@ import type { InstalledAppsGateway } from "./installed-apps-gateway"
 
 export interface AppSessionClient {
   readonly appRelay: AppRelayApi
+  readonly connectionState: ConnectionState
+  onConnectionStateChange(handler: (state: ConnectionState) => void): () => void
   onClose(handler: (error: Error) => void): () => void
   close(): void
 }
@@ -24,7 +31,7 @@ export interface AppSessions {
 }
 
 export class AppSessionClosed extends Error {
-  readonly code = "app_session_closed"
+  readonly code = pageSessionClosed
 }
 
 interface Shared {
@@ -68,7 +75,14 @@ export function appSessions({
             (client) => {
               shared.open = { epoch: effect.epoch, client }
               client.onClose(() => run(appId, { type: "closed", epoch: effect.epoch }))
-              run(appId, { type: "opened", epoch: effect.epoch })
+              const follow = ({ status }: ConnectionState) => {
+                if (status === "connected")
+                  run(appId, { type: "opened", epoch: effect.epoch })
+                else if (status === "reconnecting")
+                  run(appId, { type: "dropped", epoch: effect.epoch })
+              }
+              client.onConnectionStateChange(follow)
+              follow(client.connectionState)
             },
             (cause: unknown) =>
               run(appId, {

@@ -31,6 +31,6 @@ mod semantic;
 mod settlement;
 mod tools;
 mod turn_outcomes;
-pub(crate) use nessa_agent_engine::agent_execution::sessions::validation::validate;
+pub(crate) use nessa_agent_ports::agent_execution::sessions::validation::validate;
 pub use semantic::{decode_batch as decode_semantic_batch, encode_batch as encode_semantic_batch};
 pub(crate) use semantic::{read_batch, BatchRead, ReadChange};

@@ -4,7 +4,7 @@ use super::usage_limit::ObservedRateLimit;
 use super::worker::provider_failure_with;
 use crate::json_rpc::RpcError;
 use crate::vendors::VENDORS;
-use nessa_agent_engine::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use serde_json::{json, Map, Value};
 
 use crate::golden;

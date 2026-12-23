@@ -5,8 +5,8 @@ use nessa_agent_domain::agent_execution::permissions::{
     PermissionOptionId, PermissionOptions, PermissionScope, MAX_REVIEW_OPTIONS,
     MAX_REVIEW_OPTION_LABEL_BYTES,
 };
-use nessa_agent_engine::agent_execution::agents::AgentError;
-use nessa_agent_engine::agent_execution::permissions::{
+use nessa_agent_ports::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::permissions::{
     remember_effect, REMEMBER_ALLOW, REMEMBER_DENY,
 };
 use serde_json::{json, Value};

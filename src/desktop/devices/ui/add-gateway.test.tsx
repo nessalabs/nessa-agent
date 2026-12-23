@@ -2,8 +2,12 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { PairingApi } from "@nessa/client/internal"
-import type { GatewayPairing, PairingScope } from "../adapters/gateway-pairing"
+import type { PairingCreateResult } from "@nessa/client/internal"
+import type {
+  GatewayInvitations,
+  GatewayPairing,
+  PairingScope,
+} from "../adapters/gateway-pairing"
 import * as deviceKey from "../../settings/model/device-key"
 import { AddGateway } from "./add-gateway"
 
@@ -48,7 +52,7 @@ beforeEach(() => {
       status: vi.fn(async () => saved()),
       approve: vi.fn(),
       cancel: vi.fn(async () => ({ ...saved(), phase: "terminal" as const })),
-    } as unknown as PairingApi,
+    } as unknown as GatewayInvitations,
   }
   gateway = {
     after: (ms, run) => {
@@ -251,7 +255,7 @@ it("resumes Human invitations without asking their immutable choice again", asyn
 })
 
 it("serializes double create and ignores a late answer after sign-out", async () => {
-  let finish!: (value: Awaited<ReturnType<PairingApi["create"]>>) => void
+  let finish!: (value: PairingCreateResult) => void
   vi.mocked(scope.pairing.create).mockImplementation(
     () =>
       new Promise((resolve) => {

@@ -1,5 +1,5 @@
 use crate::json_rpc::protocol;
-use nessa_agent_engine::agent_execution::agents::AgentError;
+use nessa_agent_ports::agent_execution::agents::AgentError;
 use serde_json::Value;
 
 /// Check a session or configuration response against the configured context.

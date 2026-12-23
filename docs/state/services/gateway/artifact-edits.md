@@ -8,7 +8,7 @@ summary: The gateway decides a write to a markdown or HTML artifact only from
   facts it owns, its newest version, its receipts and what the request asks;
   content is lost only through an explicit, audited replacement.
 sources:
-  - crates/nessa-agent-engine/src/agent_execution/sessions/artifacts.rs
+  - crates/nessa-agent-ports/src/agent_execution/sessions/artifacts.rs
   - crates/nessa-conversation/src/application/service/artifacts.rs
   - crates/nessa-conversation/src/application/service/publish_file.rs
   - crates/nessa-conversation/src/application/service/live_documents.rs

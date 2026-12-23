@@ -1,6 +1,7 @@
 import {
   ownerPhonePermissions,
   pairedReaderPermissions,
+  type ClientGroups,
   type CredentialMetadata,
 } from "@nessa/client/internal"
 import { isOutsidePrincipal } from "../installed-apps/model/outside-keys"
@@ -29,4 +30,26 @@ function accessOf(actions: readonly string[]): LinkedDevice["access"] | undefine
   if (words === ownerPhonePermissions.join(" ")) return "full"
   if (words === pairedReaderPermissions.join(" ")) return "shared"
   return undefined
+}
+
+export async function linkedDevicesOf({
+  connection,
+  organization,
+}: Pick<ClientGroups, "connection" | "organization">): Promise<readonly LinkedDevice[]> {
+  const session = connection.get()
+  const devices: LinkedDevice[] = []
+  let after: string | undefined
+  do {
+    const [{ credentialId }, page] = await Promise.all([
+      session,
+      organization.listCredentials(after === undefined ? {} : { after }),
+    ])
+    const outdated = new Set(page.outdated)
+    for (const credential of page.credentials) {
+      const device = linkedDeviceOf(credential, credentialId, outdated)
+      if (device) devices.push(device)
+    }
+    after = page.next
+  } while (after !== undefined)
+  return devices
 }

@@ -10,6 +10,8 @@ export const pageMessages = {
   hostContext: "nessa/host-context",
 } as const
 
+export const pageSessionClosed = "app_session_closed"
+
 export const pageTokensStyleId = "nessa-host-tokens"
 
 export type PageReference = ReferenceOpenParams

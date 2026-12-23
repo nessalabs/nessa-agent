@@ -5,7 +5,7 @@ use nessa_agent_domain::agent_execution::sessions::SessionId;
 use nessa_agent_domain::agent_execution::subagents::{
     AgentLifetimeId, Initiator, LifetimeState, OwnershipGraph,
 };
-use nessa_agent_engine::agent_execution::subagents::OwnershipStore;
+use nessa_agent_ports::agent_execution::subagents::OwnershipStore;
 use std::{future::Future, sync::atomic::Ordering};
 
 #[path = "../../../../scripts/rust-test-support/isolated.rs"]
