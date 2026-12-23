@@ -1,3 +1,4 @@
+use super::access::request_turn;
 use crate::product::state::ProductRouteState;
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -55,9 +56,11 @@ impl Followed for Agents {
         _: &AuthenticatedSession,
         _: Option<&Place>,
     ) -> Result<Read<Value>, NotRead> {
-        self.state
-            .agents_catalog_now()
-            .map(Read::picture)
-            .ok_or_else(|| NotRead::Refused(SharedRefusal::NotSupported.into()))
+        if !self.state.lists_agents() {
+            return Err(NotRead::Refused(SharedRefusal::NotSupported.into()));
+        }
+        let _turn = request_turn(&self.state).await?;
+        let listed = self.state.agents_catalog_now().map(Read::picture);
+        listed.ok_or_else(|| NotRead::Again(Some(SharedRefusal::Unavailable.into())))
     }
 }

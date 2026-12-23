@@ -59,6 +59,12 @@ export function followLinkContract(name: string, make: FollowLinkHarness): void 
       expect(news.at(-1)).toBe("gone")
     })
 
+    it("tells who starts to watch too late that it is gone", () => {
+      const harness = make()
+      harness.closeForGood()
+      expect(watching(harness).news).toEqual(["gone"])
+    })
+
     it("asks to go on after the place it was given", () => {
       const { link, opened } = watching()
       link.open(1, undefined, ear().heard)

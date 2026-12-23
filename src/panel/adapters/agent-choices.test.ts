@@ -2,40 +2,27 @@ import { expect, it, vi } from "vitest"
 import {
   following,
   type AgentsListResult,
-  type FollowHeard,
-  type FollowLink,
   type FollowOptions,
   type NessaClient,
 } from "@nessa/client"
+import { FakeFollowGateway } from "../../../packages/nessa-client/src/ports/follow-link-fake"
 import { followAgentChoices } from "./agent-choices"
 
-type Heard = FollowHeard<AgentsListResult, unknown>
+type AgentsLink = FakeFollowGateway<AgentsListResult, unknown>
 
 function gateway() {
-  const opens: { heard: Heard; stopped: boolean }[] = []
-  const link = (): FollowLink<AgentsListResult, unknown> => {
-    const mine = new Map<number, (typeof opens)[number]>()
-    return {
-      watch(heard) {
-        heard.connected(true)
-        return () => undefined
-      },
-      open(open, _after, heard) {
-        const opened = { heard, stopped: false }
-        mine.set(open, opened)
-        opens.push(opened)
-      },
-      stop(open) {
-        mine.get(open)!.stopped = true
-      },
-    }
+  const opens: AgentsLink[] = []
+  const link = () => {
+    const made: AgentsLink = new FakeFollowGateway()
+    opens.push(made)
+    return made
   }
   const timing = { after: () => () => undefined, chance: () => 0 }
   const client = {
     agents: { follow: (options: FollowOptions) => following(link(), timing, options) },
   } as unknown as NessaClient
   const send = (open: number, change: AgentsListResult) =>
-    opens[open].heard.part({ whole: true, change })
+    opens[open].tell({ whole: true, change })
   return { client, opens, send }
 }
 
@@ -121,7 +108,7 @@ it("stops the follow when stopped and shows nothing it says after", async () => 
   )(show)
   await settle()
   stop()
-  expect(opens[0].stopped).toBe(true)
+  expect(opens[0].served.size).toBe(0)
   send(0, catalog("off"))
   await settle()
   expect(show).not.toHaveBeenCalled()
@@ -138,7 +125,7 @@ it("follows again on the retry after a refusal", async () => {
     async () => undefined,
   )(show)
   await settle()
-  opens[0].heard.ended({ again: false, refusal: new Error("forbidden") })
+  opens[0].end({ again: false, refusal: new Error("forbidden") })
   await settle()
   expect(warned).toHaveBeenCalledOnce()
   warned.mockRestore()
@@ -154,7 +141,7 @@ it("follows again on the retry after a refusal", async () => {
     chosenAgent: undefined,
   })
   stop()
-  expect(opens[1].stopped).toBe(true)
+  expect(opens[1].served.size).toBe(0)
 })
 
 it("waits for the retry when there is no gateway to follow", async () => {

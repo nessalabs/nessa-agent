@@ -4,11 +4,13 @@ use crate::agents::{
     application::{NativeHooksAgent, NativeHooksChange},
     infrastructure::NativeHooksPreferences,
 };
-use crate::product::following::Agents;
+use crate::product::{agents_listing::AgentsListing, following::Agents};
+use nessa_catalog::application::CatalogSnapshot;
+use nessa_gateway_follows::{Followed, Limits, Place};
 use std::sync::atomic::AtomicUsize;
 use nessa_gateway_follows::contract_tests::{whole_contract, SourceHarness};
 use nessa_protocol::product::generated::{
-    FollowsChanged, FollowsEnded, MAX_CONNECTION_FOLLOWS,
+    AgentsListResult, FollowsChanged, FollowsEnded, MAX_CONNECTION_FOLLOWS,
 };
 
 struct AgentsFixture {
@@ -229,6 +231,55 @@ async fn spec_follow_023_a_client_that_takes_nothing_follows_again() {
     assert_eq!(ended["event"], "follows.ended", "{ended}");
     assert_eq!(ended["payload"], json!({"followId": "agents", "again": true}));
     client.close().await;
+}
+
+struct BrokenListing;
+
+impl AgentsListing for BrokenListing {
+    fn list(&self, _: &CatalogSnapshot) -> Result<AgentsListResult, String> {
+        Err("broken".into())
+    }
+}
+
+#[tokio::test]
+async fn spec_follow_022_agents_that_can_not_be_listed_now_are_asked_for_again() {
+    let mut fixture = AgentsFixture::new().await;
+    fixture.inner.state = fixture
+        .inner
+        .state
+        .clone()
+        .with_agents_listing(Arc::new(BrokenListing));
+    let mut client = fixture.inner.connect();
+    assert_eq!(client.follow("agents").await["ok"], true);
+    let told = client.told("agents").await;
+    assert_eq!(told["event"], "follows.ended", "{told}");
+    let ended: FollowsEnded = serde_json::from_value(told["payload"].clone()).unwrap();
+    assert!(ended.again, "{told}");
+}
+
+#[tokio::test]
+async fn spec_follow_022_many_followers_read_the_agents_in_turn() {
+    let fixture = AgentsFixture::new().await;
+    let turns = fixture.inner.state.admission.requests().clone();
+    let mut source = Agents::new(&fixture.inner.state);
+    let all = u32::try_from(turns.available_permits()).unwrap();
+    let taken = turns.acquire_many(all).await.unwrap();
+    let mut read = Box::pin(source.read(&fixture.inner.session, None));
+    assert!(futures_util::poll!(read.as_mut()).is_pending());
+    drop(taken);
+    assert!(read.await.is_ok());
+}
+
+#[test]
+fn spec_follow_020_an_id_and_a_place_have_one_size_everywhere() {
+    let wire: Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../protocol/product/v1.json"
+    )))
+    .unwrap();
+    let most = |name: &str| wire["$defs"][name]["maxLength"].as_u64().unwrap() as usize;
+    assert_eq!(most("FollowId"), Limits::MOST_FOLLOW_ID_BYTES);
+    assert_eq!(most("FollowPlace"), Place::MOST_BYTES);
 }
 
 #[tokio::test]

@@ -438,8 +438,7 @@ impl Sources {
 /// asks the read grant for its conversation here, and a list asks the current
 /// catalogue policy here (`read_access`, rows G12 and G13), so a device's
 /// subscribe that may not read takes no watch and a revoke ends the
-/// subscription before its next read. The agent catalog asks only what
-/// `agents.list` asks, its method's grant (row AC6).
+/// subscription before its next read.
 pub(super) struct BatchAdmission {
     pub(super) session: AuthenticatedSession,
     list: Option<read_access::CatalogueReader>,
@@ -674,7 +673,6 @@ fn cursor_of(cursor: CommittedCursor) -> Cursor {
 /// Everything one subscription task needs, handed over when it is spawned.
 pub(super) struct Run {
     pub state: ProductRouteState,
-    /// `None` for the agent catalog, which reads no conversation.
     pub service: Option<Arc<ConversationService>>,
     pub session: AuthenticatedSession,
     pub id: String,

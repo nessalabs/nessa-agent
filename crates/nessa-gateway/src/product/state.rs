@@ -1179,6 +1179,10 @@ impl ProductRouteState {
         self
     }
 
+    pub fn lists_agents(&self) -> bool {
+        self.agents.catalog.is_some()
+    }
+
     pub fn agents_listing(&self) -> Option<AgentsListResult> {
         self.listed_now().map(|(_, listed)| listed)
     }

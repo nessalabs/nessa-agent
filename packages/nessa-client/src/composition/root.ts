@@ -17,12 +17,13 @@ import type { Requester } from "../ports/requester.js"
 import { sharedRefusals, type ProductMethods } from "../generated/product-methods.js"
 import { checkedAnswer, checkedEvent } from "../protocol/product-shape.js"
 import { Calls } from "../application/calls.js"
+import { ConnectionFollows } from "../application/connection-follows.js"
 import {
-  ConnectionFollows,
-  type FollowChanged,
-  type FollowEnded,
-} from "../application/connection-follows.js"
-import { ProductEvent, ProductMethod } from "../generated/product.js"
+  ProductEvent,
+  ProductMethod,
+  type FollowsChanged,
+  type FollowsEnded,
+} from "../generated/product.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
 import { attachmentUploadUrl } from "../application/attachment-upload.js"
 import type { AttachmentUploadRequest } from "../ports/attachment-upload.js"
@@ -176,9 +177,9 @@ export async function establishManagedSession(
       stop: ProductMethod.FollowsStop,
     },
     readChanged: (payload) =>
-      checkedEvent(ProductEvent.FollowsChanged, payload) as FollowChanged,
+      checkedEvent(ProductEvent.FollowsChanged, payload) as FollowsChanged,
     readEnded: (payload) =>
-      checkedEvent(ProductEvent.FollowsEnded, payload) as FollowEnded,
+      checkedEvent(ProductEvent.FollowsEnded, payload) as FollowsEnded,
   })
   return {
     managed,

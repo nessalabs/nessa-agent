@@ -34,9 +34,6 @@ import {
   type ConversationView,
   type ConversationViewCursor,
   type ListSubscriptionHandlers,
-  type FollowHeard,
-  type FollowLink,
-  type LinkHeard,
   type ArtifactSubscriptionHandlers,
   type Subscription,
   type SubscriptionEnd,
@@ -48,6 +45,7 @@ import {
   type WorkspaceWindow,
 } from "@nessa/client"
 import type { GatewayClient } from "./gateway-source"
+import { FakeFollowGateway } from "../../../../../packages/nessa-client/src/ports/follow-link-fake"
 import type { SharingClient } from "./sharing-gateway"
 import type { WindowPublishClient } from "./window-publisher"
 import type { WindowCommandClient } from "./window-commands"
@@ -638,7 +636,7 @@ export function fakeGateway(
     },
     set agentsCatalog(listing: AgentsListResult) {
       agentsCatalog = listing
-      for (const id of agentFollows.keys()) tellAgents(id)
+      for (const link of agentLinks) tellAgents(link)
     },
   }
   let agentsCatalog: AgentsListResult = {
@@ -744,38 +742,23 @@ export function fakeGateway(
       },
     }
   }
-  const agentFollows = new Map<number, FollowHeard<AgentsListResult, unknown>>()
-  const links = new Set<LinkHeard<unknown>>()
-  const tellAgents = (id: number) =>
+  type AgentsLink = FakeFollowGateway<AgentsListResult, unknown>
+  const agentLinks = new Set<AgentsLink>()
+  const tellAgents = (link: AgentsLink) =>
     void Promise.resolve()
       .then(() => undefined)
-      .then(() => agentFollows.get(id)?.part({ whole: true, change: agentsCatalog }))
-  const tellLink = (heard: LinkHeard<unknown>) =>
-    state.status === "closed"
-      ? heard.gone(state.error)
-      : heard.connected(state.status === "connected")
-  const agentsLink = (): FollowLink<AgentsListResult, unknown> => {
-    const mine = new Map<number, number>()
-    return {
-      watch(heard) {
-        links.add(heard)
-        tellLink(heard)
-        return () => links.delete(heard)
-      },
-      open(open, _after, heard) {
-        const id = ++ids
-        mine.set(open, id)
-        agentFollows.set(id, heard)
-        answer("followAgents", [], () => {
-          tellAgents(id)
-        }).catch((refusal: unknown) => {
-          if (agentFollows.delete(id)) heard.ended({ again: false, refusal })
-        })
-      },
-      stop(open) {
-        agentFollows.delete(mine.get(open) ?? 0)
-      },
+      .then(() => link.tell({ whole: true, change: agentsCatalog }))
+  const agentsLink = (): AgentsLink => {
+    const link: AgentsLink = new FakeFollowGateway(state.status === "connected")
+    if (state.status === "closed") link.giveUp(state.error)
+    link.whenOpened = () => {
+      const open = link.newest()
+      answer("followAgents", [], () => tellAgents(link)).catch((refusal: unknown) => {
+        if (link.newest() === open) link.end({ again: false, refusal })
+      })
     }
+    agentLinks.add(link)
+    return link
   }
   const soon = (run: () => void) => {
     let over = false
@@ -1373,9 +1356,8 @@ export function fakeGateway(
     close() {
       closed = true
       endAll(undefined, { reason: "disconnected" })
-      agentFollows.clear()
       const error = new Error("The client was closed")
-      for (const heard of [...links]) heard.gone(error)
+      for (const link of agentLinks) link.giveUp(error)
     },
   }
   return Object.assign(fake, {
@@ -1409,16 +1391,11 @@ export function fakeGateway(
       endAll(target, end)
     },
     endAgents(again: boolean) {
-      const heard = [...agentFollows.values()]
-      agentFollows.clear()
-      for (const each of heard)
-        each.ended(
-          again
-            ? { again }
-            : { again, refusal: new NessaRpcError("forbidden", "Not permitted") },
-        )
+      const refusal = new NessaRpcError("forbidden", "Not permitted")
+      for (const link of agentLinks) link.end(again ? { again } : { again, refusal })
     },
-    followedAgents: () => agentFollows.size,
+    followedAgents: () =>
+      [...agentLinks].reduce((held, link) => held + link.served.size, 0),
     live: (target: string) =>
       [...subscriptions.values()].filter((live) => live.target === target).length,
     cursor,
@@ -1430,9 +1407,10 @@ export function fakeGateway(
       // The client ends its subscriptions before anyone hears the state.
       if (next.status !== "connected") {
         endAll(undefined, { reason: "disconnected" })
-        agentFollows.clear()
       }
-      for (const heard of [...links]) tellLink(heard)
+      for (const link of agentLinks)
+        if (next.status === "closed") link.giveUp(next.error)
+        else link.connect(next.status === "connected")
       for (const observer of [...observers]) observer(next)
     },
     publishEvent: publish,

@@ -468,7 +468,7 @@ sequenceDiagram
 Part I-3. `agents.list` names the paired environments connected when it is
 asked, so it is right when read, but a surface that read it once kept
 offering an environment that had gone and never offered one that came. The
-catalogue now has a subscription, with a change source of its own.
+catalogue is now followed, with a change source of its own.
 
 - **The count of changes is the environments' fact.** `PeerEnvironments`
   publishes it (`connections()`, a `watch` counter), and each paired
