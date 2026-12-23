@@ -17,13 +17,19 @@ pub enum AdmittedAs {
 pub struct Caller {
     session: AuthenticatedSession,
     admitted_as: AdmittedAs,
+    frame: String,
 }
 
 impl Caller {
-    pub(crate) fn new(session: AuthenticatedSession, admitted_as: AdmittedAs) -> Self {
+    pub(crate) fn new(
+        session: AuthenticatedSession,
+        admitted_as: AdmittedAs,
+        frame: String,
+    ) -> Self {
         Self {
             session,
             admitted_as,
+            frame,
         }
     }
 
@@ -41,6 +47,10 @@ impl Caller {
 
     pub fn credential(&self) -> &CredentialId {
         self.session.context().credential_id()
+    }
+
+    pub fn frame(&self) -> &str {
+        &self.frame
     }
 
     pub fn admitted_as(&self) -> &AdmittedAs {
