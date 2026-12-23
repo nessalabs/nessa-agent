@@ -255,9 +255,9 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cargo clippy -p nessa-sandbox --all-targets -- -D warnings
         if: ${{ !cancelled() }}
-      - run: cargo test -p nessa-compute
+      - run: cargo test -p nessa-compute -p nessa-lambda-client
         if: ${{ !cancelled() }}
-      - run: cargo clippy -p nessa-compute --all-targets -- -D warnings
+      - run: cargo clippy -p nessa-compute -p nessa-lambda-client --all-targets -- -D warnings
         if: ${{ !cancelled() }}
       - run: cargo test -p nessa-aws-setup
         if: ${{ !cancelled() }}
