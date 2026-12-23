@@ -14,12 +14,6 @@
 //! their audit live in the independent access-grants namespace; attribution and
 //! its audit share that file without changing grant subjects or capabilities.
 //!
-//! `exact_record_scope` combines its admitted receiver and epoch with the SDK
-//! source's physical identity before a bounded read.
-//! `record_read` checks that identity from metadata before worker creation,
-//! runs each SDK source on a tracked non-entered thread, and joins those threads
-//! before storage shutdown.
-//!
 //! `LocalThreadReports` keeps the thread reports waiting for a turn to finish
 //! (`ThreadReportStore`) in their own private SQLite dataset,
 //! `conversations/thread-reports.sqlite3`, so a gateway restart keeps them.

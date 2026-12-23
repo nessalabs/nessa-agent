@@ -152,6 +152,31 @@ test("a crate that reads another crate's files by path is reached by them", () =
   assert.deepEqual(change.rustPackages, ["nessa-server", "nessa-conversation"])
 })
 
+test("a crate that embeds another crate's data file is reached by it", () => {
+  const embedding = workspaceGraph([
+    {
+      dir: "crates/nessa-conversation",
+      manifest: manifest("nessa-conversation"),
+      text: `"../../../../nessa-device-pairing/data/tunnel-releases.json"`,
+    },
+    {
+      dir: "crates/nessa-device-pairing",
+      manifest: manifest("nessa-device-pairing"),
+      text: "",
+    },
+  ])
+  const reached = (filename) =>
+    planChange([{ filename, patch: "+ok" }], embedding).rustPackages
+  assert.ok(
+    reached("crates/nessa-device-pairing/data/tunnel-releases.json").includes(
+      "nessa-conversation",
+    ),
+  )
+  assert.deepEqual(reached("crates/nessa-device-pairing/data/other.json"), [
+    "nessa-device-pairing",
+  ])
+})
+
 test("a renamed file counts at both its old and new path", () => {
   const moved = plan({
     filename: "crates/nessa-server/src/a.rs",
@@ -541,6 +566,10 @@ test("the real workspace reads, and every tested crate is a member", () => {
   assert.ok(host.reasons.some((reason) => reason.includes("nessa-app")))
   const limits = planChange([{ filename: "docs/limits.md", patch: "+a" }], real)
   assert.ok(limits.rustPackages.includes("nessa-server"))
+  const pins = "crates/nessa-device-pairing/data/tunnel-releases.json"
+  assert.ok(
+    planChange([{ filename: pins }], real).rustPackages.includes("nessa-conversation"),
+  )
   // `windows-server-tests` is skipped on `platform_tests` alone. That is right
   // only while every tested crate leads to the server.
   for (const name of RUST_TEST_PACKAGES) {
