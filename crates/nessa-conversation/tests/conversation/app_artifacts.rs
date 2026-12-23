@@ -484,13 +484,18 @@ async fn spec_appright_009_a_right_turned_off_stops_a_revision_waiting_its_turn(
     let slot = files.service().inner.records.publishes().lock(&chat).await;
     let revise = files.revises(APP, &chat, artifact, "revise", (&next, 1));
     let turn_off = async {
-        for _ in 0..200 {
+        let publishes = files.service().inner.records.publishes();
+        while publishes.holders_and_waiters(&chat) < 2 {
             tokio::task::yield_now().await;
         }
         files.chats.now(Credential::Gone);
         drop(slot);
     };
-    let (revised, ()) = tokio::join!(revise, turn_off);
+    let (revised, ()) = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        tokio::join!(revise, turn_off)
+    })
+    .await
+    .expect("the revision reaches the slot");
     assert!(revised.is_err());
     assert!(
         files

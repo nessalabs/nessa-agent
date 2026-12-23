@@ -95,6 +95,10 @@
  * are the values the list used before the swap (32px, 12px corner, 13px type,
  * 5% rest, 8.5% hover). The inset line is the list's own.
  */
+.workspace-search [data-slot="search-field-input"] {
+  font-size: var(--desktop-text-body);
+}
+
 .workspace-search {
   --nessa-search-radius: var(--desktop-radius-md);
   --nessa-search-padding-x: 12px;

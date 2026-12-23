@@ -492,6 +492,7 @@ export interface Approval {
    */
   readonly loading?: "reading" | "failed"
   readonly reason: string
+  readonly why?: string
   readonly origin: ApprovalOrigin
   /** The answers this review offers, in the order it offers them. */
   readonly options: readonly ApprovalOption[]

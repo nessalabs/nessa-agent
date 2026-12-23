@@ -149,7 +149,7 @@ export const Pane = memo(function Pane({
     <article
       className="workspace-pane workspace-session-pane"
       {...frame}
-      aria-label={sessionTitle ?? (showHome ? "New session" : "Empty pane")}
+      aria-label={sessionTitle ?? (showHome ? "New chat" : "Empty pane")}
       {...focusHandlers}
     >
       <PaneFocusMark paneKey={key} multi={multi} />
@@ -162,7 +162,11 @@ export const Pane = memo(function Pane({
         context={context}
         openBrowser={hasNativeHost() ? () => dispatch(openBrowserTab(id)) : undefined}
       />
-      <div className="workspace-pane-body" data-split-through>
+      <div
+        className="workspace-pane-body"
+        data-split-through
+        data-details={contextShown || undefined}
+      >
         {!filled ? null : showHome ? (
           <div
             key={`home-${id}`}
@@ -170,7 +174,7 @@ export const Pane = memo(function Pane({
             className="workspace-pane-home"
             data-split-keeps="middle"
           >
-            <PaneHome sessionId={id} onSend={sendFromHome} />
+            <PaneHome sessionId={id} onSend={sendFromHome} greets={!multi} />
           </div>
         ) : null}
         {filled && listed ? (

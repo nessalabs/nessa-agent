@@ -174,19 +174,13 @@ describe("Settings This device vs Workspace split", () => {
     )
     await flush()
 
-    expect(document.querySelector(".settings-workspace-badge")?.textContent).toContain(
-      "Acme",
-    )
-    expect(document.querySelector(".settings-workspace-status")?.textContent).toBe(
-      "Connected",
-    )
-    expect(document.querySelector(".settings-bar-workspace")?.textContent).toBe("Acme")
+    expect(document.querySelector("[data-settings-workspace]")).toBeNull()
 
     const groupHeaders = [...document.querySelectorAll(".settings-nav-group")].map((el) =>
       el.textContent?.trim(),
     )
     expect(groupHeaders).toContain("This device")
-    expect(groupHeaders).toContain("Workspace · Acme")
+    expect(groupHeaders).toContain("Workspace")
 
     expect(document.querySelector("#settings-heading")?.textContent).toBe("Appearance")
     const appearancePanelBefore = document.querySelector(".settings-page")
@@ -195,9 +189,6 @@ describe("Settings This device vs Workspace split", () => {
     await act(async () => controller.switchWorkspace(LOCAL_GATEWAY_ID))
     await flush()
     expect(document.querySelector(".settings-page")).toBe(appearancePanelBefore)
-    expect(document.querySelector(".settings-workspace-badge")?.textContent).toContain(
-      "This Mac",
-    )
 
     await act(async () => controller.switchWorkspace("org:acme"))
     await flush()
@@ -208,9 +199,8 @@ describe("Settings This device vs Workspace split", () => {
     await act(async () => teamsScope?.click())
     await flush()
 
-    expect(document.querySelector("#settings-heading")?.textContent).toBe(
-      "People in Acme",
-    )
+    expect(document.querySelector("#settings-heading")?.textContent).toBe("People")
+    expect(document.querySelector("[data-settings-workspace]")?.textContent).toBe("Acme")
     const peoplePageBefore = document.querySelector(".settings-page")
     expect(peoplePageBefore?.getAttribute("data-settings-kind")).toBe("workspace")
     expect(usageGateway.limits).toHaveBeenCalled()
@@ -220,8 +210,9 @@ describe("Settings This device vs Workspace split", () => {
     await act(async () => controller.switchWorkspace(LOCAL_GATEWAY_ID))
     await flush()
 
-    expect(document.querySelector("#settings-heading")?.textContent).toBe(
-      "People in This Mac",
+    expect(document.querySelector("#settings-heading")?.textContent).toBe("People")
+    expect(document.querySelector("[data-settings-workspace]")?.textContent).toBe(
+      "This Mac",
     )
     expect(document.querySelector(".settings-page")).not.toBe(peoplePageBefore)
     expect(
@@ -613,16 +604,16 @@ describe("Settings This device vs Workspace split", () => {
     )
     await flush()
 
-    expect(document.querySelector("#settings-heading")?.textContent).toBe(
-      "Accounts in Acme",
-    )
+    expect(document.querySelector("#settings-heading")?.textContent).toBe("Accounts")
+    expect(document.querySelector("[data-settings-workspace]")?.textContent).toBe("Acme")
     expect(document.querySelector('[data-setting="voice"]')).toBeNull()
 
     await act(async () => controller.switchWorkspace(LOCAL_GATEWAY_ID))
     await flush()
 
-    expect(document.querySelector("#settings-heading")?.textContent).toBe(
-      "Accounts in This Mac",
+    expect(document.querySelector("#settings-heading")?.textContent).toBe("Accounts")
+    expect(document.querySelector("[data-settings-workspace]")?.textContent).toBe(
+      "This Mac",
     )
     expect(document.querySelector('[data-setting="voice"]')).not.toBeNull()
   })

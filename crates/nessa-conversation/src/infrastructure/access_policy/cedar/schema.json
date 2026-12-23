@@ -567,7 +567,8 @@
               "required": true
             },
             "owner": {
-              "type": "String",
+              "type": "Entity",
+              "name": "Owner",
               "required": true
             }
           },
@@ -1095,6 +1096,15 @@
         }
       },
       "channel.use": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Channel"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "channel.read": {
         "appliesTo": {
           "principalTypes": ["Person"],
           "resourceTypes": ["Channel"],

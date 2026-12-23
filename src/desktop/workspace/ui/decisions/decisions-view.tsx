@@ -571,10 +571,7 @@ function Queue({
       >
         <span className="decisions-view-row-text">
           <span className="decisions-view-row-q">{each.ask.question}</span>
-          <span className="decisions-view-row-sub">
-            {each.title}
-            {each.blocking && each.ask.kind !== "rule" ? " · its agent is waiting" : ""}
-          </span>
+          <span className="decisions-view-row-sub">{each.title}</span>
         </span>
         {kept && lock ? (
           <span className="decisions-view-row-a">{pickWords(each, lock.draft)}</span>

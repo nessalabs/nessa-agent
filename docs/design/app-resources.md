@@ -23,13 +23,17 @@ These stay the owner's. An app reaches them only through its own
 conversations, and only as policy allows:
 
 - **Configured agents and models.** An app's conversation runs on an agent
-  the owner configured. It may name one when it creates a conversation.
+  the owner configured. It may name one when it creates a conversation. It sees
+  them with `agents.read`, and changes them only with
+  `agents.change.everywhere`, never their accounts or keys.
 - **Approval modes.** An app's conversation starts in `auto`. It may
   ask for `full` only with `chats.change.everywhere`, because an app cannot
   answer a review (`app_call.shape`).
 - **Projects and environments.** These are the owner's. An app names a project
   other than its own only with a right that reaches everywhere
-  (`app_call.right`), and never an environment (`app_call.shape`).
+  (`app_call.right`), and never an environment (`app_call.shape`). It sees its
+  own project with `projects.read` and changes its settings with
+  `projects.change`.
 - **Files and uploads on this computer.** An app may not link them to a
   message (`app_call.shape`).
 - **Agent leads.** An app may open an issue with an agent lead only in its

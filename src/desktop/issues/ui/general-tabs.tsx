@@ -10,6 +10,7 @@ import { Button } from "@nessa-ui/react/button"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { IconButton } from "../../ui/icon-button"
+import { tooltip } from "../../ui/tooltip"
 import {
   ContextMenu,
   ContextMenuContent,
@@ -92,6 +93,17 @@ export function GeneralTabs({ active }: { active: boolean }) {
             Clear
           </button>
         ) : null}
+        <IconButton
+          className="issues-side-new"
+          icon="add"
+          label="New tab"
+          tone="faint"
+          {...tooltip("New tab")}
+          onClick={() => {
+            go()
+            dispatch(openGeneralSpace())
+          }}
+        />
       </div>
       <ul
         className="issues-side-nav"
@@ -131,22 +143,6 @@ export function GeneralTabs({ active }: { active: boolean }) {
             }
           />
         ))}
-        <SidebarMenuItem
-          size="xs"
-          className="issues-side-row issues-side-new"
-          data-row=""
-          icon={
-            <span className="issues-side-slot">
-              <DesktopIcon name="add" />
-            </span>
-          }
-          onClick={() => {
-            go()
-            dispatch(openGeneralSpace())
-          }}
-        >
-          New tab
-        </SidebarMenuItem>
       </ul>
       {ghost && (ghost.drop === null || ghost.drop.kind === "before")
         ? createPortal(

@@ -1,13 +1,3 @@
-// What a conversation's owner may do with it. The principal is a person on
-// one of their own surfaces: `organization` and `id` are who their session
-// is. A conversation is `organization`, `owner` and whether it was
-// `deleted`; knowing its id grants nothing. A conversation's, catalogue's or
-// channel's `owner` is an `Owner` entity, and a person or turn is `in` the
-// owner entities it belongs to: its own `person:` one. A workspace or a
-// setting is the person's machine and keeps comparing the person. Nothing is allowed unless a
-// permit says so, so anybody else is refused and is told what a missing
-// conversation is told.
-
 // The owner may be told about it, deleted or not. Only someone this lets
 // locate a conversation learns that it was deleted.
 @id("owner.locate")
@@ -153,6 +143,8 @@ forbid (
         NessaConversation::Action::"conversation.locate",
         NessaConversation::Action::"conversation.act",
         NessaConversation::Action::"conversation.read",
+        NessaConversation::Action::"changes.read",
+        NessaConversation::Action::"changes.guide_write",
         NessaConversation::Action::"artifact.read",
         NessaConversation::Action::"artifact.revise",
         NessaConversation::Action::"artifact.unpublish",
@@ -576,7 +568,20 @@ permit (
 )
 when {
     principal.organization == resource.organization &&
-    principal.id == resource.owner
+    principal in resource.owner
+};
+
+@id("app.workspace_read")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"workspace.read",
+    resource is NessaConversation::Workspace
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny(["workspace.read.everywhere", "workspace.change.everywhere"]) &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization
 };
 
 // The owner's agent, or the owner's own CLI, changes what the owner's
@@ -592,7 +597,20 @@ permit (
 )
 when {
     principal.organization == resource.organization &&
-    principal.id == resource.owner
+    principal in resource.owner
+};
+
+@id("app.workspace_control")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"workspace.control",
+    resource is NessaConversation::Workspace
+)
+when {
+    principal has app &&
+    principal.app.rights.contains("workspace.change.everywhere") &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization
 };
 
 // The owner makes channels in their own catalogue. Only this action takes a
@@ -627,7 +645,10 @@ when {
 @id("owner.channel_use")
 permit (
     principal is NessaConversation::Person,
-    action == NessaConversation::Action::"channel.use",
+    action in [
+        NessaConversation::Action::"channel.use",
+        NessaConversation::Action::"channel.read"
+    ],
     resource is NessaConversation::Channel
 )
 when {
@@ -944,4 +965,187 @@ when {
     !resource.deleted &&
     context has appHolds &&
     context.appHolds.contains("records.change")
+};
+
+@id("app.projects_create")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"channel.create",
+    resource is NessaConversation::Catalogue
+)
+when {
+    principal has app &&
+    principal.app.rights.contains("projects.change.everywhere") &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace
+};
+
+@id("app.no_projects_of_its_own")
+forbid (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"channel.create",
+    resource is NessaConversation::Catalogue
+)
+when {
+    principal has app &&
+    resource.owner != principal.app.actsFor
+};
+
+@id("app.projects_list")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"channel.list",
+    resource is NessaConversation::Catalogue
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny(["projects.read.everywhere", "projects.change.everywhere"]) &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace
+};
+
+@id("app.all_projects_read")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"channel.read",
+    resource is NessaConversation::Channel
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny(["projects.read.everywhere", "projects.change.everywhere"]) &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization
+};
+
+@id("app.project_read")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"channel.read",
+    resource is NessaConversation::Channel
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny(["projects.read", "projects.change", "projects.read.everywhere", "projects.change.everywhere"]) &&
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization
+};
+
+@id("app.project_settings")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"channel.settings",
+    resource is NessaConversation::Channel
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny(["projects.change", "projects.change.everywhere"]) &&
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization
+};
+
+@id("app.all_projects_settings")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"channel.settings",
+    resource is NessaConversation::Channel
+)
+when {
+    principal has app &&
+    principal.app.rights.contains("projects.change.everywhere") &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization
+};
+
+@id("app.project_changes_read")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"changes.read",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny(["projects.read", "projects.change", "projects.read.everywhere", "projects.change.everywhere"]) &&
+    resource.ownerKind == "person" &&
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    principal.organization == resource.organization &&
+    !resource.deleted
+};
+
+@id("app.project_guide_write")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"changes.guide_write",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny(["projects.change", "projects.change.everywhere"]) &&
+    resource.ownerKind == "person" &&
+    resource has madeFor &&
+    resource.madeFor == principal.id &&
+    principal.organization == resource.organization &&
+    !resource.deleted
+};
+
+@id("app.all_projects_changes_read")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"changes.read",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.containsAny(["projects.read.everywhere", "projects.change.everywhere"]) &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("app.all_projects_guide_write")
+permit (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"changes.guide_write",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    principal.app.rights.contains("projects.change.everywhere") &&
+    resource.owner == principal.app.actsFor &&
+    principal.organization == resource.organization &&
+    principal.appNamespace == resource.appNamespace &&
+    !resource.deleted
+};
+
+@id("app.changes_read_by_right")
+forbid (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"changes.read",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    !principal.app.rights.containsAny(["projects.read.everywhere", "projects.change.everywhere"]) &&
+    !(resource has madeFor && resource.madeFor == principal.id &&
+        principal.app.rights.containsAny(["projects.read", "projects.change"]))
+};
+
+@id("app.guide_written_by_right")
+forbid (
+    principal is NessaConversation::Person,
+    action == NessaConversation::Action::"changes.guide_write",
+    resource is NessaConversation::Conversation
+)
+when {
+    principal has app &&
+    !principal.app.rights.contains("projects.change.everywhere") &&
+    !(resource has madeFor && resource.madeFor == principal.id &&
+        principal.app.rights.contains("projects.change"))
 };

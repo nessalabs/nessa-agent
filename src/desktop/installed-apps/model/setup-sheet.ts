@@ -16,8 +16,19 @@ export type GatewayAsk =
   | "records.read"
   | "records.change"
   | "workspace.change"
+  | "workspace.read.everywhere"
+  | "workspace.change.everywhere"
+  | "devices.read.everywhere"
+  | "devices.change.everywhere"
   | "usage.read.everywhere"
   | "usage.change.everywhere"
+  | "agents.read"
+  | "agents.change.everywhere"
+  | "projects.read"
+  | "projects.change"
+  | "projects.read.everywhere"
+  | "projects.change.everywhere"
+  | "everything"
 
 export type ComputerAsk = "localCode" | "notifications" | "tray"
 
@@ -81,6 +92,37 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     group: "Nessa’s window",
     critical: false,
   },
+  everything: everywhere(
+    "Allow everything",
+    "It can use every permission, now and later, run any program on this computer and start agents that act without asking you. Nessa’s passwords, keys, sign-in, other plugins and its own permissions stay closed",
+  ),
+  "projects.read": {
+    label: "See its project’s rules and what changed in its files",
+    group: "Its project",
+    critical: false,
+  },
+  "projects.change": {
+    label: "Change its project’s settings and read all its files",
+    group: "Its project",
+    critical: false,
+  },
+  "projects.read.everywhere": everywhere(
+    "See all your projects",
+    "It can see their folders, instructions and rules, and what changed in their files",
+  ),
+  "projects.change.everywhere": everywhere(
+    "Change all your projects",
+    "It can make a project in any folder on this computer, read every file in your projects, change their settings, and write instructions that agents follow as yours",
+  ),
+  "agents.read": {
+    label: "See your agents, their models and setup",
+    group: "Your agents",
+    critical: false,
+  },
+  "agents.change.everywhere": everywhere(
+    "Change your agents",
+    "It can turn agents on and off, have them run any program on this computer, let their own hooks approve actions without asking you, and restart the gateway, stopping all turns",
+  ),
   "chats.read.everywhere": everywhere("Read all your chats"),
   "chats.change.everywhere": everywhere(
     "Use all your chats",
@@ -90,10 +132,26 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   "issues.change.everywhere": everywhere(
     "Read issues in all your projects and open new ones",
   ),
+  "workspace.read.everywhere": everywhere(
+    "See what is open in Nessa’s window",
+    "It can see which chats, terminals, plugins and side panels are open, and where",
+  ),
+  "workspace.change.everywhere": everywhere(
+    "Arrange Nessa’s window",
+    "It can see what is open, open and close side panels and the chats it may read, and switch views while you work",
+  ),
   "artifacts.read.everywhere": everywhere("Read all your artifacts"),
   "artifacts.change.everywhere": everywhere(
     "Use all your artifacts",
     "It can read, edit, comment on and delete any of them",
+  ),
+  "devices.read.everywhere": everywhere(
+    "See your computers and cloud boxes",
+    "It can see this computer’s name, system, load and disks, the address it is reached at, your other computers and cloud boxes, and how much is running",
+  ),
+  "devices.change.everywhere": everywhere(
+    "Manage your computers and cloud boxes",
+    "It can see all of them, wake, stop, rename or delete a cloud box for good, choose the cloud new work runs on, and forget a computer you added",
   ),
   "usage.read.everywhere": everywhere(
     "See all tokens and spend",
@@ -145,7 +203,9 @@ function startsOff(name: AskName): boolean {
   return askFacts(name).startsOff === true
 }
 
-export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
+const GIVEN_IN_PART: Readonly<
+  Record<Exclude<GatewayAsk, "everything">, readonly GatewayAsk[]>
+> = {
   "chats.read": ["chats.read"],
   "chats.change": ["chats.read", "chats.change"],
   "chats.read.everywhere": ["chats.read", "chats.read.everywhere"],
@@ -176,8 +236,32 @@ export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
   "records.read": ["records.read"],
   "records.change": ["records.read", "records.change"],
   "workspace.change": ["workspace.change"],
+  "workspace.read.everywhere": ["workspace.read.everywhere"],
+  "workspace.change.everywhere": [
+    "workspace.change",
+    "workspace.read.everywhere",
+    "workspace.change.everywhere",
+  ],
+  "devices.read.everywhere": ["devices.read.everywhere"],
+  "devices.change.everywhere": ["devices.read.everywhere", "devices.change.everywhere"],
   "usage.read.everywhere": ["usage.read.everywhere"],
   "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
+  "agents.read": ["agents.read"],
+  "agents.change.everywhere": ["agents.read", "agents.change.everywhere"],
+  "projects.read": ["projects.read"],
+  "projects.change": ["projects.read", "projects.change"],
+  "projects.read.everywhere": ["projects.read", "projects.read.everywhere"],
+  "projects.change.everywhere": [
+    "projects.read",
+    "projects.change",
+    "projects.read.everywhere",
+    "projects.change.everywhere",
+  ],
+}
+
+export const GIVEN: Readonly<Record<GatewayAsk, readonly GatewayAsk[]>> = {
+  ...GIVEN_IN_PART,
+  everything: [...(Object.keys(GIVEN_IN_PART) as GatewayAsk[]), "everything"],
 }
 
 function given(name: AskName): readonly AskName[] {

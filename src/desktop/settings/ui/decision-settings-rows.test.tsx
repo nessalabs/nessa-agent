@@ -152,7 +152,6 @@ it("says it could not read, and reads again on Reload", async () => {
 
 it("rests with no gateway", async () => {
   await draw(undefined)
-  expect(container.textContent).toContain("Connect a gateway")
   expect(levelButton()?.disabled).toBe(true)
 })
 

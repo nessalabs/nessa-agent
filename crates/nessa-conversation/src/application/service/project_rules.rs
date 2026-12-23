@@ -346,15 +346,29 @@ impl ConversationService {
         });
     }
 
+    fn project_person(
+        &self,
+        caller: &ConversationCaller,
+    ) -> Result<PrincipalId, ConversationError> {
+        match &caller.person {
+            Some(person) => Ok(person.clone()),
+            None => self.catalogue_person(caller).map_err(|error| match error {
+                ConversationError::NotFound => ConversationError::ChannelNotFound,
+                other => other,
+            }),
+        }
+    }
+
     async fn resolve_project(
         &self,
         caller: &ConversationCaller,
         project_id: &str,
     ) -> Result<ResolvedProject, ConversationError> {
         if project_id == ChannelId::DEFAULT {
+            let person = self.project_person(caller)?;
             let coordinator_id = match self.inner.channels.store() {
                 Some(channels) => channels
-                    .default_coordinator(&caller.organization_id, caller.answerer())
+                    .default_coordinator(&caller.organization_id, &person)
                     .await
                     .ok()
                     .map(|coord| coord.coordinator_id()),
@@ -363,7 +377,7 @@ impl ConversationService {
             return Ok(ResolvedProject {
                 project_id: ChannelId::DEFAULT.to_owned(),
                 channel_id: None,
-                owner: Owner::person(caller.organization_id.clone(), caller.answerer().clone()),
+                owner: Owner::person(caller.organization_id.clone(), person),
                 made_for: None,
                 coordinator_id,
             });
@@ -405,7 +419,7 @@ impl ConversationService {
                 principal: caller.answerer(),
                 app_namespace: &AppNamespace::DEFAULT,
             },
-            action: AccessAction::ChannelUse,
+            action: AccessAction::ChannelRead,
             resource: AccessResource::Channel {
                 id: resolved.channel_id.as_ref(),
                 owner: &resolved.owner,
@@ -442,7 +456,8 @@ impl ConversationService {
         if !self.admits_project_read(&caller, &project_id).await? {
             return Err(ConversationError::ChannelNotFound);
         }
-        let owner_scope = owner_scope_for_principal(&project_id, caller.answerer());
+        let person = self.project_person(&caller)?;
+        let owner_scope = owner_scope_for_principal(&project_id, &person);
         let all_rules = self
             .inner
             .summaries
@@ -460,7 +475,7 @@ impl ConversationService {
             .list_project_rule_proposals(
                 &caller.organization_id,
                 Some(&project_id),
-                caller.answerer().as_str(),
+                person.as_str(),
             )
             .await?;
         let mut decorated_proposals = decorate_proposals(&all_rules, proposals);

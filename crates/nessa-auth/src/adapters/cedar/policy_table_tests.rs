@@ -89,7 +89,14 @@ fn app_call(
         call: Some(AppCall {
             method: "any.method".to_owned(),
             rights: rights.to_vec(),
-            need: Some((AppMethodRight { group, access }, reach)),
+            need: Some((
+                AppMethodRight {
+                    group,
+                    access,
+                    reach,
+                },
+                reach,
+            )),
             asks: asks.iter().map(|each| (*each).to_owned()).collect(),
             usage: None,
         }),
@@ -575,35 +582,54 @@ fn session_rows(rows: &mut Vec<Row<Ask>>) {
 }
 
 fn admits(right: AppRight, (group, access): (Group, Access), reach: Reach) -> bool {
-    right.group() == group
-        && (right.access() == access || right.access() == Access::Change)
-        && (right.reach() == reach || right.reach() == Reach::Everywhere)
+    right.covers().is_none_or(|held| {
+        held.group == group
+            && (held.access == access || held.access == Access::Change)
+            && (held.reach == reach || held.reach == Reach::Everywhere)
+    })
 }
 
 fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
     let call = |actor: Actor, target: Target| Ask::Actor(actor, "appCredential.call", target);
     for right in AppRight::ALL {
         for asked in AppRight::ALL {
-            let need = (asked.group(), asked.access());
-            assert_eq!(right.includes(asked), admits(right, need, asked.reach()));
-            let row = if admits(right, need, asked.reach()) {
+            let Some(AppMethodRight {
+                group,
+                access,
+                reach,
+            }) = asked.covers()
+            else {
+                assert_eq!(right.includes(asked), right == asked);
+                continue;
+            };
+            let need = (group, access);
+            assert_eq!(right.includes(asked), admits(right, need, reach));
+            let row = if admits(right, need, reach) {
                 allow
             } else {
                 deny
             };
             rows.push(row(
                 "app-calls-its-right",
-                call(app_actor(), app_call(need, asked.reach(), &[right], &[])),
+                call(app_actor(), app_call(need, reach, &[right], &[])),
             ));
         }
-        let need = (right.group(), right.access());
+        let Some(AppMethodRight {
+            group,
+            access,
+            reach,
+        }) = right.covers()
+        else {
+            continue;
+        };
+        let need = (group, access);
         let others: Vec<AppRight> = AppRight::ALL
             .into_iter()
-            .filter(|other| !admits(*other, need, right.reach()))
+            .filter(|other| !admits(*other, need, reach))
             .collect();
         rows.push(deny(
             "app-calls-its-right",
-            call(app_actor(), app_call(need, right.reach(), &others, &[])),
+            call(app_actor(), app_call(need, reach, &others, &[])),
         ));
         for refused in [
             Actor {
@@ -621,7 +647,7 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
         ] {
             rows.push(deny(
                 "app-calls-its-right",
-                call(refused, app_call(need, right.reach(), &[right], &[])),
+                call(refused, app_call(need, reach, &[right], &[])),
             ));
         }
         rows.push(deny(
@@ -658,17 +684,32 @@ fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
     let without = |left_out: AppRight| {
         AppRight::ALL
             .into_iter()
-            .filter(|right| *right != left_out)
+            .filter(|right| !right.includes(left_out))
             .collect::<Vec<_>>()
     };
     for reach in [Reach::Own, Reach::Everywhere] {
+        for right in [AppRight::ChatsChangeEverywhere, AppRight::Everything] {
+            rows.push(allow(
+                "app-full-access",
+                call(app_call(CREATES_CHAT, reach, &[right], &["fullAccess"])),
+            ));
+        }
+    }
+    for (rule, need, asked) in [
+        (
+            "app-saves-where-it-starts-chats",
+            (Group::Artifacts, Access::Change),
+            "startChat",
+        ),
+        ("app-lead-in-own-project", CREATES_ISSUE, "startLead"),
+    ] {
         rows.push(allow(
-            "app-full-access",
+            rule,
             call(app_call(
-                CREATES_CHAT,
-                reach,
-                &[AppRight::ChatsChangeEverywhere],
-                &["fullAccess"],
+                need,
+                Reach::Own,
+                &[AppRight::Everything],
+                &[asked],
             )),
         ));
     }

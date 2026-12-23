@@ -101,16 +101,12 @@ export const answerTips: Readonly<
   message: { deny: "Don’t send it", once: "Send it once" },
 }
 
-/**
- * Why a review asks, as the gateway titled it. An app's title repeats the
- * tool and the server (`app_reviews.rs`); each is isolated, and the words
- * around them stay (`approval-request.test.tsx`, E2-1). The agent's title
- * is its own words.
- */
-export function approvalReason(approval: Pick<Approval, "origin" | "reason">): Said {
+export function approvalReason(
+  approval: Pick<Approval, "origin" | "reason" | "why">,
+): Said {
   return approval.origin.kind === "app"
     ? naming(approval.reason, [approval.origin.tool, approval.origin.server])
-    : [approval.reason]
+    : [approval.why === undefined ? approval.reason : named(approval.why)]
 }
 
 /**

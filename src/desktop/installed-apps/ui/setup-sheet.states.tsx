@@ -60,6 +60,24 @@ export const BigApp = sheet(
   ),
 )
 
+export const ChangesAgents = sheet(
+  opened(["chats.change", "agents.read", "agents.change.everywhere"], []),
+)
+
+export const ChangesProjects = sheet(
+  opened(
+    [
+      "projects.read",
+      "projects.change",
+      "projects.read.everywhere",
+      "projects.change.everywhere",
+    ],
+    [],
+  ),
+)
+
+export const AllowsEverything = sheet(opened(["chats.change", "everything"], []))
+
 export const Blocked = sheet(opened(["chats.read", "chats.change"], [], "blocked"))
 
 export const UnknownAsk = sheet(opened(["chats.read", "camera"], []))

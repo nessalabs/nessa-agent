@@ -1,5 +1,6 @@
 const ACCESSES = ["read", "change"]
 const REACHES = ["own", "everywhere"]
+const EVERYTHING = "everything"
 const SCHEMA_REF = "#/$defs/AppRight"
 
 const pascal = (name) =>
@@ -13,6 +14,8 @@ export function appRights(manifest) {
   if (!groups || typeof groups !== "object" || Array.isArray(groups))
     throw new Error("Product manifest rightGroups must be an object")
   for (const [group, spec] of Object.entries(groups)) {
+    if (group === EVERYTHING)
+      throw new Error(`Right group ${EVERYTHING} is the name of the right to all of them`)
     if (!/^[a-z]+$/.test(group))
       throw new Error(`Right group ${group} must be one lowercase word`)
     const named = Object.entries(spec ?? {})
@@ -31,21 +34,31 @@ export function appRights(manifest) {
   const methods = {}
   for (const [method, spec] of Object.entries(manifest.methods)) {
     if (!Object.hasOwn(spec, "right")) continue
-    const [group, access, ...rest] = String(spec.right).split(".")
+    const [group, access, reach = "own", ...rest] = String(spec.right).split(".")
     if (!Object.hasOwn(groups, group) || !ACCESSES.includes(access) || rest.length > 0)
       throw new Error(
-        `Product method ${method} right must be <group>.<read|change> of a declared group`,
+        `Product method ${method} right must be <group>.<read|change> of a declared group, or that and .everywhere`,
       )
-    methods[method] = { group, access }
+    const named = spec.right.endsWith(".own") ? undefined : groups[group][access]
+    if (!named?.includes(reach))
+      throw new Error(
+        `Product method ${method} right ${spec.right} is not a declared right`,
+      )
+    methods[method] = { group, access, reach }
   }
   const asked = new Set(
-    Object.values(methods).map(({ group, access }) => `${group}.${access}`),
+    Object.values(methods).map(
+      ({ group, access, reach }) => `${group}.${access}.${reach}`,
+    ),
   )
   const rights = Object.entries(groups).flatMap(([group, spec]) => {
     for (const access of ACCESSES)
-      if (Object.hasOwn(spec, access) !== asked.has(`${group}.${access}`))
+      if (
+        Object.hasOwn(spec, access) &&
+        !asked.has(`${group}.${access}.${spec[access][0]}`)
+      )
         throw new Error(
-          `Right group ${group} must list ${access} exactly when a method asks for it`,
+          `Right group ${group} lists ${access} ${spec[access][0]}, which no method asks for`,
         )
     return REACHES.flatMap((reach) =>
       ACCESSES.filter((access) => spec[access]?.includes(reach)).map((access) => ({
@@ -56,13 +69,18 @@ export function appRights(manifest) {
       })),
     )
   })
-  return { groups: Object.keys(groups), methods, rights }
+  return {
+    groups: Object.keys(groups),
+    methods,
+    rights: [...rights, { name: EVERYTHING }],
+  }
 }
 
 const includes = (held, asked) =>
-  held.group === asked.group &&
-  ACCESSES.indexOf(held.access) >= ACCESSES.indexOf(asked.access) &&
-  REACHES.indexOf(held.reach) >= REACHES.indexOf(asked.reach)
+  held.name === EVERYTHING ||
+  (held.group === asked.group &&
+    ACCESSES.indexOf(held.access) >= ACCESSES.indexOf(asked.access) &&
+    REACHES.indexOf(held.reach) >= REACHES.indexOf(asked.reach))
 
 const includedBy = (held, rights) => rights.filter((right) => includes(held, right))
 
@@ -96,13 +114,12 @@ ${values.map((value) => `            Self::${pascal(value)} => ${JSON.stringify(
 }
 
 export function appRightsRust({ groups, rights }) {
-  const by = (field, type) =>
-    rights
-      .map(
-        (right) =>
-          `            Self::${pascal(right.name)} => ${type}::${pascal(right[field])},`,
-      )
-      .join("\n")
+  const covers = ({ name, group, access, reach }) =>
+    `            Self::${pascal(name)} => ${
+      group === undefined
+        ? "None"
+        : `Some(AppMethodRight { group: AppRightGroup::${pascal(group)}, access: AppRightAccess::${pascal(access)}, reach: AppRightReach::${pascal(reach)} })`
+    },`
   return `//! What an app may be allowed to do, generated from
 //! \`protocol/product/manifest.json\`. Do not edit.
 
@@ -116,30 +133,9 @@ pub struct AppMethodRight {
     pub group: AppRightGroup,
     /// Whether it reads or changes.
     pub access: AppRightAccess,
-}
-
-impl AppMethodRight {
-    /// The least reach a right to this can have. A group with nothing that is
-    /// the app's own is only ever asked for everywhere.
-    pub const fn least_reach(self) -> AppRightReach {
-        match (self.group, self.access) {
-${rights
-  .filter(
-    (right) =>
-      right.reach === "everywhere" &&
-      !rights.some(
-        (own) =>
-          own.group === right.group && own.access === right.access && own.reach === "own",
-      ),
-  )
-  .map(
-    (right) =>
-      `            (AppRightGroup::${pascal(right.group)}, AppRightAccess::${pascal(right.access)}) => AppRightReach::Everywhere,`,
-  )
-  .join("\n")}
-            _ => AppRightReach::Own,
-        }
-    }
+    /// The least reach it is asked for. Some calls touch what is never only
+    /// the app's own.
+    pub reach: AppRightReach,
 }
 
 /// One right an app asks for and its person allows.
@@ -166,24 +162,11 @@ ${rights.map((right) => `            Self::${pascal(right.name)} => ${JSON.strin
         }
     }
 
-    /// What the right is about.
-    pub const fn group(self) -> AppRightGroup {
+    /// The one part of Nessa the right names, or \`None\` for the right to
+    /// everything, which names none and includes them all.
+    pub const fn covers(self) -> Option<AppMethodRight> {
         match self {
-${by("group", "AppRightGroup")}
-        }
-    }
-
-    /// Whether it reads or changes.
-    pub const fn access(self) -> AppRightAccess {
-        match self {
-${by("access", "AppRightAccess")}
-        }
-    }
-
-    /// Whose work it covers.
-    pub const fn reach(self) -> AppRightReach {
-        match self {
-${by("reach", "AppRightReach")}
+${rights.map(covers).join("\n")}
         }
     }
 
@@ -247,5 +230,5 @@ impl From<AppRight> for ${held} {
 
 export function methodRightRust(right) {
   if (right === undefined) return "None"
-  return `Some(nessa_types::app_rights::AppMethodRight { group: nessa_types::app_rights::AppRightGroup::${pascal(right.group)}, access: nessa_types::app_rights::AppRightAccess::${pascal(right.access)} })`
+  return `Some(nessa_types::app_rights::AppMethodRight { group: nessa_types::app_rights::AppRightGroup::${pascal(right.group)}, access: nessa_types::app_rights::AppRightAccess::${pascal(right.access)}, reach: nessa_types::app_rights::AppRightReach::${pascal(right.reach)} })`
 }

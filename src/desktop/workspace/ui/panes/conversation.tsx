@@ -116,8 +116,10 @@ const noModels: readonly ComposerModel[] = []
 export const PaneHome = memo(function PaneHome({
   sessionId,
   onSend,
+  greets = true,
 }: {
   sessionId: string
+  greets?: boolean
   onSend: (sessionId: string, selection: ComposerSelection) => void
 }) {
   const model = useNextModel(sessionId)
@@ -138,6 +140,7 @@ export const PaneHome = memo(function PaneHome({
 
   return (
     <Home
+      greets={greets}
       model={model}
       models={models}
       profile={profile}

@@ -7,17 +7,18 @@ use futures_util::{Sink, Stream, StreamExt};
 use nessa_auth::application::app_credential::AppCredentialBinding;
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{
-    AdmitAppCall, AppCallAsk, AppCallFacts, AuthenticateAppSession, ReadCurrentAppSession,
-    ScopedAppSession,
+    AdmitAppCall, AppCallAsk, AppCallFacts, AuthenticateAppSession, AuthenticatedSession,
+    ReadCurrentAppSession, ScopedAppSession,
 };
 use nessa_protocol::product::generated::{
-    ApprovalMode, AppsErrorCode, ConversationCreateParams, ProductMethod,
+    AgentRuntimeCommandErrorCode, ApprovalMode, AppsErrorCode, ChannelErrorCode,
+    ConversationCreateParams, ProductMethod,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_sdk::domain::agent_execution::executions::Initiation;
 use nessa_timer::clock::{interval, timeout};
 use nessa_types::app_identity::ExtensionAppId;
-use nessa_types::app_rights::{AppMethodRight, AppRightReach};
+use nessa_types::app_rights::{AppMethodRight, AppRightAccess, AppRightGroup, AppRightReach};
 use serde_json::Value;
 use tokio::time::MissedTickBehavior;
 
@@ -203,7 +204,7 @@ async fn offered(
         let Some(right) = method.right() else {
             continue;
         };
-        if still_reaches(state, session, method.as_str(), right.least_reach()).await? {
+        if still_reaches(state, session, method.as_str(), right.reach).await? {
             methods.push(method.as_str().to_owned());
         }
     }
@@ -388,6 +389,19 @@ fn target(frame: &RequestFrame) -> Option<String> {
     }
     let named = match frame.method.as_str() {
         "conversation.fork" => frame.params.get("sourceConversationId"),
+        "project.rules" => frame.params.get("projectId"),
+        "remote.remove" => frame.params.get("id"),
+        "cloud.choose" => frame.params.get("cloud"),
+        "cloud.boxes.wake" | "cloud.boxes.sleep" | "cloud.boxes.rename" | "cloud.boxes.delete" => {
+            frame.params.get("boxId")
+        }
+        "workspace.arrange" => frame.params.pointer("/action/conversationId"),
+        method if method.starts_with("agents.") => frame.params.get("agent"),
+        "channel.create" => frame
+            .params
+            .get("folder")
+            .or_else(|| frame.params.get("name")),
+        method if method.starts_with("channel.") => frame.params.get("channelId"),
         _ => frame.params.get("conversationId"),
     };
     named
@@ -397,30 +411,64 @@ fn target(frame: &RequestFrame) -> Option<String> {
 }
 
 fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
-    [
-        "conversation.create",
-        "conversation.fork",
-        "conversation.stop",
-        "conversation.send",
-        "conversation.steer",
-        "artifact.revise",
-        "artifact.unpublish",
-        "artifact.comment",
-        "artifact.reply",
-        "artifact.resolve",
-        "attachment.begin",
-    ]
-    .contains(&method)
-        && [
+    let codes: &[&str] = match right_of(method) {
+        Some(AppMethodRight {
+            group: AppRightGroup::Chats | AppRightGroup::Artifacts,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
             "conversation_not_found",
             "conversation_deleted",
             "channel_not_found",
             "capabilities_refused",
             "app_limit_reached",
             "revoked",
-        ]
-        .iter()
-        .any(|code| refused_with(response, code))
+        ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Agents,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            AgentRuntimeCommandErrorCode::AgentExecutableInvalid.as_str(),
+            AgentRuntimeCommandErrorCode::AgentRuntimeManaged.as_str(),
+            AgentRuntimeCommandErrorCode::LaunchChanged.as_str(),
+            AgentRuntimeCommandErrorCode::NotACatalogAgent.as_str(),
+            AgentRuntimeCommandErrorCode::RateLimited.as_str(),
+        ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Projects,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            "conversation_not_found",
+            ChannelErrorCode::ChannelFolderNotFound.as_str(),
+            ChannelErrorCode::ChannelFolderRefused.as_str(),
+            ChannelErrorCode::ChannelFolderNotADirectory.as_str(),
+            ChannelErrorCode::ChannelFolderTooLarge.as_str(),
+            ChannelErrorCode::ChannelRequestConflict.as_str(),
+            ChannelErrorCode::OwnerRequired.as_str(),
+            ChannelErrorCode::ChannelLimitReached.as_str(),
+            ChannelErrorCode::ChannelResourceNotFound.as_str(),
+        ],
+        Some(AppMethodRight {
+            group: AppRightGroup::Devices,
+            access: AppRightAccess::Change,
+            ..
+        }) => &[
+            "remote_not_found",
+            "cloud_box_not_found",
+            "cloud_box_not_active",
+            "cloud_box_active_work",
+            "cloud_box_in_use",
+            "cloud_box_stopping",
+            "cloud_box_admission_refused",
+            "cloud_not_configured",
+            "remote_not_configured",
+            "vault_locked",
+        ],
+        _ => &[],
+    };
+    codes.iter().any(|code| refused_with(response, code))
 }
 
 async fn dispatch(
@@ -431,56 +479,92 @@ async fn dispatch(
     client: &str,
     own_project: Option<&str>,
 ) -> OutgoingMessage {
-    if frame.method == "artifact.save" {
-        return super::app_artifacts::save(state, session, frame).await;
-    }
-    match frame.method.as_str() {
-        "artifact.read" => {
-            return super::attachment::dispatch_read(state, session.app_identity(), frame).await
+    let Some((method, right)) = ProductMethod::parse(&frame.method)
+        .and_then(|method| method.right().map(|right| (method, right)))
+    else {
+        return failure(&frame.id, "forbidden");
+    };
+    let app = session.app_identity();
+    match right.group {
+        AppRightGroup::Agents => super::socket::agents(state, app, method, frame).await,
+        AppRightGroup::Artifacts => match method {
+            ProductMethod::ArtifactSave => super::app_artifacts::save(state, session, frame).await,
+            ProductMethod::ArtifactRead => {
+                super::attachment::dispatch_read(state, app, frame).await
+            }
+            ProductMethod::ArtifactLibrary => {
+                super::artifact_library::dispatch(state, app, frame).await
+            }
+            ProductMethod::AttachmentBegin => super::attachment::dispatch(state, app, frame).await,
+            ProductMethod::AttachmentWrite => super::attachment::dispatch_write(state, frame).await,
+            _ => in_chats(state, app, frame, client).await,
+        },
+        AppRightGroup::Devices => match method {
+            ProductMethod::RemoteList | ProductMethod::RemoteRemove => {
+                super::remote::dispatch(state, app, frame)
+            }
+            ProductMethod::CloudRead | ProductMethod::CloudChoose => {
+                super::cloud::dispatch(state, app, frame).await
+            }
+            ProductMethod::ServerHealth
+            | ProductMethod::ServerReach
+            | ProductMethod::ServerActivity
+            | ProductMethod::DevicesList => super::socket::server_facts(state, method, frame).await,
+            _ => super::cloud_boxes::dispatch(state, app, frame).await,
+        },
+        AppRightGroup::Workspace if method == ProductMethod::ReferenceOpen => {
+            super::app_references::open(state, session, frame).await
         }
-        "artifact.library" => {
-            return super::artifact_library::dispatch(state, session.app_identity(), frame).await
+        AppRightGroup::Workspace if method == ProductMethod::WorkspaceRead => {
+            let person = session.binding().person();
+            super::workspace::read(state, app, Some(person), frame).await
         }
-        "attachment.begin" => {
-            return super::attachment::dispatch(state, session.app_identity(), frame).await
+        AppRightGroup::Workspace => {
+            let person = session.binding().person();
+            super::workspace::control(state, app, Some(person), frame).await
         }
-        "attachment.write" => return super::attachment::dispatch_write(state, frame).await,
-        _ => {}
-    }
-    if frame.method == "reference.open" {
-        return super::app_references::open(state, session, frame).await;
-    }
-    if frame.method.starts_with("record.") {
-        return super::app_records::dispatch(state, session, frame).await;
-    }
-    if frame.method.starts_with("issue.") {
-        let Some(project) = own_project else {
-            return failure(&frame.id, "forbidden");
-        };
-        return super::issues::dispatch_for_app(state, session, journal, project, frame).await;
-    }
-    match ProductMethod::parse(&frame.method) {
-        Some(ProductMethod::UsageSummary) => {
-            return super::usage::dispatch(state, session.app_identity(), frame).await;
+        AppRightGroup::Records => super::app_records::dispatch(state, session, frame).await,
+        AppRightGroup::Issues => match own_project {
+            Some(project) => {
+                super::issues::dispatch_for_app(state, session, journal, project, frame).await
+            }
+            None => failure(&frame.id, "forbidden"),
+        },
+        AppRightGroup::Projects => match method {
+            ProductMethod::ChannelCreate if frame.params.get("issues").is_some() => {
+                failure(&frame.id, "forbidden")
+            }
+            ProductMethod::ChangesRead
+            | ProductMethod::ChangesFile
+            | ProductMethod::ChangesGuideRead
+            | ProductMethod::ChangesGuideSet => super::changes::dispatch(state, app, frame).await,
+            ProductMethod::ProjectRules => {
+                super::conversation::dispatch_from(
+                    state,
+                    app,
+                    frame,
+                    Initiation::owner(),
+                    Some(client),
+                )
+                .await
+            }
+            _ => super::channel::dispatch(state, app, frame).await,
+        },
+        AppRightGroup::Usage if method == ProductMethod::UsageSummary => {
+            super::usage::dispatch(state, app, frame).await
         }
-        Some(
-            method @ (ProductMethod::BudgetList
-            | ProductMethod::BudgetSet
-            | ProductMethod::BudgetRemove
-            | ProductMethod::ModelUsageList),
-        ) => {
-            return super::budgets::dispatch(state, session.app_identity(), method, frame).await;
-        }
-        _ => {}
+        AppRightGroup::Usage => super::budgets::dispatch(state, app, method, frame).await,
+        AppRightGroup::Chats => in_chats(state, app, frame, client).await,
     }
-    super::conversation::dispatch_from(
-        state,
-        session.app_identity(),
-        frame,
-        Initiation::owner(),
-        Some(client),
-    )
-    .await
+}
+
+async fn in_chats(
+    state: &ProductRouteState,
+    app: &AuthenticatedSession,
+    frame: RequestFrame,
+    client: &str,
+) -> OutgoingMessage {
+    super::conversation::dispatch_from(state, app, frame, Initiation::owner(), Some(client)).await
 }
 
 /// A new conversation that names no approval mode is given `auto`, never
@@ -498,7 +582,7 @@ fn asked(
         }
     };
     let mut asked = Asked {
-        reach: right.least_reach(),
+        reach: right.reach,
         asks: Vec::new(),
     };
     match frame.method.as_str() {
@@ -539,6 +623,31 @@ fn asked(
             if frame.method == "artifact.save" && asked.reach == AppRightReach::Everywhere {
                 asked.asks.push(AppCallAsk::StartChat);
             }
+        }
+        "channel.create" => {
+            if frame.params.get("approvalMode").and_then(Value::as_str)
+                == Some(ApprovalMode::Full.as_str())
+            {
+                asked.asks.push(AppCallAsk::FullAccess);
+            }
+        }
+        "channel.setCoordinator"
+        | "channel.setDefaults"
+        | "channel.folderPack"
+        | "channel.folderRead"
+        | "channel.icon"
+        | "project.rules" => {
+            let key = if frame.method == "project.rules" {
+                "projectId"
+            } else {
+                "channelId"
+            };
+            let named = frame.params.get(key).and_then(Value::as_str);
+            asked.reach = if own_project.is_some() && named == own_project {
+                AppRightReach::Own
+            } else {
+                AppRightReach::Everywhere
+            };
         }
         "conversation.send" | "conversation.steer" => {
             let links = |key: &str| {

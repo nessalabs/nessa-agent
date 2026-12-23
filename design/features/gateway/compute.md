@@ -148,6 +148,12 @@ Lambda the next start or a stop finds both.
   Required scenarios: the-sweep-ends-machines-whose-time-is-up, the-sweep-goes-on-after-a-failure, a-provider-that-ends-machines-itself-is-not-swept, a-connected-account-is-swept-at-once
 - **COMPUTE-020**: Who manages the gateway can connect an account, rent a group, use it and give it back through `compute.*`; nobody else and no plugin can. A key is never answered or recorded, a refusal says why, and a call outlives its caller.
   Required scenarios: only-who-manages-the-gateway-rents-machines, a-key-is-never-answered-and-odd-params-change-nothing, a-group-is-rented-used-and-given-back, a-refusal-says-why-and-a-start-outlives-its-caller, a-list-that-does-not-fit-says-so, an-unrecorded-end-keeps-what-a-retry-may-assume, a-group-is-rented-and-given-back
+- **COMPUTE-021**: Settings › Accounts says for each provider where it stands: loading, locked, not connected, connected, or not readable and why. A read that failed is never shown as not connected. Only the newest read is shown, and an action is followed by a new read.
+  Required scenarios: each-state-has-its-words-and-one-button, a-failed-read-is-never-not-connected, unlock-reads-again, only-the-newest-read-is-shown, a-refusal-says-why-in-words
+- **COMPUTE-022**: A key is typed in a dialog that names its parts, and is gone when the dialog closes. Why it was refused is said in the dialog, or on the row when the dialog was closed first. Before someone connects a provider that does not end machines itself, and all the while it is connected, Settings says that machines run past their time and cost money while Nessa is off, asleep or locked.
+  Required scenarios: a-key-is-asked-for-in-its-parts-and-forgotten, closing-the-dialog-does-not-hide-the-outcome, an-account-found-connected-closes-the-dialog, the-overrun-is-said-before-and-after-connecting, a-refusal-never-hides-the-overrun, an-account-is-connected-and-given-up-in-settings
+- **COMPUTE-023**: Running groups are listed with their size and time left, looked at again every half minute while the window is in view, and stopped after one question. Until the first list is there, Settings says that it is looking. An account whose provider refuses the key is given up only after Settings says that machines may still run there.
+  Required scenarios: running-groups-are-looked-at-again, a-running-group-is-stopped-after-one-question, a-stopped-group-is-shown-stopping, a-refused-key-is-given-up-only-when-told, the-last-question-goes-when-the-key-works-again, time-left-is-said-in-words
 
 ## Not known until a real account is used
 
@@ -178,6 +184,8 @@ live run, which costs money and needs Saurav's keys, has to check:
 - A machine that appears at Lambda only after a start failed and its account was
   disconnected is found when that account is connected again, not before.
 - Disconnecting leaves the SSH key named `nessa-…` in the Lambda account.
+- Settings unlocks the vault of the gateway on this computer. When another
+  gateway is the workspace and its vault is locked, it is unlocked there.
 - One call carries 24 KiB of input and answers 24 KiB of output, since a frame
   holds 64 KiB. Larger files are fetched by the machine itself.
 
@@ -188,7 +196,10 @@ live run, which costs money and needs Saurav's keys, has to check:
 - [x] `lambda` The API client (`crates/nessa-lambda-client`) and the SSH adapter.
 - [x] `gateway` The keys in the vault, the `compute.*` methods, the record of an
   account being connected, and the sweep (`crates/nessa-gateway/src/compute`).
-- [ ] `settings` Rows in Settings to connect the two accounts.
+- [x] `settings` Rows in Settings › Accounts to connect the two accounts, and to
+  see and stop what runs (`src/desktop/settings/ui/rented-machines-rows.tsx`).
+  Nothing there starts a machine; a screen that does has to show the same
+  overrun warning (`overrunWarning`).
 - [ ] `plugins` A plugin right, so Experiments can rent for its own project.
 - [ ] `live` The first run on real accounts, with Saurav's go-ahead.
 
@@ -205,5 +216,9 @@ live run, which costs money and needs Saurav's keys, has to check:
 - `verification/eval/desktop/stories/compute-rent-and-return.ts`: a running
   gateway with an encrypted vault, against an HTTP stand-in for Lambda named by
   `NESSA_COMPUTE_LAMBDA_API`.
+- `vitest run src/desktop/settings/ui/rented-machines-rows.test.tsx
+  src/desktop/settings/model/rented-machines.test.ts`: the rows in Settings.
+- `verification/eval/desktop/stories/compute-settings.ts`: the same rows in a
+  browser window, on a running gateway and the Lambda stand-in.
 - `vitest run packages/modal-client`: Modal's real client over a stand-in for
   its server, and that the embedded file is what the source builds.

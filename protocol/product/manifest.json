@@ -6,8 +6,11 @@
     "issues": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
     "artifacts": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] },
     "records": { "read": ["own"], "change": ["own"] },
-    "workspace": { "change": ["own"] },
-    "usage": { "read": ["everywhere"], "change": ["everywhere"] }
+    "workspace": { "read": ["everywhere"], "change": ["own", "everywhere"] },
+    "devices": { "read": ["everywhere"], "change": ["everywhere"] },
+    "usage": { "read": ["everywhere"], "change": ["everywhere"] },
+    "agents": { "read": ["own"], "change": ["everywhere"] },
+    "projects": { "read": ["own", "everywhere"], "change": ["own", "everywhere"] }
   },
   "methods": {
     "session.authenticate": {
@@ -31,12 +34,14 @@
     "server.health": {
       "params": null,
       "grant": "server.read",
+      "right": "devices.read.everywhere",
       "lane": "requests",
       "result": null
     },
     "server.reach": {
       "params": null,
       "grant": "server.read",
+      "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "ServerReachResult"
     },
@@ -55,6 +60,7 @@
     "server.activity": {
       "params": null,
       "grant": "credential.manage",
+      "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "ServerActivityResult"
     },
@@ -413,6 +419,7 @@
     "project.rules": {
       "params": "ProjectRulesParams",
       "grant": "conversation.write",
+      "right": "projects.read",
       "lane": "requests",
       "result": "ProjectRulesResult"
     },
@@ -626,30 +633,35 @@
     "agents.list": {
       "params": null,
       "grant": "server.read",
+      "right": "agents.read",
       "lane": "requests",
       "result": "AgentsListResult"
     },
     "agents.describe": {
       "params": null,
       "grant": "server.read",
+      "right": "agents.read",
       "lane": "requests",
       "result": "AgentsDescribeResult"
     },
     "agents.applyLaunchSources": {
       "params": "AgentsApplyLaunchSourcesParams",
       "grant": "credential.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsApplyLaunchSourcesResult"
     },
     "agents.setLaunchSource": {
       "params": "AgentsSetLaunchSourceParams",
       "grant": "credential.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsSetLaunchSourceResult"
     },
     "agents.setNativeHooks": {
       "params": "AgentsSetNativeHooksParams",
       "grant": "credential.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsSetNativeHooksResult"
     },
@@ -668,24 +680,28 @@
     "agents.runtimeStatus": {
       "params": null,
       "grant": "server.read",
+      "right": "agents.read",
       "lane": "requests",
       "result": "AgentsRuntimeStatusResult"
     },
     "agents.recheckRuntimes": {
       "params": "AgentsRecheckRuntimesParams",
       "grant": "runtime.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsRecheckRuntimesResult"
     },
     "agents.setExecutablePath": {
       "params": "AgentsSetExecutablePathParams",
       "grant": "runtime.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsSetExecutablePathResult"
     },
     "agents.setEnabled": {
       "params": "AgentsSetEnabledParams",
       "grant": "runtime.manage",
+      "right": "agents.change.everywhere",
       "lane": "requests",
       "result": "AgentsSetEnabledResult"
     },
@@ -1010,6 +1026,7 @@
     "devices.list": {
       "params": null,
       "grant": "server.read",
+      "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "DevicesListResult"
     },
@@ -1094,6 +1111,7 @@
     "remote.list": {
       "params": null,
       "grant": "server.read",
+      "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "RemoteListResult"
     },
@@ -1106,6 +1124,7 @@
     "remote.remove": {
       "params": "RemoteIdParams",
       "grant": "credential.manage",
+      "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "RemoteGateway"
     },
@@ -1213,21 +1232,31 @@
       "lane": "requests",
       "result": "WorkspaceAnswerResult"
     },
+    "workspace.read": {
+      "params": null,
+      "grant": "conversation.write",
+      "right": "workspace.read.everywhere",
+      "lane": "requests",
+      "result": "WorkspaceReadResult"
+    },
     "workspace.arrange": {
       "params": "WorkspaceArrangeParams",
       "grant": "conversation.write",
+      "right": "workspace.change.everywhere",
       "lane": "requests",
       "result": "WorkspaceControlResult"
     },
     "workspace.closePane": {
       "params": "WorkspaceClosePaneParams",
       "grant": "conversation.write",
+      "right": "workspace.change.everywhere",
       "lane": "requests",
       "result": "WorkspaceControlResult"
     },
     "channel.create": {
       "params": "ChannelCreateParams",
       "grant": "conversation.write",
+      "right": "projects.change.everywhere",
       "lane": "requests",
       "result": "ChannelCreateResult"
     },
@@ -1252,18 +1281,21 @@
     "channel.list": {
       "params": "ChannelListParams",
       "grant": "conversation.write",
+      "right": "projects.read",
       "lane": "requests",
       "result": "ChannelListResult"
     },
     "channel.setCoordinator": {
       "params": "ChannelSetCoordinatorParams",
       "grant": "conversation.write",
+      "right": "projects.change",
       "lane": "requests",
       "result": "ChannelSetCoordinatorResult"
     },
     "channel.setDefaults": {
       "params": "ChannelSetDefaultsParams",
       "grant": "conversation.write",
+      "right": "projects.change",
       "lane": "requests",
       "result": "ChannelSetDefaultsResult"
     },
@@ -1276,18 +1308,21 @@
     "channel.folderPack": {
       "params": "ChannelFolderPackParams",
       "grant": "conversation.write",
+      "right": "projects.change",
       "lane": "requests",
       "result": "ChannelFolderPackResult"
     },
     "channel.folderRead": {
       "params": "ChannelFolderReadParams",
       "grant": "conversation.write",
+      "right": "projects.change",
       "lane": "requests",
       "result": "ChannelFolderReadResult"
     },
     "channel.icon": {
       "params": "ChannelIconParams",
       "grant": "conversation.write",
+      "right": "projects.read",
       "lane": "requests",
       "result": "ChannelIconResult"
     },
@@ -1461,12 +1496,14 @@
     "cloud.read": {
       "params": null,
       "grant": "credential.manage",
+      "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "CloudChoice"
     },
     "cloud.choose": {
       "params": "CloudChooseParams",
       "grant": "credential.manage",
+      "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "CloudChoice"
     },
@@ -1539,6 +1576,7 @@
     "cloud.boxes.list": {
       "params": null,
       "grant": "credential.manage",
+      "right": "devices.read.everywhere",
       "lane": "requests",
       "result": "CloudBoxesListResult"
     },
@@ -1557,24 +1595,28 @@
     "cloud.boxes.wake": {
       "params": "CloudBoxIdParams",
       "grant": "credential.manage",
+      "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "CloudBoxWakeResult"
     },
     "cloud.boxes.sleep": {
       "params": "CloudBoxIdParams",
       "grant": "credential.manage",
+      "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "CloudBoxResult"
     },
     "cloud.boxes.rename": {
       "params": "CloudBoxRenameParams",
       "grant": "credential.manage",
+      "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "CloudBoxResult"
     },
     "cloud.boxes.delete": {
       "params": "CloudBoxIdParams",
       "grant": "credential.manage",
+      "right": "devices.change.everywhere",
       "lane": "requests",
       "result": "CloudBoxDeleteResult"
     },
@@ -1804,24 +1846,28 @@
     "changes.read": {
       "params": "ChangesReadParams",
       "grant": "conversation.write",
+      "right": "projects.read",
       "lane": "changeReads",
       "result": "ChangesReadResult"
     },
     "changes.file": {
       "params": "ChangesFileParams",
       "grant": "conversation.write",
+      "right": "projects.read",
       "lane": "changeReads",
       "result": "ChangesFileResult"
     },
     "changes.guide.read": {
       "params": "ChangesGuideReadParams",
       "grant": "conversation.write",
+      "right": "projects.read",
       "lane": "changeReads",
       "result": "ChangesGuideReadResult"
     },
     "changes.guide.set": {
       "params": "ChangesGuideSetParams",
       "grant": "conversation.write",
+      "right": "projects.change",
       "lane": "changeReads",
       "result": "ChangesGuideSetResult"
     },
@@ -2134,35 +2180,35 @@
     "budget.list": {
       "params": null,
       "grant": "budget.manage",
-      "right": "usage.read",
+      "right": "usage.read.everywhere",
       "lane": "requests",
       "result": "BudgetListResult"
     },
     "budget.set": {
       "params": "BudgetSetParams",
       "grant": "budget.manage",
-      "right": "usage.change",
+      "right": "usage.change.everywhere",
       "lane": "requests",
       "result": "BudgetChangeResult"
     },
     "budget.remove": {
       "params": "BudgetRemoveParams",
       "grant": "budget.manage",
-      "right": "usage.change",
+      "right": "usage.change.everywhere",
       "lane": "requests",
       "result": "BudgetChangeResult"
     },
     "modelUsage.list": {
       "params": "ModelUsageListParams",
       "grant": "usage.read",
-      "right": "usage.read",
+      "right": "usage.read.everywhere",
       "lane": "requests",
       "result": "ModelUsageListResult"
     },
     "usage.summary": {
       "params": "UsageSummaryParams",
       "grant": "usage.read",
-      "right": "usage.read",
+      "right": "usage.read.everywhere",
       "lane": "requests",
       "result": "UsageSummaryResult"
     },

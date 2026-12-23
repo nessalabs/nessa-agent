@@ -194,7 +194,7 @@ export function ChatsList({
             }}
           />
           <SortMenu sort={sort} onSort={onSort} />
-          {onNew ? (
+          {onNew && (groups.length > 0 || query.trim()) ? (
             <Button
               variant="inverse"
               size="30"
@@ -210,12 +210,20 @@ export function ChatsList({
         {groups.length === 0 && notice ? null : groups.length === 0 ? (
           <EmptyState
             className="project-chats-empty"
-            title={
+            title={query.trim() ? `No chats match “${query.trim()}”` : "No chats yet"}
+            description={
               query.trim()
-                ? `No chats match “${query.trim()}”`
+                ? undefined
                 : isGeneral(project)
-                  ? "No recent chats yet"
-                  : "No chats yet"
+                  ? "Chats outside a project are kept here."
+                  : "This project’s chats are kept here."
+            }
+            action={
+              onNew && !query.trim() ? (
+                <Button variant="inverse" size="30" onClick={onNew}>
+                  New chat
+                </Button>
+              ) : undefined
             }
           />
         ) : (

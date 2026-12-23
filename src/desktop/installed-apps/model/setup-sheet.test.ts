@@ -392,9 +392,60 @@ describe("full chat access", () => {
 })
 
 describe("rights by group", () => {
+  it("[APPRIGHT-011|unit|change-is-critical] shows seeing agents as a line and changing them as a card that names what it gives", () => {
+    const { critical, normal } = sheetLayout(["agents.read", "agents.change.everywhere"])
+    expect(critical.map((line) => line.name)).toEqual(["agents.change.everywhere"])
+    expect(critical[0]?.facts.detail).toMatch(/any program on this computer/)
+    expect(critical[0]?.facts.detail).toMatch(/hooks approve actions without asking you/)
+    expect(critical[0]?.facts.detail).toMatch(/restart the gateway, stopping all turns/)
+    expect(normal).toMatchObject({ kind: "flat", lines: [{ name: "agents.read" }] })
+  })
+
+  it("[APPRIGHT-012|unit|own-is-not-everywhere] shows its own project as lines and all of them as cards that name what they give", () => {
+    const { critical, normal } = sheetLayout([
+      "projects.read",
+      "projects.change",
+      "projects.read.everywhere",
+      "projects.change.everywhere",
+    ])
+    expect(critical.map((line) => line.name)).toEqual([
+      "projects.read.everywhere",
+      "projects.change.everywhere",
+    ])
+    expect(critical[0]?.facts.detail).toMatch(/what changed in their files/)
+    expect(critical[1]?.facts.detail).toMatch(/any folder on this computer/)
+    expect(JSON.stringify(normal)).toContain("projects.read")
+  })
+
+  it("[APPRIGHT-013|unit|one-card-off-at-first] shows everything as one card that names what stays closed", () => {
+    const { critical } = sheetLayout(["chats.change", "everything"])
+    expect(critical.map((line) => line.name)).toEqual(["everything"])
+    for (const said of [
+      "any program on this computer",
+      "agents that act without asking you",
+      "now and later",
+      "passwords, keys, sign-in, other plugins and its own permissions stay closed",
+    ])
+      expect(critical[0]?.facts.detail).toContain(said)
+    const opened = sheetReducer(closedSheet, {
+      type: "openUpdate",
+      seq: 1,
+      appId: "notes",
+      digest: "e",
+      capabilities: ["chats.change", "everything"],
+      desktop: [],
+      off: ["everything"],
+      trust: "local",
+    })
+    const allowed = sheetReducer(opened, { type: "turn", name: "everything", on: true })
+    expect(setupAnswer(allowed)?.turnedOff).toEqual([])
+    const less = sheetReducer(allowed, { type: "turn", name: "chats.change", on: false })
+    expect(setupAnswer(less)?.turnedOff).toEqual(["chats.change", "everything"])
+  })
+
   it("[APPRIGHT-004|unit|everywhere-critical] makes every right that reaches everywhere critical and off at first, and no other", () => {
     for (const name of Object.keys(appRightsIncluded) as AppRight[]) {
-      const everywhere = name.endsWith(".everywhere")
+      const everywhere = name.endsWith(".everywhere") || name === "everything"
       const facts = askFacts(name)
       expect([name, facts.critical, facts.startsOff === true]).toEqual([
         name,

@@ -16,8 +16,9 @@ import { DeviceFigure, type DeviceFigureKind } from "@nessa-ui/react/device-figu
 import { LoadingText } from "@nessa-ui/react/loading-text"
 import { Meter } from "@nessa-ui/react/meter"
 import { useContext, useEffect, useId, useRef, useState } from "react"
-import { useVisibilityPoll } from "../../../clock"
-import { linkedOn, type LinkedDevice } from "../../model/linked-device"
+import { useNow, useVisibilityPoll } from "../../../clock"
+import type { LinkedDevice } from "../../model/linked-device"
+import { dayOf } from "../../model/when"
 import { LinkedDevicesTab } from "../../settings/ui/linked-devices-tab"
 import { PageHeader } from "@nessa-ui/react/page-header"
 import { BoatConnectionFields, useBoatConnection } from "../../settings/ui/boat-row"
@@ -142,30 +143,44 @@ export default function DevicesView() {
   const activeWorkspaceController = useActiveWorkspaceController()
   const addsSshHosts = useFeature("ssh-hosts")
   const ssh = useSshHosts(true, addsSshHosts)
+  const list = () => setPage({ kind: "list" })
+  const organization = (onBack: () => void) => (
+    <AddOrganization
+      registry={registry}
+      hostedReturn={hostedReturn}
+      openInBrowser={openOrganizationSignIn}
+      address={page.kind === "add-organization" ? page.address : undefined}
+      surface="page"
+      onBack={onBack}
+      onDone={(gatewayId) => {
+        if (gatewayId) activeWorkspaceController?.joinSucceeded(gatewayId)
+        list()
+      }}
+    />
+  )
   if (!gateway)
-    return (
+    return page.kind === "add-organization" ? (
+      organization(list)
+    ) : (
       <div className="devices-page" data-devices-page="none">
-        <p className="devices-muted">
-          Devices show once Nessa is connected to its gateway.
-        </p>
+        <PageHeader title="Devices" />
+        <div className="devices-none">
+          <p>Nessa isn’t connected on this Mac.</p>
+          {registry ? (
+            <Button
+              variant="inverse"
+              size="30"
+              data-devices-action="connect"
+              onClick={() => setPage({ kind: "add-organization" })}
+            >
+              Connect
+            </Button>
+          ) : null}
+        </div>
       </div>
     )
-  const list = () => setPage({ kind: "list" })
   if (page.kind === "add-organization")
-    return (
-      <AddOrganization
-        registry={registry}
-        hostedReturn={hostedReturn}
-        openInBrowser={openOrganizationSignIn}
-        address={page.address}
-        surface="page"
-        onBack={() => setPage({ kind: "add" })}
-        onDone={(gatewayId) => {
-          if (gatewayId) activeWorkspaceController?.joinSucceeded(gatewayId)
-          list()
-        }}
-      />
-    )
+    return organization(() => setPage({ kind: "add" }))
   if (page.kind === "add-aws" && gateway.awsSetup)
     return (
       <AwsSetup
@@ -314,7 +329,6 @@ function DevicesList({
             className="devices-primary"
             variant="inverse"
             size="30"
-            shape="pill"
             onClick={onAdd}
             data-devices-action="add"
           >
@@ -481,16 +495,16 @@ function AwsTile({ open, onOpen }: { open: AwsSetupView; onOpen: () => void }) {
 }
 
 function LinkedTiles({ linked }: { linked: readonly LinkedDevice[] | null | undefined }) {
+  const now = useNow(60_000)
   if (!linked) return null
   return linked.map((device) => (
     <Tile
       key={device.credentialId}
       art="phone"
       name={device.fullAccess ? "Your phone" : "Linked device"}
-      kind={device.fullAccess ? "Nessa app · full access" : "Reads shared chats"}
+      kind={`${device.fullAccess ? "Full access" : "Reads shared chats"} · since ${dayOf(device.issuedAt * 1000, now)}`}
       status="online"
       data-devices-linked={device.credentialId}
-      footer={<span>Linked {linkedOn(device.issuedAt)}</span>}
     />
   ))
 }
@@ -532,7 +546,7 @@ const addKinds: readonly {
     kind: "gateway",
     art: "laptop",
     name: "Gateway",
-    detail: "Reads only conversations you share",
+    detail: "Reads only chats you share",
   },
   {
     kind: "organization",
@@ -747,7 +761,6 @@ function CloudPage({
             className="devices-detail-action"
             variant="danger"
             size="30"
-            shape="pill"
             disabled={connection.busy}
             onClick={() => void connection.disconnect()}
             data-devices-action="disconnect"

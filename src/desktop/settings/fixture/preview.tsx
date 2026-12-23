@@ -9,6 +9,9 @@ import "@fontsource-variable/geist-mono"
 import "../../styles.css"
 import { ClockProvider } from "../../../clock"
 import { workspaceReducer, type GatewayRegistryPort } from "../../workspace"
+import { initialWorkspace } from "../../workspace/application/workspace-state"
+import type { SessionSummary } from "../../workspace/model/workspace-index"
+import type { RentedMachinesGateway } from "../adapters/rented-machines-gateway"
 import type { Agent37Gateway } from "../adapters/agent37-gateway"
 import type { BoatGateway } from "../adapters/boat-gateway"
 import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
@@ -26,6 +29,7 @@ import SettingsSurface from "../ui/settings-surface"
 import { AgentRuntimesFixture } from "./agent-runtimes-fixture"
 import {
   Agent37Provider,
+  RentedMachinesProvider,
   BoatProvider,
   GatewayRegistryProvider,
   LaunchSourcesProvider,
@@ -501,6 +505,36 @@ const agent37ConnectedFixture: Agent37Gateway = {
   chooseCloud: async (cloud) => ({ cloud }),
 }
 
+const rentedMachinesFixture = (connected: boolean): RentedMachinesGateway => ({
+  accounts: async () => ({
+    ok: true,
+    value: {
+      accounts: [
+        { cloud: "modal", connected, endsMachinesItself: true },
+        { cloud: "lambda", connected, endsMachinesItself: false },
+      ],
+      complete: true,
+    },
+  }),
+  connect: pending,
+  disconnect: pending,
+  groups: async (cloud) => ({
+    ok: true,
+    value: {
+      groups:
+        cloud === "modal"
+          ? []
+          : [{ group: "sweep-lr", machines: 4, ready: true, endsAt: 1_700_097_600 }],
+      complete: true,
+    },
+  }),
+  stop: pending,
+})
+const rentedMachinesPreviews: Readonly<Record<string, RentedMachinesGateway>> = {
+  accounts: rentedMachinesFixture(false),
+  "accounts-clouds": rentedMachinesFixture(true),
+}
+
 const permissionRulesFixture: PermissionRulesGateway = {
   read: async () => ({
     ok: true,
@@ -611,7 +645,27 @@ if (showPeoplePreview || view === "terminal-overflow") {
   changeFeatures({ kind: "mode", mode: "advanced" })
 }
 
-const previewStore = configureStore({ reducer: { workspace: workspaceReducer } })
+const webhookChat: SessionSummary = {
+  channelId: "nessa",
+  revision: 1,
+  id: "11111111-1111-4111-8111-111111111111",
+  access: "read",
+  title: "Reconnect storm after sleep",
+  model: { provider: "anthropic", modelId: "claude-sonnet-5" },
+  status: "idle",
+  startedAt: 1_700_000_000_000,
+  updatedAt: 1_700_000_000_000,
+  preview: "",
+  pinned: false,
+  unread: false,
+}
+
+const previewStore = configureStore({
+  reducer: { workspace: workspaceReducer },
+  preloadedState: {
+    workspace: { ...initialWorkspace, sessions: { [webhookChat.id]: webhookChat } },
+  },
+})
 
 createRoot(document.getElementById("root") as HTMLElement).render(
   <Provider store={previewStore}>
@@ -709,44 +763,48 @@ createRoot(document.getElementById("root") as HTMLElement).render(
                                             : undefined
                                         }
                                       >
-                                        <SettingsSurface
-                                          hostKind="browser"
-                                          browserSurface
-                                          tab={
-                                            showPeoplePreview
-                                              ? "people"
-                                              : pluginsPreview
-                                                ? "plugins"
-                                                : view === "decisions"
-                                                  ? "decisions"
-                                                  : view === "agents"
-                                                    ? "agents"
-                                                    : view === "browser"
-                                                      ? "browser"
-                                                      : view === "linked-devices"
-                                                        ? "devices"
-                                                        : view === "accounts" ||
-                                                            view === "accounts-clouds"
-                                                          ? "accounts"
-                                                          : view === "webhooks" ||
-                                                              view ===
-                                                                "webhooks-disconnected"
-                                                            ? "webhooks"
-                                                            : view === "apps"
-                                                              ? "installed-apps"
-                                                              : view === "gateways"
-                                                                ? "gateways"
-                                                                : view === "privacy"
-                                                                  ? "access"
-                                                                  : view === "advanced"
-                                                                    ? "mode"
-                                                                    : view ===
-                                                                        "terminal-overflow"
-                                                                      ? "terminal-resume"
-                                                                      : "integrations"
-                                          }
-                                          onClose={() => {}}
-                                        />
+                                        <RentedMachinesProvider
+                                          gateway={rentedMachinesPreviews[view ?? ""]}
+                                        >
+                                          <SettingsSurface
+                                            hostKind="browser"
+                                            browserSurface
+                                            tab={
+                                              showPeoplePreview
+                                                ? "people"
+                                                : pluginsPreview
+                                                  ? "plugins"
+                                                  : view === "decisions"
+                                                    ? "decisions"
+                                                    : view === "agents"
+                                                      ? "agents"
+                                                      : view === "browser"
+                                                        ? "browser"
+                                                        : view === "linked-devices"
+                                                          ? "devices"
+                                                          : view === "accounts" ||
+                                                              view === "accounts-clouds"
+                                                            ? "accounts"
+                                                            : view === "webhooks" ||
+                                                                view ===
+                                                                  "webhooks-disconnected"
+                                                              ? "webhooks"
+                                                              : view === "apps"
+                                                                ? "installed-apps"
+                                                                : view === "gateways"
+                                                                  ? "gateways"
+                                                                  : view === "privacy"
+                                                                    ? "access"
+                                                                    : view === "advanced"
+                                                                      ? "mode"
+                                                                      : view ===
+                                                                          "terminal-overflow"
+                                                                        ? "terminal-resume"
+                                                                        : "integrations"
+                                            }
+                                            onClose={() => {}}
+                                          />
+                                        </RentedMachinesProvider>
                                       </DecisionSettingsProvider>
                                     </TeamsProvider>
                                   </NessaCloudWebhooksProvider>

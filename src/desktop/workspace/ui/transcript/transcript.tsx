@@ -24,7 +24,12 @@ import {
 } from "../../adapters/store/commands"
 import { VirtualStack, type VirtualStackHandle } from "@nessa-ui/react/virtual-stack"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectOutbox, selectTranscriptFailure } from "../../adapters/store/selectors"
+import {
+  selectAnswer,
+  selectOutbox,
+  selectTranscriptFailure,
+} from "../../adapters/store/selectors"
+import { answeredElsewhere, answering } from "../../application/workspace-state"
 import {
   useRememberedSession,
   useRememberedTranscript,
@@ -254,6 +259,14 @@ export const Transcript = memo(function Transcript({
   )
   const failure = useRememberedValue(sessionId, liveFailure)
   const model = useRememberedSession(sessionId)?.model
+  const waitsForApproval = useWorkspaceSelector((state) =>
+    Boolean(
+      transcript?.approvals.some(({ id }) => {
+        const answer = selectAnswer(state, sessionId, id)
+        return !answering(answer, id) && !answeredElsewhere(answer, id)
+      }),
+    ),
+  )
   const [view] = useTranscriptViewPreference()
   const provider = signInProvider(transcript?.agent)
   const recoveryShown =
@@ -852,7 +865,20 @@ export const Transcript = memo(function Transcript({
               {transcript.interactionNotice}
             </p>
           ) : null}
-          <LiveRow activity={transcript?.activity ?? null} after={messages} view={view} />
+          <LiveRow
+            activity={transcript?.activity ?? null}
+            after={messages}
+            view={view}
+            waitsFor={
+              !own
+                ? undefined
+                : transcript?.questions?.length
+                  ? "answer"
+                  : waitsForApproval
+                    ? "approval"
+                    : undefined
+            }
+          />
           {planWhileWorking !== undefined ? (
             <PlanInChat
               key={planWhileWorking}

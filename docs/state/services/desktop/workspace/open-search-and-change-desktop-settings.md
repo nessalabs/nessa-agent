@@ -102,7 +102,7 @@ unchanged when switching workspaces.
 
 Workspace-scoped Settings adapters (`teams`, `usage`, `agentRuntimes`,
 `mcpServers`, `nessaCloudWebhooks`, `decisionSettings`, `replyStyle`,
-`nessaCloud`, `github`, `boat`, and `agent37`) route through the single
+`nessaCloud`, `github`, `boat`, `agent37`, and `rentedMachines`) route through the single
 `activeWorkspaceClient()` seam in `src/desktop/dependencies.ts`. On
 **This Mac**, that seam resolves to the local gateway; on a joined
 organization, it resolves to `gatewayRegistry.remoteClient(activeWorkspaceId)`.
