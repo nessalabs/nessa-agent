@@ -1,7 +1,7 @@
 use crate::application::conversation_session;
+use nessa_agent_domain::{agent_execution::tools::McpTool, mcp_apps::UiResourceUri};
+use nessa_agent_ports::agent_execution::mcp_servers::McpDeclaredUis;
 use nessa_projection::McpToolUis;
-use nessa_sdk::application::agent_execution::mcp_servers::McpDeclaredUis;
-use nessa_sdk::domain::{agent_execution::tools::McpTool, mcp_apps::UiResourceUri};
 use nessa_session_view::domain::ConversationId;
 use std::sync::Arc;
 

@@ -11,14 +11,14 @@
 //! publishers to filter again, without moving the board's generation.
 
 use async_trait::async_trait;
-use nessa_auth::application::ports::Clock;
-use nessa_local_database::OpenError;
-use nessa_sdk::application::agent_execution::permissions::{
+use nessa_agent_domain::agent_execution::executions::ExecutionId;
+use nessa_agent_domain::agent_execution::permissions::{PermissionEffect, PermissionId};
+use nessa_agent_ports::agent_execution::permissions::{
     ActionContext, ApprovalRuleReference, PermissionCaller, PermissionRules, RememberError,
     RememberRequest, ReviewNotice, ReviewNotices, SettledRule,
 };
-use nessa_sdk::domain::agent_execution::executions::ExecutionId;
-use nessa_sdk::domain::agent_execution::permissions::{PermissionEffect, PermissionId};
+use nessa_auth::application::ports::Clock;
+use nessa_local_database::OpenError;
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -513,9 +513,9 @@ fn noted_key(conversation: &str, execution: &ExecutionId, request_id: &str) -> S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nessa_agent_domain::agent_execution::executions::ExecutionId;
+    use nessa_agent_ports::agent_execution::permissions::RememberRequest;
     use nessa_local_database::rusqlite::Connection;
-    use nessa_sdk::application::agent_execution::permissions::RememberRequest;
-    use nessa_sdk::domain::agent_execution::executions::ExecutionId;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::{
         sync::{mpsc as thread_channel, Barrier},

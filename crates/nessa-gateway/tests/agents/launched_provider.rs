@@ -1,26 +1,24 @@
 use super::*;
 use crate::agents::application::AgentCredential;
-use nessa_sdk::{
-    application::agent_execution::{executions::ExecutionAudit, providers::NativeHooksSwitch},
-    domain::{
-        agent_execution::prompts::SystemPrompt, common::value_objects::TokenLimits,
-        model_metadata::entities::ModelMetadata,
-    },
-    infrastructure::acp::{
-        sessions::AcpConfig,
-        vendors::{bind, AcpProgram, BindingRequest},
-    },
+use nessa_acp::{
+    sessions::AcpConfig,
+    vendors::{bind, AcpProgram, BindingRequest},
 };
-use nessa_sdk::{
-    application::{
-        agent_execution::providers::ExecutableUseSnapshot,
-        dto::{ModalitiesDto, ModelMetadataDto, ReasoningDto},
-    },
-    domain::agent_execution::{
-        permissions::PermissionOfferPolicy,
-        prompts::{PromptContribution, PromptSource, PromptSourceKind},
-    },
-    infrastructure::clock::RuntimeClock,
+use nessa_agent_domain::agent_execution::{
+    permissions::PermissionOfferPolicy,
+    prompts::{PromptContribution, PromptSource, PromptSourceKind},
+};
+use nessa_agent_domain::{
+    agent_execution::prompts::SystemPrompt, common::value_objects::TokenLimits,
+    model_metadata::entities::ModelMetadata,
+};
+use nessa_agent_ports::agent_execution::{
+    executions::ExecutionAudit, providers::NativeHooksSwitch,
+};
+use nessa_agent_ports::{
+    agent_execution::providers::ExecutableUseSnapshot,
+    clock::RuntimeClock,
+    dto::{ModalitiesDto, ModelMetadataDto, ReasoningDto},
 };
 use nessa_types::agents::launch::AdmitAll;
 use std::{
@@ -105,13 +103,13 @@ fn model_request(root: &Path, provider: &str, model_id: &str) -> BindingRequest 
         provider_settings: Default::default(),
         workspace: root.into(),
         tools_enabled: true,
-        mcp_servers: nessa_sdk::infrastructure::acp::sessions::McpServerList::none(),
-        stand_ins: nessa_sdk::infrastructure::acp::sessions::StandInSessions::none(),
+        mcp_servers: nessa_acp::sessions::McpServerList::none(),
+        stand_ins: nessa_acp::sessions::StandInSessions::none(),
         permissions: PermissionOfferPolicy::once_only(),
-        refusal:
-            nessa_sdk::application::agent_execution::permissions::ConfiguredRefusal::continue_turn(),
+        refusal: nessa_agent_ports::agent_execution::permissions::ConfiguredRefusal::continue_turn(
+        ),
         permission_deadlines:
-            nessa_sdk::domain::agent_execution::permissions::PermissionDeadlinePolicy::standard(),
+            nessa_agent_domain::agent_execution::permissions::PermissionDeadlinePolicy::standard(),
         launch_timeout: Duration::from_secs(10),
         startup_timeout: Duration::from_secs(10),
         execution_timeout: None,
@@ -122,12 +120,12 @@ fn model_request(root: &Path, provider: &str, model_id: &str) -> BindingRequest 
         max_incoming_frame_bytes: 8192,
         images: None,
         clock: Arc::new(RuntimeClock::new()),
-        workspace_paths: Arc::new(nessa_sdk::infrastructure::workspace_paths::FilesystemPaths),
+        workspace_paths: Arc::new(nessa_acp::workspace_paths::FilesystemPaths),
         permission_rules: std::sync::Arc::new(
-            nessa_sdk::application::agent_execution::permissions::IdlePermissionRules,
+            nessa_agent_ports::agent_execution::permissions::IdlePermissionRules,
         ),
         review_notices: std::sync::Arc::new(
-            nessa_sdk::application::agent_execution::permissions::IdleReviewNotices,
+            nessa_agent_ports::agent_execution::permissions::IdleReviewNotices,
         ),
     };
     let prompt = SystemPrompt::new(vec![PromptContribution::new(
@@ -282,15 +280,16 @@ fn an_invalid_configuration_is_refused_before_any_credential_read() {
 #[cfg(unix)]
 #[tokio::test]
 async fn an_unused_kept_credential_context_reopens_without_native_history() {
-    use nessa_sdk::{
-        application::agent_execution::{
-            agents::{Agent, AttachmentRequest},
-            permissions::ActionContext,
-            sessions::{SessionManager, SessionStorage},
-        },
-        domain::agent_execution::{prompts::SystemPromptBuilder, sessions::SessionId},
-        infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock},
+    use nessa_agent_domain::agent_execution::{prompts::SystemPromptBuilder, sessions::SessionId};
+    use nessa_agent_engine::agent_execution::{
+        agents::{Agent, AttachmentRequest},
+        sessions::SessionManager,
     };
+    use nessa_agent_ports::agent_execution::{
+        permissions::ActionContext,
+        sessions::{RuntimeMessageCommitClock, SessionStorage},
+    };
+    use nessa_session_store::RecordStorage;
 
     fn actor(request: &str) -> ActionContext {
         ActionContext::new("fixture-host", "fixture-tests", request).unwrap()
@@ -581,7 +580,7 @@ fn gated_fixture(root: &Path, gate: Arc<RecordingGate>) -> Arc<LaunchedProvider>
     let mut config = template.config.clone();
     config.executable = ExecutableUseSnapshot::unmanaged("/usr/bin/python3".into());
     config.arguments = vec![fixture.into_os_string(), "system-prompt".into()];
-    let prompt = nessa_sdk::domain::agent_execution::prompts::SystemPromptBuilder::new()
+    let prompt = nessa_agent_domain::agent_execution::prompts::SystemPromptBuilder::new()
         .text(
             PromptSource::new(PromptSourceKind::Core, "nessa/system").unwrap(),
             "Core instructions.",
@@ -617,7 +616,7 @@ fn gated_fixture(root: &Path, gate: Arc<RecordingGate>) -> Arc<LaunchedProvider>
 /// recorded its group, and gives its lease back when it ends.
 #[tokio::test]
 async fn each_harness_process_is_admitted_and_holds_its_lease_while_it_runs() {
-    use nessa_sdk::application::agent_execution::providers::ProviderOpenRequest;
+    use nessa_agent_ports::agent_execution::providers::ProviderOpenRequest;
     let root = tempfile::tempdir().unwrap();
     let gate = recording_gate(false);
     let provider = gated_fixture(root.path(), gate.clone());
@@ -645,7 +644,7 @@ async fn each_harness_process_is_admitted_and_holds_its_lease_while_it_runs() {
 
 #[tokio::test]
 async fn a_refused_admission_starts_no_harness() {
-    use nessa_sdk::application::agent_execution::providers::ProviderOpenRequest;
+    use nessa_agent_ports::agent_execution::providers::ProviderOpenRequest;
     let root = tempfile::tempdir().unwrap();
     let gate = recording_gate(true);
     let provider = gated_fixture(root.path(), gate.clone());

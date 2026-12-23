@@ -1,6 +1,6 @@
 use super::ConversationService;
 use crate::application::AgentToolSource;
-use nessa_sdk::application::agent_execution::sessions::{PlanRecordError, PlanSteps};
+use nessa_agent_ports::agent_execution::sessions::{PlanRecordError, PlanSteps};
 
 /// Why `update_plan` did not record a plan.
 #[derive(Debug)]

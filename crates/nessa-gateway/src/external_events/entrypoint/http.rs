@@ -12,7 +12,7 @@ use axum::{
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use hmac::{Hmac, Mac};
-use nessa_sdk::application::agent_execution::commands::MutationFailure;
+use nessa_agent_ports::agent_execution::commands::MutationFailure;
 use serde::Deserialize;
 use serde_json::json;
 use sha2::Sha256;

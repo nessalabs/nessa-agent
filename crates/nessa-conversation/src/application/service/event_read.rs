@@ -3,18 +3,18 @@
 
 use super::{conversation_session, ConversationCaller, ConversationError, ConversationService};
 use crate::application::error_code;
-use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_domain::agent_execution::{
+    executions::{ExecutionOutcome, InvocationStage, SchedulingCause},
+    tools::ToolStatus,
+};
+use nessa_agent_ports::agent_execution::{
     executions::ExecutionUpdate,
     sessions::{
         CommittedEvent, CommittedEventCursor, CommittedEventData, CommittedEventReader, EventRead,
         EventReadError, EventStart, SessionChange, StorageError,
     },
 };
-use nessa_sdk::domain::agent_execution::{
-    executions::{ExecutionOutcome, InvocationStage, SchedulingCause},
-    tools::ToolStatus,
-};
+use nessa_conversation_core::ConversationId;
 use serde::Serialize;
 
 /// A refused read, preserving access failure separately from cursor/storage failure.

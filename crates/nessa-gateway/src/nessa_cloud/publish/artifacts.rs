@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_publish::application::{ArtifactProblem, ArtifactVersion, ArtifactVersions, Caller};
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 
 use crate::conversation::application::{
     ConversationCaller, ConversationError, ConversationService,

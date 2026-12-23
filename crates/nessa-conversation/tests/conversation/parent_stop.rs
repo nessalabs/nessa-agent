@@ -8,28 +8,30 @@ use crate::application::{
 };
 use crate::domain::Creation;
 use crate::infrastructure::{DurableOwnershipAudit, LocalThreadReports};
-use nessa_sdk::application::agent_execution::agents::{owed_turn_ids, resumed_turn_id, Resumed};
-use nessa_sdk::application::agent_execution::commands;
-use nessa_sdk::application::agent_execution::executions::{
-    ExecutionRequest, ExecutionUpdate, Submitter,
+use nessa_agent_domain::agent_execution::executions::{ExecutionOutcome, Resumption};
+use nessa_agent_domain::agent_execution::leases::{
+    LeaseCleanup, LeaseId, LeaseRefusal, LeaseTerms,
 };
-use nessa_sdk::application::agent_execution::providers::{
-    AgentProvider, CleanupReport, CloseOutcome, ExecutionReport, ObservationFailure,
-    ObservationFailureCause, ProviderExecutionReply, ProviderSessionState,
-};
-use nessa_sdk::application::agent_execution::sessions::StorageError;
-use nessa_sdk::application::agent_execution::subagents::{
-    CloseCommand, LiveCapacity, OwnershipAudit, OwnershipCoordinator, OwnershipDependencies,
-    OwnershipStore, PortFailure,
-};
-use nessa_sdk::domain::agent_execution::executions::{ExecutionOutcome, Resumption};
-use nessa_sdk::domain::agent_execution::leases::{LeaseCleanup, LeaseId, LeaseRefusal, LeaseTerms};
-use nessa_sdk::domain::agent_execution::prompts::{MessageSender, PromptText, UserMessage};
-use nessa_sdk::domain::agent_execution::subagents::{
+use nessa_agent_domain::agent_execution::prompts::{MessageSender, PromptText, UserMessage};
+use nessa_agent_domain::agent_execution::subagents::{
     HostActor, Initiator, LifetimeCause, LifetimeState, OwnershipEvidence, OwnershipMeaning,
     OwnershipSnapshot, SpawnProgress,
 };
-use nessa_sdk::infrastructure::session_storage::SqliteOwnershipStore;
+use nessa_agent_engine::agent_execution::agents::Resumed;
+use nessa_agent_engine::agent_execution::commands;
+use nessa_agent_engine::agent_execution::executions::Submitter;
+use nessa_agent_engine::agent_execution::subagents::{
+    CloseCommand, LiveCapacity, OwnershipCoordinator, OwnershipDependencies,
+};
+use nessa_agent_ports::agent_execution::agents::{owed_turn_ids, resumed_turn_id};
+use nessa_agent_ports::agent_execution::executions::{ExecutionRequest, ExecutionUpdate};
+use nessa_agent_ports::agent_execution::providers::{
+    AgentProvider, CleanupReport, CloseOutcome, ExecutionReport, ObservationFailure,
+    ObservationFailureCause, ProviderExecutionReply, ProviderSessionState,
+};
+use nessa_agent_ports::agent_execution::sessions::StorageError;
+use nessa_agent_ports::agent_execution::subagents::{OwnershipAudit, OwnershipStore, PortFailure};
+use nessa_session_store::SqliteOwnershipStore;
 use sha2::{Digest, Sha256};
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
@@ -91,7 +93,7 @@ fn source(parent: &ConversationId, execution: &str, request: &str) -> AgentToolS
         caller: caller(request),
         source: parent.clone(),
         execution: ExecutionId::new(execution).unwrap(),
-        lease: nessa_sdk::domain::agent_execution::leases::LeaseId::new("lease-1").unwrap(),
+        lease: nessa_agent_domain::agent_execution::leases::LeaseId::new("lease-1").unwrap(),
     }
 }
 async fn child(
@@ -2005,7 +2007,7 @@ async fn accepted_parent_stops_recover_each_targets_organization_for_one_princip
                     caller: recovery_caller_in_org(org, &format!("create-child-{org}")),
                     source: parent.clone(),
                     execution: ExecutionId::new(parent_execution.clone()).unwrap(),
-                    lease: nessa_sdk::domain::agent_execution::leases::LeaseId::new("lease-1")
+                    lease: nessa_agent_domain::agent_execution::leases::LeaseId::new("lease-1")
                         .unwrap(),
                 },
                 child.clone(),

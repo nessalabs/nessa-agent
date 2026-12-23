@@ -79,7 +79,7 @@ fn audit_worker_interruption_names_phase_without_fabricating_an_os_error() {
 #[test]
 fn failed_physical_execution_write_keeps_typed_refusal_and_safe_diagnostics() {
     use super::{ExecutionAuditFileWriter, PrivateExecutionAuditFileWriter};
-    use nessa_sdk::application::agent_execution::agents::AgentError;
+    use nessa_agent_ports::agent_execution::agents::AgentError;
     let directory = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
     let path = directory
         .path()

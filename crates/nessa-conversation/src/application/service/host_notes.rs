@@ -1,12 +1,13 @@
 use super::{conversation_session, load_conversation, ConversationService};
 use crate::application::{ConversationCaller, ConversationError, ConversationFuture};
-use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::application::agent_execution::sessions::{
-    CommittedSession, HostMark, NoteCandidates, NoteDelivery, NoteRecord, NoteRecordError,
-    NoteRequest, NoteState, NoteText, NoteWithdrawal, StorageError,
+use nessa_agent_domain::agent_execution::executions::Initiator;
+use nessa_agent_engine::agent_execution::sessions::{NoteRecordError, NoteWithdrawal};
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_agent_ports::agent_execution::sessions::{
+    CommittedSession, HostMark, NoteCandidates, NoteDelivery, NoteRecord, NoteRequest, NoteState,
+    NoteText, StorageError,
 };
-use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_conversation_core::ConversationId;
 use std::sync::Arc;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

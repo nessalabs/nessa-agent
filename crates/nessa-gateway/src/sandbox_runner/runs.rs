@@ -11,7 +11,17 @@ use std::{
     time::Duration,
 };
 
+use nessa_agent_domain::agent_execution::leases::{
+    LeaseCleanup, LeaseEndCause, LeaseId, LeaseRefusal,
+};
 use nessa_agent_launch::spec::{launch_spec, LaunchAgent};
+use nessa_agent_ports::agent_execution::{
+    agents::AgentError,
+    providers::{
+        CloseOutcome, HarnessCleanupFuture, HarnessControl, HarnessHost, HarnessLaunch,
+        HarnessMcpRelay, HarnessProcess,
+    },
+};
 use nessa_conversation::{
     application::{
         background_tasks::BackgroundRun, LeaseRelease, OrgSandboxes, SandboxFuture, SandboxOpen,
@@ -38,16 +48,6 @@ use nessa_sandbox::{
         runs::{Effect, Ended, EntryKind, Lost, Refused, RunTable, StopAsk},
     },
     InstanceKey, SandboxId,
-};
-use nessa_sdk::{
-    application::agent_execution::{
-        agents::AgentError,
-        providers::{
-            CloseOutcome, HarnessCleanupFuture, HarnessControl, HarnessHost, HarnessLaunch,
-            HarnessMcpRelay, HarnessProcess,
-        },
-    },
-    domain::agent_execution::leases::{LeaseCleanup, LeaseEndCause, LeaseId, LeaseRefusal},
 };
 use tokio::{
     io::{AsyncRead, AsyncWrite, ReadBuf},
