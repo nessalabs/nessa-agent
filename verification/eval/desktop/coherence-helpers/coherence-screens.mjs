@@ -72,7 +72,11 @@ const joinCardSources = [
 
 const SHARES = "src/desktop/shares/"
 
-const librarySources = ["src/desktop/library/"]
+const librarySources = [
+  "src/desktop/library/",
+  "src/desktop/ui/file-glyph/",
+  "src/desktop/ui/folder/",
+]
 
 const sharedProjectSources = [
   "shares-preview.html",
@@ -2559,6 +2563,18 @@ export const screens = [
     sources: librarySources,
   },
   {
+    name: "library-projects",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openLibrary(page)
+      await page.getByRole("tab", { name: "Projects" }).click()
+      await page.locator("[data-library-folder]").first().waitFor()
+    },
+    sources: librarySources,
+  },
+  {
     name: "issues-library",
     page: "/desktop.html",
     ready: css.workspace,
@@ -3216,7 +3232,7 @@ export const screens = [
     sources: [
       "src/desktop/issues/ui/projects-page.",
       "src/desktop/issues/ui/pinned-projects.",
-      "src/desktop/issues/ui/project-icons.ts",
+      "src/desktop/ui/folder/",
       "src/desktop/issues/ui/issues-sidebar.",
       "src/desktop/issues/ui/general-tabs.tsx",
       "src/desktop/issues/ui/issues-layout.tsx",

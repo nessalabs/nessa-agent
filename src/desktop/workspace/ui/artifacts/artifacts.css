@@ -51,15 +51,11 @@
   height: 40px;
   flex: none;
   place-items: center;
-  border: 1px solid var(--desktop-rim, var(--border));
-  border-radius: var(--desktop-radius-sm);
-  background: var(--desktop-surface-solid, var(--background));
-  color: var(--muted-foreground);
 }
 
 .artifact-chip-icon {
-  width: 20px;
-  height: 20px;
+  width: 32px;
+  height: 32px;
 }
 
 .artifact-chip-text {
@@ -160,10 +156,8 @@
 }
 
 .artifact-toolbar-icon {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  color: var(--muted-foreground);
+  width: 20px;
+  height: 20px;
 }
 
 .artifact-toolbar-title {

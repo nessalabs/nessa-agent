@@ -272,7 +272,7 @@
   position: absolute;
   z-index: 1;
   top: 0;
-  left: 50px;
+  left: calc(14px + 21px + 12px);
   right: 14px;
   height: 1px;
   background: color-mix(in oklab, var(--foreground) 6%, transparent);
