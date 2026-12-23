@@ -45,7 +45,10 @@ export default story(
     const one = listed.rows.find((row) => row.name === "one.md")
     assert.ok(one, "one.md is listed")
     assert.deepEqual(
-      await owner.artifacts.opened({ conversationId: chat, artifactId: one.artifactId }),
+      await owner.calls.artifacts.markOpened({
+        conversationId: chat,
+        artifactId: one.artifactId,
+      }),
       { marked: true },
     )
     plantUnreadableChats(artifactStoreFile(world.server.directory), UNREADABLE_CHATS)
@@ -60,7 +63,7 @@ export default story(
       let pages = 0
       do {
         const started = world.clock.wallNow()
-        const page = await owner.artifacts.library({ sort, limit: 50, cursor })
+        const page = await owner.calls.artifacts.list({ sort, limit: 50, cursor })
         const took = world.clock.wallNow() - started
         assert.ok(
           took < PAGE_BUDGET_MS,

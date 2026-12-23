@@ -19,6 +19,7 @@ import { sealTo } from "../hpke.ts"
 import { writeCloudConfig } from "../nessa-cloud-config.ts"
 import { returnFromSignIn } from "../sign-in-answer.ts"
 import { settled } from "../conversations.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const ADMISSION_CONTEXT = Buffer.from("nessa-hooks-admission-v1\0", "utf8")
 const WS_CHALLENGE_CONTEXT = Buffer.from("nessa-hooks-ws-v1\0", "utf8")
@@ -303,19 +304,16 @@ export default story(
 
       const ownerApp = await people.owner.app()
       const ownerClient = await people.owner.client()
-      const vault = await ownerClient.vault.status()
+      const vault = await ownerClient.calls.account.getVaultStatus()
       const passphrase = "eval-nessa-cloud-webhooks-passphrase"
       if (vault.state === "unconfigured") {
-        await ownerClient.vault.setup(passphrase)
+        await ownerClient.calls.account.createVault({ passphrase })
       } else if (vault.state === "locked") {
-        await ownerClient.vault.unlock(passphrase)
+        await ownerClient.calls.account.unlockVault({ passphrase })
       }
 
-      const conversationId = (await ownerApp.conversation.create({ agent: "codex" }))
-        .conversationId
-      await ownerApp.conversation.submit(
-        ownerApp.conversation.prepare(conversationId, "Webhook target chat"),
-      )
+      const conversationId = (await newChat(ownerApp, { agent: "codex" })).conversationId
+      await sendText(ownerApp, conversationId, "Webhook target chat")
       assert.equal(
         await settled(ownerApp, conversationId, "Webhook target chat", abort),
         "completed",
@@ -454,7 +452,7 @@ export default story(
 
       await waitFor(
         async () => {
-          const read = await ownerApp.conversation.read(conversationId)
+          const read = await ownerApp.calls.sessions.get({ conversationId })
           return JSON.stringify(read)
         },
         (serialized) => serialized.includes("HPKE live webhook delivery"),

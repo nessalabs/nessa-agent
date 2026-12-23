@@ -55,7 +55,7 @@ export default story(
         "the replayed sign-in refusal",
       )
       assert.equal(await opens(), beforeRetry)
-      const view = await client.conversation.read(conversationId)
+      const view = await client.calls.sessions.get({ conversationId })
       assert.equal(view.model, current.modelId)
       assert.equal(view.handoffs.length, 0)
       assert.equal(view.messages.length, 1)

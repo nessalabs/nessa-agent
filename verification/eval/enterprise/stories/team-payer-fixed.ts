@@ -12,6 +12,7 @@ import {
 import { setOrgOpenAiKey, withModelProvider } from "../fake-model-probe.ts"
 import { refusalCode, settleTurn } from "../group-turns.ts"
 import { createTeamProjectInWindow } from "../teams-window.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 const UI_TIMEOUT_MS = 15_000
 const LIST_TIMEOUT_MS = 30_000
@@ -24,10 +25,12 @@ async function waitConversationForPrompt(
 ): Promise<string> {
   const found = await waitFor(
     async () => {
-      const listed = await client.conversation.list({})
+      const listed = await client.calls.sessions.list()
       for (const each of listed.conversations) {
         if (each.channelId !== channelId) continue
-        const view = await client.conversation.read(each.conversationId).catch(() => null)
+        const view = await client.calls.sessions
+          .get({ conversationId: each.conversationId })
+          .catch(() => null)
         if (view?.messages.some((message) => message.userText === userText)) {
           return each.conversationId
         }
@@ -60,7 +63,7 @@ export default story(
       const admin = await people.owner.client()
       const base = `pf-${seed}`
 
-      const agentInfo = (await admin.agents.list()).agents.find(
+      const agentInfo = (await admin.calls.agents.list()).agents.find(
         (each) => each.agent === agents.codex.kind,
       )
       assert.ok(agentInfo?.defaultModel, "gateway offers codex with a default model")
@@ -68,27 +71,30 @@ export default story(
       const otherModel = agentInfo.models.find((each) => each.modelId !== defaultModel)
       assert.ok(otherModel, `codex offers a second model beside ${defaultModel}`)
 
-      const listed = await admin.groups.list()
+      const listed = await admin.calls.organization.listGroups()
       const root = listed.groups.find((each) => each.parentId === null)
       assert.ok(root, "organization has a root group")
       await setOrgOpenAiKey(admin, root.id, `${base}-org-key`)
 
       const teamName = `${base} team`
-      const team = await admin.groups.create(
-        (await admin.groups.list()).revision,
-        root.id,
-        teamName,
-      )
-      const session = await admin.auth.session()
+      const team = await admin.calls.organization.createGroup({
+        revision: (await admin.calls.organization.listGroups()).revision,
+        parentId: root.id,
+        name: teamName,
+      })
+      const session = await admin.calls.connection.get()
       assert.ok(session.membershipId, "owner has a membership id")
-      await admin.groups.addMember(
-        (await admin.groups.list()).revision,
-        team.groupId,
-        session.membershipId,
-      )
+      await admin.calls.organization.addGroupMember({
+        revision: (await admin.calls.organization.listGroups()).revision,
+        groupId: team.groupId,
+        membershipId: session.membershipId,
+      })
 
-      const { revision: profileRev } = await admin.team.profiles(team.groupId)
-      const saved = await admin.team.saveProfile(profileRev, {
+      const { revision: profileRev } = await admin.calls.organization.listAgentProfiles({
+        ownerId: team.groupId,
+      })
+      const saved = await admin.calls.organization.saveAgentProfile({
+        revision: profileRev,
         ownerId: team.groupId,
         name: `${base} profile`,
         agent: "codex",
@@ -104,7 +110,7 @@ export default story(
         await createTeamProjectInWindow(page, projectName, teamName)
         const channel = await waitFor(
           async () =>
-            (await admin.channels.list()).channels.find(
+            (await everyProject(admin)).channels.find(
               (each) => each.name === projectName,
             ),
           (found) => found !== undefined,
@@ -138,13 +144,13 @@ export default story(
           "fallback turn completes",
         )
 
-        const fallbackView = await admin.conversation.read(conversationId)
+        const fallbackView = await admin.calls.sessions.get({ conversationId })
         assert.equal(
           fallbackView.runtime?.model,
           otherModel.modelId,
           "team chat runs its turn on its profile's model",
         )
-        const windowSession = await (await people.owner.app()).auth.session()
+        const windowSession = await (await people.owner.app()).calls.connection.get()
         const firstFacts = fallbackView.messages.find(
           (each) => each.userText === firstPrompt,
         )?.turnFacts
@@ -155,13 +161,17 @@ export default story(
         assert.equal(firstFacts?.payerFallback, true)
         assert.equal(firstFacts?.profileId, saved.profileId)
 
-        const teamAccount = await admin.modelAccounts.get(team.groupId)
-        await admin.modelAccounts.setKey(
-          `${base}-team-key`,
-          teamAccount.revision,
-          team.groupId,
-          "openai",
-          provider.key(`${base}-team`),
+        const teamAccount = await admin.calls.account.listModelKeys({
+          groupId: team.groupId,
+        })
+        await admin.calls.account.setModelKey(
+          {
+            revision: teamAccount.revision,
+            groupId: team.groupId,
+            provider: "openai",
+            apiKey: provider.key(`${base}-team`),
+          },
+          { requestId: `${base}-team-key` },
         )
 
         const dock = page.locator("[data-pane-key][data-pane-focused]")
@@ -177,7 +187,7 @@ export default story(
           "team-paid turn completes",
         )
 
-        const keyedView = await admin.conversation.read(conversationId)
+        const keyedView = await admin.calls.sessions.get({ conversationId })
         const secondFacts = keyedView.messages.find(
           (each) => each.userText === secondPrompt,
         )?.turnFacts
@@ -194,24 +204,24 @@ export default story(
         assert.equal(earlierFacts?.payerFallback, true)
 
         assert.equal(
-          await refusalCode(admin.conversation.setModel(conversationId, defaultModel)),
+          await refusalCode(
+            admin.calls.sessions.setModel({ conversationId, model: defaultModel }),
+          ),
           "profile_not_usable",
           "changing a team chat's model directly is refused profile_not_usable",
         )
 
-        const teamAfter = await admin.modelAccounts.get(team.groupId)
-        await admin.modelAccounts.clearKey(
-          `${base}-team-clear`,
-          teamAfter.revision,
-          team.groupId,
-          "openai",
+        const teamAfter = await admin.calls.account.listModelKeys({
+          groupId: team.groupId,
+        })
+        await admin.calls.account.deleteModelKey(
+          { revision: teamAfter.revision, groupId: team.groupId, provider: "openai" },
+          { requestId: `${base}-team-clear` },
         )
-        const rootAfter = await admin.modelAccounts.get(root.id)
-        await admin.modelAccounts.clearKey(
-          `${base}-root-clear`,
-          rootAfter.revision,
-          root.id,
-          "openai",
+        const rootAfter = await admin.calls.account.listModelKeys({ groupId: root.id })
+        await admin.calls.account.deleteModelKey(
+          { revision: rootAfter.revision, groupId: root.id, provider: "openai" },
+          { requestId: `${base}-root-clear` },
         )
 
         const missingPrompt = `no key turn ${seed}`
@@ -223,7 +233,7 @@ export default story(
           AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
           "unsent row to appear when no model key exists",
         )
-        const afterMissing = await admin.conversation.read(conversationId)
+        const afterMissing = await admin.calls.sessions.get({ conversationId })
         assert.ok(
           !afterMissing.messages.some((each) => each.userText === missingPrompt),
           "a message with no model key anywhere is never saved as a turn",

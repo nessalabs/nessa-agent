@@ -99,7 +99,7 @@ export default story(
           if (random.int(2) === 0) await reaches(name())
         }
         await reaches(name())
-        const listed = await client.agents.list()
+        const listed = await client.calls.agents.list()
         assert.deepEqual(told.at(-1), listed)
         for (const [at, later] of told.entries()) {
           const earlier = told[at - 1]

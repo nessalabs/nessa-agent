@@ -37,12 +37,10 @@ export default story(
       [people.commenter, "comment"],
       [people.reader, "read"],
     ] as const) {
-      await owner.shares.grant({
-        requestId: randomUUID(),
-        resource,
-        subject: { kind: "person", id: who.principalId },
-        access,
-      })
+      await owner.calls.sharing.setShare(
+        { resource, subject: { kind: "person", id: who.principalId }, access },
+        { requestId: randomUUID() },
+      )
     }
     const ask = {
       conversationId: chat,
@@ -50,24 +48,32 @@ export default story(
       version: 1,
       text: "From a comment share.",
     }
-    const written = await commenter.artifacts.comment({ ...ask, requestId: "same" })
+    const written = await commenter.calls.artifacts.addComment(
+      { ...ask },
+      { requestId: "same" },
+    )
     assert.equal(
       written.comment.author.person,
       people.commenter.principalId,
       "the comment is the share holder's",
     )
-    const theirs = await owner.artifacts.comment({ ...ask, requestId: "same" })
+    const theirs = await owner.calls.artifacts.addComment(
+      { ...ask },
+      { requestId: "same" },
+    )
     assert.notEqual(
       theirs.comment.commentId,
       written.comment.commentId,
       "one request id from two people makes two threads",
     )
     assert.equal(
-      await refusalCode(reader.artifacts.comment({ ...ask, requestId: randomUUID() })),
+      await refusalCode(
+        reader.calls.artifacts.addComment({ ...ask }, { requestId: randomUUID() }),
+      ),
       "forbidden",
       "a read share does not comment",
     )
-    const { comments } = await reader.artifacts.comments({
+    const { comments } = await reader.calls.artifacts.listComments({
       conversationId: chat,
       artifactId: plan.artifactId,
     })

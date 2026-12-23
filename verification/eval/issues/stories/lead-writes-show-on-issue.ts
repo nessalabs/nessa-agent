@@ -22,12 +22,14 @@ export default story(
   async ({ people, agents, abort }) => {
     const agent = agents[LEAD_AGENT]
     await asOwner(people, async (client) => {
-      const created = await client.issues.create({
-        projectId: "default",
-        title: "Lead works through issue tools",
-        description: "Verify plan, move to review, and split.",
-        startLead: { agent: LEAD_AGENT },
-      })
+      const created = (
+        await client.calls.issues.create({
+          projectId: "default",
+          title: "Lead works through issue tools",
+          description: "Verify plan, move to review, and split.",
+          startLead: { agent: LEAD_AGENT },
+        })
+      ).issue
       const leadId = created.lead?.threadId
       assert.ok(leadId, "created issue has no lead thread")
       const briefView = await waitForBrief(client, leadId, created, abort)
@@ -88,7 +90,7 @@ export default story(
       const again = said.again as { issue?: { status?: string } } | undefined
       assert.equal(again?.issue?.status, "review")
 
-      const readBack = await client.issues.read(created.issueId)
+      const readBack = await client.calls.issues.get({ issue: created.issueId })
       assert.equal(readBack.issue.status, "review")
       assert.equal(readBack.issue.childCount, 1)
       const planned = readBack.entries.find((each) => each.entryId === plan?.entryId)

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, mock, story } from "../../src/index.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 type Config = {
   agents: { runtimes: Record<string, { command: string; args: string[] }> }
@@ -39,7 +40,7 @@ export default story(
     launchThroughDyingProgram(world.gateway.namespace)
     await world.server.restart()
     const client = await people.owner.connect({ app: true })
-    const refused = await client.conversation.create({ agent: "opencode" }).then(
+    const refused = await newChat(client, { agent: "opencode" }).then(
       () => undefined,
       (error: { code?: string; message?: string }) => error,
     )

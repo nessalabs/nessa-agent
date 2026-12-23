@@ -57,7 +57,7 @@ export default story(
       assert.deepEqual(others, [], "one press makes one page")
       assert.ok(made.url.startsWith("http://trip-eval-octo.localhost:"), made.url)
       assert.equal(cloud.served(made.page, "index.html"), TRIP)
-      const { pages } = await owner.pages.list()
+      const { pages } = await owner.calls.cloud.listPages()
       assert.deepEqual(
         pages.map(({ url, state, access }) => ({ url, state, access })),
         [{ url: made.url, state: "live", access: "public" }],

@@ -3,6 +3,7 @@ import type { Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { closeSettings, openSettings } from "../../src/window-settings.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 const WORKSPACE = "[data-workspace]"
 const PANE = "[data-pane-key]"
@@ -189,10 +190,10 @@ export default story(
           { do: "end" },
         ],
       })
-      await client.conversation.submit(client.conversation.prepare(chatId, label))
+      await sendText(client, chatId, label)
       await waitFor(
         async () => {
-          const view = await client.conversation.read(chatId)
+          const view = await client.calls.sessions.get({ conversationId: chatId })
           return view.messages.some(
             (message) => message.userText === label && message.status === "running",
           )

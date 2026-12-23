@@ -69,7 +69,7 @@ export default story(
     )
 
     const client = await people.owner.app()
-    const status = JSON.stringify(await client.agents.runtimeStatus())
+    const status = JSON.stringify(await client.calls.agents.listRuntimes())
     assert.ok(!status.includes(KEY_VALUE), "runtime status names no key value")
 
     const codex = world.agent("codex")

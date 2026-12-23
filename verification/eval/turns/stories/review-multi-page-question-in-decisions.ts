@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, openChat } from "../pages/chat.ts"
 import { STEP_MS, replyText, seedConversation, waitForTurn } from "../turns.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 const THREE_PAGE_QUESTION = {
   message: "Three things before publishing the release notes",
@@ -60,10 +61,10 @@ export default story(
       ],
     })
     const prompt = "ask three release-notes questions"
-    await client.conversation.submit(client.conversation.prepare(conversationId, prompt))
+    await sendText(client, conversationId, prompt)
 
     const rowQuestions = async () => {
-      const { conversations } = await client.conversation.list({})
+      const { conversations } = await client.calls.sessions.list()
       return conversations.find((each) => each.conversationId === conversationId)
         ?.questions
     }

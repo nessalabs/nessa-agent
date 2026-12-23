@@ -14,6 +14,7 @@ import {
   CONVERSATION_VIEWS,
   conversationRecords,
 } from "../../turns/records/conversations.ts"
+import { newChat, preparedMessage, sendText } from "../../src/client-steps.ts"
 
 const TERMINAL = new Set(["completed", "failed", "cancelled"])
 
@@ -69,34 +70,35 @@ const sendEnterpriseTurn: Action = {
     let conversationId =
       ids.length > 0 && random.next() < 0.7 ? random.pick(ids) : undefined
     if (conversationId === undefined) {
-      const created = await client.conversation
-        .create({ agent: "codex" })
-        .catch(() => null)
+      const created = await newChat(client, { agent: "codex" }).catch(() => null)
       if (!created) return
       conversationId = created.conversationId
       ids.push(conversationId)
     } else {
-      const reachable = await client.conversation.read(conversationId).catch(() => null)
+      const reachable = await client.calls.sessions
+        .get({ conversationId })
+        .catch(() => null)
       if (!reachable) return
     }
     const token = `ent-chaos-${random.int(1_000_000)}`
-    const prepared = client.conversation.prepare(conversationId, `Prompt ${token}`)
+    const prepared = await preparedMessage(conversationId, `Prompt ${token}`)
     await queueTurnOrSkip(codex, {
       steps: [{ do: "text", chunks: [`Reply ${token}`] }, { do: "end" }],
     })
-    const submitted = await client.conversation
-      .submit(prepared)
+    const submitted = await client.chat
+      .send(prepared)
       .then(() => true)
       .catch(() => false)
     if (!submitted) {
       await waitFor(
         async () =>
-          (await client.conversation.read(conversationId).catch(() => null)) !== null,
+          (await client.calls.sessions.get({ conversationId }).catch(() => null)) !==
+          null,
         (up) => up,
         context.abort,
         "gateway to recover before retrying enterprise chaos turn",
       )
-      await client.conversation.submit(prepared).catch(() => undefined)
+      await client.chat.send(prepared).catch(() => undefined)
     }
   },
 }
@@ -112,11 +114,15 @@ const createTeamGroup: Action = {
   name: "create-team-group",
   async run(context, random) {
     const client = await context.people.owner.client()
-    const listed = await client.groups.list().catch(() => null)
+    const listed = await client.calls.organization.listGroups().catch(() => null)
     const root = listed?.groups.find((each) => each.parentId === null)
     if (!listed || !root) return
-    await client.groups
-      .create(listed.revision, root.id, `chaos-team-${random.int(1_000_000)}`)
+    await client.calls.organization
+      .createGroup({
+        revision: listed.revision,
+        parentId: root.id,
+        name: `chaos-team-${random.int(1_000_000)}`,
+      })
       .catch(() => undefined)
   },
 }
@@ -127,11 +133,11 @@ async function settleAtRest(context: CheckContext): Promise<void> {
 
   const hasMessage = await waitFor(
     async () => {
-      const listed = await client.conversation.list().catch(() => null)
+      const listed = await client.calls.sessions.list().catch(() => null)
       if (!listed) return undefined
       for (const summary of listed.conversations) {
-        const view = await client.conversation
-          .read(summary.conversationId)
+        const view = await client.calls.sessions
+          .get({ conversationId: summary.conversationId })
           .catch(() => null)
         if (!view) return undefined
         if (view.messages.length > 0) return true
@@ -144,23 +150,21 @@ async function settleAtRest(context: CheckContext): Promise<void> {
   )
 
   if (!hasMessage) {
-    const created = await client.conversation.create({ agent: "codex" })
+    const created = await newChat(client, { agent: "codex" })
     ids.push(created.conversationId)
     await queueTurnOrSkip(context.world.agent("codex"), {
       steps: [{ do: "text", chunks: ["Baseline settled turn."] }, { do: "end" }],
     })
-    await client.conversation.submit(
-      client.conversation.prepare(created.conversationId, "baseline settle prompt"),
-    )
+    await sendText(client, created.conversationId, "baseline settle prompt")
   }
 
   await waitFor(
     async () => {
-      const listed = await client.conversation.list().catch(() => null)
+      const listed = await client.calls.sessions.list().catch(() => null)
       if (!listed) return false
       for (const summary of listed.conversations) {
-        const view = await client.conversation
-          .read(summary.conversationId)
+        const view = await client.calls.sessions
+          .get({ conversationId: summary.conversationId })
           .catch(() => null)
         if (!view) return false
         if (view.permissions.length > 0 || view.pending.length > 0) return false

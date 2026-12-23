@@ -48,15 +48,23 @@ export default story(
     assert.notEqual(people.ada.principalId, people.bea.principalId)
 
     const ada = await people.ada.client()
-    const listed = await ada.groups.list()
+    const listed = await ada.calls.organization.listGroups()
     const root = listed.groups.find((group) => group.parentId === null)
     assert.ok(root, "hosted admin sees the organization root group")
-    const created = await ada.groups.create(listed.revision, root.id, "hosted-team")
+    const created = await ada.calls.organization.createGroup({
+      revision: listed.revision,
+      parentId: root.id,
+      name: "hosted-team",
+    })
     assert.ok(created.groupId, "hosted admin can create a group")
 
     const bea = await people.bea.client()
     await assert.rejects(
-      bea.groups.create(created.revision, root.id, "member-team"),
+      bea.calls.organization.createGroup({
+        revision: created.revision,
+        parentId: root.id,
+        name: "member-team",
+      }),
       "hosted member cannot create a group",
     )
   },

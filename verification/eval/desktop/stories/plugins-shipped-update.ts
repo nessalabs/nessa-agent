@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openSettings } from "../../src/window-settings.ts"
 import { activity } from "../apps.ts"
+import { openedPackage, sentPackage } from "../../src/client-steps.ts"
 
 const STUDENT = "student-workspace"
 const CARD = `[data-plugin="app:${STUDENT}"]`
@@ -17,11 +18,20 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.client()
-    const catalogue = await owner.apps.catalogue()
+    const catalogue = (await owner.calls.plugins.listCatalog()).entries
     const shipped = catalogue.find((each) => each.appId === STUDENT)
     assert.ok(shipped, "the gateway offers Student workspace")
-    const bundled = await owner.apps.catalogueRead(STUDENT, shipped.digest)
-    await owner.apps.install(bundled.package, shipped.digest, randomUUID())
+    const bundled = await openedPackage(
+      owner,
+      owner.calls.plugins.getCatalogPackage({ appId: STUDENT, digest: shipped.digest }),
+    )
+    await owner.calls.plugins.install(
+      {
+        transfer: await sentPackage(owner, bundled.package),
+        reviewedDigest: shipped.digest,
+      },
+      { requestId: randomUUID() },
+    )
     const live = (digest: string) =>
       waitFor(
         () => activity(owner, STUDENT),
@@ -40,8 +50,11 @@ export default story(
         JSON.stringify({ ...manifest, packageVersion: "0.0.1" }),
       ).toString("base64"),
     }
-    const reviewed = await owner.apps.review(other)
-    await owner.apps.update(other, randomUUID(), {
+    const reviewed = await owner.calls.plugins.review({
+      transfer: await sentPackage(owner, other),
+    })
+    await owner.calls.plugins.update({
+      transfer: await sentPackage(owner, other),
       reviewedDigest: reviewed.digest,
       turnedOff: [],
     })

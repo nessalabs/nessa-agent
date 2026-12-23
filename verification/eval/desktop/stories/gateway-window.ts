@@ -5,6 +5,7 @@ import type { Page } from "playwright"
 import { gatewayHost } from "../../src/desktop-host.mjs"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const CHAT_AREA = ".workspace-chat"
 const MESSAGE = ".workspace-message"
@@ -78,13 +79,11 @@ export default story(
     await agent.queueTurn({
       steps: [{ do: "text", chunks: [firstReply] }, { do: "end" }],
     })
-    await client.conversation.create({ conversationId, agent: agent.kind })
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, firstPrompt),
-    )
+    await newChat(client, { conversationId, agent: agent.kind })
+    await sendText(client, conversationId, firstPrompt)
     await waitFor(
       async () => {
-        const view = await client.conversation.read(conversationId)
+        const view = await client.calls.sessions.get({ conversationId })
         return view.messages.some((message) => message.status === "completed")
       },
       (done) => done,
@@ -92,7 +91,7 @@ export default story(
       "initial gateway conversation turn to settle",
     )
 
-    const { conversations } = await client.conversation.list({})
+    const { conversations } = await client.calls.sessions.list()
     const title = conversations.find(
       (each) => each.conversationId === conversationId,
     )?.title
@@ -214,19 +213,17 @@ export default story(
 
       const secondPrompt = "live follow-up from external client"
       const secondReply = "live follow-up reply without reload"
-      const beforeLive = await client.conversation.read(conversationId)
+      const beforeLive = await client.calls.sessions.get({ conversationId })
       const seenBeforeLive = new Set(
         beforeLive.messages.map((message) => message.executionId),
       )
       await agent.queueTurn({
         steps: [{ do: "text", chunks: [secondReply] }, { do: "end" }],
       })
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, secondPrompt),
-      )
+      await sendText(client, conversationId, secondPrompt)
       await waitFor(
         async () => {
-          const view = await client.conversation.read(conversationId)
+          const view = await client.calls.sessions.get({ conversationId })
           return view.messages.some(
             (message) =>
               !seenBeforeLive.has(message.executionId) && message.status === "completed",

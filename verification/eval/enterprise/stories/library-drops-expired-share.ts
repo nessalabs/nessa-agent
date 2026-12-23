@@ -14,6 +14,7 @@ import { cardsShown, chooseFilter, openLibrary } from "../../desktop/pages/libra
 import { publish, writeFile } from "../../desktop/steps/artifacts.ts"
 import { refusalCode } from "../group-turns.ts"
 import { lookAgain } from "../share-window.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 const SHARE_LASTS_MS = 20_000
 const UI_TIMEOUT_MS = 45_000
@@ -44,7 +45,7 @@ export default story(
     const sharer = await people.sharer.client()
     const reader = await people.reader.client()
     const conversationId = randomUUID()
-    await sharer.conversation.create({ conversationId, agent: agents.codex.kind })
+    await newChat(sharer, { conversationId, agent: agents.codex.kind })
     await runTurn(
       sharer,
       world.agent("codex"),
@@ -54,13 +55,15 @@ export default story(
       "published",
       abort,
     )
-    await sharer.shares.grant({
-      requestId: `${conversationId}-reader`,
-      resource: { kind: "conversation", id: conversationId },
-      subject: { kind: "person", id: people.reader.principalId },
-      access: "read",
-      endsAtMs: world.clock.wallNow() + SHARE_LASTS_MS,
-    })
+    await sharer.calls.sharing.setShare(
+      {
+        resource: { kind: "conversation", id: conversationId },
+        subject: { kind: "person", id: people.reader.principalId },
+        access: "read",
+        endsAtMs: world.clock.wallNow() + SHARE_LASTS_MS,
+      },
+      { requestId: `${conversationId}-reader` },
+    )
 
     const readerWindow = await people.reader.window("chromium")
     const { page } = readerWindow
@@ -82,7 +85,7 @@ export default story(
       )
 
       await waitFor(
-        () => refusalCode(reader.conversation.read(conversationId)),
+        () => refusalCode(reader.calls.sessions.get({ conversationId })),
         (status) => status !== "allowed",
         AbortSignal.any([abort, AbortSignal.timeout(SHARE_LASTS_MS + UI_TIMEOUT_MS)]),
         "the share to end",

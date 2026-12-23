@@ -12,6 +12,7 @@ import {
 } from "../artifacts.ts"
 import { refusal } from "../conversations.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
+import { everyVersion } from "../../src/client-steps.ts"
 
 const MAX_VERSIONS: number = JSON.parse(
   readFileSync(join(repoRoot, "protocol/product/v1.json"), "utf8"),
@@ -56,7 +57,7 @@ export default story(
       ),
       "version_cap",
     )
-    const { versions } = await owner.artifacts.versions({
+    const { versions } = await everyVersion(owner, {
       conversationId: chat,
       artifactId: log.artifactId,
     })

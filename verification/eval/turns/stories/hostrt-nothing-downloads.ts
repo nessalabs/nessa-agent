@@ -58,7 +58,7 @@ function seedOldStore(root: string): string[] {
 }
 
 async function resolved(client: PersonClient) {
-  const { agents } = await client.agents.runtimeStatus()
+  const { agents } = await client.calls.agents.listRuntimes()
   return agents.map(({ agent, state, path, version }) => ({
     agent,
     state,

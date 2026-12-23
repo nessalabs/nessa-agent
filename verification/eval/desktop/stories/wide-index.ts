@@ -4,6 +4,7 @@ import type { WebSocket as PlaywrightWebSocket } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const CHATS = 120
 const CHANGE_BYTES = 4_096
@@ -62,21 +63,21 @@ export default story(
     }))
 
     for (const { conversationId, text, title } of chats) {
-      await client.conversation.create({ conversationId, agent: agent.kind })
+      await newChat(client, { conversationId, agent: agent.kind })
       await agent.queueTurn({
         steps: [{ do: "text", chunks: [text] }, { do: "end" }],
       })
-      await client.conversation.submit(client.conversation.prepare(conversationId, text))
+      await sendText(client, conversationId, text)
       await waitFor(
         async () => {
-          const view = await client.conversation.read(conversationId)
+          const view = await client.calls.sessions.get({ conversationId })
           return view.messages.some((message) => message.status === "completed")
         },
         (done) => done,
         abort,
         `wide chat ${title} to settle`,
       )
-      await client.conversation.rename(conversationId, title)
+      await client.calls.sessions.rename({ conversationId, title })
     }
 
     const sockets: PlaywrightWebSocket[] = []
@@ -158,7 +159,10 @@ export default story(
     const renamed = chats[1]
     const updatedTitle = `${renamed.title} renamed`
     const before = listed.length
-    await client.conversation.rename(renamed.conversationId, updatedTitle)
+    await client.calls.sessions.rename({
+      conversationId: renamed.conversationId,
+      title: updatedTitle,
+    })
     await waitFor(
       () =>
         chatRow(page, renamed.conversationId).filter({ hasText: updatedTitle }).count(),

@@ -8,6 +8,7 @@ import {
   waitForNoticeTakenBack,
 } from "../pages/chat.ts"
 import { STEP_MS, seedConversation, waitForTurn } from "../turns.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 const ASK = {
   question: "Keep the old token format?",
@@ -50,7 +51,7 @@ export default story(
       "named chat that calls ask_owner",
       abort,
     )
-    const listed = (await client.conversation.list({})).conversations.find(
+    const listed = (await client.calls.sessions.list()).conversations.find(
       (each) => each.conversationId === askedId,
     )
     const title = listed?.title
@@ -81,12 +82,12 @@ export default story(
         ],
       })
       const beforeAsk = new Set(
-        (await client.conversation.read(askedId)).messages.map(
+        (await client.calls.sessions.get({ conversationId: askedId })).messages.map(
           (each) => each.executionId,
         ),
       )
       const askPrompt = "ask owner one decision"
-      await client.conversation.submit(client.conversation.prepare(askedId, askPrompt))
+      await sendText(client, askedId, askPrompt)
       const { view: afterAsk, turn: askTurn } = await waitForTurn(
         client,
         askedId,
@@ -98,7 +99,7 @@ export default story(
       assert.equal(askTurn.status, "completed")
 
       const rowAsk = async () => {
-        const { conversations } = await client.conversation.list({})
+        const { conversations } = await client.calls.sessions.list()
         return conversations.find((each) => each.conversationId === askedId)?.ask
       }
       const ask = await waitFor(

@@ -3,9 +3,10 @@ import type { PersonClient } from "../../src/api.ts"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { settled } from "../conversations.ts"
 import { chooseOnRow, rowCount, rowTitled, sendInChat } from "../pages/rows.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const title = async (client: PersonClient, id: string) =>
-  (await client.conversation.list({})).conversations.find(
+  (await client.calls.sessions.list()).conversations.find(
     (row) => row.conversationId === id,
   )?.title
 
@@ -18,8 +19,8 @@ export default story(
   },
   async ({ people, abort }) => {
     const owner = await people.owner.app()
-    const id = (await owner.conversation.create({ agent: "codex" })).conversationId
-    await owner.conversation.submit(owner.conversation.prepare(id, "before the rename"))
+    const id = (await newChat(owner, { agent: "codex" })).conversationId
+    await sendText(owner, id, "before the rename")
     assert.equal(await settled(owner, id, "before the rename", abort), "completed")
     const window = await people.owner.window("chromium")
     await waitFor(

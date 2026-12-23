@@ -11,6 +11,7 @@ import {
   waitForBrief,
 } from "../turns.ts"
 import { LEAD_AGENT, WITH_PROJECTS, agentWorld } from "../world.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -23,27 +24,31 @@ export default story(
     const agent = agents[LEAD_AGENT]
     await asOwner(people, async (client) => {
       const nextLead = randomUUID()
-      await client.conversation.create({ conversationId: nextLead, agent: LEAD_AGENT })
+      await newChat(client, { conversationId: nextLead, agent: LEAD_AGENT })
       await sendAndSettle(client, nextLead, "Ready to take over", new Set(), abort)
 
-      const created = await client.issues.create({
-        projectId: "default",
-        title: "Old lead late write refused",
-        startLead: { agent: LEAD_AGENT },
-      })
+      const created = (
+        await client.calls.issues.create({
+          projectId: "default",
+          title: "Old lead late write refused",
+          startLead: { agent: LEAD_AGENT },
+        })
+      ).issue
       const oldLead = created.lead?.threadId
       assert.ok(oldLead, "created issue has no lead thread")
       const oldBrief = await waitForBrief(client, oldLead, created, abort)
       const oldSeen = new Set(oldBrief.messages.map((each) => each.executionId))
 
-      const beforeHand = await client.issues.read(created.issueId)
-      const handed = await client.issues.handOff({
-        issue: created.issueId,
-        version: beforeHand.issue.version,
-        threadId: nextLead,
-      })
+      const beforeHand = await client.calls.issues.get({ issue: created.issueId })
+      const handed = (
+        await client.calls.issues.setLead({
+          issue: created.issueId,
+          version: beforeHand.issue.version,
+          threadId: nextLead,
+        })
+      ).issue
       await waitForBrief(client, nextLead, handed, abort)
-      const afterHand = await client.issues.read(created.issueId)
+      const afterHand = await client.calls.issues.get({ issue: created.issueId })
       const handedAt = afterHand.entries.findIndex(
         (each) => each.event?.change === "handedTo" && each.event.threadId === nextLead,
       )
@@ -88,7 +93,7 @@ export default story(
           `old lead late ${name} answered ${JSON.stringify(result)}`,
         )
       }
-      const afterLate = await client.issues.read(created.issueId)
+      const afterLate = await client.calls.issues.get({ issue: created.issueId })
       const lateEntries = afterLate.entries
         .slice(handedAt + 1)
         .filter((each) => each.author.kind === "thread" && each.author.id === oldLead)

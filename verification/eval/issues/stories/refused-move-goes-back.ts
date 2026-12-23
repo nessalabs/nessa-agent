@@ -49,7 +49,9 @@ export default story(
   },
   async ({ people }) => {
     const opened = await asApp(people, (client) =>
-      client.issues.create({ projectId: "default", title: TITLE }),
+      client.calls.issues
+        .create({ projectId: "default", title: TITLE })
+        .then(({ issue }) => issue),
     )
     const window = await ownerWindow(people)
     const page = window.page
@@ -68,11 +70,9 @@ export default story(
     await codex.waitFor()
     feed.hold()
     const renamed = await asApp(people, (client) =>
-      client.issues.update({
-        issue: opened.issueId,
-        version: opened.version,
-        title: RENAMED,
-      }),
+      client.calls.issues
+        .update({ issue: opened.issueId, version: opened.version, title: RENAMED })
+        .then(({ issue }) => issue),
     )
     await codex.click()
     feed.release()
@@ -85,7 +85,9 @@ export default story(
       await notice.textContent(),
       "It changed since you moved it. It is back where it is now.",
     )
-    const stored = await asApp(people, (client) => client.issues.read(opened.issueId))
+    const stored = await asApp(people, (client) =>
+      client.calls.issues.get({ issue: opened.issueId }),
+    )
     assert.equal(stored.issue.status, "todo")
     assert.equal(stored.issue.version, renamed.version)
     assert.equal(stored.issue.lead, undefined)

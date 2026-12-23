@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { pickModel } from "../../turns/pages/chat.ts"
 import { makeChannel } from "../../turns/pages/channels.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 const SIDEBAR_NAV = ".workspace-sidebar nav"
 const PROJECT_NAME = "Defaults Eval"
@@ -22,7 +23,7 @@ export default story(
     const { page } = window
     try {
       const made = await makeChannel(page, client, { name: PROJECT_NAME }, abort)
-      const catalogue = await client.agents.list()
+      const catalogue = await client.calls.agents.list()
       const target = catalogue.agents
         .flatMap((entry) => entry.models.map((model) => ({ agent: entry.agent, model })))
         .find(({ agent, model }) => agent !== made.agent || model.modelId !== made.model)
@@ -62,7 +63,7 @@ export default story(
       await pickModel(page, control, target.model.displayName)
       await waitFor(
         async () => {
-          const { channels } = await client.channels.list()
+          const { channels } = await everyProject(client)
           return channels.find((channel) => channel.channelId === made.channelId)
         },
         (kept) => kept?.agent === target.agent && kept.model === target.model.modelId,

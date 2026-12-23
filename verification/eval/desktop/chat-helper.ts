@@ -5,6 +5,7 @@ import type { PersonClient } from "../src/api.ts"
 import { waitFor } from "../src/index.ts"
 import { AGENT } from "./apps.ts"
 import { settled } from "./conversations.ts"
+import { newChat, sendText, sentPackage } from "../src/client-steps.ts"
 
 export const CHAT_HELPER = "chat-helper"
 
@@ -65,14 +66,19 @@ export async function chatsAndHelper(
   const chats: string[] = []
   for (const text of ["The first chat.", "The second chat."]) {
     const chat = randomUUID()
-    await owner.conversation.create({ conversationId: chat, agent: AGENT })
-    await owner.conversation.submit(owner.conversation.prepare(chat, text))
+    await newChat(owner, { conversationId: chat, agent: AGENT })
+    await sendText(owner, chat, text)
     assert.equal(await settled(owner, chat, text, abort), "completed")
     chats.push(chat)
   }
   const pkg = chatHelperPackage()
-  const review = await owner.apps.review(pkg)
-  await owner.apps.install(pkg, review.digest, randomUUID())
+  const review = await owner.calls.plugins.review({
+    transfer: await sentPackage(owner, pkg),
+  })
+  await owner.calls.plugins.install(
+    { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
+    { requestId: randomUUID() },
+  )
   const [first, second] = chats
   return [first, second]
 }

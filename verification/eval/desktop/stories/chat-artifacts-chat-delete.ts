@@ -5,6 +5,7 @@ import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
 import { refusal } from "../conversations.ts"
 import { libraryRows } from "../library.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
+import { sameAsk } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -39,10 +40,13 @@ export default story(
       version: 1,
       text: "stays with the artifact",
     }
-    await owner.artifacts.comment(comment)
+    await owner.calls.artifacts.addComment(...sameAsk(comment))
 
-    await owner.conversation.delete(kept.chat)
-    await owner.conversation.delete(taken.chat, { deleteArtifacts: true })
+    await owner.calls.sessions.delete({ conversationId: kept.chat })
+    await owner.calls.sessions.delete({
+      conversationId: taken.chat,
+      deleteArtifacts: true,
+    })
 
     const { rows, whole } = await libraryRows(owner)
     assert.equal(whole, true)
@@ -52,7 +56,9 @@ export default story(
       "the artifact outlives its chat, unless it was asked to go too",
     )
     assert.equal(
-      await refusal(owner.artifacts.comment({ ...comment, requestId: randomUUID() })),
+      await refusal(
+        owner.calls.artifacts.addComment({ ...comment }, { requestId: randomUUID() }),
+      ),
       "conversation_deleted",
       "no comment is written through a deleted chat",
     )

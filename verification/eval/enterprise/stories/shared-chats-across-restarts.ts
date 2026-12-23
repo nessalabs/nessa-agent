@@ -14,6 +14,7 @@ import { gatewayExecutable } from "../../src/gateway-env.ts"
 import { repoRoot } from "../../src/capabilities.ts"
 import { startPersonalGateway, writeNativeConfig } from "../guest-topology.ts"
 import { pairGateway } from "../pair-gateways.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 const CHATS = 6
 const ROUNDS = 4
@@ -46,15 +47,15 @@ export default story(
     )
     let paired: Awaited<ReturnType<typeof pairGateway>> | undefined
     try {
-      const chats = Array.from({ length: CHATS }, () => randomUUID())
+      const chats = Array.from({ length: CHATS }, (): string => randomUUID())
       for (const conversationId of chats)
-        await grantor.client.conversation.create({
+        await newChat(grantor.client, {
           conversationId,
           agent: agents.codex.kind,
         })
       paired = await pairGateway(follower, grantor.client, grantor.listenAddress, abort)
       const { credentialId } = paired
-      await follower.peer.follow({
+      await follower.calls.machines.setPeerGatewayCopied({
         peerKey: [...paired.peerKey],
         conversations: chats,
         keepBytes: 268_435_456,
@@ -64,10 +65,14 @@ export default story(
       const change = async (client: PersonClient) => {
         const chat = random.pick(chats)
         if (shared.has(chat)) {
-          await client.conversation.unshare(chat, credentialId)
+          await client.calls.sharing.revokeGrant({ conversationId: chat, credentialId })
           shared.delete(chat)
         } else {
-          await client.conversation.share(chat, credentialId, ["read"])
+          await client.calls.sharing.setGrant({
+            conversationId: chat,
+            credentialId,
+            capabilities: ["read"],
+          })
           shared.add(chat)
         }
       }
@@ -75,12 +80,15 @@ export default story(
         const expected = [...shared].sort()
         await waitFor(
           async () => {
-            const { conversations } = await follower.conversation.list({})
+            const { conversations } = await follower.calls.sessions.list()
             const shown = conversations
               .map((row) => row.conversationId)
               .filter((id) => chats.includes(id))
               .sort()
-            return { sync: (await follower.peer.list()).items[0]?.sync, shown }
+            return {
+              sync: (await follower.calls.machines.listPeerGateways()).items[0]?.sync,
+              shown,
+            }
           },
           ({ shown }) => JSON.stringify(shown) === JSON.stringify(expected),
           AbortSignal.any([abort, AbortSignal.timeout(LONGEST_WAIT_TO_COME_BACK_MS)]),
@@ -105,18 +113,23 @@ export default story(
       if (shared.size === 0) await change(grantor.client)
       await settled("after the restarts")
       for (const chat of [...shared]) {
-        await grantor.client.conversation.unshare(chat, credentialId)
+        await grantor.client.calls.sharing.revokeGrant({
+          conversationId: chat,
+          credentialId,
+        })
         shared.delete(chat)
       }
       await settled("after taking everything back")
       for (const chat of chats)
         await assert.rejects(
-          follower.conversation.read(chat),
+          follower.calls.sessions.get({ conversationId: chat }),
           (refused: { code?: unknown }) => refused.code === "conversation_not_found",
         )
     } finally {
       if (paired)
-        await follower.peer.forget({ peerKey: [...paired.peerKey] }).catch(() => {})
+        await follower.calls.machines
+          .removePeerGateway({ peerKey: [...paired.peerKey] })
+          .catch(() => {})
       await grantor.close()
     }
   },

@@ -52,24 +52,27 @@ export default story(
     const owner = await people.owner.app()
     const { app: maker } = await installedApp(world, owner, "maker", ["artifacts.change"])
     const { app: other } = await installedApp(world, owner, "other", ["artifacts.change"])
-    const project = (await owner.apps.installed()).find(({ appId }) => appId === "maker")
-      ?.setup?.projectId
+    const project = (await owner.calls.plugins.list()).apps.find(
+      ({ appId }) => appId === "maker",
+    )?.setup?.projectId
     assert.ok(project, "setup made the maker's project")
     const file = { name: PLAN, mediaType: "text/markdown" as const, content: FIRST }
-    const saved = await maker.artifacts.save({
-      ...file,
-      projectId: project,
-      requestId: randomUUID(),
-    })
+    const saved = await maker.calls.artifacts.create(
+      { ...file, projectId: project },
+      { requestId: randomUUID() },
+    )
     const { conversationId, artifactId } = saved
     assert.equal(
-      await refusal(other.artifacts.get({ conversationId, artifactId })),
+      await refusal(other.calls.artifacts.get({ conversationId, artifactId })),
       "conversation_not_found",
       "APPRIGHT-008: a plugin with its own reach finds no other project's artifact",
     )
     assert.equal(
       await refusal(
-        other.artifacts.save({ ...file, projectId: project, requestId: randomUUID() }),
+        other.calls.artifacts.create(
+          { ...file, projectId: project },
+          { requestId: randomUUID() },
+        ),
       ),
       "forbidden",
       "APPRIGHT-010: and saves nothing there",
@@ -111,23 +114,24 @@ export default story(
     )
     await press("Comment", /^commented$/, "APPRIGHT-009: the page comments on the plan")
 
-    const { artifact } = await owner.artifacts.get({ conversationId, artifactId })
+    const { artifact } = await owner.calls.artifacts.get({ conversationId, artifactId })
     const person = owner.productSession.principalId
     assert.deepEqual(artifact.source, { kind: "app", app: "editor" })
     assert.deepEqual([artifact.actor.kind, artifact.actor.person], ["person", person])
     assert.equal(artifact.size, Buffer.byteLength(REWRITTEN))
-    const { comments } = await owner.artifacts.comments({ conversationId, artifactId })
+    const { comments } = await owner.calls.artifacts.listComments({
+      conversationId,
+      artifactId,
+    })
     assert.deepEqual(
       comments.map(({ text, author }) => [text, author.person, author.app]),
       [["Moved to Friday.", person, "editor"]],
       "APPRIGHT-009 named-with-its-person: the comment names the plugin",
     )
 
-    await owner.apps.setPermission(
-      "editor",
-      "artifacts.change.everywhere",
-      false,
-      randomUUID(),
+    await owner.calls.plugins.setPermission(
+      { appId: "editor", permission: "artifacts.change.everywhere", on: false },
+      { requestId: randomUUID() },
     )
     await press("Read", /^refused /, "APPRIGHT-008: turned off, it reads nothing")
     await press("Read", /^refused forbidden$/, "APPRIGHT-008: signed in again, neither")

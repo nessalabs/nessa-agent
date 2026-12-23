@@ -28,19 +28,20 @@ export default story(
         const answered = <T>(call: () => Promise<T>, what: string) =>
           waitFor(() => call().catch(() => undefined), Boolean, abort, what) as Promise<T>
         const create = async () => {
-          const card = await client.issues.create({
-            ...project,
-            title: `Task ${newest.size}`,
-          })
+          const card = (
+            await client.calls.issues.create({ ...project, title: `Task ${newest.size}` })
+          ).issue
           newest.set(card.issueId, card)
         }
         const change = async () => {
           const { issueId } = random.pick([...newest.values()])
           const title = `Changed ${random.int(1_000_000)}`
           const card = await answered(async () => {
-            const { issue } = await client.issues.read(issueId)
+            const { issue } = await client.calls.issues.get({ issue: issueId })
             if (issue.title === title) return issue
-            return client.issues.update({ issue: issueId, version: issue.version, title })
+            return client.calls.issues
+              .update({ issue: issueId, version: issue.version, title })
+              .then(({ issue }) => issue)
           }, "a change")
           newest.set(issueId, card)
         }

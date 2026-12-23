@@ -28,24 +28,28 @@ export default story(
     const long = (mark: string) => mark.repeat(4096)
     const threads: string[] = []
     for (let n = 0; n < 9; n += 1) {
-      const { comment } = await owner.artifacts.comment({
-        conversationId: chat,
-        requestId: randomUUID(),
-        artifactId: plan.artifactId,
-        version: 1,
-        text: long(String(n)),
-      })
+      const { comment } = await owner.calls.artifacts.addComment(
+        {
+          conversationId: chat,
+          artifactId: plan.artifactId,
+          version: 1,
+          text: long(String(n)),
+        },
+        { requestId: randomUUID() },
+      )
       threads.push(comment.commentId)
     }
     const replies: string[] = []
     for (let n = 0; n < 10; n += 1) {
-      const answer = await owner.artifacts.reply({
-        conversationId: chat,
-        requestId: randomUUID(),
-        artifactId: plan.artifactId,
-        commentId: threads[0] ?? "",
-        text: long("r"),
-      })
+      const answer = await owner.calls.artifacts.addReply(
+        {
+          conversationId: chat,
+          artifactId: plan.artifactId,
+          commentId: threads[0] ?? "",
+          text: long("r"),
+        },
+        { requestId: randomUUID() },
+      )
       assert.equal(
         answer.comment.replies.length,
         1,
@@ -59,7 +63,7 @@ export default story(
     let pages = 0
     let first: Awaited<ReturnType<typeof owner.artifacts.comments>> | undefined
     do {
-      const page = await owner.artifacts.comments({
+      const page = await owner.calls.artifacts.listComments({
         conversationId: chat,
         artifactId: plan.artifactId,
         ...(cursor === undefined ? {} : { cursor }),
@@ -79,7 +83,7 @@ export default story(
     const older: string[] = []
     let before: string | undefined = busy.earlier
     while (before !== undefined) {
-      const page = await owner.artifacts.replies({
+      const page = await owner.calls.artifacts.listReplies({
         conversationId: chat,
         artifactId: plan.artifactId,
         commentId: busy.commentId,

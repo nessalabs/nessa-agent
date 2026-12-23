@@ -14,18 +14,19 @@ export default story(
   },
   async ({ people }) => {
     const [first, second] = await asApp(people, async (client) => {
-      const parent = await client.issues.create({
-        projectId: "default",
-        title: "The parent",
-      })
+      const parent = (
+        await client.calls.issues.create({ projectId: "default", title: "The parent" })
+      ).issue
       const made = []
       for (const part of ["Part one", "Part two"])
         made.push(
-          await client.issues.create({
-            projectId: "default",
-            title: part,
-            parent: parent.issueId,
-          }),
+          (
+            await client.calls.issues.create({
+              projectId: "default",
+              title: part,
+              parent: parent.issueId,
+            })
+          ).issue,
         )
       return made
     })
@@ -46,11 +47,9 @@ export default story(
       "before any child is done",
     )
     await asApp(people, (client) =>
-      client.issues.setStatus({
-        issue: first.issueId,
-        version: first.version,
-        action: "close",
-      }),
+      client.calls.issues
+        .setStatus({ issue: first.issueId, version: first.version, action: "close" })
+        .then(({ issue }) => issue),
     )
     await subRowsRead(
       page,
@@ -65,11 +64,9 @@ export default story(
       "after the first child is closed on the gateway",
     )
     await asApp(people, (client) =>
-      client.issues.setStatus({
-        issue: second.issueId,
-        version: second.version,
-        action: "close",
-      }),
+      client.calls.issues
+        .setStatus({ issue: second.issueId, version: second.version, action: "close" })
+        .then(({ issue }) => issue),
     )
     await subRowsRead(
       page,

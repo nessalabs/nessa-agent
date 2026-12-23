@@ -13,11 +13,13 @@ export default story(
   },
   async ({ people, abort }) => {
     await asOwner(people, async (client) => {
-      const created = await client.issues.create({
-        projectId: "default",
-        title: "Comment reaches lead once",
-        startLead: { agent: LEAD_AGENT },
-      })
+      const created = (
+        await client.calls.issues.create({
+          projectId: "default",
+          title: "Comment reaches lead once",
+          startLead: { agent: LEAD_AGENT },
+        })
+      ).issue
       const leadId = created.lead?.threadId
       assert.ok(leadId, "created issue has no lead thread")
       const briefView = await waitForBrief(client, leadId, created, abort)
@@ -26,14 +28,15 @@ export default story(
       const shortMarker = "ic-short-once"
       const longMarker = "ic-long-once"
       const longBody = `${longMarker} ${"c".repeat(ISSUE_UPDATE_BYTES - longMarker.length - 1)}`
-      await client.issues.comment({
+      await client.calls.issues.addComment({
         issue: created.issueId,
         body: `${shortMarker} from the person`,
       })
-      await client.issues.comment({ issue: created.issueId, body: longBody })
+      await client.calls.issues.addComment({ issue: created.issueId, body: longBody })
 
       await waitFor(
-        async () => (await client.conversation.read(leadId)).notes ?? [],
+        async () =>
+          (await client.calls.sessions.get({ conversationId: leadId })).notes ?? [],
         (notes) =>
           notes.some(
             (n) => n.text.includes(`${shortMarker} `) && n.deliveryState === "pending",
@@ -45,7 +48,8 @@ export default story(
         "both person comments to queue as pending notes on the lead",
       )
       await sendAndSettle(client, leadId, "Take the queued notes", seen, abort)
-      const notes = (await client.conversation.read(leadId)).notes ?? []
+      const notes =
+        (await client.calls.sessions.get({ conversationId: leadId })).notes ?? []
       for (const marker of [shortMarker, longMarker]) {
         const mine = notes.filter((n) => n.text.includes(`${marker} `))
         const taken = mine.filter((n) => n.deliveryState === "assigned")

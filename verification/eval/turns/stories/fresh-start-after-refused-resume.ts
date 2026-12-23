@@ -3,6 +3,7 @@ import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { agentControlDir, seedConversation, waitForTurn } from "../turns.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 function refusalCode(error: {
   readonly code?: string
@@ -40,16 +41,19 @@ export default story(
     writeFileSync(newSessionFault, "")
     try {
       const firstPrompt = "message after refused resume and failed new session"
-      const firstAnswer = await client.conversation
-        .submit(client.conversation.prepare(conversationId, firstPrompt))
-        .then(() => "accepted", refusalCode)
+      const firstAnswer = await sendText(client, conversationId, firstPrompt).then(
+        () => "accepted",
+        refusalCode,
+      )
       assert.ok(
         firstAnswer === "accepted" || firstAnswer === "context_not_restored",
         `the first message after a refused resume answered ${firstAnswer}`,
       )
       const failed = await waitFor(
         async () => {
-          const view = await client.conversation.read(conversationId).catch(() => null)
+          const view = await client.calls.sessions
+            .get({ conversationId })
+            .catch(() => null)
           return view?.lifecycle.failure?.code === "context_not_restored"
             ? view
             : undefined
@@ -62,11 +66,11 @@ export default story(
       assert.equal(failed.lifecycle.phase, "failed")
       assert.equal(failed.handoffs.length, 0)
 
-      const refused = await client.conversation
-        .submit(
-          client.conversation.prepare(conversationId, "second message, still refused"),
-        )
-        .then(() => "accepted", refusalCode)
+      const refused = await sendText(
+        client,
+        conversationId,
+        "second message, still refused",
+      ).then(() => "accepted", refusalCode)
       assert.equal(refused, "context_not_restored")
     } finally {
       rmSync(resumeFault, { force: true })
@@ -74,9 +78,9 @@ export default story(
     }
 
     const framesBefore = (await codex.frames()).length
-    const started = await client.conversation.startFresh(conversationId)
+    const started = await client.calls.sessions.startFresh({ conversationId })
     assert.equal(started.applied, true)
-    const restarted = await client.conversation.read(conversationId)
+    const restarted = await client.calls.sessions.get({ conversationId })
     const restarts = restarted.handoffs.filter((each) => each.kind === "restart")
     assert.equal(restarts.length, 1)
     assert.equal(restarts[0]?.to?.agent, "codex")
@@ -87,9 +91,7 @@ export default story(
     })
     const freshPrompt = "message in the fresh session"
     const seen = new Set(restarted.messages.map((each) => each.executionId))
-    await client.conversation.submit(
-      client.conversation.prepare(conversationId, freshPrompt),
-    )
+    await sendText(client, conversationId, freshPrompt)
     const { turn } = await waitForTurn(
       client,
       conversationId,
@@ -120,11 +122,11 @@ export default story(
       "the fresh session is given the earlier turns",
     )
 
-    const again = await client.conversation
-      .startFresh(conversationId)
+    const again = await client.calls.sessions
+      .startFresh({ conversationId })
       .then(() => "applied", refusalCode)
     assert.equal(again, "invalid_request")
-    const after = await client.conversation.read(conversationId)
+    const after = await client.calls.sessions.get({ conversationId })
     assert.equal(after.handoffs.filter((each) => each.kind === "restart").length, 1)
   },
 )

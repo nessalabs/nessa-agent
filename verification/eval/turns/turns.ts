@@ -4,6 +4,7 @@ import type { ConversationView } from "@nessa/client/internal"
 import type { Locator } from "playwright"
 import assert from "node:assert/strict"
 import { waitFor, type PersonClient } from "../src/index.ts"
+import { newChat, sendText } from "../src/client-steps.ts"
 
 export const STEP_MS = 30_000
 
@@ -31,7 +32,9 @@ export async function waitForTurn(
 ): Promise<{ readonly view: ConversationView; readonly turn: TurnMessage }> {
   const result = await waitFor(
     async () => {
-      const view = await client.conversation.read(conversationId).catch(() => undefined)
+      const view = await client.calls.sessions
+        .get({ conversationId })
+        .catch(() => undefined)
       if (view === undefined) return undefined
       const turn = view.messages.find(
         (each) =>
@@ -61,7 +64,7 @@ export async function exhaustFailedTurnRetries(
   abort: AbortSignal,
 ): Promise<readonly TurnMessage[]> {
   const triesOf = async () => {
-    const view = await client.conversation.read(conversationId)
+    const view = await client.calls.sessions.get({ conversationId })
     return view.messages.filter(
       (each) => !seenIds.has(each.executionId) && each.userText === userText,
     )
@@ -91,7 +94,7 @@ export async function sendFromDock(
   dock: Locator,
   text: string,
 ): Promise<ReadonlySet<string>> {
-  const before = await client.conversation.read(conversationId)
+  const before = await client.calls.sessions.get({ conversationId })
   const seen = new Set(before.messages.map((each) => each.executionId))
   const field = dock.getByRole("textbox", { name: "Message" })
   await field.waitFor({ state: "visible", timeout: STEP_MS })
@@ -108,13 +111,13 @@ export async function seedConversation(
   abort: AbortSignal,
   approvalMode?: "ask" | "auto" | "full",
 ): Promise<{ readonly conversationId: string; readonly firstTurn: TurnMessage }> {
-  const created = await client.conversation.create({
+  const created = await newChat(client, {
     agent,
     ...(approvalMode === undefined ? {} : { approvalMode }),
   })
   const conversationId = created.conversationId
   await queue({ steps: [{ do: "text", chunks: ["Seed reply."] }, { do: "end" }] })
-  await client.conversation.submit(client.conversation.prepare(conversationId, firstText))
+  await sendText(client, conversationId, firstText)
   const settled = await waitForTurn(
     client,
     conversationId,
@@ -132,10 +135,9 @@ export async function leaveUnsent(
   conversationId: string,
   abort: AbortSignal,
 ): Promise<{ readonly waiting: string; readonly nextReply: string }> {
-  const send = (text: string) =>
-    client.conversation.submit(client.conversation.prepare(conversationId, text))
+  const send = (text: string) => sendText(client, conversationId, text)
   const messageOf = async (text: string) => {
-    const view = await client.conversation.read(conversationId)
+    const view = await client.calls.sessions.get({ conversationId })
     return view.messages.find((each) => each.userText === text)
   }
   const failing = "message that fails while another waits"

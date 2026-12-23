@@ -6,9 +6,9 @@ import { refusal } from "../../desktop/conversations.ts"
 const EPOCH = /^[0-9a-f]{32}$/
 
 async function stamped(client: PersonClient) {
-  const status = await client.agents.runtimeStatus()
-  const listed = await client.agents.list()
-  const described = await client.agents.describe()
+  const status = await client.calls.agents.listRuntimes()
+  const listed = await client.calls.agents.list()
+  const described = await client.calls.agents.listDetails()
   assert.match(status.gatewayEpoch, EPOCH)
   assert.ok(status.snapshotId >= 1, `snapshotId ${status.snapshotId}`)
   for (const [what, answer] of [
@@ -46,7 +46,10 @@ export default story(
       assert.equal(status.pinned, false)
     }
     const owner = await people.owner.app()
-    const recheck = await owner.agents.recheckRuntimes(randomUUID())
+    const recheck = await owner.calls.agents.checkRuntimes(
+      {},
+      { requestId: randomUUID() },
+    )
     assert.equal(recheck.gatewayEpoch, before.gatewayEpoch)
     assert.deepEqual(
       recheck.generations.map((each) => each.agent).sort(),
@@ -58,7 +61,12 @@ export default story(
       assert.ok(each.generation > held!.generation, `${each.agent} generation moves on`)
     }
     assert.equal(
-      await refusal(owner.agents.setExecutablePath("codex", null, randomUUID())),
+      await refusal(
+        owner.calls.agents.setExecutablePath(
+          { agent: "codex", path: null },
+          { requestId: randomUUID() },
+        ),
+      ),
       "allowed",
       "clearing a pin validates nothing",
     )

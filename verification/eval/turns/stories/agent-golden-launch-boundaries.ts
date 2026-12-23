@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { repoRoot } from "../../src/capabilities.ts"
 import { gateway, mock, story } from "../../src/index.ts"
 import { replyText, seedConversation } from "../turns.ts"
+import { forkChat } from "../../src/client-steps.ts"
 
 const GOLDEN_DIR = join(repoRoot, "verification/agents/golden")
 const GOLDEN_AGENTS = ["claude", "codex", "opencode", "kiro", "antigravity"] as const
@@ -89,7 +90,7 @@ export default story(
 
     const client = await people.owner.connect()
     try {
-      const listed = await client.agents.list()
+      const listed = await client.calls.agents.list()
       assert.ok(listed.agents.some((each) => each.agent === "codex"))
       assert.ok(listed.agents.some((each) => each.agent === "claude"))
 
@@ -105,9 +106,11 @@ export default story(
         assert.equal(firstTurn.status, "completed")
         assert.ok(replyText(firstTurn).length > 0)
 
-        const forked = await client.conversation.fork(conversationId)
+        const forked = await forkChat(client, conversationId)
         assert.ok(forked.conversationId)
-        const deleted = await client.conversation.delete(forked.conversationId)
+        const deleted = await client.calls.sessions.delete({
+          conversationId: forked.conversationId,
+        })
         assert.equal(deleted.applied, true)
 
         const recordingFiles = readdirSync(recordingDir)

@@ -9,6 +9,7 @@ import {
   story,
   waitFor,
 } from "../../src/index.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 type RpcFrameResult = {
   readonly ok: boolean
@@ -194,7 +195,7 @@ export default story(
       const ownerB = await harness.secondOrg.owner()
 
       const statusA = await waitFor(
-        () => ownerA.enterprise.status(),
+        () => ownerA.calls.organization.getEnterprise(),
         (status) =>
           status.organizations.filter((org) => org.state === "joined").length >= 2,
         abort,
@@ -204,7 +205,7 @@ export default story(
       assert.ok(orgA, "org A identifies itself")
 
       const statusB = await waitFor(
-        () => ownerB.enterprise.status(),
+        () => ownerB.calls.organization.getEnterprise(),
         (status) =>
           status.organizations.filter((org) => org.state === "joined").length >= 2,
         abort,
@@ -214,7 +215,7 @@ export default story(
       assert.ok(orgB, "org B identifies itself")
 
       const directory = await waitFor(
-        () => ownerB.enterprise.searchPeople({ query: "" }),
+        () => ownerB.calls.organization.searchEnterprisePeople({ query: "" }),
         (page) =>
           page.people.some((entry) =>
             entry.organizations.some((org) => org.organization === orgA.organizationId),
@@ -228,7 +229,7 @@ export default story(
       assert.ok(personA, "org A person is visible in org B directory")
 
       const conversationId = randomUUID()
-      await ownerB.conversation.create({ conversationId, agent: agents.codex.kind })
+      await newChat(ownerB, { conversationId, agent: agents.codex.kind })
       const resource = { kind: "conversation" as const, id: conversationId }
       const subject = {
         kind: "person" as const,
@@ -236,15 +237,13 @@ export default story(
         organizationId: orgA.organizationId,
       }
 
-      const granted = await ownerB.shares.grant({
-        requestId: `${conversationId}-grant`,
-        resource,
-        subject,
-        access: "use",
-      })
+      const granted = await ownerB.calls.sharing.setShare(
+        { resource, subject, access: "use" },
+        { requestId: `${conversationId}-grant` },
+      )
       assert.equal(granted.applied, true, "cross-org enterprise share grant commits")
 
-      const listed = await ownerB.shares.list(resource)
+      const listed = await ownerB.calls.sharing.listShares({ resource })
       assert.ok(
         listed.shares.some(
           (share) =>
@@ -258,13 +257,13 @@ export default story(
       await world.clock.warp("monotonic", ROSTER_WARM_UP_ADVANCE_MS)
 
       await waitFor(
-        () => ownerA.enterprise.status(),
+        () => ownerA.calls.organization.getEnterprise(),
         (status) => status.view.fresh && status.view.issuedAtMs > statusA.view.issuedAtMs,
         abort,
         "org A refreshes enterprise view past warm-up",
       )
       await waitFor(
-        () => ownerB.enterprise.status(),
+        () => ownerB.calls.organization.getEnterprise(),
         (status) => status.view.fresh && status.view.issuedAtMs > statusB.view.issuedAtMs,
         abort,
         "org B refreshes enterprise view past warm-up",
@@ -367,11 +366,10 @@ export default story(
       })
       assert.equal(sendRes.ok, true, "visitor sends message in shared conversation")
 
-      const revoked = await ownerB.shares.revoke({
-        requestId: `${conversationId}-revoke`,
-        resource,
-        subject,
-      })
+      const revoked = await ownerB.calls.sharing.revokeShare(
+        { resource, subject },
+        { requestId: `${conversationId}-revoke` },
+      )
       assert.equal(revoked.applied, true, "cross-org enterprise share revoke commits")
 
       let postRevokeAccessAllowed = false

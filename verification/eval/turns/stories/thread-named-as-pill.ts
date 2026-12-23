@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, openChat } from "../pages/chat.ts"
 import { STEP_MS, replyText, sendFromDock, waitForTurn } from "../turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const STARTED = "Started "
 
@@ -14,14 +15,14 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const { conversationId: parentId } = await client.conversation.create({
+    const { conversationId: parentId } = await newChat(client, {
       agent: "codex",
     })
     await world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["seed reply"] }, { do: "end" }],
     })
     const seedPrompt = "seed"
-    await client.conversation.submit(client.conversation.prepare(parentId, seedPrompt))
+    await sendText(client, parentId, seedPrompt)
     await waitForTurn(client, parentId, new Set(), seedPrompt, abort, "the seed turn")
     const window = await people.owner.window("chromium")
     const dock = await openChat(window.page, parentId)

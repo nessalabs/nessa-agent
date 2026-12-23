@@ -4,6 +4,7 @@ import { gateway, mock, story } from "../../src/index.ts"
 import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
 import { refusal } from "../conversations.ts"
 import { publish, writeFile } from "../steps/artifacts.ts"
+import { sameAsk } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -34,9 +35,9 @@ export default story(
       anchor: { quote: "One.", prefix: "", suffix: "" },
       text: "Why one?",
     }
-    const first = await owner.artifacts.comment(asked)
+    const first = await owner.calls.artifacts.addComment(...sameAsk(asked))
     assert.deepEqual(
-      await owner.artifacts.comment(asked),
+      await owner.calls.artifacts.addComment(...sameAsk(asked)),
       first,
       "a retry writes nothing",
     )
@@ -48,20 +49,19 @@ export default story(
       commentId: first.comment.commentId,
       text: "Because.",
     }
-    await owner.artifacts.reply(reply)
-    await owner.artifacts.reply(reply)
+    await owner.calls.artifacts.addReply(...sameAsk(reply))
+    await owner.calls.artifacts.addReply(...sameAsk(reply))
     assert.equal(
       await refusal(
-        owner.artifacts.reply({
-          ...reply,
-          requestId: randomUUID(),
-          commentId: "c".repeat(32),
-        }),
+        owner.calls.artifacts.addReply(
+          { ...reply, commentId: "c".repeat(32) },
+          { requestId: randomUUID() },
+        ),
       ),
       "comment_target_gone",
       "a reply names an existing thread",
     )
-    const { comments } = await owner.artifacts.comments({
+    const { comments } = await owner.calls.artifacts.listComments({
       conversationId: chat,
       artifactId: plan.artifactId,
     })
@@ -69,11 +69,10 @@ export default story(
     assert.equal(comments[0]?.replies.length, 1, "one reply")
     assert.equal(
       await refusal(
-        owner.artifacts.comment({
-          ...asked,
-          requestId: randomUUID(),
-          artifactId: "d".repeat(32),
-        }),
+        owner.calls.artifacts.addComment(
+          { ...asked, artifactId: "d".repeat(32) },
+          { requestId: randomUUID() },
+        ),
       ),
       "artifact_not_found",
       "a comment names a listed artifact",

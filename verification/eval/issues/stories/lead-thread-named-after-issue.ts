@@ -14,17 +14,19 @@ export default story(
   async ({ people, abort }) => {
     await asOwner(people, async (client) => {
       const title = "Name the lead thread after this issue"
-      const created = await client.issues.create({
-        projectId: "default",
-        title,
-        startLead: { agent: LEAD_AGENT },
-      })
+      const created = (
+        await client.calls.issues.create({
+          projectId: "default",
+          title,
+          startLead: { agent: LEAD_AGENT },
+        })
+      ).issue
       const leadId = created.lead?.threadId
       assert.ok(leadId, "issue opened with startLead has no lead thread")
       await waitForBrief(client, leadId, created, abort)
       const listed = await waitFor(
         async () => {
-          const all = await client.conversation.list({})
+          const all = await client.calls.sessions.list()
           return all.conversations.find((each) => each.conversationId === leadId)
         },
         (found) => found !== undefined && found.title === title,
