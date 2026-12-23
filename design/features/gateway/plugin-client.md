@@ -47,7 +47,8 @@ Sources:
   `conversation.peek`, which is not open to an app.
 - `client.productSession` throws, since the page has no handshake of its own.
 - An upload or an MCP app's resource needs the network, which a page has not.
-- The client adds about 650 KB of script to each page, parsed as it opens.
+- The client adds about 550 KB of script to each page, parsed as it opens. A test holds it
+  under a limit ([CALL-009](../client/calls.md)).
 
 ## Requirements
 
@@ -95,7 +96,7 @@ Sources:
 ## Verification
 
 - PAGECLIENT-002, 003, 004, 005, 006, 007:
-  `packages/nessa-client/src/composition/page.test.ts`.
+  `packages/nessa-client/src/entrances/page-client.test.ts`.
 - PAGECLIENT-001: `src/desktop/widgets/app/sandbox/page-client.test.ts` (the script
   as the window ships it, run in a page) and
   `src/desktop/widgets/app/ui/sandboxed-document-frame.test.tsx`.

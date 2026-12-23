@@ -12,6 +12,10 @@
     "./node": {
       "types": "./src/entrances/node.ts",
       "import": "./src/entrances/node.ts"
+    },
+    "./page": {
+      "types": "./src/entrances/page.ts",
+      "import": "./src/entrances/page.ts"
     }
   },
   "scripts": {

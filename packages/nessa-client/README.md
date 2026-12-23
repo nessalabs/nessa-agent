@@ -119,8 +119,10 @@ The linked tests force each ordering using controlled callbacks or requests.
 ## Connect
 
 Initialize local access and provision the surface using the repository's
-[local-auth guide](../../docs/guides/local-auth.md). Node automatically loads its
-assigned private `auth/surfaces/<client.id>.token` when `auth` is omitted. The desktop
+[local-auth guide](../../docs/guides/local-auth.md). In Node, import from
+`@nessa/client/node`: its `NessaClient` loads the assigned private
+`auth/surfaces/<client.id>.token` when `auth` is omitted, and finds the local
+gateway when `url` is. `@nessa/client` itself reads no files and runs in any host. The desktop
 panel uses injected native endpoint and credential sources. Before loading a
 credential, both hosts read the stage and instance's private
 `logs/gateway-endpoint.json` publication and require its process identity to agree
@@ -240,7 +242,7 @@ The module map is `src/presentation/conversation-read-tools.ts` (descriptors,
 argument boundary and dispatch), `src/protocol/conversation-validate.ts` (published
 conversation UUID rule), and `src/presentation/conversation-api.ts` (existing typed
 API). Synthetic boundary tests live alongside the adapter;
-`src/composition/conversation-read-tools.test.ts` exercises the authenticated socket
+`src/entrances/conversation-read-tools.test.ts` exercises the authenticated socket
 composition. Package and presentation entry points export the optional factory.
 
 ## In a plugin's page
@@ -328,7 +330,7 @@ pushes nothing to a plugin's session. Read
 again to see what changed. `stopThread` needs an `executionId` in a page, because
 finding the running turn uses `conversation.peek`, which no plugin may call yet.
 
-`src/composition/page.test.ts` checks these orderings:
+`src/entrances/page-client.test.ts` checks these orderings:
 
 | Ordering | Result |
 | --- | --- |
