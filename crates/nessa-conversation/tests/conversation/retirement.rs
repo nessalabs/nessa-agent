@@ -7,6 +7,7 @@ use crate::desktop_runtime::{
 };
 use nessa_agent_ports::agent_execution::providers::SessionCloseRequest;
 use std::{future::Future, pin::Pin};
+use uuid::Uuid;
 
 #[tokio::test]
 async fn retirement_joins_admitted_commands_and_never_reopens_admission() {

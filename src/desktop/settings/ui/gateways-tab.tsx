@@ -12,6 +12,7 @@ import { Dialog } from "@nessa-ui/react/dialog"
 import { attempts } from "../../devices/ui/attempts"
 import { cloudProvider } from "../../clouds/model/clouds"
 import {
+  GatewayRegistryError,
   cloudBoxActions,
   connectedBoxDetail,
   gatewayStatusLabel,
@@ -129,8 +130,7 @@ export function GatewaysTab() {
       await action()
     } catch (err) {
       if (!mountedRef.current || registryGenerationRef.current !== generation) return
-      // A cloud's refusal is said on the box's own row; anything else here.
-      if (!(typeof err === "object" && err !== null && "refusal" in err))
+      if (!(err instanceof GatewayRegistryError && err.reason === "said-on-row"))
         setRowError(err instanceof Error ? err.message : fallbackError)
     } finally {
       if (mountedRef.current && registryGenerationRef.current === generation) {

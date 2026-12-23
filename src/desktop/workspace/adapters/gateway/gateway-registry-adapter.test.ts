@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import {
+  CallFailed,
   NessaClient,
   NessaConnectionClosedError,
   NessaGatewayIdentityError,
@@ -7,6 +8,7 @@ import {
 } from "@nessa/client/internal"
 import { REFUSED_BY_CLOUD_DETAIL } from "../../model/gateway-entry"
 import type { CloudBox } from "../../model/cloud-box"
+import { refusing } from "@nessa/client/testing"
 import { LOCAL_GATEWAY_ID, type PersistedRemoteGateway } from "../../model/gateway-id"
 import {
   inMemoryGatewayCredentialStore,
@@ -621,6 +623,24 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       registry.dispose()
     })
 
+    it("says why a box stays awake, and never a call's own name", async () => {
+      const { registry, cloudBoxes, row } = movingBox()
+      await registry.ensureCloudBox!("boat")
+      cloudBoxes.sleep.mockRejectedValueOnce(refusing("cloud_box_active_work"))
+      const saidOnRow = { name: "GatewayRegistryError", reason: "said-on-row" }
+      await expect(registry.sleepCloudBox!("gw-moved")).rejects.toMatchObject(saidOnRow)
+      expect(row()?.detail).toMatch(/^Still at work/)
+      cloudBoxes.sleep.mockRejectedValueOnce(refusing("vault_locked"))
+      await expect(registry.sleepCloudBox!("gw-moved")).rejects.toMatchObject(saidOnRow)
+      expect(row()?.detail).toMatch(/^Your saved sign-ins are locked/)
+      cloudBoxes.sleep.mockRejectedValueOnce(
+        new CallFailed("cloud.boxes.sleep", "timed_out", "unknown"),
+      )
+      await expect(registry.sleepCloudBox!("gw-moved")).rejects.toMatchObject(saidOnRow)
+      expect(row()?.detail).toBe("Could not sleep")
+      registry.dispose()
+    })
+
     it("asks at most once per interval, however often the socket fails", async () => {
       const { registry, cloudBoxes, dialed, clock, drop } = movingBox()
       await registry.ensureCloudBox!("boat")
@@ -1007,9 +1027,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     const cloudBoxes = {
       ...noOtherBoxes,
       ensure: vi.fn(async () => {
-        throw Object.assign(new Error("Cloud box refused"), {
-          refusal: "cloud_box_admission_refused",
-        })
+        throw refusing("cloud_box_admission_refused")
       }),
       wake: vi.fn(async () => ({ url: "wss://unused.example.com" })),
       // Still being made: a failure asks again later and changes nothing here.
@@ -1048,9 +1066,7 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
       ensure: vi.fn(async () => {
         createCount += 1
         if (createCount === 1) {
-          throw Object.assign(new Error("Cloud box refused"), {
-            refusal: "cloud_box_still_being_set_up",
-          })
+          throw refusing("cloud_box_still_being_set_up")
         }
         return {
           boxId: "44444444-3333-4444-5555-666666666666",

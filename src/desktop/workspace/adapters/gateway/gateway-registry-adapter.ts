@@ -23,8 +23,11 @@
  * - Calls `source.dispose()` and closes sockets on `remove()`, re-pair
  *   `add()`, and `dispose()` (G11, B3).
  */
+import { CloudBoxRefused, namingRefusals } from "./cloud-box-refused"
 import { hostedTokensOf } from "./hosted-credential"
 import {
+  CallFailed,
+  refusalCode,
   NessaClient,
   NessaGatewayIdentityError,
   type ArtifactChanged,
@@ -246,8 +249,17 @@ function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error && error.message !== "" ? error.message : fallback
 }
 
+const cloudCallFailed = (error: unknown): boolean =>
+  refusalCode(error) !== undefined || error instanceof CallFailed
+
+function callWords(error: unknown, fallback: string): string {
+  return cloudCallFailed(error) && !(error instanceof CloudBoxRefused)
+    ? fallback
+    : messageOf(error, fallback)
+}
+
 function failureWords(error: unknown, kind: "wake" | "sleep" | "delete"): string {
-  return cloudBoxRefusalWords(error) ?? messageOf(error, FAILED[kind])
+  return cloudBoxRefusalWords(error) ?? callWords(error, FAILED[kind])
 }
 
 const CREDENTIALS_REJECTED = "Credentials were rejected — re-pair this gateway."
@@ -301,6 +313,7 @@ export interface DesktopGatewayRegistry extends GatewayRegistryPort {
 export function createGatewayRegistry(
   options: GatewayRegistryOptions,
 ): DesktopGatewayRegistry {
+  const cloudBoxes = options.cloudBoxes && namingRefusals(options.cloudBoxes)
   const connectRemote = options.connectRemote ?? defaultConnectRemote(options.now)
   const credentialStore = options.credentialStore ?? inMemoryGatewayCredentialStore()
   const newId = options.newId ?? (() => crypto.randomUUID())
@@ -409,7 +422,7 @@ export function createGatewayRegistry(
   }
 
   function abilitiesOf(entry: ManagedRemoteEntry): GatewayEntryAbilities {
-    const canFind = Boolean(entry.record.cloudBox?.boxId && options.cloudBoxes)
+    const canFind = Boolean(entry.record.cloudBox?.boxId && cloudBoxes)
     return { canFind, canWake: canFind || Boolean(options.wakeGateway) }
   }
 
@@ -532,7 +545,15 @@ export function createGatewayRegistry(
     const ours = () => !flight.done && live(entry)
     void perform(entry, kind, ours).then(
       (event) => finish(event),
-      (error: unknown) => finish(failed(kind, failureWords(error, kind)), error),
+      (error: unknown) => {
+        const words = failureWords(error, kind)
+        finish(
+          failed(kind, words),
+          cloudCallFailed(error)
+            ? new GatewayRegistryError("said-on-row", words, { cause: error })
+            : error,
+        )
+      },
     )
   }
 
@@ -563,7 +584,6 @@ export function createGatewayRegistry(
    */
   function lookup(entry: ManagedRemoteEntry, ticket: number): void {
     const boxId = entry.record.cloudBox?.boxId
-    const cloudBoxes = options.cloudBoxes
     if (!boxId || !cloudBoxes) return
     let done = false
     let stopDeadline = () => {}
@@ -583,7 +603,7 @@ export function createGatewayRegistry(
     )
     void cloudBoxes.state(boxId).then(
       (state) => finish({ kind: "lookupAnswered", ticket, state }),
-      (error: unknown) => finish(failedWith(messageOf(error, "no answer"))),
+      (error: unknown) => finish(failedWith(callWords(error, "no answer"))),
     )
   }
 
@@ -598,7 +618,6 @@ export function createGatewayRegistry(
   ): Promise<GatewayEntryEvent | null> {
     const gatewayId = entry.record.gatewayId
     const boxId = entry.record.cloudBox?.boxId
-    const cloudBoxes = options.cloudBoxes
     switch (kind) {
       case "wake":
         if (boxId && cloudBoxes) {
@@ -1073,9 +1092,9 @@ export function createGatewayRegistry(
       return flightOf(entry, dispatch(entry, { kind: "pressWake" }))
     },
 
-    ...(options.cloudBoxes
+    ...(cloudBoxes
       ? (() => {
-          const cloudBoxes = options.cloudBoxes
+          const lifecycle = cloudBoxes
           // One enrollment per cloud: a second project switching while the
           // first is still finding the box waits for that one, as a second
           // Wake press does. Two would each add the box, and the second add
@@ -1133,7 +1152,7 @@ export function createGatewayRegistry(
               if (registryDisposed) break
               let found: FoundCloudBox
               try {
-                found = await cloudBoxes.ensure(cloud)
+                found = await lifecycle.ensure(cloud)
               } catch (error) {
                 if (cloudBoxRefusalIsFinal(error)) throw error
                 lastError = error

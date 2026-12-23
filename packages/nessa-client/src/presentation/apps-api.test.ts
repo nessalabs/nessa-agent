@@ -1,6 +1,9 @@
 import { createHash, randomUUID } from "node:crypto"
 import { expect, it } from "vitest"
-import { APP_TRANSFER_PART_BYTES, createAppsApi } from "./apps-api.js"
+import { bounds } from "../generated/product.js"
+import { createAppsApi } from "./apps-api.js"
+
+const APP_TRANSFER_PART_BYTES = bounds.maxAppTransferPartBytes
 
 /**
  * A gateway that answers each method from `answers` in turn, except the

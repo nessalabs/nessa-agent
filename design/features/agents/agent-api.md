@@ -70,7 +70,7 @@ say so first. Each default has a builder method. A host such as nessa-server set
   close, so a closed agent can stay closed.
 - nessa-conversation does its own work between opening an agent and starting its
   program: it issues a lease through the session and checks a switch
-  (`service.rs`). It also takes messages while the program starts. So opening
+  (`service/creating/open.rs`). It also takes messages while the program starts. So opening
   and starting are two calls, and `builder.start()` is only their short form.
 - A turn's failure is saved in the session, so its type belongs beside the ports
   and not in the engine.
