@@ -11,7 +11,6 @@ import { DEFAULT_CHANNEL_ID } from "../../model/gateway-id"
 import { questionsWaitingIn } from "../../model/waiting-decisions"
 import type { SessionSummary } from "../../model/workspace-index"
 import {
-  asDecisionInsightsClient,
   decisionInsightsGateway,
   type DecisionInsightsClient,
 } from "./decision-insights-gateway"
@@ -99,57 +98,64 @@ function makeOverview(
 }
 
 function makeClient(
-  overrides: Partial<DecisionInsightsClient["conversation"]> = {},
+  {
+    listRules = vi.fn().mockResolvedValue({
+      projectId: "default",
+      rules: [],
+      proposals: [],
+      truncated: false,
+    }),
+    changeRule = vi.fn().mockResolvedValue({ projectId: "default", truncated: false }),
+    ...sessions
+  }: Partial<
+    DecisionInsightsClient["calls"]["sessions"] &
+      DecisionInsightsClient["calls"]["projects"]
+  > = {},
   on?: DecisionInsightsClient["on"],
 ): DecisionInsightsClient {
   return {
-    conversation: {
-      explainDecision: vi.fn(),
-      decisionLog: vi.fn(),
-      decisionOverview: vi.fn().mockResolvedValue(makeOverview()),
-      projectRules: vi.fn().mockResolvedValue({
-        projectId: "default",
-        rules: [],
-        proposals: [],
-        truncated: false,
-      }),
-      changeRule: vi.fn().mockResolvedValue({ projectId: "default", truncated: false }),
-      decisionHelperSettings: vi.fn().mockResolvedValue(makeOverview().helper),
-      setDecisionHelper: vi.fn().mockResolvedValue({
-        helper: {
-          defaults: {
-            screen: true,
-            sendBack: false,
-            easyChoices: "wait" as const,
-            easyAfterSeconds: 300,
-            askWhy: true,
-            ruleQuestions: true,
+    calls: {
+      projects: { listRules, changeRule },
+      sessions: {
+        explainDecision: vi.fn(),
+        getDecisionOverview: vi.fn().mockResolvedValue(makeOverview()),
+        getDecisionHelper: vi.fn().mockResolvedValue(makeOverview().helper),
+        setDecisionHelper: vi.fn().mockResolvedValue({
+          helper: {
+            defaults: {
+              screen: true,
+              sendBack: false,
+              easyChoices: "wait" as const,
+              easyAfterSeconds: 300,
+              askWhy: true,
+              ruleQuestions: true,
+            },
+            rev: 2,
           },
-          rev: 2,
-        },
-      }),
-      decisionHelperQueue: vi.fn().mockResolvedValue({
-        screening: 0,
-        returned: [],
-        answered: [],
-        truncated: false,
-      }),
-      showDecisionAnyway: vi.fn().mockResolvedValue({
-        ask: {
-          askId: "c".repeat(32),
-          question: "Re-shown question",
-          choices: [
-            { label: "Yes", consequence: "Proceed." },
-            { label: "No", consequence: "Stop." },
-          ],
-          recommended: 0,
-          reason: "Re-surfaced",
-          askedAtMs: 2_000,
-          shownAtMs: 2_000,
-        },
-      }),
-      forgetDecisionNote: vi.fn().mockResolvedValue({ deleted: true }),
-      ...overrides,
+        }),
+        getDecisionHelperQueue: vi.fn().mockResolvedValue({
+          screening: 0,
+          returned: [],
+          answered: [],
+          truncated: false,
+        }),
+        showDecisionAnyway: vi.fn().mockResolvedValue({
+          ask: {
+            askId: "c".repeat(32),
+            question: "Re-shown question",
+            choices: [
+              { label: "Yes", consequence: "Proceed." },
+              { label: "No", consequence: "Stop." },
+            ],
+            recommended: 0,
+            reason: "Re-surfaced",
+            askedAtMs: 2_000,
+            shownAtMs: 2_000,
+          },
+        }),
+        deleteDecisionHelperNote: vi.fn().mockResolvedValue({ deleted: true }),
+        ...sessions,
+      },
     },
     ...(on ? { on } : {}),
   }
@@ -157,11 +163,11 @@ function makeClient(
 
 describe("decisionInsightsGateway", () => {
   it("reads decision.overview and exposes live helper flags", async () => {
-    const decisionOverview = vi.fn().mockResolvedValue(makeOverview())
-    const client = makeClient({ decisionOverview })
+    const getDecisionOverview = vi.fn().mockResolvedValue(makeOverview())
+    const client = makeClient({ getDecisionOverview })
     const gateway = decisionInsightsGateway({ connected: async () => client })
     const insights = await gateway.read(null)
-    expect(decisionOverview).toHaveBeenCalledWith(undefined)
+    expect(getDecisionOverview).toHaveBeenCalledWith({})
     expect(insights.projectId).toBeNull()
     expect(insights.totals.decided).toBe(1)
     expect(insights.totals.against).toBe(1)
@@ -235,8 +241,8 @@ describe("decisionInsightsGateway", () => {
       }),
     )
     const clients: Record<string, DecisionInsightsClient> = {
-      local: makeClient({ decisionOverview: localOverview }),
-      "org-acme": makeClient({ decisionOverview: orgOverview }),
+      local: makeClient({ getDecisionOverview: localOverview }),
+      "org-acme": makeClient({ getDecisionOverview: orgOverview }),
     }
     let active = "org-acme"
     const wsListeners = new Set<() => void>()
@@ -254,7 +260,7 @@ describe("decisionInsightsGateway", () => {
     expect(wsListeners.size).toBe(1)
 
     const orgInsights = await gateway.read(null)
-    expect(orgOverview).toHaveBeenCalledWith(undefined)
+    expect(orgOverview).toHaveBeenCalledWith({})
     expect(localOverview).not.toHaveBeenCalled()
     expect(orgInsights.projects[0]?.projectId).toBe("gw:org-acme:payments")
 
@@ -266,7 +272,7 @@ describe("decisionInsightsGateway", () => {
     expect(notified).toHaveBeenCalledTimes(1)
 
     const localInsights = await gateway.read(null)
-    expect(localOverview).toHaveBeenCalledWith(undefined)
+    expect(localOverview).toHaveBeenCalledWith({})
     expect(localInsights.projects[0]?.projectId).toBe(DEFAULT_CHANNEL_ID)
 
     unsubscribe()
@@ -274,7 +280,7 @@ describe("decisionInsightsGateway", () => {
   })
 
   it("translates default and named channel IDs for local workspace overview and waiting counts", async () => {
-    const decisionOverview = vi
+    const getDecisionOverview = vi
       .fn()
       .mockResolvedValueOnce(
         makeOverview({
@@ -315,11 +321,11 @@ describe("decisionInsightsGateway", () => {
       .mockResolvedValueOnce(makeOverview({ projectId: "default" }))
       .mockResolvedValueOnce(makeOverview({ projectId: "payments" }))
 
-    const client = makeClient({ decisionOverview })
+    const client = makeClient({ getDecisionOverview })
     const gateway = decisionInsightsGateway({ connected: async () => client })
 
     const all = await gateway.read(null)
-    expect(decisionOverview).toHaveBeenNthCalledWith(1, undefined)
+    expect(getDecisionOverview).toHaveBeenNthCalledWith(1, {})
     expect(all.projects.map((project) => project.projectId)).toEqual([
       DEFAULT_CHANNEL_ID,
       "payments",
@@ -334,12 +340,12 @@ describe("decisionInsightsGateway", () => {
     expect(questionsWaitingIn(waiting, all.projects[1]!.projectId)).toBe(1)
 
     const defaultFiltered = await gateway.read(DEFAULT_CHANNEL_ID)
-    expect(decisionOverview).toHaveBeenNthCalledWith(2, "default")
+    expect(getDecisionOverview).toHaveBeenNthCalledWith(2, { projectId: "default" })
     expect(defaultFiltered.projectId).toBe(DEFAULT_CHANNEL_ID)
     expect(defaultFiltered.projects[0]?.projectId).toBe(DEFAULT_CHANNEL_ID)
 
     const namedFiltered = await gateway.read("payments")
-    expect(decisionOverview).toHaveBeenNthCalledWith(3, "payments")
+    expect(getDecisionOverview).toHaveBeenNthCalledWith(3, { projectId: "payments" })
     expect(namedFiltered.projectId).toBe("payments")
   })
 
@@ -390,7 +396,7 @@ describe("decisionInsightsGateway", () => {
         if (gatewayId !== "org-acme") {
           throw new Error(`unexpected gateway ${gatewayId}`)
         }
-        return makeClient({ decisionOverview: orgOverview })
+        return makeClient({ getDecisionOverview: orgOverview })
       },
     )
     const gateway = decisionInsightsGateway({
@@ -399,7 +405,7 @@ describe("decisionInsightsGateway", () => {
     })
 
     const all = await gateway.read(null)
-    expect(orgOverview).toHaveBeenNthCalledWith(1, undefined)
+    expect(orgOverview).toHaveBeenNthCalledWith(1, {})
     expect(all.projects.map((project) => project.projectId)).toEqual([
       `gw:org-acme:${DEFAULT_CHANNEL_ID}`,
       "gw:org-acme:payments",
@@ -422,7 +428,7 @@ describe("decisionInsightsGateway", () => {
 
     const defaultFiltered = await gateway.read(`gw:org-acme:${DEFAULT_CHANNEL_ID}`)
     expect(connected).toHaveBeenLastCalledWith("org-acme")
-    expect(orgOverview).toHaveBeenNthCalledWith(2, "default")
+    expect(orgOverview).toHaveBeenNthCalledWith(2, { projectId: "default" })
     expect(defaultFiltered.projectId).toBe(`gw:org-acme:${DEFAULT_CHANNEL_ID}`)
     expect(defaultFiltered.projects[0]?.projectId).toBe(
       `gw:org-acme:${DEFAULT_CHANNEL_ID}`,
@@ -430,7 +436,7 @@ describe("decisionInsightsGateway", () => {
 
     const namedFiltered = await gateway.read("gw:org-acme:payments")
     expect(connected).toHaveBeenLastCalledWith("org-acme")
-    expect(orgOverview).toHaveBeenNthCalledWith(3, "payments")
+    expect(orgOverview).toHaveBeenNthCalledWith(3, { projectId: "payments" })
     expect(namedFiltered.projectId).toBe("gw:org-acme:payments")
   })
 
@@ -945,7 +951,7 @@ describe("decisionInsightsGateway", () => {
   })
 
   it("wires live rules, changeRule, setHelper, extended overview, and rule.changed push lifecycle", async () => {
-    const projectRules = vi.fn().mockResolvedValue({
+    const listRules = vi.fn().mockResolvedValue({
       projectId: "payments",
       rules: [
         {
@@ -989,7 +995,7 @@ describe("decisionInsightsGateway", () => {
         },
       })
       .mockRejectedValueOnce(new NessaRpcError(ConversationErrorCode.RuleStale, "stale"))
-    const decisionOverview = vi.fn().mockResolvedValue(
+    const getDecisionOverview = vi.fn().mockResolvedValue(
       makeOverview({
         projectId: "payments",
         totals: {
@@ -1056,7 +1062,7 @@ describe("decisionInsightsGateway", () => {
       },
     )
     const client = makeClient(
-      { projectRules, changeRule, setDecisionHelper, decisionOverview },
+      { listRules, changeRule, setDecisionHelper, getDecisionOverview },
       on,
     )
     const changeListeners = new Set<(update: WorkspaceUpdate) => void>()
@@ -1070,7 +1076,7 @@ describe("decisionInsightsGateway", () => {
     })
 
     const rules = await gateway.rules("gw:org-acme:payments")
-    expect(projectRules).toHaveBeenCalledWith("payments")
+    expect(listRules).toHaveBeenCalledWith({ projectId: "payments" })
     expect(rules).toEqual({
       rules: [
         {
@@ -1184,9 +1190,6 @@ describe("decisionInsightsGateway", () => {
     unsub2()
     expect(pushHandlers.size).toBe(0)
     expect(offSpy).toHaveBeenCalledTimes(2)
-
-    const bound = asDecisionInsightsClient(client)
-    expect(typeof bound.on).toBe("function")
   })
 
   it("preserves ask.kind and assumption.rule reference in askFrom", () => {
@@ -1266,7 +1269,7 @@ describe("decisionInsightsGateway", () => {
   })
 
   it("preserves truncated true and false from project.rules", async () => {
-    const projectRules = vi
+    const listRules = vi
       .fn()
       .mockResolvedValueOnce({
         rules: [
@@ -1292,7 +1295,7 @@ describe("decisionInsightsGateway", () => {
         ],
         truncated: false,
       })
-    const client = makeClient({ projectRules })
+    const client = makeClient({ listRules })
     const gateway = decisionInsightsGateway({
       connected: async () => client,
       activeWorkspaceId: () => "org-acme",
@@ -1308,7 +1311,7 @@ describe("decisionInsightsGateway", () => {
   })
 
   it("loads live helperQueue, notes, showAnyway, forgetNote, and helper model changes", async () => {
-    const decisionHelperQueue = vi.fn().mockResolvedValue({
+    const getDecisionHelperQueue = vi.fn().mockResolvedValue({
       screening: 2,
       returned: [
         {
@@ -1336,7 +1339,7 @@ describe("decisionInsightsGateway", () => {
         shownAtMs: 6_000,
       },
     })
-    const forgetDecisionNote = vi.fn().mockResolvedValue({ deleted: true })
+    const deleteDecisionHelperNote = vi.fn().mockResolvedValue({ deleted: true })
     const setDecisionHelper = vi.fn().mockResolvedValue({
       helper: {
         defaults: {
@@ -1352,7 +1355,7 @@ describe("decisionInsightsGateway", () => {
         rev: 2,
       },
     })
-    const decisionOverview = vi.fn().mockResolvedValue(
+    const getDecisionOverview = vi.fn().mockResolvedValue(
       makeOverview({
         notes: [
           {
@@ -1365,11 +1368,11 @@ describe("decisionInsightsGateway", () => {
       }),
     )
     const client = makeClient({
-      decisionHelperQueue,
+      getDecisionHelperQueue,
       showDecisionAnyway,
-      forgetDecisionNote,
+      deleteDecisionHelperNote,
       setDecisionHelper,
-      decisionOverview,
+      getDecisionOverview,
     })
     const gateway = decisionInsightsGateway({
       connected: async () => client,
@@ -1406,14 +1409,14 @@ describe("decisionInsightsGateway", () => {
         "d".repeat(32),
       ),
     ).resolves.toEqual({ answer: "shown", askId: "e".repeat(32) })
-    expect(showDecisionAnyway).toHaveBeenCalledWith(
-      "00000000-0000-4000-8000-000000000021",
-      "d".repeat(32),
-    )
+    expect(showDecisionAnyway).toHaveBeenCalledWith({
+      conversationId: "00000000-0000-4000-8000-000000000021",
+      askId: "d".repeat(32),
+    })
 
     await expect(gateway.forgetNote("gw:org-acme:note_1")).resolves.toBe("done")
-    expect(forgetDecisionNote).toHaveBeenCalledWith("note_1")
-    forgetDecisionNote.mockResolvedValueOnce({ deleted: false })
+    expect(deleteDecisionHelperNote).toHaveBeenCalledWith({ noteId: "note_1" })
+    deleteDecisionHelperNote.mockResolvedValueOnce({ deleted: false })
     await expect(gateway.forgetNote("gw:org-acme:note_1")).resolves.toBe("gone")
 
     await expect(
@@ -1460,11 +1463,11 @@ describe("decisionInsightsGateway", () => {
       own: { ...flags, easyChoices: "helper" as const, easyAfterSeconds: 600 },
       rev: 4,
     }
-    const decisionHelperSettings = vi.fn().mockResolvedValue(kept)
+    const getDecisionHelper = vi.fn().mockResolvedValue(kept)
     const setDecisionHelper = vi
       .fn()
       .mockResolvedValue({ helper: { defaults: flags, rev: 5 } })
-    const client = makeClient({ decisionHelperSettings, setDecisionHelper })
+    const client = makeClient({ getDecisionHelper, setDecisionHelper })
     const reached: string[] = []
     const insights = decisionInsightsGateway({
       connected: async (gatewayId) => {
@@ -1485,7 +1488,7 @@ describe("decisionInsightsGateway", () => {
       rev: 4,
     })
     await settings.read("gw:org-other:payments")
-    expect(decisionHelperSettings.mock.calls).toEqual([[undefined], ["payments"]])
+    expect(getDecisionHelper.mock.calls).toEqual([[{}], [{ projectId: "payments" }]])
     expect(reached).toEqual(["org-acme", "org-other"])
 
     changed.mockClear()
@@ -1515,12 +1518,12 @@ describe("decisionInsightsGateway", () => {
   })
 
   it("[DHLP-002|test|screening-transition-refreshes-queue] refreshes helper queue and notifies when an ask transitions from screening to surfaced on the same askId", async () => {
-    const decisionHelperQueue = vi
+    const getDecisionHelperQueue = vi
       .fn()
       .mockResolvedValueOnce({ screening: 1, returned: [], answered: [] })
       .mockResolvedValueOnce({ screening: 1, returned: [], answered: [] })
       .mockResolvedValueOnce({ screening: 0, returned: [], answered: [] })
-    const client = makeClient({ decisionHelperQueue })
+    const client = makeClient({ getDecisionHelperQueue })
     const changeListeners = new Set<(update: WorkspaceUpdate) => void>()
     const emit = (update: WorkspaceUpdate) => {
       changeListeners.forEach((listener) => listener(update))
@@ -1582,7 +1585,7 @@ describe("decisionInsightsGateway", () => {
     })
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(notified.mock.calls.length).toBeGreaterThanOrEqual(callsAfterMount + 2)
-    expect(decisionHelperQueue).toHaveBeenCalledTimes(3)
+    expect(getDecisionHelperQueue).toHaveBeenCalledTimes(3)
     expect(gateway.queue().screening).toBe(0)
     unsub()
   })
@@ -1606,15 +1609,15 @@ describe("decisionInsightsGateway", () => {
     let active = "local"
     const queues: Record<string, DecisionInsightsClient> = {
       local: makeClient({
-        decisionHelperQueue: vi.fn().mockResolvedValue(queueOf("On this Mac?")),
+        getDecisionHelperQueue: vi.fn().mockResolvedValue(queueOf("On this Mac?")),
       }),
       ssh: makeClient({
-        decisionHelperQueue: vi
+        getDecisionHelperQueue: vi
           .fn()
           .mockResolvedValue({ ...queueOf("On the box?"), truncated: true }),
       }),
       org: makeClient({
-        decisionHelperQueue: vi.fn().mockResolvedValue(queueOf("In the org?")),
+        getDecisionHelperQueue: vi.fn().mockResolvedValue(queueOf("In the org?")),
       }),
     }
     const wsListeners = new Set<() => void>()
@@ -1658,14 +1661,14 @@ describe("decisionInsightsGateway", () => {
 
   it("[DHLP-010|test|queue-read-coalesced] keeps one queue read in flight and one after it, and ends on the last answer", async () => {
     const answers: ((value: ReturnType<typeof queueOf>) => void)[] = []
-    const decisionHelperQueue = vi.fn(
+    const getDecisionHelperQueue = vi.fn(
       () =>
         new Promise<ReturnType<typeof queueOf>>((resolve) => {
           answers.push(resolve)
         }),
     )
     const gateway = decisionInsightsGateway({
-      connected: async () => makeClient({ decisionHelperQueue }),
+      connected: async () => makeClient({ getDecisionHelperQueue }),
     })
     const unsub = gateway.subscribe(() => undefined)
     await tick()
@@ -1673,26 +1676,26 @@ describe("decisionInsightsGateway", () => {
     gateway.readQueueAgain()
     gateway.readQueueAgain()
     await tick()
-    expect(decisionHelperQueue).toHaveBeenCalledTimes(1)
+    expect(getDecisionHelperQueue).toHaveBeenCalledTimes(1)
     answers[0]?.(queueOf("Old?"))
     await tick()
-    expect(decisionHelperQueue).toHaveBeenCalledTimes(2)
+    expect(getDecisionHelperQueue).toHaveBeenCalledTimes(2)
     answers[1]?.(queueOf("New?"))
     await tick()
-    expect(decisionHelperQueue).toHaveBeenCalledTimes(2)
+    expect(getDecisionHelperQueue).toHaveBeenCalledTimes(2)
     expect(gateway.queue().returned.map((each) => each.question)).toEqual(["New?"])
     unsub()
   })
 
   it("[DHLP-010|test|queue-read-failure] says a queue read failed, keeps the rows it had, and recovers when read again", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {})
-    const decisionHelperQueue = vi
+    const getDecisionHelperQueue = vi
       .fn()
       .mockResolvedValueOnce(queueOf("Kept?"))
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce(queueOf("Kept?"))
     const gateway = decisionInsightsGateway({
-      connected: async () => makeClient({ decisionHelperQueue }),
+      connected: async () => makeClient({ getDecisionHelperQueue }),
     })
     const notified = vi.fn()
     const unsub = gateway.subscribe(notified)
@@ -1743,8 +1746,8 @@ describe("decisionInsightsGateway", () => {
     const gateway = decisionInsightsGateway({
       connected: async (gatewayId) =>
         makeClient({
-          forgetDecisionNote: forgets[gatewayId]!,
-          decisionOverview: vi
+          deleteDecisionHelperNote: forgets[gatewayId]!,
+          getDecisionOverview: vi
             .fn()
             .mockResolvedValue(makeOverview({ notes: [note], notesTruncated: true })),
         }),
@@ -1754,7 +1757,7 @@ describe("decisionInsightsGateway", () => {
     expect(read.notesTruncated).toBe(true)
     await gateway.read("gw:org-b:payments")
     await expect(gateway.forgetNote(read.notes[0]!.id)).resolves.toBe("done")
-    expect(forgets["org-a"]).toHaveBeenCalledWith("note_1")
+    expect(forgets["org-a"]).toHaveBeenCalledWith({ noteId: "note_1" })
     expect(forgets["org-b"]).not.toHaveBeenCalled()
   })
 })

@@ -238,7 +238,7 @@ test("[NAMES-004|test|no-wider-holder] a permission stands for one decision of t
   finds(({ namedAgain }) => {
     namedAgain["crates/nessa-gateway/src/nessa_cloud/publish/agent.rs"] = ["pages.read"]
   }, /permission named in .*publish\/agent\.rs pages\.publish, which is gone/)
-  finds(({ paired }) => paired.reads.delete("grants.page"), /paired read grants\.page/)
+  finds(({ paired }) => paired.reads.delete("grants.follow"), /paired read grants\.follow/)
   finds(({ paired }) => paired.commands.add("issue.read"), /paired command issue\.read/)
   finds(({ names }) => {
     names.paired.permission = "sessions.peek"

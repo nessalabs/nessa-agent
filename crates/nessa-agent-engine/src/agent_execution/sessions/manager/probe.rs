@@ -64,6 +64,7 @@ impl SessionManagerProbe {
                 .expect("a pending batch follows the committed state");
         }
         Self(SessionManager {
+            tasks: tokio::sync::watch::Sender::new(()),
             host: Arc::new(NoHostContext),
             id,
             message_commit_clock: Arc::new(RuntimeMessageCommitClock::new()),

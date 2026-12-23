@@ -3,13 +3,14 @@
  * C1–C9 of the state table on #384. That the widget ids are the transcript's
  * own is held beside the transcript's reader (`tool-widget.test.ts`).
  */
-import type { ConversationTool, McpAppsApi } from "@nessa/client/internal"
+import type { ConversationTool } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import { createWidgetRegistry } from "../../../application/registry"
 import type { WidgetPlugin } from "../../../ui/plugin"
 import { appPluginId } from "../../model/app-ref"
 import { nothingTold, toolNotifications } from "../../model/tool-call"
 import { gatewayAppCall, gatewayAppCalls } from "./app-calls"
+import type { AppGateway } from "./app-gateway"
 import { gatewayApps } from "./gateway-apps"
 
 const conversationId = "0b9a3c1e-5d2f-4a7b-8c6d-1e2f3a4b5c6d"
@@ -314,7 +315,7 @@ describe("the calls of each server", () => {
 })
 
 describe("the servers' app plugins", () => {
-  const mcpApps = {} as McpAppsApi
+  const gateway = {} as AppGateway
   const ports = {
     timers: { after: () => () => {} },
     newId: () => crypto.randomUUID(),
@@ -326,7 +327,7 @@ describe("the servers' app plugins", () => {
     const registry = createWidgetRegistry<WidgetPlugin>([])
     const changes = vi.fn()
     registry.subscribe(changes)
-    const apps = gatewayApps({ registry, mcpApps, ports })
+    const apps = gatewayApps({ registry, gateway, ports })
     apps.observe({ conversationId: conversationId, tools: [tool()] })
     apps.observe({
       conversationId: conversationId,
@@ -349,12 +350,12 @@ describe("the servers' app plugins", () => {
     const registry = createWidgetRegistry<WidgetPlugin>([])
     const waits: number[] = []
     const releaseApp = vi
-      .fn<McpAppsApi["releaseApp"]>()
+      .fn<AppGateway["releaseMcpApp"]>()
       .mockRejectedValueOnce(new Error("socket closed"))
       .mockResolvedValue({ requestId: "r", applied: true })
     gatewayApps({
       registry,
-      mcpApps: { ...mcpApps, releaseApp },
+      gateway: { ...gateway, releaseMcpApp: releaseApp },
       ports: {
         ...ports,
         timers: {
@@ -383,7 +384,7 @@ describe("the servers' app plugins", () => {
 
   it("C2, C8: a view with no app calls registers nothing", () => {
     const registry = createWidgetRegistry<WidgetPlugin>([])
-    gatewayApps({ registry, mcpApps, ports }).observe({
+    gatewayApps({ registry, gateway, ports }).observe({
       conversationId: conversationId,
       tools: [tool({ mcp: { server: "mcptest", tool: "rows" } })],
     })

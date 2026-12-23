@@ -143,11 +143,6 @@ pub(in crate::product) enum Target {
     List {
         archived: bool,
     },
-    /// This connection's paired receiver's grant log.
-    Grants {
-        after: Option<Cursor>,
-        request_live_page: bool,
-    },
 }
 
 impl Target {
@@ -170,9 +165,6 @@ impl Target {
                 },
             ) => conversation == other,
             (Self::List { archived }, Self::List { archived: other }) => archived == other,
-            // One grant subscription is the connection's capacity, checked
-            // before this, so a second is not reported as a duplicate.
-            (Self::Grants { .. }, Self::Grants { .. }) => false,
             _ => false,
         }
     }
@@ -182,18 +174,6 @@ impl Target {
             Self::Events { .. } => product_method::CONVERSATION_SUBSCRIBE_EVENTS,
             Self::View { .. } => product_method::CONVERSATION_SUBSCRIBE,
             Self::List { .. } => product_method::CONVERSATION_SUBSCRIBE_LIST,
-            Self::Grants { .. } => product_method::GRANTS_SUBSCRIBE,
-        }
-    }
-
-    /// The method that stops a subscription to this: the one beside the
-    /// method that made it, which asks the same grant.
-    pub fn stopped_by(&self) -> &'static str {
-        match self {
-            Self::View { .. } | Self::List { .. } | Self::Events { .. } => {
-                product_method::CONVERSATION_UNSUBSCRIBE
-            }
-            Self::Grants { .. } => product_method::GRANTS_UNSUBSCRIBE,
         }
     }
 }
@@ -330,13 +310,6 @@ impl Sources {
                         .map(|peers| peers.shared_chat_changes()),
                 }
             }
-            Target::Grants { .. } => Self {
-                records: None,
-                catalogue: Vec::new(),
-                catalogue_owners: Vec::new(),
-                live: None,
-                shared_chats: None,
-            },
         })
     }
 
@@ -427,7 +400,6 @@ pub(super) async fn authorize_batch(
             (None, admitted)
         }
         Target::List { .. } => (Some(read_access::admit_list(state, &current).await?), None),
-        Target::Grants { .. } => (None, None),
     };
     Ok(BatchAdmission {
         session: current,
@@ -533,9 +505,7 @@ async fn read_batch(
             },
         };
         let read = match (target, service) {
-            (Target::Events { .. } | Target::Grants { .. }, _) => {
-                return Err("invalid_request".to_owned())
-            }
+            (Target::Events { .. }, _) => return Err("invalid_request".to_owned()),
             (_, None) => {
                 drop(permit);
                 return Err(not_configured());
@@ -653,8 +623,6 @@ pub(super) struct Run {
     /// The reply is written by here or the socket closes (row S31): within
     /// the passive delivery budget, which a client's call outlasts.
     pub reply_by: Instant,
-    /// `grants.page` for a grant subscription. Other targets leave it `None`.
-    pub pages: Option<tokio::sync::mpsc::Receiver<super::grants::GrantPage>>,
     focus: Option<WindowFocus>,
 }
 
@@ -671,7 +639,6 @@ impl Run {
         deliveries: Arc<SubscriptionDeliveries>,
         slot: Arc<OwnedSemaphorePermit>,
         received_at: Instant,
-        pages: Option<tokio::sync::mpsc::Receiver<super::grants::GrantPage>>,
         focus: Option<WindowFocus>,
     ) -> Self {
         Self {
@@ -685,7 +652,6 @@ impl Run {
             slot,
             read_by: received_at + PASSIVE_READ_TIMEOUT,
             reply_by: received_at + RECORD_SEND_TIMEOUT,
-            pages,
             focus,
         }
     }
@@ -982,9 +948,6 @@ pub(super) async fn run(mut run: Run) {
     if matches!(run.target, Target::Events { .. }) {
         return super::events::run(run).await;
     }
-    if matches!(run.target, Target::Grants { .. }) {
-        return super::grants::run(run).await;
-    }
     let live = match (&run.target, run.focus.take(), &run.state.linking.peers) {
         (Target::View { conversation, .. }, Some(focus), Some(peers))
             if peers.live_records_enabled() =>
@@ -1024,7 +987,6 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
         slot,
         read_by,
         reply_by,
-        pages: _,
         focus: _,
     } = run;
     let refuse = |code: &str, slot: Arc<OwnedSemaphorePermit>| {
@@ -1054,7 +1016,7 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
     drop(initial_scope);
     let after = match &target {
         Target::View { after, .. } => after.clone(),
-        Target::List { .. } | Target::Events { .. } | Target::Grants { .. } => None,
+        Target::List { .. } | Target::Events { .. } => None,
     };
     let mut sent = Sent::new(deliveries.clone(), id.clone(), after.clone());
     let mut feed = ListFeed::new(id.clone());

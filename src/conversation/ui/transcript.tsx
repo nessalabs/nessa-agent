@@ -21,6 +21,7 @@ import {
   ChatMessageActions,
   ChatMessageReceipt,
 } from "@nessa-ui/react/chat-bubbles"
+import { Button } from "@nessa-ui/react/button"
 import { MessageContentView } from "./message-content"
 import { PublishedFiles } from "./published-files"
 import { TranscriptNotes } from "./transcript-note"
@@ -58,6 +59,7 @@ type TranscriptProps = {
   canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
   /** Turns this gateway's usage-limit continuation preference on or off. */
   onUsageLimitAutoContinue?: (enabled: boolean) => Promise<void>
+  onSendAgain?: (words: string) => void
 }
 
 function sameConversationForTranscript(a: Conversation, b: Conversation): boolean {
@@ -92,6 +94,7 @@ function transcriptPropsEqual(prev: TranscriptProps, next: TranscriptProps): boo
     prev.onProviderSignIn === next.onProviderSignIn &&
     prev.canSignInToProvider === next.canSignInToProvider &&
     prev.onUsageLimitAutoContinue === next.onUsageLimitAutoContinue &&
+    prev.onSendAgain === next.onSendAgain &&
     sameConversationForTranscript(prev.conversation, next.conversation)
   )
 }
@@ -108,6 +111,7 @@ export const Transcript = React.memo(function Transcript({
   onProviderSignIn,
   canSignInToProvider,
   onUsageLimitAutoContinue,
+  onSendAgain,
 }: TranscriptProps) {
   // Scoped to the conversation, so a key that happens to recur in the next
   // tab does not open that tab's sheet.
@@ -211,6 +215,7 @@ export const Transcript = React.memo(function Transcript({
                   {user && (
                     <TurnRow
                       turn={user}
+                      onSendAgain={onSendAgain}
                       conversationId={conversation.serverConversationId}
                       streaming={false}
                       animateMount={animateMount}
@@ -279,7 +284,8 @@ export const Transcript = React.memo(function Transcript({
                         <TurnStatus status={row.status} />
                       ) : null}
                     </React.Fragment>
-                  ) : usageLimit && sourceTurn?.requiredWorkFailed !== true ? null : (
+                  ) : user?.notSent ||
+                    (usageLimit && sourceTurn?.requiredWorkFailed !== true) ? null : (
                     <TurnStatus key={`${row.key}:status`} status={row.status} />
                   )}
                   <UnreadableParts parts={unreadable.byRow.get(row.key) ?? []} />
@@ -365,6 +371,7 @@ const AssistantPartRow = React.memo(function AssistantPartRow({
 
 const TurnRow = React.memo(function TurnRow({
   onOpenPaste,
+  onSendAgain,
   turn,
   conversationId,
   streaming,
@@ -374,6 +381,7 @@ const TurnRow = React.memo(function TurnRow({
   /** The gateway's identity for the conversation, to read referenced images from. */
   conversationId: string | undefined
   onOpenPaste: (text: string) => void
+  onSendAgain?: (words: string) => void
   streaming: boolean
   animateMount: boolean
 }) {
@@ -406,14 +414,52 @@ const TurnRow = React.memo(function TurnRow({
           <ReplyMarkdown streaming={streaming}>{turn.text}</ReplyMarkdown>
         )}
       </ChatBubble>
-      {turn.from === "user" ? (
+      {turn.from !== "user" ? null : turn.notSent ? (
+        <NotSent words={turn.notSent.words} onSendAgain={onSendAgain} />
+      ) : (
         <ChatMessageActions>
           <ChatMessageReceipt>{receiptLabel(turn.receipt)}</ChatMessageReceipt>
         </ChatMessageActions>
-      ) : null}
+      )}
     </ChatMessage>
   )
 })
+
+function NotSent({
+  words,
+  onSendAgain,
+}: {
+  words: string | undefined
+  onSendAgain: ((words: string) => void) | undefined
+}) {
+  return (
+    <span
+      role="status"
+      data-message-not-sent=""
+      className="mt-1.5 flex items-center gap-1 self-end"
+    >
+      <ChatMessageReceipt className="mt-0 text-(--nessa-attention)">
+        Not sent
+      </ChatMessageReceipt>
+      {words === undefined || onSendAgain === undefined ? null : (
+        <>
+          <span aria-hidden="true" className="nessa-text-2 text-muted-foreground">
+            ·
+          </span>
+          <Button
+            variant="plain"
+            size="22"
+            shape="pill"
+            className="text-foreground"
+            onClick={() => onSendAgain(words)}
+          >
+            Send again
+          </Button>
+        </>
+      )}
+    </span>
+  )
+}
 
 /**
  * The files the agent published, by row: under the row of the turn that was

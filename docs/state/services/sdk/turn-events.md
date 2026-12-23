@@ -2,14 +2,15 @@
 id: sdk-turn-events
 title: Read what a turn does
 kind: statechart
-status: proposed
+status: implemented
 parent: sdk
 summary: A turn handle gives its turn's events in order from the first, says so
   when a slow reader missed some, and always gives the result.
 sources:
   - docs/state/tla/services/sdk/TurnEvents.tla
   - design/features/agents/agent-api.md
-  - crates/nessa-agent-engine/src/agent_execution/agents/agent.rs
+  - crates/nessa-agent-engine/src/agent_execution/agents/live_events.rs
+  - crates/nessa-agent-engine/src/handles/turn.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/TurnEvents.tla
@@ -41,8 +42,8 @@ end; `turn.result()` gives how it ended. A reader never slows the agent down,
 and dropping a `Turn` never stops the turn. See the
 [agent API plan](../../../../design/features/agents/agent-api.md).
 
-Today a caller opens one shared stream for all turns before it sends, then picks
-out its own events. A slow reader gets an error in place of the events it missed.
+The older `subscribe` gives one shared stream for all turns, and an error in place of
+the events a slow reader missed. It goes when our own callers use a `Turn`.
 
 ## Who owns what
 
@@ -60,6 +61,7 @@ stateDiagram-v2
     Reading --> Reading: next event
     Reading --> Skipped: more unread events than the handle holds
     Reading --> Skipped: joined a turn already running
+    Reading --> Skipped: an event could not be saved
     Skipped --> Reading: the caller is told, then the oldest kept event
     Reading --> Ended: the turn settled and every kept event was given
     Ended --> [*]
@@ -78,7 +80,8 @@ a reader that skipped events still gets it.
 | the turn is admitted | its first event comes at once | the handle was already open, so it is not missed |
 | the reader is slow | the buffer fills | the oldest unread events go; the next call says so |
 | the turn settles | events are still unread | they are given before the end |
-| the same id is sent again | the turn is running | the new handle says that earlier events were skipped |
+| the same id is sent again | the turn is running, or went on under another id | the new handle says that earlier events were skipped |
+| an event arrives | it cannot be saved | it is not given; the handle says so in its place, and the turn fails |
 
 ## Bounded rule model
 
@@ -104,6 +107,8 @@ them carry the controls.
 
 ## What the model leaves out
 
-The real buffer keeps today's 256 events, now for each handle. Reading the
+The real buffer keeps 256 events or 32 MiB for each handle, and always the newest
+one. A turn that a restart resumes goes on under a new id, and its events do not
+reach a `Turn` of the old one yet: that one says that it skipped them. Reading the
 missed events back from the session, and events that belong to no turn, are not
 part of a `Turn`.
