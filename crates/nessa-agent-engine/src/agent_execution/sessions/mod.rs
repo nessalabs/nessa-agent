@@ -147,7 +147,7 @@ pub use storage::{
     InvocationRecord, InvocationSchedulingEvent, ProviderContext, QueueHistoryRecord,
     SessionChange, SessionLoad, SessionLoadState, SessionSaveBackend, SessionSaveGeneration,
     SessionSaveReceipt, SessionSaveUnit, SessionSnapshot, SessionStorage, SessionStorageLease,
-    SteeringFailure, StorageError, StorageFuture, StorageShutdownFailure,
+    SteeringFailure, StorageError, StorageFuture, StorageShutdownFailure, StreamIncarnation,
     SubmissionAcknowledgement, SubmissionEffect, UnreadablePart,
 };
 pub use turn_outcomes::{HostTurnOutcome, TurnOutcomeError, TurnOutcomeRecord};
