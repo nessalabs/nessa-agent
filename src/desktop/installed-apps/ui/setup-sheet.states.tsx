@@ -76,6 +76,8 @@ export const ChangesProjects = sheet(
   ),
 )
 
+export const AllowsEverything = sheet(opened(["chats.change", "everything"], []))
+
 export const Blocked = sheet(opened(["chats.read", "chats.change"], [], "blocked"))
 
 export const UnknownAsk = sheet(opened(["chats.read", "camera"], []))

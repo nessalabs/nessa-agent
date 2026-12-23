@@ -417,9 +417,35 @@ describe("rights by group", () => {
     expect(JSON.stringify(normal)).toContain("projects.read")
   })
 
+  it("[APPRIGHT-013|unit|one-card-off-at-first] shows everything as one card that names what stays closed", () => {
+    const { critical } = sheetLayout(["chats.change", "everything"])
+    expect(critical.map((line) => line.name)).toEqual(["everything"])
+    for (const said of [
+      "any program on this computer",
+      "agents that act without asking you",
+      "now and later",
+      "passwords, keys, sign-in, other plugins and its own permissions stay closed",
+    ])
+      expect(critical[0]?.facts.detail).toContain(said)
+    const opened = sheetReducer(closedSheet, {
+      type: "openUpdate",
+      seq: 1,
+      appId: "notes",
+      digest: "e",
+      capabilities: ["chats.change", "everything"],
+      desktop: [],
+      off: ["everything"],
+      trust: "local",
+    })
+    const allowed = sheetReducer(opened, { type: "turn", name: "everything", on: true })
+    expect(setupAnswer(allowed)?.turnedOff).toEqual([])
+    const less = sheetReducer(allowed, { type: "turn", name: "chats.change", on: false })
+    expect(setupAnswer(less)?.turnedOff).toEqual(["chats.change", "everything"])
+  })
+
   it("[APPRIGHT-004|unit|everywhere-critical] makes every right that reaches everywhere critical and off at first, and no other", () => {
     for (const name of Object.keys(appRightsIncluded) as AppRight[]) {
-      const everywhere = name.endsWith(".everywhere")
+      const everywhere = name.endsWith(".everywhere") || name === "everything"
       const facts = askFacts(name)
       expect([name, facts.critical, facts.startsOff === true]).toEqual([
         name,

@@ -3654,6 +3654,36 @@ mod admission {
     }
 
     #[tokio::test]
+    async fn spec_appright_013_everything_offers_each_open_method_and_none_of_the_persons_own() {
+        use nessa_protocol::product::generated::ProductMethod;
+        let gateway = with_an_app_that(AppRight::Everything).await;
+        let board = with_a_board(&gateway, gateway.started_unchecked()).await;
+        let (mut peer, ready) = gateway.sign_in_to(board.state.clone()).await;
+        let open: Vec<_> = ProductMethod::ALL
+            .iter()
+            .filter(|method| method.right().is_some())
+            .map(|method| method.as_str())
+            .collect();
+        assert_eq!(ready["payload"]["methods"], json!(open), "{ready}");
+        assert_eq!(
+            code_asked(&mut peer, "l", "channel.list", json!({})).await,
+            "answered"
+        );
+        for method in [
+            "credential.list",
+            "apps.setPermission",
+            "agentAccount.list",
+            "conversation.answer",
+        ] {
+            assert_eq!(
+                code_asked(&mut peer, method, method, json!({})).await,
+                "forbidden",
+                "{method}"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn spec_appchats_004_a_permission_turned_off_ends_a_session_at_its_next_call() {
         let gateway = with_an_app_that(AppRight::ChatsChangeEverywhere).await;
         let board = with_a_board(&gateway, gateway.started_unchecked()).await;

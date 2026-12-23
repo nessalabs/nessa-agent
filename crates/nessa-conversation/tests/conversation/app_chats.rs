@@ -1159,6 +1159,10 @@ async fn spec_appchats_003_an_agent_in_an_apps_own_chat_keeps_its_tools() {
                     AppRight::ChatsChange,
                     &["create_thread", "send_message", "stop_thread", "subscribe"][..],
                 ),
+                (
+                    AppRight::Everything,
+                    &["create_thread", "send_message", "stop_thread", "subscribe"][..],
+                ),
                 (AppRight::ChatsRead, &["subscribe"][..]),
                 (AppRight::RecordsChange, &[][..]),
             ] {
@@ -1235,13 +1239,14 @@ async fn spec_appright_014_an_app_sees_and_arranges_its_persons_window_only_with
     let everywhere = [
         AppRight::WorkspaceReadEverywhere,
         AppRight::WorkspaceChangeEverywhere,
+        AppRight::Everything,
     ];
     for held in AppRight::ALL {
         chats.now(Credential::Live(AppRights::new(held, &[])));
         let seen = service.open_windows(&app, &person).await;
         assert_eq!(seen.is_ok(), everywhere.contains(&held), "{held:?}");
         assert!(service.open_windows(&app, &other).await.is_err());
-        if held == AppRight::WorkspaceChangeEverywhere {
+        if held.includes(AppRight::WorkspaceChangeEverywhere) {
             let (done, ()) = tokio::join!(fold(&person), async {
                 let command = commands.recv().await.unwrap();
                 slot.answer(WINDOW, command.id, WindowAnswer::Unchanged { revision: 1 });
