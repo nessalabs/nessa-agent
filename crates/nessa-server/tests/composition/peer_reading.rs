@@ -1906,9 +1906,9 @@ async fn first_sync_before_observation(
         ..POLICY
     };
     let observation = HANDSHAKE.saturating_sub(Duration::from_secs(2));
-    let source = Duration::from_millis(nessa_protocol::product::generated::PASSIVE_READ_TIMEOUT_MS);
+    let source = Duration::from_millis(nessa_product_values::limits::PASSIVE_READ_TIMEOUT_MS);
     let request =
-        Duration::from_millis(nessa_protocol::product::generated::PASSIVE_MIN_REQUEST_TIMEOUT_MS);
+        Duration::from_millis(nessa_product_values::limits::PASSIVE_MIN_REQUEST_TIMEOUT_MS);
     let critical = source.checked_sub(observation + PROMPT).unwrap().min(WAIT);
     assert!(critical + observation < source.min(request).min(policy.read_budget));
     let (startup, bootstrap) = match start {

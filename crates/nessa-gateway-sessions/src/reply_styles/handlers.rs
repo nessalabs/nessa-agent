@@ -1,12 +1,13 @@
 use async_trait::async_trait;
-use nessa_conversation::domain::{ChannelId, ReplyStyle, StyleRole};
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
+use nessa_contract_sessions::methods::{ReplyStyleRead, ReplyStyleSet};
+use nessa_contract_sessions::shapes::{
     ReplyStyleReadParams, ReplyStyleRole, ReplyStyleSelection, ReplyStyleSetParams, ReplyStyles,
 };
-use nessa_protocol::product::methods::{ReplyStyleRead, ReplyStyleSet, UnlistedCode};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_conversation::domain::{ChannelId, ReplyStyle, StyleRole};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::shapes::ConversationErrorCode;
+use nessa_product_values::SharedRefusal;
+use nessa_product_values::UnlistedCode;
 
 use super::answers::answer;
 use super::{ReplyStyleArea, StylesFailed};

@@ -5,7 +5,7 @@
 //! to the gateway that owns the chats. A missing rule follows nothing.
 //! The live set is still the connection's conversation cap: opening one more
 //! unsubscribes the least recently opened chat first.
-use nessa_protocol::product::generated::MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS;
+use nessa_product_values::limits::MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS;
 use nessa_session_view::domain::ConversationId;
 
 /// Smallest replica a follow rule may keep, in bytes.

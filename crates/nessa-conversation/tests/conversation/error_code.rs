@@ -14,7 +14,7 @@ use nessa_agent_ports::agent_execution::{
     sessions::UnknownApp,
 };
 use nessa_agent_ports::agent_execution::{providers::ImageInputRefusal, sessions::StorageError};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 
 #[test]
 fn configuration_mismatch_is_not_a_transient_outage() {

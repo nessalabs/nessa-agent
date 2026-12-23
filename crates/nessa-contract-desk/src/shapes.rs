@@ -1,0 +1,668 @@
+#![allow(clippy::enum_variant_names)]
+use nessa_product_values::shapes::{FollowId, FollowPlace, ReferenceKind};
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReferenceOpenParams {
+    pub kind: ReferenceKind,
+    pub conversation_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReferenceOpenResult {
+    pub kind: ReferenceKind,
+    pub conversation_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationSetUsageLimitAutoContinueParams {
+    pub request_id: String,
+    pub enabled: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationSetUsageLimitAutoContinueResult {
+    pub request_id: String,
+    pub enabled: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FollowsStopParams {
+    pub follow_id: FollowId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FollowsChanged {
+    pub follow_id: FollowId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<FollowPlace>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whole: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<serde_json::Value>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FollowRefusal {
+    pub code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<serde_json::Value>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FollowsEnded {
+    pub follow_id: FollowId,
+    pub again: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<FollowRefusal>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ServerActivityResult {
+    pub busy: bool,
+    pub running_conversations: u64,
+    pub background_commands: u64,
+    pub app_calls: u64,
+    pub open_terminals: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ServerDrainResult {
+    pub drained: bool,
+    pub activity: ServerActivityResult,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ServerReachResult {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub tunnel: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay: Option<String>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkspaceArrangement {
+    #[serde(rename = "columns")]
+    Columns,
+    #[serde(rename = "sidebar")]
+    Sidebar,
+}
+impl WorkspaceArrangement {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Columns => "columns",
+            Self::Sidebar => "sidebar",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkspaceShowing {
+    #[serde(rename = "panes")]
+    Panes,
+    #[serde(rename = "agents")]
+    Agents,
+    #[serde(rename = "widget")]
+    Widget,
+}
+impl WorkspaceShowing {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Panes => "panes",
+            Self::Agents => "agents",
+            Self::Widget => "widget",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceWidget {
+    pub plugin: String,
+    pub id: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkspacePaneKind {
+    #[serde(rename = "conversation")]
+    Conversation,
+    #[serde(rename = "draft")]
+    Draft,
+    #[serde(rename = "widget")]
+    Widget,
+    #[serde(rename = "terminal")]
+    Terminal,
+    #[serde(rename = "app")]
+    App,
+}
+impl WorkspacePaneKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Conversation => "conversation",
+            Self::Draft => "draft",
+            Self::Widget => "widget",
+            Self::Terminal => "terminal",
+            Self::App => "app",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceAppView {
+    pub app_id: String,
+    pub view: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspacePaneItem {
+    pub kind: WorkspacePaneKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub widget: Option<WorkspaceWidget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<WorkspaceAppView>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspacePane {
+    pub height_percent: u64,
+    pub focused: bool,
+    pub item: WorkspacePaneItem,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceColumn {
+    pub width_percent: u64,
+    pub panes: Vec<WorkspacePane>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspacePanel {
+    pub open: bool,
+    pub tabs: Vec<WorkspaceWidget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub front: Option<WorkspaceWidget>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceWindow {
+    pub arrangement: WorkspaceArrangement,
+    pub sidebar: bool,
+    pub session_list: bool,
+    pub showing: WorkspaceShowing,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub widget: Option<WorkspaceWidget>,
+    pub panel: WorkspacePanel,
+    pub columns: Vec<WorkspaceColumn>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspacePublishParams {
+    pub window_id: String,
+    pub revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<WorkspaceWindow>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspacePublishResult {
+    pub revision: u64,
+    pub applied: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkspaceActionKind {
+    #[serde(rename = "sidebar")]
+    Sidebar,
+    #[serde(rename = "session_list")]
+    SessionList,
+    #[serde(rename = "panel")]
+    Panel,
+    #[serde(rename = "panel_tab")]
+    PanelTab,
+    #[serde(rename = "show")]
+    Show,
+    #[serde(rename = "open_conversation")]
+    OpenConversation,
+    #[serde(rename = "focus_pane")]
+    FocusPane,
+    #[serde(rename = "close_pane")]
+    ClosePane,
+}
+impl WorkspaceActionKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Sidebar => "sidebar",
+            Self::SessionList => "session_list",
+            Self::Panel => "panel",
+            Self::PanelTab => "panel_tab",
+            Self::Show => "show",
+            Self::OpenConversation => "open_conversation",
+            Self::FocusPane => "focus_pane",
+            Self::ClosePane => "close_pane",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkspaceArrangeKind {
+    #[serde(rename = "sidebar")]
+    Sidebar,
+    #[serde(rename = "session_list")]
+    SessionList,
+    #[serde(rename = "panel")]
+    Panel,
+    #[serde(rename = "panel_tab")]
+    PanelTab,
+    #[serde(rename = "show")]
+    Show,
+    #[serde(rename = "open_conversation")]
+    OpenConversation,
+    #[serde(rename = "focus_pane")]
+    FocusPane,
+}
+impl WorkspaceArrangeKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Sidebar => "sidebar",
+            Self::SessionList => "session_list",
+            Self::Panel => "panel",
+            Self::PanelTab => "panel_tab",
+            Self::Show => "show",
+            Self::OpenConversation => "open_conversation",
+            Self::FocusPane => "focus_pane",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkspaceView {
+    #[serde(rename = "panes")]
+    Panes,
+    #[serde(rename = "agents")]
+    Agents,
+}
+impl WorkspaceView {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Panes => "panes",
+            Self::Agents => "agents",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkspaceOpenPlace {
+    #[serde(rename = "beside")]
+    Beside,
+    #[serde(rename = "right")]
+    Right,
+    #[serde(rename = "below")]
+    Below,
+    #[serde(rename = "here")]
+    Here,
+}
+impl WorkspaceOpenPlace {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Beside => "beside",
+            Self::Right => "right",
+            Self::Below => "below",
+            Self::Here => "here",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceAction {
+    pub kind: WorkspaceActionKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<WorkspaceView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub widget: Option<WorkspaceWidget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<WorkspaceOpenPlace>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceArrangeAction {
+    pub kind: WorkspaceArrangeKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<WorkspaceView>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub widget: Option<WorkspaceWidget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<WorkspaceOpenPlace>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceCommand {
+    pub window_id: String,
+    pub command_id: u64,
+    pub action: WorkspaceAction,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkspaceAnswerOutcome {
+    #[serde(rename = "applied")]
+    Applied,
+    #[serde(rename = "unchanged")]
+    Unchanged,
+    #[serde(rename = "refused")]
+    Refused,
+}
+impl WorkspaceAnswerOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Applied => "applied",
+            Self::Unchanged => "unchanged",
+            Self::Refused => "refused",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum WorkspaceCommandRefusal {
+    #[serde(rename = "conversation_not_listed")]
+    ConversationNotListed,
+    #[serde(rename = "not_on_screen")]
+    NotOnScreen,
+    #[serde(rename = "tab_not_found")]
+    TabNotFound,
+    #[serde(rename = "no_session_list")]
+    NoSessionList,
+    #[serde(rename = "no_chat_focused")]
+    NoChatFocused,
+    #[serde(rename = "no_room")]
+    NoRoom,
+    #[serde(rename = "covered")]
+    Covered,
+}
+impl WorkspaceCommandRefusal {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ConversationNotListed => "conversation_not_listed",
+            Self::NotOnScreen => "not_on_screen",
+            Self::TabNotFound => "tab_not_found",
+            Self::NoSessionList => "no_session_list",
+            Self::NoChatFocused => "no_chat_focused",
+            Self::NoRoom => "no_room",
+            Self::Covered => "covered",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceAnswerParams {
+    pub window_id: String,
+    pub command_id: u64,
+    pub outcome: WorkspaceAnswerOutcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<WorkspaceCommandRefusal>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceAnswerResult {
+    pub settled: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceOpenWindow {
+    pub window_id: String,
+    pub revision: u64,
+    pub window: WorkspaceWindow,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceReadResult {
+    pub windows: Vec<WorkspaceOpenWindow>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceArrangeParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_id: Option<String>,
+    pub action: WorkspaceArrangeAction,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceClosePaneParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_id: Option<String>,
+    pub conversation_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceControlResult {
+    pub window_id: String,
+    pub revision: u64,
+    pub changed: bool,
+}
+pub type TerminalId = String;
+pub type TerminalViewId = String;
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalOpenParams {
+    pub request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    pub cols: u64,
+    pub rows: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalSummary {
+    pub terminal_id: TerminalId,
+    pub title: String,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    pub request_id: String,
+    pub folder: String,
+    pub shell: String,
+    pub runs_on: String,
+    pub started_at_ms: u64,
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_status: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program_status: Option<TerminalProgramStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resumed_at_ms: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalProgramStatus {
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub msg: Option<String>,
+    pub updated_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalOpenResult {
+    pub terminal: TerminalSummary,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalListResult {
+    pub terminals: Vec<TerminalSummary>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalListed {
+    pub terminals: Vec<TerminalSummary>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalViewParams {
+    pub terminal_id: TerminalId,
+    pub view_id: TerminalViewId,
+    pub cols: u64,
+    pub rows: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalDetachParams {
+    pub terminal_id: TerminalId,
+    pub view_id: TerminalViewId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalInputParams {
+    pub terminal_id: TerminalId,
+    pub data: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalHistoryParams {
+    pub terminal_id: TerminalId,
+    pub view_id: TerminalViewId,
+    pub start: u64,
+    pub count: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalCloseParams {
+    pub terminal_id: TerminalId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalRenameParams {
+    pub terminal_id: TerminalId,
+    pub title: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalResumeRule {
+    pub program: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub args: Option<Vec<String>>,
+    pub action: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalResumeSettings {
+    pub enabled: bool,
+    pub rules: Vec<TerminalResumeRule>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalSavedProgram {
+    pub terminal_id: TerminalId,
+    pub title: String,
+    pub command: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    pub saved_at_ms: u64,
+    pub comes_back: bool,
+    pub open: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalResumeState {
+    pub settings: TerminalResumeSettings,
+    pub saved: Vec<TerminalSavedProgram>,
+    pub more: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalForgetSavedParams {
+    pub terminal_id: TerminalId,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalOutput {
+    pub terminal_id: TerminalId,
+    pub view_id: TerminalViewId,
+    pub message: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PreviewOpenParams {
+    pub conversation_id: String,
+    pub port: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum TabKind {
+    #[serde(rename = "page")]
+    Page,
+    #[serde(rename = "chat")]
+    Chat,
+}
+impl TabKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Page => "page",
+            Self::Chat => "chat",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TabOpenParams {
+    pub kind: TabKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TabOpenResult {
+    pub opens: Vec<TabKind>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum TabErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "app_tabs_off")]
+    AppTabsOff,
+    #[serde(rename = "app_tab_not_its_own")]
+    AppTabNotItsOwn,
+    #[serde(rename = "forbidden")]
+    Forbidden,
+    #[serde(rename = "temporarily_unavailable")]
+    TemporarilyUnavailable,
+}
+impl TabErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::AppTabsOff => "app_tabs_off",
+            Self::AppTabNotItsOwn => "app_tab_not_its_own",
+            Self::Forbidden => "forbidden",
+            Self::TemporarilyUnavailable => "temporarily_unavailable",
+        }
+    }
+}
+impl nessa_product_values::ErrorCode for TabErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
+    }
+}

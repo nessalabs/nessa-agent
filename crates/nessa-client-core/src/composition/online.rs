@@ -39,7 +39,7 @@ use crate::read_only_sync::infrastructure::gateway::{
 use nessa_auth::adapters::pairing::NativeIdentity;
 use nessa_auth::application::pairing::ClientPendingStore;
 use nessa_auth::domain::pairing::ConsentClass;
-use nessa_protocol::product::generated::{product_method, PASSIVE_MIN_REQUEST_TIMEOUT_MS};
+use nessa_product_values::limits::PASSIVE_MIN_REQUEST_TIMEOUT_MS;
 use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::domain::Id;
 use serde_json::{json, Value};
@@ -271,7 +271,7 @@ pub(super) fn execute(
         Command::Comment {
             conversation, text, ..
         } => run.post(
-            product_method::CONVERSATION_MESSAGE,
+            nessa_contract_sessions::methods::names::CONVERSATION_MESSAGE,
             conversation,
             text,
             output,
@@ -279,7 +279,7 @@ pub(super) fn execute(
         Command::Drive {
             conversation, text, ..
         } => run.post(
-            product_method::CONVERSATION_SEND,
+            nessa_contract_sessions::methods::names::CONVERSATION_SEND,
             conversation,
             text,
             output,
@@ -428,7 +428,7 @@ impl Run<'_> {
     ) -> Result<(), CommandError> {
         let request_id = Uuid::new_v4().to_string();
         let conversation_id = conversation.to_string();
-        let note = method == product_method::CONVERSATION_MESSAGE;
+        let note = method == nessa_contract_sessions::methods::names::CONVERSATION_MESSAGE;
         let params = if note {
             json!({
                 "conversationId": conversation_id,

@@ -304,3 +304,4 @@ export {
 export { endedCall } from "../application/call-errors.js"
 export { openIssueSlot } from "../presentation/issue-slots.js"
 export { mcpRemoteErrorDetails } from "../protocol/mcp-app-validate.js"
+export type { ProfileListResult } from "../generated/product.js"

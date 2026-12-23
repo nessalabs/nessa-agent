@@ -3,13 +3,13 @@ use nessa_agent_domain::common::value_objects::MediaType;
 use nessa_agent_ports::agent_execution::sessions::{
     HandoffKind, InvocationRecord, PublishedFile, SessionSnapshot,
 };
+pub use nessa_contract_sessions::shapes::{
+    SessionChild, SessionIdentity, TranscriptAttachment, TranscriptAttachmentRange, TranscriptPage,
+    TranscriptTool, TranscriptTurn,
+};
 use nessa_projection_core::pagination::{
     fit_tool_cap, next_fit_budget, resolve_transcript_end, PageStep, TranscriptPageStepper,
     TRANSCRIPT_PAGE_BYTES as PAGE_BYTES,
-};
-pub use nessa_protocol::product::generated::{
-    SessionChild, SessionIdentity, TranscriptAttachment, TranscriptAttachmentRange, TranscriptPage,
-    TranscriptTool, TranscriptTurn,
 };
 use nessa_session_view::domain::ConversationId;
 

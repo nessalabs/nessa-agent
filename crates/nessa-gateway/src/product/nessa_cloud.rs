@@ -9,7 +9,7 @@ use crate::nessa_cloud::{
     domain::{CloudAccount, ConnectEnd},
 };
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{
+use nessa_contract_cloud::shapes::{
     NessaCloudAccount, NessaCloudDirectoryState, NessaCloudErrorCode, NessaCloudSignInCause,
     NessaCloudSignInState, NessaCloudStatus,
 };

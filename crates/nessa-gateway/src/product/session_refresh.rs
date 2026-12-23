@@ -9,7 +9,7 @@ use super::socket::{bounded_success, failure, is_guest, session_ready, Standing}
 use super::state::ProductRouteState;
 use nessa_auth::application::ports::{AccessError, CredentialEvidence};
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession, RefreshSession};
-use nessa_protocol::product::generated::SessionRefreshParams;
+use nessa_product_values::shapes::SessionRefreshParams;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 
 pub(super) const UNCONFIRMED: &str = "session_refresh_unconfirmed";

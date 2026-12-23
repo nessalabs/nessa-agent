@@ -1,5 +1,4 @@
 use super::{NativePairingStatus, NativeWireError, RecordCarrierMode};
-use crate::product::generated::RecordScope;
 use nessa_auth::domain::{
     pairing::{
         AttemptFailure, AttemptId, AttemptOutcome, ConsentClass, ConsentIntentId, DisclosedConsent,
@@ -7,6 +6,7 @@ use nessa_auth::domain::{
     },
     Action, AudienceId, CredentialId, Grant, OrganizationId, Resource, ResourceId,
 };
+use nessa_product_values::shapes::RecordScope;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 

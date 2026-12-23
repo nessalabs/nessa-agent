@@ -24,7 +24,7 @@ use nessa_client_core::local_product::HostedAddress;
 use nessa_client_core::product::{
     LocalProductConnector, ProductLimits, ProductSession, ThreadProductWake,
 };
-use nessa_protocol::product::generated::SessionRefreshParams;
+use nessa_product_values::shapes::SessionRefreshParams;
 use std::cell::RefCell;
 use std::error::Error;
 use std::fmt::{Display, Formatter, Result as FormatResult};

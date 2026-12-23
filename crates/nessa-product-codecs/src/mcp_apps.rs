@@ -1,5 +1,5 @@
 use nessa_agent_domain::mcp_apps::{UiCsp, UiPermissions};
-use nessa_protocol::product::generated::{McpRemoteErrorDetails, McpUiCsp, McpUiPermissions};
+use nessa_contract_work::shapes::{McpRemoteErrorDetails, McpUiCsp, McpUiPermissions};
 
 const MAX_REMOTE_MESSAGE_CHARS: usize = 512;
 const MAX_REMOTE_CODE: i64 = 9_007_199_254_740_991;

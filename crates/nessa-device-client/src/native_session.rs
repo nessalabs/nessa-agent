@@ -27,11 +27,10 @@ use nessa_client_core::{
         ReadStop, RetainedCatalogueEntry, RetainedCataloguePage, RetainedPurge,
     },
 };
+use nessa_product_values::shapes::ConversationViewCursor;
 use nessa_protocol::{
-    pairing::wire::NativePairingStatus,
-    product::{generated::ConversationViewCursor, passive_read::conforming_view_cursor},
-    relay::RelayAddress,
-    tunnel::TunnelAddress,
+    pairing::wire::NativePairingStatus, product::passive_read::conforming_view_cursor,
+    relay::RelayAddress, tunnel::TunnelAddress,
 };
 use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::{catalogue::EntryKey, domain::Id};

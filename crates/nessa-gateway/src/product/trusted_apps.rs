@@ -3,7 +3,7 @@
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::{AppsTrustedResult, AppsUntrustParams, AppsUntrustResult};
+use nessa_contract_work::shapes::{AppsTrustedResult, AppsUntrustParams, AppsUntrustResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use serde_json::json;
 

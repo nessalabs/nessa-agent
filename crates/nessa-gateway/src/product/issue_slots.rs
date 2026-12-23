@@ -8,13 +8,13 @@ use crate::providers::slots::{
 };
 use nessa_installed_apps::transfer::{TransferError, Transfers};
 use nessa_issues::domain::ProjectId;
-use nessa_protocol::product::generated as wire;
+
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
-use wire::IssueErrorCode as Code;
+use nessa_contract_work::shapes::IssueErrorCode as Code;
 
 const INLINE_BYTES: usize = super::BUDGET;
 
@@ -22,12 +22,13 @@ pub(super) fn close_page(
     state: &super::ProductRouteState,
     frame: &RequestFrame,
 ) -> OutgoingMessage {
-    let Ok(params) = serde_json::from_value::<wire::IssueSlotCloseParams>(frame.params.clone())
-    else {
+    let Ok(params) = serde_json::from_value::<nessa_contract_work::shapes::IssueSlotCloseParams>(
+        frame.params.clone(),
+    ) else {
         return failure(&frame.id, Code::InvalidRequest.as_str());
     };
     close(state, &params.page);
-    success(&frame.id, &wire::EmptyResult {})
+    success(&frame.id, &nessa_product_values::shapes::EmptyResult {})
 }
 
 pub(super) fn end_named_page(state: &super::ProductRouteState, frame: &RequestFrame) {
@@ -84,11 +85,11 @@ impl Slots<'_> {
 
 impl Call<'_> {
     pub(super) async fn slot(&self) -> Answer {
-        let params: wire::IssueSlotParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueSlotParams = self.params()?;
         let slot = slot_name(params.slot);
         let issue = self.allowed_issue(&params.issue).await?;
         let source_version = self.source_version(&issue.project).await?;
-        let none = wire::IssueSlotResult {
+        let none = nessa_contract_work::shapes::IssueSlotResult {
             issue_version: issue.version,
             source_version,
             page_id: None,
@@ -118,7 +119,7 @@ impl Call<'_> {
         let Some(input) = slot_input(slot, &link, &page) else {
             return json(&none);
         };
-        let page = wire::IssueSlotPage {
+        let page = nessa_contract_work::shapes::IssueSlotPage {
             uri: page.uri,
             html: page.html,
             input_json: input.to_string(),
@@ -139,7 +140,7 @@ impl Call<'_> {
             grant: link.grant.clone(),
             version: link.version.clone(),
         };
-        let inline = wire::IssueSlotResult {
+        let inline = nessa_contract_work::shapes::IssueSlotResult {
             page_id: Some(page_id.clone()),
             page: Some(page),
             ..none
@@ -157,7 +158,7 @@ impl Call<'_> {
             Ok(held) => held,
             Err(refusal) => return Err(self.end_page(&page_id, refusal)),
         };
-        json(&wire::IssueSlotResult {
+        json(&nessa_contract_work::shapes::IssueSlotResult {
             issue_version: inline.issue_version,
             source_version: inline.source_version,
             page_id: inline.page_id,
@@ -170,7 +171,7 @@ impl Call<'_> {
         if !fits_call(&self.frame.params) {
             return Err(Refused::Invalid);
         }
-        let params: wire::IssueSlotCallParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueSlotCallParams = self.params()?;
         let call = Asked::from_wire(params.call)?;
         let opened = self
             .pages(|pages| pages.get(&params.page).cloned())?
@@ -226,11 +227,13 @@ impl Call<'_> {
         };
         let answer = match call {
             Asked::Comment(body) => match slots.comment(&link, &writer, body).await {
-                Ok(CommentOutcome::Applied { comment }) => wire::IssueSlotCallResult {
-                    outcome: "applied".to_owned(),
-                    comment: Some(comment),
-                },
-                Ok(CommentOutcome::Unknown) => wire::IssueSlotCallResult {
+                Ok(CommentOutcome::Applied { comment }) => {
+                    nessa_contract_work::shapes::IssueSlotCallResult {
+                        outcome: "applied".to_owned(),
+                        comment: Some(comment),
+                    }
+                }
+                Ok(CommentOutcome::Unknown) => nessa_contract_work::shapes::IssueSlotCallResult {
                     outcome: "unknown".to_owned(),
                     comment: None,
                 },
@@ -241,7 +244,7 @@ impl Call<'_> {
                 reaction,
                 on,
             } => match slots.react(&link, &writer, target, reaction, on).await {
-                Ok(outcome) => wire::IssueSlotCallResult {
+                Ok(outcome) => nessa_contract_work::shapes::IssueSlotCallResult {
                     outcome: match outcome {
                         ReactOutcome::Applied => "applied",
                         ReactOutcome::Pending => "pending",
@@ -301,9 +304,9 @@ impl Call<'_> {
         Ok(view.row.as_ref().map_or(0, |row| row.version))
     }
 
-    fn hold(&self, bytes: Vec<u8>) -> Result<wire::AppTransfer, Refused> {
+    fn hold(&self, bytes: Vec<u8>) -> Result<nessa_contract_work::shapes::AppTransfer, Refused> {
         let held = self.transfers(|transfers| transfers.hold(bytes, clock::now()))?;
-        Ok(wire::AppTransfer {
+        Ok(nessa_contract_work::shapes::AppTransfer {
             transfer_id: held.transfer_id,
             size: held.size,
             digest: held.digest,
@@ -344,7 +347,7 @@ enum Asked {
 }
 
 impl Asked {
-    fn from_wire(call: wire::IssueSlotCall) -> Result<Self, Refused> {
+    fn from_wire(call: nessa_contract_work::shapes::IssueSlotCall) -> Result<Self, Refused> {
         match (
             call.tool.as_str(),
             call.body,
@@ -382,8 +385,8 @@ fn refused(error: SlotError) -> Refused {
     })
 }
 
-fn slot_name(name: wire::IssueSlotName) -> SlotName {
+fn slot_name(name: nessa_contract_work::shapes::IssueSlotName) -> SlotName {
     match name {
-        wire::IssueSlotName::IssueDetails => SlotName::IssueDetails,
+        nessa_contract_work::shapes::IssueSlotName::IssueDetails => SlotName::IssueDetails,
     }
 }

@@ -110,8 +110,10 @@ it("accepts the actual manifest ready inventory and refuses one beyond its publi
   expect(() => assertProductSessionReady({ ...ready, complete: false })).toThrow(
     "invalid grants",
   )
-  expect(ready.methods.length).toBe(bounds.maxReadyMethods)
+  const most = Array.from({ length: bounds.maxReadyMethods }, (_, n) => `method.${n}`)
+  expect(ready.methods.length).toBeLessThanOrEqual(most.length)
+  expect(assertProductSessionReady({ ...ready, methods: most }).methods).toBe(most)
   expect(() =>
-    assertProductSessionReady({ ...ready, methods: [...ready.methods, "extra"] }),
+    assertProductSessionReady({ ...ready, methods: [...most, "extra"] }),
   ).toThrow("invalid methods")
 })

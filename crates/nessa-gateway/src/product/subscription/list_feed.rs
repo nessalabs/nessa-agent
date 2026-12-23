@@ -11,9 +11,8 @@ use crate::product::{
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::Owner;
-use nessa_protocol::product::generated::{
-    ConversationListed, ConversationSummary, MAX_PAYLOAD_BYTES,
-};
+use nessa_contract_sessions::shapes::ConversationListed;
+use nessa_product_values::{limits::MAX_PAYLOAD_BYTES, shapes::ConversationSummary};
 use nessa_session_view::domain::ConversationId;
 use std::collections::{hash_map::DefaultHasher, HashMap, HashSet};
 use std::hash::{Hash, Hasher};

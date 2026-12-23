@@ -12,13 +12,16 @@ use nessa_client_core::product::{
     ConnectedProduct, LocalProductConnector, ProductConnector, ProductStream,
 };
 use nessa_local_storage::create_directory_beneath;
+use nessa_product_values::{
+    limits::PRODUCT_VERSION,
+    shapes::{ProductSessionReady, SessionChallenge},
+};
 use nessa_protocol::{
     pairing::{
         encode_frame,
         wire::{decode_request, NativePairingRequest},
         EnrollmentChannel, FrameReader, MAX_PROTECTED_REQUEST_BYTES, MAX_PROTECTED_RESPONSE_BYTES,
     },
-    product::generated::{product_event, ProductSessionReady, SessionChallenge, PRODUCT_VERSION},
     protocol::{EventFrame, OutgoingMessage, RequestFrame, ResponseFrame},
 };
 use std::{
@@ -238,7 +241,7 @@ pub(crate) fn protected_wire(transport: NativeTransport<TcpStream>) -> Wire {
     };
     wire.send(OutgoingMessage::Event(
         EventFrame::push(
-            product_event::SESSION_CHALLENGE,
+            nessa_product_values::events::SESSION_CHALLENGE,
             &SessionChallenge {
                 min_version: PRODUCT_VERSION,
                 max_version: PRODUCT_VERSION,

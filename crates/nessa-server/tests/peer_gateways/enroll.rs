@@ -1434,7 +1434,7 @@ async fn every_peer_command_answer_keeps_one_intent_and_one_outcome() {
     cancel(&fixture, id).await;
 
     // As many peers as the list holds: one real, the rest placeholders.
-    let fillers: Vec<_> = (1..nessa_protocol::product::generated::MAX_PEERS)
+    let fillers: Vec<_> = (1..nessa_contract_machines::limits::MAX_PEERS)
         .map(|index| dialing.directory.join(format!("{:064x}.json", index)))
         .collect();
     for filler in &fillers {

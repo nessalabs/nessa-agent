@@ -9,12 +9,12 @@ use nessa_auth::{
     domain::pairing::DeviceKey,
 };
 use nessa_client_core::retained::FollowRule;
-use nessa_peer_gateways::infrastructure::{PeerEntry, PeerPhase, PeerSync, SyncState};
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::shapes::{
     PeerEnrollParams, PeerErrorCode, PeerFollowParams, PeerFollowResult, PeerForgetParams,
     PeerGateway, PeerListResult, PeerPhase as WirePhase, PeerRelayParams, PeerSync as WireSync,
     PeerSyncState,
 };
+use nessa_peer_gateways::infrastructure::{PeerEntry, PeerPhase, PeerSync, SyncState};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_protocol::relay::RelayAddress;
 use serde_json::json;

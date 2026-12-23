@@ -362,7 +362,7 @@ async fn spec_runupd_001_a_member_is_refused_before_anything_is_read_or_spent() 
 #[tokio::test]
 async fn spec_runupd_002_the_catalog_carries_the_published_statuses() {
     let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
-    let catalog = serde_json::from_value::<nessa_protocol::product::generated::AgentsListResult>(json!({
+    let catalog = serde_json::from_value::<nessa_contract_machines::shapes::AgentsListResult>(json!({
         "agents": [], "defaultAgent": "claude",
         "nativeHooks": { "claude": "off", "codex": "off" },
         "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"},
@@ -386,7 +386,7 @@ async fn spec_runupd_002_the_catalog_carries_the_published_statuses() {
 #[tokio::test]
 async fn spec_runupd_002_status_starts_no_runtime_check() {
     let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
-    let catalog = serde_json::from_value::<nessa_protocol::product::generated::AgentsListResult>(json!({
+    let catalog = serde_json::from_value::<nessa_contract_machines::shapes::AgentsListResult>(json!({
         "agents": [], "defaultAgent": "claude",
         "nativeHooks": { "claude": "off", "codex": "off" },
         "catalog": {"revision": 1, "source": "baseline", "overrideState": "none"},

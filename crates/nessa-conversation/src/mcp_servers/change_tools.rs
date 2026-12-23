@@ -75,7 +75,7 @@ struct Page {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct SetGuide {
     version: String,
-    guide: Box<nessa_protocol::product::generated::ChangeGuide>,
+    guide: Box<nessa_contract_sessions::shapes::ChangeGuide>,
 }
 
 fn answer(value: Value) -> Value {
