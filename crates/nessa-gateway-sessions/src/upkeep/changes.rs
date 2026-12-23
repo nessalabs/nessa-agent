@@ -1,0 +1,105 @@
+use async_trait::async_trait;
+use nessa_artifacts::application::ChatArtifacts;
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::{Applied, SharedRefusal};
+use nessa_protocol::conversation::domain::ConversationTitle;
+use nessa_protocol::product::generated::{
+    ConversationArchiveParams, ConversationDeleteParams, ConversationMutationResult,
+    ConversationRenameParams,
+};
+use nessa_protocol::product::methods::{
+    ConversationArchive, ConversationDelete, ConversationRename, ConversationUnarchive,
+    UnlistedCode,
+};
+
+use super::{Failed, UpkeepArea};
+use crate::door::{open, Purpose};
+
+type Changed = Result<ConversationMutationResult, Refused<UnlistedCode>>;
+
+impl From<Failed> for Refused<UnlistedCode> {
+    fn from(Failed { code, applied }: Failed) -> Self {
+        let code = UnlistedCode(code.as_str());
+        match applied {
+            Applied::No => Self::Because(code),
+            Applied::Unknown => Self::Unknown(code),
+        }
+    }
+}
+
+fn answer(request_id: String, changed: Result<bool, Failed>) -> Changed {
+    Ok(ConversationMutationResult {
+        request_id,
+        applied: changed?,
+    })
+}
+
+impl UpkeepArea {
+    async fn file_away(
+        &self,
+        caller: &Caller,
+        params: ConversationArchiveParams,
+        archived: bool,
+    ) -> Changed {
+        let chat = open(
+            self.door.as_ref(),
+            caller,
+            &params.conversation_id,
+            &params.request_id,
+            Purpose::Change,
+        )
+        .await?;
+        answer(params.request_id, self.upkeep.archive(chat, archived).await)
+    }
+}
+
+#[async_trait]
+impl Handle<ConversationRename> for UpkeepArea {
+    async fn handle(&self, caller: &Caller, params: ConversationRenameParams) -> Changed {
+        let chat = open(
+            self.door.as_ref(),
+            caller,
+            &params.conversation_id,
+            &params.request_id,
+            Purpose::Change,
+        )
+        .await?;
+        let title = ConversationTitle::new(&params.title)
+            .map_err(|_| Refused::Shared(SharedRefusal::InvalidRequest))?;
+        answer(params.request_id, self.upkeep.rename(chat, title).await)
+    }
+}
+
+#[async_trait]
+impl Handle<ConversationArchive> for UpkeepArea {
+    async fn handle(&self, caller: &Caller, params: ConversationArchiveParams) -> Changed {
+        self.file_away(caller, params, true).await
+    }
+}
+
+#[async_trait]
+impl Handle<ConversationUnarchive> for UpkeepArea {
+    async fn handle(&self, caller: &Caller, params: ConversationArchiveParams) -> Changed {
+        self.file_away(caller, params, false).await
+    }
+}
+
+#[async_trait]
+impl Handle<ConversationDelete> for UpkeepArea {
+    async fn handle(&self, caller: &Caller, params: ConversationDeleteParams) -> Changed {
+        let chat = open(
+            self.door.as_ref(),
+            caller,
+            &params.conversation_id,
+            &params.request_id,
+            Purpose::Erase,
+        )
+        .await?;
+        let artifacts = if params.delete_artifacts.unwrap_or(false) {
+            ChatArtifacts::Delete
+        } else {
+            ChatArtifacts::Keep
+        };
+        answer(params.request_id, self.upkeep.delete(chat, artifacts).await)
+    }
+}

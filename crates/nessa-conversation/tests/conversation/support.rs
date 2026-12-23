@@ -2521,6 +2521,30 @@ pub fn fixture_in(
     )
 }
 
+/// [`fixture`], with the summaries its list is read from.
+pub fn fixture_with_summaries(
+    limits: ConversationLimits,
+) -> (
+    ConversationService,
+    Arc<MemoryRepository>,
+    Arc<MemorySummaries>,
+) {
+    let summaries = Arc::new(MemorySummaries::default());
+    let repository = Arc::new(MemoryRepository::default());
+    let (service, _, repository, _) = assemble(
+        limits,
+        crate::infrastructure::in_process_environment().into(),
+        Arc::new(MemoryListing {
+            repository: repository.clone(),
+            summaries: summaries.clone(),
+        }),
+        repository,
+        Arc::new(InMemoryStorage::new()),
+        summaries.clone(),
+    );
+    (service, repository, summaries)
+}
+
 /// [`fixture`], listing conversations from `listing` instead of the memory store.
 pub fn fixture_with_listing(
     limits: ConversationLimits,

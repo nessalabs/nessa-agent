@@ -1,0 +1,316 @@
+use std::sync::Arc;
+
+use nessa_artifacts::application::ChatArtifacts;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation::application::ConversationCaller;
+use nessa_gateway_frame::testing::{owner, person};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_gateway_sessions::stand_ins::{Asked, Chat, Fault, KeptUpkeep, StandInDoor};
+use nessa_gateway_sessions::{Purpose, Shut, UpkeepArea};
+use nessa_product_values::SharedRefusal;
+use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::product::generated::{
+    ConversationArchiveParams, ConversationDeleteParams, ConversationMutationResult,
+    ConversationRenameParams,
+};
+use nessa_protocol::product::methods::{
+    ConversationArchive, ConversationDelete, ConversationRename, ConversationUnarchive,
+    UnlistedCode,
+};
+use nessa_protocol::product_contract::generated::ConversationErrorCode;
+
+const CHAT: &str = "6ba7b810-9dad-41d1-80b4-00c04fd430c8";
+
+type Changed = Result<ConversationMutationResult, Refused<UnlistedCode>>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Method {
+    Rename,
+    Archive,
+    Unarchive,
+    Delete,
+}
+
+const ALL: [Method; 4] = [
+    Method::Rename,
+    Method::Archive,
+    Method::Unarchive,
+    Method::Delete,
+];
+
+struct Setup {
+    area: UpkeepArea,
+    door: Arc<StandInDoor>,
+    upkeep: Arc<KeptUpkeep>,
+}
+
+fn chat() -> ConversationId {
+    ConversationId::new(CHAT).unwrap()
+}
+
+fn setup(door: StandInDoor) -> Setup {
+    let door = Arc::new(door);
+    let upkeep = Arc::new(KeptUpkeep::default());
+    upkeep.put(
+        chat(),
+        Chat::of(
+            &ConversationCaller {
+                organization_id: OrganizationId::new("org").unwrap(),
+                principal_id: PrincipalId::new("person").unwrap(),
+                surface_id: "panel".to_owned(),
+                action_id: "create".to_owned(),
+                person: None,
+            },
+            true,
+        ),
+    );
+    Setup {
+        area: UpkeepArea {
+            door: door.clone(),
+            upkeep: upkeep.clone(),
+        },
+        door,
+        upkeep,
+    }
+}
+
+fn caller(principal: &str) -> Caller {
+    owner(person(principal, "org"))
+}
+
+async fn call(area: &UpkeepArea, method: Method, principal: &str, id: &str) -> Changed {
+    let caller = caller(principal);
+    let conversation_id = id.to_owned();
+    let request_id = "request".to_owned();
+    match method {
+        Method::Rename => {
+            let params = ConversationRenameParams {
+                conversation_id,
+                request_id,
+                title: "Named".to_owned(),
+            };
+            Handle::<ConversationRename>::handle(area, &caller, params).await
+        }
+        Method::Archive | Method::Unarchive => {
+            let params = ConversationArchiveParams {
+                conversation_id,
+                request_id,
+            };
+            if method == Method::Archive {
+                Handle::<ConversationArchive>::handle(area, &caller, params).await
+            } else {
+                Handle::<ConversationUnarchive>::handle(area, &caller, params).await
+            }
+        }
+        Method::Delete => {
+            let params = ConversationDeleteParams {
+                conversation_id,
+                request_id,
+                delete_artifacts: Some(true),
+            };
+            Handle::<ConversationDelete>::handle(area, &caller, params).await
+        }
+    }
+}
+
+fn code(code: ConversationErrorCode) -> UnlistedCode {
+    UnlistedCode(code.as_str())
+}
+
+#[tokio::test]
+async fn each_change_reaches_the_chat_and_answers_its_request() {
+    for (method, applied) in [
+        (Method::Rename, true),
+        (Method::Archive, true),
+        (Method::Unarchive, false),
+        (Method::Delete, true),
+    ] {
+        let setup = setup(StandInDoor::default());
+        let answer = call(&setup.area, method, "person", CHAT).await.unwrap();
+        assert_eq!(answer.request_id, "request", "{method:?}");
+        assert_eq!(answer.applied, applied, "{method:?}");
+
+        let kept = setup.upkeep.chat(&chat()).unwrap();
+        assert_eq!(
+            kept.title.map(|title| title.as_str().to_owned()),
+            (method == Method::Rename).then(|| "Named".to_owned())
+        );
+        assert_eq!(kept.archived, method == Method::Archive);
+        assert_eq!(
+            kept.deleted
+                .map(|(by, artifacts)| (by.action_id, artifacts)),
+            (method == Method::Delete).then(|| ("request".to_owned(), ChatArtifacts::Delete))
+        );
+    }
+}
+
+#[tokio::test]
+async fn unarchive_brings_an_archived_chat_back() {
+    let setup = setup(StandInDoor::default());
+    call(&setup.area, Method::Archive, "person", CHAT)
+        .await
+        .unwrap();
+    let back = call(&setup.area, Method::Unarchive, "person", CHAT)
+        .await
+        .unwrap();
+    assert!(back.applied);
+    assert!(!setup.upkeep.chat(&chat()).unwrap().archived);
+}
+
+#[tokio::test]
+async fn a_delete_keeps_the_files_unless_told_otherwise() {
+    for asked in [None, Some(false)] {
+        let setup = setup(StandInDoor::default());
+        let params = ConversationDeleteParams {
+            conversation_id: CHAT.to_owned(),
+            request_id: "request".to_owned(),
+            delete_artifacts: asked,
+        };
+        Handle::<ConversationDelete>::handle(&setup.area, &caller("person"), params)
+            .await
+            .unwrap();
+        let (_, artifacts) = setup.upkeep.chat(&chat()).unwrap().deleted.unwrap();
+        assert_eq!(artifacts, ChatArtifacts::Keep);
+    }
+}
+
+#[tokio::test]
+async fn the_door_is_asked_once_about_the_person_connected() {
+    for method in ALL {
+        let setup = setup(StandInDoor::default());
+        call(&setup.area, method, "person", CHAT).await.unwrap();
+        assert_eq!(
+            setup.door.asked(),
+            [Asked {
+                principal: "person".to_owned(),
+                chat: chat(),
+                request_id: "request".to_owned(),
+                purpose: if method == Method::Delete {
+                    Purpose::Erase
+                } else {
+                    Purpose::Change
+                },
+            }]
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_shut_door_is_told_as_it_is_and_nothing_is_tried() {
+    let because = ConversationErrorCode::CapabilitiesRefused;
+    for (shut, told) in [
+        (Shut::NotAllowed, Refused::Shared(SharedRefusal::NotAllowed)),
+        (
+            Shut::NotSignedIn,
+            Refused::Shared(SharedRefusal::NotSignedIn),
+        ),
+        (
+            Shut::Unavailable,
+            Refused::Shared(SharedRefusal::Unavailable),
+        ),
+        (Shut::Because(because), Refused::Because(code(because))),
+    ] {
+        for method in ALL {
+            let setup = setup(StandInDoor::shut(shut));
+            let refused = call(&setup.area, method, "person", CHAT)
+                .await
+                .err()
+                .unwrap();
+            assert_eq!(refused, told, "{method:?}");
+            assert_eq!(setup.upkeep.calls(), 0, "{method:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_id_that_is_none_is_refused_before_the_door() {
+    for method in ALL {
+        let setup = setup(StandInDoor::default());
+        let refused = call(&setup.area, method, "person", "not-an-id")
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(refused, Refused::Shared(SharedRefusal::InvalidRequest));
+        assert!(setup.door.asked().is_empty());
+        assert_eq!(setup.upkeep.calls(), 0);
+    }
+}
+
+#[tokio::test]
+async fn a_title_that_is_none_is_told_only_to_someone_let_in() {
+    let params = || ConversationRenameParams {
+        conversation_id: CHAT.to_owned(),
+        request_id: "request".to_owned(),
+        title: " two\nlines ".to_owned(),
+    };
+    for (door, told) in [
+        (
+            StandInDoor::default(),
+            Refused::Shared(SharedRefusal::InvalidRequest),
+        ),
+        (
+            StandInDoor::shut(Shut::NotAllowed),
+            Refused::Shared(SharedRefusal::NotAllowed),
+        ),
+    ] {
+        let setup = setup(door);
+        let refused =
+            Handle::<ConversationRename>::handle(&setup.area, &caller("person"), params())
+                .await
+                .err()
+                .unwrap();
+        assert_eq!(refused, told);
+        assert_eq!(setup.upkeep.calls(), 0);
+    }
+}
+
+#[tokio::test]
+async fn a_chat_of_someone_else_is_not_found_and_stays_as_it_was() {
+    for method in ALL {
+        let setup = setup(StandInDoor::default());
+        let before = setup.upkeep.chat(&chat());
+        let refused = call(&setup.area, method, "other", CHAT)
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(
+            refused,
+            Refused::Because(code(ConversationErrorCode::ConversationNotFound))
+        );
+        assert_eq!(setup.upkeep.chat(&chat()), before);
+    }
+}
+
+#[tokio::test]
+async fn a_lost_answer_is_told_as_unknown_whether_or_not_it_happened() {
+    for method in [Method::Rename, Method::Archive, Method::Delete] {
+        for (fault, happened) in [(Fault::Breaks, false), (Fault::LosesTheAnswer, true)] {
+            let setup = setup(StandInDoor::default());
+            let before = setup.upkeep.chat(&chat());
+            setup.upkeep.next(fault);
+            let refused = call(&setup.area, method, "person", CHAT)
+                .await
+                .err()
+                .unwrap();
+            assert_eq!(
+                refused,
+                Refused::Unknown(code(ConversationErrorCode::ConversationStorageUnavailable)),
+                "{method:?} {fault:?}"
+            );
+            assert_eq!(setup.upkeep.chat(&chat()) != before, happened);
+        }
+    }
+}
+
+#[test]
+fn the_area_answers_its_four_methods() {
+    let routes = setup(StandInDoor::default()).area.routes();
+    for method in [
+        "conversation.rename",
+        "conversation.archive",
+        "conversation.unarchive",
+        "conversation.delete",
+    ] {
+        assert!(routes.answers(method), "{method}");
+    }
+}
