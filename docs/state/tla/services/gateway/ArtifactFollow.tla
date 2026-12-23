@@ -9,7 +9,7 @@ VARIABLES
   allowed,   \* whether the person may still read it
   sub,       \* "none", "registered" or "on": the gateway's side of the follow
   dirty,     \* the store said something changed since the follower's last read
-  told,      \* the change number the follower last sent
+  told,      \* the change number the follower last sent, 0 without a follow
   wire,      \* change numbers on their way to the window
   shown,     \* the change number the window shows
   want,      \* the window has to read again
@@ -56,8 +56,8 @@ Tell ==
 
 End ==
   /\ sub = "on" /\ dirty /\ ~allowed
-  /\ sub' = "none" /\ dirty' = FALSE
-  /\ UNCHANGED <<head, allowed, told, wire, shown, want, reading, drops, revokedAt>>
+  /\ sub' = "none" /\ dirty' = FALSE /\ told' = 0
+  /\ UNCHANGED <<head, allowed, wire, shown, want, reading, drops, revokedAt>>
 
 Hear ==
   /\ wire # <<>>
@@ -79,8 +79,9 @@ FinishRead ==
 Lose ==
   /\ drops < MaxDrops /\ sub # "none"
   /\ drops' = drops + 1
-  /\ sub' = "none" /\ dirty' = FALSE /\ wire' = <<>>
-  /\ UNCHANGED <<head, allowed, told, shown, want, reading, revokedAt>>
+  /\ sub' = "none" /\ dirty' = FALSE /\ told' = 0 /\ wire' = <<>>
+  /\ reading' = 0
+  /\ UNCHANGED <<head, allowed, shown, want, revokedAt>>
 
 Revoke ==
   /\ allowed

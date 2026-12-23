@@ -16,10 +16,10 @@ model:
   config: tla/services/gateway/ArtifactFollow.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T02:09:51.836Z
+  date: 2026-12-23T02:12:36.855Z
   config: tla/services/gateway/ArtifactFollow.cfg
-  modelDigest: 6078f7526f9fc2f8765c7fc25c95039360ce2ad14343ea93c34fc31bd56a3a8d
-  states: 1815
+  modelDigest: fb9acd8caf8ad8d3fada3de71e85d178c3d2ea53f64f1abcf70fbd41624bf560
+  states: 1600
   held:
     - ShowsTheNewest
     - NothingToldAfterRevoke
@@ -49,8 +49,8 @@ sequenceDiagram
 - It asks who may read before each read, and tells only what that read found.
 - The window reads again when it hears a change number above the one it shows,
   the number of the answer included.
-- A lost connection loses what was on its way. Following again tells the newest
-  number.
+- A lost connection loses what was on its way, a read included. Following again
+  tells the newest number, and the window reads again if it shows less.
 
 ## Rules the model checks
 
