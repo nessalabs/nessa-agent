@@ -23,7 +23,7 @@ import type {
   ResultOf,
 } from "../ports/requester.js"
 import { fitsProductShape } from "../protocol/product-shape.js"
-import { CallFailed, Refusal } from "./call-errors.js"
+import { CallFailed, endedCall, Refusal } from "./call-errors.js"
 import { validConversationId } from "./command-arguments.js"
 import {
   submissionCall,
@@ -101,9 +101,6 @@ function mayHaveHappened(method: string, error: unknown): Refusal | CallFailed {
   return new CallFailed(method, reason, "unknown", { runId, cause })
 }
 
-const ended = (error: unknown): error is Refusal | CallFailed =>
-  error instanceof Refusal || error instanceof CallFailed
-
 const settlesTheChoice = (method: RememberedMethod, error: unknown): boolean =>
   (method === "conversation.setModel" || method === "conversation.switchAgent") &&
   error instanceof Refusal &&
@@ -113,7 +110,7 @@ async function readable<Shown>(method: string, read: Promise<Shown>): Promise<Sh
   try {
     return await read
   } catch (cause) {
-    throw ended(cause) ? cause : new CallFailed(method, "unreadable", "no", { cause })
+    throw endedCall(cause) ? cause : new CallFailed(method, "unreadable", "no", { cause })
   }
 }
 
@@ -136,7 +133,7 @@ export function clientChat(
       },
       () => requester.request(method, params, options as OptionsOf<ProductMethods, M>),
       (error, inDoubt) =>
-        ended(error) && (!inDoubt || settlesTheChoice(method, error))
+        endedCall(error) && (!inDoubt || settlesTheChoice(method, error))
           ? error
           : mayHaveHappened(method, error),
     )

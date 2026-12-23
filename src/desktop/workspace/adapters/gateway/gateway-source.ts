@@ -110,6 +110,7 @@ import {
   type AgentsApi,
   CallFailed,
   Refusal,
+  conversationCommandFailed,
   conversationRefusalText,
   channelRules,
   type Channel as WireChannel,
@@ -3032,7 +3033,7 @@ export function refusalOf(error: unknown): unknown {
       code === undefined ? "unavailable" : reasonFor(code, uncertain),
       undefined,
       {
-        message: conversationRefusalText(error) ?? "Conversation command failed",
+        message: conversationRefusalText(error) ?? conversationCommandFailed,
         code: error.code,
       },
       uncertain,

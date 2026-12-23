@@ -66,3 +66,6 @@ export function refusalTest<Methods, Shared extends string>(): RefusalTest<
   ): error is Refusal<CodesOf<Methods, M, Shared>> =>
     error instanceof Refusal && error.method === method && error.listed
 }
+
+export const endedCall = (error: unknown): error is Refusal | CallFailed =>
+  error instanceof Refusal || error instanceof CallFailed
