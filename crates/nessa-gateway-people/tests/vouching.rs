@@ -19,6 +19,7 @@ use nessa_auth::application::session::{SessionEvent, SessionJournal, SessionReco
 use nessa_auth::domain::org_statement::{StatementBody, MAX_SESSION_LIFE_MS};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{DirectoryListing, OrganizationId, OrganizationRule};
+use nessa_contract_people::methods::VisitorStatement;
 use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
 use nessa_enterprise::domain::{
     Revision, Sharing, ViewParts, VisitorAdmitFacts, VisitorCallFacts, VisitorShareGrantFacts,
@@ -29,7 +30,6 @@ use nessa_enterprise::link::application::EnterpriseLink;
 use nessa_gateway_frame::testing::{owner, person as signed_in};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_people::{SignerSeal, Voucher, VouchingArea};
-use nessa_protocol::product::methods::VisitorStatement;
 use nessa_types::http_origin::HttpOrigin;
 use serde_json::{json, Value};
 use world::{caller, org, person, team, At, World, NOW_MS};

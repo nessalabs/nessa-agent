@@ -1,11 +1,12 @@
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
 use nessa_auth::domain::org_statement::{is_org_qualified, org_qualified, split_org_qualified};
 use nessa_auth::domain::{OrganizationId, OwnerRef};
+use nessa_contract_people::shapes::{
+    ShareAccessLevel, ShareSubjectRef, ShareView, SharedResourceRef,
+};
 use nessa_conversation::application::{ResourceShare, SharedWork};
 use nessa_gateway_frame::Refused;
-use nessa_protocol::product::generated::{
-    ShareAccessLevel, ShareSubjectRef, ShareView, SharedResourceRef, WorkOwner,
-};
+use nessa_product_values::shapes::WorkOwner;
 
 use super::invalid;
 

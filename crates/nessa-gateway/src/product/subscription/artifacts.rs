@@ -1,5 +1,5 @@
 use crate::conversation::application::ArtifactIndexEntry;
-use nessa_protocol::product::generated::{ArtifactChangeKind, ArtifactChanged};
+use nessa_contract_work::shapes::{ArtifactChangeKind, ArtifactChanged};
 use std::collections::HashMap;
 
 pub(super) fn changes(

@@ -11,14 +11,14 @@ use std::sync::Arc;
 use nessa_auth::application::ports::{AccessAdmission, AccessHold, AccessReader, Clock};
 use nessa_auth::application::session::ReadCurrentSession;
 use nessa_auth::domain::MembershipRole;
-use nessa_conversation::application::{ConversationCaller, RegistryCaller};
-use nessa_gateway_frame::{Caller, Refused, Routes};
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     ConnectorAuthorize, ConnectorCreate, ConnectorList, ConnectorRemove, ConnectorRevoke,
     GithubAppRead, GithubAppRegister, ProfileAttachConnector, ProfileDetachConnector, ProfileList,
     ProfileRemove, ProfileSave,
 };
+use nessa_conversation::application::{ConversationCaller, RegistryCaller};
+use nessa_gateway_frame::{Caller, Refused, Routes};
+use nessa_product_values::SharedRefusal;
 use nessa_types::agents::AgentId;
 use sha2::{Digest, Sha256};
 

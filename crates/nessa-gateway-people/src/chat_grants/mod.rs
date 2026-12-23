@@ -8,6 +8,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::application::ports::{AccessReader, Clock};
 use nessa_auth::domain::{CredentialId, Resource};
+use nessa_contract_people::methods::{ConversationShare, ConversationShares, ConversationUnshare};
 use nessa_conversation::application::{
     paired_owner_may, AccessAction, ConversationAccessPolicyEvaluator, ConversationCaller,
     ConversationError, ConversationRepository, GrantedShare, ReceiverAuthority, ReviewBoard,
@@ -16,9 +17,6 @@ use nessa_conversation::application::{
 use nessa_conversation::domain::{Capabilities, ToolPolicy};
 use nessa_gateway_frame::{Caller, Refused, Routes};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
-    ConversationShare, ConversationShares, ConversationUnshare,
-};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::fence_capture::FenceCapture;
 

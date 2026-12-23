@@ -1,13 +1,12 @@
 use async_trait::async_trait;
-use nessa_conversation::application::{ReceivedCursor, ResourceShare, MAX_RECEIVED_PAGE};
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_protocol::product::generated::{
+use nessa_contract_people::methods::{ShareChats, ShareList, ShareReceived};
+use nessa_contract_people::methods::{ShareChatsError, ShareListError, ShareReceivedError};
+use nessa_contract_people::shapes::{
     ShareChatsParams, ShareChatsResult, ShareListParams, ShareListResult, ShareReceivedCursor,
     ShareReceivedParams, ShareReceivedResult, ShareView,
 };
-use nessa_protocol::product::methods::{
-    ShareChats, ShareChatsError, ShareList, ShareListError, ShareReceived, ShareReceivedError,
-};
+use nessa_conversation::application::{ReceivedCursor, ResourceShare, MAX_RECEIVED_PAGE};
+use nessa_gateway_frame::{Caller, Handle, Refused};
 
 use super::refusals::FromShares;
 use super::wire::{resource, resource_ref, subject, subject_ref, view};

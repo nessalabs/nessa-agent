@@ -1,17 +1,16 @@
 use async_trait::async_trait;
 use nessa_auth::domain::CredentialId;
+use nessa_contract_people::methods::{ConversationShare, ConversationUnshare};
+use nessa_contract_people::methods::{ConversationShareError, ConversationUnshareError};
+use nessa_contract_people::shapes::{
+    ConversationShareParams, ConversationShareResult, ConversationUnshareParams,
+};
 use nessa_conversation::application::{
     load_conversation, AccessAction, ConversationCaller, ConversationError, OwnerAccess,
 };
 use nessa_conversation::domain::ShareAccess;
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_protocol::product::generated::{
-    ConversationMutationResult, ConversationShareParams, ConversationShareResult,
-    ConversationUnshareParams,
-};
-use nessa_protocol::product::methods::{
-    ConversationShare, ConversationShareError, ConversationUnshare, ConversationUnshareError,
-};
+use nessa_product_values::shapes::ConversationMutationResult;
 use nessa_session_view::domain::ConversationId;
 
 use super::refusals::FromGrants;

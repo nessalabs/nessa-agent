@@ -6,7 +6,7 @@ use nessa_auth::domain::{
     pairing::{AttemptId, ConsentClass, ConsentIntentId, InvitationId},
     MAX_IDENTIFIER_BYTES,
 };
-use nessa_protocol::product_contract::generated::{ConversationErrorCode, SessionCloseReason};
+use nessa_product_values::shapes::{ConversationErrorCode, SessionCloseReason};
 
 #[derive(Default)]
 struct Effects(Mutex<Vec<&'static str>>);

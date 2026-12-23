@@ -11,13 +11,13 @@ use nessa_auth::application::ports::{
 use nessa_auth::domain::{
     CredentialId, MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId,
 };
+use nessa_contract_people::methods::OwnerTransfer;
 use nessa_conversation::application::{
     ChannelError, ConversationCaller, OwnerTransferred, TransferredWork,
 };
 use nessa_conversation::domain::ProfileId;
 use nessa_gateway_frame::testing::{owner, person, SignedIn};
 use nessa_gateway_people::{OwnerTransfers, TransferArea};
-use nessa_protocol::product::methods::OwnerTransfer;
 use serde_json::{json, Value};
 
 const PROJECT: &str = "ch_aaaaaaaaaa";

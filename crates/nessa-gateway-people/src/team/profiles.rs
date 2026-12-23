@@ -1,5 +1,16 @@
 use async_trait::async_trait;
 use nessa_auth::domain::GroupId;
+use nessa_contract_people::methods::{
+    ProfileAttachConnector, ProfileDetachConnector, ProfileList, ProfileRemove, ProfileSave,
+};
+use nessa_contract_people::methods::{
+    ProfileAttachConnectorError, ProfileDetachConnectorError, ProfileListError, ProfileRemoveError,
+    ProfileSaveError,
+};
+use nessa_contract_people::shapes::{
+    ProfileChangeResult, ProfileConnectorParams, ProfileListParams, ProfileListResult,
+    ProfileRemoveParams, ProfileSaveParams,
+};
 use nessa_conversation::application::agent_profiles::{
     profile_id_from_entropy, team_agent, AgentProfile, ProfileChange, ProfileName,
 };
@@ -8,15 +19,6 @@ use nessa_conversation::domain::{ChannelId, ProfileId};
 use nessa_deployment_core::Revision;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_mcp_authorization::application::team_connectors::ConnectorId;
-use nessa_protocol::product::generated::{
-    ProfileChangeResult, ProfileConnectorParams, ProfileListParams, ProfileListResult,
-    ProfileRemoveParams, ProfileSaveParams,
-};
-use nessa_protocol::product::methods::{
-    ProfileAttachConnector, ProfileAttachConnectorError, ProfileDetachConnector,
-    ProfileDetachConnectorError, ProfileList, ProfileListError, ProfileRemove, ProfileRemoveError,
-    ProfileSave, ProfileSaveError,
-};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
 use nessa_types::agents::AgentId;
 

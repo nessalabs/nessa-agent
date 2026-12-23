@@ -8,10 +8,10 @@ autotests = false
 description = "The one bounded fold of a conversation's committed SDK records into the protocol's conversation view"
 
 [dependencies]
+nessa-contract-sessions = { path = "../nessa-contract-sessions" }
 nessa-types = { path = "../nessa-types" }
 nessa-session-view = { path = "../nessa-session-view" }
 nessa-projection-core = { path = "../nessa-projection-core" }
-nessa-protocol = { path = "../nessa-protocol" }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }

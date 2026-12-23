@@ -1,9 +1,9 @@
+use nessa_contract_people::methods::{
+    DirectoryGrantsError, DirectoryRevokeError, DirectoryShareError,
+};
 use nessa_conversation::application::{FolderGrantError, WalkRefusal};
 use nessa_gateway_frame::Refused;
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
-    DirectoryGrantsError, DirectoryRevokeError, DirectoryShareError,
-};
 
 use super::invalid;
 

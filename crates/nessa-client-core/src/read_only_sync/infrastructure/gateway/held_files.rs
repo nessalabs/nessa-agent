@@ -10,7 +10,7 @@ use crate::read_only_sync::application::{
 };
 use crate::read_only_sync::domain::{HeldFile, HeldRange};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use nessa_protocol::product::generated::{product_method, ArtifactReadParams, ArtifactReadResult};
+use nessa_contract_work::shapes::{ArtifactReadParams, ArtifactReadResult};
 
 /// One `artifact.read` range, with the caller's own `max_bytes`. The answer's
 /// offset must be the one asked, and it must not be longer than that maximum.
@@ -23,7 +23,11 @@ pub(crate) fn read_named(
     let session = connection.0.clone();
     settled(connection.run(|| {
         let mut session = session.try_borrow_mut().map_err(|_| GatewayError::Busy)?;
-        let value = session.rpc(product_method::ARTIFACT_READ, &params, RpcKind::HeldFile)?;
+        let value = session.rpc(
+            nessa_contract_work::methods::names::ARTIFACT_READ,
+            &params,
+            RpcKind::HeldFile,
+        )?;
         let answer = decode(value).map_err(|error| session.fail(error))?;
         if answer.offset != offset || u64::try_from(answer.bytes.len()).unwrap_or(u64::MAX) > asked
         {
@@ -47,7 +51,11 @@ impl HeldFileSource for GatewayConnection {
         let session = self.0.clone();
         settled(self.run(|| {
             let mut session = session.try_borrow_mut().map_err(|_| GatewayError::Busy)?;
-            let value = session.rpc(product_method::ARTIFACT_READ, &params, RpcKind::HeldFile)?;
+            let value = session.rpc(
+                nessa_contract_work::methods::names::ARTIFACT_READ,
+                &params,
+                RpcKind::HeldFile,
+            )?;
             decode(value).map_err(|error| session.fail(error))
         })?)
     }

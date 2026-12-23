@@ -31,6 +31,7 @@ import path from "node:path"
 import { pathToFileURL } from "node:url"
 
 import { inertPath } from "./documentation-only.mjs"
+import { productAreas } from "./product-protocol/areas.mjs"
 import { SDK_CRATES } from "./sdk-crates.mjs"
 
 /** One `pnpm <script>` token. The Windows command line is built from this alphabet. */
@@ -98,6 +99,8 @@ const GROUPS = [
       "crates/nessa-conversation-stores/",
       "crates/nessa-protocol/",
       "crates/nessa-product-values/",
+      "crates/nessa-product-codecs/",
+      ...productAreas.map((area) => `crates/nessa-contract-${area}/`),
       "crates/nessa-session-view/",
       "crates/nessa-projection/",
       "crates/nessa-types/",

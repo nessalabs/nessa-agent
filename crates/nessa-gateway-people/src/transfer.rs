@@ -3,14 +3,16 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::application::ports::{AccessAdmission, AccessHold};
 use nessa_auth::domain::{Owner, OwnerRef};
+use nessa_contract_people::methods::OwnerTransfer;
+use nessa_contract_people::methods::OwnerTransferError;
+use nessa_contract_people::shapes::{OwnerTransferParams, OwnerTransferResult};
 use nessa_conversation::application::{
     ChannelError, ConversationCaller, ConversationService, OwnerTransferred, TransferredWork,
 };
 use nessa_conversation::domain::{ChannelId, ProfileId};
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
+use nessa_product_values::shapes::WorkOwner;
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{OwnerTransferParams, OwnerTransferResult, WorkOwner};
-use nessa_protocol::product::methods::{OwnerTransfer, OwnerTransferError};
 use nessa_session_view::domain::ConversationId;
 
 #[async_trait]

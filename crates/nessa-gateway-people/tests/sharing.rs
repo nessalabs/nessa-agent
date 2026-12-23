@@ -18,6 +18,10 @@ use nessa_auth::domain::{
     CredentialId, Group, GroupId, GroupName, GroupStatus, MembershipRole, OrganizationId, Owner,
     OwnerRef, PersonName, PrincipalId,
 };
+use nessa_contract_people::methods::{
+    ShareCandidates, ShareChats, ShareGrant, ShareList, ShareReceived, ShareRevoke,
+};
+use nessa_contract_people::shapes::ShareChatsResult;
 use nessa_conversation::application::{
     OrgQualifiedShareSubject, ReceivedCursor, ResourceShare, ResourceShareReceipt,
     ResourceShareTransition, ShareAnswer, ShareAsk, SharedTarget, SharedWork, MAX_RECEIVED_PAGE,
@@ -25,10 +29,6 @@ use nessa_conversation::application::{
 use nessa_gateway_frame::testing::{owner, person, SignedIn};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_people::{Eligible, NotShared, SharedChats, SharingArea, WorkShares};
-use nessa_protocol::product::generated::ShareChatsResult;
-use nessa_protocol::product::methods::{
-    ShareCandidates, ShareChats, ShareGrant, ShareList, ShareReceived, ShareRevoke,
-};
 use serde_json::{json, Value};
 
 const NOW: u64 = 1_000;

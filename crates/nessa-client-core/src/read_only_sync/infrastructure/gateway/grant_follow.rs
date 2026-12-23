@@ -1,6 +1,7 @@
 use super::session::subscription_refusal;
 use crate::read_only_sync::application::GatewayError;
-use nessa_protocol::product::generated::{FollowsChanged, FollowsEnded, GrantFollowed};
+use nessa_contract_desk::shapes::{FollowsChanged, FollowsEnded};
+use nessa_contract_people::shapes::GrantFollowed;
 use std::collections::BTreeMap;
 
 pub(super) const GRANT_FOLLOW_ID: &str = "grants";

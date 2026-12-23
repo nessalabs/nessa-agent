@@ -4,11 +4,12 @@ use std::collections::{BTreeSet, HashMap};
 use async_trait::async_trait;
 use nessa_auth::application::group_admin::{GroupAdminError, GroupsView, ReachingPerson};
 use nessa_auth::domain::{GroupId, GroupStatus, PrincipalId};
-use nessa_gateway_frame::{fit, Caller, Handle, Refused};
-use nessa_protocol::product::generated::{
+use nessa_contract_people::methods::ShareCandidates;
+use nessa_contract_people::methods::ShareCandidatesError;
+use nessa_contract_people::shapes::{
     OwnerPerson, ShareCandidateTeam, ShareCandidatesParams, ShareCandidatesResult,
 };
-use nessa_protocol::product::methods::{ShareCandidates, ShareCandidatesError};
+use nessa_gateway_frame::{fit, Caller, Handle, Refused};
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
 use super::{invalid, SharingArea};

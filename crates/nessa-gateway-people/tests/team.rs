@@ -10,6 +10,11 @@ use nessa_auth::application::ports::{
     AccessAdmission, AccessError, AccessHold, AccessReader, Clock, PortFuture,
 };
 use nessa_auth::domain::{CredentialId, GroupId, MembershipRole, OrganizationId};
+use nessa_contract_people::methods::{
+    ConnectorAuthorize, ConnectorCreate, ConnectorList, ConnectorRemove, ConnectorRevoke,
+    GithubAppRead, GithubAppRegister, ProfileAttachConnector, ProfileDetachConnector, ProfileList,
+    ProfileRemove, ProfileSave,
+};
 use nessa_conversation::application::agent_profiles::{
     profile_id_from_entropy, AgentProfile, ProfileChange, ProfileName,
 };
@@ -34,11 +39,6 @@ use nessa_mcp_authorization::application::team_owner::{
 use nessa_mcp_authorization::application::RecordFailure;
 use nessa_mcp_authorization::domain::{ConsentAttempts, RetireTicket};
 use nessa_product_values::Method;
-use nessa_protocol::product::methods::{
-    ConnectorAuthorize, ConnectorCreate, ConnectorList, ConnectorRemove, ConnectorRevoke,
-    GithubAppRead, GithubAppRegister, ProfileAttachConnector, ProfileDetachConnector, ProfileList,
-    ProfileRemove, ProfileSave,
-};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
 use serde_json::{json, Value};

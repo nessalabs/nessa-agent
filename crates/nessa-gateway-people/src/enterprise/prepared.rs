@@ -2,6 +2,11 @@ use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 use nessa_auth::domain::{OrganizationId, PersonName};
+use nessa_contract_people::methods::{EnterprisePrepareAdmin, EnterprisePrepareAdminError};
+use nessa_contract_people::shapes::{
+    EnterpriseIdentitySource, EnterpriseMembershipSource, EnterprisePrepareAdminParams,
+    EnterprisePrepareAdminPayload, EnterprisePrepareAdminResult, OrgRule,
+};
 use nessa_enterprise::application::AdminChange;
 use nessa_enterprise::domain::{
     AdminSet, ClientId, IdentitySource, InviteRef, Issuer, MembershipSource, Milliseconds, OrgName,
@@ -9,11 +14,6 @@ use nessa_enterprise::domain::{
 };
 use nessa_enterprise::link::publication::policy_of;
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_protocol::product::generated::{
-    EnterpriseIdentitySource, EnterpriseMembershipSource, EnterprisePrepareAdminParams,
-    EnterprisePrepareAdminPayload, EnterprisePrepareAdminResult, OrgRule,
-};
-use nessa_protocol::product::methods::{EnterprisePrepareAdmin, EnterprisePrepareAdminError};
 
 use super::{well_formed, EnterpriseArea};
 use crate::org_policy::stored_rule;

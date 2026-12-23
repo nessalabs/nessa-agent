@@ -13,7 +13,7 @@ use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{AudienceId, OrganizationId, ResourceId};
 use nessa_gateway_frame::Refused;
 use nessa_gateway_machines::agents_test_support::StubAgentProbe;
-use nessa_protocol::product::methods::UnlistedCode;
+use nessa_product_values::UnlistedCode;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};
 use std::sync::{atomic::Ordering, Arc};

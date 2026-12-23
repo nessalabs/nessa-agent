@@ -7,6 +7,7 @@ use nessa_auth::application::org_publication::OrganizationRegistry;
 use nessa_auth::application::ports::{AccessError, Clock, PortFuture};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{CredentialId, PrincipalId};
+use nessa_contract_people::shapes::ShareChatsResult;
 use nessa_conversation::application::{
     ConversationCaller, ConversationError, ConversationService, GrantedShare, ReviewBoard,
 };
@@ -31,7 +32,6 @@ use nessa_gateway_people::{
     TransferArea, TunnelSecrets, VisitRefusal, Voucher, VouchingArea, WebhookGrants, WhoReaches,
     Withdrawn, WorkShares,
 };
-use nessa_protocol::product::generated::ShareChatsResult;
 use nessa_types::agents::AgentId;
 
 pub(super) fn people(

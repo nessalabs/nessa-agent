@@ -1,14 +1,18 @@
 use async_trait::async_trait;
 use nessa_auth::domain::CredentialId;
+use nessa_contract_people::methods::ConversationShares;
+use nessa_contract_people::methods::ConversationSharesError;
+use nessa_contract_people::{
+    limits::MAX_SHARE_PAGE,
+    shapes::{
+        ConversationShare as Listed, ConversationSharesCursor, ConversationSharesParams,
+        ConversationSharesResult,
+    },
+};
 use nessa_conversation::application::{
     AccessAction, ConversationCaller, ShareGrant, MAX_POLICY_REVISION,
 };
 use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_protocol::product::generated::{
-    ConversationShare as Listed, ConversationSharesCursor, ConversationSharesParams,
-    ConversationSharesResult, MAX_SHARE_PAGE,
-};
-use nessa_protocol::product::methods::{ConversationShares, ConversationSharesError};
 
 use super::refusals::FromGrants;
 use super::wire::{chat, wire_capabilities, wire_policy};

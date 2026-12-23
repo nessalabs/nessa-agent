@@ -87,7 +87,7 @@ async fn a_member_is_forbidden_to_rename_anyone_themselves_included() {
     let directory = tempfile::tempdir().unwrap();
     let (state, session) = session(MembershipRole::Member, registry(&directory)).await;
     assert_eq!(
-        nessa_protocol::product::generated::action_for_method("person.rename"),
+        crate::product::method_list::action_for_method("person.rename"),
         Some("person.manage")
     );
     for person in ["principal", "reader"] {
@@ -131,7 +131,7 @@ mod hosted {
     use nessa_auth::application::session::{AuthenticateSession, AuthenticatedSession};
     use nessa_auth::domain::MembershipRole;
     use nessa_gateway_people::Roster;
-    use nessa_protocol::product_contract::generated::SessionCloseReason;
+    use nessa_product_values::shapes::SessionCloseReason;
     use serde_json::{json, Value};
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
@@ -655,7 +655,7 @@ mod hosted {
         .await;
         for method in ["person.membership"].into_iter().chain(ROSTER_METHODS) {
             assert_eq!(
-                nessa_protocol::product::generated::action_for_method(method),
+                crate::product::method_list::action_for_method(method),
                 Some("person.manage"),
                 "{method}"
             );

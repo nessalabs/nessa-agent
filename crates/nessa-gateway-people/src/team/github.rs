@@ -1,18 +1,17 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_contract_people::methods::{GithubAppRead, GithubAppRegister};
+use nessa_contract_people::methods::{GithubAppReadError, GithubAppRegisterError};
+use nessa_contract_people::shapes::{
+    GithubAppReadParams, GithubAppReadResult, GithubAppRegisterParams, GithubAppRegisterResult,
+};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_github_access::{
     AppRegistrations, Begun, GithubInstallationTokens, Initiated, InstallationFailure,
     RegistryFailure,
 };
 use nessa_mcp_authorization::application::team_connectors::ConnectorKind;
-use nessa_protocol::product::generated::{
-    GithubAppReadParams, GithubAppReadResult, GithubAppRegisterParams, GithubAppRegisterResult,
-};
-use nessa_protocol::product::methods::{
-    GithubAppRead, GithubAppReadError, GithubAppRegister, GithubAppRegisterError,
-};
 
 use super::refusals::FromTeam;
 use super::{initiator, well_formed, TeamArea};

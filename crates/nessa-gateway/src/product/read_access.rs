@@ -31,14 +31,14 @@ use crate::conversation::application::{
     RequestShape, ReviewNoticeAuditCause, ReviewNoticeAuditFailure, SelectReviewNotice,
     SharedRefusal, SharedUse,
 };
+use crate::product::method_list::action_for_method;
 use nessa_agent_domain::agent_execution::{
     executions::{ExecutionId, GrantInitiator, Initiation},
     permissions::PermissionId,
 };
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::PrincipalId;
-use nessa_protocol::product::generated::action_for_method;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 use nessa_protocol::protocol::RequestFrame;
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::read_scope::ReadRefusal;
@@ -399,7 +399,7 @@ pub(super) async fn admit_command_target(
 pub(super) async fn admit_index_rows(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
-    rows: &[nessa_protocol::product::generated::ConversationSummary],
+    rows: &[nessa_product_values::shapes::ConversationSummary],
 ) -> Result<(), ConversationError> {
     let Some(phone) = super::owner_phone::current(state, session)
         .await

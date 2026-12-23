@@ -1,5 +1,5 @@
 use super::*;
-use nessa_protocol::product::generated::ShareChatsResult;
+use nessa_contract_people::shapes::ShareChatsResult;
 use nessa_gateway_people::{
     GatewayProver, GuestSessionArea, GuestSessions, LinkingArea, NotShared, SharedChats, SharingArea, ThisGateway,
 };
@@ -861,7 +861,7 @@ async fn a_guest_is_not_sent_the_owners_waiting_reviews() {
         guest
             .events
             .iter()
-            .all(|event| event["event"] != product_event::PERMISSION_REVIEW_WAITING),
+            .all(|event| event["event"] != nessa_contract_sessions::events::PERMISSION_REVIEW_WAITING),
         "{:?}",
         guest.events
     );

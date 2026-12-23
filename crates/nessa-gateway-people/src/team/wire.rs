@@ -1,12 +1,13 @@
 use nessa_auth::domain::GroupId;
+use nessa_contract_people::shapes::{
+    AgentProfile, ConnectorAuthorizeResult, ConnectorKind as WireKind, ConnectorStatus,
+    TeamConnector,
+};
 use nessa_conversation::application::{ListedConnector, ListedProfile};
 use nessa_gateway_frame::Refused;
 use nessa_mcp_authorization::application::team_connectors::ConnectorKind;
 use nessa_mcp_authorization::application::team_owner::{TeamAuthorize, TeamConnectorStatus};
-use nessa_protocol::product::generated::{
-    AgentProfile, ApprovalMode, ConnectorAuthorizeResult, ConnectorKind as WireKind,
-    ConnectorStatus, TeamConnector,
-};
+use nessa_product_values::shapes::ApprovalMode;
 use nessa_session_view::domain::ConversationApprovalMode;
 
 use super::well_formed;

@@ -1,9 +1,9 @@
-use nessa_conversation::application::ConversationError;
-use nessa_gateway_frame::Refused;
-use nessa_protocol::product::generated::ConversationCapabilitiesRefusedDetails;
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     ConversationShareError, ConversationSharesError, ConversationUnshareError,
 };
+use nessa_contract_people::shapes::ConversationCapabilitiesRefusedDetails;
+use nessa_conversation::application::ConversationError;
+use nessa_gateway_frame::Refused;
 
 use super::invalid;
 

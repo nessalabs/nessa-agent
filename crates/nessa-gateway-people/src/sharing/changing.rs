@@ -3,14 +3,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use async_trait::async_trait;
 use nessa_auth::domain::org_statement::org_of_qualified;
 use nessa_auth::domain::{GroupStatus, OrganizationId, OwnerRef};
-use nessa_conversation::application::{ResourceShareTransition, ShareAnswer, ShareAsk};
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_protocol::product::generated::{
+use nessa_contract_people::methods::{ShareGrant, ShareRevoke};
+use nessa_contract_people::methods::{ShareGrantError, ShareRevokeError};
+use nessa_contract_people::shapes::{
     ShareChangeResult, ShareGrantParams, ShareRevokeParams, SharedResourceRef,
 };
-use nessa_protocol::product::methods::{
-    ShareGrant, ShareGrantError, ShareRevoke, ShareRevokeError,
-};
+use nessa_conversation::application::{ResourceShareTransition, ShareAnswer, ShareAsk};
+use nessa_gateway_frame::{Caller, Handle, Refused};
 
 use super::offers::offered_subject;
 use super::refusals::FromShares;

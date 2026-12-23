@@ -7,7 +7,7 @@ use crate::read_only_sync::application::held_file::{HeldFileSource, RangeAnswer}
 use crate::read_only_sync::application::HeldFileRefusal;
 use crate::read_only_sync::domain::{HeldFile, HELD_FILE_RANGE_BYTES, MAX_HELD_FILE_BYTES};
 use nessa_agent_domain::common::value_objects::{MediaType, Sha256Digest};
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 
 const CONVERSATION: &str = "00000000-0000-4000-8000-000000000001";
 
@@ -29,7 +29,10 @@ fn answer(socket: &mut PeerSocket, payload: serde_json::Value) {
 }
 fn refuse(socket: &mut PeerSocket, code: &str) {
     let read = request(socket);
-    assert_eq!(read.method, product_method::ARTIFACT_READ);
+    assert_eq!(
+        read.method,
+        nessa_contract_work::methods::names::ARTIFACT_READ
+    );
     send(
         socket,
         OutgoingMessage::Response(ResponseFrame::failure(&read.id, code, "refused")),
@@ -55,7 +58,10 @@ fn ranges_and_sizes_are_the_schema_bounds() {
 fn a_range_names_the_file_as_the_view_does_and_its_answer_is_decoded() {
     let (endpoint, peer) = peer(|socket| {
         let read = request(socket);
-        assert_eq!(read.method, product_method::ARTIFACT_READ);
+        assert_eq!(
+            read.method,
+            nessa_contract_work::methods::names::ARTIFACT_READ
+        );
         assert_eq!(
             read.params,
             json!({

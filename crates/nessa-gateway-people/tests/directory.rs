@@ -5,8 +5,8 @@ mod world;
 
 use asking::{ask, Happened, Said};
 use nessa_auth::application::ports::AccessError;
+use nessa_contract_people::methods::{DirectorySearch, DirectoryTeams};
 use nessa_enterprise::domain::{Membership, TeamMembers};
-use nessa_protocol::product::methods::{DirectorySearch, DirectoryTeams};
 use serde_json::{json, Value};
 use world::{caller, org, person, team, view, World, NOW_MS};
 

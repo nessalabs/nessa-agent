@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use asking::{ask, Happened, Said};
 use async_trait::async_trait;
 use nessa_auth::domain::{CredentialId, OrganizationId, PrincipalId};
+use nessa_contract_people::methods::{DirectoryGrants, DirectoryRevoke, DirectoryShare};
 use nessa_conversation::application::{
     DirectoryTarget, FolderGrantError, ReceiverAuthority, WalkRefusal,
 };
@@ -18,7 +19,6 @@ use nessa_conversation::domain::{
 use nessa_gateway_frame::testing::{owner, person};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_people::{FolderAsk, FolderGrants, FoldersArea};
-use nessa_protocol::product::methods::{DirectoryGrants, DirectoryRevoke, DirectoryShare};
 use nessa_session_view::read_scope::ReadRefusal;
 use serde_json::{json, Value};
 

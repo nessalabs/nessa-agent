@@ -21,6 +21,7 @@ use nessa_auth::application::pairing::PrivateKeyMaterial;
 use nessa_auth::application::ports::{AccessError, PortFuture};
 use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, MAX_SESSION_LIFE_MS};
 use nessa_auth::domain::{AudienceId, OrganizationId, PersonName, PrincipalId};
+use nessa_contract_people::methods::{ShareGrant, ShareRevoke};
 use nessa_conversation::application::{
     ConversationCaller, ConversationService, RequestedConversation,
 };
@@ -44,7 +45,6 @@ use nessa_enterprise::link::visitor::{
 };
 use nessa_gateway_frame::testing::{owner, person as signed_in};
 use nessa_gateway_people::{EnterpriseOffers, SharingArea};
-use nessa_protocol::product::methods::{ShareGrant, ShareRevoke};
 use nessa_session_view::domain::ConversationId;
 use serde_json::{json, Value};
 use world::{org, person, view, At, Registry, Steady};

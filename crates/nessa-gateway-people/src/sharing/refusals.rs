@@ -1,8 +1,8 @@
-use nessa_gateway_frame::Refused;
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     ShareCandidatesError, ShareChatsError, ShareGrantError, ShareListError, ShareReceivedError,
     ShareRevokeError,
 };
+use nessa_gateway_frame::Refused;
 
 use super::{invalid, NotShared};
 

@@ -1,20 +1,20 @@
-use nessa_protocol::product::generated::product_event;
 use nessa_protocol::protocol::EventFrame;
 use std::future::{poll_fn, Future};
 use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
 
+use crate::product::method_list::ProductMethod;
 use axum::extract::ws::{CloseFrame, Message};
 use axum::Error;
 use futures_util::stream::SplitSink;
 use futures_util::{Sink, SinkExt, Stream};
+use nessa_contract_desk::shapes::WorkspaceCommand;
+use nessa_contract_machines::shapes::PairingWaiting;
+use nessa_contract_sessions::shapes::{PermissionReviewWaiting, RuleChanged};
+use nessa_product_values::shapes::SessionCloseReason;
 use nessa_product_values::ProductLane;
-use nessa_protocol::product::generated::{
-    PairingWaiting, PermissionReviewWaiting, ProductMethod, RuleChanged, SessionTermination,
-    WorkspaceCommand, MAX_RECORD_RESPONSE_BYTES,
-};
-use nessa_protocol::product_contract::generated::SessionCloseReason;
+use nessa_product_values::{limits::MAX_RECORD_RESPONSE_BYTES, shapes::SessionTermination};
 use nessa_protocol::protocol::{OutgoingMessage, MAX_PAYLOAD_BYTES};
 use nessa_timer::clock::{timeout, timeout_at, Elapsed, Instant};
 use tokio::sync::mpsc::Receiver;
@@ -496,7 +496,7 @@ fn number_review_notice(message: WireResponse, sequence: &EventSequence) -> Opti
     if let WireResponse::WindowCommand { payload } = &message {
         let seq = sequence.next()?;
         let frame = EventFrame::push(
-            product_event::WORKSPACE_COMMAND,
+            nessa_contract_desk::events::WORKSPACE_COMMAND,
             payload,
             seq,
             payload.command_id,
@@ -510,13 +510,24 @@ fn number_review_notice(message: WireResponse, sequence: &EventSequence) -> Opti
     } = &message
     {
         let seq = sequence.next()?;
-        let frame =
-            EventFrame::push(product_event::PAIRING_WAITING, payload, seq, *generation).ok()?;
+        let frame = EventFrame::push(
+            nessa_contract_machines::events::PAIRING_WAITING,
+            payload,
+            seq,
+            *generation,
+        )
+        .ok()?;
         return Some(WireResponse::ordinary(OutgoingMessage::Event(frame)));
     }
     if let WireResponse::RuleChanged { payload } = &message {
         let seq = sequence.next()?;
-        let frame = EventFrame::push(product_event::RULE_CHANGED, payload, seq, 0).ok()?;
+        let frame = EventFrame::push(
+            nessa_contract_sessions::events::RULE_CHANGED,
+            payload,
+            seq,
+            0,
+        )
+        .ok()?;
         return Some(WireResponse::ordinary(OutgoingMessage::Event(frame)));
     }
     let WireResponse::ReviewWaiting {
@@ -528,7 +539,7 @@ fn number_review_notice(message: WireResponse, sequence: &EventSequence) -> Opti
     };
     let seq = sequence.next()?;
     let frame = EventFrame::push(
-        product_event::PERMISSION_REVIEW_WAITING,
+        nessa_contract_sessions::events::PERMISSION_REVIEW_WAITING,
         &payload,
         seq,
         generation,

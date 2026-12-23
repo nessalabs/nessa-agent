@@ -2,6 +2,17 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_auth::domain::GroupId;
+use nessa_contract_people::methods::{
+    ConnectorAuthorize, ConnectorCreate, ConnectorList, ConnectorRemove, ConnectorRevoke,
+};
+use nessa_contract_people::methods::{
+    ConnectorAuthorizeError, ConnectorCreateError, ConnectorListError, ConnectorRemoveError,
+    ConnectorRevokeError,
+};
+use nessa_contract_people::shapes::{
+    ConnectorAuthorizeResult, ConnectorChangeResult, ConnectorCreateParams,
+    ConnectorKind as WireKind, ConnectorListParams, ConnectorListResult, ConnectorRefParams,
+};
 use nessa_deployment_core::Revision;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_github_access::InstallationFailure;
@@ -12,15 +23,6 @@ use nessa_mcp_authorization::application::team_owner::{
     TeamAuthorizeRefusal, TeamConnectorStatus, TeamRevoke,
 };
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
-    ConnectorAuthorizeResult, ConnectorChangeResult, ConnectorCreateParams,
-    ConnectorKind as WireKind, ConnectorListParams, ConnectorListResult, ConnectorRefParams,
-};
-use nessa_protocol::product::methods::{
-    ConnectorAuthorize, ConnectorAuthorizeError, ConnectorCreate, ConnectorCreateError,
-    ConnectorList, ConnectorListError, ConnectorRemove, ConnectorRemoveError, ConnectorRevoke,
-    ConnectorRevokeError,
-};
 
 use super::refusals::FromTeam;
 use super::sign_ins::ConnectorSignIns;

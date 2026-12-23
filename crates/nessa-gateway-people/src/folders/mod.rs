@@ -5,21 +5,23 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth::domain::CredentialId;
+use nessa_contract_people::methods::{DirectoryGrants, DirectoryRevoke, DirectoryShare};
+use nessa_contract_people::methods::{
+    DirectoryGrantsError, DirectoryRevokeError, DirectoryShareError,
+};
+use nessa_contract_people::{
+    limits::MAX_LISTED_DIRECTORY_GRANTS,
+    shapes::{
+        DirectoryCapability as Wire, DirectoryGrant, DirectoryGrantsParams, DirectoryGrantsResult,
+        DirectoryRevokeParams, DirectoryRevokeResult, DirectoryShareParams, DirectoryShareResult,
+    },
+};
 use nessa_conversation::application::{DirectoryTarget, FolderGrantError, ReceiverAuthority};
 use nessa_conversation::domain::{
     DirectoryCapability, DirectoryConstraint, DirectorySubject, DirectorySubjectKind,
 };
 use nessa_gateway_frame::{page, Caller, Handle, Refused, Routes};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
-    DirectoryCapability as Wire, DirectoryGrant, DirectoryGrantsParams, DirectoryGrantsResult,
-    DirectoryRevokeParams, DirectoryRevokeResult, DirectoryShareParams, DirectoryShareResult,
-    MAX_LISTED_DIRECTORY_GRANTS,
-};
-use nessa_protocol::product::methods::{
-    DirectoryGrants, DirectoryGrantsError, DirectoryRevoke, DirectoryRevokeError, DirectoryShare,
-    DirectoryShareError,
-};
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 
 use crate::pairing::binding;

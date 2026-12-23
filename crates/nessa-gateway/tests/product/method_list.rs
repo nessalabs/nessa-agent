@@ -1,16 +1,14 @@
 //! `ProductMethod` is generated from `protocol/product/manifest.json`: these
 //! hold it to that file, and its typed params to the shared fixtures.
 
+use crate::product::method_list::{action_for_method, ProductMethod};
+use nessa_product_values::shapes::EmptyResult;
 use nessa_product_values::{ErrorCode, Method, ProductLane};
-use nessa_protocol::product::{
-    generated::{action_for_method, EmptyResult, ProductMethod},
-    methods,
-};
 use serde_json::{json, Value};
 
 fn manifest() -> serde_json::Map<String, Value> {
     let manifest: Value =
-        serde_json::from_str(include_str!("../../../protocol/product/manifest.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../protocol/product/manifest.json")).unwrap();
     manifest["methods"].as_object().unwrap().clone()
 }
 
@@ -44,31 +42,27 @@ fn every_manifest_method_is_one_variant_with_its_grant_and_lane() {
 #[test]
 fn spec_contract_002_every_method_decodes() {
     let fixtures: Value =
-        serde_json::from_str(include_str!("../../../protocol/product/fixtures.json")).unwrap();
+        serde_json::from_str(include_str!("../../../../protocol/product/fixtures.json")).unwrap();
     let mut decoded = 0;
     for (name, spec) in manifest() {
         let method = ProductMethod::parse(&name).unwrap();
         // A string is never params. (A derived struct decodes from an array
         // as serde allows; that is the handlers' decode too, unchanged here.)
-        assert!(
-            method.decode_params(json!("params")).is_err(),
-            "{name} took a string"
-        );
+        assert!(!method.takes(json!("params")), "{name} took a string");
         match spec["params"].as_str() {
             None => {
-                let params = method.decode_params(json!({})).unwrap();
-                assert_eq!(params.method(), method);
+                assert!(method.takes(json!({})), "{name}");
                 assert!(
-                    method.decode_params(json!({"unexpected": true})).is_err(),
+                    !method.takes(json!({"unexpected": true})),
                     "{name} took a field it declares none of"
                 );
             }
             Some(schema) => {
                 if let Some(fixture) = fixtures.get(schema) {
-                    let params = method
-                        .decode_params(fixture.clone())
-                        .unwrap_or_else(|_| panic!("{name}: its {schema} fixture"));
-                    assert_eq!(params.method(), method);
+                    assert!(
+                        method.takes(fixture.clone()),
+                        "{name}: its {schema} fixture"
+                    );
                     decoded += 1;
                 }
             }
@@ -84,20 +78,22 @@ fn spec_contract_001_every_method_once() {
         assert_eq!(M::LANE, method.lane(), "{}", M::NAME);
         assert_eq!(M::GRANT, method.grant(), "{}", M::NAME);
     }
-    declared::<methods::SessionAuthenticate>();
-    declared::<methods::GroupRename>();
-    declared::<methods::ConversationDelete>();
+    declared::<nessa_contract_desk::methods::SessionAuthenticate>();
+    declared::<nessa_contract_people::methods::GroupRename>();
+    declared::<nessa_contract_sessions::methods::ConversationDelete>();
     let changing = [
-        methods::GroupRename::CHANGES,
-        methods::GrantsFollow::CHANGES,
-        methods::GroupList::CHANGES,
+        nessa_contract_people::methods::GroupRename::CHANGES,
+        nessa_contract_people::methods::GrantsFollow::CHANGES,
+        nessa_contract_people::methods::GroupList::CHANGES,
     ];
     assert_eq!(changing, [true, false, false]);
-    let refusal: <methods::GroupRename as Method>::Error = methods::GroupRenameError::GroupNotFound;
+    let refusal: <nessa_contract_people::methods::GroupRename as Method>::Error =
+        nessa_contract_people::methods::GroupRenameError::GroupNotFound;
     assert_eq!(refusal.code(), "group_not_found");
     assert_eq!(refusal.details(), None);
-    let unlisted: <methods::ServerHealth as Method>::Error = methods::UnlistedCode("forbidden");
+    let unlisted: <nessa_contract_desk::methods::ServerHealth as Method>::Error =
+        nessa_product_values::UnlistedCode("forbidden");
     assert_eq!(unlisted.code(), "forbidden");
-    let answer: <methods::ServerReopen as Method>::Answer = EmptyResult {};
+    let answer: <nessa_contract_desk::methods::ServerReopen as Method>::Answer = EmptyResult {};
     assert_eq!(serde_json::to_value(answer).unwrap(), json!({}));
 }

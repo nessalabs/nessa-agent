@@ -16,14 +16,13 @@ use nessa_auth::{
     },
     domain::CredentialId,
 };
-use nessa_protocol::{
-    product::generated::{
-        ConversationRecordsHeadResult, ConversationWebhookCursorParams,
-        ConversationWebhookCursorResult, ConversationWebhookResetParams,
-        ConversationWebhookResetResult, RecordScope,
-    },
-    protocol::{OutgoingMessage, RequestFrame},
+use nessa_contract_sessions::shapes::{
+    ConversationRecordsHeadResult, ConversationWebhookCursorParams,
+    ConversationWebhookCursorResult, ConversationWebhookResetParams,
+    ConversationWebhookResetResult,
 };
+use nessa_product_values::shapes::RecordScope;
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sync::replication::domain::Scope;
 use nessa_webhooks::{
     application::OutboxError,

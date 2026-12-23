@@ -15,16 +15,16 @@ use nessa_auth::application::group_admin::GroupAdmin;
 use nessa_auth::application::ports::{AccessAdmission, Clock};
 use nessa_auth::application::resource_shares::SharedKind;
 use nessa_auth::domain::{OrganizationId, OwnerRef, PrincipalId};
+use nessa_contract_people::methods::{
+    ShareCandidates, ShareChats, ShareGrant, ShareList, ShareReceived, ShareRevoke,
+};
+use nessa_contract_people::shapes::ShareChatsResult;
 use nessa_conversation::application::{
     OrgQualifiedShareSubject, ReceivedCursor, ResourceShare, ShareAnswer, ShareAsk, SharedTarget,
     SharedWork,
 };
 use nessa_gateway_frame::{Caller, Refused, Routes};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::ShareChatsResult;
-use nessa_protocol::product::methods::{
-    ShareCandidates, ShareChats, ShareGrant, ShareList, ShareReceived, ShareRevoke,
-};
 
 pub use offers::EnterpriseOffers;
 use refusals::FromShares;

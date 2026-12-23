@@ -11,10 +11,11 @@ use nessa_auth::application::session::{
 use nessa_auth::domain::org_statement::{StatementRefusal, VerifiedStatement};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{AudienceId, CredentialId, OrganizationId};
+use nessa_contract_people::methods::GuestRefresh;
+use nessa_contract_people::methods::GuestRefreshError;
+use nessa_contract_people::shapes::{GuestRefreshParams, GuestRefreshResult};
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{GuestRefreshParams, GuestRefreshResult};
-use nessa_protocol::product::methods::{GuestRefresh, GuestRefreshError};
 
 use crate::statement_code::statement_code;
 

@@ -1,12 +1,12 @@
 use nessa_auth::domain::CredentialId;
+use nessa_contract_people::shapes::{
+    ConversationCapability, ConversationToolPolicy, ConversationToolPreset,
+};
 use nessa_conversation::application::MAX_POLICY_REVISION;
 use nessa_conversation::domain::{
     Capabilities, Capability, ToolChoice, ToolPolicy, ToolPreset, ToolRules,
 };
 use nessa_gateway_frame::Refused;
-use nessa_protocol::product::generated::{
-    ConversationCapability, ConversationToolPolicy, ConversationToolPreset,
-};
 use nessa_session_view::domain::ConversationId;
 
 use super::invalid;

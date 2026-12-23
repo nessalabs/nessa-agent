@@ -17,6 +17,8 @@ use nessa_auth::domain::{
     MembershipStatus, OrganizationId, Owner, PrincipalId, Resource, ResourceId,
     MAX_IDENTIFIER_BYTES,
 };
+use nessa_contract_people::limits::MAX_SHARE_PAGE;
+use nessa_contract_people::methods::{ConversationShare, ConversationShares, ConversationUnshare};
 use nessa_conversation::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, ConversationAccessPolicyEvaluator,
     ConversationCaller, ConversationError, ConversationFuture, ConversationRepository,
@@ -34,10 +36,7 @@ use nessa_conversation_stores::infrastructure::LocalConversationStore;
 use nessa_gateway_frame::testing::{owner, person, SignedIn};
 use nessa_gateway_frame::Caller;
 use nessa_gateway_people::{ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke, WebhookGrants};
-use nessa_protocol::product::generated::{MAX_PAYLOAD_BYTES, MAX_SHARE_PAGE};
-use nessa_protocol::product::methods::{
-    ConversationShare, ConversationShares, ConversationUnshare,
-};
+use nessa_product_values::limits::MAX_PAYLOAD_BYTES;
 use nessa_protocol::protocol::ResponseFrame;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationId, ConversationModelId};
 use nessa_session_view::fence_capture::{FenceCapture, FenceCaptureError};
@@ -472,10 +471,8 @@ async fn capabilities_and_a_policy_that_do_not_fit_are_refused() {
     let hosts = json!({"preset": "all", "commandHosts": ["devbox"]});
     let hosts = driving("two", "phone", hosts);
     assert!(
-        serde_json::from_value::<nessa_protocol::product::generated::ConversationShareParams>(
-            hosts
-        )
-        .is_err()
+        serde_json::from_value::<nessa_contract_people::shapes::ConversationShareParams>(hosts)
+            .is_err()
     );
     assert!(here.listed().await.is_empty());
     let longest = json!({"allow": [longest], "deny": []});

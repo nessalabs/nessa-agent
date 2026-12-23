@@ -1,11 +1,11 @@
-use nessa_conversation::application::TeamRegistryError;
-use nessa_gateway_frame::Refused;
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{
+use nessa_contract_people::methods::{
     ConnectorAuthorizeError, ConnectorCreateError, ConnectorListError, ConnectorRemoveError,
     ConnectorRevokeError, GithubAppReadError, GithubAppRegisterError, ProfileAttachConnectorError,
     ProfileDetachConnectorError, ProfileListError, ProfileRemoveError, ProfileSaveError,
 };
+use nessa_conversation::application::TeamRegistryError;
+use nessa_gateway_frame::Refused;
+use nessa_product_values::SharedRefusal;
 
 pub(super) trait FromTeam: Sized {
     const UNAVAILABLE: Self;

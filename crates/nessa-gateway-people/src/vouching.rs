@@ -9,6 +9,9 @@ use nessa_auth::application::session::{
 use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, MAX_SESSION_LIFE_MS};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, OrganizationId, PrincipalId};
+use nessa_contract_people::methods::VisitorStatement;
+use nessa_contract_people::methods::VisitorStatementError;
+use nessa_contract_people::shapes::{VisitorStatementParams, VisitorStatementResult};
 use nessa_enterprise::application::{VisitorDecision, VisitorPolicyEvaluator};
 use nessa_enterprise::domain::{
     fresh, vouch_facts, EnterpriseView, PersonId, Sharing, VisitorVouchFacts, VouchFacts,
@@ -16,8 +19,6 @@ use nessa_enterprise::domain::{
 use nessa_enterprise::link::application::LinkedOrganization;
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::{ErrorCode, Method, SharedRefusal};
-use nessa_protocol::product::generated::{VisitorStatementParams, VisitorStatementResult};
-use nessa_protocol::product::methods::{VisitorStatement, VisitorStatementError};
 
 use crate::attest::OrgSeal;
 
