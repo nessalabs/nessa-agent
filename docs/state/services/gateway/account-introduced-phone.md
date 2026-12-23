@@ -6,7 +6,7 @@ status: implemented
 parent: gateway
 summary: A phone of the signed-in Nessa Cloud account claims a pairing record
   for its TLS-proved key; the owner still approves that exact key.
-sourceRevision: "d18e81afd6d5cf0bba52a8ff31890868b3c8832d"
+sourceRevision: "a93858ac309cea092c47abacf447a7d34b021e97"
 sources:
   - crates/nessa-auth/src/domain/pairing/aggregates/invitation.rs
   - crates/nessa-auth/src/application/pairing/introductions.rs
