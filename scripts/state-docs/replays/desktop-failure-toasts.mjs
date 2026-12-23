@@ -3,6 +3,7 @@ import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { isDeepStrictEqual } from "node:util"
 import {
+  deadlineOf,
   initialToasts,
   SHOWN_MS,
   toastsReducer,
@@ -11,9 +12,10 @@ import {
 const SPEC = "docs/state/tla/services/desktop/DesktopFailureToasts.tla"
 const CONFIG = "docs/state/tla/services/desktop/DesktopFailureToasts.cfg"
 
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..")
+
 function readNumericConstant(name) {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..")
-  const text = readFileSync(join(root, CONFIG), "utf8")
+  const text = readFileSync(join(ROOT, CONFIG), "utf8")
   const match = text.match(new RegExp(`\\b${name}\\s*=\\s*(\\d+)\\b`))
   if (!match) {
     throw new Error(`Could not find ${name} constant in ${CONFIG}`)
@@ -21,9 +23,32 @@ function readNumericConstant(name) {
   return Number.parseInt(match[1], 10)
 }
 
+function readSetConstant(name) {
+  const text = readFileSync(join(ROOT, CONFIG), "utf8")
+  const match = text.match(new RegExp(`\\b${name}\\s*=\\s*\\{([^}]*)\\}`))
+  if (!match) {
+    throw new Error(`Could not find ${name} constant in ${CONFIG}`)
+  }
+  return new Set(
+    match[1]
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter(Boolean),
+  )
+}
+
 const KEPT_CFG = readNumericConstant("Kept")
+const TO_SEE_CFG = readSetConstant("ToSee")
 const SHOWN_CFG = readNumericConstant("Shown")
 const TICK_MS = SHOWN_MS / SHOWN_CFG
+
+function failureOf(key) {
+  return TO_SEE_CFG.has(key) ? { key, title: key, seen: () => {} } : { key, title: key }
+}
+
+function passing(state) {
+  return state.toasts.filter((toast) => toast.seen === undefined)
+}
 
 function timerKey(timer) {
   return `${timer.key}:${timer.version}:${timer.in}`
@@ -56,6 +81,16 @@ function firedTimer(prev, next) {
   )
 }
 
+function brokenRaiseForgetsToSee(state, event) {
+  if (event.type === "raised") {
+    const next = toastsReducer(state, event)
+    return next.toasts.length > KEPT_CFG && next.toasts[0].seen !== undefined
+      ? { ...next, toasts: next.toasts.slice(1) }
+      : next
+  }
+  return toastsReducer(state, event)
+}
+
 function stepWith(reducer) {
   return (prev, next, impl) => {
     if (isDeepStrictEqual(prev, next)) return { action: "noop", state: impl }
@@ -64,11 +99,11 @@ function stepWith(reducer) {
       const front = next.toasts[next.toasts.length - 1]
       let state = reducer(impl.state, {
         type: "raised",
-        failure: { key: front.key, title: front.key },
+        failure: failureOf(front.key),
         at: impl.now,
       })
-      while (state.toasts.length > KEPT_CFG) {
-        state = reducer(state, { type: "closed", id: state.toasts[0].id })
+      while (passing(state).length > KEPT_CFG) {
+        state = reducer(state, { type: "closed", id: passing(state)[0].id })
       }
       const raisedToast = state.toasts.find((toast) => toast.key === front.key)
       const versions = new Map(impl.versions)
@@ -154,8 +189,11 @@ export const desktopFailureToastsReplay = {
     toasts: impl.state.toasts.map((toast) => ({
       key: toast.key,
       running: toast.since !== null,
-      left:
-        toast.since === null
+      stays: toast.seen !== undefined,
+      expires: deadlineOf(toast) !== null,
+      left: toast.seen
+        ? null
+        : toast.since === null
           ? Math.round(toast.leftMs / TICK_MS)
           : Math.max(0, Math.round((toast.leftMs - (impl.now - toast.since)) / TICK_MS)),
     })),
@@ -165,7 +203,9 @@ export const desktopFailureToastsReplay = {
     toasts: tla.toasts.map((toast) => ({
       key: toast.key,
       running: toast.running,
-      left: toast.left,
+      stays: TO_SEE_CFG.has(toast.key),
+      expires: toast.running && !TO_SEE_CFG.has(toast.key),
+      left: TO_SEE_CFG.has(toast.key) ? null : toast.left,
     })),
     holds: [...tla.holds].sort(),
   }),
@@ -175,6 +215,12 @@ export const desktopFailureToastsReplay = {
       description:
         "Closes any toast matching id on expiry regardless of version or active hold (breaks NeverEarly and HeldStandsStill).",
       step: stepWith(brokenExpireIgnoresVersion),
+    },
+    {
+      name: "oldest-to-see-is-dropped",
+      description:
+        "Drops the oldest toast once more than Kept are shown, also one the person still has to see (breaks StaysUntilClosed).",
+      step: stepWith(brokenRaiseForgetsToSee),
     },
   ],
 }
