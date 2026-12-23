@@ -18,6 +18,7 @@ serde_json = "1"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+nessa-conversation-stores = { path = "../nessa-conversation-stores", features = ["test-support"] }
 nessa-gateway-frame = { path = "../nessa-gateway-frame", features = ["test-support"] }
 nessa-types = { path = "../nessa-types" }
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }

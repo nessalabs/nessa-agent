@@ -519,17 +519,25 @@ async fn a_refused_visit_says_why_and_that_nothing_happened() {
         (VisitRefusal::NotLinked, "org_not_linked"),
         (VisitRefusal::Unavailable, "guest_unavailable"),
     ];
-    let dialing = [
-        (VisitRefusal::Capacity, "guest_capacity"),
+    let statements = [
+        (StatementRefusal::Malformed, "statement_malformed"),
+        (StatementRefusal::BadSignature, "statement_bad_signature"),
+        (StatementRefusal::WrongKind, "statement_wrong_kind"),
+        (StatementRefusal::UnknownSigner, "statement_unknown_signer"),
         (
-            VisitRefusal::Statement(StatementRefusal::OtherKey),
-            "statement_other_key",
+            StatementRefusal::OtherOrganization,
+            "statement_other_organization",
         ),
-        (
-            VisitRefusal::Statement(StatementRefusal::Older),
-            "statement_expired",
-        ),
+        (StatementRefusal::OtherGateway, "statement_other_gateway"),
+        (StatementRefusal::OtherKey, "statement_other_key"),
+        (StatementRefusal::NotYetValid, "statement_not_yet_valid"),
+        (StatementRefusal::Expired, "statement_expired"),
+        (StatementRefusal::TooLong, "statement_too_long"),
+        (StatementRefusal::Older, "statement_expired"),
     ];
+    let statements = statements.map(|(refusal, code)| (VisitRefusal::Statement(refusal), code));
+    let dialing = [(VisitRefusal::Capacity, "guest_capacity")];
+    let dialing = dialing.into_iter().chain(statements);
     for (refusal, code) in everywhere.into_iter().chain(dialing) {
         let refusing = Visits {
             refuses: Some(refusal),
