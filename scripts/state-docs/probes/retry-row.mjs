@@ -28,7 +28,7 @@ export const probes = [
     mutate: (spec) =>
       spec.replace(
         "RetryOwed == HistoryOwed /\\ ~spent",
-        'RetryOwed == Latest \\in LeavesWork /\\ Len(tries) <= MaxResumes /\\ ~declined /\\ ~spent',
+        "RetryOwed == Latest \\in LeavesWork /\\ Len(tries) <= MaxResumes /\\ ~declined /\\ ~spent",
       ),
   },
   {
@@ -64,7 +64,7 @@ export const probes = [
     expectedRules: ["DeclinedIsEnded"],
     mutate: (spec) =>
       spec.replace(
-        '  /\\ Latest \\in LeavesWork /\\ Len(tries) = MaxResumes + 1\n  /\\ ~moved /\\ ~declined\n',
+        "  /\\ Latest \\in LeavesWork /\\ Len(tries) = MaxResumes + 1\n  /\\ ~moved /\\ ~declined\n",
         "  /\\ Len(tries) = MaxResumes + 1\n  /\\ ~moved /\\ ~declined\n",
       ),
   },

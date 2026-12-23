@@ -6,8 +6,7 @@
  *
  * The gateway owns every fact here: which turn carries on which
  * (`resumedFrom`), how many tries came before one (`resumeAttempt`), whether
- * an ended turn will be sent again (`retryOwed`), when (`retryAtMs`), and
- * whether it ended without its words ever reaching the agent (`notSent`).
+ * an ended turn will be sent again (`retryOwed`), and when (`retryAtMs`).
  * This only reads the newest attempt of a chain, so a view that lists only
  * part of a chain still reads right.
  */
@@ -68,12 +67,6 @@ export function retryChains<T extends RetryAttempt>(turns: readonly T[]): T[][] 
   return chains
 }
 
-/**
- * Where one chain stands, or nothing for a first try that reached the agent,
- * did not fail and will not be sent again. A failure, retried or not, is `failed`: the window
- * says it once, under the person's message. `atMs` is the gateway's due
- * time already moved onto this window's clock.
- */
 export function retryCaption(
   chain: readonly RetryAttempt[],
   atMs?: number,
@@ -146,7 +139,6 @@ export function answeringTurns<
   }
 }
 
-/** Whether the row under the person's message says how the chain ended. */
 export function saidUnderMessage(caption: RetryCaption | undefined): boolean {
   return caption?.phase === "failed" || caption?.phase === "unsent"
 }

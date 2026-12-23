@@ -1,12 +1,7 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { openChat } from "../pages/chat.ts"
-import {
-  STEP_MS,
-  replyText,
-  seedConversation,
-  waitForTurn,
-} from "../turns.ts"
+import { STEP_MS, replyText, seedConversation, waitForTurn } from "../turns.ts"
 
 const OVERLOADED = "Provider overloaded (529). Try again shortly."
 

@@ -38,10 +38,7 @@ function isHistoryOwed(tla) {
   const latest = tla.tries[tla.tries.length - 1]
   const declined = tla.edges.length > 1
   return (
-    leavesWork.has(latest) &&
-    tla.tries.length <= MAX_RESUMES &&
-    !tla.moved &&
-    !declined
+    leavesWork.has(latest) && tla.tries.length <= MAX_RESUMES && !tla.moved && !declined
   )
 }
 

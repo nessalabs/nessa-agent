@@ -178,6 +178,23 @@ function view() {
 }
 
 describe("conversation view agreement", () => {
+  it("reads a message that was never sent, and refuses one also owed a retry", () => {
+    const base = view() as { messages: Record<string, unknown>[] }
+    const read = (marks: Record<string, unknown>) =>
+      conversationView(
+        {
+          ...base,
+          messages: [{ ...base.messages[0], ...marks }, base.messages[1]],
+        },
+        CONVERSATION,
+      )
+    expect(read({ notSent: true }).messages[0]?.notSent).toBe(true)
+    expect(() => read({ notSent: false })).toThrow()
+    expect(() => read({ notSent: true, retryOwed: true })).toThrow(
+      "Conversation notSent mark is invalid",
+    )
+  })
+
   it("keeps a message's retried mark, and refuses one that is not true", () => {
     const base = view() as { messages: Record<string, unknown>[] }
     const retried = { ...base.messages[0], retried: true }

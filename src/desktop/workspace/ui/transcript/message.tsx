@@ -396,9 +396,7 @@ export const Message = memo(function Message({
  * sent it, when not the person, and where the gateway's retries of it stand.
  */
 function UserCaption({ message, fold }: { message: TurnMessage; fold?: CaptionEntry }) {
-  const retry = useRetryEntry(
-    saidUnderMessage(message.retry) ? undefined : message.retry,
-  )
+  const retry = useRetryEntry(saidUnderMessage(message.retry) ? undefined : message.retry)
   const entries: CaptionEntry[] = []
   if (message.agent)
     entries.push({
