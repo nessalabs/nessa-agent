@@ -1347,7 +1347,7 @@ pub(super) mod build {
     /// the rest of the largest message ([`LARGEST_MESSAGE_FRAME_BYTES`]), and
     /// the most `AcpConfig` accepts, so the image budget cannot grow without
     /// the SDK's ceiling growing first.
-    const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
+    const MAX_FRAME_BYTES: usize = AcpConfig::MAX_FRAME_BYTES;
 
     /// The most bytes one input byte takes once written as a JSON string: a
     /// control byte becomes `\u00XX`. Every other byte takes two at most.
@@ -1405,10 +1405,6 @@ pub(super) mod build {
         LARGEST_MESSAGE_FRAME_BYTES <= MAX_FRAME_BYTES,
         "the largest message, with its images encoded and the most app context, notes and carried history it may carry, must fit one ACP frame"
     );
-    /// What an agent may send us, which is the buffer this host can be made to
-    /// allocate for one frame and has nothing to do with the prompts it writes.
-    /// An agent answers in text, so it keeps the mebibyte it had before images.
-    const MAX_INCOMING_FRAME_BYTES: usize = 1024 * 1024;
 
     /// Nessa's own instructions, attributed to Nessa rather than to the agent.
     ///
@@ -1470,13 +1466,6 @@ pub(super) mod build {
             && runtime.paths().iter().all(|path| path.exists())
     }
 
-    /// Keys composition collects for the process and that do not select a saved
-    /// native session. They move into `AcpConfig::runtime_environment`. Every
-    /// key left in the identity environment is hashed, including an endpoint
-    /// or profile selector.
-    /// The program variable of every bundled adapter is one of them.
-    const RUNTIME_ENVIRONMENT: &[&str] = &["PATH", "TMPDIR", "USER", "LOGNAME"];
-
     fn split_runtime_environment(
         mut environment: BTreeMap<OsString, OsString>,
     ) -> (BTreeMap<OsString, OsString>, BTreeMap<OsString, OsString>) {
@@ -1500,7 +1489,7 @@ pub(super) mod build {
                     .filter(|variable| variable.role != ShellVariableRole::Selector)
                     .map(|variable| variable.name)
             });
-        for key in RUNTIME_ENVIRONMENT
+        for key in AcpConfig::RUNTIME_ENVIRONMENT
             .iter()
             .copied()
             .chain(adapters)
@@ -1573,9 +1562,9 @@ pub(super) mod build {
             execution_timeout: None,
             shutdown_grace: budgets::shutdown_grace(),
             kill_timeout: budgets::kill_timeout(),
-            event_capacity: 256,
+            event_capacity: AcpConfig::EVENT_CAPACITY,
             max_frame_bytes: MAX_FRAME_BYTES,
-            max_incoming_frame_bytes: MAX_INCOMING_FRAME_BYTES,
+            max_incoming_frame_bytes: AcpConfig::INCOMING_FRAME_BYTES,
             images,
             clock: Arc::new(RuntimeClock::new()),
             workspace_paths: Arc::new(nessa_sdk::workspace_paths::FilesystemPaths),

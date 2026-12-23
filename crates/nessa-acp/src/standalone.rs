@@ -9,7 +9,6 @@ use nessa_agent_domain::model_metadata::{
     value_objects::{Modalities, ModelDescription, ModelFeatures, ModelKey, ModelProvider},
     MetadataError,
 };
-use nessa_types::agents::Credential;
 
 const DOCUMENTATION: &str = "https://agentclientprotocol.com/";
 
@@ -51,13 +50,8 @@ where
             .inherited_environment
     }
 
-    /// The variables that can hold a credential for the agent, in the order
-    /// they are read.
+    /// The variables that can hold a sign-in for the agent.
     pub fn credential_variables() -> impl Iterator<Item = &'static str> {
-        let held = match V::descriptor(&V::Facts::default()).credential {
-            Credential::Native => &[][..],
-            Credential::Kept { environment } => environment,
-        };
-        held.iter().map(|(name, _)| *name)
+        V::descriptor(&V::Facts::default()).credential_variables()
     }
 }

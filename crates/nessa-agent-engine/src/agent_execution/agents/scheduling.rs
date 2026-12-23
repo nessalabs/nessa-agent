@@ -7,7 +7,7 @@
 use super::attachment_evidence::CloseAttempt;
 use super::audit_observation::{AuditObservationFailure, AUDIT_OBSERVATION_TIMEOUT};
 use super::lifecycle::{Closer, IdleStep, SessionLifecycle, WorkGeneration, WorkPermit};
-use super::submissions::{self, Settlement, SubmissionReceipt};
+use super::submissions::{self, Settled, Settlement, SubmissionReceipt};
 use super::{Agent, AgentCloseReport, AgentError, AttachmentPhase, AttachmentRequest, Close};
 use crate::agent_execution::{
     caller_wake::{contain_caller_wake, CallerWaiter},
@@ -189,7 +189,7 @@ impl QueuedInvocation {
         contain_caller_wake(CallerWaiter::Receipt(id), async move {
             loop {
                 if let Some(settled) = result.borrow_and_update().clone() {
-                    return settled;
+                    return settled.result;
                 }
                 result
                     .changed()
@@ -240,14 +240,14 @@ struct Pending {
     _work: WorkPermit,
 }
 impl Pending {
-    fn publish(self, result: Result<ExecutionOutcome, AgentError>) {
+    fn publish(self, settled: Settled) {
         let Self {
             reply, _work: work, ..
         } = self;
         // The original admitted work retires before its consumer can run.
         // Other invocation and attachment owners retain their own resources.
         drop(work);
-        reply.send_replace(Some(result));
+        reply.send_replace(Some(settled));
     }
 }
 impl Scheduler {
@@ -870,7 +870,8 @@ impl Agent {
                         )
                     }
                 };
-                pending.publish(Err(failure.clone().unwrap_or(AgentError::Closed)));
+                let result = Err(failure.clone().unwrap_or(AgentError::Closed));
+                pending.publish(Settled::of(&agent.inner.manager, &id, result).await);
                 if let Some(error) = failure {
                     return Err(error);
                 }
@@ -1258,7 +1259,9 @@ impl Agent {
                         .await;
                     self.inner.scheduler.lock().await.running = false;
                     drop(active);
-                    pending.publish(result);
+                    let settled =
+                        Settled::of(&self.inner.manager, &pending.input.execution_id, result).await;
+                    pending.publish(settled);
                     return;
                 }
             };
@@ -1273,12 +1276,16 @@ impl Agent {
                         .await;
                     self.inner.scheduler.lock().await.running = false;
                     drop(active);
-                    pending.publish(result);
+                    let settled =
+                        Settled::of(&self.inner.manager, &pending.input.execution_id, result).await;
+                    pending.publish(settled);
                     return;
                 }
             };
             drop(active);
-            pending.publish(result);
+            let settled =
+                Settled::of(&self.inner.manager, &pending.input.execution_id, result).await;
+            pending.publish(settled);
         }
     }
 
@@ -2355,11 +2362,12 @@ impl Agent {
                     None => aggregate,
                 });
             }
+            let settled = Settled::of(&self.inner.manager, &id, result).await;
             scheduler
                 .pending
                 .remove(&id)
                 .expect("admitted queue input")
-                .publish(result);
+                .publish(settled);
         }
         aggregate_failure.map_or(Ok(()), Err)
     }
@@ -2560,11 +2568,12 @@ impl Agent {
                     Some(first) => first.with_independent_failure(error),
                 });
             }
+            let settled = Settled::of(&self.inner.manager, &id, result).await;
             scheduler
                 .pending
                 .remove(&id)
                 .expect("admitted queue input")
-                .publish(result);
+                .publish(settled);
         }
         aggregate.map_or(Ok(()), Err)
     }

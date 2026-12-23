@@ -90,17 +90,17 @@ say so first. Each default has a builder method. A host such as nessa-server set
 - **EMBED-004** [model]: In the model of a slow, late or repeated reader, a turn's events never miss one silently, never end early, and never hide the result.
   Model rules: sdk-turn-events#GapIsTold, sdk-turn-events#GivenInOrder, sdk-turn-events#EndsOnlySettled, sdk-turn-events#LastIsGiven, sdk-turn-events#ResultNeedsSettlement, sdk-turn-events#ReaderCanFinish, sdk-turn-events#ResultCanBeRead
 - **EMBED-005**: Every operation of a handle fails with a type of its own. It names the first failure as the reason and lists what failed after it, at most 32 sentences long, and nothing decides from that list. Every error the engine has today gets a name in each type, and a new one doesn't compile until it has.
-  Required scenarios: every-failure-has-a-name-in-each-operation, usage-limit-keeps-what-lifts-it, first-failure-is-the-reason-and-the-rest-follow, a-known-outcome-is-kept, start-says-whether-the-program-may-still-run, review-says-whether-it-still-waits, close-says-what-is-left, aftermath-is-bounded, a-broken-turn-says-what-broke, a-missing-record-is-named
+  Required scenarios: every-failure-has-a-name-in-each-operation, usage-limit-keeps-what-lifts-it, first-failure-is-the-reason-and-the-rest-follow, a-known-outcome-is-kept, start-says-whether-the-program-may-still-run, review-says-whether-it-still-waits, close-says-what-is-left, aftermath-is-bounded, a-broken-turn-says-what-broke, a-missing-record-is-named, send-says-how-the-agent-stopped, a-turn-that-was-never-given-did-not-start, a-message-sent-during-a-recovery-is-told-to-wait, an-agent-that-cannot-recover-asks-for-a-close
 - **EMBED-006**: `applied()` is `No` only when the agent was not given the message and never will be, read from the message's own saved turns. Without a saved record, or with one that contradicts itself, it is `Unknown`.
-  Required scenarios: send-says-whether-the-message-may-be-there, turn-reads-applied-from-the-record, a-turn-owed-after-a-restart-says-so, what-cannot-be-sent-is-refused-unsent, an-unsaved-message-is-not-sent, a-waiting-message-that-was-closed-never-went, a-message-and-its-successor-are-one, a-record-that-contradicts-itself-is-unknown
+  Required scenarios: send-says-whether-the-message-may-be-there, turn-reads-applied-from-the-record, a-turn-owed-after-a-restart-says-so, what-cannot-be-sent-is-refused-unsent, an-unsaved-message-is-not-sent, a-waiting-message-that-was-closed-never-went, a-message-and-its-successor-are-one, a-record-that-contradicts-itself-is-unknown, a-steer-the-agent-did-not-take-and-a-person-stopped-was-not-applied, an-unsaved-step-is-never-a-no, a-message-stopped-before-it-ran-at-once-was-not-applied, a-turn-whose-end-was-not-saved-is-owed, a-turn-answers-the-same-without-its-agent, a-save-that-may-have-landed-is-unknown, nothing-follows-a-no-when-steps-are-lost
 - **EMBED-007**: A close that waits takes no new message and no change of setting, lets every message already taken end by itself with its reviews still answerable, and then closes once, for the first caller. A close that cuts takes over at once, and everyone waiting is answered by it. A message that fails ends the ones behind it and the close goes on. The agent takes no work again until every caller of the close has its answer. A wait that only a new start could end does not keep an agent that nobody holds.
   Required scenarios: a-waiting-close-takes-nothing-new-and-lets-the-taken-messages-finish, an-idle-agent-closes-at-once, a-review-can-be-answered-while-a-close-waits, a-message-sent-again-is-answered-while-a-close-waits, a-waiting-close-goes-on-without-its-caller, a-cutting-close-takes-over-a-waiting-one, two-waiting-closes-are-one-close-by-the-first-caller, a-waiting-close-joins-a-close-that-already-began, a-waiting-close-goes-on-when-the-program-dies-and-leaves-the-queue-owed, a-waiting-close-says-what-is-left-and-the-next-close-retries-it, a-message-queued-before-the-start-holds-a-waiting-close-until-it-ran, a-waiting-close-keeps-no-agent-that-nobody-can-start, a-waiting-close-starts-no-direct-or-owed-turn, an-agent-stays-closed-until-every-caller-of-the-close-is-done
 - **EMBED-009**: A `Turn` gives the events of its own turn, each once and in order, from before the message was taken. A reader that falls behind loses the oldest ones and is told so, and the result is given all the same. A dropped `Turn` stops nothing, and sending the same message again gives another `Turn` of the same turn.
-  Required scenarios: every-update-has-its-event, a-review-that-ends-by-itself-is-told-as-closed, a-tool-refused-unasked-is-told-once, turns-are-read-apart, a-message-sent-again-joins-its-turn, a-dropped-turn-goes-on, a-feed-holds-only-its-own-turn, a-slow-reader-loses-the-oldest-and-is-told-once, large-events-are-counted-and-the-last-is-kept, dropped-feeds-are-forgotten
+  Required scenarios: every-update-has-its-event, a-review-that-ends-by-itself-is-told-as-closed, a-tool-refused-unasked-is-told-once, turns-are-read-apart, a-message-sent-again-joins-its-turn, a-dropped-turn-goes-on, a-feed-holds-only-its-own-turn, a-slow-reader-loses-the-oldest-and-is-told-once, large-events-are-counted-and-the-last-is-kept, dropped-feeds-are-forgotten, an-event-that-was-not-saved-is-told-to-its-turn, a-message-sent-again-joins-under-other-limits, a-message-that-went-on-under-another-id-says-skipped
 - **EMBED-010**: An agent that was closed through a handle takes nothing again, whichever handle asks and even when the close failed. Closing it again only retries what is left.
-  Required scenarios: a-closed-agent-stays-closed
+  Required scenarios: a-closed-agent-stays-closed, a-start-after-a-close-says-closed
 - **EMBED-016**: A program outside our workspace starts an agent from a program and a folder, and names its model by the model's own id, also one that this version has never heard of. It needs no type of nessa-types. A wrong setting is refused by name before anything runs.
-  Required scenarios: a-builder-needs-no-more-than-a-program-and-a-folder, a-wrong-setting-is-named-before-anything-runs, an-access-the-model-does-not-offer-is-refused, a-program-is-looked-up-by-name, an-agent-says-what-a-program-of-its-own-needs, a-model-known-by-name-can-be-bound
+  Required scenarios: a-builder-needs-no-more-than-a-program-and-a-folder, a-wrong-setting-is-named-before-anything-runs, an-access-the-model-does-not-offer-is-refused, a-program-is-looked-up-by-name, an-agent-says-what-a-program-of-its-own-needs, a-model-known-by-name-can-be-bound, an-agent-has-as-long-to-start-as-in-the-gateway
 - **EMBED-017**: A steered message the agent did not take waits like a queued one. If the host stops or its process dies while it waits, recovery sends it after the restart, once. If a person closes the conversation, or a later message ran after it was sent, it is not sent and only its ending is written down. A later message that never ran changes nothing.
   Required scenarios: a-steer-the-agent-did-not-take-is-owed-when-the-host-stops, a-steer-waiting-when-the-host-stops-is-sent-after-the-restart, a-steer-waiting-when-the-process-dies-is-sent-after-the-restart, a-steer-waiting-when-a-person-closes-is-not-sent-again, a-steer-the-queue-took-in-is-sent-whatever-its-receipt-says, a-steer-the-queue-never-took-in-is-not-sent-again, a-waiting-steer-a-later-message-went-past-is-not-sent-again, a-waiting-steer-is-not-owed-once-a-later-message-ran, a-waiting-steer-stays-owed-when-a-later-message-never-ran, a-waiting-steer-left-behind-is-owed-only-its-ending, a-steer-left-behind-while-it-was-live-stays-left-behind, a-waiting-steer-left-behind-by-a-later-message-is-only-ended, a-closed-message-with-no-resumes-left-is-only-ended, a-steer-whose-stop-was-prepared-when-the-process-died-is-sent, a-steer-a-person-had-closed-when-the-process-died-is-only-ended, a-message-stopped-behind-a-failure-is-owed-its-ending-when-not-sent, a-message-stopped-behind-a-failure-and-left-behind-is-ended
 - **EMBED-018**: A turn the agent finished, and nothing here had stopped, is never run again. If the process dies before its result and ending are saved, recovery saves them before it looks at stops, permissions or the provider, its watcher is told how it ended, and a stop of it answers that it was over. A decision saved earlier about a turn still loads.
@@ -110,7 +110,7 @@ say so first. Each default has a builder method. A host such as nessa-server set
 - **EMBED-021**: A session has one agent at a time. Messages sent before the start wait for it, and a second start joins the first. A start that fails says why, and hands the agent back when its program may still run; otherwise nothing is left, and a new agent can be built on the same session.
   Required scenarios: messages-wait-for-a-start-and-starts-join, a-failed-start-is-told-and-a-new-agent-tries-again, a-start-that-leaves-a-program-gives-the-agent-back, a-session-has-one-agent
 - **EMBED-022**: A review takes one of the answers it offers, once. An answer it does not offer leaves it waiting, and a close that cuts ends the wait. An answer says whether it may have been taken when it fails.
-  Required scenarios: a-permission-is-answered-once, an-answer-that-is-not-offered-leaves-the-review, a-question-is-answered-or-declined, a-close-ends-the-wait
+  Required scenarios: a-permission-is-answered-once, an-answer-that-is-not-offered-leaves-the-review, a-question-is-answered-or-declined, a-close-ends-the-wait, once-is-only-this-request, an-option-of-another-review-is-refused, once-never-picks-an-answer-that-lasts, a-closed-agent-takes-no-answer-to-a-question
 
 ### Rules that arrive with the code
 
@@ -140,7 +140,7 @@ variant.
 | Type | Returned by | Variants | `applied()` |
 | --- | --- | --- | --- |
 | `StartError` | `builder.open`, `builder.start`, `agent.start` | `Failed { why, also }`, `Left { why, also, agent }`, with a `StartFault` and an `Aftermath` | `No` for `Failed`: everything was released |
-| `SendError` | `send`, `steer` | `Closed`, `NotReady`, `Full`, `Refused`, `IdTaken`, `NotSaved`, `Unresolved`, `Unrecorded`; with `steer` also `NotHandedOver`, `CutOff`, `Unanswered`; once a message can carry a check of its host, `HostRefused` and `HostUnavailable` | `Unknown` for `Unresolved`, `Unrecorded`, `CutOff` and `Unanswered`, for `IdTaken`, and for `NotSaved` when the save may still land |
+| `SendError` | `send`, `steer` | `Closed`, `Recovering`, `NeedsClose`, `NotReady`, `Full`, `Refused`, `IdTaken`, `NotSaved`, `Unresolved`, `Unrecorded`; with `steer` also `NotHandedOver`, `CutOff`, `Unanswered`; once a message can carry a check of its host, `HostRefused` and `HostUnavailable` | `Unknown` for `Unresolved`, `Unrecorded`, `CutOff` and `Unanswered`, for `IdTaken`, and for `NotSaved` when the save may still land |
 | `TurnError`, whose `why()` is a `TurnFault` | `turn.result` | `Closed`, `NotStarted(StartFault)`, `Refused`, `HookRefused`, `Provider`, `OutputLimit`, `Unsaved(StorageError)`, `Unrecorded`, `Interrupted`, `AfterEnd` | `No` only when the turn never reached the agent and is not owed; that can be so for the first four |
 | `StopError` | `turn.stop` | `Unsupported`, `NotRunning`, `Provider`, `Unrecorded` | `No` for the first two |
 | `QueueError` | `queue().reorder`, `remove` | `Closed`, `NotQueued`, `OrderChanged`, `Unrecorded` | `No` for the first three |
@@ -150,7 +150,9 @@ variant.
 | `CloseError` | `close` | `Kept`, `Unrecorded`, `Interrupted` | always `Unknown` |
 
 `SendError::CutOff` is a steer that a close interrupted after it was saved.
-`SendError::Closed` is only ever answered before a save. `IdTaken` is `Unknown` because
+`SendError::Closed` is only ever answered before a save. So are `Recovering`, which
+passes by itself, and `NeedsClose`: both are an agent that stopped after a failure,
+and not one that a caller closed. `IdTaken` is `Unknown` because
 the words saved under that id may have reached the agent. `NotHandedOver` says why:
 the agent cannot be steered, is busy with another steer, or could not be reached.
 What happens to such a steer does not change here: it ends and is not queued.
@@ -168,6 +170,16 @@ in the engine, `TurnError` and the shared causes too.
 `SendError::Unrecorded` carries the `Turn`, because the message was taken. A turn
 that a close for a restart cuts while it runs ends as `Ok(Cancelled)`, as it does
 today, though the session still owes it; the state of an agent will say what is owed.
+Opening or starting an agent on the session does not resume it: a host does that,
+with `recovery()`.
+
+`applied()` and `owed()` of a `TurnError` are read when the turn ends, from the
+session's state and from its last save. Where the two differ, a restart may read
+either, so the message is `Unknown`, and owed when either one owes it.
+
+A message sent again is compared with the saved one, and keeps the budgets that one
+was admitted with. The model's limits may have changed since, and that does not make
+it another message.
 
 A host decides three things from a failed turn: whether it is still owed
 (`leaves_work_owed`), whether to hold off resuming it
@@ -334,7 +346,7 @@ beside the ports. The other operation types live in the engine.
 | `MessageTooLarge` | `InputRefusal::TooLarge` |
 | `Busy` | `Busy` in `SettingsError`, `RecoveryError`; `SendError::NotHandedOver` for a second steer at once; gone from sending, which queues |
 | `ApprovalModeChanged` | `InputRefusal::AccessChanged` |
-| `Closed` | `Closed` in every type that has it; `TurnError::Closed` carries the cause; `SendError::CutOff` for a saved steer; `SendError::Unresolved` when the steer's own task was lost |
+| `Closed` | `Closed` in every type that has it, and `Recovering` or `NeedsClose` in `SendError` when no caller closed the agent; `TurnError::Closed` carries the cause; `SendError::CutOff` for a saved steer; `SendError::Unresolved` when the steer's own task was lost |
 | `SteeringUnconfirmed` | `SendError::Unanswered` |
 | `StalePermission` | `ReviewError::NotWaiting` |
 | `Protocol` | `ProviderFault::BrokeProtocol` |

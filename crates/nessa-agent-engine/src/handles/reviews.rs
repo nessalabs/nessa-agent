@@ -5,14 +5,16 @@ use super::{
     Agent,
 };
 use crate::agent_execution::{
-    permissions::{ApprovalAttribution, ApprovalBasis, PermissionAnswer, QuestionAnswer},
+    permissions::{
+        once_option, ApprovalAttribution, ApprovalBasis, PermissionAnswer, QuestionAnswer,
+    },
     tools::ToolReviewInput,
 };
 use nessa_agent_domain::agent_execution::{
     executions::ExecutionId,
     permissions::{
         PendingQuestion, PendingReview, PermissionAuthorityError, PermissionEffect, PermissionId,
-        PermissionOption, PermissionOptionId, PermissionOptions, PermissionScope,
+        PermissionOption, PermissionOptionId, PermissionOptions,
     },
     questions::{AcceptedAnswer, AgentQuestion, QuestionChoice, QuestionId},
 };
@@ -125,15 +127,14 @@ impl Permission {
     }
 
     fn once(&self, effect: PermissionEffect) -> Result<&PermissionOptionId, ReviewError> {
-        self.options()
-            .iter()
-            .find(|option| {
-                let decision = option.decision();
-                decision.effect() == effect && decision.scope() == &PermissionScope::request()
-            })
+        once_option(self.options(), effect)
             .map(PermissionOption::id)
-            .ok_or_else(|| ReviewError::Invalid("the agent offers no such answer".into()))
+            .ok_or_else(not_offered)
     }
+}
+
+fn not_offered() -> ReviewError {
+    ReviewError::Invalid("the agent offers no such answer".into())
 }
 
 /// An agent asks a question.
@@ -236,15 +237,23 @@ impl Reviews {
         self.answer(permission, option).await
     }
 
-    /// Answer with one of [`Permission::options`].
+    /// Answer with one of [`Permission::options`]. Some of them hold for longer
+    /// than this once.
     ///
     /// # Errors
-    /// [`ReviewError::applied`] says whether the review may have its answer.
+    /// [`ReviewError::Invalid`] when it is none of them. [`ReviewError::applied`] says whether the review may have its answer.
     pub async fn answer(
         &self,
         permission: &Permission,
         option: &PermissionOptionId,
     ) -> Result<(), ReviewError> {
+        if !permission
+            .options()
+            .iter()
+            .any(|offered| offered.id() == option)
+        {
+            return Err(not_offered());
+        }
         let answer = PermissionAnswer {
             attribution: ApprovalAttribution::new(self.agent.acts(), ApprovalBasis::Explicit),
             execution_id: permission.turn.clone(),
@@ -286,6 +295,9 @@ impl Reviews {
         question: &Question,
         choices: Option<Vec<QuestionChoice>>,
     ) -> Result<(), ReviewError> {
+        if !self.agent.engine().takes_answers() {
+            return Err(ReviewError::NotWaiting);
+        }
         let answer = QuestionAnswer {
             actor: self.agent.acts(),
             execution_id: question.turn.clone(),

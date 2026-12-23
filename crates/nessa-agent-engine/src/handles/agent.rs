@@ -9,7 +9,9 @@ use super::{
     Close, CloseReport, Reviews, Turn,
 };
 use crate::agent_execution::{
-    agents::{AdmissionEvidence, Agent as Engine, AgentError, AttachmentRequest, AttachmentWait},
+    agents::{
+        AdmissionEvidence, Agent as Engine, AgentError, AttachmentRequest, AttachmentWait, Stopped,
+    },
     executions::{ExecutionAudit, ExecutionRequest, Submitter},
     permissions::ActionContext,
     providers::{AgentProvider, ResourceCleanup},
@@ -112,8 +114,9 @@ impl Agent {
 
     /// Start the agent program, and answer once it can take a turn.
     ///
-    /// Calling it again joins the first call and gets its answer. When the caller
-    /// stops waiting, the start goes on. After a failed start, build a new agent.
+    /// Calling it again joins the first call and gets its answer, unless the agent
+    /// has stopped for good since. When the caller stops waiting, the start goes on.
+    /// After a failed start, build a new agent.
     ///
     /// # Errors
     /// [`StartError::Failed`] when nothing runs any more, [`StartError::Left`]
@@ -131,8 +134,16 @@ impl Agent {
             Ok(wait) => wait.wait().await,
             Err(error) => Err(error),
         };
+        let engine = &self.inner.engine;
+        let started = started.and_then(|()| match engine.stopped() {
+            None | Some(Stopped::Recovering) => Ok(()),
+            Some(Stopped::ByCaller) => Err(AgentError::Closed),
+            Some(Stopped::NeedsClose) => Err(AgentError::CleanupUncertain),
+        });
         started.map_err(|error| {
-            let left = self.inner.engine.attachment_cleanup_pending();
+            let left = engine.attachment_cleanup_pending()
+                || engine.may_hold_provider_resources()
+                || engine.stopped() == Some(Stopped::NeedsClose);
             errors::start_failure(&error, left.then(|| self.clone()))
         })
     }
@@ -165,27 +176,31 @@ impl Agent {
             id.as_str(),
         )
         .map_err(|error| invalid(&error))?;
-        let request = ExecutionRequest {
-            execution_id: id.clone(),
-            estimated_input_tokens: (text.as_str().len() as u64).div_ceil(BYTES_PER_TOKEN),
-            reserved_output_tokens: engine.capabilities().limits().max_output(),
-            user_message: UserMessage::text_only(text),
-        };
         let manager = engine.session_manager();
         let feed = engine.follow(id.clone());
-        if manager.seen_of(&id).await == Some(true) {
+        let held = manager.held(&id).await;
+        if held.is_some_and(|held| held.began) {
             feed.began_late();
         }
+        let (estimated_input_tokens, reserved_output_tokens) = match held {
+            Some(held) => (held.estimated_input_tokens, held.reserved_output_tokens),
+            None => {
+                let limits = engine.capabilities().limits();
+                let reserved = limits.max_output();
+                let rest = limits.max_context_window().saturating_sub(reserved);
+                (rest.into(), reserved)
+            }
+        };
+        let request = ExecutionRequest {
+            execution_id: id.clone(),
+            estimated_input_tokens,
+            reserved_output_tokens,
+            user_message: UserMessage::text_only(text),
+        };
         match engine.enqueue(request, Submitter::owner(actor)).await {
             Ok(admission) => {
                 let (result, evidence) = admission.into_parts();
-                let turn = Turn::new(
-                    id,
-                    manager.id().clone(),
-                    feed,
-                    result,
-                    engine.weak_manager(),
-                );
+                let turn = Turn::new(id, manager.id().clone(), feed, result);
                 match evidence {
                     AdmissionEvidence::Acknowledged => Ok(turn),
                     AdmissionEvidence::Failed(failure) => Err(SendError::Unrecorded {
@@ -204,7 +219,8 @@ impl Agent {
                         .attachment_status()
                         .failure()
                         .map(|failure| failure.error().clone()),
-                    held: manager.seen_of(&id).await.is_some(),
+                    held: manager.held(&id).await.is_some(),
+                    stopped: engine.stopped(),
                 };
                 Err(errors::send_failure(&error, refused))
             }
@@ -268,7 +284,3 @@ impl Agent {
         .expect("the names were checked when the agent was opened")
     }
 }
-
-/// Text is taken to be this many bytes for each token. The agent program counts
-/// for real; this only stops a message that cannot fit.
-const BYTES_PER_TOKEN: u64 = 4;

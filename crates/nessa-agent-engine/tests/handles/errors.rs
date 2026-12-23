@@ -6,7 +6,7 @@ use super::{
 use crate::agent_execution::{
     agents::{
         AgentError, AgentExit, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
-        AttachmentFailureCode, AttachmentPhase, MessageRecord, ProviderDiagnostic,
+        AttachmentFailureCode, AttachmentPhase, MessageRecord, ProviderDiagnostic, Stopped,
         UsageLimit as SavedLimit, UsageLimitKind, UsageLimitProvider,
     },
     hooks::{HookError, HookFailure},
@@ -217,6 +217,7 @@ fn sent(error: &AgentError) -> SendError {
     let refused = Refused {
         start: None,
         held: false,
+        stopped: Some(Stopped::ByCaller),
     };
     send_failure(error, refused)
 }
@@ -461,7 +462,11 @@ fn spec_embed_005_start_says_whether_the_program_may_still_run() {
 #[test]
 fn spec_embed_006_send_says_whether_the_message_may_be_there() {
     let unsaved = |held| {
-        let refused = Refused { start: None, held };
+        let refused = Refused {
+            start: None,
+            held,
+            stopped: None,
+        };
         send_failure(&AgentError::Storage(io()), refused).applied()
     };
     assert_eq!(unsaved(false), Applied::No);
@@ -473,6 +478,7 @@ fn spec_embed_006_send_says_whether_the_message_may_be_there() {
         Refused {
             start: Some(AgentError::Transport("pipe".into())),
             held: false,
+            stopped: None,
         },
     );
     assert!(matches!(
@@ -498,10 +504,50 @@ fn spec_embed_006_turn_reads_applied_from_the_record() {
         (Some((Applied::No, false)), Applied::No, false),
         (Some((Applied::Unknown, true)), Applied::Unknown, true),
     ] {
-        let record = record.map(|(applied, owed)| MessageRecord { applied, owed });
+        let record = record.map(|(applied, owed)| MessageRecord {
+            applied,
+            owed,
+            ran: true,
+        });
         let turn = TurnError::new(&AgentError::Closed, record);
         assert_eq!((turn.applied(), turn.owed()), (applied, owed));
     }
+}
+
+#[test]
+fn spec_embed_005_send_says_how_the_agent_stopped() {
+    for (stopped, named) in [
+        (Some(Stopped::ByCaller), "is closed"),
+        (Some(Stopped::NeedsClose), "has to be closed"),
+        (Some(Stopped::Recovering), "recovers"),
+        (None, "recovers"),
+    ] {
+        let refused = Refused {
+            start: None,
+            held: false,
+            stopped,
+        };
+        let failure = send_failure(&AgentError::Closed, refused);
+        assert!(failure.to_string().contains(named), "{failure}");
+        assert_eq!(failure.applied(), Applied::No);
+    }
+}
+
+#[test]
+fn spec_embed_005_a_turn_that_was_never_given_did_not_start() {
+    let record = |ran| MessageRecord {
+        applied: Applied::Unknown,
+        owed: true,
+        ran,
+    };
+    let lost = AgentError::Transport("pipe".into());
+    let why = |ran| TurnError::new(&lost, Some(record(ran))).why().clone();
+    let fault = ProviderFault::Lost("pipe".into());
+    assert_eq!(
+        why(false),
+        TurnFault::NotStarted(StartFault::Provider(fault.clone()))
+    );
+    assert_eq!(why(true), TurnFault::Provider(fault));
 }
 
 #[test]

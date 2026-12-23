@@ -34,9 +34,19 @@ pub(crate) struct TurnFeed {
 
 #[derive(Default)]
 struct Unread {
-    events: VecDeque<ExecutionEvent>,
+    entries: VecDeque<Fed>,
     bytes: usize,
+    /// Events were lost before the first entry.
     gap: bool,
+}
+
+impl Fed {
+    fn bytes(&self) -> usize {
+        match self {
+            Self::Event(event) => event.retained_bytes(),
+            Self::Gap => 0,
+        }
+    }
 }
 
 fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -48,16 +58,16 @@ impl TurnFeed {
     /// Eight of the largest text events. The newest event is kept whatever its size.
     pub(crate) const MOST_BYTES: usize = 8 * ExecutionEvent::MAX_MESSAGE_CHUNK_BYTES;
 
-    fn put(&self, event: ExecutionEvent) {
+    fn put(&self, entry: Fed) {
         {
             let mut unread = lock(&self.unread);
-            unread.bytes += event.retained_bytes();
-            unread.events.push_back(event);
-            while unread.events.len() > 1
-                && (unread.events.len() > Self::MOST_EVENTS || unread.bytes > Self::MOST_BYTES)
+            unread.bytes += entry.bytes();
+            unread.entries.push_back(entry);
+            while unread.entries.len() > 1
+                && (unread.entries.len() > Self::MOST_EVENTS || unread.bytes > Self::MOST_BYTES)
             {
-                let lost = unread.events.pop_front();
-                unread.bytes -= lost.map_or(0, |event| event.retained_bytes());
+                let lost = unread.entries.pop_front();
+                unread.bytes -= lost.map_or(0, |entry| entry.bytes());
                 unread.gap = true;
             }
         }
@@ -67,6 +77,7 @@ impl TurnFeed {
     /// Say that events came before this feed was opened.
     pub(crate) fn began_late(&self) {
         lock(&self.unread).gap = true;
+        self.arrived.notify_one();
     }
 
     /// The next unread entry, if there is one.
@@ -75,9 +86,9 @@ impl TurnFeed {
         if std::mem::take(&mut unread.gap) {
             return Some(Fed::Gap);
         }
-        let event = unread.events.pop_front()?;
-        unread.bytes -= event.retained_bytes();
-        Some(Fed::Event(Box::new(event)))
+        let entry = unread.entries.pop_front()?;
+        unread.bytes -= entry.bytes();
+        Some(entry)
     }
 
     /// Wait until an event was put in after the last wait ended.
@@ -94,7 +105,7 @@ pub(super) struct LiveEvents {
 impl LiveEvents {
     pub(super) fn new() -> Self {
         Self {
-            all: broadcast::channel(256).0,
+            all: broadcast::channel(TurnFeed::MOST_EVENTS).0,
             feeds: Mutex::default(),
         }
     }
@@ -115,15 +126,25 @@ impl LiveEvents {
         feed
     }
 
-    pub(super) fn send(&self, event: ExecutionEvent) {
-        let readers: Vec<_> = lock(&self.feeds)
-            .get(event.execution_id())
+    fn readers(&self, turn: &ExecutionId) -> Vec<Arc<TurnFeed>> {
+        lock(&self.feeds)
+            .get(turn)
             .into_iter()
             .flatten()
             .filter_map(Weak::upgrade)
-            .collect();
-        for reader in readers {
-            reader.put(event.clone());
+            .collect()
+    }
+
+    /// Tell `turn`'s readers that an event will not come: it could not be saved.
+    pub(super) fn lost(&self, turn: &ExecutionId) {
+        for reader in self.readers(turn) {
+            reader.put(Fed::Gap);
+        }
+    }
+
+    pub(super) fn send(&self, event: ExecutionEvent) {
+        for reader in self.readers(event.execution_id()) {
+            reader.put(Fed::Event(Box::new(event.clone())));
         }
         let _no_reader_is_fine = self.all.send(event);
     }

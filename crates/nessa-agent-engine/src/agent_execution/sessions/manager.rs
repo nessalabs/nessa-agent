@@ -40,7 +40,10 @@ use nessa_agent_domain::agent_execution::{
     prompts::{ArtifactAsk, ArtifactShown, CarriedHistory, NoteContext},
     sessions::SessionId,
 };
-use nessa_agent_ports::{agent_execution::agents::saved_turns, runner::checked_load};
+use nessa_agent_ports::{
+    agent_execution::agents::{saved_resumption::resumed_turn_id, saved_turns},
+    runner::checked_load,
+};
 use std::{
     collections::{HashMap, HashSet},
     fmt,
@@ -188,6 +191,16 @@ pub enum NoteWithdrawal {
 pub(crate) struct NoteIntake {
     pub(crate) candidates: NoteCandidates,
     pub(crate) takes_notes: bool,
+}
+
+/// What a session holds of one turn.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Held {
+    /// Whether anything of it was seen, or it goes on under another id.
+    pub(crate) began: bool,
+    /// The budgets it was admitted with.
+    pub(crate) estimated_input_tokens: u64,
+    pub(crate) reserved_output_tokens: u32,
 }
 
 /// Owns the local conversation key, its exclusive storage lease, and saved evidence.
@@ -1533,32 +1546,34 @@ impl SessionManager {
             .filter_map(|(index, record)| pick(index, record, &saved))
             .collect()
     }
-    /// What became of the message `id`: what the session's state and its last
-    /// save agree on. `applied` is `No` only when both say so.
+    /// What became of the message `id`, as the session's state and its last save
+    /// tell it. Where the two differ, a restart may read either: it may have been
+    /// applied, and it is owed when either one owes it.
     pub(crate) async fn message_record(&self, id: &ExecutionId) -> Option<MessageRecord> {
         let mut evidence = self.evidence.lock().await;
         let observed = saved_turns::message_record(evidence.observed()?, id)?;
         let saved = evidence
             .read_committed(|snapshot| saved_turns::message_record(snapshot, id))
             .flatten();
-        let agreed = saved.is_some_and(|saved| saved.applied == observed.applied);
-        Some(if agreed {
-            observed
-        } else {
-            MessageRecord {
+        Some(match saved {
+            Some(saved) if saved == observed => observed,
+            saved => MessageRecord {
                 applied: Applied::Unknown,
-                ..observed
-            }
+                owed: observed.owed || saved.is_none_or(|saved| saved.owed),
+                ran: observed.ran || saved.is_some_and(|saved| saved.ran),
+            },
         })
     }
-    /// Whether the session holds the turn `id`, and whether anything was seen of
-    /// it yet.
-    pub(crate) async fn seen_of(&self, id: &ExecutionId) -> Option<bool> {
-        self.evidence
-            .lock()
-            .await
-            .invocation(id)
-            .map(|(_, record)| !record.events.is_empty())
+    /// What the session holds of the turn `id`, saved or not.
+    pub(crate) async fn held(&self, id: &ExecutionId) -> Option<Held> {
+        let evidence = self.evidence.lock().await;
+        let (_, record) = evidence.invocation(id)?;
+        let history = evidence.observed().map_or(&[][..], |it| &it.invocations);
+        Some(Held {
+            began: !record.events.is_empty() || resumed_turn_id(history, id).is_some(),
+            estimated_input_tokens: record.request.estimated_input_tokens,
+            reserved_output_tokens: record.request.reserved_output_tokens,
+        })
     }
     pub(crate) async fn submission(&self, id: &ExecutionId) -> Option<InvocationRecord> {
         self.evidence

@@ -8,7 +8,6 @@ use crate::agent_execution::{
     agents::{AgentError, Fed, Settlement, TurnFeed},
     caller_wake::{contain_caller_wake, CallerWaiter},
     executions::{ExecutionUpdate, PlanProgress},
-    sessions::SessionManager,
 };
 use nessa_agent_domain::agent_execution::{
     executions::{ExecutionId, ExecutionOutcome, MessageKind},
@@ -16,10 +15,7 @@ use nessa_agent_domain::agent_execution::{
     sessions::SessionId,
     tools::{ToolCallId, ToolCallUpdate},
 };
-use std::{
-    fmt,
-    sync::{Arc, Weak},
-};
+use std::{fmt, sync::Arc};
 use tokio::sync::watch;
 use uuid::Uuid;
 
@@ -164,7 +160,6 @@ pub struct Turn {
     session: SessionId,
     feed: Arc<TurnFeed>,
     result: watch::Receiver<Settlement>,
-    manager: Weak<SessionManager>,
     ended: bool,
 }
 
@@ -182,14 +177,12 @@ impl Turn {
         session: SessionId,
         feed: Arc<TurnFeed>,
         result: watch::Receiver<Settlement>,
-        manager: Weak<SessionManager>,
     ) -> Self {
         Self {
             id,
             session,
             feed,
             result,
-            manager,
             ended: false,
         }
     }
@@ -239,14 +232,12 @@ impl Turn {
         contain_caller_wake(CallerWaiter::Receipt(self.id.clone()), async move {
             let settled = result.wait_for(Option::is_some).await;
             let settled = settled.ok().and_then(|settled| settled.clone());
-            let error = match settled {
-                Some(Ok(outcome)) => return Ok(outcome),
-                Some(Err(error)) => error,
-                None => AgentError::SubmissionUnresolved,
-            };
-            let record = match self.manager.upgrade() {
-                Some(manager) => manager.message_record(&self.id).await,
-                None => None,
+            let (error, record) = match settled {
+                Some(settled) => match settled.result {
+                    Ok(outcome) => return Ok(outcome),
+                    Err(error) => (error, settled.record),
+                },
+                None => (AgentError::SubmissionUnresolved, None),
             };
             Err(TurnError::new(&error, record))
         })

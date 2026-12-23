@@ -226,6 +226,8 @@ pub struct MessageRecord {
     pub applied: Applied,
     /// Whether the session still owes the message a turn.
     pub owed: bool,
+    /// Whether the agent program was given any turn of it.
+    pub ran: bool,
 }
 
 /// What became of the message whose turn is `id`, from that message's own turns
@@ -250,8 +252,10 @@ pub fn message_record(snapshot: &SessionSnapshot, id: &ExecutionId) -> Option<Me
     let mut messages = Messages::default();
     let mut index = first;
     let mut known = messages.admit(first, sent(&history[first]), true);
+    let mut ran = false;
     loop {
         let next = successors[index];
+        ran |= dispatched(&history[index]);
         known = known.and_then(|()| {
             fold(
                 &mut messages,
@@ -270,10 +274,12 @@ pub fn message_record(snapshot: &SessionSnapshot, id: &ExecutionId) -> Option<Me
         Ok(()) => MessageRecord {
             applied: fate.applied(),
             owed: fate.owing(false, false).is_some(),
+            ran,
         },
         Err(_contradiction) => MessageRecord {
             applied: Applied::Unknown,
             owed: false,
+            ran,
         },
     })
 }
@@ -489,9 +495,9 @@ mod tests {
         }
     }
 
-    fn seen(history: &[InvocationRecord], id: &str) -> Option<(Applied, bool)> {
+    fn seen(history: &[InvocationRecord], id: &str) -> Option<(Applied, bool, bool)> {
         let id = ExecutionId::new(id).unwrap();
-        message_record(&saved(history.to_vec()), &id).map(|it| (it.applied, it.owed))
+        message_record(&saved(history.to_vec()), &id).map(|it| (it.applied, it.owed, it.ran))
     }
 
     #[test]
@@ -501,8 +507,11 @@ mod tests {
             queued(0, SchedulingCause::SessionClosed),
             queued(1, SchedulingCause::Suspended),
         ];
-        assert_eq!(seen(&history, "turn-0"), Some((Applied::No, false)));
-        assert_eq!(seen(&history, "turn-1"), Some((Applied::Unknown, true)));
+        assert_eq!(seen(&history, "turn-0"), Some((Applied::No, false, false)));
+        assert_eq!(
+            seen(&history, "turn-1"),
+            Some((Applied::Unknown, true, false))
+        );
         assert_eq!(seen(&history, "turn-2"), None);
     }
 
@@ -517,8 +526,11 @@ mod tests {
         second.request = successor_request(&first, cause, next.clone()).unwrap();
         let history = [first, second];
         assert_eq!(canonical_successors(&history), [Some(1), None]);
-        assert_eq!(seen(&history, "turn-0"), Some((Applied::No, false)));
-        assert_eq!(seen(&history, next.as_str()), Some((Applied::No, false)));
+        assert_eq!(seen(&history, "turn-0"), Some((Applied::No, false, false)));
+        assert_eq!(
+            seen(&history, next.as_str()),
+            Some((Applied::No, false, false))
+        );
     }
 
     #[test]
@@ -526,6 +538,9 @@ mod tests {
         let mut broken = cancelled(0, SubmissionMode::Queued, SchedulingCause::SessionClosed);
         let ending = broken.scheduling[1].clone();
         broken.scheduling.push(ending);
-        assert_eq!(seen(&[broken], "turn-0"), Some((Applied::Unknown, false)));
+        assert_eq!(
+            seen(&[broken], "turn-0"),
+            Some((Applied::Unknown, false, false))
+        );
     }
 }

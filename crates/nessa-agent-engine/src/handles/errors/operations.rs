@@ -10,7 +10,7 @@ use super::{
 };
 use crate::{
     agent_execution::{
-        agents::{AgentError, MessageRecord},
+        agents::{AgentError, MessageRecord, Stopped},
         permissions::PermissionSelectionState,
         sessions::StorageError,
     },
@@ -91,6 +91,12 @@ pub(in crate::handles) fn start_failure(error: &AgentError, left: Option<Agent>)
 pub enum SendError {
     /// The agent is closing or closed. Build a new one.
     Closed,
+    /// The agent stopped after a failure and is cleaning up. It goes on by itself:
+    /// send the message again in a moment.
+    Recovering,
+    /// The agent stopped after a failure and cannot go on. Close it, and build a
+    /// new one.
+    NeedsClose,
     /// The agent program did not start, or stopped and could not start again.
     NotReady(StartFault),
     /// Too many messages wait already. Send it again when one has ended.
@@ -122,7 +128,12 @@ impl SendError {
     /// Whether the agent may have the message, or may get it.
     pub fn applied(&self) -> Applied {
         match self {
-            Self::Closed | Self::NotReady(_) | Self::Full | Self::Refused(_) => Applied::No,
+            Self::Closed
+            | Self::Recovering
+            | Self::NeedsClose
+            | Self::NotReady(_)
+            | Self::Full
+            | Self::Refused(_) => Applied::No,
             Self::NotSaved { applied, .. } => *applied,
             Self::IdTaken | Self::Unresolved | Self::Unrecorded { .. } => Applied::Unknown,
         }
@@ -133,6 +144,12 @@ impl fmt::Display for SendError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Closed => f.write_str("the message was not sent: the agent is closed"),
+            Self::Recovering => {
+                f.write_str("the message was not sent: the agent recovers from a failure")
+            }
+            Self::NeedsClose => f.write_str(
+                "the message was not sent: the agent stopped after a failure and has to be closed",
+            ),
             Self::NotReady(why) => write!(f, "the message was not sent: {why}"),
             Self::Full => f.write_str("the message was not sent: too many wait already"),
             Self::Refused(why) => why.fmt(f),
@@ -159,7 +176,12 @@ impl Error for SendError {
             Self::Refused(why) => Some(why),
             Self::NotSaved { why, .. } => Some(why),
             Self::Unrecorded { missing, .. } => Some(missing),
-            Self::Closed | Self::Full | Self::IdTaken | Self::Unresolved => None,
+            Self::Closed
+            | Self::Recovering
+            | Self::NeedsClose
+            | Self::Full
+            | Self::IdTaken
+            | Self::Unresolved => None,
         }
     }
 }
@@ -170,11 +192,17 @@ pub(in crate::handles) struct Refused {
     pub start: Option<AgentError>,
     /// Whether the session holds the message, saved or not.
     pub held: bool,
+    /// Why the agent takes nothing now.
+    pub stopped: Option<Stopped>,
 }
 
 pub(in crate::handles) fn send_failure(error: &AgentError, refused: Refused) -> SendError {
     match Failure::new(error).first {
-        Fault::Closed => SendError::Closed,
+        Fault::Closed => match refused.stopped {
+            Some(Stopped::ByCaller) => SendError::Closed,
+            Some(Stopped::NeedsClose) => SendError::NeedsClose,
+            Some(Stopped::Recovering) | None => SendError::Recovering,
+        },
         Fault::NotReady(phase) => SendError::NotReady(refused.start.as_ref().map_or_else(
             || phase_fault(phase),
             |start| start_fault(Failure::new(start).first),
@@ -224,7 +252,7 @@ struct Broken {
 pub enum TurnFault {
     /// The agent was closed first.
     Closed,
-    /// The turn waited for the agent program, which did not start.
+    /// The turn never ran, because the agent was not able to take it.
     NotStarted(StartFault),
     /// The message could not be given to the agent as it is.
     Refused(InputRefusal),
@@ -258,6 +286,12 @@ impl TurnError {
                 TurnFault::AfterEnd(outcome)
             }
             (None, Fault::Closed) => TurnFault::Closed,
+            (
+                None,
+                first @ (Fault::Provider(_) | Fault::Store(_) | Fault::Audit | Fault::Left(_)),
+            ) if record.is_some_and(|record| !record.ran) => {
+                TurnFault::NotStarted(start_fault(first))
+            }
             (None, Fault::NotReady(phase)) => TurnFault::NotStarted(phase_fault(phase)),
             (None, Fault::Start(why)) => TurnFault::NotStarted(why),
             (None, Fault::Input(why)) => TurnFault::Refused(why),
@@ -286,7 +320,7 @@ impl TurnError {
             why,
             also,
             applied: record.map_or(Applied::Unknown, |record| record.applied),
-            owed: record.map_or_else(|| error.leaves_work_owed(), |record| record.owed),
+            owed: record.is_none_or(|record| record.owed),
             waits: error.blocks_immediate_resume(),
             limit: error.usage_limit().cloned().map(UsageLimit::new),
         }))
@@ -303,13 +337,14 @@ impl TurnError {
     }
 
     /// `No` only when the agent never got the message and never will, so it can
-    /// be sent again.
+    /// be sent again. This and [`Self::owed`] say how it stood when the turn ended.
     pub fn applied(&self) -> Applied {
         self.0.applied
     }
 
-    /// Whether the session still owes the message a turn. Until that is resumed
-    /// or declined, sending it again could run it twice.
+    /// Whether the session still owes the message a turn, or cannot say. Sending
+    /// it again could run it twice, once something resumes what is owed. Starting
+    /// an agent on the session does not.
     pub fn owed(&self) -> bool {
         self.0.owed
     }

@@ -29,6 +29,11 @@ use std::{
     time::Duration,
 };
 
+const LAUNCH: Duration = Duration::from_secs(120);
+const STARTUP: Duration = Duration::from_secs(45);
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(3);
+const KILL: Duration = Duration::from_secs(2);
+
 type Binding = AcpBinding<claude::Claude>;
 
 /// Claude, through its Agent Client Protocol program.
@@ -37,6 +42,8 @@ type Binding = AcpBinding<claude::Claude>;
 /// `CLAUDE_CONFIG_DIR` of this process, and signs in with `ANTHROPIC_API_KEY` or
 /// `CLAUDE_CODE_OAUTH_TOKEN`, or with what `claude auth login` saved. It gets no
 /// other variable. A turn reads at most 200,000 tokens and writes at most 64,000.
+///
+/// It runs on macOS and Linux only.
 ///
 /// It reads, searches and changes files in the workspace. **It cannot run shell
 /// commands**: its own shell is always refused, because nothing here could stop
@@ -101,15 +108,28 @@ fn program(program: &Path) -> Result<PathBuf, StartFault> {
     if program.components().count() > 1 {
         return std::path::absolute(program)
             .ok()
-            .filter(|path| path.is_file())
+            .filter(|path| runs(path))
             .ok_or_else(missing);
     }
     env::var_os("PATH")
         .iter()
         .flat_map(env::split_paths)
         .map(|folder| folder.join(program))
-        .find(|path| path.is_absolute() && path.is_file())
+        .find(|path| path.is_absolute() && runs(path))
         .ok_or_else(missing)
+}
+
+/// Whether `path` is a program. Without Unix permissions, any file may be.
+fn runs(path: &Path) -> bool {
+    #[cfg(unix)]
+    let permitted = |file: &std::fs::Metadata| {
+        use std::os::unix::fs::PermissionsExt;
+        file.permissions().mode() & 0o111 != 0
+    };
+    #[cfg(not(unix))]
+    let permitted = |_: &std::fs::Metadata| true;
+    path.metadata()
+        .is_ok_and(|file| file.is_file() && permitted(&file))
 }
 
 fn from_this_process(
@@ -143,7 +163,7 @@ fn config(
                 .copied()
                 .chain(["HOME"]),
         ),
-        runtime_environment: from_this_process(["PATH", "USER", "LOGNAME", "TMPDIR"]),
+        runtime_environment: from_this_process(AcpConfig::RUNTIME_ENVIRONMENT.iter().copied()),
         credential_environment: from_this_process(Binding::credential_variables()),
         open_credentials: Default::default(),
         provider_settings: Default::default(),
@@ -154,14 +174,14 @@ fn config(
         permissions: PermissionOfferPolicy::once_only(),
         refusal: ConfiguredRefusal::continue_turn(),
         permission_deadlines: PermissionDeadlinePolicy::standard(),
-        launch_timeout: Duration::from_secs(120),
-        startup_timeout: Duration::from_secs(45),
+        launch_timeout: LAUNCH,
+        startup_timeout: STARTUP,
         execution_timeout: None,
-        shutdown_grace: Duration::from_secs(3),
-        kill_timeout: Duration::from_secs(2),
-        event_capacity: 256,
-        max_frame_bytes: 16 * 1024 * 1024,
-        max_incoming_frame_bytes: 1024 * 1024,
+        shutdown_grace: SHUTDOWN_GRACE,
+        kill_timeout: KILL,
+        event_capacity: AcpConfig::EVENT_CAPACITY,
+        max_frame_bytes: AcpConfig::MAX_FRAME_BYTES,
+        max_incoming_frame_bytes: AcpConfig::INCOMING_FRAME_BYTES,
         images: None,
         clock: Arc::new(RuntimeClock::new()),
         workspace_paths: Arc::new(nessa_acp::workspace_paths::FilesystemPaths),
@@ -173,6 +193,21 @@ fn config(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const BUDGETS: &str = include_str!("../../../../protocol/defaults/agent-startup-budgets.json");
+
+    #[test]
+    fn spec_embed_016_an_agent_has_as_long_to_start_as_in_the_gateway() {
+        let table: serde_json::Value = serde_json::from_str(BUDGETS).unwrap();
+        for (name, limit) in [
+            ("launchMs", LAUNCH),
+            ("startupMs", STARTUP),
+            ("shutdownGraceMs", SHUTDOWN_GRACE),
+            ("killTimeoutMs", KILL),
+        ] {
+            assert_eq!(table["agent"][name], limit.as_millis() as u64, "{name}");
+        }
+    }
 
     #[test]
     fn spec_embed_016_a_program_is_looked_up_by_name() {

@@ -8,6 +8,8 @@ fn folder() -> tempfile::TempDir {
 fn program_in(folder: &Path) -> PathBuf {
     let path = folder.join("claude-agent-acp");
     fs::write(&path, "").unwrap();
+    #[cfg(unix)]
+    fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     path
 }
 

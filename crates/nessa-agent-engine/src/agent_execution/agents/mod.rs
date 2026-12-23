@@ -58,6 +58,7 @@ pub use attachment::{
 };
 pub use closing::{AgentCloseReport, Close};
 pub use initialization::AgentInitializationError;
+pub(crate) use lifecycle::Stopped;
 pub(crate) use live_events::{Fed, TurnFeed};
 pub(crate) use nessa_agent_ports::agent_execution::agents::saved_turns::MessageRecord;
 #[doc(hidden)]

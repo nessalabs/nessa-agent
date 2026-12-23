@@ -13,8 +13,9 @@ use super::super::support::{
 use nessa_agent_domain::agent_execution::{
     executions::{ExecutionId, ExecutionOutcome, MessageChunk},
     permissions::{
-        PermissionDecision, PermissionEffect, PermissionId, PermissionOfferPolicy,
-        PermissionOption, PermissionOptionId, PermissionOptions, PermissionScope,
+        PermissionCancellationReason, PermissionDecision, PermissionEffect, PermissionId,
+        PermissionOfferPolicy, PermissionOption, PermissionOptionId, PermissionOptions,
+        PermissionScope,
     },
     questions::{AgentQuestion, AnswerOption, AnswerShape, Question, QuestionId},
     sessions::{ExecutionSessionId, SessionId},
@@ -23,6 +24,7 @@ use nessa_agent_domain::agent_execution::{
 use nessa_agent_domain::effective_capabilities::value_objects::EffectiveCapabilities;
 use nessa_agent_engine::agent_execution::{
     executions::ExecutionEvent,
+    permissions::{REMEMBER_ALLOW, REMEMBER_DENY},
     providers::NativeExecutionHandoff,
     sessions::{
         SessionLoad, SessionSaveGeneration, SessionSaveReceipt, SessionSaveUnit, SessionStorage,
@@ -34,7 +36,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc, Mutex,
 };
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 
 /// Refuses every record while `refusing`.
 #[derive(Default)]
@@ -53,15 +55,21 @@ impl ExecutionAudit for Audit {
     }
 }
 
-/// Refuses every save while `refusing`.
+/// Refuses every save while `refusing`. While `misreporting` it keeps each save
+/// and says that it failed.
 #[derive(Default)]
 pub struct Storage {
     kept: InMemoryStorage,
     pub refusing: Arc<AtomicBool>,
+    pub misreporting: Arc<AtomicBool>,
 }
 struct Lease {
     kept: Box<dyn SessionStorageLease>,
     refusing: Arc<AtomicBool>,
+    misreporting: Arc<AtomicBool>,
+}
+fn disk_full() -> StorageError {
+    StorageError::Io("disk full".into())
 }
 impl SessionStorage for Storage {
     fn open(&self, id: SessionId) -> StorageFuture<'_, Box<dyn SessionStorageLease>> {
@@ -69,6 +77,7 @@ impl SessionStorage for Storage {
             Ok(Box::new(Lease {
                 kept: self.kept.open(id).await?,
                 refusing: self.refusing.clone(),
+                misreporting: self.misreporting.clone(),
             }) as Box<dyn SessionStorageLease>)
         })
     }
@@ -83,7 +92,11 @@ impl SessionStorageLease for Lease {
         units: Vec<SessionSaveUnit>,
     ) -> StorageFuture<'_, SessionSaveReceipt> {
         if self.refusing.load(Ordering::SeqCst) {
-            return Box::pin(async { Err(StorageError::Io("disk full".into())) });
+            return Box::pin(async { Err(disk_full()) });
+        }
+        if self.misreporting.load(Ordering::SeqCst) {
+            let save = self.kept.save_changes(binding, units);
+            return Box::pin(async { save.await.and(Err(disk_full())) });
         }
         self.kept.save_changes(binding, units)
     }
@@ -141,14 +154,24 @@ impl AgentProvider for Broken {
 }
 
 /// Asks for a permission when a message says so, or a question, and says which
-/// answer it got.
+/// answer it got. On "break" the turn is lost and the program has to be released.
 pub struct Asking(Arc<Session>);
+
+/// What releasing the program does.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Release {
+    Works,
+    Waits,
+    Fails,
+}
 
 struct Session {
     capabilities: EffectiveCapabilities,
     controller: Mutex<ExecutionController>,
     said: Mutex<Option<mpsc::UnboundedSender<ExecutionEvent>>>,
     waiting: Mutex<Option<oneshot::Sender<String>>>,
+    release: watch::Sender<Release>,
+    releasing: watch::Sender<bool>,
 }
 
 impl Asking {
@@ -159,7 +182,19 @@ impl Asking {
             controller: Mutex::new(ExecutionController::new(id)),
             said: Mutex::default(),
             waiting: Mutex::default(),
+            release: watch::Sender::new(Release::Works),
+            releasing: watch::Sender::new(false),
         }))
+    }
+
+    pub fn release(&self, release: Release) {
+        self.0.release.send_replace(release);
+    }
+
+    /// Wait until the program is being released.
+    pub async fn releasing(&self) {
+        let mut releasing = self.0.releasing.subscribe();
+        releasing.wait_for(|begun| *begun).await.unwrap();
     }
 }
 
@@ -216,6 +251,16 @@ pub fn asked() -> AgentQuestion {
 }
 
 impl Session {
+    async fn released(&self) -> CleanupReport {
+        self.releasing.send_replace(true);
+        let mut release = self.release.subscribe();
+        let release = release.wait_for(|how| *how != Release::Waits).await;
+        if *release.unwrap() == Release::Fails {
+            return CleanupReport::unconfirmed(AgentError::CleanupUncertain);
+        }
+        CleanupReport::confirmed(CloseOutcome { forced: false })
+    }
+
     fn say(&self, event: ExecutionEvent) {
         let said = self.said.lock().unwrap();
         said.as_ref().unwrap().send(event).unwrap();
@@ -232,6 +277,19 @@ impl Session {
             let mut options = vec![option("no", PermissionEffect::Deny)];
             if what != "only-deny" {
                 options.push(option("yes", PermissionEffect::Allow));
+            }
+            if what == "longer-first" {
+                let always = option("always", PermissionEffect::Allow);
+                let never = option("never", PermissionEffect::Deny);
+                options.splice(
+                    0..0,
+                    [
+                        always.kept_by_the_harness(),
+                        option(REMEMBER_ALLOW, PermissionEffect::Allow),
+                        never.kept_by_the_harness(),
+                        option(REMEMBER_DENY, PermissionEffect::Deny),
+                    ],
+                );
             }
             let options = PermissionOptions::new(options, &PermissionOfferPolicy::once_only());
             let tool = ToolCallId::new("tool").unwrap();
@@ -286,6 +344,18 @@ impl ProviderSessionBackend for Session {
                 .unwrap()
                 .begin_execution(turn.clone());
             begun.unwrap();
+            if input.user_message.text_str() == "break" {
+                let lost = AgentError::Transport("pipe".into());
+                self.said.lock().unwrap().take();
+                let failed = Err(PermissionCancellationReason::execution_failed());
+                let mut controller = self.controller.lock().unwrap();
+                controller.finish_execution(&turn, failed).unwrap();
+                return ProviderExecutionReply::Finished(ExecutionReport::new(
+                    None,
+                    Some(lost),
+                    ProviderSessionState::CleanupRequired,
+                ));
+            }
             self.ask(&turn, input.user_message.text_str());
             let outcome = match answered.await {
                 Ok(words) => {
@@ -348,7 +418,7 @@ impl ProviderSessionBackend for Session {
     fn close(&self, _: SessionCloseRequest) -> CleanupFuture<'_> {
         Box::pin(async {
             self.waiting.lock().unwrap().take();
-            CleanupReport::confirmed(CloseOutcome { forced: false })
+            self.released().await
         })
     }
 }

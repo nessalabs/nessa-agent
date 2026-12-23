@@ -6,7 +6,7 @@ use super::{
         AttachmentAttemptFailure, AttachmentEvidenceTransition, AttachmentFailureSource,
     },
     audit_observation::AuditObserver,
-    lifecycle::{SessionLifecycle, WorkPermit},
+    lifecycle::{SessionLifecycle, Stopped, WorkPermit},
     live_events::{LiveEvents, TurnFeed},
     scheduling::{ActiveInvocation, Scheduler},
 };
@@ -68,7 +68,7 @@ use std::{
     pin::Pin,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, RwLock, Weak,
+        Arc, RwLock,
     },
     task::Poll,
 };
@@ -1579,9 +1579,13 @@ impl Agent {
     pub(crate) fn follow(&self, turn: ExecutionId) -> Arc<TurnFeed> {
         self.inner.updates.follow(turn)
     }
-    /// The session's manager, without keeping it.
-    pub(crate) fn weak_manager(&self) -> Weak<SessionManager> {
-        Arc::downgrade(&self.inner.manager)
+    /// Whether an answer to something that waits would be taken now.
+    pub(crate) fn takes_answers(&self) -> bool {
+        self.inner.lifecycle.takes_answers()
+    }
+    /// Why this agent takes no new work, or `None` when it does.
+    pub(crate) fn stopped(&self) -> Option<Stopped> {
+        self.inner.lifecycle.stopped()
     }
     /// Make the next close by a caller the last thing this agent does: it takes
     /// no work after that. Recovery from a stop of its own goes on as before.
@@ -2541,6 +2545,7 @@ impl Agent {
                                     }
                                 }
                                 Err(error) => {
+                                    self.inner.updates.lost(&input.execution_id);
                                     pending_save_failure = Some(error);
                                 }
                             }

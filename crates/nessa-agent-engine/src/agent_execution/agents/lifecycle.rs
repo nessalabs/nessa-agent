@@ -124,6 +124,16 @@ struct Drain {
     actor: ActionContext,
     stopped: watch::Sender<Option<CloseAttempt>>,
 }
+/// Why an agent takes no new work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Stopped {
+    /// A caller closes it, or has.
+    ByCaller,
+    /// It stopped after a failure, and goes on once it has cleaned up.
+    Recovering,
+    /// It stopped after a failure, and only a close ends it.
+    NeedsClose,
+}
 struct State {
     draining: Option<Drain>,
     /// How many callers are closing the agent ([`Closer`]).
@@ -555,6 +565,31 @@ impl SessionLifecycle {
                         .is_some_and(|report| report.is_confirmed() && report.audit().is_ok())
             }
         }
+    }
+    /// Whether an answer to something that waits would be taken now.
+    pub(super) fn takes_answers(&self) -> bool {
+        let state = self.state.lock().expect("session lifecycle");
+        matches!(state.work_status, WorkStatus::Open)
+    }
+    /// Why the agent takes no new work, or `None` when it does.
+    pub(super) fn stopped(&self) -> Option<Stopped> {
+        let closing = {
+            let state = self.state.lock().expect("session lifecycle");
+            if state.draining.is_some() || Self::closing_explicitly(&state) {
+                true
+            } else if matches!(state.work_status, WorkStatus::Open) {
+                return None;
+            } else {
+                false
+            }
+        };
+        Some(if closing || self.lifetime_sealed() {
+            Stopped::ByCaller
+        } else if self.awaits_close() {
+            Stopped::NeedsClose
+        } else {
+            Stopped::Recovering
+        })
     }
     pub(super) fn close_for_good(&self) {
         self.state

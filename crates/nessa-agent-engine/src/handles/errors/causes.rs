@@ -82,7 +82,7 @@ pub enum StartFault {
     },
     /// A record that must be kept of the start was not.
     Unrecorded(EvidenceFault),
-    /// The start was cut short by a failure inside this program.
+    /// The start was cut short, and nothing says by what.
     Interrupted,
     /// The agent was closed before it had started.
     Closed,
@@ -105,7 +105,7 @@ impl fmt::Display for StartFault {
                 add_words(f, said.as_deref())
             }
             Self::Unrecorded(what) => write!(f, "the start was not recorded: {what}"),
-            Self::Interrupted => f.write_str("the start was interrupted"),
+            Self::Interrupted => f.write_str("the start was cut short"),
             Self::Closed => f.write_str("the agent was closed before it had started"),
         }
     }

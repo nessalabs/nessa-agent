@@ -78,3 +78,16 @@ fn spec_embed_009_dropped_feeds_are_forgotten() {
     assert!(feeds.contains_key(&turn("kept")));
     assert_eq!(unread(&kept), [Fed::Gap]);
 }
+
+#[test]
+fn spec_embed_009_an_event_that_was_not_saved_is_told_to_its_turn() {
+    let live = LiveEvents::new();
+    let (first, second) = (live.follow(turn("first")), live.follow(turn("second")));
+    live.send(text("first", "a"));
+    live.lost(&turn("first"));
+    assert_eq!(
+        unread(&first),
+        [Fed::Event(Box::new(text("first", "a"))), Fed::Gap]
+    );
+    assert_eq!(unread(&second), []);
+}

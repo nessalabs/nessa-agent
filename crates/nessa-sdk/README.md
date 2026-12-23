@@ -40,6 +40,8 @@ Know three of its defaults:
   you shut that store down after you closed the agent.
 - The agent asks before it changes a file.
 
+`Claude` runs on macOS and Linux.
+
 Claude can't run shell commands this way: its own shell is refused, because nothing
 here could stop what a command leaves running ([Claude guide](docs/claude-acp.md)).
 
