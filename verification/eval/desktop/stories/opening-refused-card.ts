@@ -178,7 +178,11 @@ export default story(
           return refused
             ? {
                 ok: false,
-                error: { code: "context_not_restored", message: "context_not_restored" },
+                error: {
+                  code: "context_not_restored",
+                  message: "context_not_restored",
+                  applied: "no",
+                },
               }
             : undefined
         }

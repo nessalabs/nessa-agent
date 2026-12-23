@@ -12,6 +12,7 @@ sources:
   - crates/nessa-agent-engine/src/agent_execution/agents/scheduling.rs
   - crates/nessa-agent-engine/tests/application/agent_execution/agents/coordination/confirmed_cleanup.rs
   - crates/nessa-conversation/src/application/service.rs
+  - crates/nessa-conversation/src/application/service/ending/close.rs
 diagramLinks: {}
 model:
   spec: tla/services/sdk/CleanupProof.tla
