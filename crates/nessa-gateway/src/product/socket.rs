@@ -1527,22 +1527,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ChannelIcon => {
             Box::pin(async move { super::channel::dispatch(state, session, frame).await })
         }
-        ProductMethod::ProfileList
-        | ProductMethod::ProfileSave
-        | ProductMethod::ProfileRemove
-        | ProductMethod::ProfileAttachConnector
-        | ProductMethod::ProfileDetachConnector
-        | ProductMethod::ConnectorList
-        | ProductMethod::ConnectorCreate
-        | ProductMethod::ConnectorRemove
-        | ProductMethod::ConnectorAuthorize
-        | ProductMethod::ConnectorRevoke
-        | ProductMethod::GithubAppRead
-        | ProductMethod::GithubAppRegister => {
-            Box::pin(
-                async move { super::team_profiles::dispatch(state, session, method, frame).await },
-            )
-        }
         super::areas::answered_by_an_area!() => {
             Box::pin(async move { failure(&frame.id, "unknown_method") })
         }

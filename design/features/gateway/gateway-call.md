@@ -231,6 +231,13 @@ no area sets up fails the test that composes a real server.
   that it may have happened.
 - `visitor.statement`: when the registry can't be read, or there is no journal to write in,
   the answer is `temporarily_unavailable`, and nobody is vouched for.
+- `profile.*`, `connector.*` and `githubApp.*`: params that can't be read are refused before
+  a missing store is. A request id used before with other params is refused as
+  `request_reused` instead of `invalid_request`. When the save of a profile, a connector
+  or a sign-in got no answer, the refusal says that it may have happened. A GitHub App
+  connector whose name or owner is not well formed is refused before GitHub is asked.
+  `connector_busy` and `audit_unavailable` are gone from the connector codes: nothing
+  gave them.
 - `org.unlink`, `org.linkStatus` and `guest.key` take no params, and now refuse any as
   `invalid_request`.
 - `credential.*` and `browser.loginCode`: params that can't be read are refused as

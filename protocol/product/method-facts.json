@@ -1319,19 +1319,127 @@
     "modelAccount.get": { "changes": false, "repeat": "safe" },
     "modelAccount.setKey": { "changes": true, "repeat": "safe", "guard": "revision" },
     "modelAccount.clearKey": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "profile.list": { "changes": false, "repeat": "safe" },
-    "profile.save": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "profile.remove": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "profile.attachConnector": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "profile.detachConnector": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "connector.list": { "changes": false, "repeat": "safe" },
-    "connector.create": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "connector.remove": { "changes": true, "repeat": "safe", "guard": "revision" },
+    "profile.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["profile_store_unavailable"]
+    },
+    "profile.save": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision",
+      "errors": [
+        "profile_not_found",
+        "profile_owner_not_found",
+        "profile_agent_unsupported",
+        "profile_model_unknown",
+        "profile_capacity",
+        "profile_store_unavailable",
+        "profile_forbidden"
+      ]
+    },
+    "profile.remove": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision",
+      "errors": [
+        "profile_not_found",
+        "profile_in_use",
+        "profile_store_unavailable",
+        "profile_forbidden"
+      ]
+    },
+    "profile.attachConnector": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision",
+      "errors": [
+        "profile_not_found",
+        "connector_not_found",
+        "connector_not_attachable",
+        "profile_capacity",
+        "profile_store_unavailable",
+        "profile_forbidden"
+      ]
+    },
+    "profile.detachConnector": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision",
+      "errors": ["profile_not_found", "profile_store_unavailable", "profile_forbidden"]
+    },
+    "connector.list": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["connector_store_unavailable"]
+    },
+    "connector.create": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision",
+      "errors": [
+        "connector_not_found",
+        "connector_owner_not_found",
+        "connector_url_invalid",
+        "connector_capacity",
+        "connector_store_unavailable",
+        "connector_forbidden",
+        "github_app_not_registered",
+        "github_app_unavailable",
+        "github_installation_unknown"
+      ]
+    },
+    "connector.remove": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision",
+      "errors": [
+        "connector_not_found",
+        "connector_in_use",
+        "connector_store_unavailable",
+        "connector_forbidden"
+      ]
+    },
     "conversation.setProfile": { "changes": true, "repeat": "once" },
-    "connector.authorize": { "changes": true, "repeat": "once" },
-    "connector.revoke": { "changes": true, "repeat": "once" },
-    "githubApp.read": { "changes": false, "repeat": "safe" },
-    "githubApp.register": { "changes": true, "repeat": "once" },
+    "connector.authorize": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "connector_not_found",
+        "connector_registration_unsupported",
+        "connector_discovery_failed",
+        "connector_capacity",
+        "connector_store_unavailable",
+        "connector_forbidden"
+      ]
+    },
+    "connector.revoke": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "connector_not_found",
+        "connector_store_unavailable",
+        "connector_forbidden"
+      ]
+    },
+    "githubApp.read": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": [
+        "connector_store_unavailable",
+        "connector_forbidden",
+        "github_app_unavailable"
+      ]
+    },
+    "githubApp.register": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "connector_store_unavailable",
+        "connector_forbidden",
+        "github_app_unavailable"
+      ]
+    },
     "nessaCloud.status": { "changes": false, "repeat": "safe" },
     "nessaCloud.signIn": { "changes": true, "repeat": "once" },
     "nessaCloud.cancelSignIn": { "changes": true, "repeat": "once" },

@@ -11200,14 +11200,10 @@ pub enum ConnectorErrorCode {
     ConnectorRegistrationUnsupported,
     #[serde(rename = "connector_discovery_failed")]
     ConnectorDiscoveryFailed,
-    #[serde(rename = "connector_busy")]
-    ConnectorBusy,
     #[serde(rename = "connector_capacity")]
     ConnectorCapacity,
     #[serde(rename = "connector_store_unavailable")]
     ConnectorStoreUnavailable,
-    #[serde(rename = "audit_unavailable")]
-    AuditUnavailable,
     #[serde(rename = "connector_forbidden")]
     ConnectorForbidden,
     #[serde(rename = "github_app_not_registered")]
@@ -11228,10 +11224,8 @@ impl ConnectorErrorCode {
             Self::ConnectorUrlInvalid => "connector_url_invalid",
             Self::ConnectorRegistrationUnsupported => "connector_registration_unsupported",
             Self::ConnectorDiscoveryFailed => "connector_discovery_failed",
-            Self::ConnectorBusy => "connector_busy",
             Self::ConnectorCapacity => "connector_capacity",
             Self::ConnectorStoreUnavailable => "connector_store_unavailable",
-            Self::AuditUnavailable => "audit_unavailable",
             Self::ConnectorForbidden => "connector_forbidden",
             Self::GithubAppNotRegistered => "github_app_not_registered",
             Self::GithubAppUnavailable => "github_app_unavailable",

@@ -55,6 +55,18 @@ answered_by_areas! {
     ConversationShare
     ConversationUnshare
     ConversationShares
+    ProfileList
+    ProfileSave
+    ProfileRemove
+    ProfileAttachConnector
+    ProfileDetachConnector
+    ConnectorList
+    ConnectorCreate
+    ConnectorRemove
+    ConnectorAuthorize
+    ConnectorRevoke
+    GithubAppRead
+    GithubAppRegister
     ConversationPermissionRules
     ConversationRevokePermissionRule
     ReplyStyleRead

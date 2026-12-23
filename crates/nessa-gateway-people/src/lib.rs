@@ -14,6 +14,7 @@ mod pairing;
 mod people;
 mod sharing;
 mod statement_code;
+mod team;
 mod transfer;
 mod vouching;
 
@@ -34,5 +35,9 @@ pub use org_policy::{OrgPolicyArea, RuleFollower};
 pub use owners::OwnersArea;
 pub use people::{PeopleArea, Roster};
 pub use sharing::{Eligible, EnterpriseOffers, NotShared, SharedChats, SharingArea, WorkShares};
+pub use team::{
+    ConnectorSignIns, OfferedModels, OrganizationApp, RegisteredApp, TeamArea, TeamGithub,
+    TeamRegistry,
+};
 pub use transfer::{OwnerTransfers, TransferArea};
 pub use vouching::{Voucher, VouchingArea};

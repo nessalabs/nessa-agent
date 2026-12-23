@@ -10094,7 +10094,7 @@ export interface ConnectorCreateParams {
   /** github_app: the installation id. */
   installationId?: number
 }
-/** Why the gateway refused a connector method; nothing changed. github_app_not_registered: a github_app connector needs the organization's GitHub App (githubApp.register). github_installation_unknown: GitHub has no installation of the organization's App with that id. github_app_unavailable: the App's key or GitHub could not be reached. connector_in_use: a profile still attaches it (remove). connector_busy: a refresh or revoke of it is in flight. Others as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails). connector_forbidden: the caller may see the connector or its owner but may not change it (an organization-owned connector is changed only by an admin). */
+/** Why the gateway refused a connector method. github_app_not_registered: a github_app connector needs the organization's GitHub App (githubApp.register). github_installation_unknown: GitHub has no installation of the organization's App with that id. github_app_unavailable: the App's key or GitHub could not be reached. connector_in_use: a profile still attaches it (remove). connector_store_unavailable: connectors or their sign-ins could not be read or saved; when a save got no answer, the refusal says that the change may have happened. connector_url_invalid, connector_registration_unsupported and connector_discovery_failed as their mcpServers counterparts. revision_conflict: the connector.list revision moved (details: ConnectorRevisionConflictDetails). connector_forbidden: the caller may see the connector or its owner but may not change it (an organization-owned connector is changed only by an admin). */
 export const ConnectorErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",
@@ -10104,10 +10104,8 @@ export const ConnectorErrorCode = {
   ConnectorUrlInvalid: "connector_url_invalid",
   ConnectorRegistrationUnsupported: "connector_registration_unsupported",
   ConnectorDiscoveryFailed: "connector_discovery_failed",
-  ConnectorBusy: "connector_busy",
   ConnectorCapacity: "connector_capacity",
   ConnectorStoreUnavailable: "connector_store_unavailable",
-  AuditUnavailable: "audit_unavailable",
   ConnectorForbidden: "connector_forbidden",
   GithubAppNotRegistered: "github_app_not_registered",
   GithubAppUnavailable: "github_app_unavailable",
@@ -10408,7 +10406,7 @@ export interface ProfileConnectorParams {
   /** A team or org connector id. */
   connectorId: string
 }
-/** Why the gateway refused a profile method; nothing changed. invalid_request: a malformed id, name or field. revision_conflict: the organization's profiles moved past the revision the change named (details: ProfileRevisionConflictDetails). profile_not_found: no profile has that id in the caller's organization, or the caller may not see it. profile_owner_not_found: the owner is not a live group of the organization. profile_agent_unsupported: the agent cannot run a team chat on an API key (OpenCode and Kiro until their egress path exists). profile_model_unknown: the model is not in the catalogue for that agent. connector_not_found: no team or org connector has that id. connector_not_attachable: the connector is owned by a person, or by a team other than the profile's owner, and only the profile's team or the organization may own a connector it uses. profile_in_use: conversations are still bound to the profile. profile_capacity: the organization already holds 256 profiles, or the profile 32 connectors. profile_store_unavailable: profiles could not be read or saved. profile_forbidden: the caller may see the profile or its owner but may not change it (an organization-owned profile is changed only by an admin). */
+/** Why the gateway refused a profile method. invalid_request: a malformed id, name or field. revision_conflict: the organization's profiles moved past the revision the change named (details: ProfileRevisionConflictDetails). profile_not_found: no profile has that id in the caller's organization, or the caller may not see it. profile_owner_not_found: the owner is not a live group of the organization. profile_agent_unsupported: the agent cannot run a team chat on an API key (OpenCode and Kiro until their egress path exists). profile_model_unknown: the model is not in the catalogue for that agent. connector_not_found: no team or org connector has that id. connector_not_attachable: the connector is owned by a person, or by a team other than the profile's owner, and only the profile's team or the organization may own a connector it uses. profile_in_use: conversations are still bound to the profile. profile_capacity: the organization already holds 256 profiles, or the profile 32 connectors. profile_store_unavailable: profiles could not be read or saved; when a save got no answer, the refusal says that the change may have happened. profile_forbidden: the caller may see the profile or its owner but may not change it (an organization-owned profile is changed only by an admin). */
 export const ProfileErrorCode = {
   InvalidRequest: "invalid_request",
   RevisionConflict: "revision_conflict",

@@ -90,17 +90,7 @@ impl ErrorCode for dto::BudgetErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::ConnectorErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 impl ErrorCode for dto::ModelAccountErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::ProfileErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -2104,6 +2094,226 @@ impl ErrorCode for VisitorStatementError {
             Self::TargetHasNoOrigin => "target_has_no_origin",
             Self::TargetNotJoined => "target_not_joined",
             Self::ViewTooOld => "view_too_old",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileListError {
+    ProfileStoreUnavailable,
+}
+impl ErrorCode for ProfileListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProfileStoreUnavailable => "profile_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileSaveError {
+    ProfileNotFound,
+    ProfileOwnerNotFound,
+    ProfileAgentUnsupported,
+    ProfileModelUnknown,
+    ProfileCapacity,
+    ProfileStoreUnavailable,
+    ProfileForbidden,
+}
+impl ErrorCode for ProfileSaveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProfileNotFound => "profile_not_found",
+            Self::ProfileOwnerNotFound => "profile_owner_not_found",
+            Self::ProfileAgentUnsupported => "profile_agent_unsupported",
+            Self::ProfileModelUnknown => "profile_model_unknown",
+            Self::ProfileCapacity => "profile_capacity",
+            Self::ProfileStoreUnavailable => "profile_store_unavailable",
+            Self::ProfileForbidden => "profile_forbidden",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileRemoveError {
+    ProfileNotFound,
+    ProfileInUse,
+    ProfileStoreUnavailable,
+    ProfileForbidden,
+}
+impl ErrorCode for ProfileRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProfileNotFound => "profile_not_found",
+            Self::ProfileInUse => "profile_in_use",
+            Self::ProfileStoreUnavailable => "profile_store_unavailable",
+            Self::ProfileForbidden => "profile_forbidden",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileAttachConnectorError {
+    ProfileNotFound,
+    ConnectorNotFound,
+    ConnectorNotAttachable,
+    ProfileCapacity,
+    ProfileStoreUnavailable,
+    ProfileForbidden,
+}
+impl ErrorCode for ProfileAttachConnectorError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProfileNotFound => "profile_not_found",
+            Self::ConnectorNotFound => "connector_not_found",
+            Self::ConnectorNotAttachable => "connector_not_attachable",
+            Self::ProfileCapacity => "profile_capacity",
+            Self::ProfileStoreUnavailable => "profile_store_unavailable",
+            Self::ProfileForbidden => "profile_forbidden",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileDetachConnectorError {
+    ProfileNotFound,
+    ProfileStoreUnavailable,
+    ProfileForbidden,
+}
+impl ErrorCode for ProfileDetachConnectorError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProfileNotFound => "profile_not_found",
+            Self::ProfileStoreUnavailable => "profile_store_unavailable",
+            Self::ProfileForbidden => "profile_forbidden",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectorListError {
+    ConnectorStoreUnavailable,
+}
+impl ErrorCode for ConnectorListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectorCreateError {
+    ConnectorNotFound,
+    ConnectorOwnerNotFound,
+    ConnectorUrlInvalid,
+    ConnectorCapacity,
+    ConnectorStoreUnavailable,
+    ConnectorForbidden,
+    GithubAppNotRegistered,
+    GithubAppUnavailable,
+    GithubInstallationUnknown,
+}
+impl ErrorCode for ConnectorCreateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConnectorNotFound => "connector_not_found",
+            Self::ConnectorOwnerNotFound => "connector_owner_not_found",
+            Self::ConnectorUrlInvalid => "connector_url_invalid",
+            Self::ConnectorCapacity => "connector_capacity",
+            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
+            Self::ConnectorForbidden => "connector_forbidden",
+            Self::GithubAppNotRegistered => "github_app_not_registered",
+            Self::GithubAppUnavailable => "github_app_unavailable",
+            Self::GithubInstallationUnknown => "github_installation_unknown",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectorRemoveError {
+    ConnectorNotFound,
+    ConnectorInUse,
+    ConnectorStoreUnavailable,
+    ConnectorForbidden,
+}
+impl ErrorCode for ConnectorRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConnectorNotFound => "connector_not_found",
+            Self::ConnectorInUse => "connector_in_use",
+            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
+            Self::ConnectorForbidden => "connector_forbidden",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectorAuthorizeError {
+    ConnectorNotFound,
+    ConnectorRegistrationUnsupported,
+    ConnectorDiscoveryFailed,
+    ConnectorCapacity,
+    ConnectorStoreUnavailable,
+    ConnectorForbidden,
+}
+impl ErrorCode for ConnectorAuthorizeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConnectorNotFound => "connector_not_found",
+            Self::ConnectorRegistrationUnsupported => "connector_registration_unsupported",
+            Self::ConnectorDiscoveryFailed => "connector_discovery_failed",
+            Self::ConnectorCapacity => "connector_capacity",
+            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
+            Self::ConnectorForbidden => "connector_forbidden",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectorRevokeError {
+    ConnectorNotFound,
+    ConnectorStoreUnavailable,
+    ConnectorForbidden,
+}
+impl ErrorCode for ConnectorRevokeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConnectorNotFound => "connector_not_found",
+            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
+            Self::ConnectorForbidden => "connector_forbidden",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubAppReadError {
+    ConnectorStoreUnavailable,
+    ConnectorForbidden,
+    GithubAppUnavailable,
+}
+impl ErrorCode for GithubAppReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
+            Self::ConnectorForbidden => "connector_forbidden",
+            Self::GithubAppUnavailable => "github_app_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubAppRegisterError {
+    ConnectorStoreUnavailable,
+    ConnectorForbidden,
+    GithubAppUnavailable,
+}
+impl ErrorCode for GithubAppRegisterError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
+            Self::ConnectorForbidden => "connector_forbidden",
+            Self::GithubAppUnavailable => "github_app_unavailable",
         }
     }
 }
@@ -6085,7 +6295,7 @@ impl Method for ProfileList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ProfileListParams;
     type Answer = dto::ProfileListResult;
-    type Error = dto::ProfileErrorCode;
+    type Error = ProfileListError;
 }
 pub struct ProfileSave;
 impl Method for ProfileSave {
@@ -6096,7 +6306,7 @@ impl Method for ProfileSave {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ProfileSaveParams;
     type Answer = dto::ProfileChangeResult;
-    type Error = dto::ProfileErrorCode;
+    type Error = ProfileSaveError;
 }
 pub struct ProfileRemove;
 impl Method for ProfileRemove {
@@ -6107,7 +6317,7 @@ impl Method for ProfileRemove {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ProfileRemoveParams;
     type Answer = dto::ProfileChangeResult;
-    type Error = dto::ProfileErrorCode;
+    type Error = ProfileRemoveError;
 }
 pub struct ProfileAttachConnector;
 impl Method for ProfileAttachConnector {
@@ -6118,7 +6328,7 @@ impl Method for ProfileAttachConnector {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ProfileConnectorParams;
     type Answer = dto::ProfileChangeResult;
-    type Error = dto::ProfileErrorCode;
+    type Error = ProfileAttachConnectorError;
 }
 pub struct ProfileDetachConnector;
 impl Method for ProfileDetachConnector {
@@ -6129,7 +6339,7 @@ impl Method for ProfileDetachConnector {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ProfileConnectorParams;
     type Answer = dto::ProfileChangeResult;
-    type Error = dto::ProfileErrorCode;
+    type Error = ProfileDetachConnectorError;
 }
 pub struct ConnectorList;
 impl Method for ConnectorList {
@@ -6140,7 +6350,7 @@ impl Method for ConnectorList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConnectorListParams;
     type Answer = dto::ConnectorListResult;
-    type Error = dto::ConnectorErrorCode;
+    type Error = ConnectorListError;
 }
 pub struct ConnectorCreate;
 impl Method for ConnectorCreate {
@@ -6151,7 +6361,7 @@ impl Method for ConnectorCreate {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConnectorCreateParams;
     type Answer = dto::ConnectorChangeResult;
-    type Error = dto::ConnectorErrorCode;
+    type Error = ConnectorCreateError;
 }
 pub struct ConnectorRemove;
 impl Method for ConnectorRemove {
@@ -6162,7 +6372,7 @@ impl Method for ConnectorRemove {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConnectorRefParams;
     type Answer = dto::ConnectorChangeResult;
-    type Error = dto::ConnectorErrorCode;
+    type Error = ConnectorRemoveError;
 }
 pub struct ConversationSetProfile;
 impl Method for ConversationSetProfile {
@@ -6184,7 +6394,7 @@ impl Method for ConnectorAuthorize {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConnectorRefParams;
     type Answer = dto::ConnectorAuthorizeResult;
-    type Error = dto::ConnectorErrorCode;
+    type Error = ConnectorAuthorizeError;
 }
 pub struct ConnectorRevoke;
 impl Method for ConnectorRevoke {
@@ -6195,7 +6405,7 @@ impl Method for ConnectorRevoke {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::ConnectorRefParams;
     type Answer = dto::ConnectorChangeResult;
-    type Error = dto::ConnectorErrorCode;
+    type Error = ConnectorRevokeError;
 }
 pub struct GithubAppRead;
 impl Method for GithubAppRead {
@@ -6206,7 +6416,7 @@ impl Method for GithubAppRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GithubAppReadParams;
     type Answer = dto::GithubAppReadResult;
-    type Error = dto::ConnectorErrorCode;
+    type Error = GithubAppReadError;
 }
 pub struct GithubAppRegister;
 impl Method for GithubAppRegister {
@@ -6217,7 +6427,7 @@ impl Method for GithubAppRegister {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GithubAppRegisterParams;
     type Answer = dto::GithubAppRegisterResult;
-    type Error = dto::ConnectorErrorCode;
+    type Error = GithubAppRegisterError;
 }
 pub struct NessaCloudStatus;
 impl Method for NessaCloudStatus {

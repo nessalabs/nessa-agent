@@ -1484,8 +1484,10 @@ async fn waiting_in_a_composed_server(settings: Option<&str>) -> Vec<&'static st
     let product = product_state(&config, Arc::new(StartupClock), None, &leader)
         .await
         .unwrap();
-    let waiting = product.routes.methods_not_set_up();
-    drop(product);
+    let bound = std::net::SocketAddr::from(([127, 0, 0, 1], 8080));
+    let team = super::super::team_connectors::compose;
+    let served = team(product.routes, &leader, &config, bound, None, None);
+    let waiting = served.await.unwrap().methods_not_set_up();
     leader.release().await.unwrap();
     waiting
 }

@@ -2125,37 +2125,81 @@ export interface ProductMethods {
     result: ModelAccountChangeResult
     requestId: true
   }
-  "profile.list": { params: ProfileListParams; result: ProfileListResult }
+  "profile.list": {
+    params: ProfileListParams
+    result: ProfileListResult
+    errors: "profile_store_unavailable"
+  }
   "profile.save": {
     params: Omit<ProfileSaveParams, "requestId">
     result: ProfileChangeResult
     requestId: true
+    errors:
+      | "profile_not_found"
+      | "profile_owner_not_found"
+      | "profile_agent_unsupported"
+      | "profile_model_unknown"
+      | "profile_capacity"
+      | "profile_store_unavailable"
+      | "profile_forbidden"
   }
   "profile.remove": {
     params: Omit<ProfileRemoveParams, "requestId">
     result: ProfileChangeResult
     requestId: true
+    errors:
+      | "profile_not_found"
+      | "profile_in_use"
+      | "profile_store_unavailable"
+      | "profile_forbidden"
   }
   "profile.attachConnector": {
     params: Omit<ProfileConnectorParams, "requestId">
     result: ProfileChangeResult
     requestId: true
+    errors:
+      | "profile_not_found"
+      | "connector_not_found"
+      | "connector_not_attachable"
+      | "profile_capacity"
+      | "profile_store_unavailable"
+      | "profile_forbidden"
   }
   "profile.detachConnector": {
     params: Omit<ProfileConnectorParams, "requestId">
     result: ProfileChangeResult
     requestId: true
+    errors: "profile_not_found" | "profile_store_unavailable" | "profile_forbidden"
   }
-  "connector.list": { params: ConnectorListParams; result: ConnectorListResult }
+  "connector.list": {
+    params: ConnectorListParams
+    result: ConnectorListResult
+    errors: "connector_store_unavailable"
+  }
   "connector.create": {
     params: Omit<ConnectorCreateParams, "requestId">
     result: ConnectorChangeResult
     requestId: true
+    errors:
+      | "connector_not_found"
+      | "connector_owner_not_found"
+      | "connector_url_invalid"
+      | "connector_capacity"
+      | "connector_store_unavailable"
+      | "connector_forbidden"
+      | "github_app_not_registered"
+      | "github_app_unavailable"
+      | "github_installation_unknown"
   }
   "connector.remove": {
     params: Omit<ConnectorRefParams, "requestId">
     result: ConnectorChangeResult
     requestId: true
+    errors:
+      | "connector_not_found"
+      | "connector_in_use"
+      | "connector_store_unavailable"
+      | "connector_forbidden"
   }
   "conversation.setProfile": {
     params: Omit<ConversationSetProfileParams, "requestId">
@@ -2166,17 +2210,32 @@ export interface ProductMethods {
     params: Omit<ConnectorRefParams, "requestId">
     result: ConnectorAuthorizeResult
     requestId: true
+    errors:
+      | "connector_not_found"
+      | "connector_registration_unsupported"
+      | "connector_discovery_failed"
+      | "connector_capacity"
+      | "connector_store_unavailable"
+      | "connector_forbidden"
   }
   "connector.revoke": {
     params: Omit<ConnectorRefParams, "requestId">
     result: ConnectorChangeResult
     requestId: true
+    errors: "connector_not_found" | "connector_store_unavailable" | "connector_forbidden"
   }
-  "githubApp.read": { params: GithubAppReadParams; result: GithubAppReadResult }
+  "githubApp.read": {
+    params: GithubAppReadParams
+    result: GithubAppReadResult
+    errors:
+      "connector_store_unavailable" | "connector_forbidden" | "github_app_unavailable"
+  }
   "githubApp.register": {
     params: Omit<GithubAppRegisterParams, "requestId">
     result: GithubAppRegisterResult
     requestId: true
+    errors:
+      "connector_store_unavailable" | "connector_forbidden" | "github_app_unavailable"
   }
   "nessaCloud.status": { params: Record<string, never>; result: NessaCloudStatus }
   "nessaCloud.signIn": { params: Record<string, never>; result: NessaCloudStatus }

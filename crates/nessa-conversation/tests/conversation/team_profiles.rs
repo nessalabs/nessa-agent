@@ -1,14 +1,18 @@
 use super::*;
 use crate::application::agent_profiles::{
-    profile_id_from_entropy, AgentProfile, BindingApplied, BindingRequest, OrganizationGroups,
-    OrganizationRoot, ProfileBindings, ProfileChange, ProfileName, TeamProfiles,
+    profile_id_from_entropy, AgentProfile, AgentProfiles, BindingApplied, BindingRequest,
+    OrganizationGroups, OrganizationRoot, ProfileApplied, ProfileBindings, ProfileChange,
+    ProfileName, ProfileSet, TeamProfiles,
 };
 use crate::application::{ProfileTarget, RegistryApplied, RegistryCaller, TeamRegistryError};
 use crate::domain::ProfileId;
 use crate::infrastructure::agent_profiles::{TeamProfileStore, SCHEMA};
 use nessa_auth::domain::{GroupId, MembershipRole};
 use nessa_deployment_core::Revision;
-use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
+use nessa_mcp_authorization::application::team_connectors::{
+    ConnectorApplied, ConnectorChange, ConnectorId, ConnectorKind, ConnectorName, ConnectorSet,
+    TeamConnector, TeamConnectors, TeamStoreError,
+};
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
 
@@ -104,6 +108,66 @@ impl ProfileBindings for GoneWhenMoved {
     }
 }
 
+struct NoAnswer {
+    store: Arc<TeamProfileStore>,
+    error: TeamStoreError,
+    to_repeats_too: bool,
+}
+
+impl NoAnswer {
+    fn lost(&self, expected: Revision) -> Result<(), TeamStoreError> {
+        if self.to_repeats_too || expected != Revision::new(u64::MAX) {
+            return Err(self.error.clone());
+        }
+        Ok(())
+    }
+}
+
+#[async_trait::async_trait]
+impl AgentProfiles for NoAnswer {
+    async fn read(&self, organization: &OrganizationId) -> Result<ProfileSet, TeamStoreError> {
+        AgentProfiles::read(&*self.store, organization).await
+    }
+
+    async fn bound_counts(
+        &self,
+        organization: &OrganizationId,
+    ) -> Result<std::collections::BTreeMap<ProfileId, u64>, TeamStoreError> {
+        self.store.bound_counts(organization).await
+    }
+
+    async fn apply(
+        &self,
+        organization: &OrganizationId,
+        expected: Revision,
+        request: &str,
+        change: ProfileChange,
+    ) -> Result<ProfileApplied, TeamStoreError> {
+        let store = &*self.store;
+        let applied = AgentProfiles::apply(store, organization, expected, request, change).await;
+        self.lost(expected).and(applied)
+    }
+}
+
+#[async_trait::async_trait]
+impl TeamConnectors for NoAnswer {
+    async fn read(&self, organization: &OrganizationId) -> Result<ConnectorSet, TeamStoreError> {
+        TeamConnectors::read(&*self.store, organization).await
+    }
+
+    async fn apply(
+        &self,
+        organization: &OrganizationId,
+        expected: Revision,
+        request: &str,
+        change: ConnectorChange,
+    ) -> Result<ConnectorApplied, TeamStoreError> {
+        let store = &*self.store;
+        let applied = TeamConnectors::apply(store, organization, expected, request, change).await;
+        self.lost(expected).and(applied)
+    }
+}
+
 fn team(policy: crate::infrastructure::CedarConversationAccessPolicy) -> Team {
     team_binding(policy, |store| store)
 }
@@ -111,6 +175,20 @@ fn team(policy: crate::infrastructure::CedarConversationAccessPolicy) -> Team {
 fn team_binding(
     policy: crate::infrastructure::CedarConversationAccessPolicy,
     bindings: fn(Arc<TeamProfileStore>) -> Arc<dyn ProfileBindings>,
+) -> Team {
+    team_over(policy, |store| TeamProfiles {
+        profiles: store.clone(),
+        bindings: bindings(store.clone()),
+        connectors: store.clone(),
+        roots: Arc::new(Groups),
+        accounts: store,
+        prices: Arc::new(Priced),
+    })
+}
+
+fn team_over(
+    policy: crate::infrastructure::CedarConversationAccessPolicy,
+    stores: impl FnOnce(Arc<TeamProfileStore>) -> TeamProfiles,
 ) -> Team {
     let closure = Arc::new(InRootAndTeam);
     let policy: Arc<dyn ConversationAccessPolicyEvaluator> =
@@ -131,14 +209,7 @@ fn team_binding(
         )
         .unwrap(),
     ));
-    stored.service.bind_team_profiles(TeamProfiles {
-        profiles: store.clone(),
-        bindings: bindings(store.clone()),
-        connectors: store.clone(),
-        roots: Arc::new(Groups),
-        accounts: store.clone(),
-        prices: Arc::new(Priced),
-    });
+    stored.service.bind_team_profiles(stores(store.clone()));
     Team {
         stored,
         store,
@@ -231,7 +302,7 @@ async fn spec_tprof_004_registry_access() {
     };
     assert_eq!(
         save(&team, MembershipRole::Member, &renamed).await,
-        Err(TeamRegistryError::Refused("profile_not_found"))
+        Err(TeamRegistryError::ProfileNotFound)
     );
     assert_eq!(
         save(&team, MembershipRole::Admin, &profile(4, "ghost")).await,
@@ -342,7 +413,7 @@ async fn spec_tprof_003_bind_usable() {
                 Ok(()),
             )
             .await,
-        Err(TeamRegistryError::Refused("profile_in_use"))
+        Err(TeamRegistryError::ProfileInUse)
     );
     team.stored.service.shutdown().await.unwrap();
 }
@@ -490,9 +561,58 @@ async fn spec_tprof_005_revision_fence() {
     );
     assert_eq!(
         remove(removed.revision, "again").await,
-        Err(TeamRegistryError::Refused("profile_not_found"))
+        Err(TeamRegistryError::ProfileNotFound)
     );
     team.stored.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_change_is_in_doubt_only_when_its_own_save_got_no_answer() {
+    let lost = || TeamStoreError::Unavailable("the connection broke".to_owned());
+    for (error, to_repeats_too, told) in [
+        (lost(), false, TeamRegistryError::Unsettled),
+        (lost(), true, TeamRegistryError::Unavailable),
+        (
+            TeamStoreError::Deposed,
+            false,
+            TeamRegistryError::Unavailable,
+        ),
+    ] {
+        let policy = crate::infrastructure::CedarConversationAccessPolicy::new().unwrap();
+        let team = team_over(policy, |store| {
+            let lossy = Arc::new(NoAnswer {
+                store: store.clone(),
+                error,
+                to_repeats_too,
+            });
+            TeamProfiles {
+                profiles: lossy.clone(),
+                bindings: store.clone(),
+                connectors: lossy,
+                roots: Arc::new(Groups),
+                accounts: store,
+                prices: Arc::new(Priced),
+            }
+        });
+        let ours = profile(1, "team");
+        assert_eq!(save(&team, MembershipRole::Admin, &ours).await, Err(told));
+        let connector = TeamConnector {
+            id: ConnectorId::from_entropy([1; 10]),
+            owner: GroupId::new("team").unwrap(),
+            kind: ConnectorKind::remote_mcp("https://slack.example/mcp").unwrap(),
+            name: ConnectorName::new("Slack").unwrap(),
+        };
+        let caller = owner();
+        let who = RegistryCaller {
+            caller: &caller,
+            role: MembershipRole::Admin,
+        };
+        let service = &team.stored.service;
+        let made = ConnectorChange::Create(connector);
+        let made = service.change_connector(who, Revision::new(0), "make", made);
+        assert_eq!(made.await, Err(told));
+        service.shutdown().await.unwrap();
+    }
 }
 
 #[tokio::test]
@@ -515,7 +635,7 @@ async fn spec_tprof_005_replay_before_current_checks() {
             now,
         )
     };
-    let unknown = || Err(TeamRegistryError::Refused("profile_model_unknown"));
+    let unknown = || Err(TeamRegistryError::ModelUnknown);
     let saved = saving(Ok(())).await.unwrap();
     assert!(saved.applied);
     assert_eq!(
@@ -533,10 +653,7 @@ async fn spec_tprof_005_replay_before_current_checks() {
         true,
         unknown(),
     );
-    assert_eq!(
-        fresh.await,
-        Err(TeamRegistryError::Refused("profile_model_unknown"))
-    );
+    assert_eq!(fresh.await, Err(TeamRegistryError::ModelUnknown));
     let taken = team.stored.service.change_profile(
         who,
         saved.revision,
@@ -583,7 +700,7 @@ async fn spec_tprof_005_replay_at_a_refreshed_revision() {
     );
     assert_eq!(
         saving(&other, saved.revision).await,
-        Err(TeamRegistryError::Refused("profile_not_found"))
+        Err(TeamRegistryError::ProfileNotFound)
     );
     team.stored.service.shutdown().await.unwrap();
 }

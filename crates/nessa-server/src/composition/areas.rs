@@ -23,14 +23,16 @@ use nessa_gateway::webhooks::infrastructure::WebhookRuntime;
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_people::{
     AttestArea, BrowserLoginCodes, ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke,
-    CredentialsArea, EnterpriseArea, EnterpriseOffers, FolderGrants, FoldersArea, GatewayProver,
-    GroupsArea, GuestSessionArea, GuestSessions, GuestVisits, LinkingArea, MintedCode, NotMinted,
-    NotShared, OrgAttest, OrgLinkKeeper, OrgPolicyArea, OwnerTransfers, OwnersArea, PeopleArea,
-    Roster, RuleFollower, SharedChats, SharingArea, SignerSeal, StillKept, ThisGateway,
+    ConnectorSignIns, CredentialsArea, EnterpriseArea, EnterpriseOffers, FolderGrants, FoldersArea,
+    GatewayProver, GroupsArea, GuestSessionArea, GuestSessions, GuestVisits, LinkingArea,
+    MintedCode, NotMinted, NotShared, OfferedModels, OrgAttest, OrgLinkKeeper, OrgPolicyArea,
+    OrganizationApp, OwnerTransfers, OwnersArea, PeopleArea, Roster, RuleFollower, SharedChats,
+    SharingArea, SignerSeal, StillKept, TeamArea, TeamGithub, TeamRegistry, ThisGateway,
     TransferArea, TunnelSecrets, VisitRefusal, Voucher, VouchingArea, WebhookGrants, WhoReaches,
     Withdrawn, WorkShares,
 };
 use nessa_protocol::product::generated::ShareChatsResult;
+use nessa_types::agents::AgentId;
 
 pub(super) fn people(
     product: &ProductRouteState,
@@ -149,6 +151,41 @@ pub(super) fn chat_grants(product: &ProductRouteState) -> Routes {
         clock: product.clock.clone(),
     };
     area.routes()
+}
+
+pub(super) fn team(product: &ProductRouteState) -> Routes {
+    let registry = product.conversation.service.clone();
+    let sign_ins = product.mcp.team.clone();
+    let github = product.mcp.github_app.clone();
+    let github = github.zip(product.mcp.github_tokens.clone());
+    let area = TeamArea {
+        registry: registry.map(|service| service as Arc<dyn TeamRegistry>),
+        access: product.access.clone(),
+        admission: product.accounts.group_admission.clone(),
+        models: Arc::new(ListedModels(product.clone())),
+        sign_ins: sign_ins.map(|team| team as Arc<dyn ConnectorSignIns>),
+        github: github.map(|(registrations, tokens)| {
+            Arc::new(OrganizationApp {
+                registrations,
+                tokens,
+            }) as Arc<dyn TeamGithub>
+        }),
+        clock: product.clock.clone(),
+    };
+    area.routes()
+}
+
+struct ListedModels(ProductRouteState);
+
+impl OfferedModels for ListedModels {
+    fn offers(&self, agent: AgentId, model: &str) -> Option<bool> {
+        let listed = self.0.agents_listing()?;
+        let mut offered = listed.agents.iter();
+        Some(offered.any(|option| {
+            let mut models = option.models.iter();
+            option.agent == agent.name() && models.any(|listed| listed.model_id == model)
+        }))
+    }
 }
 
 fn transfers(product: &ProductRouteState) -> Routes {

@@ -5470,7 +5470,6 @@
     },
     "ConnectorErrorCode": {
       "revision_conflict": "revision_moved",
-      "connector_busy": "busy",
       "connector_capacity": "connector_limit_reached",
       "connector_store_unavailable": "unavailable",
       "connector_forbidden": "not_allowed"
