@@ -542,8 +542,7 @@ impl CustomPermissionCancellationReason {
     }
     /// The withdrawal the runner records for a hook refusal of `review` in
     /// `execution` of `session` with `outcome`. It can withdraw only that review.
-    #[doc(hidden)]
-    pub fn hook_refusal(
+    pub(crate) fn hook_refusal(
         session: &ExecutionSessionId,
         execution: &ExecutionId,
         review: &PermissionId,

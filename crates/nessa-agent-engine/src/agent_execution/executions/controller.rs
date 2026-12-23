@@ -2444,7 +2444,7 @@ mod tests {
         let session = ExecutionSessionId::new("session").unwrap();
         let reason = || {
             PermissionCancellationReason::custom(
-                CustomPermissionCancellationReason::hook_refusal(
+                nessa_agent_domain::runner::hook_refusal(
                     &session,
                     &execution,
                     &review,

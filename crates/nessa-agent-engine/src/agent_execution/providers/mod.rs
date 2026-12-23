@@ -122,6 +122,8 @@ pub use reports::{
 };
 pub(crate) use session::validate_configured_input;
 pub use session::ProviderSession;
+#[cfg(feature = "test-support")]
+pub use session::ProviderSessionControls;
 
 pub use steering::SteeringOutcome;
 

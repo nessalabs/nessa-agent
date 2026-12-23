@@ -47,8 +47,9 @@ pub const MAX_FORWARDED_RESULTS: usize = 32;
 /// One grant's forwarded results, by the harness's id for each call — a
 /// [`ToolCallId`], so only an id the binding can report a call under is kept —
 /// each with the configured server that answered it. Clones share them, and
-/// two values are equal when they are the same store. Only the SDK writes and
-/// takes them; a host can only compare them.
+/// two values are equal when they are the same store. The tool server writes
+/// them and the adapter that reports the call takes them; a host only compares
+/// them.
 #[derive(Clone)]
 pub struct ForwardedResults {
     kept: Arc<Mutex<Kept>>,

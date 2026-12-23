@@ -47,9 +47,8 @@ use nessa_agent_domain::agent_execution::executions::{
     Initiation, Initiator, SchedulingCause, ToolChecking,
 };
 use nessa_agent_domain::agent_execution::permissions::{
-    CustomPermissionCancellationReason, PendingQuestion, PendingReview, PermissionAuthorityError,
-    PermissionCancellationReason, PermissionEffect, PermissionId, PermissionOptionId,
-    PermissionScope, RefusalOutcome,
+    PendingQuestion, PendingReview, PermissionAuthorityError, PermissionCancellationReason,
+    PermissionEffect, PermissionId, PermissionOptionId, PermissionScope, RefusalOutcome,
 };
 use nessa_agent_domain::agent_execution::tools::ToolCallId;
 use nessa_agent_domain::model_metadata::value_objects::{EffortLevel, EffortLevels};
@@ -2837,7 +2836,7 @@ impl Agent {
         explanation: String,
         outcome: RefusalOutcome,
     ) -> Result<(), AgentError> {
-        let custom = CustomPermissionCancellationReason::hook_refusal(
+        let custom = nessa_agent_domain::runner::hook_refusal(
             session,
             event.execution_id(),
             &id,

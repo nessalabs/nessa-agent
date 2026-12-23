@@ -27,6 +27,7 @@ use nessa_agent_engine::agent_execution::executions::{
 use nessa_agent_engine::agent_execution::permissions::{
     ActionContext, ApprovalAttribution, ApprovalBasis, CancellationOrigin, PermissionAnswer,
 };
+use nessa_agent_engine::agent_execution::providers::ProviderSessionControls as _;
 use nessa_agent_engine::agent_execution::providers::{
     AgentProvider, ApprovalMode, ExecutableUse, ExecutableUseAdmissionFailure, ExecutableUseError,
     ExecutableUseGuard, ExecutableUseSnapshot, OpenedProviderSession, ProviderOpenControl,

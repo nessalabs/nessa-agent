@@ -12,7 +12,16 @@
 pub mod infrastructure;
 
 /// Values and rules, without I/O or a runtime.
-pub use nessa_agent_domain as domain;
+///
+/// The constructors only the engine's runner may use are not here:
+/// ```compile_fail
+/// use nessa_sdk::domain::runner::hook_refusal;
+/// ```
+pub mod domain {
+    pub use nessa_agent_domain::{
+        agent_execution, common, effective_capabilities, mcp_apps, mcp_skills, model_metadata,
+    };
+}
 
 /// The use cases, and the ports the adapters implement.
 pub mod application {

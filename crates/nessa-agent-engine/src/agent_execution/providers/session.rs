@@ -41,10 +41,15 @@ use std::sync::{Arc, RwLock};
 /// Consumer code cannot dispatch this handle directly:
 /// ```compile_fail
 /// use nessa_agent_engine::agent_execution::{
-///     executions::ExecutionRequest, providers::ProviderSession,
+///     executions::ExecutionRequest,
+///     providers::{NativeExecutionHandoff, ProviderSession},
 /// };
-/// fn bypass_agent(session: ProviderSession, request: ExecutionRequest) {
-///     let _ = session.execute(request);
+/// fn bypass_agent(
+///     session: ProviderSession,
+///     request: ExecutionRequest,
+///     handoff: NativeExecutionHandoff,
+/// ) {
+///     let _ = session.execute(request, handoff);
 /// }
 /// ```
 #[derive(Clone)]
@@ -73,19 +78,19 @@ impl ProviderSession {
     pub(crate) fn supports_turn_cancel(&self) -> bool {
         self.backend.supports_turn_cancel()
     }
-    #[doc(hidden)]
-    pub fn cancel_turn(&self, turn: ExecutionId) -> ProviderOperationFuture<'_, ()> {
+    pub(crate) fn cancel_turn(&self, turn: ExecutionId) -> ProviderOperationFuture<'_, ()> {
         Box::pin(async move { self.backend.cancel_turn(turn).await })
     }
-    #[doc(hidden)]
-    pub fn set_approval_mode(
+    pub(crate) fn set_approval_mode(
         &self,
         mode: super::ApprovalMode,
     ) -> super::ProviderOperationFuture<'_, ()> {
         self.backend.set_approval_mode(mode)
     }
-    #[doc(hidden)]
-    pub fn set_effort_level(&self, level: EffortLevel) -> super::ProviderOperationFuture<'_, ()> {
+    pub(crate) fn set_effort_level(
+        &self,
+        level: EffortLevel,
+    ) -> super::ProviderOperationFuture<'_, ()> {
         self.backend.set_effort_level(level)
     }
     /// Wrap `backend` with its provider context `id` and initial model admission
@@ -146,8 +151,7 @@ impl ProviderSession {
         input.user_message = input.user_message.delivered_uploads(files);
         Ok(input)
     }
-    #[doc(hidden)]
-    pub fn prepare_invocation(&self) -> ProviderOperationFuture<'_, ()> {
+    pub(crate) fn prepare_invocation(&self) -> ProviderOperationFuture<'_, ()> {
         Box::pin(async move { self.backend.prepare_invocation().await })
     }
     /// Provider context identity, distinct from the local storage session key.
@@ -161,8 +165,7 @@ impl ProviderSession {
             .expect("provider model capabilities")
             .clone()
     }
-    #[doc(hidden)]
-    pub async fn set_model(
+    pub(crate) async fn set_model(
         &self,
         generation: u64,
         change: super::ModelChange,
@@ -229,8 +232,7 @@ impl ProviderSession {
     /// Dispatch `input` after checking actual message bytes and caller-estimated tokens.
     /// This adapter operation does not persist evidence or run Agent hooks.
     /// Poll the paired event reader concurrently and await backend settlement.
-    #[doc(hidden)]
-    pub fn execute(
+    pub(crate) fn execute(
         &self,
         input: ExecutionRequest,
         handoff: super::NativeExecutionHandoff,
@@ -259,8 +261,7 @@ impl ProviderSession {
     /// Provider acknowledgements distinguish injection from unconsumed idle input.
     /// `started` is the host's handoff, forwarded to the backend: see
     /// [`ProviderSessionBackend::steer`](super::ports::ProviderSessionBackend::steer).
-    #[doc(hidden)]
-    pub fn steer<'a>(
+    pub(crate) fn steer<'a>(
         &'a self,
         target: ExecutionId,
         input: ExecutionRequest,
@@ -293,8 +294,10 @@ impl ProviderSession {
     /// There is no returned evidence to check: an answer is content the agent
     /// asked for, not a decision it reports back, so what this confirms is that
     /// the answer was written.
-    #[doc(hidden)]
-    pub fn answer_question(&self, answer: QuestionAnswer) -> ProviderOperationFuture<'_, ()> {
+    pub(crate) fn answer_question(
+        &self,
+        answer: QuestionAnswer,
+    ) -> ProviderOperationFuture<'_, ()> {
         Box::pin(async move { self.backend.answer_question(answer).await })
     }
     /// Ask the backend to hold remembered allows for permission-review hooks.
@@ -320,8 +323,7 @@ impl ProviderSession {
         self.backend.release_remembered_review(id)
     }
 
-    #[doc(hidden)]
-    pub fn answer_permission(
+    pub(crate) fn answer_permission(
         &self,
         answer: PermissionAnswer,
     ) -> ProviderOperationFuture<'_, PermissionResolution> {
@@ -347,8 +349,7 @@ impl ProviderSession {
     /// Withdraw one pending review with an explicit actor and reason.
     /// Returned evidence must match the submitted target, full reason, and actor.
     /// This does not claim that a running tool was stopped or rolled back.
-    #[doc(hidden)]
-    pub fn cancel_permission(
+    pub(crate) fn cancel_permission(
         &self,
         input: PermissionCancellationRequest,
     ) -> ProviderOperationFuture<'_, PermissionCancellation> {
@@ -375,9 +376,126 @@ impl ProviderSession {
     /// This does not delete saved provider history or a Nessa conversation.
     /// A later execute restores this context after verified cleanup; it does not
     /// silently create a replacement conversation.
-    #[doc(hidden)]
-    pub fn shutdown(&self, request: SessionCloseRequest) -> CleanupFuture<'_> {
+    pub(crate) fn shutdown(&self, request: SessionCloseRequest) -> CleanupFuture<'_> {
         self.backend.close(request)
+    }
+}
+
+/// The runtime controls of a [`ProviderSession`], for an adapter's own tests.
+///
+/// Production code reaches a provider through
+/// [`Agent`](crate::agent_execution::agents::Agent), which is why the controls
+/// themselves are crate-private. Each method here only calls the one it names.
+#[cfg(feature = "test-support")]
+pub trait ProviderSessionControls {
+    /// Ask the backend to stop `turn`.
+    fn cancel_turn(&self, turn: ExecutionId) -> ProviderOperationFuture<'_, ()>;
+    /// Change the approval mode.
+    fn set_approval_mode(&self, mode: super::ApprovalMode) -> ProviderOperationFuture<'_, ()>;
+    /// Change the effort level.
+    fn set_effort_level(&self, level: EffortLevel) -> ProviderOperationFuture<'_, ()>;
+    /// Ready the backend for the next turn.
+    fn prepare_invocation(&self) -> ProviderOperationFuture<'_, ()>;
+    /// Change the model and keep the acknowledged capabilities.
+    fn set_model(
+        &self,
+        generation: u64,
+        change: super::ModelChange,
+        capabilities: EffectiveCapabilities,
+        served_model_id: Option<String>,
+    ) -> ProviderOperationFuture<'_, super::ModelChangeEffect>;
+    /// Dispatch one turn.
+    fn execute(
+        &self,
+        input: ExecutionRequest,
+        handoff: super::NativeExecutionHandoff,
+    ) -> ProviderExecutionFuture<'_>;
+    /// Send input to the running turn.
+    fn steer<'a>(
+        &'a self,
+        target: ExecutionId,
+        input: ExecutionRequest,
+        capabilities: &'a EffectiveCapabilities,
+        started: &'a (dyn Fn() + Send + Sync),
+    ) -> ProviderOperationFuture<'a, SteeringOutcome>;
+    /// Answer a question the agent asked.
+    fn answer_question(&self, answer: QuestionAnswer) -> ProviderOperationFuture<'_, ()>;
+    /// Answer a pending review.
+    fn answer_permission(
+        &self,
+        answer: PermissionAnswer,
+    ) -> ProviderOperationFuture<'_, PermissionResolution>;
+    /// Withdraw a pending review.
+    fn cancel_permission(
+        &self,
+        input: PermissionCancellationRequest,
+    ) -> ProviderOperationFuture<'_, PermissionCancellation>;
+    /// Close the connection.
+    fn shutdown(&self, request: SessionCloseRequest) -> CleanupFuture<'_>;
+}
+
+#[cfg(feature = "test-support")]
+impl ProviderSessionControls for ProviderSession {
+    fn cancel_turn(&self, turn: ExecutionId) -> ProviderOperationFuture<'_, ()> {
+        ProviderSession::cancel_turn(self, turn)
+    }
+    fn set_approval_mode(&self, mode: super::ApprovalMode) -> ProviderOperationFuture<'_, ()> {
+        ProviderSession::set_approval_mode(self, mode)
+    }
+    fn set_effort_level(&self, level: EffortLevel) -> ProviderOperationFuture<'_, ()> {
+        ProviderSession::set_effort_level(self, level)
+    }
+    fn prepare_invocation(&self) -> ProviderOperationFuture<'_, ()> {
+        ProviderSession::prepare_invocation(self)
+    }
+    fn set_model(
+        &self,
+        generation: u64,
+        change: super::ModelChange,
+        capabilities: EffectiveCapabilities,
+        served_model_id: Option<String>,
+    ) -> ProviderOperationFuture<'_, super::ModelChangeEffect> {
+        Box::pin(ProviderSession::set_model(
+            self,
+            generation,
+            change,
+            capabilities,
+            served_model_id,
+        ))
+    }
+    fn execute(
+        &self,
+        input: ExecutionRequest,
+        handoff: super::NativeExecutionHandoff,
+    ) -> ProviderExecutionFuture<'_> {
+        ProviderSession::execute(self, input, handoff)
+    }
+    fn steer<'a>(
+        &'a self,
+        target: ExecutionId,
+        input: ExecutionRequest,
+        capabilities: &'a EffectiveCapabilities,
+        started: &'a (dyn Fn() + Send + Sync),
+    ) -> ProviderOperationFuture<'a, SteeringOutcome> {
+        ProviderSession::steer(self, target, input, capabilities, started)
+    }
+    fn answer_question(&self, answer: QuestionAnswer) -> ProviderOperationFuture<'_, ()> {
+        ProviderSession::answer_question(self, answer)
+    }
+    fn answer_permission(
+        &self,
+        answer: PermissionAnswer,
+    ) -> ProviderOperationFuture<'_, PermissionResolution> {
+        ProviderSession::answer_permission(self, answer)
+    }
+    fn cancel_permission(
+        &self,
+        input: PermissionCancellationRequest,
+    ) -> ProviderOperationFuture<'_, PermissionCancellation> {
+        ProviderSession::cancel_permission(self, input)
+    }
+    fn shutdown(&self, request: SessionCloseRequest) -> CleanupFuture<'_> {
+        ProviderSession::shutdown(self, request)
     }
 }
 
