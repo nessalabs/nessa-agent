@@ -3,6 +3,7 @@ use nessa_protocol::product::generated::FollowsEnded;
 
 mod agents;
 mod artifact;
+mod issues;
 
 impl Client {
     async fn follow_agents(&mut self, follow: &str) -> Value {

@@ -7,8 +7,8 @@ use nessa_gateway::product::visitor::VisitorRuntime;
 use nessa_gateway::product::ProductRouteState;
 use nessa_gateway_frame::Routes;
 use nessa_gateway_people::{
-    EnterpriseArea, GroupsArea, OrgPolicyArea, OwnersArea, PeopleArea, Roster, RuleFollower,
-    WhoReaches,
+    AttestArea, EnterpriseArea, GroupsArea, OrgAttest, OrgPolicyArea, OwnersArea, PeopleArea,
+    Roster, RuleFollower, WhoReaches,
 };
 
 pub(super) fn people(
@@ -16,6 +16,7 @@ pub(super) fn people(
     owned_work: OwnerWorkStores,
     roster: Option<Roster>,
     registry: Arc<dyn OrganizationRegistry>,
+    attest: Option<OrgAttest>,
 ) -> Option<Routes> {
     let groups = product.accounts.groups.clone()?;
     let people = product.accounts.people.clone()?;
@@ -45,8 +46,13 @@ pub(super) fn people(
         follower: Arc::new(Visitors(product.accounts.visitor.clone())),
         clock: product.clock.clone(),
     };
+    let attest = attest.map(|attest| AttestArea {
+        attest,
+        clock: product.clock.clone(),
+    });
     let own = groups.routes().join(owners.routes()).join(people.routes());
-    Some(own.join(enterprise.routes()).join(org_policy.routes()))
+    let own = own.join(enterprise.routes()).join(org_policy.routes());
+    Some(own.join(attest.map_or_else(Routes::new, AttestArea::routes)))
 }
 
 struct LiveDocuments(Option<DocHub>);
