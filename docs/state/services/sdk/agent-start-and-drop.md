@@ -97,6 +97,12 @@ stateDiagram-v2
 Declining is needed because a review may have no deadline, and after the last
 handle is gone nobody can answer it. The decline is recorded with that reason.
 
+The message left owed is recorded as stopped by the end of its host, the cause
+that today already leaves a turn owed. A second `agent.start()` joins the first
+and gets its answer. After a failed start it gets that failure again; a new try
+is a new `Agent`. If `builder.open()` itself cannot release what it opened, the
+agent it hands back can only be closed.
+
 ## Bounded rule model
 
 [AgentStartAndDrop.tla](../../tla/services/sdk/AgentStartAndDrop.tla) follows one
@@ -123,6 +129,6 @@ them carry the controls.
 
 ## What the model leaves out
 
-A waiting close, the program dying during a turn, and more than one turn are
+A failing `open()`, a waiting close, the program dying during a turn, and more than one turn are
 in [Use and close a started agent](agent-handles.md). The end of the whole
 process is there too: what it leaves is recovered from the saved session.

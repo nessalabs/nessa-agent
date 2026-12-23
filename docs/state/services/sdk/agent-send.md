@@ -19,10 +19,10 @@ model:
   config: tla/services/sdk/AgentSend.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-23T08:13:32.888Z
+  date: 2026-12-23T08:18:56.632Z
   config: tla/services/sdk/AgentSend.cfg
-  modelDigest: 3492408ce4db76c3efb1c4582c52a1127ac43df65804903637e9ca0ff6b379b2
-  states: 70
+  modelDigest: 1f1bdcb33725cbd504a35abfc90c810ded1659f52a2bc066ee778346ab6c86cb
+  states: 75
   held:
     - TypeOK
     - GivenOnce
@@ -54,6 +54,11 @@ the [agent API plan](../../../../design/features/agents/agent-api.md).
 | Whether the agent took a steered message | the agent's answer, recorded on that message |
 | What the caller was told | derived from those two, never stored apart |
 
+`applied()` follows the record, not the name of the error. It is `No` only when
+the id has no record, or its record is final: the agent was never offered the
+words and nobody owes them. A saved id is answered from its record before the
+agent asks whether it is closed, full or not ready.
+
 ## States and events
 
 ```mermaid
@@ -72,7 +77,8 @@ stateDiagram-v2
     Offering --> Ended: the process stopped
     Queued --> Ended: it ran
     Queued --> Owed: the process stopped, or a close for restart (Unknown)
-    Queued --> Ended: a close cut it before it ran (No)
+    Queued --> Owed: the turn ahead or the start failed and may be tried again (Unknown)
+    Queued --> Ended: any other cut before it ran (No)
     Owed --> Queued: recovery
 ```
 
@@ -83,9 +89,11 @@ stateDiagram-v2
 | a send is saved | its caller stops waiting | the message still runs once |
 | a save never answers | the same id is sent again | the saved record answers; a missing one is saved then |
 | a steer never gets an answer | the same id is sent again | still unknown; it is never queued or offered twice |
+| a message may have reached the agent | the same id comes from another sender, or as a send after a steer | the id is taken, and the answer stays unknown |
 | the process stops while a steer is offered | it starts again | the message is not offered again |
 | the process stops with a message queued | it starts again | the message is owed and runs once |
 | a message waits | a close for restart | it is owed, so the answer is unknown; recovery runs it once |
+| a message waits | the turn ahead of it, or the start, fails | owed if that failure may be tried again, else it never ran |
 | a message waits | any other cutting close | it never ran and never will: nothing happened |
 | an answer of nothing happened | the words go out under a new id | the agent gets them once in total |
 

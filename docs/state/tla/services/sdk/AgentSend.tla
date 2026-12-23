@@ -48,11 +48,12 @@ Run ==
   /\ place = "Queued" /\ ~down /\ effects' = effects + 1 /\ place' = "Ended"
   /\ UNCHANGED <<call, record, fresh, down>>
 
-\* A close cuts a message that waits. After a close for restart it is still owed.
-CloseCuts(restart) ==
+\* A message that waits is cut: by a close, or because the turn ahead of it or the
+\* start failed. A close for restart and a failure worth retrying leave it owed.
+CutWaiting(owed) ==
   /\ place = "Queued" /\ ~down /\ down' = TRUE
-  /\ place' = IF restart THEN "Owed" ELSE "Ended"
-  /\ call' = IF call = "Gone" THEN call ELSE IF restart THEN "Unknown" ELSE "No"
+  /\ place' = IF owed THEN "Owed" ELSE "Ended"
+  /\ call' = IF call = "Gone" THEN call ELSE IF owed THEN "Unknown" ELSE "No"
   /\ UNCHANGED <<record, effects, fresh>>
 CallerLeaves ==
   /\ call = "Waiting" /\ call' = "Gone" /\ UNCHANGED <<record, place, effects, fresh, down>>
@@ -76,14 +77,19 @@ SameIdAgain ==
      \/ /\ record = "No" /\ place = "Refused" /\ record' = "Saved" /\ place' = First
         /\ call' = IF steering THEN "Waiting" ELSE "Ok"
   /\ UNCHANGED <<effects, fresh, down>>
+\* The same id with another sender, mode or facts. The id is taken, and the words
+\* saved under it may have reached the agent.
+SameIdOtherwise ==
+  /\ call \in {"Unknown", "Gone"} /\ ~down /\ record = "Saved" /\ call' = "Unknown"
+  /\ UNCHANGED <<record, place, effects, fresh, down>>
 FreshId ==
   /\ call = "No" /\ ~fresh /\ ~down /\ fresh' = TRUE /\ effects' = effects + 1
   /\ UNCHANGED <<call, record, place, down>>
 
 Next ==
   \/ Refuse \/ SaveOk \/ SaveRefused \/ SaveUnanswered \/ AgentTakes \/ AgentDeclines
-  \/ NotHandedOver \/ AgentSilent \/ Run \/ CloseCuts(TRUE) \/ CloseCuts(FALSE) \/ CallerLeaves \/ GoesDown \/ ComesBack
-  \/ SameIdAgain \/ FreshId
+  \/ NotHandedOver \/ AgentSilent \/ Run \/ CutWaiting(TRUE) \/ CutWaiting(FALSE) \/ CallerLeaves \/ GoesDown \/ ComesBack
+  \/ SameIdAgain \/ SameIdOtherwise \/ FreshId
 Spec == Init /\ [][Next /\ UNCHANGED steering]_vars
 
 TypeOK ==

@@ -82,13 +82,14 @@ could not be started again.
 
 ## What each handle answers
 
-A sent message is refused with `Closed` once somebody asked for a close. An agent
-that is `Stuck` because its program failed answers `NotReady` with that failure,
-so a caller can still tell a sign-in from a program that exited.
+A new message is refused with `Closed` once somebody asked for a close. When a
+failure ended the agent instead, it answers `NotReady` with that failure, also
+after its cleanup finished, so a caller can still tell a sign-in from a program
+that exited. A message whose id is already saved is answered from its record.
 
 | Call | Open | Draining | Closing or Stuck | Closed |
 | --- | --- | --- | --- | --- |
-| `send`, `steer` | taken | `Closed` | `Closed`, or `NotReady` with the failure | `Closed` |
+| `send`, `steer` | taken | `Closed` | `Closed`, or `NotReady` with the failure | the same |
 | `turn.next`, `turn.result` | events, then the result | the same | the same | what is left, then the result |
 | `turn.stop` | stops that turn | stops that turn | the turn has already ended | the turn has already ended |
 | `queue().list` | the queue | the queue | empty | empty |

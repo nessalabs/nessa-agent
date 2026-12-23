@@ -104,7 +104,7 @@ Each becomes a requirement above in the pull request that makes it true.
 | EMBED-010: A closed agent stays closed. | builder and handles | engine test over every handle's calls |
 | EMBED-011: Every public name of nessa-sdk is on a checked list, documented, and usable without another Nessa crate. | public surface | a test that reads the list, `deny(missing_docs)`, and an example built outside the workspace |
 | EMBED-012: nessa-server uses only names from nessa-sdk's root and the listed ports. | callers | the architecture check |
-| EMBED-013: Whether a failed turn is owed, blocks an immediate resume, or hit a usage limit is the same answer as today for every failure that can be built. | errors | old against new over every shape, before `AgentError` goes; and a save and load of every `TurnError` |
+| EMBED-013: Whether a failed turn is owed, blocks an immediate resume, or hit a usage limit is the same answer as today for every saved turn that can be built. | errors | the decision on the whole record (`resumption.rs`), old against new over every shape and cause, before `AgentError` goes; and a save and load of every `TurnError` |
 
 ## Errors
 
@@ -114,11 +114,12 @@ Each becomes a requirement above in the pull request that makes it true.
 nothing can still happen, `Unknown` otherwise. "It happened, but its record was
 not saved" is also `Unknown`, because repeating it would do it twice. So is a turn
 that is still owed: recovery may run it, so sending it again could run it twice.
+The answer comes from the saved record and not from the name of the variant.
 
 | Type | Returned by | Variants | `applied()` |
 | --- | --- | --- | --- |
 | `StartError` | `builder.open`, `builder.start`, `agent.start` | `Failed(StartFault)`, `Left { fault, agent }` | `No` for `Failed`: everything was released |
-| `SendError` | `send`, `steer` | `Closed`, `NotReady`, `Full`, `Refused`, `HostRefused`, `HostUnavailable`, `IdTaken`, `NotSaved`, `NotHandedOver`, `CutOff`, `Unanswered`, `Unresolved`, `Unrecorded` | `Unknown` for the last four, and for `NotSaved` when the save may still land |
+| `SendError` | `send`, `steer` | `Closed`, `NotReady`, `Full`, `Refused`, `HostRefused`, `HostUnavailable`, `IdTaken`, `NotSaved`, `NotHandedOver`, `CutOff`, `Unanswered`, `Unresolved`, `Unrecorded` | `Unknown` for the last four, for `IdTaken`, and for `NotSaved` when the save may still land |
 | `TurnError` | `turn.result` | `Closed`, `NotStarted(StartFault)`, `Refused`, `HookRefused`, `Provider`, `OutputLimit`, `Unsaved(StorageError)`, `Unrecorded`, `Interrupted`, `AfterEnd` | `No` only when the turn never reached the agent and is not owed; that can be so for the first four |
 | `StopError` | `turn.stop` | `Unsupported`, `NotRunning`, `Provider`, `Unrecorded` | `No` for the first two |
 | `QueueError` | `queue().reorder`, `remove` | `Closed`, `NotQueued`, `OrderChanged`, `Unrecorded` | `No` for the first three |
@@ -128,7 +129,8 @@ that is still owed: recovery may run it, so sending it again could run it twice.
 | `CloseError` | `close` | `Kept`, `Unrecorded` | always `Unknown` |
 
 `SendError::CutOff` is a steer that a close interrupted after it was saved.
-`SendError::Closed` is only ever answered before a save. `NotHandedOver` says why:
+`SendError::Closed` is only ever answered before a save. `IdTaken` is `Unknown` because
+the words saved under that id may have reached the agent. `NotHandedOver` says why:
 the agent cannot be steered, is busy with another steer, or could not be reached.
 What happens to such a steer does not change here: it ends and is not queued.
 
@@ -139,7 +141,9 @@ A host decides three things from a failed turn: whether it is still owed
 (`leaves_work_owed`), whether to hold off resuming it
 (`blocks_immediate_resume`), and which usage limit it hit (`usage_limit`). All
 three move to `TurnError` under names a reader can guess: `owed()`,
-`waits_before_resume()` and `usage_limit()`.
+`waits_before_resume()` and `usage_limit()`. Whether a cut turn is owed depends on
+why it was cut, which the saved scheduling step holds. So `TurnError::Closed` and
+`NotStarted` carry that cause, taken from the saved step when a session is loaded.
 
 `CloseError` carries the same report that a good close returns, so a caller
 always learns what was released and what was not.
@@ -156,7 +160,7 @@ operations cannot produce.
 | `ProviderFault` | what went wrong with the agent program | `SignIn`, `UsageLimit`, `Refused`, `Lost`, `BrokeProtocol`, `Silent`, `Exited`, `Overran` |
 | `EvidenceFault` | which required record is missing | `Audit`, `Store` |
 | `Leftover` | what could not be released | `Program`, `ExecutableUse` |
-| `NotReady` | why the agent cannot take a call now | `NotStarted`, `Starting`, `Failed(StartFault)` |
+| `NotReady` | why the agent cannot take a call now | `NotStarted`, `Starting`, `Failed(StartFault)`; a send is queued in the first two, so `SendError` carries the `StartFault` alone |
 | `Aftermath` | what else failed after the first failure | at most one `ProviderFault`, one `EvidenceFault`, one `Leftover`, and the failed hooks |
 
 `Aftermath` replaces today's five variants that box another `AgentError`. Those
@@ -191,7 +195,7 @@ beside the ports. The other operation types live in the engine.
 | `StorageDuringClose` | `CloseError::Unrecorded` |
 | `Storage` | `StartFault::Store`, `SendError::NotSaved`, `TurnError::Unsaved`, `RecoveryError::NotSaved`; `EvidenceFault::Store` elsewhere |
 | `StorageInitialization` | `StartFault::Store`, in `StartError::Left` when the release failed too |
-| `StorageAfterExecution` | `TurnError::AfterEnd` |
+| `StorageAfterExecution` | `TurnError::AfterEnd`; `SendError::Unrecorded` for a steer |
 | `Unsupported` | `Unsupported` in `StartFault`, `StopError`, `SettingsError`; `SendError::NotHandedOver` for a steer |
 | `InvalidInput` | `InputRefusal::Invalid`; `StartFault::Input` for a prompt; `ReviewError::Invalid`; `SettingsError::Refused`; `QueueError::NotQueued` or `OrderChanged` |
 | `RefusedAfterSave` | `SendError::HostRefused` |
@@ -242,7 +246,8 @@ turn whose required record is missing is never reported as a success.
 | `recovery()` | `owed_turns`, `resume_turn`, `resume_turn_at`, `decline_turn`, `retry_declined_turns`, `retry_cancelled_receipts` | `list`, `resume`, `decline`, `retry` |
 | `session()` | `session_manager` | reading history, notes and leases: only what callers use today |
 
-`session()` is not in the shared contract. nessa-conversation reaches through
+Opening and starting apart (`open()`) is an addition to the shared contract, which
+names one finishing method. `session()` is not in the shared contract either. nessa-conversation reaches through
 `session_manager()` in 45 places, mostly to read a snapshot, so the accessor
 cannot go until something narrower takes its place. Its calls are listed by name
 in the public surface file, and the list may only shrink.
@@ -295,6 +300,11 @@ It also showed that a second gap in a turn's events could go untold with every
 rule still passing. The model now names every missed event. The error table was
 checked by reading producers, not every one of them; the compiler does the rest
 when `AgentError` is deleted.
+
+A second round found that `applied()` had been given to names and not to what the
+record says: a taken id and a turn cut by a failure ahead of it could both be
+answered "nothing happened" wrongly. The rule is now stated on the record, and
+the model has both cases. It also kept the failure's cause after a clean close.
 
 ## Verification
 
