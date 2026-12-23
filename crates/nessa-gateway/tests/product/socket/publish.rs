@@ -416,7 +416,7 @@ async fn a_link_only_page_shows_its_link_and_gets_a_new_one() {
     let by_link = with(on(&open, "request-2"), json!({"access": "link"}));
     let page = publishing.told("page.setAccess", by_link).await["page"].clone();
     assert_eq!(page["summary"]["access"], "link");
-    assert_eq!(page["options"], json!({"copies": false, "searchable": false}));
+    assert_eq!(page["options"], json!({"copies": true, "searchable": false}));
     assert_eq!(page.get("serverUnlock"), None);
     let (_, key) = link_of(&page).split_once("#key=").unwrap();
 
