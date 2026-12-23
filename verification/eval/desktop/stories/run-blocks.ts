@@ -196,29 +196,9 @@ export default story(
       .getAttribute("data-run-exit")
     assert.notEqual(stoppedExit, "0", "stopped run does not report exit 0")
 
-    await waits.locator("[data-run-button]").click()
-    await waitFor(
-      async () =>
-        (await client.terminals.list()).filter(
-          (each) => each.kind === "run" && each.conversationId === chatId,
-        ).length,
-      (count) => count === runs.length + 2,
-      abort,
-      "Run again to start a new run",
-    )
-    await waitFor(
-      () => waits.getAttribute("data-run-state"),
-      (state) => state === "running",
-      abort,
-      "the window to show the new run",
-    )
-
     const panesBefore = await page.locator(PANE).count()
     const terminalPane = page.locator(".workspace-terminal-pane")
-    for (const { block, run } of [
-      { block: waits, run: "a running Run" },
-      { block: prints, run: "an ended Run" },
-    ]) {
+    const openBesideAndClose = async (block: Locator, run: string, after: string) => {
       await block.getByRole("button", { name: "Open Beside" }).click()
       await waitFor(
         () => terminalPane.count(),
@@ -245,11 +225,31 @@ export default story(
           panes: await terminalPane.count(),
           state: await block.getAttribute("data-run-state"),
         }),
-        ({ panes, state }) => panes === 0 && state !== "running",
+        ({ panes, state }) => panes === 0 && state === after,
         abort,
-        `closing the pane to end ${run}`,
+        `closing the pane to leave ${run} ${after}`,
       )
     }
+
+    await openBesideAndClose(prints, "an ended Run", "idle")
+
+    await waits.locator("[data-run-button]").click()
+    await waitFor(
+      async () =>
+        (await client.terminals.list()).filter(
+          (each) => each.kind === "run" && each.conversationId === chatId,
+        ).length,
+      (count) => count === runs.length + 1,
+      abort,
+      "Run again to start a new run",
+    )
+    await waitFor(
+      () => waits.getAttribute("data-run-state"),
+      (state) => state === "running",
+      abort,
+      "the window to show the new run",
+    )
+    await openBesideAndClose(waits, "a running Run", "exited")
 
     for (const each of await client.terminals.list()) {
       if (each.kind === "run" && each.conversationId === chatId) {
