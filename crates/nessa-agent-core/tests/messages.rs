@@ -219,3 +219,41 @@ fn spec_embed_014_a_stop_saved_after_a_failed_ending_ends_the_retry() {
     run(&mut messages, "a", &[Step::StopAsked(Cause::Stopped)]);
     assert!(owed(&messages, &[]).is_empty());
 }
+
+#[test]
+fn spec_embed_014_messages_cut_in_the_queue_and_resumed_are_let_go() {
+    for last in [DONE, ran_into(RETRYABLE), ran_into(LIMIT)] {
+        let mut messages = Messages::default();
+        for id in 0..500_u32 {
+            messages.admit(id, Sent::Queued, true).unwrap();
+            messages
+                .step(&id, Step::Ended(Cause::Restart), true)
+                .unwrap();
+            messages.resume(&id, true).unwrap();
+            for step in last {
+                messages.step(&id, step, true).unwrap();
+            }
+            messages.release(|_| false);
+            assert!(messages.kept() <= 1);
+        }
+    }
+}
+
+#[test]
+fn spec_embed_014_an_owed_message_can_be_ended_without_a_decline() {
+    let mut messages = session(&[("a", Sent::Queued, &CUT)]);
+    run(&mut messages, "a", &[Step::Ended(Cause::Final)]);
+    assert!(owed(&messages, &[]).is_empty());
+    assert_eq!(messages.fate(&"a").unwrap().applied(), Applied::Unknown);
+}
+
+#[test]
+fn spec_embed_014_a_failure_behind_a_finished_message_is_let_go() {
+    let mut messages = session(&[
+        ("a", Sent::Queued, &ran_into(RETRYABLE)),
+        ("b", Sent::Queued, &DONE),
+    ]);
+    messages.release(|_| false);
+    assert!(messages.fate(&"a").is_none());
+    assert_eq!(messages.kept(), 1);
+}

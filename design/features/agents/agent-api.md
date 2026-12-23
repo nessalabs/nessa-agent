@@ -205,15 +205,15 @@ An entry can go only when nothing that can still happen could make its message
 owed: its own turns ended for good, or a failure cut it and a later message has
 since ended for good and can no longer change. A later message that is only live
 does not free it. It also stays while it can still rule out or hold back another
-message, as the newest message, the newest one that ended for good, or a usage
-limit does. Loading a session reads its history once.
+message, as the newest one that ended for good or hit a usage limit does. Where the
+newest message stands is one number, kept without its entry. Loading a session reads its history once.
 
 The states and steps are `Fate`, `Step` and `Cause` in
 [`fate.rs`](../../../crates/nessa-agent-core/src/fate.rs), and what later messages do is
 [`messages.rs`](../../../crates/nessa-agent-core/src/messages.rs). `resumption.rs` still
-decides in production until it moves onto them. Six Kani proofs cover one step from
+decides in production until it moves onto them. Seven Kani proofs cover one step from
 every valid state: the state stays valid, a refused step changes nothing, nothing
-follows a `No`, only an owed ending is resumed, a later message or a live turn only
+follows a `No`, an ending that owes nothing stays so, only an owed ending is resumed, a later message or a live turn only
 takes an answer away, and one more fault only takes the retry away.
 
 The [comparison](../../../crates/nessa-sdk/tests/application/agent_execution/fates.rs)

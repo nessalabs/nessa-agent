@@ -3,9 +3,9 @@
 //! A later message can rule out retrying an earlier failure, and a usage limit
 //! can hold back what waited behind it. Both are judged here, over one
 //! fixed-size entry for each original message. [`Messages::release`] lets an
-//! entry go once nothing can make it owed and it affects no other message, so a
-//! session keeps what is live, what is owed, the newest message that moved on
-//! for good, and what came after that one.
+//! entry go once nothing can make it owed and it affects no other message. What
+//! stays is what may still get a step, what is owed, and the newest message that
+//! moved the session on for good.
 //!
 //! With `n` messages kept, a step, a new message and [`Messages::release`] are
 //! `O(n)`, and [`Messages::owed`] is `O(n log n)`.
@@ -117,8 +117,7 @@ impl<Id: PartialEq> Messages<Id> {
             .kept
             .iter()
             .filter_map(|entry| {
-                let overtaken = moved_on.is_some_and(|later| later.first > entry.newest)
-                    || (entry.newest > entry.first && self.newest_message > Some(entry.newest));
+                let overtaken = self.is_overtaken(entry, moved_on.map(|later| later.first));
                 let owing = entry.fate.owing(overtaken, live(&entry.id))?;
                 let behind_a_failure = owing
                     == Owing::Resume {
@@ -142,23 +141,34 @@ impl<Id: PartialEq> Messages<Id> {
     /// by this process, or by one that picks up a stop it had prepared. That is
     /// not `live`: a settled message can stay live for as long as its agent does.
     pub fn release(&mut self, may_step: impl Fn(&Id) -> bool) {
+        let still_owed = |entry: &Entry<Id>, past| {
+            let overtaken = self.is_overtaken(entry, past);
+            entry.fate.owing(overtaken, false).is_some()
+        };
         let past = self
             .kept
             .iter()
             .rev()
-            .find(|entry| {
-                !may_step(&entry.id)
-                    && entry.fate.moved_on(false)
-                    && entry.fate.owing(false, false).is_none()
-            })
+            .filter(|entry| !may_step(&entry.id) && entry.fate.moved_on(false))
+            .find(|entry| !still_owed(entry, None))
             .map(|entry| entry.first);
-        self.kept.retain(|entry| {
-            let still_judged = past.is_none_or(|past| entry.newest >= past);
-            (entry.fate.takes_a_place() && still_judged)
-                || may_step(&entry.id)
-                || entry.fate.owing(true, false).is_some()
-                || entry.fate.awaits_its_ending()
-        });
+        let keep: Vec<_> = self
+            .kept
+            .iter()
+            .map(|entry| {
+                Some(entry.first) == past
+                    || still_owed(entry, past)
+                    || entry.fate.awaits_its_ending()
+                    || may_step(&entry.id)
+            })
+            .collect();
+        let mut keep = keep.into_iter();
+        self.kept.retain(|_| keep.next().unwrap_or(true));
+    }
+
+    fn is_overtaken(&self, entry: &Entry<Id>, moved_on: Option<u64>) -> bool {
+        let resumed = entry.newest > entry.first;
+        moved_on > Some(entry.newest) || (resumed && self.newest_message > Some(entry.newest))
     }
 
     fn next_turn(&mut self) -> u64 {

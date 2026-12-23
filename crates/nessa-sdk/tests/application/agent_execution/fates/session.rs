@@ -451,7 +451,7 @@ impl Session {
             Event::Edge(stage, why) => {
                 let after_its_ending = *why == SchedulingCause::NotResumed;
                 let allowed = if after_its_ending {
-                    turn.declined && ended || (!turn.live && !ended && owed_now)
+                    (ended && (turn.declined || owed_now)) || (!turn.live && owed_now)
                 } else if turn.live {
                     !ended && *why != SchedulingCause::Interrupted
                 } else {

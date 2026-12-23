@@ -102,6 +102,16 @@ fn proof_embed_006_nothing_follows_a_no() {
 }
 
 #[kani::proof]
+fn proof_embed_014_an_ending_that_owes_nothing_stays_so() {
+    let before = valid();
+    kani::assume(before.ended_owing_nothing());
+    let mut after = before;
+    let _ = after.step(step(), kani::any());
+    assert!(after.ended_owing_nothing());
+    kani::cover!(after != before);
+}
+
+#[kani::proof]
 fn proof_embed_014_only_an_owed_ending_is_resumed() {
     let before = valid();
     let mut after = before;

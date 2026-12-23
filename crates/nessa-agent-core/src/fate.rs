@@ -186,8 +186,9 @@ pub struct Fate {
 }
 
 impl Fate {
-    /// A message whose first turn was admitted. `saved` is whether that is in
-    /// the store.
+    /// A message whose first turn was admitted. `saved` is whether the store
+    /// confirmed it. A step whose save failed counts as lost for good, even if a
+    /// later save carries it: only reading the store again can say otherwise.
     pub fn new(sent: Sent, saved: bool) -> Self {
         Self {
             sent,
@@ -344,11 +345,6 @@ impl Fate {
         matches!(self.turn.result, Some(Outcome::Failed(faults)) if faults.is_limit())
     }
 
-    /// Whether another message is judged by this one, or this one by another.
-    pub(crate) fn takes_a_place(&self) -> bool {
-        self.sent != Sent::Immediate
-    }
-
     /// Whether the host declined it and the ending that says so is still to be
     /// saved.
     pub(crate) fn awaits_its_ending(&self) -> bool {
@@ -387,6 +383,10 @@ impl Fate {
             resumed: kani::any(),
             unsaved: kani::any(),
         }
+    }
+
+    pub(crate) fn ended_owing_nothing(&self) -> bool {
+        self.turn.end.is_some() && self.owing(false, false).is_none()
     }
 
     pub(crate) fn holds(&self) -> bool {
