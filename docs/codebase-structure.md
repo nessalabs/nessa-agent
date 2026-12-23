@@ -3440,6 +3440,13 @@ Cloud or could not open its records, and publishing puts nothing live while the
 gate has nobody to ask. The keys of private pages come from shared documents;
 when those could not start, `PageKeysNotReady` refuses what needs a key.
 
+## Keys of cloud machines
+
+[`nessa-machine-keys`](../crates/nessa-machine-keys/src/lib.rs) keeps which keys
+of cloud machines were given up, in SQLite on one computer and Postgres for a
+team. It is the `IRetiredKeys` that workspace-sdk's `CloudMachines` asks. Its
+rules are [keys of machines that were given up](../design/features/gateway/machine-keys.md).
+
 ## Cloud copies
 
 A computer's encrypted copies in Nessa Cloud are made, removed and read by
