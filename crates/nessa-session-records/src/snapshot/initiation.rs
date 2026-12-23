@@ -104,5 +104,5 @@ impl Initiator {
 }
 
 #[cfg(test)]
-#[path = "../../tests/session_storage/shared_initiation.rs"]
+#[path = "../../tests/session_records/shared_initiation.rs"]
 mod tests;

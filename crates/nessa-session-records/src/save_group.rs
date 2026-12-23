@@ -11,9 +11,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-pub(super) const HEADER_BYTES: usize = 136;
-pub(super) const EMPTY_CHAIN: [u8; 32] = [0; 32];
-pub(super) fn validate_unit_payload(payload: &[u8]) -> Result<(), StorageError> {
+pub const HEADER_BYTES: usize = 136;
+pub const EMPTY_CHAIN: [u8; 32] = [0; 32];
+pub fn validate_unit_payload(payload: &[u8]) -> Result<(), StorageError> {
     if payload.len() > super::stream_fact::MAX_BODY_BYTES - HEADER_BYTES {
         return Err(StorageError::TooLarge);
     }
@@ -23,7 +23,7 @@ pub(super) fn validate_unit_payload(payload: &[u8]) -> Result<(), StorageError> 
 // The field declaration generates both serde's typed wire contract and the
 // preflight resource map. Consumers never restate keys or array widths.
 #[derive(Clone, Copy)]
-pub(super) enum MetadataValueKind {
+pub(crate) enum MetadataValueKind {
     Identity,
     FixedBytes(usize),
     Number,
@@ -48,7 +48,7 @@ macro_rules! checkpoint_metadata {
             $($field_visibility $field: $field_type),*
         }
         impl $name {
-            pub(super) fn field_kind(key: &str) -> Option<MetadataValueKind> {
+            pub(crate) fn field_kind(key: &str) -> Option<MetadataValueKind> {
                 match key {
                     $(stringify!($field) => Some(<$field_type as MetadataValue>::KIND)),*,
                     _ => None,
@@ -59,26 +59,26 @@ macro_rules! checkpoint_metadata {
 }
 checkpoint_metadata! {
     #[derive(Debug, PartialEq, Eq)]
-    pub(super) struct SaveIdentity {
+    pub struct SaveIdentity {
         stream: [u8; 32],
         incarnation: [u8; 16],
-        pub(super) base: u64,
-        pub(super) generation: u64,
+        pub base: u64,
+        pub generation: u64,
     }
 }
 impl MetadataValue for SaveIdentity {
     const KIND: MetadataValueKind = MetadataValueKind::Identity;
 }
 impl SaveIdentity {
-    pub(super) fn matches_stream(&self, stream: &StreamKey) -> bool {
+    pub fn matches_stream(&self, stream: &StreamKey) -> bool {
         self.stream == Sha256::digest(stream.id.as_str().as_bytes()).as_slice()
             && self.incarnation == stream.incarnation.0
     }
-    pub(super) fn matches_scope(&self, stream: &str, incarnation: &str) -> bool {
+    pub(crate) fn matches_scope(&self, stream: &str, incarnation: &str) -> bool {
         self.stream == Sha256::digest(stream.as_bytes()).as_slice()
             && Uuid::parse_str(incarnation).is_ok_and(|id| id.as_bytes() == &self.incarnation)
     }
-    pub(super) fn binding(binding: &SessionSaveGeneration) -> Result<Self, StorageError> {
+    pub fn binding(binding: &SessionSaveGeneration) -> Result<Self, StorageError> {
         let SessionSaveBackend::Record {
             stream,
             incarnation,
@@ -96,19 +96,14 @@ impl SaveIdentity {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Header {
-    pub(super) identity: SaveIdentity,
-    pub(super) ordinal: u64,
-    pub(super) previous: [u8; 32],
-    pub(super) payload: [u8; 32],
+pub struct Header {
+    pub identity: SaveIdentity,
+    pub ordinal: u64,
+    pub previous: [u8; 32],
+    pub payload: [u8; 32],
 }
 impl Header {
-    pub(super) fn unit(
-        identity: SaveIdentity,
-        ordinal: u64,
-        previous: [u8; 32],
-        payload: &[u8],
-    ) -> Self {
+    pub fn unit(identity: SaveIdentity, ordinal: u64, previous: [u8; 32], payload: &[u8]) -> Self {
         Self {
             identity,
             ordinal,
@@ -116,7 +111,7 @@ impl Header {
             payload: Sha256::digest(payload).into(),
         }
     }
-    pub(super) fn encode(&self, payload: &[u8]) -> Vec<u8> {
+    pub fn encode(&self, payload: &[u8]) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(HEADER_BYTES + payload.len());
         bytes.extend_from_slice(&self.identity.stream);
         bytes.extend_from_slice(&self.identity.incarnation);
@@ -128,7 +123,7 @@ impl Header {
         bytes.extend_from_slice(payload);
         bytes
     }
-    pub(super) fn decode(bytes: &[u8]) -> Result<Self, StorageError> {
+    pub fn decode(bytes: &[u8]) -> Result<Self, StorageError> {
         if bytes.len() < HEADER_BYTES {
             return Err(invalid());
         }
@@ -144,7 +139,7 @@ impl Header {
             payload: bytes[104..136].try_into().map_err(|_| invalid())?,
         })
     }
-    pub(super) fn chain(&self, payload_length: u64) -> [u8; 32] {
+    pub fn chain(&self, payload_length: u64) -> [u8; 32] {
         let mut hash = Sha256::new();
         hash.update(self.encode(&[]));
         hash.update(payload_length.to_be_bytes());
@@ -158,7 +153,7 @@ struct Extent {
     complete: bool,
 }
 checkpoint_metadata! {
-    pub(super) struct GroupCheckpoint {
+    pub(crate) struct GroupCheckpoint {
         identity: SaveIdentity,
         count: u64,
         chain: [u8; 32],
@@ -182,7 +177,7 @@ impl GroupCheckpoint {
 }
 
 #[derive(Clone)]
-pub(super) struct GroupProgress {
+pub struct GroupProgress {
     extent: Option<Extent>,
     published: u64,
     prefix: Vec<u8>,
@@ -191,7 +186,7 @@ pub(super) struct GroupProgress {
     checkpoint: Option<GroupCheckpoint>,
 }
 impl GroupProgress {
-    pub(super) fn after(published: u64) -> Self {
+    pub fn after(published: u64) -> Self {
         Self {
             extent: None,
             published,
@@ -201,13 +196,13 @@ impl GroupProgress {
             checkpoint: None,
         }
     }
-    pub(super) fn allocation_bytes(&self) -> usize {
+    pub(crate) fn allocation_bytes(&self) -> usize {
         self.prefix.capacity()
     }
-    pub(super) fn checkpoint(&self) -> Option<GroupCheckpoint> {
+    pub(crate) fn checkpoint(&self) -> Option<GroupCheckpoint> {
         self.checkpoint.clone()
     }
-    pub(super) fn restore(
+    pub(crate) fn restore(
         published: u64,
         checkpoint: Option<GroupCheckpoint>,
         stream: &str,
@@ -236,7 +231,7 @@ impl GroupProgress {
         }
         Ok(progress)
     }
-    pub(super) fn open_completion(&self) -> Option<(u64, Vec<u8>)> {
+    pub fn open_completion(&self) -> Option<(u64, Vec<u8>)> {
         let extent = self.extent.as_ref().filter(|extent| !extent.complete)?;
         let count = extent.group.count;
         let header = Header::unit(
@@ -247,18 +242,18 @@ impl GroupProgress {
         );
         Some((count, header.encode(&[])))
     }
-    pub(super) fn is_unfinished(&self) -> bool {
+    pub(crate) fn is_unfinished(&self) -> bool {
         self.extent.as_ref().is_some_and(|extent| !extent.complete)
     }
-    pub(super) fn published(&self) -> u64 {
+    pub fn published(&self) -> u64 {
         self.published
     }
-    pub(super) fn reset_frame(&mut self) {
+    pub fn reset_frame(&mut self) {
         self.prefix.clear();
         self.hash = Sha256::new();
         self.payload_length = 0;
     }
-    pub(super) fn piece(&mut self, mut bytes: &[u8]) -> Result<(), StorageError> {
+    pub fn piece(&mut self, mut bytes: &[u8]) -> Result<(), StorageError> {
         let take = bytes.len().min(HEADER_BYTES - self.prefix.len());
         self.prefix.extend_from_slice(&bytes[..take]);
         bytes = &bytes[take..];
@@ -270,7 +265,7 @@ impl GroupProgress {
         Ok(())
     }
     /// Header digest and ordinal, without changing lineage.
-    pub(super) fn sound_header(&self, key: &FactKey) -> Result<Header, StorageError> {
+    pub(crate) fn sound_header(&self, key: &FactKey) -> Result<Header, StorageError> {
         let header = Header::decode(&self.prefix)?;
         if key.ordinal() != header.ordinal
             || self.hash.clone().finalize().as_slice() != header.payload
@@ -282,7 +277,7 @@ impl GroupProgress {
     /// Accept a sound header whose chain does not follow, so a later unit of
     /// this chat can apply. A header for another base or generation pair is
     /// refused here; the caller skips it.
-    pub(super) fn adopt(
+    pub(crate) fn adopt(
         &mut self,
         key: &FactKey,
         position: u64,
@@ -322,11 +317,7 @@ impl GroupProgress {
         self.reset_frame();
         Ok(header)
     }
-    pub(super) fn complete(
-        &mut self,
-        key: &FactKey,
-        position: u64,
-    ) -> Result<Header, StorageError> {
+    pub fn complete(&mut self, key: &FactKey, position: u64) -> Result<Header, StorageError> {
         let header = self.sound_header(key)?;
         let same = self
             .extent

@@ -543,19 +543,19 @@ fn decode_wire_change(
     }
 }
 
-pub(crate) fn encode_batch(changes: &[SessionChange]) -> Result<Vec<u8>, StorageError> {
+pub fn encode_batch(changes: &[SessionChange]) -> Result<Vec<u8>, StorageError> {
     SessionSaveUnit::check_changes(changes)?;
     let bytes = serde_json::to_vec(&WireBatch {
         schema_version: StorageError::SCHEMA_VERSION,
         changes: changes.iter().map(WireChange::from).collect(),
     })
     .map_err(corrupt)?;
-    super::super::save_group::validate_unit_payload(&bytes)?;
+    crate::save_group::validate_unit_payload(&bytes)?;
     super::decode::preflight_semantic_batch(bytes.as_slice())?;
     Ok(bytes)
 }
 
-pub(crate) fn decode_batch(
+pub fn decode_batch(
     bytes: &[u8],
     context: &ProviderContext,
 ) -> Result<Vec<SessionChange>, StorageError> {

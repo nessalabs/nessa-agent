@@ -45,7 +45,7 @@ A host calls the library. The library calls `ScopeAuthorizer`, `RecordSource` or
 | `crates/nessa-session-store/src/record.rs` | `append_encoded_batch` | Physical append of encoded records. |
 | `crates/nessa-session-store/src/record_source.rs` | `NessaRecordSource::head`, `page` | `RecordSource` over committed frames. Worker commands `Head` and `Page`. |
 | `crates/nessa-session-store/src/record_changes.rs` | `RecordChanges` | Wakes in-process subscribers after a commit. |
-| `crates/nessa-session-store/src/transcript.rs` | `TranscriptFold::apply`, `downloaded`, `applied` | Semantic fold and the two cursors. |
+| `crates/nessa-session-records/src/transcript.rs` | `TranscriptFold::apply`, `downloaded`, `applied` | Semantic fold and the two cursors. |
 | `crates/nessa-conversation-stores/src/infrastructure/catalogue_source.rs` | `NessaCatalogueSource` | `CatalogueSource` over conversation metadata. |
 | `crates/nessa-conversation/src/application/record_read/read.rs` | record read use case | Admission and the tracked physical read for a receiver. |
 | `crates/nessa-gateway/src/product/record_read/dispatch.rs` | product dispatch | `conversation.recordsHead` and `conversation.recordsPage`. |
