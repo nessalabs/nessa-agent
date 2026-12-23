@@ -22,10 +22,10 @@ use nessa_compute::{
         Refusal, Regions,
     },
     infrastructure::{
-        lambda::{LambdaConfig, Pace},
-        LambdaAccount, LambdaKeys, LambdaProvider, SystemPrograms,
+        lambda::LambdaConfig, LambdaAccount, LambdaKeys, LambdaProvider, SystemPrograms,
     },
 };
+use nessa_lambda_client::Pace;
 use serde_json::{json, Value};
 use tempfile::TempDir;
 use zeroize::Zeroizing;
@@ -39,6 +39,8 @@ struct Cloud {
     keys: Vec<String>,
     refusals: VecDeque<(u16, Value)>,
 }
+
+const GOES_ON: u16 = 0;
 
 type Shared = Arc<Mutex<Cloud>>;
 
@@ -80,7 +82,7 @@ async fn serve(
     cloud
         .keys
         .push(headers["authorization"].to_str().unwrap().to_owned());
-    if let Some((status, refusal)) = cloud.refusals.pop_front() {
+    if let Some((status, refusal)) = cloud.refusals.pop_front().filter(|held| held.0 != GOES_ON) {
         return (StatusCode::from_u16(status).unwrap(), Json(refusal));
     }
     let data = match call.as_str() {
@@ -392,6 +394,20 @@ async fn spec_compute_011_a_stop_ends_the_rest_when_one_is_already_gone() {
 }
 
 #[tokio::test]
+async fn spec_compute_011_a_machine_that_goes_during_the_stop_is_not_found() {
+    let world = world(NO_PACE).await;
+    let machine = active(&world).await;
+    let gone = refusal("global/object-does-not-exist");
+    world.refuse(404, gone.clone());
+    world.refuse(GOES_ON, Value::Null);
+    world.refuse(404, gone);
+    assert_eq!(
+        world.provider.stop(&[machine.id]).await,
+        Err(ComputeError::NotFound)
+    );
+}
+
+#[tokio::test]
 async fn spec_compute_011_calls_keep_lambdas_pace() {
     let pace = Pace {
         call: Duration::from_millis(60),
@@ -513,6 +529,10 @@ fn spec_compute_013_a_key_is_never_sent_in_the_clear() {
         pace: NO_PACE,
     };
     let made = |api| LambdaProvider::new(config(api), Arc::new(Keys), Arc::new(SystemPrograms));
-    assert!(made("http://cloud.lambda.ai/api/v1").is_err());
+    let clear = made("http://cloud.lambda.ai/api/v1").err();
+    assert!(matches!(
+        clear,
+        Some(ComputeError::Refused(Refusal::Rejected(_)))
+    ));
     assert!(made("https://cloud.lambda.ai/api/v1").is_ok());
 }
