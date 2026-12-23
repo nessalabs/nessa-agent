@@ -38,8 +38,10 @@ precedes macOS recovery and shared writes, separate from registration locking.
 [Product dispatch](../crates/nessa-gateway/src/product/provider_probe.rs)
 owns admission and delivery of the [provider probe](../protocol/providers/README.md#gateway-probe).
 The [provider host](../crates/nessa-gateway/src/providers/mod.rs) validates the
-handshake. Its local adapter and the local team host share the
-[supervised process adapter](../crates/nessa-gateway/src/core/infrastructure/process.rs).
+handshake. Its local adapter and the local team host start their programs
+through one port, [local programs](../crates/nessa-gateway/src/core/local_programs.rs),
+which nessa-server answers with the
+[process scope agent programs run in](../crates/nessa-server/src/infrastructure/local_programs.rs).
 The [socket tests](../crates/nessa-gateway/tests/product/socket/subscriptions/provider_probe.rs)
 launch a synthetic child and exercise admission and revocation.
 
@@ -1177,9 +1179,12 @@ The `nessa-gateway` crate (`crates/nessa-gateway/src/`) is the gateway's request
 path: the product socket and its routes (`product`), admission, the HTTP server
 (`server`), the gateway's features (agents, devices, webhooks, voice and
 the rest), and process infrastructure (`core`: logging, launch, shutdown).
-nessa-server is composition only: `composition/` reads configuration, wires the
+nessa-server is composition: `composition/` reads configuration, wires the
 gateway to its stores and features and starts it, `bootstrap.rs` runs the
-process, and the binaries live beside them. It re-exports the gateway's modules
+process, and the binaries live beside them. `infrastructure/` holds the gateway ports that
+only the agent program adapter can answer, because no other crate may name it:
+[starting a program](../design/features/agents/agent-programs.md) and running an
+account's sign-out. It re-exports the gateway's modules
 under their old paths, so composition code reads as it did. Tests that drive
 composition (`composition::cleanup_product`, the restore planner, webhook
 delivery through the product cleanup) stay in `crates/nessa-server/tests/`; the
@@ -2420,8 +2425,8 @@ launch from the resolved program and admits it at spawn under the catalog
 guard. Its `host_adapter/discovery.rs` follows the local desktop's admitted
 runtime and owns refresh timing and publication. Composition injects
 `host_adapter/installed_models.rs` through the worker's `ModelDiscovery`
-port. That adapter builds the launch and asks `LaunchedProvider::discover`
-for the default account's current credential and model choices.
+port. That adapter builds the launch with the default account's current
+credential and asks the agent program for its model choices.
 The SDK's `infrastructure/acp/vendors/discovery.rs` reads model
 choices without a prompt using the adapter's profile. The catalog service
 merges those choices after validating configured models and prices, then
@@ -2464,9 +2469,9 @@ the settled host runtime status for readiness and cold provider construction.
 Existing conversations retain their provider generation. A keyed agent signs in with its
 kept key first. When there is no key and its descriptor's `own_sign_in` is set,
 it signs in with its own login instead. The gateway vendor part
-(`agents/infrastructure/vendors/kiro.rs`) asks whether that login is there, and
-the launch hands the login folder, found with the SDK Kiro binding's
-`data_folder`, to that binding (`sign_in_folder`). Each open of a keyed agent
+(`agents/infrastructure/vendors/kiro.rs`) asks whether that login is there, in
+the environment the agent program's `own_login` gives, and the launch hands the
+login folder, found the same way, to the binding (`sign_in_folder`). Each open of a keyed agent
 records whether its binding carries the key or the login, so a share's billing
 follows the running process.
 

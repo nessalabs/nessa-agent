@@ -1341,7 +1341,7 @@ pub(super) mod build {
         },
         infrastructure::{
             acp::sessions::{AcpConfig, McpServerList, StandInSessions},
-            acp::vendors::BindingRequest,
+            acp::vendors::{AcpProgram, BindingRequest},
             clock::RuntimeClock,
         },
     };
@@ -1905,19 +1905,22 @@ pub(super) mod build {
         } = LaunchedProvider::launch(
             identity,
             dependencies.gate.clone(),
-            BindingRequest {
-                config: acp,
-                model,
-                limits,
-                audit: audit.clone(),
-                prompt: Some(prompt),
-                approval_mode,
-                native_hooks: dependencies.native_hooks.switch(agent),
-                state_directory,
-                sign_in_folder: environment.sign_in_folder.clone(),
-                admission: None,
-                standard,
-            },
+            Arc::new(AcpProgram::new(
+                agent,
+                BindingRequest {
+                    config: acp,
+                    model,
+                    limits,
+                    audit: audit.clone(),
+                    prompt: Some(prompt),
+                    approval_mode,
+                    native_hooks: dependencies.native_hooks.switch(agent),
+                    state_directory,
+                    sign_in_folder: environment.sign_in_folder.clone(),
+                    admission: None,
+                    standard,
+                },
+            )),
             match account {
                 _ if started != StartedSource::Default => None,
                 None => Some(dependencies.credentials.clone()),
