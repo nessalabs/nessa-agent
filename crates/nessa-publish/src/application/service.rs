@@ -1,15 +1,16 @@
 use std::future::Future;
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use nessa_cloud_contract::{Page, PageRole, PageStanding};
 use tokio::sync::OwnedMutexGuard;
 
 use super::{
     sightings::{Sight, Sightings},
     turns::Turns,
-    Accounts, After, ArtifactVersions, AuditRecord, Builder, Caller, DraftView, Found, FoundLive,
-    Ledger, LedgerUnavailable, Outcome, PageAct, PageKeys, PageView, PagesAudit, Session,
-    SharedContent,
+    AccountProblem, Accounts, After, ArtifactVersions, AuditRecord, Builder, Caller, DraftView,
+    Found, FoundLive, Ledger, LedgerUnavailable, Outcome, PageAct, PageKeys, PageView, PagesAudit,
+    Session, SharedContent,
 };
 use crate::domain::{link, Elsewhere, PageProblem, PageRecord, Refused, ServiceProblem};
 
@@ -26,8 +27,8 @@ pub struct World {
 
 pub struct Pages {
     pub(super) world: World,
-    turns: Turns,
-    pub(super) sightings: Sightings,
+    turns: Arc<Turns>,
+    pub(super) sightings: Arc<Sightings>,
 }
 
 #[derive(Clone)]
@@ -68,12 +69,34 @@ pub(super) fn person_of<'a>(everyone: &'a [Builder], account: &str) -> Option<&'
     everyone.iter().find(|person| person.account == account)
 }
 
+struct OneSignIn(Result<Session, AccountProblem>);
+
+#[async_trait]
+impl Accounts for OneSignIn {
+    async fn session(&self) -> Result<Session, AccountProblem> {
+        self.0.clone()
+    }
+}
+
 impl Pages {
     pub fn new(world: World) -> Self {
         Self {
             world,
-            turns: Turns::default(),
-            sightings: Sightings::default(),
+            turns: Arc::default(),
+            sightings: Arc::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn signed_in_as(&self, signed_in: Result<Session, AccountProblem>) -> Self {
+        let world = World {
+            accounts: Arc::new(OneSignIn(signed_in)),
+            ..self.world.clone()
+        };
+        Self {
+            world,
+            turns: self.turns.clone(),
+            sightings: self.sightings.clone(),
         }
     }
 

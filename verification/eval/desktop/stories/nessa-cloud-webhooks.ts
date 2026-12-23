@@ -19,7 +19,6 @@ import { openSettingsTab } from "../../src/window-settings.ts"
 import { sealTo } from "../hpke.ts"
 import { writeCloudConfig } from "../nessa-cloud-config.ts"
 import { returnFromSignIn } from "../sign-in-answer.ts"
-import { accountTokenFor } from "../stand-in-cloud.ts"
 import { settled } from "../conversations.ts"
 
 const ADMISSION_CONTEXT = Buffer.from("nessa-hooks-admission-v1\0", "utf8")
@@ -211,12 +210,7 @@ export default story(
           expiresAt: exp,
           hooksUrl: hooksOrigin,
           hooksAdmissionToken: admissionToken,
-          accountToken: accountTokenFor(
-            "user_eval_hooks_1",
-            gatewayKey,
-            realTimer().wallNow(),
-            issuerPriv,
-          ),
+          accountToken: "",
         })
         res.writeHead(302, { location }).end()
         return
@@ -341,7 +335,7 @@ export default story(
       )
       await signInFromWebhooks.click()
 
-      const googleBtn = page.locator('[data-nessa-cloud-provider="google"]')
+      const googleBtn = page.locator('[data-nessa-cloud="continue"]')
       await waitFor(
         () => googleBtn.count(),
         (count) => count === 1,

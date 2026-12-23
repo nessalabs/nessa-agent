@@ -675,10 +675,7 @@ async fn spec_ncloud_004_a_sign_in_survives_the_vault_and_stays_out_of_the_recor
     connections.ends_what_is_left().await;
     assert!(store.load(generation).await.unwrap().is_empty());
     session.close().unwrap();
-    assert_eq!(
-        store.load(generation).await.err(),
-        Some(StoreError::Locked)
-    );
+    assert_eq!(store.load(generation).await.err(), Some(StoreError::Locked));
 }
 
 #[tokio::test]
@@ -717,7 +714,10 @@ async fn spec_ncloud_005_the_browsers_answer_is_read_whole_or_not_at_all() {
     ] {
         let query = said(form);
         assert_eq!(query.state.as_deref(), Some("mine"));
-        assert_eq!((query.answer, query.error.as_deref()), (None, Some("invalid_request")));
+        assert_eq!(
+            (query.answer, query.error.as_deref()),
+            (None, Some("invalid_request"))
+        );
     }
     let two = said("state=theirs&state=mine");
     assert_eq!(two.error.as_deref(), Some("invalid_request"));
@@ -751,11 +751,7 @@ fn spec_ncloud_001_the_window_is_told_no_more_than_the_wire_holds() {
 fn spec_ncloud_001_an_address_said_twice_is_no_setting() {
     let released = include_str!("../../../../protocol/defaults/nessa-cloud.json");
     assert!(NessaCloudConfig::parse(released.as_bytes()).is_ok());
-    let twice = released.replacen(
-        '{',
-        r#"{"serviceUrl": "https://elsewhere.example","#,
-        1,
-    );
+    let twice = released.replacen('{', r#"{"serviceUrl": "https://elsewhere.example","#, 1);
     assert!(NessaCloudConfig::parse(twice.as_bytes()).is_err());
 }
 
@@ -810,7 +806,11 @@ async fn spec_ncloud_006_no_order_of_changes_forgets_a_sign_in() {
                 next.push((state.clone().has_ended(&id), without.clone()));
             }
             let refused = state.clone().is_refused(&id);
-            let kept = if state.uses(&id) { without } else { before.clone() };
+            let kept = if state.uses(&id) {
+                without
+            } else {
+                before.clone()
+            };
             next.push((refused, kept));
             next.push((state.clone().renews(token.clone()), before.clone()));
         }

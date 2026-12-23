@@ -2,9 +2,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use nessa_account_key::application::Holding;
-use nessa_account_key::infrastructure::cloud::{CallsWithPass, CloudCalls};
-use nessa_builders::infrastructure::{OneSignIn, WirePages};
+use nessa_account_key::application::{Holding, Pass};
+use nessa_account_key::infrastructure::cloud::CloudCalls;
+use nessa_builders::{
+    application::Pages as BuildersPages,
+    domain::PagesProblem,
+    infrastructure::{OneSignIn, WirePages},
+};
 use nessa_publish::{
     application::{Account, AccountProblem, Accounts, Session},
     infrastructure::CloudPages,
@@ -115,9 +119,14 @@ impl SignedInAccounts {
         record.unwrap_or_else(Record::unread)
     }
 
-    pub(in crate::nessa_cloud) async fn calls(&self) -> Result<CallsWithPass, AccountProblem> {
-        let holding = self.holds().await?;
-        Ok(self.calls.with(holding.pass().clone()))
+    async fn account(&self, holding: &Arc<Holding>) -> Account {
+        let record = self.record(holding).await;
+        Account {
+            id: holding.pass().session().account.clone(),
+            username: record.username,
+            needs_username: record.needs_username,
+            badge: record.is_free,
+        }
     }
 }
 
@@ -126,32 +135,53 @@ pub struct PublishingAccounts {
     builders: Arc<BuildersGate>,
 }
 
+pub struct Opened {
+    pub pages: Arc<dyn BuildersPages>,
+    pub session: Result<Session, AccountProblem>,
+    pub pass: Option<Pass>,
+}
+
 impl PublishingAccounts {
     pub fn new(accounts: Arc<SignedInAccounts>, builders: Arc<BuildersGate>) -> Self {
         Self { accounts, builders }
+    }
+
+    pub async fn open(&self) -> Opened {
+        let holding = self.accounts.holds().await;
+        let calls = holding
+            .as_ref()
+            .map(|holding| self.accounts.calls.with(holding.pass().clone()));
+        let one_sign_in = calls.as_ref().map(|calls| OneSignIn {
+            account: calls.pass().session().account.clone(),
+            calls: Arc::new(calls.clone()),
+        });
+        let pages: Arc<dyn BuildersPages> = Arc::new(WirePages::of(one_sign_in.map_err(
+            |problem| match problem {
+                AccountProblem::Locked => PagesProblem::Locked,
+                AccountProblem::NotConnected => PagesProblem::NotConnected,
+                AccountProblem::Unavailable => PagesProblem::Unavailable,
+            },
+        )));
+        let pass = calls.as_ref().ok().map(|calls| calls.pass().clone());
+        let session = match (holding.as_ref(), calls) {
+            (Ok(holding), Ok(calls)) => Ok(Session {
+                account: self.accounts.account(holding).await,
+                builders: self.builders.asking(pages.clone()),
+                pages: Arc::new(CloudPages::new(calls)),
+            }),
+            (Err(problem), _) | (_, Err(problem)) => Err(*problem),
+        };
+        Opened {
+            pages,
+            session,
+            pass,
+        }
     }
 }
 
 #[async_trait]
 impl Accounts for PublishingAccounts {
     async fn session(&self) -> Result<Session, AccountProblem> {
-        let holding = self.accounts.holds().await?;
-        let calls = self.accounts.calls.with(holding.pass().clone());
-        let record = self.accounts.record(&holding).await;
-        let account = Account {
-            id: calls.pass().session().account.clone(),
-            username: record.username,
-            needs_username: record.needs_username,
-            badge: record.is_free,
-        };
-        let sign_in = OneSignIn {
-            account: account.id.clone(),
-            calls: Arc::new(calls.clone()),
-        };
-        Ok(Session {
-            builders: self.builders.asking(Arc::new(WirePages::of(sign_in))),
-            pages: Arc::new(CloudPages::new(calls)),
-            account,
-        })
+        self.open().await.session
     }
 }

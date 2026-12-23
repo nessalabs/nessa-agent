@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use nessa_builders::application::Pages;
 use nessa_builders::domain::PagesProblem;
 use nessa_builders::infrastructure::stand_in::Fault;
-use nessa_builders::infrastructure::{OneSignIn, PageSignIns, WirePages};
+use nessa_builders::infrastructure::{OneSignIn, WirePages};
 use nessa_cloud_client::{Applied, CallError, CallProblem, CloudRequest, SignedCalls};
 use nessa_cloud_contract::{InviteRequest, InviteRole, Refusal};
 
@@ -21,19 +21,10 @@ impl SignedCalls for Scripted {
 }
 
 fn answering(answer: Result<Vec<u8>, CallError>) -> WirePages {
-    WirePages::of(OneSignIn {
+    WirePages::of(Ok(OneSignIn {
         account: "account_maya".into(),
         calls: Arc::new(Scripted(Mutex::new(Some(answer)))),
-    })
-}
-
-struct Locked;
-
-#[async_trait]
-impl PageSignIns for Locked {
-    async fn current(&self) -> Result<OneSignIn, PagesProblem> {
-        Err(PagesProblem::Locked)
-    }
+    }))
 }
 
 fn invite() -> InviteRequest {
@@ -173,7 +164,9 @@ async fn spec_pagebuild_019_malformed_answers() {
         let change = answering(answer).invite("page_1", &invite()).await;
         assert_eq!(change.unwrap_err(), on_change);
     }
-    let locked = WirePages::new(Arc::new(Locked)).page("page_1").await;
+    let locked = WirePages::of(Err(PagesProblem::Locked))
+        .page("page_1")
+        .await;
     assert_eq!(locked.unwrap_err(), PagesProblem::Locked);
     let unsafe_name = answering(Ok(Vec::new())).page("..").await;
     assert_eq!(unsafe_name.unwrap_err(), PagesProblem::Refused);

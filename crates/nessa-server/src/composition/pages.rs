@@ -3,20 +3,20 @@ use std::{path::Path, sync::Arc};
 use nessa_auth::application::ports::Clock;
 use nessa_builders::{
     application::{BuildersParts, PageBuilders, PageKeys},
-    domain::PageHosts,
+    domain::{PageHosts, PagesProblem},
     infrastructure::{DurableBuildersAudit, SqlReleaseRecords, UnixMilliseconds, WirePages},
 };
 use nessa_conversation::application::ConversationService;
 use nessa_gateway::nessa_cloud::{
-    builders::{ArtifactShelf, BuildersGate, PublishedReleases, SignedInWire},
+    builders::{ArtifactShelf, BuildersGate, PageKeysNotReady, PublishedReleases},
     publish::{
         AccountPageKeys, Approvers, ConversationArtifacts, DurablePagesAudit, PagesForAgents,
         PublishingAccounts, SignedInAccounts, SystemRandomness,
     },
 };
-use nessa_gateway::product::{AccountKeyRoutes, PageBuilderRoutes, PublishedViews};
+use nessa_gateway::product::{AccountKeyRoutes, PageBuilding, SignedInBuilding};
 use nessa_publish::{
-    application::{Ledger, Pages, SharedContent, World},
+    application::{AccountProblem, Ledger, Pages, SharedContent, World},
     infrastructure::SqliteLedger,
 };
 use nessa_sdk::application::agent_execution::sessions::PublishedFile;
@@ -32,7 +32,7 @@ pub(super) struct Shared {
 
 pub(super) struct Composed {
     pub(super) pages: Arc<Pages>,
-    pub(super) builders: Option<Arc<PageBuilderRoutes>>,
+    pub(super) builders: Option<Arc<dyn PageBuilding>>,
 }
 
 pub(super) struct Inputs<'a> {
@@ -74,9 +74,10 @@ pub(super) fn compose(
         }
     };
     let gate = Arc::new(BuildersGate::default());
+    let accounts = Arc::new(PublishingAccounts::new(accounts, gate.clone()));
     let shared = shared(ledger.clone());
     let pages = Arc::new(Pages::new(World {
-        accounts: Arc::new(PublishingAccounts::new(accounts.clone(), gate.clone())),
+        accounts: accounts.clone(),
         artifacts: Arc::new(ConversationArtifacts::new(conversations.clone())),
         keys: Arc::new(AccountPageKeys::new(
             account_key.map(|routes| routes.keeper.clone()),
@@ -97,29 +98,35 @@ pub(super) fn compose(
     let builders = builders_store.map(|store| {
         let records = Arc::new(SqlReleaseRecords::new(store));
         let now: UnixMilliseconds = Arc::new(|| SystemClock.unix_milliseconds());
+        let nobodys = Arc::new(pages.signed_in_as(Err(AccountProblem::NotConnected)));
         let builders = Arc::new(PageBuilders::new(BuildersParts {
-            pages: Arc::new(WirePages::new(Arc::new(SignedInWire::new(accounts)))),
+            pages: Arc::new(WirePages::of(Err(PagesProblem::NotConnected))),
             shelf: Arc::new(ArtifactShelf::new(
-                conversations,
-                pages.clone(),
+                conversations.clone(),
+                nobodys.clone(),
                 now.clone(),
             )),
             records: records.clone(),
-            keys: shared.keys,
-            maker: Arc::new(PublishedReleases::new(pages.clone())),
+            keys: Arc::new(PageKeysNotReady),
+            maker: Arc::new(PublishedReleases::new(nobodys)),
             requests: records,
             audit: Arc::new(DurableBuildersAudit::new(
                 directory.join("audit").join("page-builders"),
-                now,
+                now.clone(),
             )),
             hosts: PageHosts::new(pages_url.clone()),
             most_file_bytes: PublishedFile::MAX_BYTES,
         }));
         gate.bind(&builders);
-        Arc::new(PageBuilderRoutes {
+        let building: Arc<dyn PageBuilding> = Arc::new(SignedInBuilding {
+            accounts,
+            pages: pages.clone(),
             builders,
-            views: Arc::new(PublishedViews::new(pages.clone())),
-        })
+            keys: shared.keys,
+            conversations,
+            now,
+        });
+        building
     });
     Some(Composed { pages, builders })
 }

@@ -693,6 +693,7 @@ async fn spec_pagepub_015_a_first_publish_needs_an_access_and_a_username() {
     );
     if let Ok(session) = publishing.signed.0.lock().unwrap().as_mut() {
         session.account.username = None;
+        session.account.needs_username = true;
     }
     assert_eq!(
         agents.prepare(&turn(), wants(APP), 1).await,

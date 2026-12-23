@@ -28,6 +28,8 @@ use crate::nessa_cloud::{
         PendingCloudCallback, StoreError,
     },
     domain::KeptSignIns,
+    publish::SignedInAccounts,
+    usage::infrastructure::CloudAccountRecord,
 };
 
 pub const NOW_MS: u64 = 1_765_400_000_000;
@@ -309,6 +311,15 @@ impl Seat {
         }
     }
 
+    pub fn accounts(&self) -> Arc<SignedInAccounts> {
+        let records = Arc::new(CloudAccountRecord(self.calls.clone()));
+        Arc::new(SignedInAccounts::new(
+            self.held(),
+            self.calls.clone(),
+            records,
+        ))
+    }
+
     pub async fn asks(&self, by: &str) -> Url {
         let started = self.connections.start_sign_in(caller(by)).await.unwrap();
         let (CloudStatusView::Disconnected { sign_in }
@@ -333,7 +344,10 @@ impl Seat {
 
     pub async fn finishes(&self, person: &str, page: &Url) -> CloudCallbackPage {
         let answer = self.answer(person, page);
-        self.callbacks.hears(answer).await.expect("it is waited for")
+        self.callbacks
+            .hears(answer)
+            .await
+            .expect("it is waited for")
     }
 
     pub async fn signs_in(&self, person: &str) -> DeviceToken {

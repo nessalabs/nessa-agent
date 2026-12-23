@@ -2264,7 +2264,7 @@ export const screens = [
     size: { width: 1440, height: 900 },
     open: async (page) => {
       await page.locator('[data-nessa-cloud="sign-in"]').click()
-      await page.locator('[data-nessa-cloud-provider="google"]').click()
+      await page.locator('[data-nessa-cloud="continue"]').click()
       await page.locator('[data-nessa-cloud="waiting"]').waitFor()
     },
     sources: ["src/desktop/settings/ui/nessa-cloud-sign-in-dialog.tsx"],

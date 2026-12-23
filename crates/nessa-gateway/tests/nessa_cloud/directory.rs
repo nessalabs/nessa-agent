@@ -227,10 +227,7 @@ async fn spec_ndev_046_a_listing_changed_meanwhile_is_read_again() {
     let row = f.row();
     assert_eq!((row.revision, row.name.as_str()), (3, "Ada’s MacBook Pro"));
     assert_eq!(row.reach.unwrap().sequence, NOW_MS + 1);
-    assert!(matches!(
-        f.directory.state(),
-        DirectoryState::Listed { .. }
-    ));
+    assert!(matches!(f.directory.state(), DirectoryState::Listed { .. }));
 }
 
 #[tokio::test]
@@ -295,10 +292,7 @@ async fn spec_ndev_050_a_failed_listing_is_recorded_and_tried_again_after_ten_mi
     assert_eq!(f.row().reach, None);
     f.after(FAILED_RETRY_MS).await;
     assert!(f.row().reach.is_some());
-    assert!(matches!(
-        f.directory.state(),
-        DirectoryState::Listed { .. }
-    ));
+    assert!(matches!(f.directory.state(), DirectoryState::Listed { .. }));
 }
 
 #[tokio::test]

@@ -7,4 +7,4 @@ mod wire;
 
 pub use audit::{DurableBuildersAudit, UnixMilliseconds};
 pub use records::{SqlReleaseRecords, SCHEMA};
-pub use wire::{OneSignIn, PageSignIns, WirePages};
+pub use wire::{OneSignIn, WirePages};

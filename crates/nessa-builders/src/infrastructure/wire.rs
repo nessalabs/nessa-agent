@@ -22,22 +22,8 @@ pub struct OneSignIn {
     pub calls: Arc<dyn SignedCalls>,
 }
 
-#[async_trait]
-pub trait PageSignIns: Send + Sync {
-    async fn current(&self) -> Result<OneSignIn, PagesProblem>;
-}
-
-struct Always(Result<OneSignIn, PagesProblem>);
-
-#[async_trait]
-impl PageSignIns for Always {
-    async fn current(&self) -> Result<OneSignIn, PagesProblem> {
-        self.0.clone()
-    }
-}
-
 pub struct WirePages {
-    sign_ins: Arc<dyn PageSignIns>,
+    signed_in: Result<OneSignIn, PagesProblem>,
 }
 
 fn target(
@@ -95,17 +81,12 @@ fn problem(error: CallError, change: bool) -> PagesProblem {
 
 impl WirePages {
     #[must_use]
-    pub fn new(sign_ins: Arc<dyn PageSignIns>) -> Self {
-        Self { sign_ins }
-    }
-
-    #[must_use]
-    pub fn of(sign_in: OneSignIn) -> Self {
-        Self::new(Arc::new(Always(Ok(sign_in))))
+    pub fn of(signed_in: Result<OneSignIn, PagesProblem>) -> Self {
+        Self { signed_in }
     }
 
     async fn call(&self, request: &CloudRequest) -> Result<Vec<u8>, PagesProblem> {
-        let signed_in = self.sign_ins.current().await?;
+        let signed_in = self.signed_in.as_ref().map_err(Clone::clone)?;
         let answered = signed_in.calls.send(request).await;
         answered.map_err(|error| problem(error, request.method() != Method::Get))
     }
@@ -142,13 +123,8 @@ impl WirePages {
 
 #[async_trait]
 impl Pages for WirePages {
-    async fn for_one_sign_in(&self) -> Option<Arc<dyn Pages>> {
-        let current = self.sign_ins.current().await;
-        Some(Arc::new(Self::new(Arc::new(Always(current)))))
-    }
-
     async fn account(&self) -> Option<String> {
-        Some(self.sign_ins.current().await.ok()?.account)
+        Some(self.signed_in.as_ref().ok()?.account.clone())
     }
 
     async fn page(&self, page: &str) -> Result<Page, PagesProblem> {

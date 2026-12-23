@@ -8,9 +8,8 @@ use url::Url;
 
 use super::service::{Served, StandInPages};
 use crate::domain::PagesProblem;
-use crate::infrastructure::{OneSignIn, PageSignIns};
+use crate::infrastructure::{OneSignIn, WirePages};
 
-#[derive(Clone)]
 pub struct StandInWire {
     pages: Arc<StandInPages>,
 }
@@ -19,6 +18,14 @@ impl StandInWire {
     #[must_use]
     pub fn new(pages: Arc<StandInPages>) -> Self {
         Self { pages }
+    }
+
+    #[must_use]
+    pub fn pages(pages: Arc<StandInPages>) -> WirePages {
+        WirePages::of(Ok(OneSignIn {
+            account: pages.as_whom().to_owned(),
+            calls: Arc::new(Self::new(pages)),
+        }))
     }
 }
 
@@ -112,16 +119,6 @@ fn parts(route: Route, path: &str) -> Option<Vec<String>> {
 
 fn body<Asked: DeserializeOwned>(request: &CloudRequest) -> Result<Asked, CallError> {
     serde_json::from_slice(request.body()).map_err(|_| cannot_be_sent())
-}
-
-#[async_trait]
-impl PageSignIns for StandInWire {
-    async fn current(&self) -> Result<OneSignIn, PagesProblem> {
-        Ok(OneSignIn {
-            account: self.pages.as_whom().to_owned(),
-            calls: Arc::new(self.clone()),
-        })
-    }
 }
 
 #[async_trait]

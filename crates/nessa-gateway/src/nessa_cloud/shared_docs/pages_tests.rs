@@ -44,9 +44,7 @@ impl SignIns for Vault {
 
     async fn read(&self) -> Result<Option<(u64, SignIn)>, StoreProblem> {
         let account = (*self.0.lock().unwrap())?;
-        Ok(account.map(|account| {
-            (1, sign_in_of(account, "device"))
-        }))
+        Ok(account.map(|account| (1, sign_in_of(account, "device"))))
     }
 
     async fn keeps(&self, _: u64, _: &DeviceToken) -> Result<(), StoreProblem> {
