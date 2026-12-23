@@ -241,7 +241,16 @@ fn rows() -> Vec<Row<Ask>> {
     for name in SESSION_AND_AGENTS {
         rows.push((published("session-and-agents", name), Allow));
     }
-    for name in ["channel.create", "apps.install", "apps.installed"] {
+    // The last four ask for a permission the phone holds for another method.
+    for name in [
+        "channel.create",
+        "apps.install",
+        "apps.installed",
+        "artifact.delete",
+        "folder.create",
+        "channel.folderRead",
+        "project.rules",
+    ] {
         rows.push((published("administration-refused", name), Deny));
     }
     for (name, published_action) in [
