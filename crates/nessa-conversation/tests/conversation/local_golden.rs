@@ -29,14 +29,15 @@ use crate::infrastructure::{
 };
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::view::ConversationMessageStatus;
-use nessa_protocol::{agents::AgentId, conversation::domain::ConversationId};
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::{
     CurrentLease, LeaseRecord, MessageCommitClock, MessageCommitSleep, SessionStorage,
 };
 use nessa_sdk::domain::agent_execution::leases::{LeaseCleanup, LeaseEndCause, LeaseRevision};
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_session_view::view::ConversationMessageStatus;
+use nessa_types::agents::AgentId;
 use std::{
     collections::{BTreeMap, HashMap},
     fmt::Write,

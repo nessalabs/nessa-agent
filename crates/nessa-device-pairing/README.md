@@ -18,7 +18,7 @@ Arrows are compile-time dependencies. nessa-server imports it as
 `LocalReceiverAuthority` stays in the server
 (`composition/conversation_receivers.rs`), as do the owner product methods and composition. After a pairing cancellation
 commits, the runtime asks the deletion inventory through
-`nessa_protocol::conversation::fence_capture::FenceCapture`.
+`nessa_session_view::fence_capture::FenceCapture`.
 
 Device pairing and the tunnel are one crate because each needs the other: the
 ingress feeds the enrollment listener, and native linking records the tunnel's

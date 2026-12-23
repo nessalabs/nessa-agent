@@ -1,4 +1,4 @@
-import { DocErrorCode, DocEndReason } from "@nessa/client"
+import { DocErrorCode, DocEndReason } from "@nessa/client/internal"
 import { memoryOutboxStore } from "@nessalabs/nessa-sync-web/testing"
 import { describe, expect, it, vi } from "vitest"
 import {

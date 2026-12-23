@@ -1,4 +1,4 @@
-import { ownerPhonePermissions, type CredentialMetadata } from "@nessa/client"
+import { ownerPhonePermissions, type CredentialMetadata } from "@nessa/client/internal"
 import { isOutsidePrincipal } from "../installed-apps/model/outside-keys"
 import type { LinkedDevice } from "../model/linked-device"
 

@@ -1,6 +1,6 @@
 //! A cancellation receipt can commit before the provider turn settles.
 use super::*;
-use crate::application::service::dying_storage::DiesAfterTheReport;
+use crate::application::service::faulty_storage::{Fault, FaultyStorage};
 use crate::application::{FailureBackoff, UnfinishedTurns};
 use nessa_sdk::application::agent_execution::providers::{
     ExecutionReport, ProviderExecutionReply, ProviderSessionState,
@@ -95,8 +95,8 @@ fn confirmed_stop_crash_child() {
             let (mut service, storage, _metadata) = fixture(&root, provider.clone());
             let died = Arc::new(AtomicBool::new(false));
             if stage == "finished" {
-                Arc::get_mut(&mut service.inner).unwrap().storage = Arc::new(DiesAfterTheReport {
-                    died: died.clone(),
+                Arc::get_mut(&mut service.inner).unwrap().storage = Arc::new(FaultyStorage {
+                    fault: Fault::DiesAfterTheReport { died: died.clone() },
                     inner: storage.clone(),
                 });
             }

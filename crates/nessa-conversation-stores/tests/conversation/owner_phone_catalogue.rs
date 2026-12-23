@@ -14,17 +14,16 @@ use crate::{
     domain::Conversation,
     infrastructure::{LocalConversationStore, NessaCatalogueReadSource},
 };
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::{
-        domain::{ConversationApprovalMode, ConversationId, ConversationModelId},
-        read_scope::{CatalogueReadScope, ReadRefusal},
-    },
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::{
+    domain::{ConversationApprovalMode, ConversationModelId},
+    read_scope::{CatalogueReadScope, ReadRefusal},
 };
 use nessa_sync::replication::{
     catalogue::{CataloguePass, ManifestRequest},
     domain::Id,
 };
+use nessa_types::agents::AgentId;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 fn id(value: &str) -> Id {
     Id::new(value).unwrap()

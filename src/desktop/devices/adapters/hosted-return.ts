@@ -10,7 +10,7 @@
  * - In a browser: a page on the window's own origin (`hosted-return.html`)
  *   that posts its address on a channel the window listens to.
  */
-import type { HostedRedirectProbe } from "@nessa/client"
+import type { HostedRedirectProbe } from "@nessa/client/internal"
 import hostedReturnDefaults from "../../../../protocol/defaults/hosted-sign-in-return.json"
 import {
   hostedSignInCancel,

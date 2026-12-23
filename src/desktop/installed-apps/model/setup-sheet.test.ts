@@ -4,7 +4,7 @@ import {
   type AppRight,
   type AppSetupView,
   type AppTrust,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { describe, expect, expectTypeOf, it } from "vitest"
 import { checkReachable, reachableStates } from "../../model/check-reachable"
 import {

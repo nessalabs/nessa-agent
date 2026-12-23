@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import { AwsSetupErrorCode, type AwsProfile, type AwsSetupView } from "@nessa/client"
+import {
+  AwsSetupErrorCode,
+  type AwsProfile,
+  type AwsSetupView,
+} from "@nessa/client/internal"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"

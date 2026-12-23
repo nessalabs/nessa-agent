@@ -1,10 +1,3 @@
-//! The tombstone a deleted conversation keeps, what a share of it lets its
-//! holder do, and the tool calls a share's policy is asked about. Its
-//! identity, its model and approval choice, and what a list says about it
-//! are `nessa_protocol::conversation::domain`, shared with the device. What a
-//! person's desktop window shows, which their agents may read, is a
-//! [`WorkspaceWindow`]. A named place conversations live in, with the folder
-//! their agents work in, is a [`Channel`].
 mod channel;
 mod channel_place;
 mod cloud;

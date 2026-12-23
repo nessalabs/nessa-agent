@@ -1,6 +1,6 @@
 import { configureStore } from "@reduxjs/toolkit"
 import { afterEach, describe, expect, it } from "vitest"
-import { NessaRpcError } from "@nessa/client"
+import { NessaRpcError } from "@nessa/client/internal"
 import {
   inMemoryIssues,
   type InMemoryIssues,

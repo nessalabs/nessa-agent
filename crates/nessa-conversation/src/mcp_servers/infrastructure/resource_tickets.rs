@@ -39,7 +39,7 @@ use crate::application::{
 use crate::mcp_servers::domain::{resource_ticket, ResourceTicketDigest};
 use crate::mcp_servers::infrastructure::TokenSource;
 use nessa_auth::application::ports::Clock;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::{
     collections::{HashMap, VecDeque},
     sync::{Arc, Mutex, PoisonError, Weak},

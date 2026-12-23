@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Native setting receipts and independent source frames remain separate. */
 import { describe, expect, it } from "vitest"
-import { NessaConversationControlError, NessaRpcError } from "@nessa/client"
+import { NessaConversationControlError, NessaRpcError } from "@nessa/client/internal"
 import { fakeGateway, row, view } from "./fake-gateway"
 import { gatewaySource, type GatewayClock } from "./gateway-source"
 import type { WorkspaceUpdate } from "../../application/ports"

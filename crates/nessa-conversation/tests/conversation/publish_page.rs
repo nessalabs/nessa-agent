@@ -4,7 +4,7 @@ use crate::application::{
     AgentPages, AgentPublish, AgentPublished, NotPublished, ReadyToPublish, ReviewAnswerer,
 };
 use async_trait::async_trait;
-use nessa_protocol::conversation::view::{
+use nessa_session_view::view::{
     ConversationPermission, ConversationPublishAccess, ConversationPublishAsk,
     ConversationPublishKind,
 };

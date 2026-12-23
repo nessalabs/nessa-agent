@@ -5,7 +5,7 @@ use nessa_auth::application::authorization::AuthorizeAction;
 use nessa_conversation_stores::infrastructure::{
     CedarConversationAccessPolicy, LocalConversationStore, LocalReceiverAuthority,
 };
-use nessa_protocol::conversation::read_scope::ReadRefusal;
+use nessa_session_view::read_scope::ReadRefusal;
 
 #[tokio::test]
 async fn canonical_access_sources_change_receiver_profile_and_fence_saved_read_epoch() {

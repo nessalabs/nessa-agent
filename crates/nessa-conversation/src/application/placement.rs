@@ -17,7 +17,7 @@
 //! build cannot read refuses that conversation's opening alone (ADR 202,
 //! record scope).
 use super::{ConversationError, Environment, EnvironmentFuture, OrgSandboxes};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::sync::Arc;
 
 /// Why a placement could not be read.

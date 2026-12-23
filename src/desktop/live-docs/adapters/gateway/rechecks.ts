@@ -1,4 +1,4 @@
-import { NessaDocError, type DocsApi } from "@nessa/client"
+import { NessaDocError, type DocsApi } from "@nessa/client/internal"
 import type { Lock } from "@nessalabs/nessa-sync-web"
 import type { KeptAt, Keeping } from "../../application/kept"
 import { isAccessOver } from "./access-over"

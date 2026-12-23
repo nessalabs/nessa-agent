@@ -10,12 +10,12 @@ use crate::conversation_test_support::{
     RecordingFileLinkAudit, RecordingTurnOriginAudit, TestClock, DELETION_BUDGETS,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::view::ConversationMessageStatus;
 use nessa_sdk::application::agent_execution::providers::{
     CleanupReport, ExecutionReport, ObservationFailure, ObservationFailureCause,
     ProviderExecutionReply, ProviderSessionState,
 };
 use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_session_view::view::ConversationMessageStatus;
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;

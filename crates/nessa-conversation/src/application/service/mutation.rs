@@ -7,7 +7,6 @@ use super::{
 };
 use crate::domain::ConversationRefusal;
 use crate::timer::clock;
-use nessa_protocol::conversation::view::is_interaction_key;
 use nessa_sdk::application::agent_execution::agents::{
     AgentError, AttachmentPhase, Declined, QueueRemoval,
 };
@@ -21,6 +20,7 @@ use nessa_sdk::application::agent_execution::providers::ProviderSessionState;
 use nessa_sdk::domain::agent_execution::executions::{
     AgentSource, ExecutionId, Initiation, Initiator, InvocationStage,
 };
+use nessa_session_view::view::is_interaction_key;
 use nessa_telemetry::Run;
 use nessa_types::app_identity::ExtensionAppId;
 use sha2::{Digest, Sha256};

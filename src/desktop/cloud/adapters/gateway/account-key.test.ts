@@ -7,7 +7,7 @@ import {
   type AccountDevice,
   type AccountKeyChangeResult,
   type AccountKeyStatus,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { AccountKeyChange } from "../../model/account-key"
 import { mayHaveHappened, refusalOf } from "../../model/refusal"
 import {

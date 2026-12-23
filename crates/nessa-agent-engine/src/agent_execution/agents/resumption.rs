@@ -480,8 +480,10 @@ impl Agent {
     /// about resuming or stopping the turns that are left.
     ///
     /// # Errors
-    /// The first turn whose result or ending could not be saved. It stays owed,
-    /// so a later call completes it; every other one still gets its attempt.
+    /// The first turn whose result or ending could not be saved; every other
+    /// one still gets its attempt. What was not saved is kept: this process
+    /// saves it with the other retained records, and after a restart the turn
+    /// is found unfinished again.
     pub async fn settle_finished_turns(&self) -> Result<usize, AgentError> {
         let scheduler = self.inner.scheduler.lock().await;
         let active = self.inner.lifecycle.active();
@@ -933,8 +935,8 @@ impl Agent {
     }
 
     /// Write down what is missing of a finished turn: its result, if the
-    /// process ended before that was saved, and its ending. If the ending is
-    /// not saved the turn stays owed it, so a later call completes it.
+    /// process ended before that was saved, and its ending. An ending that is
+    /// not saved is retained by the manager, which saves it later.
     async fn settle_finished(
         &self,
         index: usize,
@@ -980,7 +982,8 @@ impl Agent {
     }
 
     /// Find `turn` if it is still owed and record its owed stop if it was
-    /// cut off; with `end`, also record that `end` decided not to resume it.
+    /// cut off; with `end`, also record that `end` decided not to resume it,
+    /// unless the turn is owed only its ending and there is nothing to decide.
     /// A turn the agent had finished is settled instead, and is not owed.
     /// All under the scheduler lock, so two callers never both decide one
     /// turn. Answers the turn's record and why its work was owed.
@@ -1047,7 +1050,8 @@ impl Agent {
                 .await
                 .map_err(AgentError::Storage)?;
         }
-        let saved = if let Some(actor) = end {
+        let given_up = end.filter(|_| owing != Owing::Ending);
+        let saved = if let Some(actor) = given_up {
             self.inner
                 .manager
                 .record_scheduling_commit(turn.index, not_resumed(&owed_edge, actor)?)

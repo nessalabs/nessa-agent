@@ -6,7 +6,7 @@ import {
   NessaRpcError,
   type DocsApi,
   type DocsListener,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 
 interface Desk {
   readonly liveId: string

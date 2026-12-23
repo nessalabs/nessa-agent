@@ -19,8 +19,8 @@ use super::{
     RulePrincipal,
 };
 use crate::domain::{AgentAccess, BrowserTool, ChatAccess, GrantBasis, GrantInitiator, Site};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::{
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::view::{
     ConversationBrowserTab, MAX_BROWSER_CARD_TABS, MAX_BROWSER_CARD_TAB_BYTES,
     MAX_BROWSER_TAB_TITLE_CHARS,
 };

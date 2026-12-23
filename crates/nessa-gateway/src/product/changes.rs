@@ -8,12 +8,12 @@ use crate::conversation::application::{ChangesFailure, ConversationChanges, Conv
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_changes::application::{ChangesError, FileRequest, FileSide};
 use nessa_conversation::changes_wire;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
     ChangeGuide, ChangesErrorCode, ChangesFileParams, ChangesGuideReadParams,
     ChangesGuideReadResult, ChangesGuideSetParams, ChangesGuideSetResult, ChangesReadParams,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
+use nessa_session_view::domain::ConversationId;
 use serde::de::DeserializeOwned;
 
 pub(super) async fn dispatch(

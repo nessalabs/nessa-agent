@@ -1,8 +1,8 @@
 //! What the durable file-link record holds, and what it refuses to overwrite.
 use super::*;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation_core::ConversationId;
 use nessa_local_storage::{open, OpenMode};
-use nessa_protocol::conversation::domain::ConversationId;
 use serde_json::Value;
 use std::{io::Write, path::Path};
 

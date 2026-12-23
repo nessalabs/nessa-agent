@@ -1,4 +1,4 @@
-import type { IssuePriority } from "@nessa/client"
+import type { IssuePriority } from "@nessa/client/internal"
 
 function Ring({ color, dashed }: { color: string; dashed?: boolean }) {
   return (

@@ -4,11 +4,12 @@
 
 use super::catalogue_metadata::CatalogueMetadata;
 use super::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId, ConversationPreview,
-    ConversationSummary, ConversationTitle,
+    ConversationApprovalMode, ConversationModelId, ConversationPreview, ConversationSummary,
+    ConversationTitle,
 };
-use crate::agents::AgentId;
+use nessa_conversation_core::ConversationId;
 use nessa_sync::replication::catalogue::MAX_CATALOGUE_PAYLOAD_BYTES;
+use nessa_types::agents::AgentId;
 use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -125,5 +126,5 @@ pub fn decode(expected: &str, payload: &[u8]) -> Result<CatalogueMetadata, Catal
 }
 
 #[cfg(test)]
-#[path = "../../tests/conversation/catalogue_payload.rs"]
+#[path = "../tests/catalogue_payload.rs"]
 mod tests;

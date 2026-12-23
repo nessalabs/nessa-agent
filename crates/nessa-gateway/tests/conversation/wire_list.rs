@@ -3,10 +3,10 @@
 //! is decimal text with no leading zeros. A list longer than one frame is
 //! cut to the frame and says so.
 use super::{fitted_list, list_result, observe_result, success, ConversationList};
-use nessa_protocol::conversation::view::{
+use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
+use nessa_session_view::view::{
     ConversationListEntry, ConversationObservation, ConversationObservationCursor,
 };
-use nessa_protocol::protocol::MAX_PAYLOAD_BYTES;
 
 #[test]
 fn a_cut_list_says_so_on_the_wire() {

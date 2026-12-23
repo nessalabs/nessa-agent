@@ -1,4 +1,4 @@
-import type { Issue } from "@nessa/client"
+import type { Issue } from "@nessa/client/internal"
 import type { PersonClient } from "../../src/api.ts"
 import { LEAD_AGENT } from "../world.ts"
 

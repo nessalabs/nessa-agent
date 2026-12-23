@@ -1512,8 +1512,7 @@ async fn a_message_after_a_failed_turn_runs_at_the_mode_chosen_live() {
         loop {
             let view = service.read(id.clone(), caller()).await.unwrap();
             if view.messages.first().is_some_and(|message| {
-                message.status
-                    == nessa_protocol::conversation::view::ConversationMessageStatus::Failed
+                message.status == nessa_session_view::view::ConversationMessageStatus::Failed
             }) && provider.close_calls.load(Ordering::SeqCst) >= 1
             {
                 break;
@@ -1994,8 +1993,8 @@ async fn review_cold_preset_after_durable_configuration_is_applied() {
 // initial model keeps its declared Full preset support, without widening that
 // fixture's deliberately Ask-only second model.
 async fn cold_preset_preserves_durable_owner(saved_model: bool, restart: bool) {
-    use nessa_protocol::conversation::domain::ConversationModelId;
     use nessa_sdk::application::agent_execution::executions::ExecutionAuditRecord;
+    use nessa_session_view::domain::ConversationModelId;
     let (mut service, provider, repository, execution_audit, mode_audit) = mode_fixture();
     let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
     service

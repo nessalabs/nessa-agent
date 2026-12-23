@@ -3,7 +3,7 @@
 use super::*;
 use crate::application::{ContextDrop, McpAppRef, TicketEnd};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use std::sync::atomic::{AtomicU64, Ordering};
 

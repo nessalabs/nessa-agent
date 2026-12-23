@@ -1,6 +1,6 @@
 use super::{conversation_session, load_conversation, ConversationService};
 use crate::application::{ConversationCaller, ConversationError, ConversationFuture};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::{
     CommittedSession, HostMark, NoteCandidates, NoteDelivery, NoteRecord, NoteRecordError,

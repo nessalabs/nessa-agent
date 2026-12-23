@@ -10,7 +10,11 @@ import {
   type ReactNode,
 } from "react"
 import { PortalContainerProvider } from "@nessa-ui/react/lib/portal-container"
-import { type AppPackage, type AppReview, type InstalledApp } from "@nessa/client"
+import {
+  type AppPackage,
+  type AppReview,
+  type InstalledApp,
+} from "@nessa/client/internal"
 import {
   acceptAppSetup,
   canInstallApps,

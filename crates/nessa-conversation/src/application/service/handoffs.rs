@@ -14,10 +14,6 @@ use crate::application::{
     SwitchAuditPhase, SwitchOrigin,
 };
 use crate::domain::Conversation;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationModelId, ConversationSummary, ConversationTitle,
-};
 use nessa_sdk::application::agent_execution::{
     agents::{AttachmentFailureCode, AttachmentPhase},
     commands::{CreationFailure, CreationReceipt, CreationStorage, CreationStorageError},
@@ -25,6 +21,10 @@ use nessa_sdk::application::agent_execution::{
     sessions::{HandoffIntent, HandoffKind, StorageError},
 };
 use nessa_sdk::domain::agent_execution::leases::LeaseEndCause;
+use nessa_session_view::domain::{
+    ConversationApprovalMode, ConversationModelId, ConversationSummary, ConversationTitle,
+};
+use nessa_types::agents::AgentId;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 

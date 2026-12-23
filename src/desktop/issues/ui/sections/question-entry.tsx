@@ -10,7 +10,7 @@ import {
 import { boardGateway } from "../../model/board-key"
 import { Button } from "@nessa-ui/react/button"
 import { QuestionnaireChoice, QuestionnaireChoices } from "@nessa-ui/react/questionnaire"
-import type { IssueEntry } from "@nessa/client"
+import type { IssueEntry } from "@nessa/client/internal"
 import {
   answerText,
   entryOf,

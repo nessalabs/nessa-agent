@@ -59,7 +59,7 @@ fn agents(servers: Vec<StdioMcpServer>) -> AgentsConfig {
 fn the_built_in_server_is_handed_over_beside_the_configured_and_takes_its_name() {
     let tools: Arc<dyn BuiltInServer> =
         crate::mcp_servers::conversation_tools::ConversationTools::new(std::sync::Arc::new(
-            nessa_protocol::agents::AgentRegistry::compiled(),
+            nessa_types::agents::AgentRegistry::compiled(),
         ));
     let name = "nessa-agents";
     let configured = launches(&[server("mcptest", &["/s.mjs"]), server(name, &["/own.mjs"])]);
@@ -1690,7 +1690,7 @@ async fn a_composed_gateways_apps_drops_are_written_to_its_audit_before_it_exits
         ContextDrop, McpAppAsk, McpAppAuditPhase, McpAppAuditRecord, McpAppInitiator, McpAppRef,
     };
     use nessa_auth::domain::OrganizationId;
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_session_view::domain::ConversationId;
     use std::sync::Arc;
     let namespace = tempfile::tempdir().unwrap();
     let socket = namespace.path().join("mcp").join("relay.sock");
@@ -1896,7 +1896,7 @@ async fn a_composed_gateways_dropped_context_is_written_by_its_recorder() {
 async fn duplicate_built_in_names_are_refused_before_configured_servers_are_taken() {
     let namespace = tempfile::tempdir().unwrap();
     let tools = crate::mcp_servers::conversation_tools::ConversationTools::new(
-        std::sync::Arc::new(nessa_protocol::agents::AgentRegistry::compiled()),
+        std::sync::Arc::new(nessa_types::agents::AgentRegistry::compiled()),
     );
     let mut config = agents(vec![server("configured", &[])]);
     let result = compose(

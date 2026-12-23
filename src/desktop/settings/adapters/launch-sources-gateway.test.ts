@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { AgentsApi, AgentsListResult, ConnectionState } from "@nessa/client"
+import type { AgentsApi, AgentsListResult, ConnectionState } from "@nessa/client/internal"
 import {
   launchSourcesGateway,
   waitsForRestart,

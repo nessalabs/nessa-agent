@@ -17,7 +17,11 @@
  * its handshake, and passes no URL or `auth` of its own
  * (`host-gateway.test.ts`).
  */
-import type { CredentialSource, GatewayEndpointSource, NessaClient } from "@nessa/client"
+import type {
+  CredentialSource,
+  GatewayEndpointSource,
+  NessaClient,
+} from "@nessa/client/internal"
 import type { Environment } from "../../env/environment"
 import {
   connectAppSession,

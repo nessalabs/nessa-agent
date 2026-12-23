@@ -9,11 +9,11 @@ use nessa_conversation_core::project_rules::{
     next_rule_transition, normalize_topic_key, RuleMutationKind, RuleState, RuleWriteError,
     MAX_PROJECT_RULES, MAX_RULE_HISTORY_PER_RULE, MAX_RULE_PROPOSALS,
 };
+use nessa_conversation_core::ConversationId;
 use nessa_local_database::rusqlite::{
     params, Connection, Error as SqliteError, ErrorCode, OptionalExtension, Row,
     TransactionBehavior,
 };
-use nessa_protocol::conversation::domain::ConversationId;
 
 use crate::domain::ChannelId;
 

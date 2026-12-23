@@ -12,7 +12,7 @@ use nessa_artifacts::{
     domain::{FoldedName, FolderId, Place, ProjectId},
 };
 use nessa_auth::domain::OwnerRef;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_types::app_identity::ExtensionAppId;
 use std::collections::{BTreeSet, HashMap, HashSet};
 

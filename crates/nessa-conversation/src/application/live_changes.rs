@@ -9,7 +9,7 @@
 //! then leaves its receiver changed, and nothing is missed
 //! (`a_change_after_subscribing_is_seen_and_changes_collapse`).
 
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError},

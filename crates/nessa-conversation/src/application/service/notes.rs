@@ -22,7 +22,7 @@
 use super::{conversation_session, load_conversation, ConversationService, LiveConversation};
 use crate::application::{note_candidates, ConversationCaller, ConversationError, ShareGrants};
 use nessa_auth::domain::PrincipalId;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::{
     CommittedSession, NoteCandidates, NoteDelivery, NoteRecord, NoteRecordError, NoteRequest,

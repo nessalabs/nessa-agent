@@ -80,10 +80,10 @@ use nessa_client_core::retained::{
     RetainedCache, TranscriptAdvanced,
 };
 use nessa_protocol::clock::Clock as MonotonicClock;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::pairing::socket::WAKE_TICK;
 use nessa_protocol::pairing::wire::NativePairingStatus;
 use nessa_protocol::relay::RelayRefusal;
+use nessa_session_view::domain::ConversationId;
 use nessa_telemetry::Run;
 use nessa_timer::clock;
 #[cfg(any(test, feature = "test-support"))]

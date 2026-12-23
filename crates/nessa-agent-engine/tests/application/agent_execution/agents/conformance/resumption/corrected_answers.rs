@@ -1,15 +1,19 @@
 use super::*;
 
-/// The agent runs `target` and `correction`, steered at it, waits in the queue
+/// The agent runs `target` and `steer`, steered at it, waits in the queue
 /// because the agent did not take it.
 async fn a_steer_waiting_in_the_queue() -> (Agent, MemoryStorage, oneshot::Sender<()>) {
+    waiting_in_the_queue("correction").await
+}
+
+async fn waiting_in_the_queue(steer: &str) -> (Agent, MemoryStorage, oneshot::Sender<()>) {
     let (agent, backend, storage) = workflow().await;
     let (release, gate) = oneshot::channel();
     *backend.execution_gate.lock().unwrap() = Some(gate);
     let _target = Mode::Queued.start(agent.clone(), request("target"));
     bounded(backend.dispatched.notified()).await;
     *backend.target.lock().unwrap() = None;
-    let delivery = bounded(agent.steer(request("correction"), Submitter::owner(actor())))
+    let delivery = bounded(agent.steer(request(steer), Submitter::owner(actor())))
         .await
         .unwrap();
     assert!(matches!(delivery, SteeringDelivery::Queued(_)));
@@ -358,6 +362,39 @@ async fn spec_embed_017_a_steer_a_person_had_closed_when_the_process_died_is_onl
     assert_eq!(owed_ids(&agent.owed_turns().await), ["target"]);
     assert!(backend.executions.lock().unwrap().is_empty());
     bounded(agent.close(actor())).await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_embed_017_a_closed_message_with_no_resumes_left_is_only_ended() {
+    let mut last = request("correction").execution_id;
+    while let Some(next) = Resumption::of(&last).successor() {
+        last = next;
+    }
+    for cause in [
+        SchedulingCause::SessionClosed,
+        SchedulingCause::RunnerStopped,
+    ] {
+        let (agent, storage, _hold) = waiting_in_the_queue(last.as_str()).await;
+        let mut saved = storage.snapshot();
+        bounded(agent.close(actor())).await.unwrap();
+        let mut event = prepared_stop(&saved.invocations[1], cause).event().clone();
+        if cause == SchedulingCause::RunnerStopped {
+            event.actor = None;
+        }
+        saved.invocations[1].cancellation_delivery =
+            Some(CancellationDecision::new(event.clone(), false));
+        let (agent, backend, storage) = workflow_from_storage(reopened(saved)).await;
+        let later = bounded(Mode::Queued.start(agent.clone(), request("later"))).await;
+        assert_eq!(later.unwrap(), Ok(ExecutionOutcome::Completed));
+        let steer = agent.owed_turns().await.pop().unwrap();
+        assert_eq!(steer.execution_id(), &last);
+        let resumed = bounded(agent.resume_turn(&steer, resumer())).await;
+        assert!(matches!(resumed, Ok(Resumed::NotOwed)), "{cause:?}");
+        let ended = storage.snapshot().invocations[1].scheduling.last().cloned();
+        assert_eq!(ended.as_ref(), Some(&event));
+        assert!(resumptions(&backend).is_empty());
+        bounded(agent.close(actor())).await.unwrap();
+    }
 }
 
 #[tokio::test]

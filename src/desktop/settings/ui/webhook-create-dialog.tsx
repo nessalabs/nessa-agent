@@ -14,7 +14,7 @@ import {
   NessaCloudHookProvider,
   type NessaCloudHookCreateParams,
   type NessaCloudHookCreateResult,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { ChoiceMenu, type ChoiceOption } from "../../ui/choice-menu"
 import {
   sampleCurlCommand,

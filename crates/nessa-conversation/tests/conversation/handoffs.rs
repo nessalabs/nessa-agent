@@ -17,7 +17,6 @@ use crate::infrastructure::{LocalConversationStore, LocalScheduledMessages};
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_local_database::rusqlite::Connection;
-use nessa_protocol::conversation::view::{ConversationHandoffKind, ConversationMessageStatus};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::agents::{
     UsageLimit, UsageLimitKind, UsageLimitProvider,
@@ -32,6 +31,7 @@ use nessa_sdk::application::agent_execution::providers::{
 use nessa_sdk::application::agent_execution::sessions::HandoffKind;
 use nessa_sdk::domain::agent_execution::tools::{McpTool, ToolCallId};
 use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_session_view::view::{ConversationHandoffKind, ConversationMessageStatus};
 
 const BOUND: Duration = Duration::from_secs(10);
 /// How long a wait in these tests rests between two looks. A wait that only
@@ -2456,8 +2456,8 @@ async fn a_continuation_reads_back_to_the_persons_turn_and_its_device() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_refused_resume_whose_new_session_fails_waits_for_start_fresh() {
-    use nessa_protocol::conversation::view::ConversationStartupFailureCode;
     use nessa_sdk::application::agent_execution::agents::{AttachmentFailureCode, AttachmentPhase};
+    use nessa_session_view::view::ConversationStartupFailureCode;
     use std::sync::atomic::Ordering;
     let fixture = Fixture::new();
     let id = fixture.create().await;
@@ -3045,7 +3045,7 @@ async fn recover_saved_mode(drop_target: bool) {
         let view = fixture.service.read(id, caller("read")).await.unwrap();
         assert_eq!(
             view.lifecycle.phase,
-            nessa_protocol::conversation::view::ConversationLifecyclePhase::Absent
+            nessa_session_view::view::ConversationLifecyclePhase::Absent
         );
         assert_eq!(
             view.selection.map(|selection| selection.model),

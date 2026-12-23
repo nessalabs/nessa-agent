@@ -10,7 +10,7 @@ use crate::agents::application::{
 use crate::agents::domain::SignInVersion;
 use crate::agents::infrastructure::credentials;
 use crate::agents::infrastructure::vendors::{self, CredentialsFile, SignIn};
-use nessa_protocol::agents::AgentId;
+use nessa_types::agents::AgentId;
 use sha2::{Digest, Sha256};
 
 /// What this server would have to find on this machine to run an agent.

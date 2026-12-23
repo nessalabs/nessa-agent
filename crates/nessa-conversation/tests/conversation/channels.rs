@@ -18,10 +18,10 @@ use crate::domain::{
     ChannelDefaults, ChannelName, ChannelNotes, ChannelRefusal, ProviderSessionErasure,
 };
 use crate::infrastructure::{LocalChannelStore, LocalConversationStore};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_sdk::application::agent_execution::providers::ApprovalMode;
 use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::collections::HashSet;
 use std::sync::Mutex;
 
@@ -1007,8 +1007,7 @@ async fn a_deleted_conversation_is_erased_from_its_channels_folder_then_let_go()
                 .await
                 .unwrap();
             if view.messages.iter().any(|message| {
-                message.status
-                    == nessa_protocol::conversation::view::ConversationMessageStatus::Completed
+                message.status == nessa_session_view::view::ConversationMessageStatus::Completed
             }) {
                 return;
             }
@@ -3620,7 +3619,7 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
             .rename(
                 chat.clone(),
                 caller("person", "rename"),
-                nessa_protocol::conversation::domain::ConversationTitle::new("Renamed").unwrap(),
+                nessa_session_view::domain::ConversationTitle::new("Renamed").unwrap(),
             )
             .await
             .unwrap();

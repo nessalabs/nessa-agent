@@ -12,7 +12,7 @@ use nessa_auth::{
     },
     domain::{AppNamespace, AuthContext, Owner, Resource},
 };
-use nessa_protocol::conversation::read_scope::ReadRefusal;
+use nessa_session_view::read_scope::ReadRefusal;
 use std::{future::Future, pin::Pin, sync::Arc};
 
 /// One freshly admitted first-party reader. It carries trusted purpose and

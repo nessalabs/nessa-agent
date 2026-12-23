@@ -4,7 +4,7 @@ use crate::application::{
     ToolPolicyUnavailable,
 };
 use crate::domain::ToolPreset;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::domain::agent_execution::executions::GrantInitiator;
 
 /// Refuses what its list names, with that name as the rule; fails on

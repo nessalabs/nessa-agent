@@ -1,4 +1,4 @@
-use super::super::dying_storage::DiesAfterTheReport;
+use super::super::faulty_storage::{Fault, FaultyStorage};
 use super::super::settled_turns::{in_record, invocation, Found, SettledHistory};
 use super::*;
 use crate::application::{PendingReport, ReportRegistration, ThreadReport, ThreadReportStore};
@@ -37,8 +37,8 @@ impl ThreadReportStore for WaitingReports {
 
 async fn died_after_the_report(durable: &Durable) -> ConversationId {
     let died = Arc::new(AtomicBool::new(false));
-    let dying = Arc::new(DiesAfterTheReport {
-        died: died.clone(),
+    let dying = Arc::new(FaultyStorage {
+        fault: Fault::DiesAfterTheReport { died: died.clone() },
         inner: durable.storage.clone(),
     });
     let service = durable.start_on(dying, FailureBackoff::default());
@@ -71,12 +71,13 @@ async fn died_after_the_report(durable: &Durable) -> ConversationId {
     id
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn spec_embed_018_a_finished_thread_turn_reports_that_it_finished_after_the_restart() {
+async fn the_parent_is_told(
+    durable: &Durable,
+    child: ConversationId,
+    storage: Arc<dyn SessionStorage>,
+) {
     let directory = tempfile::tempdir().unwrap();
-    let durable = Durable::new();
-    let child = died_after_the_report(&durable).await;
-    let service = durable.start();
+    let service = durable.start_on(storage, FailureBackoff::default());
     service.bind_commands(Arc::new(
         RecordStorage::new(directory.path().join("records")).unwrap(),
     ));
@@ -104,6 +105,28 @@ async fn spec_embed_018_a_finished_thread_turn_reports_that_it_finished_after_th
     assert!(told.contains(": completed."), "{told}");
     until(|| !durable.marks.holds(&child)).await;
     service.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_embed_018_a_finished_thread_turn_reports_that_it_finished_after_the_restart() {
+    let durable = Durable::new();
+    let child = died_after_the_report(&durable).await;
+    the_parent_is_told(&durable, child, durable.storage.clone()).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_embed_018_a_finished_turn_is_reported_though_its_ending_saved_only_later() {
+    let durable = Durable::new();
+    let child = died_after_the_report(&durable).await;
+    let refused = Arc::new(AtomicBool::new(false));
+    let storage = Arc::new(FaultyStorage {
+        fault: Fault::RefusesOneSettlement {
+            refused: refused.clone(),
+        },
+        inner: durable.storage.clone(),
+    });
+    the_parent_is_told(&durable, child, storage).await;
+    assert!(refused.load(Ordering::SeqCst));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

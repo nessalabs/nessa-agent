@@ -1,4 +1,4 @@
-import type { ReplyStyleChoice, ReplyStyles } from "@nessa/client"
+import type { ReplyStyleChoice, ReplyStyles } from "@nessa/client/internal"
 import type { GatewayRegistryPort } from "../../workspace"
 import { isWorkspaceGateway } from "../../workspace/model/active-workspace"
 import { readsFrom } from "../../workspace/model/gateway-id"

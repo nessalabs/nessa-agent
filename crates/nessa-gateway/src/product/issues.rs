@@ -20,10 +20,11 @@ use nessa_issues::domain::{
     Issue, IssueEdit, IssueEvent, IssueId, IssueNumber, IssueRefusal, Label, Labels, OpenedValues,
     PersonMove, Priority, ProjectId, Status, ThreadId, Title,
 };
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::application::agent_execution::commands::CreationFailure;
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_session_view::domain::ConversationId;
 use nessa_types::app_rights::AppRightReach;
 use serde::de::DeserializeOwned;
 

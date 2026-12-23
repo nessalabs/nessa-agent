@@ -5,7 +5,8 @@ use crate::conversation::application::{
     RecordReadOperation, RecordReadResponse, RecordReadValue,
 };
 use nessa_auth::application::ports::Clock;
-use nessa_protocol::conversation::{domain::ConversationId, read_scope::ReadRefusal};
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::read_scope::ReadRefusal;
 use nessa_sync::replication::domain::{
     validate_page, validate_page_request, Checkpoint, Limits, Page,
 };

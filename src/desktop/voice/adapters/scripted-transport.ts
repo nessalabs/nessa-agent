@@ -4,7 +4,7 @@
  * names it only when it was started with `NESSA_VOICE_REALTIME` pointing at
  * one, which is how the conversation stress check talks to the window.
  */
-import type { VoiceCall } from "@nessa/client"
+import type { VoiceCall } from "@nessa/client/internal"
 import {
   TransportRefused,
   type RealtimeConnection,

@@ -5,8 +5,8 @@ use nessa_agent_domain::agent_execution::executions::ExecutionId;
 use nessa_agent_domain::agent_execution::prompts::{ImageReference, PromptText, UserMessage};
 use nessa_agent_domain::agent_execution::ExecutionError;
 use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
+use nessa_session_view::domain::ConversationId;
 use std::fmt;
 
 /// Why a typed send was not an intent.
