@@ -1,7 +1,7 @@
 //! Account introductions: a phone signed in to the gateway's Nessa Cloud
 //! account asks to pair, and the gateway's single owner is shown the request.
 //!
-//! The account check (issuer token, phone signature, same user) is the
+//! The account check (same account, a row on its device list, the phone's signature) is the
 //! introduction verifier's, outside Auth. This use case owns what happens to
 //! a verified introduction: the owner it is made for, the record, and the
 //! caps that keep introductions from crowding out code pairing.
@@ -26,8 +26,7 @@ pub const MAX_OPEN_INTRODUCTIONS: usize = 4;
 pub const DECLINE_COOL_DOWN_MS: u64 = 600_000;
 
 /// An introduction the verifier accepted: the phone is of this gateway's
-/// account, by a token the issuer signed or by the account's device list, and
-/// the phone's key signed this gateway's native key and the connection's
+/// account, by the account's device list, and the phone's key signed this gateway's native key and the connection's
 /// device key.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct VerifiedIntroduction {
@@ -39,8 +38,7 @@ pub struct VerifiedIntroduction {
 }
 impl VerifiedIntroduction {
     /// Facts the introduction verifier checked. `digest` is SHA-256 of the
-    /// phone token the introduction was signed over, or of the statement a
-    /// listed phone signed.
+    /// statement the phone signed.
     pub fn new(
         phone_key: [u8; 32],
         device_name: String,
@@ -72,7 +70,7 @@ impl VerifiedIntroduction {
     pub fn attempt(&self) -> AttemptId {
         self.attempt
     }
-    /// SHA-256 of the phone token or of the signed statement.
+    /// SHA-256 of the signed statement.
     pub fn digest(&self) -> &[u8; 32] {
         &self.digest
     }

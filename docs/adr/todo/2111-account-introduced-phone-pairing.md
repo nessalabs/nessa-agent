@@ -102,10 +102,8 @@ that misses an event still sees the record on its next `pairing.pending` poll.
 
 ## Consequences
 
-- The defaults file gains `devicesUrl`. The Worker runs on `workers.dev`
-  because `nessalabs.ai` is on Vercel DNS; the owner confirms the exact
-  subdomain before release and changes it in `protocol/defaults/nessa-cloud.json`
-  only.
+- The defaults file names no list of devices: it answers at the service's own
+  address.
 - A phone with no user-assigned device name is shown as "iPhone".
 - The native client dials relay-only when a directory record names no direct
   address.

@@ -2986,7 +2986,7 @@ list of devices and phone introductions
 gateway keeps, `application/connections.rs` signs in and out through
 `nessa-cloud-client`, `sign_ins.rs` hands the sign-in to those who work under it, and
 `webhooks/` owns the webhook addresses, how far this gateway is in the inbox and what was set aside. `infrastructure/` has
-the `<namespace>/nessa-cloud/gateway-key` Ed25519 identity, the vault entries
+the vault entries
 `nessa-cloud.sign-ins` and `nessa-cloud.device` (`vault_store.rs`),
 and one `nessa-cloud.webhook-inbox.<account>` for each account
 (`webhooks/infrastructure/vault_hooks.rs`), opening webhooks with this device's own

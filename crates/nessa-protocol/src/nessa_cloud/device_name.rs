@@ -1,3 +1,5 @@
+use nessa_types::hidden_text::hidden_character;
+
 pub const MAX_NAME_BYTES: usize = 64;
 pub const PHONE_PLATFORM: &str = "ios";
 
@@ -5,7 +7,11 @@ pub const PHONE_PLATFORM: &str = "ios";
 pub struct NameProblem;
 
 pub fn validate_name(name: &str) -> Result<(), NameProblem> {
-    if name.is_empty() || name.len() > MAX_NAME_BYTES || name.chars().any(refused_in_name) {
+    let shows_nothing = |letter: char| letter.is_whitespace() || hidden_character(letter);
+    if name.chars().all(shows_nothing)
+        || name.len() > MAX_NAME_BYTES
+        || name.chars().any(refused_in_name)
+    {
         return Err(NameProblem);
     }
     Ok(())

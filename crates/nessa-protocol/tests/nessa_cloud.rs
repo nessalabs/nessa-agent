@@ -25,6 +25,8 @@ fn spec_ndev_008_fingerprint_of_device_key() {
 fn spec_ndev_009_a_device_name_is_short_and_says_what_it_shows() {
     for name in [
         "",
+        "  ",
+        "\u{200B}\u{FEFF} ",
         &"a".repeat(65),
         "a\nb",
         "a\u{202E}b",
@@ -33,7 +35,12 @@ fn spec_ndev_009_a_device_name_is_short_and_says_what_it_shows() {
     ] {
         assert_eq!(validate_name(name), Err(NameProblem), "{name:?}");
     }
-    for name in ["a", &"a".repeat(64), "Ada\u{2019}s iPhone \u{1F4F1}"] {
+    for name in [
+        "a",
+        &"a".repeat(64),
+        "Ada\u{2019}s iPhone \u{1F4F1}",
+        "\u{1F468}\u{200D}\u{1F467} iPhone",
+    ] {
         assert_eq!(validate_name(name), Ok(()), "{name:?}");
     }
 }

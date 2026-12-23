@@ -258,7 +258,7 @@ the signed owner-phone record: `PairingRecord::new_account_introduced` makes a
 `gateway-owner-conversation-read-write` invitation marked `introduced` in the
 registry, and its one `Introduce` event takes it from Available straight to
 Claimed for the TLS-proved key. There is no code, PAKE or claim receipt: the
-phone's issuer token, or its row on the account's device list, and its signature
+phone's row on the account's device list and its signature
 binding the gateway's native key and the TLS key take their place, checked by the Nessa Cloud verifier before the
 registry is touched. From Claimed the record uses the existing approve, deny,
 stage, activate, status and Cedar owners, so the owner still approves the exact

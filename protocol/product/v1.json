@@ -15877,7 +15877,7 @@
           "items": { "type": "integer", "minimum": 0, "maximum": 255 },
           "minItems": 32,
           "maxItems": 32,
-          "description": "The phone's Nessa Cloud key, as its bytes: the one its phone token names, or the signing key the account's device list names for it. Approval names claimedDeviceKey, never this key."
+          "description": "The phone's Nessa Cloud key, as its bytes: the signing key the account's device list names for it. Approval names claimedDeviceKey, never this key."
         }
       },
       "description": "How a phone signed in to Nessa Cloud introduced itself."

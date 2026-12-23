@@ -25,7 +25,7 @@ owns the chart. The desktop approval is
 
 - **NDEV-008**: The short fingerprint of a device key matches the vectors.
   Required scenarios: fingerprint-of-device-key
-- **NDEV-009**: A device’s name is at most as long as its row allows and holds only what a person can see: no control or hidden characters, and it is never empty.
+- **NDEV-009**: A device’s name is at most as long as its row allows, holds no control characters and none that turn the text around, and always shows something: a name of only spaces or hidden characters is refused.
   Required scenarios: a-device-name-is-short-and-says-what-it-shows
 - **NDEV-011**: The released defaults name each Nessa Cloud address once. They name no list of devices and no webhook service, because both answer at the service’s own address.
   Required scenarios: the-defaults-name-each-address-once
@@ -123,11 +123,11 @@ owns the chart. The desktop approval is
 - **NDEV-064**: A phone signed in to Nessa Cloud introduces itself with its account, device and sign-in, signed with its device key over the computer's native key, the key its TLS proved, the attempt, the time, its name and its platform. It sends no token, and no other introduction is a request.
   Required scenarios: the-statement-binds-each-of-its-parts, the-statements-bytes-stay-the-same, a-phone-introduces-itself-without-its-token, an-introduction-longer-than-an-envelope-is-not-sent, an-introduction-by-token-is-not-a-request
 
-- **NDEV-065**: The computer checks such an introduction against the device list of its own sign-in, read from Nessa Cloud for each introduction and never from a kept copy. A phone that names another account is refused before anything is read, and the list is read once at a time with two seconds between reads, so that strangers can't use up the person's own limit. It accepts a phone that is on that list now, with that sign-in, whose listed key signed the statement within 300 s of the computer's time. The record names the phone by that key.
+- **NDEV-065**: The computer checks such an introduction against the device list of its own sign-in, read from Nessa Cloud for each introduction and never from a kept copy. A phone that names another account is refused before anything is read, and the list is read once at a time with two seconds between reads, so that strangers can't use up the person's own limit. It accepts a phone that is on that list now, with that sign-in, whose listed key signed the statement within 300 s of the time at Nessa Cloud (NDEV-066). The record names the phone by that key.
   Required scenarios: a-phone-on-the-list-is-verified, the-list-is-read-for-each-introduction, strangers-cannot-cause-many-reads
 
-- **NDEV-066**: A phone of another account, one that isn't on the list, or a later or earlier sign-in of the same phone is refused `notThisAccount`, and so is every phone when the computer is signed out. A statement for another computer, key or attempt, one signed by another key, a computer's row and a time more than 5 minutes off are `invalid`. The time is Nessa Cloud's, so a computer whose own clock is wrong still lets phones in. When the list can't be read, or the computer signs in again meanwhile, the answer is `unavailable`.
-  Required scenarios: a-phone-that-is-not-on-the-list-is-refused, a-changed-or-replayed-introduction-is-invalid, the-time-is-the-services-and-not-this-computers, a-list-that-cannot-be-read-is-unavailable
+- **NDEV-066**: A phone of another account, one that isn't on the list, or a later or earlier sign-in of the same phone is refused `notThisAccount`, and so is every phone when the computer is signed out. A statement for another computer, key or attempt, one signed by another key, a computer's row and a time more than 5 minutes off are `invalid`. The time is Nessa Cloud's, and is taken after the list was read, because that answer tells a computer whose own clock is wrong. So such a computer still lets phones in. When the list can't be read, or the computer signs in again meanwhile, the answer is `unavailable`.
+  Required scenarios: a-phone-that-is-not-on-the-list-is-refused, a-changed-or-replayed-introduction-is-invalid, the-time-is-the-services-and-not-this-computers, a-computer-with-a-wrong-clock-lets-a-phone-in, a-list-that-cannot-be-read-is-unavailable
 
 - **NDEV-067**: End to end over real native TLS, a phone on the list introduces itself, the owner approves it, and it becomes Active. After it is removed from the list a new introduction is refused.
   Required scenarios: a-listed-phone-is-approved-by-the-owner, a-removed-phone-is-refused

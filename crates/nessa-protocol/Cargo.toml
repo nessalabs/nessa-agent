@@ -15,7 +15,6 @@ nessa-auth = { path = "../nessa-auth" }
 nessa-conversation-core = { path = "../nessa-conversation-core" }
 nessa-types = { path = "../nessa-types" }
 nessa-sync = { workspace = true }
-ring = "=0.17.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

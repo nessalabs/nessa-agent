@@ -6046,7 +6046,7 @@ export interface PairingIntroduction {
   deviceName: string
   /** The phone's platform. */
   platform: "ios"
-  /** The phone's Nessa Cloud key, as its bytes: the one its phone token names, or the signing key the account's device list names for it. Approval names claimedDeviceKey, never this key. */
+  /** The phone's Nessa Cloud key, as its bytes: the signing key the account's device list names for it. Approval names claimedDeviceKey, never this key. */
   phoneKey: number[]
 }
 /** Phones waiting for the owner's Allow. A later event replaces this one; an empty list means none are waiting. */

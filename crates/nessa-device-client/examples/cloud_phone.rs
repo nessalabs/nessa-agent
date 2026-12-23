@@ -2,9 +2,11 @@ use nessa_device_client::{
     NativeCloudError, NativeCloudKeychain, NativeDeviceSession, NativeHostedBrowser,
     NativeNessaCloud, CLOUD_CALLBACK,
 };
+use nessa_local_storage::create_directory_beneath;
 use std::{
     env, fs,
     io::{self, BufRead},
+    path::Path,
     sync::{Arc, Mutex},
 };
 
@@ -36,9 +38,13 @@ fn line() -> Option<String> {
 }
 
 fn main() {
-    let [_, config, root] = env::args().collect::<Vec<_>>().try_into().expect("two paths");
+    let [_, config, root] = env::args()
+        .collect::<Vec<_>>()
+        .try_into()
+        .expect("two paths");
     let config = fs::read_to_string(config).expect("the addresses of Nessa Cloud");
     let cloud = NativeNessaCloud::new(Arc::new(Keychain::default()), Some(config)).expect("cloud");
+    create_directory_beneath(Path::new(&root), Path::new("phone")).expect("a private folder");
     let session = NativeDeviceSession::open(root, "phone".to_owned(), None, None).expect("session");
     while let Some(asked) = line() {
         let answer = match asked.as_str() {
@@ -74,6 +80,9 @@ fn main() {
                 .map_err(|error| format!("{error:?}")),
             _ => Err("unknown".to_owned()),
         };
-        println!("{}", answer.unwrap_or_else(|error| format!("error {error}")));
+        println!(
+            "{}",
+            answer.unwrap_or_else(|error| format!("error {error}"))
+        );
     }
 }
