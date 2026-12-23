@@ -111,7 +111,7 @@ The orders of steps are on two state pages:
   Required scenarios: the-name-after-the-hash-goes-nowhere, not-a-page-link
 - **PAGEBUILD-012**: A copy is a new artifact with no page. When the owner does not allow copies the answer is `copies_off` and nothing is made.
   Required scenarios: a-copy-has-no-page, copies-are-off, the-same-copy-again, the-same-copy-after-a-new-release, a-removed-release-does-not-block-a-copy
-- **PAGEBUILD-013**: Trying out a version replaces the draft the person saw or none, and a draft someone else set meanwhile is answered with `stale_change`. A repeated request is done. Closing another draft than the one there is `draft_not_found` and closes nothing.
+- **PAGEBUILD-013**: Trying out a version replaces the draft the person saw or none, and a draft someone else set meanwhile is answered with `stale_change`. A repeated request is done, and when it arrives twice at once both use the release that was remembered first. Closing another draft than the one there is `draft_not_found` and closes nothing.
   Required scenarios: the-first-draft, replaces-the-one-seen, someone-else-set-one, the-same-draft-again, the-same-draft-after-someone-published, closing-an-older-draft, a-closed-or-replaced-draft-does-not-go-live, a-draft-without-the-live-version-does-not-go-live, a-refused-draft-can-be-decided-again
 - **PAGEBUILD-014**: Each person on the list is shown as invited, joined or waiting for the key. When it is not known whether they have the key, they are shown as joined with no check code.
   Required scenarios: who-waits-for-the-key, key-state-not-known, a-public-page-has-no-key

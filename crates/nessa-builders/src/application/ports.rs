@@ -226,7 +226,7 @@ pub trait KeptRequests: Send + Sync {
     async fn begin(&self, key: &str, ask: &str, plan: &str)
         -> Result<KeptRequest, BuildersProblem>;
 
-    async fn finish(&self, key: &str, answer: &str) -> Result<(), BuildersProblem>;
+    async fn finish(&self, key: &str, answer: &str) -> Result<String, BuildersProblem>;
 
     async fn forget(&self, key: &str) -> Result<(), BuildersProblem>;
 }

@@ -79,17 +79,21 @@ impl PageBuilders {
         Ok(asked.remembered::<Plan, serde::de::IgnoredAny>(&kept)?.plan)
     }
 
-    pub(super) async fn finish(&self, asked: &Asked, answer: &impl Serialize) {
+    pub(super) async fn finish<Answer: Serialize + DeserializeOwned>(
+        &self,
+        asked: &Asked,
+        answer: &Answer,
+    ) {
         let _ = self.keep_answer(asked, answer).await;
     }
 
-    pub(super) async fn keep_answer(
+    pub(super) async fn keep_answer<Answer: Serialize + DeserializeOwned>(
         &self,
         asked: &Asked,
-        answer: &impl Serialize,
-    ) -> Result<(), BuildersProblem> {
+        answer: &Answer,
+    ) -> Result<Answer, BuildersProblem> {
         let answer = text(answer)?;
-        self.parts.requests.finish(&asked.key, &answer).await
+        read(&self.parts.requests.finish(&asked.key, &answer).await?)
     }
 
     pub(super) async fn is_new(

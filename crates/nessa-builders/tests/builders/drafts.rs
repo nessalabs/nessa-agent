@@ -1,7 +1,10 @@
+use std::sync::Arc;
+
 use nessa_builders::application::DraftAsk;
 use nessa_builders::domain::{BuildersProblem, PagesProblem};
 use nessa_builders::infrastructure::stand_in::Fault;
 use nessa_cloud_contract::{Mode, Page};
+use tokio::sync::Barrier;
 
 use super::support::{caller, two_builders, BOTH};
 
@@ -183,6 +186,22 @@ async fn spec_pagebuild_013_the_same_draft_again() {
             .unwrap();
         assert!(page.draft.is_some());
         assert_eq!(both.service.releases_made(&both.page), 2);
+    }
+}
+
+#[tokio::test]
+async fn spec_pagebuild_013_the_same_draft_twice_at_once() {
+    for via in BOTH {
+        let both = two_builders(via).await;
+        both.dana.shelf.edit("app", b"second");
+        *both.dana.requests.finish_together.lock().unwrap() = Some(Arc::new(Barrier::new(2)));
+        let (me, asked) = (caller(), ask(&both.page, 2, None));
+        let again = || both.dana.builders.publish_draft(&me, "one", &asked);
+        let (one, other) = tokio::join!(again(), again());
+        let release = one.unwrap().draft.unwrap().release;
+        assert_eq!(other.unwrap().draft.unwrap().release, release);
+        assert_eq!(both.service.releases_made(&both.page), 3);
+        assert_eq!(again().await.unwrap().draft.unwrap().release, release);
     }
 }
 

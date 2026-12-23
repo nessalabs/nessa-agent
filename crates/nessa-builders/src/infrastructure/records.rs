@@ -256,19 +256,24 @@ impl KeptRequests for SqlReleaseRecords {
         .await
     }
 
-    async fn finish(&self, key: &str, answer: &str) -> Result<(), BuildersProblem> {
+    async fn finish(&self, key: &str, answer: &str) -> Result<String, BuildersProblem> {
         let key = key.to_owned();
         let answer = answer.to_owned();
         self.run(move |store| {
             store.write(|tx| {
                 tx.execute(
-                    "UPDATE kept_requests SET answer = ?2 WHERE key = ?1",
+                    "UPDATE kept_requests SET answer = ?2 WHERE key = ?1 AND answer IS NULL",
                     params![key.clone(), answer.clone()],
                 )?;
-                Ok(())
+                tx.query(KEPT, params![key.clone()])?
+                    .first()
+                    .map(kept)
+                    .transpose()
             })
         })
-        .await
+        .await?
+        .and_then(|request| request.answer)
+        .ok_or(BuildersProblem::StorageUnavailable)
     }
 
     async fn forget(&self, key: &str) -> Result<(), BuildersProblem> {

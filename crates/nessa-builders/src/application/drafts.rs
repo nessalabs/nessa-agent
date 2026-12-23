@@ -100,8 +100,7 @@ impl PageBuilders {
                     .maker
                     .make_release(caller, &kept.key, &ask.page, &ask.artifact, ask.version)
                     .await?;
-                self.keep_answer(kept, &made.release).await?;
-                made.release
+                self.keep_answer(kept, &made.release).await?
             }
         };
         let asked = SetDraftRequest {
