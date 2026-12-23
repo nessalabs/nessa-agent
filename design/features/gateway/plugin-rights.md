@@ -21,7 +21,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 
 | Part | Values | Means |
 | --- | --- | --- |
-| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `usage`, `agents` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `usage` is tokens, spend and cost limits. |
+| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `devices`, `usage`, `agents` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `devices` is the computers and cloud boxes Nessa runs on. `usage` is tokens, spend and cost limits. |
 | Access | `read`, `change` | To change includes to read. |
 | Reach | none, or `everywhere` | None is the plugin's own: its project, its chats, its records. `everywhere` is everything of the person's, and includes its own. |
 
@@ -104,6 +104,11 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   chat's pane needs that chat to be one the plugin may read, and the window to
   list it: one in a project the person sees, with a message in it. The change
   takes the path an agent's does, and its record names the plugin and the person it acts for.
+- `devices` is the computers Nessa runs on and reaches: this one, those added over
+  SSH, and cloud boxes. What hands over or takes a credential stays closed:
+  making a cloud box or asking for one again, adding a computer, reading its
+  credential, pairing a phone and setting up a cloud account. Draining the server
+  stays closed too, since a plugin that left it drained would stop all work.
 - Setting a cost limit is `usage.change`, not organization policy: it is part of
   the same page in Settings, and the person who may allow it is an admin. The
   limit is kept as set by the plugin's own principal.
@@ -242,6 +247,14 @@ authorizes by, so it is never handed to that one.
   windows do not fit one message, the newest that fit are listed and the answer
   says it is not complete.
   Required scenarios: window-read-back, only-its-persons-window, plugin-arranges-window, list-cut-short
+- **APPRIGHT-015**: A plugin with `devices.read.everywhere` reads this computer, the
+  person's other computers and cloud boxes, and how much is running, and changes
+  none of them. One with `devices.change.everywhere` also wakes, stops, renames
+  and deletes a cloud box, chooses the cloud, and forgets a computer, each
+  recorded under the plugin's own principal, and a refused one is journaled with
+  the computer or box it named. No method that takes or answers a
+  credential has a right.
+  Required scenarios: devices-read-changes-nothing, computer-forgotten-by-plugin, no-credential-method-open
 
 ## Verification
 
@@ -298,3 +311,9 @@ authorizes by, so it is never handed to that one.
   list-cut-short), and eval
   story `verification/eval/desktop/stories/app-right-window.ts`
   (plugin-arranges-window).
+- APPRIGHT-015: `spec_appright_015_*` in
+  `crates/nessa-gateway/tests/product/app_session.rs` (no-credential-method-open)
+  and `crates/nessa-gateway/tests/product/socket/installed_apps.rs`
+  (devices-read-changes-nothing, computer-forgotten-by-plugin), and eval story
+  `verification/eval/desktop/stories/app-right-devices.ts` over a running gateway
+  (devices-read-changes-nothing).

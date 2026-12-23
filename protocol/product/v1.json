@@ -11166,7 +11166,7 @@
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
           "items": { "$ref": "#/$defs/AppRight" },
-          "maxItems": 21,
+          "maxItems": 23,
           "uniqueItems": true,
           "description": "What the app asks to do in Nessa, in a fixed order. Empty for an app that asks for nothing. Installing the app approves exactly these: apps.issueCredential issues a credential that holds them and nothing else."
         },
@@ -11264,6 +11264,8 @@
         "workspace.change",
         "workspace.read.everywhere",
         "workspace.change.everywhere",
+        "devices.read.everywhere",
+        "devices.change.everywhere",
         "usage.read.everywhere",
         "usage.change.everywhere",
         "agents.read",
@@ -11632,7 +11634,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 21,
+          "maxItems": 23,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "What the person turned off on the setup sheet, kept with the installed row in the same write. Only what the package requests counts. Absent turns nothing off."
@@ -11782,7 +11784,7 @@
         "requested": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 21,
+          "maxItems": 23,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "What the installed package asks for, in a fixed order. Empty for an app that asks for nothing."
@@ -11790,7 +11792,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 21,
+          "maxItems": 23,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "Which of those the person turned off."
@@ -11844,7 +11846,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 21,
+          "maxItems": 23,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "Every permission now turned off."
         }
@@ -11913,7 +11915,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 21,
+          "maxItems": 23,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "With reviewedDigest, what the person left off on the setup sheet. Only what the version requests counts. Absent turns nothing off. Without reviewedDigest it is refused as invalid_request: what was off stays off."
@@ -11938,7 +11940,7 @@
         "turnedOff": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 21,
+          "maxItems": 23,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "When the version asks again, what the person has turned off now that it still requests."
@@ -11946,7 +11948,7 @@
         "added": {
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
-          "maxItems": 21,
+          "maxItems": 23,
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/AppRight" },
           "description": "When the version asks again, what it requests that the installed version did not."
@@ -12031,7 +12033,7 @@
           "x-whole": "crates/nessa-types/src/app_rights.rs#AppRight",
           "type": "array",
           "items": { "$ref": "#/$defs/AppRight" },
-          "maxItems": 21,
+          "maxItems": 23,
           "uniqueItems": true,
           "description": "What the version asks to do in Nessa, in a fixed order."
         },
@@ -12341,7 +12343,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/AppRight" },
           "minItems": 1,
-          "maxItems": 21,
+          "maxItems": 23,
           "uniqueItems": true,
           "description": "What the credential lets the app do, in a fixed order."
         }

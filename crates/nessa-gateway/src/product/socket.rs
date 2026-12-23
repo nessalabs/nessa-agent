@@ -3142,6 +3142,50 @@ async fn set_native_hooks(
     }
 }
 
+pub(super) async fn server_facts(
+    state: &ProductRouteState,
+    method: ProductMethod,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    if frame.params != json!({}) {
+        return failure(&frame.id, "invalid_request");
+    }
+    match method {
+        ProductMethod::ServerHealth => health_check_message(
+            &frame.id,
+            state.uptime_clock.elapsed_ms(),
+            state
+                .accounts
+                .webhooks
+                .as_ref()
+                .map(|runtime| runtime.status()),
+        )
+        .unwrap_or_else(|_| failure(&frame.id, "internal_error")),
+        ProductMethod::ServerReach => {
+            let tunnel = state
+                .linking
+                .tunnel
+                .as_ref()
+                .and_then(|tunnel| tunnel.address());
+            success(
+                &frame.id,
+                &nessa_protocol::product::generated::ServerReachResult {
+                    tunnel: tunnel.map(String::from),
+                    relay: served_relay(state),
+                },
+            )
+        }
+        ProductMethod::ServerActivity => success(&frame.id, &server_activity(state).await),
+        ProductMethod::DevicesList => {
+            let Some(devices) = state.machines.devices.as_ref() else {
+                return failure(&frame.id, "devices_unavailable");
+            };
+            success(&frame.id, &device_list(devices.list().await))
+        }
+        _ => failure(&frame.id, "unknown_method"),
+    }
+}
+
 /// What runs on this gateway now, whoever started it (`server.activity`).
 /// A gateway that keeps no conversations, or serves no terminals, has none
 /// of them running.
@@ -3812,22 +3856,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::RemoteCredential => Box::pin(std::future::ready(super::remote::dispatch(
             state, session, frame,
         ))),
-        ProductMethod::ServerReach => Box::pin(std::future::ready(if frame.params != json!({}) {
-            failure(&frame.id, "invalid_request")
-        } else {
-            let tunnel = state
-                .linking
-                .tunnel
-                .as_ref()
-                .and_then(|tunnel| tunnel.address());
-            success(
-                &frame.id,
-                &nessa_protocol::product::generated::ServerReachResult {
-                    tunnel: tunnel.map(String::from),
-                    relay: served_relay(state),
-                },
-            )
-        })),
         ProductMethod::BrowserLoginCode => {
             Box::pin(std::future::ready(if frame.params != json!({}) {
                 failure(&frame.id, "invalid_request")
@@ -3847,12 +3875,12 @@ fn dispatch_authorized<'a>(
         ProductMethod::ProvidersProbe => {
             Box::pin(async move { super::provider_probe::dispatch(state, session, frame).await })
         }
-        ProductMethod::ServerActivity => Box::pin(async move {
-            if frame.params != json!({}) {
-                return failure(&frame.id, "invalid_request");
-            }
-            success(&frame.id, &server_activity(state).await)
-        }),
+        method @ (ProductMethod::ServerHealth
+        | ProductMethod::ServerReach
+        | ProductMethod::ServerActivity
+        | ProductMethod::DevicesList) => {
+            Box::pin(async move { server_facts(state, method, frame).await })
+        }
         ProductMethod::ServerDrain => Box::pin(async move {
             if frame.params != json!({}) {
                 return failure(&frame.id, "invalid_request");
@@ -3888,29 +3916,6 @@ fn dispatch_authorized<'a>(
         ProductMethod::ReplyStyleRead | ProductMethod::ReplyStyleSet => {
             Box::pin(async move { super::reply_style::dispatch(state, session, frame).await })
         }
-        ProductMethod::DevicesList => Box::pin(async move {
-            if frame.params != json!({}) {
-                return failure(&frame.id, "invalid_request");
-            }
-            let Some(devices) = state.machines.devices.as_ref() else {
-                return failure(&frame.id, "devices_unavailable");
-            };
-            success(&frame.id, &device_list(devices.list().await))
-        }),
-        ProductMethod::ServerHealth => Box::pin(std::future::ready(if frame.params != json!({}) {
-            failure(&frame.id, "invalid_request")
-        } else {
-            health_check_message(
-                &frame.id,
-                state.uptime_clock.elapsed_ms(),
-                state
-                    .accounts
-                    .webhooks
-                    .as_ref()
-                    .map(|runtime| runtime.status()),
-            )
-            .unwrap_or_else(|_| failure(&frame.id, "internal_error"))
-        })),
         ProductMethod::CredentialIssue => Box::pin(async move {
             let Some(admin) = state.accounts.admin.as_ref() else {
                 return failure(&frame.id, "credential_store_unavailable");
