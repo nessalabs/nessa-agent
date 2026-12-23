@@ -652,3 +652,33 @@ async fn observation_failure_retains_confirmed_execution_in_storage_and_after_ho
     assert_eq!(calls.lock().unwrap()[1].3, Some(result));
     agent.close(close_action()).await.unwrap();
 }
+
+#[tokio::test]
+async fn a_stop_of_a_turn_that_then_fails_is_not_a_stop_of_the_others() {
+    let agent = client(recording(), vec![]).await;
+    let stopping = agent.clone();
+    agent.add_hook(BeforeInvocation, move |context: &InvocationContext<'_>| {
+        assert_eq!(context.request.execution_id.as_str(), "stopped");
+        let stop = std::pin::pin!(stopping.cancel_turn(context.request.execution_id.clone()));
+        let mut wake = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(matches!(
+            std::future::Future::poll(stop, &mut wake),
+            Poll::Ready(Ok(()))
+        ));
+        Err(HookError::Failed("refused".into()))
+    });
+    let send = |id| agent.enqueue(request(id), Submitter::owner(close_action()));
+    let (stopped, behind) = tokio::join!(send("stopped"), send("behind"));
+    for receipt in [stopped, behind] {
+        receipt.unwrap().wait().await.unwrap_err();
+    }
+    let history = agent.session_manager().snapshot().await.unwrap();
+    let causes = history.invocations.iter().map(|record| {
+        let ending = record.ending().unwrap();
+        ending.cause
+    });
+    assert_eq!(
+        causes.collect::<Vec<_>>(),
+        [SchedulingCause::TurnStopped, SchedulingCause::RunnerStopped]
+    );
+}

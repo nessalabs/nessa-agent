@@ -99,12 +99,12 @@ enum WorkPhase {
 struct OwnedWork {
     work_generation: WorkGeneration,
     phase: WorkPhase,
+    execution: Option<ExecutionId>,
     // The first stop affecting this owner; later cleanup/close cannot replace its cause.
     cancellation: watch::Sender<Option<InvocationCancellationEvent>>,
 }
 #[derive(Clone)]
 pub(super) struct ActiveExecution {
-    work: u64,
     work_generation: WorkGeneration,
     pub(super) id: ExecutionId,
     pub(super) configured: Arc<dyn AgentProvider>,
@@ -342,7 +342,11 @@ impl WorkPermit {
         *self.binding.lock().expect("work binding")
     }
     pub(super) fn activate(&self) -> Result<(), AgentError> {
-        self.owner.activate_waiting(self)
+        self.owner.activate_waiting(self, None)
+    }
+    /// [`Self::activate`] for the turn `id`, which a stop finds from here on.
+    pub(super) fn select(&self, id: ExecutionId) -> Result<(), AgentError> {
+        self.owner.activate_waiting(self, Some(id))
     }
     pub(super) fn defer(&self) -> Result<(), AgentError> {
         self.owner.defer_active(self)
@@ -1311,6 +1315,7 @@ impl SessionLifecycle {
             OwnedWork {
                 work_generation,
                 phase,
+                execution: None,
                 cancellation,
             },
         );
@@ -1322,7 +1327,11 @@ impl SessionLifecycle {
             cancellation: cancellation_notice,
         })
     }
-    fn activate_waiting(&self, permit: &WorkPermit) -> Result<(), AgentError> {
+    fn activate_waiting(
+        &self,
+        permit: &WorkPermit,
+        execution: Option<ExecutionId>,
+    ) -> Result<(), AgentError> {
         let mut state = self.state.lock().expect("session lifecycle");
         if !matches!(state.work_status, WorkStatus::Open)
             || !state.provider_ready
@@ -1349,6 +1358,7 @@ impl SessionLifecycle {
         }
         work.work_generation = work_generation;
         work.phase = WorkPhase::Active;
+        work.execution = execution;
         *permit.binding.lock().expect("work binding") = (work_generation, provider_generation);
         Ok(())
     }
@@ -1440,27 +1450,26 @@ impl SessionLifecycle {
             return Err(AgentError::Closed);
         }
         let work_generation = state.work_generation;
+        if let Some(owned) = state.work.get_mut(&work.id) {
+            owned.execution = Some(id.clone());
+        }
         state.active = Some(ActiveExecution {
-            work: work.id,
             work_generation,
             id,
             configured,
         });
         Ok(work_generation)
     }
-    /// The work owner arbitrates Stop against native_handoff under one lock.
+    /// Stop the turn `id` before the agent is given it. False when it still waits,
+    /// was given to the agent, or ended. This and native_handoff share one lock.
     pub(super) fn cancel_preparing_turn(&self, id: &ExecutionId) -> bool {
         let mut state = self.state.lock().expect("session lifecycle");
-        let Some(active) = state.active.as_ref().filter(|active| &active.id == id) else {
+        let prepared = |work: &&mut OwnedWork| {
+            matches!(work.phase, WorkPhase::Active) && work.execution.as_ref() == Some(id)
+        };
+        let Some(work) = state.work.values_mut().find(prepared) else {
             return false;
         };
-        let work_id = active.work;
-        let Some(work) = state.work.get_mut(&work_id) else {
-            return false;
-        };
-        if !matches!(work.phase, WorkPhase::Active) {
-            return false;
-        }
         if work.cancellation.borrow().is_none() {
             work.cancellation
                 .send_replace(Some(InvocationCancellationEvent {

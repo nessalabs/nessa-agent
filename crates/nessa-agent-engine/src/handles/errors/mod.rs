@@ -7,6 +7,7 @@
 mod causes;
 mod fault;
 mod operations;
+mod waiting;
 
 pub use causes::{
     Aftermath, EvidenceFault, InputRefusal, Leftover, ProviderFault, StartFault, UsageLimit,
@@ -14,10 +15,13 @@ pub use causes::{
 pub use nessa_agent_core::fate::Applied;
 pub use operations::{CloseError, ReviewError, SendError, StartError, TurnError, TurnFault};
 
+pub use waiting::{QueueError, StopError};
+
 pub(super) use operations::{
-    aftermath, close_failure, question_failure, review_failure, send_failure, start_failure,
-    Refused,
+    aftermath, close_failure, ended_by, question_failure, review_failure, send_failure,
+    start_failure, Refused,
 };
+pub(super) use waiting::{queue_failure, stop_failure};
 
 #[cfg(test)]
 #[path = "../../../tests/handles/errors.rs"]

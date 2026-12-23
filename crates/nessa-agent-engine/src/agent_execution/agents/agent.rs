@@ -68,7 +68,7 @@ use std::{
     pin::Pin,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, RwLock,
+        Arc, RwLock, Weak,
     },
     task::Poll,
 };
@@ -442,6 +442,15 @@ fn deny_option(event: &ExecutionEvent) -> Option<PermissionOptionId> {
 pub struct Agent {
     pub(super) inner: Arc<Inner>,
 }
+/// An [`Agent`] that is not kept from going.
+#[derive(Clone)]
+pub(crate) struct WeakAgent(Weak<Inner>);
+
+impl WeakAgent {
+    pub(crate) fn upgrade(&self) -> Option<Agent> {
+        self.0.upgrade().map(|inner| Agent { inner })
+    }
+}
 pub(super) struct Inner {
     pub(super) instance_id: String,
     pub(super) provider: RwLock<Arc<dyn AgentProvider>>,
@@ -522,12 +531,16 @@ impl Agent {
             verdict,
         );
     }
+    pub(crate) fn downgrade(&self) -> WeakAgent {
+        WeakAgent(Arc::downgrade(&self.inner))
+    }
     /// Whether the attached provider can cancel one turn without closing the session.
     /// False when nothing is attached. This reads no provider I/O.
     pub fn supports_turn_cancel(&self) -> bool {
         self.inner.lifecycle.supports_turn_cancel()
     }
-    /// Cancel `id` only while it is active, without closing the attachment.
+    /// Cancel `id` from the moment it left the queue until it ends, without closing
+    /// the attachment.
     /// Before native handoff the operation-owned work permit records a local
     /// `TurnStopped` decision and prevents dispatch; this needs no native cancel
     /// capability. After handoff the backend must support targeted cancellation.
@@ -540,16 +553,10 @@ impl Agent {
         contain_caller_wake(waiter, self.cancel_active_turn(id)).await
     }
     async fn cancel_active_turn(&self, id: ExecutionId) -> ProviderOperationResult<()> {
-        if !self.turn_is_active(&id) {
-            return Err(ProviderOperationFailure::new(
-                AgentError::Unsupported("turn cancel".into()),
-                ProviderSessionState::Usable,
-            ));
-        }
         if self.inner.lifecycle.cancel_preparing_turn(&id) {
             return Ok(());
         }
-        if !self.supports_turn_cancel() {
+        if !self.turn_is_active(&id) || !self.supports_turn_cancel() {
             return Err(ProviderOperationFailure::new(
                 AgentError::Unsupported("turn cancel".into()),
                 ProviderSessionState::Usable,

@@ -58,17 +58,29 @@ impl ExecutionAudit for Audit {
 }
 
 /// Refuses every save while `refusing`. While `misreporting` it keeps each save
-/// and says that it failed.
+/// and says that it failed. A save
+/// that says what `holding` names waits.
 #[derive(Default)]
 pub struct Storage {
     kept: InMemoryStorage,
     pub refusing: Arc<AtomicBool>,
     pub misreporting: Arc<AtomicBool>,
+    pub holding: Arc<watch::Sender<Option<&'static str>>>,
+    held: Arc<watch::Sender<bool>>,
+}
+impl Storage {
+    /// Wait until a save waits.
+    pub async fn held(&self) {
+        let mut held = self.held.subscribe();
+        held.wait_for(|held| *held).await.unwrap();
+    }
 }
 struct Lease {
     kept: Box<dyn SessionStorageLease>,
     refusing: Arc<AtomicBool>,
     misreporting: Arc<AtomicBool>,
+    holding: Arc<watch::Sender<Option<&'static str>>>,
+    held: Arc<watch::Sender<bool>>,
 }
 fn disk_full() -> StorageError {
     StorageError::Io("disk full".into())
@@ -80,6 +92,8 @@ impl SessionStorage for Storage {
                 kept: self.kept.open(id).await?,
                 refusing: self.refusing.clone(),
                 misreporting: self.misreporting.clone(),
+                holding: self.holding.clone(),
+                held: self.held.clone(),
             }) as Box<dyn SessionStorageLease>)
         })
     }
@@ -100,7 +114,17 @@ impl SessionStorageLease for Lease {
             let save = self.kept.save_changes(binding, units);
             return Box::pin(async { save.await.and(Err(disk_full())) });
         }
-        self.kept.save_changes(binding, units)
+        let named = |words: &str| format!("{units:?}").contains(words);
+        let waits = self.holding.borrow().is_some_and(named);
+        let save = self.kept.save_changes(binding, units);
+        Box::pin(async move {
+            if waits {
+                self.held.send_replace(true);
+                let mut holding = self.holding.subscribe();
+                holding.wait_for(Option::is_none).await.unwrap();
+            }
+            save.await
+        })
     }
     fn erase(&self) -> StorageFuture<'_, ()> {
         self.kept.erase()

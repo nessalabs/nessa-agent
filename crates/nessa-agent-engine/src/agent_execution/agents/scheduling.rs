@@ -1233,7 +1233,7 @@ impl Agent {
                     .get(&next)
                     .expect("queued input has pending owner")
                     ._work
-                    .activate()
+                    .select(next)
                 {
                     tracing::debug!(?error, "queue activation fenced before selection");
                     scheduler.running = false;
@@ -1388,9 +1388,10 @@ impl Agent {
             if let Err(error) = self
                 .cancel_pending(
                     &mut scheduler,
-                    cancellation
-                        .as_ref()
-                        .map_or(SchedulingCause::RunnerStopped, |event| event.cause),
+                    match cancellation.as_ref().map(|event| event.cause) {
+                        None | Some(SchedulingCause::TurnStopped) => SchedulingCause::RunnerStopped,
+                        Some(cause) => cause,
+                    },
                     cancellation.as_ref().and_then(|event| event.actor.clone()),
                 )
                 .await

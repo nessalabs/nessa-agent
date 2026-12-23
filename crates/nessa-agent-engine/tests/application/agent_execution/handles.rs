@@ -1,5 +1,6 @@
 //! What a program that embeds an agent sees through its handles.
 mod fixtures;
+mod waiting;
 
 use self::fixtures::{Asking, Audit, Broken, NeverOpens, Release, Storage};
 use super::support::{

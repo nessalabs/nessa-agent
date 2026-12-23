@@ -167,3 +167,4 @@ Proposed for the [agent API others embed](../../../../design/features/agents/age
 - [Use and close a started agent](agent-handles.md)
 - [Send one message and know what became of it](agent-send.md)
 - [Read what a turn does](turn-events.md)
+- [Stop one turn, wherever it is](turn-stop.md)

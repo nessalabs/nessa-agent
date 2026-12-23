@@ -1,13 +1,13 @@
 //! One old error, read as each operation's own. Every variant of both is reached.
 use super::{
-    aftermath, close_failure, question_failure, review_failure, send_failure, start_failure,
-    Refused,
+    aftermath, close_failure, question_failure, queue_failure, review_failure, send_failure,
+    start_failure, stop_failure, Refused,
 };
 use crate::agent_execution::{
     agents::{
         AgentError, AgentExit, AgentStartupContext, AgentStartupPhase, AgentStartupStep,
-        AttachmentFailureCode, AttachmentPhase, MessageRecord, ProviderDiagnostic, Stopped,
-        UsageLimit as SavedLimit, UsageLimitKind, UsageLimitProvider,
+        AttachmentFailureCode, AttachmentPhase, MessageRecord, ProviderDiagnostic, StopFailure,
+        Stopped, UsageLimit as SavedLimit, UsageLimitKind, UsageLimitProvider,
     },
     hooks::{HookError, HookFailure},
     permissions::PermissionSelectionState,
@@ -508,7 +508,7 @@ fn spec_embed_006_turn_reads_applied_from_the_record() {
             applied,
             owed,
             ran: true,
-            stopped_itself: false,
+            ending: None,
         });
         let turn = TurnError::new(&AgentError::Closed, record);
         assert_eq!((turn.applied(), turn.owed()), (applied, owed));
@@ -540,7 +540,7 @@ fn spec_embed_005_a_turn_that_was_never_given_did_not_start() {
         applied: Applied::Unknown,
         owed: true,
         ran,
-        stopped_itself: false,
+        ending: None,
     };
     let lost = AgentError::Transport("pipe".into());
     let why = |ran| TurnError::new(&lost, Some(record(ran))).why().clone();
@@ -591,6 +591,62 @@ fn spec_embed_005_review_says_whether_it_still_waits() {
     let unread = ReviewError::Unreadable("why".into());
     assert_eq!(unread.applied(), Applied::No);
     assert!(unread.to_string().ends_with("why"));
+}
+
+#[test]
+fn spec_embed_023_a_stop_says_whether_it_may_have_reached_the_turn() {
+    let lost = || AgentError::Transport("pipe".into());
+    for (failure, applied, named) in [
+        (StopFailure::Ended, Applied::No, "ended"),
+        (StopFailure::Unsupported, Applied::No, "cannot stop"),
+        (
+            StopFailure::Asked(AgentError::Closed),
+            Applied::No,
+            "closing",
+        ),
+        (StopFailure::Asked(lost()), Applied::Unknown, "pipe"),
+        (
+            StopFailure::Removed(AgentError::Storage(io())),
+            Applied::Unknown,
+            "queue",
+        ),
+    ] {
+        let failure = stop_failure(failure);
+        assert_eq!(failure.applied(), applied, "{failure}");
+        assert!(failure.to_string().contains(named), "{failure}");
+    }
+}
+
+#[test]
+fn spec_embed_024_a_change_of_the_queue_says_whether_it_was_made() {
+    for (error, wanted) in [
+        (AgentError::Closed, QueueError::Closed),
+        (
+            AgentError::InvalidInput("twice".into()),
+            QueueError::Invalid("twice".into()),
+        ),
+        (
+            AgentError::AuditFailure,
+            QueueError::Unrecorded(EvidenceFault::Audit),
+        ),
+        (
+            AgentError::Storage(io()),
+            QueueError::Unrecorded(EvidenceFault::Store),
+        ),
+    ] {
+        let unknown = matches!(wanted, QueueError::Unrecorded(_));
+        let failure = queue_failure(&error);
+        assert_eq!(failure, wanted);
+        assert_eq!(failure.applied() == Applied::Unknown, unknown);
+        assert!(!failure.to_string().is_empty());
+    }
+    for failure in [
+        QueueError::NotWaiting,
+        QueueError::Changed,
+        QueueError::SteeredFirst,
+    ] {
+        assert_eq!(failure.applied(), Applied::No, "{failure}");
+    }
 }
 
 #[test]

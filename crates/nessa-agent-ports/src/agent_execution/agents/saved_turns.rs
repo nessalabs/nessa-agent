@@ -228,8 +228,8 @@ pub struct MessageRecord {
     pub owed: bool,
     /// Whether the agent program was given any turn of it.
     pub ran: bool,
-    /// Whether its last turn was stopped by a failure of the agent and not by a caller.
-    pub stopped_itself: bool,
+    /// How its last turn ended, once it has.
+    pub ending: Option<SchedulingCause>,
 }
 
 /// What became of the message whose turn is `id`, from that message's own turns
@@ -272,20 +272,19 @@ pub fn message_record(snapshot: &SessionSnapshot, id: &ExecutionId) -> Option<Me
         index = next;
     }
     let fate = messages.fate(&first)?;
-    let last = history[index].scheduling.last();
-    let stopped_itself = last.is_some_and(|event| event.cause == SchedulingCause::RunnerStopped);
+    let ending = history[index].ending().map(|event| event.cause);
     Some(match known {
         Ok(()) => MessageRecord {
             applied: fate.applied(),
             owed: fate.owing(false, false).is_some(),
             ran,
-            stopped_itself,
+            ending,
         },
         Err(_contradiction) => MessageRecord {
             applied: Applied::Unknown,
             owed: false,
             ran,
-            stopped_itself,
+            ending,
         },
     })
 }
@@ -522,18 +521,15 @@ mod tests {
     }
 
     #[test]
-    fn spec_embed_005_a_message_stopped_by_a_failure_says_so() {
-        for (cause, stopped) in [
-            (SchedulingCause::RunnerStopped, true),
-            (SchedulingCause::SessionClosed, false),
-            (SchedulingCause::Suspended, false),
+    fn spec_embed_005_a_message_says_how_its_last_turn_ended() {
+        for cause in [
+            SchedulingCause::RunnerStopped,
+            SchedulingCause::SessionClosed,
+            SchedulingCause::Withdrawn,
         ] {
             let history = saved(vec![cancelled(0, SubmissionMode::Queued, cause)]);
             let id = &history.invocations[0].request.execution_id;
-            assert_eq!(
-                message_record(&history, id).unwrap().stopped_itself,
-                stopped
-            );
+            assert_eq!(message_record(&history, id).unwrap().ending, Some(cause));
         }
     }
 
