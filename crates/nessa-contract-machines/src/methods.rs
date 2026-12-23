@@ -80,6 +80,7 @@ pub mod names {
     pub const CLOUD_BOXES_SLEEP: &str = "cloud.boxes.sleep";
     pub const CLOUD_BOXES_RENAME: &str = "cloud.boxes.rename";
     pub const CLOUD_BOXES_DELETE: &str = "cloud.boxes.delete";
+    pub const CLOUD_BOXES_REMOVE: &str = "cloud.boxes.remove";
     pub const BUDGET_LIST: &str = "budget.list";
     pub const BUDGET_SET: &str = "budget.set";
     pub const BUDGET_REMOVE: &str = "budget.remove";
@@ -177,6 +178,7 @@ pub mod names {
         CLOUD_BOXES_SLEEP,
         CLOUD_BOXES_RENAME,
         CLOUD_BOXES_DELETE,
+        CLOUD_BOXES_REMOVE,
         BUDGET_LIST,
         BUDGET_SET,
         BUDGET_REMOVE,
@@ -209,6 +211,38 @@ impl ErrorCode for AgentsFollowError {
     fn code(&self) -> &'static str {
         match *self {
             Self::FollowLimitReached => "follow_limit_reached",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudBoxesRemoveError {
+    VaultLocked,
+    CloudBoxNotFound,
+    CloudBoxNotActive,
+    CloudBoxInUse,
+    CloudBoxOnThisAccount,
+    CloudBoxHeld,
+    CloudBoxSignInRefused,
+    CloudBoxNoFunds,
+    CloudBoxAccountNotReady,
+    CloudBoxNoClearAnswer,
+    CloudBoxStorageUnavailable,
+}
+impl ErrorCode for CloudBoxesRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::VaultLocked => "vault_locked",
+            Self::CloudBoxNotFound => "cloud_box_not_found",
+            Self::CloudBoxNotActive => "cloud_box_not_active",
+            Self::CloudBoxInUse => "cloud_box_in_use",
+            Self::CloudBoxOnThisAccount => "cloud_box_on_this_account",
+            Self::CloudBoxHeld => "cloud_box_held",
+            Self::CloudBoxSignInRefused => "cloud_box_sign_in_refused",
+            Self::CloudBoxNoFunds => "cloud_box_no_funds",
+            Self::CloudBoxAccountNotReady => "cloud_box_account_not_ready",
+            Self::CloudBoxNoClearAnswer => "cloud_box_no_clear_answer",
+            Self::CloudBoxStorageUnavailable => "cloud_box_storage_unavailable",
         }
     }
 }
@@ -1037,6 +1071,17 @@ impl Method for CloudBoxesDelete {
     type Params = shapes::CloudBoxIdParams;
     type Answer = shapes::CloudBoxDeleteResult;
     type Error = shapes::CloudBoxErrorCode;
+}
+pub struct CloudBoxesRemove;
+impl Method for CloudBoxesRemove {
+    const NAME: &'static str = names::CLOUD_BOXES_REMOVE;
+    const CHANGES: bool = true;
+    const LANE: ProductLane = ProductLane::Requests;
+    const GRANT: Option<&'static str> = Some("machines.manage");
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    type Params = shapes::CloudBoxRemoveParams;
+    type Answer = shapes::CloudBoxRemoveResult;
+    type Error = CloudBoxesRemoveError;
 }
 pub struct BudgetList;
 impl Method for BudgetList {

@@ -3300,6 +3300,7 @@ mod admission {
             "cloud.boxes.sleep",
             "cloud.boxes.rename",
             "cloud.boxes.delete",
+            "cloud.boxes.remove",
         ];
         for (may, changing) in [
             (AppRight::DevicesReadEverywhere, false),
@@ -3392,23 +3393,25 @@ mod admission {
     #[cfg(unix)]
     #[tokio::test]
     async fn spec_appright_015_a_box_change_is_kept_under_the_apps_name() {
+        use nessa_cloud_box_core::Life;
         use nessa_gateway_machines::workspaces::{
             application::{
-                BoxFuture, BoxGateway, BoxHomes, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
-                CloudBoxes,
+                BoxFuture, BoxHomes, BoxSetup, CloudBoxAudit, CloudBoxAuditEvent, CloudBoxStore,
+                CloudBoxes, GatewayProbe, SetUp,
             },
             domain::{
-                Admitted, Cloud, CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxRecord,
-                CloudConnection,
+                AccountName, Cloud, CloudBoxError, CloudBoxId, CloudBoxName, CloudBoxRecord,
+                CloudBoxUrl, MadeFrom, Power,
             },
             infrastructure::FileCloudBoxStore,
         };
+        use workspace_sdk::ports::IConnection;
 
         #[derive(Default)]
         struct Kept(Mutex<Vec<CloudBoxAuditEvent>>);
         impl CloudBoxAudit for Kept {
-            fn record(&self, event: CloudBoxAuditEvent) -> Result<(), CloudBoxError> {
-                self.0.lock().unwrap().push(event);
+            fn record(&self, event: &CloudBoxAuditEvent) -> Result<(), CloudBoxError> {
+                self.0.lock().unwrap().push(event.clone());
                 Ok(())
             }
         }
@@ -3420,24 +3423,33 @@ mod admission {
                 Box::pin(async { Ok(true) })
             }
         }
-        impl BoxGateway for Kept {
-            fn drain<'a>(
-                &'a self,
-                _: Cloud,
-                _: &'a CloudConnection,
-                _: &'a str,
-                _: &'a Admitted,
-            ) -> BoxFuture<'a, Result<bool, CloudBoxError>> {
-                Box::pin(async { Ok(true) })
+        impl GatewayProbe for Kept {
+            fn opens<'a>(&'a self, _: &'a CloudBoxUrl) -> BoxFuture<'a, bool> {
+                Box::pin(async { false })
             }
-            fn reopen<'a>(
-                &'a self,
-                _: Cloud,
-                _: &'a CloudConnection,
-                _: &'a str,
-                _: &'a Admitted,
-            ) -> BoxFuture<'a, Result<(), CloudBoxError>> {
-                Box::pin(async { Ok(()) })
+        }
+        #[async_trait::async_trait]
+        impl BoxSetup for Kept {
+            async fn check(&self) -> Result<(), CloudBoxError> {
+                Ok(())
+            }
+            async fn install(&self, _: &dyn IConnection) -> Result<(), CloudBoxError> {
+                Err(CloudBoxError::NotActive)
+            }
+            async fn enroll(&self, _: &dyn IConnection) -> Result<SetUp, CloudBoxError> {
+                Err(CloudBoxError::NotActive)
+            }
+            async fn start(&self, _: &dyn IConnection) -> Result<CloudBoxUrl, CloudBoxError> {
+                Err(CloudBoxError::NotActive)
+            }
+            async fn drain(&self, _: &dyn IConnection) -> Result<bool, CloudBoxError> {
+                Ok(true)
+            }
+            async fn reopen(&self, _: &dyn IConnection) -> Result<(), CloudBoxError> {
+                Ok(())
+            }
+            fn port(&self) -> Option<u16> {
+                None
             }
         }
 
@@ -3446,20 +3458,27 @@ mod admission {
         let folder = tempfile::tempdir().unwrap();
         let store = Arc::new(FileCloudBoxStore::new(folder.path().join("cloud-boxes")));
         store
-            .append(
-                &held,
-                CloudBoxRecord::Provisioning {
-                    box_id: held.clone(),
-                    name: CloudBoxName::new("Cloud box").unwrap(),
-                    cloud: Cloud::Boat,
-                    created_at_ms: 1,
+            .save(&CloudBoxRecord {
+                box_id: held,
+                name: CloudBoxName::new("Cloud box").unwrap(),
+                cloud: Cloud::Boat,
+                account: AccountName::parse("login:saurav").unwrap(),
+                made_from: MadeFrom {
+                    template: "small".into(),
+                    environment: "nessa".into(),
                 },
-            )
+                life: Life::begun(),
+                url: None,
+                power: Power::MayRun,
+                created_at_ms: 1,
+                updated_at_ms: 1,
+            })
             .unwrap();
         let kept = Arc::new(Kept::default());
         let boxes = Arc::new(CloudBoxes::new(
             Vec::new(),
             store,
+            kept.clone(),
             kept.clone(),
             kept.clone(),
         ));
@@ -3480,7 +3499,7 @@ mod admission {
         assert_eq!(gone["error"]["code"], "cloud_box_in_use", "{gone}");
         let records = kept.0.lock().unwrap();
         assert_eq!(records.len(), 1);
-        assert_eq!(records[0].action, "delete_refused");
+        assert_eq!(records[0].action, "remove_refused");
         assert!(records[0].initiator.starts_with("app:"), "{records:?}");
     }
 

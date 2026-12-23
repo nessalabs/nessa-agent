@@ -192,6 +192,8 @@ export type ProductShapeName =
   | "Cloud"
   | "CloudBoxCreateResult"
   | "CloudBoxDeleteResult"
+  | "CloudBoxRefusedFor"
+  | "CloudBoxRemoveResult"
   | "CloudBoxResult"
   | "CloudBoxState"
   | "CloudBoxSummary"
@@ -201,6 +203,7 @@ export type ProductShapeName =
   | "CloudDeviceId"
   | "CloudLimitDetails"
   | "CloudLimitName"
+  | "CloudMachine"
   | "CloudPageId"
   | "CloudReleaseId"
   | "CloudUsage"
@@ -1109,6 +1112,7 @@ export const productMethodResults: Readonly<Record<string, readonly string[]>> =
   "cloud.boxes.sleep": ["CloudBoxResult"],
   "cloud.boxes.rename": ["CloudBoxResult"],
   "cloud.boxes.delete": ["CloudBoxDeleteResult"],
+  "cloud.boxes.remove": ["CloudBoxRemoveResult"],
   "conversation.webhook.cursor": ["ConversationWebhookCursorResult"],
   "conversation.webhook.reset": ["ConversationWebhookResetResult"],
   "conversation.resetSandbox": ["ConversationResetSandboxResult"],
@@ -1703,16 +1707,20 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"cloudBox":{"$ref":"CloudBoxSummary"},"credential":{"type":["string"]}},"required":["cloudBox","credential"]}',
   CloudBoxDeleteResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"boxId":{"type":["string"]},"deleted":{"type":["boolean"]}},"required":["boxId","deleted"]}',
+  CloudBoxRefusedFor:
+    '{"type":["string"],"enum":["gone","another_machine","not_as_agreed","lost_its_label"]}',
+  CloudBoxRemoveResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"boxId":{"type":["string"]}},"required":["requestId","boxId"]}',
   CloudBoxResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"cloudBox":{"$ref":"CloudBoxSummary"}},"required":["cloudBox"]}',
   CloudBoxState:
-    '{"type":["string"],"enum":["provisioning","running","sleeping","refused","deleted"]}',
+    '{"type":["string"],"enum":["asking","setting_up","running","stopping","sleeping","refused","removing","failed"]}',
   CloudBoxSummary:
-    '{"type":["object"],"additionalProperties":false,"properties":{"boxId":{"type":["string"]},"name":{"type":["string"]},"cloud":{"$ref":"Cloud"},"vm":{"type":["string"]},"url":{"type":["string"]},"state":{"$ref":"CloudBoxState"},"createdAtMs":{"type":["integer"],"minimum":0},"updatedAtMs":{"type":["integer"],"minimum":0}},"required":["boxId","name","cloud","vm","url","state","createdAtMs","updatedAtMs"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"boxId":{"type":["string"]},"name":{"type":["string"]},"cloud":{"$ref":"Cloud"},"machine":{"type":["string"],"minLength":1},"url":{"type":["string"],"minLength":1},"state":{"$ref":"CloudBoxState"},"mayRun":{"type":["boolean"]},"refusedFor":{"$ref":"CloudBoxRefusedFor"},"extraMachines":{"type":["array"],"items":{"type":["string"],"minLength":1}},"lostItsLabel":{"type":["boolean"]},"onAnotherAccount":{"type":["boolean"]},"createdAtMs":{"type":["integer"],"minimum":0},"updatedAtMs":{"type":["integer"],"minimum":0}},"required":["boxId","name","cloud","state","mayRun","extraMachines","lostItsLabel","onAnotherAccount","createdAtMs","updatedAtMs"]}',
   CloudBoxWakeResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"boxId":{"type":["string"]},"url":{"type":["string"]}},"required":["boxId","url"]}',
   CloudBoxesListResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"complete":{"type":["boolean"],"const":true},"boxes":{"type":["array"],"items":{"$ref":"CloudBoxSummary"}}},"required":["complete","boxes"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"complete":{"type":["boolean"],"const":true},"boxes":{"type":["array"],"items":{"$ref":"CloudBoxSummary"}},"otherMachines":{"type":["array"],"items":{"$ref":"CloudMachine"}},"unread":{"type":["array"],"items":{"$ref":"Cloud"}}},"required":["complete","boxes","otherMachines","unread"]}',
   CloudChoice:
     '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"Cloud"}},"required":["cloud"]}',
   CloudDeviceId:
@@ -1721,6 +1729,8 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"limit":{"$ref":"CloudLimitName"},"allowed":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"used":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"tierHelps":{"type":["boolean"]},"whileNew":{"type":["boolean"]},"resetsAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["limit","allowed","used","tierHelps","whileNew"]}',
   CloudLimitName:
     '{"type":["string"],"enum":["stored_bytes","pages","live_bytes","people_at_once","publishes_per_day","page_opens_per_day","live_seconds_per_month","devices","webhook_addresses"]}',
+  CloudMachine:
+    '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"Cloud"},"id":{"type":["string"],"minLength":1}},"required":["cloud","id"]}',
   CloudPageId:
     '{"type":["string"],"minLength":37,"maxLength":37,"pattern":"^page_[0-9a-f]{32}$"}',
   CloudReleaseId:

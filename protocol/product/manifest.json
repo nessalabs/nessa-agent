@@ -1708,6 +1708,13 @@
       "lane": "requests",
       "result": "CloudBoxDeleteResult"
     },
+    "cloud.boxes.remove": {
+      "params": "CloudBoxRemoveParams",
+      "grant": "machines.manage",
+      "right": "devices.change.everywhere",
+      "lane": "requests",
+      "result": "CloudBoxRemoveResult"
+    },
     "conversation.webhook.cursor": {
       "params": "ConversationWebhookCursorParams",
       "grant": "sessions.manage",

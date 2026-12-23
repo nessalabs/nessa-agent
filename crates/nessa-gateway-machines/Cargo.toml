@@ -48,6 +48,7 @@ tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(unix)'.dependencies]
+nessa-cloud-box-core = { path = "../nessa-cloud-box-core" }
 nessa-host-release = { path = "../nessa-host-release" }
 base64 = "0.22"
 futures-util = "0.3"
@@ -75,6 +76,7 @@ nessa-session-store = { path = "../nessa-session-store" }
 nessa-telemetry = { path = "../nessa-telemetry", features = ["test-support"] }
 nessa-timer = { path = "../nessa-timer", features = ["test-support"] }
 axum = { version = "0.8", features = ["ws"] }
+workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9968e07bf6b168fcdd3fedee890e09057821f0", features = ["agent37", "testing"] }
 tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 

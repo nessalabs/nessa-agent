@@ -1,60 +1,36 @@
-//! Boat VMs through the workspace SDK. Its machines make, admit, wake, stop
-//! and roll back each thread's VM, and its connection carries everything
-//! Nessa runs in one. Nessa keeps only its own record of which VM is whose
-//! (the assignments) and what it runs there.
-//!
-//! ```text
-//! validate: machines.prepare
-//! create:   machines.create (key nessa-thread-<id>)  ─► receipt
-//! connect:  machines.ready ─► attach ─► connection (+ relay socket)
-//!           ─► config.json ─► runtime
-//! stop:     machines.stop      remove: machines.roll_back
-//! rest:     machines.rest
-//! ```
 use crate::workspaces::{
-    application::{Provider, RestCause, WorkspaceReceipt, WorkspaceRuntime},
-    domain::{
-        AdmissionRefusal, AdmissionRejection, Admitted, BoatAccount, BoxRest, CloudAccount,
-        EnvironmentIdentity, Failure, ObservedEnvironment, PublicOrigin, RefusalDisposition,
-        VmSpec,
-    },
+    application::BoxCloud,
+    domain::{BoatConnection, CloudConnection, Failure, MadeFrom, PublicOrigin},
 };
 use async_trait::async_trait;
-use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 use workspace_sdk::{
     boat_client::{Api, ClientConfig},
+    domain::machines::{Lifetime, MachineError, MachineRequest},
+    ports::{IMachines, IRetiredKeys},
     providers::{
         boat_machines::{
-            self as machines, BoatMachines, Budget, Created, Disposition, IMachineEvents,
-            MachineEvent, MachineFailure, MachineSpec, StopCause,
+            BoatCloud, BoatMachines, Budget, IMachineEvents, MachineEvent, MachineFailure,
+            StopCause,
         },
-        SandboxAttachOptions, SandboxProvider, SupervisorDeployment,
+        CloudMachines,
     },
-    AttachRequest, WorkspaceId,
 };
 
-/// How long making a thread's VM ready may take: waiting out a stop still
-/// in progress, resuming it and waiting for it, with both checks. The rest
-/// of [`CONNECT_BUDGET`] attaches the workspace, opens its connection and
-/// writes its configuration.
 const READY_BUDGET: Duration = Duration::from_secs(85);
-/// The whole workspace connect budget (`agent-startup-budgets.json`,
-/// 120 s), less a margin for the caller's own records.
-const CONNECT_BUDGET: Duration = Duration::from_secs(115);
-/// Boat's size for every thread's VM.
+pub(super) const WHOLE_BUDGET: Duration = Duration::from_secs(180);
 const MACHINE_TYPE: &str = "small";
-/// Where each thread's workspace is made inside its VM.
-const WORKSPACES: &str = "/home/user/.nessa/workspaces";
-/// The workspace supervisor the image carries.
-const VM_SUPERVISOR: &str = "/opt/nessa/bin/workspace-supervisor";
+const ENVIRONMENT: &str = "nessa";
 
 pub struct BoatProvider {
     pub api_base: String,
+    pub image: Option<&'static str>,
+    pub retired: Arc<dyn IRetiredKeys>,
 }
 impl BoatProvider {
-    fn machines(&self, account: &BoatAccount) -> Result<BoatMachines, Failure> {
-        let token =
-            std::str::from_utf8(account.token.as_slice()).map_err(|_| Failure::InvalidInput)?;
+    fn account(&self, connection: &BoatConnection) -> Result<BoatMachines, Failure> {
+        let token = std::str::from_utf8(connection.account.token.as_slice())
+            .map_err(|_| Failure::InvalidInput)?;
         let _ = rustls::crypto::ring::default_provider().install_default();
         let mut config = ClientConfig::new(token)
             .map_err(|_| Failure::InvalidInput)?
@@ -68,208 +44,87 @@ impl BoatProvider {
             .map_err(|_| Failure::Provider)?
             .with_budget(Budget::new(READY_BUDGET).map_err(|_| Failure::Provider)?))
     }
-    /// The thread's workspace in the ready `vm`, and its connection.
-    async fn attach(
-        &self,
-        machines: BoatMachines,
-        thread: &str,
-        vm: &str,
-    ) -> Result<Arc<dyn WorkspaceRuntime>, Failure> {
-        let provider = SandboxProvider::from_machines(machines).with_supervisor(
-            SupervisorDeployment::Preinstalled {
-                executable: VM_SUPERVISOR.into(),
-            },
-        );
-        let request = AttachRequest::new(
-            WorkspaceId::new(thread).map_err(|_| Failure::InvalidInput)?,
-            &SandboxAttachOptions {
-                root: WORKSPACES.into(),
-                sandbox_id: vm.to_owned(),
-            },
-        )
-        .map_err(|_| Failure::Provider)?;
-        let backend = workspace_sdk::IProvider::attach(&provider, request)
-            .await
-            .map_err(|_| Failure::Provider)?;
-        let link = backend
-            .connections()
-            .ok_or(Failure::Provider)?
-            .connection(None)
-            .await
-            .map_err(|_| Failure::Provider)?;
-        let access = super::ssh::VmLink::new(link, vm);
-        Ok(Arc::new(super::runtime::BoatRuntime { access }))
-    }
-}
-
-/// The VM made from `vm` for `thread`, or, without a thread, the spec an
-/// existing VM is checked and woken with: variables are only sent when one
-/// is made.
-fn spec(vm: &VmSpec, thread: Option<&str>) -> Result<MachineSpec, Failure> {
-    let variables = thread
-        .map(|thread| BTreeMap::from([("NESSA_THREAD_ID".to_owned(), thread.to_owned())]))
-        .unwrap_or_default();
-    MachineSpec::new(
-        vm.image.clone(),
-        vm.environment.clone(),
-        MACHINE_TYPE,
-        vm.auto_stop.seconds(),
-        variables,
-    )
-    .map_err(|_| Failure::InvalidInput)
 }
 
 #[async_trait]
-impl Provider for BoatProvider {
-    async fn validate(&self, account: &CloudAccount, vm: &VmSpec) -> Result<(), Failure> {
-        let account = boat(account)?;
-        // Nessa admits only its own environment: a name it would refuse on
-        // every creation is refused before anything is made for it.
-        nessa_environment(&vm.environment)?;
-        let spec = spec(vm, None)?;
-        self.machines(account)?
-            .prepare(&spec)
+impl BoxCloud for BoatProvider {
+    async fn validate(&self, connection: &CloudConnection) -> Result<(), Failure> {
+        let made_from = self.new_box(connection);
+        if made_from.environment != ENVIRONMENT {
+            return Err(Failure::EnvironmentUnavailable);
+        }
+        let request = MachineRequest::builder(&made_from.template, Lifetime::Unlimited)
+            .build()
+            .map_err(failure)?;
+        self.machines(connection, &made_from)
+            .map_err(failure)?
+            .prepare(&request)
             .await
             .map_err(failure)
     }
-    async fn create(
+
+    fn machines(
         &self,
-        account: &CloudAccount,
-        vm: &VmSpec,
-        thread: &str,
-    ) -> Result<WorkspaceReceipt, Failure> {
-        let account = boat(account)?;
-        nessa_environment(&vm.environment)?;
-        let spec = spec(vm, Some(thread))?;
-        let machines = self.machines(account)?;
-        let created = machines
-            .create(&spec, &format!("nessa-thread-{thread}"))
-            .await
-            .map_err(failure)?;
-        // A new VM still wiping what its image carried is left refused
-        // here: the workspace decides whether to stop it, and records it.
-        let refusal = created.refusal().map(rejection_from);
-        Ok(WorkspaceReceipt {
-            vm: created.vm().into(),
-            admission: Admitted::Boat(identity_from(created.admission())?),
-            refusal,
-            disposition: match created.disposition() {
-                Disposition::RollbackNewVm => RefusalDisposition::RollbackNewVm,
-                Disposition::RetainTarget => RefusalDisposition::RetainTarget,
-            },
-        })
+        connection: &CloudConnection,
+        made_from: &MadeFrom,
+    ) -> Result<Arc<dyn IMachines>, MachineError> {
+        if made_from.environment != ENVIRONMENT {
+            return Err(MachineError::EnvironmentUnavailable);
+        }
+        let account = self
+            .account(boat(connection)?)
+            .map_err(|_| MachineError::InvalidInput)?;
+        let cloud = BoatCloud::new(account, &*made_from.environment, MACHINE_TYPE)?;
+        let machines = CloudMachines::builder(cloud, self.retired.clone())
+            .budget(WHOLE_BUDGET)
+            .build()?;
+        Ok(Arc::new(machines))
     }
-    async fn connect(
-        &self,
-        account: &CloudAccount,
-        made: &VmSpec,
-        thread: &str,
-        vm: &str,
-        admission: &Admitted,
-    ) -> Result<Arc<dyn WorkspaceRuntime>, Failure> {
-        let account = boat(account)?;
-        let admission = boat_admission(admission)?;
-        let deadline = nessa_timer::clock::now() + CONNECT_BUDGET;
-        let machines = self.machines(account)?;
-        machines
-            .ready(&spec(made, None)?, vm, &identity_to(admission)?)
-            .await
-            .map_err(failure)?;
-        // What follows the VM being ready is bounded by what is left; a
-        // ready VM left unconnected is stopped by its next rest or its
-        // lifetime.
-        nessa_timer::clock::timeout_at(deadline, self.attach(machines, thread, vm))
-            .await
-            .map_err(|_| Failure::Provider)?
+
+    fn new_box(&self, connection: &CloudConnection) -> MadeFrom {
+        connection.new_box(self.image)
     }
-    async fn stop(
-        &self,
-        account: &CloudAccount,
-        vm: &str,
-        cause: RestCause,
-    ) -> Result<(), Failure> {
-        let account = boat(account)?;
-        // Boat archives it: its disk is kept as a snapshot, nothing runs or
-        // is billed, and `connect` resumes it.
-        let cause = match cause {
-            RestCause::Idle => StopCause::Idle,
-            RestCause::Closed => StopCause::Closed,
-            RestCause::Wiping => StopCause::NotAdmitted,
-        };
-        self.machines(account)?
-            .stop(vm, cause)
-            .await
-            .map_err(failure)
-    }
-    async fn rest(&self, account: &CloudAccount, vm: &str) -> Result<BoxRest, Failure> {
-        let rest = self
-            .machines(boat(account)?)?
-            .rest(vm)
-            .await
-            .map_err(failure)?;
-        Ok(box_rest(rest))
-    }
-    async fn remove(
-        &self,
-        account: &CloudAccount,
-        vm: &str,
-        admission: &Admitted,
-    ) -> Result<(), Failure> {
-        let account = boat(account)?;
-        let admission = boat_admission(admission)?;
-        // Only a VM this creation made is ever removed; the workspace's
-        // cleanup asks only for one. Acceptance alone is not confirmed
-        // erasure, so this always ends uncertain.
-        let created = Created::restore(
-            vm.to_owned(),
-            identity_to(admission)?,
-            Disposition::RollbackNewVm,
-        )
-        .map_err(failure)?;
-        self.machines(account)?
-            .roll_back(&created)
-            .await
-            .map_err(failure)
-    }
+
     async fn publish(
         &self,
-        account: &CloudAccount,
-        vm: &str,
+        connection: &CloudConnection,
+        id: &str,
         port: u16,
-    ) -> Result<Option<PublicOrigin>, Failure> {
-        let account = boat(account)?;
+    ) -> Result<Option<PublicOrigin>, MachineError> {
         // Boat's `https://<subdomain>-<port>.on.boat.dev`: the same address
         // every time it is asked for this VM and port.
         let address = self
-            .machines(account)?
-            .publish(vm, port)
+            .account(boat(connection)?)
+            .map_err(|_| MachineError::InvalidInput)?
+            .publish(id, port)
             .await
-            .map_err(failure)?;
-        boat_origin(address.authority()).map(Some)
+            .map_err(|failure| {
+                tracing::warn!(kind = failure.kind(), "Boat did not publish a box's port");
+                match failure {
+                    MachineFailure::Unauthorized => MachineError::Unauthorized,
+                    MachineFailure::Missing => MachineError::Missing,
+                    _ => MachineError::Provider,
+                }
+            })?;
+        boat_origin(address.authority())
+            .map(Some)
+            .map_err(|_| MachineError::Provider)
     }
 }
 
-/// The Boat account a connection to Boat carries.
-fn boat(account: &CloudAccount) -> Result<&BoatAccount, Failure> {
-    match account {
-        CloudAccount::Boat(account) => Ok(account),
-        CloudAccount::Agent37(_) => Err(Failure::InvalidInput),
-    }
-}
-/// What a Boat VM was admitted under.
-fn boat_admission(admission: &Admitted) -> Result<&EnvironmentIdentity, Failure> {
-    match admission {
-        Admitted::Boat(identity) => Ok(identity),
-        Admitted::Agent37(_) => Err(Failure::InvalidInput),
+fn boat(connection: &CloudConnection) -> Result<&BoatConnection, MachineError> {
+    match connection {
+        CloudConnection::Boat(connection) => Ok(connection),
+        CloudConnection::Agent37(_) => Err(MachineError::InvalidInput),
     }
 }
 
-/// Nessa's VMs are made only in the environment its domain admits.
-fn nessa_environment(name: &str) -> Result<(), Failure> {
-    if EnvironmentIdentity::admits(name) {
-        Ok(())
-    } else {
-        Err(Failure::EnvironmentUnavailable)
+fn failure(error: MachineError) -> Failure {
+    match error {
+        MachineError::InvalidInput => Failure::InvalidInput,
+        MachineError::Missing => Failure::Missing,
+        MachineError::EnvironmentUnavailable => Failure::EnvironmentUnavailable,
+        _ => Failure::Provider,
     }
 }
 
@@ -324,75 +179,6 @@ fn boat_origin(authority: &str) -> Result<PublicOrigin, Failure> {
         return Err(Failure::InvalidInput);
     }
     PublicOrigin::secure(&host)
-}
-
-/// What the SDK read of a machine's rest means to a box.
-pub(super) fn box_rest(rest: workspace_sdk::domain::machines::Rest) -> BoxRest {
-    use workspace_sdk::domain::machines::Rest;
-    match rest {
-        Rest::Running => BoxRest::Running,
-        Rest::Stopping => BoxRest::Stopping,
-        Rest::Resting => BoxRest::Resting,
-        Rest::Gone => BoxRest::Gone,
-    }
-}
-
-fn failure(failure: MachineFailure) -> Failure {
-    match failure {
-        MachineFailure::InvalidInput => Failure::InvalidInput,
-        MachineFailure::Missing => Failure::Missing,
-        MachineFailure::EnvironmentUnavailable => Failure::EnvironmentUnavailable,
-        MachineFailure::AdmissionRejected(rejection) => {
-            Failure::AdmissionRejected(rejection_from(&rejection))
-        }
-        MachineFailure::ProvisioningUncertain => Failure::ProvisioningUncertain,
-        MachineFailure::CleanupUncertain => Failure::CleanupUncertain,
-        MachineFailure::Unauthorized | MachineFailure::Funds | MachineFailure::Provider => {
-            Failure::Provider
-        }
-    }
-}
-
-fn rejection_from(rejection: &machines::AdmissionRejection) -> AdmissionRejection {
-    use machines::AdmissionRefusal as Sdk;
-    let cause = match rejection.cause() {
-        Sdk::MissingEnvironment => AdmissionRefusal::MissingEnvironment,
-        Sdk::WrongEnvironment => AdmissionRefusal::WrongEnvironment,
-        Sdk::MissingVersion => AdmissionRefusal::MissingVersion,
-        Sdk::WrongVersion => AdmissionRefusal::WrongVersion,
-        Sdk::EnvironmentChanged => AdmissionRefusal::EnvironmentChanged,
-        Sdk::EnvironmentUnavailable => AdmissionRefusal::EnvironmentUnavailable,
-        Sdk::InvalidReceipt => AdmissionRefusal::InvalidReceipt,
-        Sdk::ReceiptUnavailable => AdmissionRefusal::ReceiptUnavailable,
-        Sdk::LifetimeNotEnforced => AdmissionRefusal::LifetimeNotEnforced,
-        Sdk::WipePending => AdmissionRefusal::WipePending,
-    };
-    AdmissionRejection::new(
-        cause,
-        rejection.observed().map(|observed| ObservedEnvironment {
-            name: observed.name.clone(),
-            version: observed.version,
-        }),
-    )
-}
-
-fn identity_from(admitted: &machines::EnvironmentIdentity) -> Result<EnvironmentIdentity, Failure> {
-    EnvironmentIdentity::new(
-        admitted.id().into(),
-        admitted.name().into(),
-        admitted.version_id().into(),
-        admitted.version(),
-    )
-}
-
-fn identity_to(admitted: &EnvironmentIdentity) -> Result<machines::EnvironmentIdentity, Failure> {
-    machines::EnvironmentIdentity::new(
-        admitted.id().into(),
-        admitted.name().into(),
-        admitted.version_id().into(),
-        admitted.version(),
-    )
-    .map_err(|_| Failure::InvalidInput)
 }
 
 #[cfg(test)]

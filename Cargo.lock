@@ -4499,6 +4499,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-cloud-box-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-cloud-client"
 version = "0.1.0"
 dependencies = [
@@ -5037,6 +5041,7 @@ dependencies = [
  "nessa-catalog",
  "nessa-changes",
  "nessa-client-core",
+ "nessa-cloud-box-core",
  "nessa-cloud-client",
  "nessa-cloud-contract",
  "nessa-cloud-sealing",
@@ -5232,6 +5237,7 @@ dependencies = [
  "nessa-agent-ports",
  "nessa-auth",
  "nessa-catalog",
+ "nessa-cloud-box-core",
  "nessa-compute",
  "nessa-conversation",
  "nessa-conversation-stores",
@@ -6095,6 +6101,7 @@ dependencies = [
  "nessa-lambda-client",
  "nessa-local-database",
  "nessa-local-storage",
+ "nessa-machine-keys",
  "nessa-mcp-authorization",
  "nessa-model-egress",
  "nessa-peer-gateways",

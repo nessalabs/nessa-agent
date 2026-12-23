@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import type { HealthResult } from "@nessa/client/internal"
+import type { ServerHealthResult } from "@nessa/client/internal"
 import { gateway, mock, story } from "../../src/index.ts"
 import { connectPerson } from "../../src/person.ts"
 import { everyCredential } from "../../src/client-steps.ts"
@@ -22,7 +22,7 @@ export default story(
     )
 
     const client = await people.owner.client()
-    const health = (await client.calls.connection.getGatewayHealth()) as HealthResult
+    const health = (await client.calls.connection.getGatewayHealth()) as ServerHealthResult
     assert.equal(health.ok, true)
 
     const session = await client.calls.connection.get()

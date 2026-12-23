@@ -91,6 +91,8 @@ const received = (answer: { executionId: string }, sent: { executionId: string }
   same("executionId")(answer, sent)
 const createdBox = (answer: CloudBoxCreateResult): void => {
   cloudBox(answer.cloudBox)
+  if (answer.cloudBox.state !== "running")
+    throw new TypeError("Invalid created cloud box")
   namedFields(answer, ["credential"])
 }
 const reviewed = (answer: unknown, sent: { offset: number; maxBytes: number }): void =>
@@ -131,9 +133,10 @@ export const answerRules: AnswerRules = {
   "cloud.boxes.wake": (answer) => namedFields(answer, ["boxId", "url"]),
   "cloud.boxes.sleep": (answer) => cloudBox(answer.cloudBox),
   "cloud.boxes.rename": (answer) => cloudBox(answer.cloudBox),
-  "cloud.boxes.delete": (answer) => {
-    namedFields(answer, ["boxId"])
-    if (!answer.deleted) throw new TypeError("Invalid cloud box delete confirmation")
+  "cloud.boxes.delete": same("boxId"),
+  "cloud.boxes.remove": (answer, sent) => {
+    same("requestId")(answer, sent)
+    same("boxId")(answer, sent)
   },
   "nessaCloud.status": nessaCloudStatus,
   "nessaCloud.signIn": nessaCloudStatus,

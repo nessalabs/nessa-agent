@@ -1172,6 +1172,13 @@
       "permission": "machines.manage",
       "right": "machines.change.everywhere"
     },
+    "cloud.boxes.remove": {
+      "name": "boxes.remove",
+      "area": "machines",
+      "client": "machines.removeBox",
+      "permission": "machines.manage",
+      "right": "machines.change.everywhere"
+    },
     "cloud.boxes.ensure": {
       "name": "boxes.ensure",
       "area": "machines",
@@ -4652,6 +4659,8 @@
     "CloudBoxesListResult": "BoxesListResult",
     "CloudBoxWakeResult": "BoxesWakeResult",
     "CloudBoxDeleteResult": "BoxesDeleteResult",
+    "CloudBoxRemoveParams": "BoxesRemoveParams",
+    "CloudBoxRemoveResult": "BoxesRemoveResult",
     "ConversationWebhookCursorParams": "SessionsGetWebhookCursorParams",
     "ConversationWebhookResetParams": "SessionsResetWebhookCursorParams",
     "ConversationWebhookCursorResult": "SessionsGetWebhookCursorResult",
@@ -6567,7 +6576,23 @@
       "cloud_box_stopping": "box_stopping",
       "cloud_box_admission_refused": "box_admission_refused",
       "cloud_box_bootstrap_failed": "box_bootstrap_failed",
-      "cloud_box_provider_failed": "box_provider_failed",
+      "cloud_box_still_running": "box_still_running",
+      "cloud_box_being_removed": "box_being_removed",
+      "cloud_box_on_another_account": "box_on_another_account",
+      "cloud_box_on_this_account": "box_on_this_account",
+      "cloud_box_not_offered": "box_not_offered",
+      "cloud_box_not_running": "box_not_running",
+      "cloud_box_held": "box_held",
+      "cloud_box_sign_in_refused": "box_sign_in_refused",
+      "cloud_box_no_funds": "box_no_funds",
+      "cloud_box_account_not_ready": "box_account_not_ready",
+      "cloud_box_no_clear_answer": "box_no_clear_answer",
+      "cloud_box_several_machines": "box_several_machines",
+      "cloud_box_still_being_set_up": "box_still_being_set_up",
+      "cloud_box_machine_gone": "box_machine_gone",
+      "cloud_box_another_machine": "box_another_machine",
+      "cloud_box_lost_its_label": "box_lost_its_label",
+      "cloud_box_image_missing": "box_image_missing",
       "cloud_box_storage_unavailable": "unavailable"
     },
     "VoiceErrorCode": {

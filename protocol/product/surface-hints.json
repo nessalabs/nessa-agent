@@ -1039,6 +1039,10 @@
     "readOnly": false,
     "destructive": true
   },
+  "cloud.boxes.remove": {
+    "readOnly": false,
+    "destructive": true
+  },
   "conversation.webhook.cursor": {
     "readOnly": false,
     "destructive": false

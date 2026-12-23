@@ -474,9 +474,8 @@ fn target(frame: &RequestFrame) -> Option<String> {
         "project.rules" => frame.params.get("projectId"),
         "remote.remove" => frame.params.get("id"),
         "cloud.choose" => frame.params.get("cloud"),
-        "cloud.boxes.wake" | "cloud.boxes.sleep" | "cloud.boxes.rename" | "cloud.boxes.delete" => {
-            frame.params.get("boxId")
-        }
+        "cloud.boxes.wake" | "cloud.boxes.sleep" | "cloud.boxes.rename" | "cloud.boxes.delete"
+        | "cloud.boxes.remove" => frame.params.get("boxId"),
         "artifact.delete" => frame.params.get("artifactId"),
         "share.grant" | "share.revoke" | "share.list" => frame.params.pointer("/resource/id"),
         "terminal.open" => frame

@@ -59,6 +59,7 @@ export type PlaceSwitch =
       readonly v: number
       readonly target: Place
       readonly cause: PlaceFailure
+      readonly said?: string
     }
 
 export const settledPlace: PlaceSwitch = { phase: "settled", v: 0 }
@@ -96,6 +97,7 @@ export type PlaceEvent =
       readonly v: number
       readonly step: Exclude<PlaceStep, "commit">
       readonly cause: PlaceFailure
+      readonly said?: string
     }
   /** The commit answered, or its answer was lost. */
   | {
@@ -195,6 +197,7 @@ export function placeTransition(state: PlaceSwitch, event: PlaceEvent): PlaceTra
         v: state.v,
         target: state.target,
         cause: event.cause,
+        ...(event.said === undefined ? {} : { said: event.said }),
       })
     case "committed": {
       if (state.phase !== "committing") return unchanged(state)

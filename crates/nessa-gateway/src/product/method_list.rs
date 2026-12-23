@@ -255,6 +255,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "cloud.boxes.sleep",
     "cloud.boxes.rename",
     "cloud.boxes.delete",
+    "cloud.boxes.remove",
     "conversation.webhook.cursor",
     "conversation.webhook.reset",
     "conversation.resetSandbox",
@@ -721,6 +722,7 @@ pub enum ProductMethod {
     CloudBoxesSleep,
     CloudBoxesRename,
     CloudBoxesDelete,
+    CloudBoxesRemove,
     ConversationWebhookCursor,
     ConversationWebhookReset,
     ConversationResetSandbox,
@@ -1184,6 +1186,7 @@ impl ProductMethod {
         ProductMethod::CloudBoxesSleep,
         ProductMethod::CloudBoxesRename,
         ProductMethod::CloudBoxesDelete,
+        ProductMethod::CloudBoxesRemove,
         ProductMethod::ConversationWebhookCursor,
         ProductMethod::ConversationWebhookReset,
         ProductMethod::ConversationResetSandbox,
@@ -1651,6 +1654,7 @@ impl ProductMethod {
             "cloud.boxes.sleep" => Some(ProductMethod::CloudBoxesSleep),
             "cloud.boxes.rename" => Some(ProductMethod::CloudBoxesRename),
             "cloud.boxes.delete" => Some(ProductMethod::CloudBoxesDelete),
+            "cloud.boxes.remove" => Some(ProductMethod::CloudBoxesRemove),
             "conversation.webhook.cursor" => Some(ProductMethod::ConversationWebhookCursor),
             "conversation.webhook.reset" => Some(ProductMethod::ConversationWebhookReset),
             "conversation.resetSandbox" => Some(ProductMethod::ConversationResetSandbox),
@@ -2122,6 +2126,7 @@ impl ProductMethod {
             ProductMethod::CloudBoxesSleep => "cloud.boxes.sleep",
             ProductMethod::CloudBoxesRename => "cloud.boxes.rename",
             ProductMethod::CloudBoxesDelete => "cloud.boxes.delete",
+            ProductMethod::CloudBoxesRemove => "cloud.boxes.remove",
             ProductMethod::ConversationWebhookCursor => "conversation.webhook.cursor",
             ProductMethod::ConversationWebhookReset => "conversation.webhook.reset",
             ProductMethod::ConversationResetSandbox => "conversation.resetSandbox",
@@ -2586,6 +2591,7 @@ impl ProductMethod {
             ProductMethod::CloudBoxesSleep => Some("machines.manage"),
             ProductMethod::CloudBoxesRename => Some("machines.manage"),
             ProductMethod::CloudBoxesDelete => Some("machines.manage"),
+            ProductMethod::CloudBoxesRemove => Some("machines.manage"),
             ProductMethod::ConversationWebhookCursor => Some("sessions.manage"),
             ProductMethod::ConversationWebhookReset => Some("sessions.manage"),
             ProductMethod::ConversationResetSandbox => Some("sessions.change"),
@@ -3310,6 +3316,11 @@ impl ProductMethod {
                 access: nessa_types::app_rights::AppRightAccess::Change,
                 reach: nessa_types::app_rights::AppRightReach::Everywhere,
             }),
+            ProductMethod::CloudBoxesRemove => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Devices,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::ConversationWebhookCursor => None,
             ProductMethod::ConversationWebhookReset => None,
             ProductMethod::ConversationResetSandbox => None,
@@ -3926,6 +3937,7 @@ impl ProductMethod {
             ProductMethod::CloudBoxesSleep => false,
             ProductMethod::CloudBoxesRename => false,
             ProductMethod::CloudBoxesDelete => false,
+            ProductMethod::CloudBoxesRemove => false,
             ProductMethod::ConversationWebhookCursor => false,
             ProductMethod::ConversationWebhookReset => false,
             ProductMethod::ConversationResetSandbox => false,
@@ -4390,6 +4402,7 @@ impl ProductMethod {
             ProductMethod::CloudBoxesSleep => true,
             ProductMethod::CloudBoxesRename => true,
             ProductMethod::CloudBoxesDelete => true,
+            ProductMethod::CloudBoxesRemove => true,
             ProductMethod::ConversationWebhookCursor => true,
             ProductMethod::ConversationWebhookReset => true,
             ProductMethod::ConversationResetSandbox => true,
@@ -4854,6 +4867,7 @@ impl ProductMethod {
             ProductMethod::CloudBoxesSleep => ProductLane::Requests,
             ProductMethod::CloudBoxesRename => ProductLane::Requests,
             ProductMethod::CloudBoxesDelete => ProductLane::Requests,
+            ProductMethod::CloudBoxesRemove => ProductLane::Requests,
             ProductMethod::ConversationWebhookCursor => ProductLane::Requests,
             ProductMethod::ConversationWebhookReset => ProductLane::Requests,
             ProductMethod::ConversationResetSandbox => ProductLane::Requests,
@@ -5997,6 +6011,9 @@ impl ProductMethod {
             }
             ProductMethod::CloudBoxesDelete => {
                 decodes::<nessa_contract_machines::methods::CloudBoxesDelete>(params)
+            }
+            ProductMethod::CloudBoxesRemove => {
+                decodes::<nessa_contract_machines::methods::CloudBoxesRemove>(params)
             }
             ProductMethod::ConversationWebhookCursor => {
                 decodes::<nessa_contract_sessions::methods::ConversationWebhookCursor>(params)

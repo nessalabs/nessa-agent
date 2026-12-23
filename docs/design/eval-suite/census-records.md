@@ -145,7 +145,7 @@ All in `issues.sqlite3` (`nessa-server/src/composition/issues.rs:52`), schema `n
 | placement | `placement_sequence.epoch`, `cells.epoch`, `deployments.epoch` `nessa-postgres/src/placement.rs:18-42` | Postgres | `epoch` | commit | — |
 | org tenancy | `org_tenancy` `nessa-postgres/src/tenancy.rs:12`; `nessa-sql/src/tenancy.rs:16` | Postgres / sqlite | (unverified) | — | `nessa cell tenancy` |
 | Postgres operator audit | `audit_events.sequence bigserial` `nessa-postgres/src/audit.rs:10` | Postgres | `sequence` | commit | SQL |
-| cloud boxes | `FileCloudBoxStore` `cloud-boxes/` + `cloud-boxes-audit` (local_auth.rs:307,385) | files | (unverified) | — | `cloud.boxes.list` |
+| cloud boxes | `FileCloudBoxStore` `cloud-box-records/` + `cloud-boxes-audit` (local_auth.rs:307,385) | files | (unverified) | — | `cloud.boxes.list` |
 
 ## Apps / MCP
 

@@ -120,7 +120,7 @@ Administration, for an active admin only:
 | `copies.change` | Change cloud copies. | 2 |
 | `copies.read` | Read cloud copies. | 5 |
 | `issues.manage` | Administer issues. | 12 |
-| `machines.manage` | Administer the gateway, computers, cloud boxes, phones and other gateways. | 50 |
+| `machines.manage` | Administer the gateway, computers, cloud boxes, phones and other gateways. | 51 |
 | `organization.manage` | Administer the organization and who is in it. | 29 |
 | `pages.publish` | Make, publish, copy and delete pages. | 9 |
 | `pages.read` | Read published pages. | 8 |

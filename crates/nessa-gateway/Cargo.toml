@@ -146,6 +146,7 @@ workspace_sdk = { git = "https://github.com/nessalabs/workspace-sdk", rev = "8c9
 libc = "0.2"
 
 [dev-dependencies]
+nessa-cloud-box-core = { path = "../nessa-cloud-box-core" }
 nessa-gateway-machines = { path = "../nessa-gateway-machines", features = ["test-support"] }
 nessa-keychain = { path = "../nessa-keychain" }
 nessa-mcp-client = { path = "../nessa-mcp-client" }

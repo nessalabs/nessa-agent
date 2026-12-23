@@ -7896,7 +7896,7 @@ export interface BoatSaveParams {
   /** Boat infrastructure token. Never returned or logged. */
   token: string
 }
-/** Typed Boat connection refusals. boat_sign_in_unavailable: this build names no Boat OAuth app, so boat.signIn is not offered; a pasted token still is. Worker unavailable requires a matching Nessa release image; environment blocks credentials requires allowing connected agents in the dedicated Boat environment. Provisioning and cleanup uncertainty require reconciliation, not automatic replacement. No code or diagnostic contains credential values. */
+/** Typed Boat connection refusals. boat_sign_in_unavailable: this build names no Boat OAuth app, so boat.signIn is not offered; a pasted token still is. Worker unavailable requires a matching Nessa release image; environment blocks credentials requires allowing connected agents in the dedicated Boat environment. No code or diagnostic contains credential values. */
 export const BoatErrorCode = {
   VaultLocked: "vault_locked",
   BoatNotConfigured: "boat_not_configured",
@@ -7906,8 +7906,6 @@ export const BoatErrorCode = {
   BoatUnreachable: "boat_unreachable",
   BoatWorkerUnavailable: "boat_worker_unavailable",
   BoatEnvironmentBlocksCredentials: "boat_environment_blocks_credentials",
-  BoatProvisioningUncertain: "boat_provisioning_uncertain",
-  BoatCleanupUncertain: "boat_cleanup_uncertain",
   BoatSignInUnavailable: "boat_sign_in_unavailable",
 } as const
 export type BoatErrorCode = (typeof BoatErrorCode)[keyof typeof BoatErrorCode]
@@ -7942,7 +7940,7 @@ export interface Agent37SaveParams {
   /** Agent37 workspace API key (sk_live_...). Never returned or logged. */
   key: string
 }
-/** Typed Agent37 connection refusals. Not configured: no workspace is saved. Unavailable: the key was refused, the wallet or instance limit does not allow it, or the release's runtime template is not published there. Provisioning and cleanup uncertainty require reconciliation, not automatic replacement. No code or diagnostic contains credential values. */
+/** Typed Agent37 connection refusals. Not configured: no workspace is saved. Unavailable: the key was refused, the wallet or instance limit does not allow it, or the release's runtime template is not published there. No code or diagnostic contains credential values. */
 export const Agent37ErrorCode = {
   VaultLocked: "vault_locked",
   Agent37NotConfigured: "agent37_not_configured",
@@ -7951,8 +7949,6 @@ export const Agent37ErrorCode = {
   Agent37ResourceMissing: "agent37_resource_missing",
   Agent37Unreachable: "agent37_unreachable",
   Agent37Unavailable: "agent37_unavailable",
-  Agent37ProvisioningUncertain: "agent37_provisioning_uncertain",
-  Agent37CleanupUncertain: "agent37_cleanup_uncertain",
 } as const
 export type Agent37ErrorCode = (typeof Agent37ErrorCode)[keyof typeof Agent37ErrorCode]
 /** Secret-free saved Agent37 connection state. Connected means validation succeeded when saved. */
@@ -8145,13 +8141,16 @@ export interface AwsSetupGatewayResult {
   /** Whether the stack made the name's DNS record. When false, the name must be pointed at pointAt by hand. */
   recorded: boolean
 }
-/** Lifecycle state of a persistent cloud gateway VM. */
+/** Where a Cloud Box stands. asking: its cloud was asked for a machine and has not given a clear answer. setting_up: its machine is there and Nessa is installed on it. stopping: its cloud was asked to stop it and has not said that it did. refused: its machine is gone or is not what Nessa asked for (refusedFor says which). removing: it is being removed, and is asked for again until its cloud has nothing left of it. failed: it has no machine, and asking for the box again gets it one. */
 export const CloudBoxState = {
-  Provisioning: "provisioning",
+  Asking: "asking",
+  SettingUp: "setting_up",
   Running: "running",
+  Stopping: "stopping",
   Sleeping: "sleeping",
   Refused: "refused",
-  Deleted: "deleted",
+  Removing: "removing",
+  Failed: "failed",
 } as const
 export type CloudBoxState = (typeof CloudBoxState)[keyof typeof CloudBoxState]
 /** Secret-free summary of a persistent cloud gateway VM. */
@@ -8162,16 +8161,42 @@ export interface CloudBoxSummary {
   name: string
   /** Cloud provider hosting this persistent gateway VM. */
   cloud: Cloud
-  /** Provider-assigned VM identifier. */
-  vm: string
-  /** Current wss:// endpoint URL for connecting to the cloud box gateway. */
-  url: string
-  /** Current lifecycle state of the cloud box VM. */
+  /** The cloud's own id for the box's machine, once the cloud gave one. */
+  machine?: string
+  /** Where the box's gateway was last reached (wss://), once it was set up. */
+  url?: string
+  /** Where the box stands. */
   state: CloudBoxState
+  /** The box may have a machine that runs, and so may cost money. False only when its cloud said that it rests, or that it has none. */
+  mayRun: boolean
+  /** Why the box's machine is not used. Given only while the box is refused. */
+  refusedFor?: CloudBoxRefusedFor
+  /** Other machines the cloud has under this box's key, by the cloud's id for them. Each may cost money. Deleting the box deletes them too. */
+  extraMachines: string[]
+  /** The machine lost the label that names it, so Nessa cannot delete it. It has to be deleted on the cloud's own site. */
+  lostItsLabel: boolean
+  /** The box was made with a cloud account other than the one connected now, or none is connected. Nothing is asked about it until its own account is connected again. */
+  onAnotherAccount: boolean
   /** Unix epoch timestamp in milliseconds when provisioning was requested. */
   createdAtMs: number
   /** Unix epoch timestamp in milliseconds of the latest state transition. */
   updatedAtMs: number
+}
+/** Why a Cloud Box's machine is not used. gone: its cloud no longer has it. another_machine: its own machine is gone and another one carries its key. not_as_agreed: the machine is not what Nessa asked for; it is kept, because it may hold work. lost_its_label: the machine exists and no longer carries its key, so Nessa can neither use nor delete it. */
+export const CloudBoxRefusedFor = {
+  Gone: "gone",
+  AnotherMachine: "another_machine",
+  NotAsAgreed: "not_as_agreed",
+  LostItsLabel: "lost_its_label",
+} as const
+export type CloudBoxRefusedFor =
+  (typeof CloudBoxRefusedFor)[keyof typeof CloudBoxRefusedFor]
+/** A machine on the person's cloud account that Nessa can't tell whose it is. Nessa never deletes one. */
+export interface CloudMachine {
+  /** The cloud that has it. */
+  cloud: Cloud
+  /** The cloud's own id for it. */
+  id: string
 }
 /** Create and bootstrap a persistent cloud gateway VM, or finish the creation of the one the caller already named. */
 export interface CloudBoxCreateParams {
@@ -8199,12 +8224,16 @@ export interface CloudBoxRenameParams {
   /** New display name for the cloud box. */
   name: string
 }
-/** All active persistent cloud gateway VMs. */
+/** Every Cloud Box, and what else the connected cloud accounts have. */
 export interface CloudBoxesListResult {
-  /** All active boxes are included. */
+  /** Every box, machine and unread cloud is included. */
   complete: true
-  /** Active persistent cloud gateway VMs ordered by creation time. */
+  /** Every box that has not been removed, whatever became of its machine, ordered by creation time. */
   boxes: CloudBoxSummary[]
+  /** Machines on the connected accounts that belong to nothing Nessa knows, as the last list of each account had them. */
+  otherMachines: CloudMachine[]
+  /** The connected clouds whose machines could not be listed the last time, or were not listed yet. otherMachines and extraMachines may be old or missing for them. */
+  unread: Cloud[]
 }
 /** Newly created cloud gateway VM summary and one-time enrollment credential. */
 export interface CloudBoxCreateResult {
@@ -8225,14 +8254,28 @@ export interface CloudBoxResult {
   /** Updated cloud box summary. */
   cloudBox: CloudBoxSummary
 }
-/** Confirmation that a persistent cloud gateway VM was deleted. */
+/** What became of a Cloud Box that was asked to be deleted. */
 export interface CloudBoxDeleteResult {
   /** UUID of the deleted cloud box. */
   boxId: string
-  /** True once the cloud box VM has been destroyed and marked deleted. */
+  /** True once the box's cloud answered that it has nothing left of the box. False while the box is still being removed: it stays on the list as removing, and Nessa asks again by itself. */
   deleted: boolean
 }
-/** Typed refusal codes for persistent cloud gateway VM lifecycle operations. cloud_box_in_use: cloud.boxes.delete named a box some channel's new sessions start on (channel.setHome); nothing was deleted. cloud_box_stopping: the box was asked to stop and its cloud does not yet say whether it did; nothing was changed, and asking again shortly settles it. */
+/** Take a box off the list without touching its machine. Only for a box whose own cloud account is not the one connected (cloud_box_on_this_account otherwise). */
+export interface CloudBoxRemoveParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** UUID of the box to take off the list. */
+  boxId: string
+}
+/** The box is off the list. Its machine was not touched and may still cost money on the account it was made with. */
+export interface CloudBoxRemoveResult {
+  /** The requestId that was sent. */
+  requestId: string
+  /** UUID of the box. */
+  boxId: string
+}
+/** Typed refusal codes for persistent cloud gateway VM lifecycle operations. cloud_box_in_use: cloud.boxes.delete named a box some channel's new sessions start on (channel.setHome); nothing was deleted. cloud_box_stopping: the box was asked to stop and its cloud does not yet say whether it did; asking again shortly settles it. cloud_box_still_running: its cloud did not stop it. cloud_box_being_removed: the box is being removed and can only go. cloud_box_on_another_account: the box was made with another account of its cloud; nothing was asked about it. cloud_box_on_this_account: cloud.boxes.remove named a box whose own account is connected; cloud.boxes.delete removes it. cloud_box_not_offered: the cloud cannot make such a box. cloud_box_not_running: the box's machine does not run yet. cloud_box_held: the machine is being moved. cloud_box_sign_in_refused: the cloud no longer accepts the saved sign-in. cloud_box_no_funds: the cloud account has no money or room left for this. cloud_box_account_not_ready: the cloud account is not ready to make boxes. cloud_box_no_clear_answer: the cloud did not answer clearly, so a machine may exist; asking again with the same box id never makes a second one. cloud_box_several_machines: the cloud has more than one machine for this box. cloud_box_still_being_set_up: the machine is not finished yet. cloud_box_admission_refused: the machine is not what Nessa asked for. cloud_box_machine_gone: the cloud no longer has the machine. cloud_box_another_machine: the box's own machine is gone and another one carries its key. cloud_box_lost_its_label: the box's machine exists and no longer carries its key. cloud_box_image_missing: the cloud no longer has the system Nessa starts boxes from. Whether anything changed is said by the refusal's applied field, never by its code. */
 export const CloudBoxErrorCode = {
   InvalidRequest: "invalid_request",
   VaultLocked: "vault_locked",
@@ -8243,9 +8286,25 @@ export const CloudBoxErrorCode = {
   CloudBoxActiveWork: "cloud_box_active_work",
   CloudBoxInUse: "cloud_box_in_use",
   CloudBoxStopping: "cloud_box_stopping",
+  CloudBoxStillRunning: "cloud_box_still_running",
+  CloudBoxBeingRemoved: "cloud_box_being_removed",
+  CloudBoxOnAnotherAccount: "cloud_box_on_another_account",
+  CloudBoxOnThisAccount: "cloud_box_on_this_account",
+  CloudBoxNotOffered: "cloud_box_not_offered",
+  CloudBoxNotRunning: "cloud_box_not_running",
+  CloudBoxHeld: "cloud_box_held",
+  CloudBoxSignInRefused: "cloud_box_sign_in_refused",
+  CloudBoxNoFunds: "cloud_box_no_funds",
+  CloudBoxAccountNotReady: "cloud_box_account_not_ready",
+  CloudBoxNoClearAnswer: "cloud_box_no_clear_answer",
+  CloudBoxSeveralMachines: "cloud_box_several_machines",
+  CloudBoxStillBeingSetUp: "cloud_box_still_being_set_up",
   CloudBoxAdmissionRefused: "cloud_box_admission_refused",
+  CloudBoxMachineGone: "cloud_box_machine_gone",
+  CloudBoxAnotherMachine: "cloud_box_another_machine",
+  CloudBoxLostItsLabel: "cloud_box_lost_its_label",
+  CloudBoxImageMissing: "cloud_box_image_missing",
   CloudBoxBootstrapFailed: "cloud_box_bootstrap_failed",
-  CloudBoxProviderFailed: "cloud_box_provider_failed",
   CloudBoxStorageUnavailable: "cloud_box_storage_unavailable",
 } as const
 export type CloudBoxErrorCode = (typeof CloudBoxErrorCode)[keyof typeof CloudBoxErrorCode]
@@ -13364,6 +13423,7 @@ export const ProductMethod = {
   CloudBoxesSleep: "cloud.boxes.sleep",
   CloudBoxesRename: "cloud.boxes.rename",
   CloudBoxesDelete: "cloud.boxes.delete",
+  CloudBoxesRemove: "cloud.boxes.remove",
   ConversationWebhookCursor: "conversation.webhook.cursor",
   ConversationWebhookReset: "conversation.webhook.reset",
   ConversationResetSandbox: "conversation.resetSandbox",
@@ -14059,6 +14119,7 @@ export const productReadyMethods = [
   "cloud.boxes.sleep",
   "cloud.boxes.rename",
   "cloud.boxes.delete",
+  "cloud.boxes.remove",
   "conversation.webhook.cursor",
   "conversation.webhook.reset",
   "conversation.resetSandbox",
@@ -14521,6 +14582,7 @@ export const productMethodGrants = {
   "cloud.boxes.sleep": "machines.manage",
   "cloud.boxes.rename": "machines.manage",
   "cloud.boxes.delete": "machines.manage",
+  "cloud.boxes.remove": "machines.manage",
   "conversation.webhook.cursor": "sessions.manage",
   "conversation.webhook.reset": "sessions.manage",
   "conversation.resetSandbox": "sessions.change",

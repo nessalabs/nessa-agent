@@ -284,6 +284,7 @@ pub enum Dataset {
     CloudCopies,
     LiveDocs,
     PageBuilders,
+    MachineKeys,
 }
 
 impl fmt::Display for Dataset {
@@ -305,6 +306,7 @@ impl fmt::Display for Dataset {
             Self::CloudCopies => "cloud copies",
             Self::LiveDocs => "live documents",
             Self::PageBuilders => "apps built together",
+            Self::MachineKeys => "machine keys",
         })
     }
 }

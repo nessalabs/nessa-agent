@@ -23,6 +23,7 @@ export interface CloudProvider {
   readonly detail: string
   /** Its row in Settings, where it is connected. */
   readonly setting: SettingId
+  readonly site: string
 }
 
 const providers = {
@@ -32,6 +33,7 @@ const providers = {
     kind: "Cloud VMs",
     detail: "Cloud workspaces using your connected agent subscriptions.",
     setting: "boat",
+    site: "https://boat.dev",
   },
   agent37: {
     id: "agent37",
@@ -39,6 +41,7 @@ const providers = {
     kind: "Cloud VMs",
     detail: "Cloud workspaces on your own Agent37 account.",
     setting: "agent37",
+    site: "https://www.agent37.com/dashboard/cloud",
   },
 } as const satisfies { readonly [id in Cloud]: CloudProvider & { readonly id: id } }
 

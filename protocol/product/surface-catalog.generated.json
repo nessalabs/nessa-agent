@@ -1940,6 +1940,13 @@
       "destructive": true
     },
     {
+      "name": "cloud.boxes.remove",
+      "params": "CloudBoxRemoveParams",
+      "grant": "machines.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
       "name": "conversation.webhook.cursor",
       "params": "ConversationWebhookCursorParams",
       "grant": "sessions.manage",

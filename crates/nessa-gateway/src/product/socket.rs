@@ -1701,7 +1701,8 @@ fn dispatch_authorized<'a>(
         | ProductMethod::CloudBoxesWake
         | ProductMethod::CloudBoxesSleep
         | ProductMethod::CloudBoxesRename
-        | ProductMethod::CloudBoxesDelete => {
+        | ProductMethod::CloudBoxesDelete
+        | ProductMethod::CloudBoxesRemove => {
             Box::pin(async move { super::cloud_boxes::dispatch(state, session, frame).await })
         }
         ProductMethod::ComputeAccounts

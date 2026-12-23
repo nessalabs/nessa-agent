@@ -58,18 +58,10 @@ fn code(error: Failure) -> &'static str {
         Failure::Locked => "vault_locked",
         Failure::NotConfigured | Failure::Missing => "cloud_not_configured",
         Failure::InvalidInput => "invalid_request",
-        Failure::OpeningUnrecorded(failure) => code(*failure),
         Failure::Storage
         | Failure::Provider
         | Failure::EnvironmentUnavailable
-        | Failure::AdmissionRejected(_)
-        | Failure::RefusedWorkspace { .. }
-        | Failure::UnverifiedWorkspace { .. }
-        | Failure::AdmissionRecovery { .. }
-        | Failure::WorkerUnavailable
-        | Failure::ProvisioningUncertain
-        | Failure::CleanupUncertain
-        | Failure::ReceiptRecovery { .. } => "cloud_storage_unavailable",
+        | Failure::WorkerUnavailable => "cloud_storage_unavailable",
     }
 }
 
@@ -79,48 +71,19 @@ mod tests {
     /// recognizes each refusal.
     #[test]
     fn every_failure_is_a_code_the_schema_names() {
-        let failures = {
-            use nessa_gateway_machines::workspaces::domain::{
-                AdmissionRefusal, AdmissionRejection, CleanupOutcome, Failure, RefusalDisposition,
-            };
-            let rejection = AdmissionRejection::new(AdmissionRefusal::WrongVersion, None);
-            [
-                Failure::Locked,
-                Failure::NotConfigured,
-                Failure::InvalidInput,
-                Failure::Storage,
-                Failure::Provider,
-                Failure::EnvironmentUnavailable,
-                Failure::AdmissionRejected(rejection.clone()),
-                Failure::RefusedWorkspace {
-                    vm: "vm".into(),
-                    rejection: rejection.clone(),
-                    disposition: RefusalDisposition::RetainTarget,
-                },
-                Failure::UnverifiedWorkspace { vm: "vm".into() },
-                Failure::AdmissionRecovery {
-                    vm: "vm".into(),
-                    rejection,
-                    receipt_failed: false,
-                    audit_failed: false,
-                    cleanup: CleanupOutcome::Confirmed,
-                    cleanup_audit_failed: false,
-                },
-                Failure::WorkerUnavailable,
-                Failure::ProvisioningUncertain,
-                Failure::Missing,
-                Failure::CleanupUncertain,
-                Failure::ReceiptRecovery {
-                    vm: "vm".into(),
-                    receipt_audit_failed: false,
-                    cleanup: CleanupOutcome::Unconfirmed,
-                    cleanup_audit_failed: false,
-                },
-                Failure::OpeningUnrecorded(Box::new(Failure::Provider)),
-            ]
-        };
+        use nessa_gateway_machines::workspaces::domain::Failure;
+        let failures = [
+            Failure::Locked,
+            Failure::NotConfigured,
+            Failure::InvalidInput,
+            Failure::Storage,
+            Failure::Provider,
+            Failure::EnvironmentUnavailable,
+            Failure::WorkerUnavailable,
+            Failure::Missing,
+        ];
         for failure in failures {
-            let code = super::code(failure.clone());
+            let code = super::code(failure);
             assert!(
                 serde_json::from_value::<nessa_contract_machines::shapes::CloudErrorCode>(
                     serde_json::json!(code)

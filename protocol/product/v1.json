@@ -20379,7 +20379,7 @@
       "description": "Connect a user-owned Boat account. The gateway validates the token and its release worker image, configures its dedicated agent environment, then encrypts the token in the unlocked vault. Does not authenticate a model subscription."
     },
     "BoatErrorCode": {
-      "description": "Typed Boat connection refusals. boat_sign_in_unavailable: this build names no Boat OAuth app, so boat.signIn is not offered; a pasted token still is. Worker unavailable requires a matching Nessa release image; environment blocks credentials requires allowing connected agents in the dedicated Boat environment. Provisioning and cleanup uncertainty require reconciliation, not automatic replacement. No code or diagnostic contains credential values.",
+      "description": "Typed Boat connection refusals. boat_sign_in_unavailable: this build names no Boat OAuth app, so boat.signIn is not offered; a pasted token still is. Worker unavailable requires a matching Nessa release image; environment blocks credentials requires allowing connected agents in the dedicated Boat environment. No code or diagnostic contains credential values.",
       "type": "string",
       "enum": [
         "vault_locked",
@@ -20390,8 +20390,6 @@
         "boat_unreachable",
         "boat_worker_unavailable",
         "boat_environment_blocks_credentials",
-        "boat_provisioning_uncertain",
-        "boat_cleanup_uncertain",
         "boat_sign_in_unavailable"
       ]
     },
@@ -20472,7 +20470,7 @@
       "description": "Connect a user-owned Agent37 workspace. The gateway makes this install's SSH key, registers it with the workspace, checks the release's pinned runtime template, then encrypts the key, the SSH key and the template in the unlocked vault."
     },
     "Agent37ErrorCode": {
-      "description": "Typed Agent37 connection refusals. Not configured: no workspace is saved. Unavailable: the key was refused, the wallet or instance limit does not allow it, or the release's runtime template is not published there. Provisioning and cleanup uncertainty require reconciliation, not automatic replacement. No code or diagnostic contains credential values.",
+      "description": "Typed Agent37 connection refusals. Not configured: no workspace is saved. Unavailable: the key was refused, the wallet or instance limit does not allow it, or the release's runtime template is not published there. No code or diagnostic contains credential values.",
       "type": "string",
       "enum": [
         "vault_locked",
@@ -20481,9 +20479,7 @@
         "agent37_storage_unavailable",
         "agent37_resource_missing",
         "agent37_unreachable",
-        "agent37_unavailable",
-        "agent37_provisioning_uncertain",
-        "agent37_cleanup_uncertain"
+        "agent37_unavailable"
       ]
     },
     "Agent37Status": {
@@ -20874,8 +20870,17 @@
     },
     "CloudBoxState": {
       "type": "string",
-      "enum": ["provisioning", "running", "sleeping", "refused", "deleted"],
-      "description": "Lifecycle state of a persistent cloud gateway VM."
+      "enum": [
+        "asking",
+        "setting_up",
+        "running",
+        "stopping",
+        "sleeping",
+        "refused",
+        "removing",
+        "failed"
+      ],
+      "description": "Where a Cloud Box stands. asking: its cloud was asked for a machine and has not given a clear answer. setting_up: its machine is there and Nessa is installed on it. stopping: its cloud was asked to stop it and has not said that it did. refused: its machine is gone or is not what Nessa asked for (refusedFor says which). removing: it is being removed, and is asked for again until its cloud has nothing left of it. failed: it has no machine, and asking for the box again gets it one."
     },
     "CloudBoxSummary": {
       "type": "object",
@@ -20893,14 +20898,40 @@
           "$ref": "#/$defs/Cloud",
           "description": "Cloud provider hosting this persistent gateway VM."
         },
-        "vm": { "type": "string", "description": "Provider-assigned VM identifier." },
+        "machine": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The cloud's own id for the box's machine, once the cloud gave one."
+        },
         "url": {
           "type": "string",
-          "description": "Current wss:// endpoint URL for connecting to the cloud box gateway."
+          "minLength": 1,
+          "description": "Where the box's gateway was last reached (wss://), once it was set up."
         },
         "state": {
           "$ref": "#/$defs/CloudBoxState",
-          "description": "Current lifecycle state of the cloud box VM."
+          "description": "Where the box stands."
+        },
+        "mayRun": {
+          "type": "boolean",
+          "description": "The box may have a machine that runs, and so may cost money. False only when its cloud said that it rests, or that it has none."
+        },
+        "refusedFor": {
+          "$ref": "#/$defs/CloudBoxRefusedFor",
+          "description": "Why the box's machine is not used. Given only while the box is refused."
+        },
+        "extraMachines": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Other machines the cloud has under this box's key, by the cloud's id for them. Each may cost money. Deleting the box deletes them too."
+        },
+        "lostItsLabel": {
+          "type": "boolean",
+          "description": "The machine lost the label that names it, so Nessa cannot delete it. It has to be deleted on the cloud's own site."
+        },
+        "onAnotherAccount": {
+          "type": "boolean",
+          "description": "The box was made with a cloud account other than the one connected now, or none is connected. Nothing is asked about it until its own account is connected again."
         },
         "createdAtMs": {
           "type": "integer",
@@ -20917,13 +20948,34 @@
         "boxId",
         "name",
         "cloud",
-        "vm",
-        "url",
         "state",
+        "mayRun",
+        "extraMachines",
+        "lostItsLabel",
+        "onAnotherAccount",
         "createdAtMs",
         "updatedAtMs"
       ],
       "description": "Secret-free summary of a persistent cloud gateway VM."
+    },
+    "CloudBoxRefusedFor": {
+      "type": "string",
+      "enum": ["gone", "another_machine", "not_as_agreed", "lost_its_label"],
+      "description": "Why a Cloud Box's machine is not used. gone: its cloud no longer has it. another_machine: its own machine is gone and another one carries its key. not_as_agreed: the machine is not what Nessa asked for; it is kept, because it may hold work. lost_its_label: the machine exists and no longer carries its key, so Nessa can neither use nor delete it."
+    },
+    "CloudMachine": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cloud": { "$ref": "#/$defs/Cloud", "description": "The cloud that has it." },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The cloud's own id for it."
+        }
+      },
+      "required": ["cloud", "id"],
+      "description": "A machine on the person's cloud account that Nessa can't tell whose it is. Nessa never deletes one."
     },
     "CloudBoxCreateParams": {
       "type": "object",
@@ -20999,16 +21051,27 @@
         "complete": {
           "type": "boolean",
           "const": true,
-          "description": "All active boxes are included."
+          "x-continues": "boxes otherMachines unread",
+          "description": "Every box, machine and unread cloud is included."
         },
         "boxes": {
           "type": "array",
           "items": { "$ref": "#/$defs/CloudBoxSummary" },
-          "description": "Active persistent cloud gateway VMs ordered by creation time."
+          "description": "Every box that has not been removed, whatever became of its machine, ordered by creation time."
+        },
+        "otherMachines": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/CloudMachine" },
+          "description": "Machines on the connected accounts that belong to nothing Nessa knows, as the last list of each account had them."
+        },
+        "unread": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Cloud" },
+          "description": "The connected clouds whose machines could not be listed the last time, or were not listed yet. otherMachines and extraMachines may be old or missing for them."
         }
       },
-      "required": ["complete", "boxes"],
-      "description": "All active persistent cloud gateway VMs."
+      "required": ["complete", "boxes", "otherMachines", "unread"],
+      "description": "Every Cloud Box, and what else the connected cloud accounts have."
     },
     "CloudBoxCreateResult": {
       "type": "object",
@@ -21058,11 +21121,47 @@
         "boxId": { "type": "string", "description": "UUID of the deleted cloud box." },
         "deleted": {
           "type": "boolean",
-          "description": "True once the cloud box VM has been destroyed and marked deleted."
+          "description": "True once the box's cloud answered that it has nothing left of the box. False while the box is still being removed: it stays on the list as removing, and Nessa asks again by itself."
         }
       },
       "required": ["boxId", "deleted"],
-      "description": "Confirmation that a persistent cloud gateway VM was deleted."
+      "description": "What became of a Cloud Box that was asked to be deleted."
+    },
+    "CloudBoxRemoveParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "boxId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "UUID of the box to take off the list."
+        }
+      },
+      "required": ["requestId", "boxId"],
+      "description": "Take a box off the list without touching its machine. Only for a box whose own cloud account is not the one connected (cloud_box_on_this_account otherwise)."
+    },
+    "CloudBoxRemoveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The requestId that was sent."
+        },
+        "boxId": { "type": "string", "description": "UUID of the box." }
+      },
+      "required": ["requestId", "boxId"],
+      "description": "The box is off the list. Its machine was not touched and may still cost money on the account it was made with."
     },
     "CloudBoxErrorCode": {
       "type": "string",
@@ -21076,12 +21175,28 @@
         "cloud_box_active_work",
         "cloud_box_in_use",
         "cloud_box_stopping",
+        "cloud_box_still_running",
+        "cloud_box_being_removed",
+        "cloud_box_on_another_account",
+        "cloud_box_on_this_account",
+        "cloud_box_not_offered",
+        "cloud_box_not_running",
+        "cloud_box_held",
+        "cloud_box_sign_in_refused",
+        "cloud_box_no_funds",
+        "cloud_box_account_not_ready",
+        "cloud_box_no_clear_answer",
+        "cloud_box_several_machines",
+        "cloud_box_still_being_set_up",
         "cloud_box_admission_refused",
+        "cloud_box_machine_gone",
+        "cloud_box_another_machine",
+        "cloud_box_lost_its_label",
+        "cloud_box_image_missing",
         "cloud_box_bootstrap_failed",
-        "cloud_box_provider_failed",
         "cloud_box_storage_unavailable"
       ],
-      "description": "Typed refusal codes for persistent cloud gateway VM lifecycle operations. cloud_box_in_use: cloud.boxes.delete named a box some channel's new sessions start on (channel.setHome); nothing was deleted. cloud_box_stopping: the box was asked to stop and its cloud does not yet say whether it did; nothing was changed, and asking again shortly settles it."
+      "description": "Typed refusal codes for persistent cloud gateway VM lifecycle operations. cloud_box_in_use: cloud.boxes.delete named a box some channel's new sessions start on (channel.setHome); nothing was deleted. cloud_box_stopping: the box was asked to stop and its cloud does not yet say whether it did; asking again shortly settles it. cloud_box_still_running: its cloud did not stop it. cloud_box_being_removed: the box is being removed and can only go. cloud_box_on_another_account: the box was made with another account of its cloud; nothing was asked about it. cloud_box_on_this_account: cloud.boxes.remove named a box whose own account is connected; cloud.boxes.delete removes it. cloud_box_not_offered: the cloud cannot make such a box. cloud_box_not_running: the box's machine does not run yet. cloud_box_held: the machine is being moved. cloud_box_sign_in_refused: the cloud no longer accepts the saved sign-in. cloud_box_no_funds: the cloud account has no money or room left for this. cloud_box_account_not_ready: the cloud account is not ready to make boxes. cloud_box_no_clear_answer: the cloud did not answer clearly, so a machine may exist; asking again with the same box id never makes a second one. cloud_box_several_machines: the cloud has more than one machine for this box. cloud_box_still_being_set_up: the machine is not finished yet. cloud_box_admission_refused: the machine is not what Nessa asked for. cloud_box_machine_gone: the cloud no longer has the machine. cloud_box_another_machine: the box's own machine is gone and another one carries its key. cloud_box_lost_its_label: the box's machine exists and no longer carries its key. cloud_box_image_missing: the cloud no longer has the system Nessa starts boxes from. Whether anything changed is said by the refusal's applied field, never by its code."
     },
     "VmLifetimeMode": {
       "type": "string",

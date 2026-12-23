@@ -837,7 +837,15 @@ export function fakeGateway(
         return { cloud }
       },
       boxes: {
-        list: async () => [],
+        list: async () => ({
+          complete: true,
+          boxes: [],
+          otherMachines: [],
+          unread: [],
+        }),
+        remove: async () => {
+          throw new Error("Cloud boxes are unavailable in this fixture")
+        },
         create: async () => {
           throw new Error("Cloud boxes are unavailable in this fixture")
         },
