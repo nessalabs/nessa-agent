@@ -1634,7 +1634,7 @@ async fn cycle8_same_lease_sdk_proof_is_retired_before_reacquisition() {
         bounded(agent.start_attachment(auth).unwrap().wait())
             .await
             .unwrap();
-        bounded(agent.close_report(actor()))
+        bounded(agent.close_report(Close::Now, actor()))
             .await
             .unwrap()
             .into_result()
@@ -1652,7 +1652,7 @@ async fn cycle8_same_lease_sdk_proof_is_retired_before_reacquisition() {
             .as_ref()
             .unwrap()
             .sdk_cleanup_acknowledged(&scope);
-        let _ = bounded(agent.close_report(actor())).await;
+        let _ = bounded(agent.close_report(Close::Now, actor())).await;
         assert!(
             !stale,
             "cycle8: first cleanup ACK still certifies an actual later same-lease attachment"
@@ -1675,7 +1675,9 @@ async fn cycle8_same_lease_sdk_proof_is_retired_before_reacquisition() {
                     nessa_agent_engine::agent_execution::providers::CloseOutcome { forced: false },
                 )
                 .with_audit(Err(AgentError::AuditFailure));
-            let report = bounded(agent.close_report(actor())).await.unwrap();
+            let report = bounded(agent.close_report(Close::Now, actor()))
+                .await
+                .unwrap();
             assert!(report.cleanup().is_confirmed());
             assert!(report.cleanup().audit().is_err());
             assert!(
@@ -1715,7 +1717,7 @@ async fn cycle8_same_lease_sdk_proof_is_retired_before_reacquisition() {
         );
         assert_eq!(storage.snapshot().lease.as_ref().unwrap().sdk_cleanup_acknowledged(&scope), !lose_ack,
         "committed retirement survives a lost reply; rejected retirement had no acquisition effects");
-        let _ = bounded(agent.close_report(actor())).await;
+        let _ = bounded(agent.close_report(Close::Now, actor())).await;
     }
 }
 
@@ -1916,7 +1918,7 @@ async fn no_acquisition_evidence_retires_prior_proof(
         bounded(agent.start_attachment(auth).unwrap().wait())
             .await
             .unwrap();
-        bounded(agent.close_report(actor()))
+        bounded(agent.close_report(Close::Now, actor()))
             .await
             .unwrap()
             .into_result()
@@ -1956,7 +1958,7 @@ async fn no_acquisition_evidence_retires_prior_proof(
         let closing = if close_authorized {
             Some(tokio::spawn({
                 let agent = agent.clone();
-                async move { agent.close_report(actor()).await }
+                async move { agent.close_report(Close::Now, actor()).await }
             }))
         } else {
             drop(authorization.take());
@@ -1998,7 +2000,9 @@ async fn no_acquisition_evidence_retires_prior_proof(
                     AttachmentPhase::Absent
                 }
             );
-            bounded(agent.close_report(actor())).await.unwrap()
+            bounded(agent.close_report(Close::Now, actor()))
+                .await
+                .unwrap()
         };
         assert!(
             !agent.may_hold_provider_resources(),

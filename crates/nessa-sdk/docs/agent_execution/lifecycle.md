@@ -752,12 +752,18 @@ runtime destruction.
 
 ## Reports from supervised close and suspend
 
-`Agent::close_report(action)` and `Agent::suspend_report(action)` return an
-`AgentCloseReport` from the same supervised transaction used by `close` and
-`suspend`. They add no cleanup owner or retry. Final cancellation stays final;
-suspend retains its owed-work meaning. Dropping the caller stops its wait, while
+`Agent::close_report(how, actor)` returns an `AgentCloseReport` from the same
+supervised transaction used by `close` and `suspend`. It adds no cleanup owner or
+retry. `Close::Now` ends the work for good, `Close::ForRestart` leaves it owed, and
+`Close::WhenIdle` first waits for the work already taken while it takes no more. Dropping the caller stops its wait, while
 the transaction continues on the owning Tokio runtime. The outer error means
 that transaction did not return a report.
+
+A close tries an unacknowledged cancellation receipt again only when no other
+transaction holds the scheduler. One that waits behind the first cancellation joins
+its receipt and spends no second audit deadline. The cancellation records and the
+owner's cleanup proof are saved together; a proof that is not acknowledged is kept
+for the next close.
 
 Read `cleanup()` for the full lifecycle `CleanupReport`, and `scheduling()` for
 pending-work cancellation persistence and audit. Confirmed resources can coexist

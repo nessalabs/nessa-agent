@@ -47,7 +47,7 @@ StopTurn(t) ==
 
 ProgramDies ==
   /\ Working /\ proc = "Up" /\ proc' = "Broken"
-  /\ turn' = [t \in T |-> IF t \in Active THEN "Ended" ELSE turn[t]]
+  /\ turn' = [t \in T |-> IF turn[t] \in {"Queued", "Running", "Review"} THEN "Ended" ELSE turn[t]]
   /\ UNCHANGED <<life, why, saved, kept, idle, cut>>
 Recover ==
   /\ Working /\ proc = "Broken" /\ Unsettled # {} /\ proc' = "Up"

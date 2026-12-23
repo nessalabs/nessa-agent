@@ -180,9 +180,13 @@ async fn bare_root_pending_release_waits_for_real_receipt_in_both_close_modes() 
                 );
                 *backend.cleanup.lock().unwrap() = pending.clone();
                 let first = if suspend {
-                    bounded(agent.suspend_report(close_action())).await.unwrap()
+                    bounded(agent.close_report(Close::ForRestart, close_action()))
+                        .await
+                        .unwrap()
                 } else {
-                    bounded(agent.close_report(close_action())).await.unwrap()
+                    bounded(agent.close_report(Close::Now, close_action()))
+                        .await
+                        .unwrap()
                 };
                 assert_eq!(first.cleanup(), &pending);
                 assert!(first.cleanup().physical_outcome().is_some());
@@ -205,9 +209,9 @@ async fn bare_root_pending_release_waits_for_real_receipt_in_both_close_modes() 
                 );
                 let mut retry = Box::pin(async {
                     if suspend {
-                        agent.suspend_report(close_action()).await
+                        agent.close_report(Close::ForRestart, close_action()).await
                     } else {
-                        agent.close_report(close_action()).await
+                        agent.close_report(Close::Now, close_action()).await
                     }
                 });
                 bounded(async {
@@ -271,7 +275,9 @@ async fn bare_root_unconfirmed_cleanup_does_not_gain_release_from_diagnostics() 
         };
         *backend.cleanup.lock().unwrap() =
             CleanupReport::new(ResourceCleanup::Unconfirmed(diagnostic), Ok(()));
-        let first = bounded(agent.close_report(close_action())).await.unwrap();
+        let first = bounded(agent.close_report(Close::Now, close_action()))
+            .await
+            .unwrap();
         assert!(!first.cleanup().is_confirmed());
         assert_eq!(
             coordinator.lifetime_state(&root),
@@ -280,7 +286,9 @@ async fn bare_root_unconfirmed_cleanup_does_not_gain_release_from_diagnostics() 
         assert!(gate.cleanup_scope().is_some());
         assert!(agent.may_hold_provider_resources());
         *backend.cleanup.lock().unwrap() = CleanupReport::confirmed(CloseOutcome { forced });
-        let retry = bounded(agent.close_report(close_action())).await.unwrap();
+        let retry = bounded(agent.close_report(Close::Now, close_action()))
+            .await
+            .unwrap();
         assert!(retry.cleanup().is_confirmed());
         assert_eq!(
             coordinator.lifetime_state(&root),
@@ -308,13 +316,17 @@ async fn ordinary_suspend_does_not_implicitly_seal_a_bare_owned_root() {
         },
         Ok(()),
     );
-    let first = bounded(agent.suspend_report(close_action())).await.unwrap();
+    let first = bounded(agent.close_report(Close::ForRestart, close_action()))
+        .await
+        .unwrap();
     assert!(!first.cleanup().is_confirmed());
     assert_eq!(coordinator.lifetime_state(&root), Some(LifetimeState::Open));
     assert!(!gate.is_sealed());
     assert!(agent.may_hold_provider_resources());
     *backend.cleanup.lock().unwrap() = CleanupReport::confirmed(CloseOutcome { forced: false });
-    let retry = bounded(agent.suspend_report(close_action())).await.unwrap();
+    let retry = bounded(agent.close_report(Close::ForRestart, close_action()))
+        .await
+        .unwrap();
     assert!(retry.cleanup().is_confirmed());
     assert_eq!(coordinator.lifetime_state(&root), Some(LifetimeState::Open));
     assert!(!agent.may_hold_provider_resources());
