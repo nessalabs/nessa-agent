@@ -65,3 +65,33 @@ async fn two_surfaces_reusing_an_action_id_each_keep_their_own_decision() {
         2
     );
 }
+
+#[tokio::test]
+async fn spec_devrun_010_a_new_guide_and_a_refusal_are_told_and_an_allowed_read_is_not() {
+    let root = tempfile::tempdir().unwrap();
+    let audit = DurableChangesAudit::new(root.path().join("audit"), Arc::new(ClockAt(7))).unwrap();
+    let decided = |action, allowed| ChangesAuditRecord {
+        action,
+        allowed,
+        action_id: format!("{action}-{allowed}"),
+        reason: (!allowed).then(|| "not_permitted".into()),
+        ..record()
+    };
+    let told = nessa_telemetry::testing::told_lines_in(async {
+        for action in ["changes.guide_write", "changes.read"] {
+            audit.record(decided(action, true)).await.unwrap();
+            audit.record(decided(action, false)).await.unwrap();
+            audit.record(decided(action, false)).await.unwrap();
+        }
+    })
+    .await;
+    let of = "conversation=00000000-0000-4000-8000-000000000001";
+    assert_eq!(
+        told,
+        [
+            format!("changes.guide_write_allowed {of}"),
+            format!("changes.guide_write_refused {of} cause=not_permitted"),
+            format!("changes.read_refused {of} cause=not_permitted"),
+        ]
+    );
+}

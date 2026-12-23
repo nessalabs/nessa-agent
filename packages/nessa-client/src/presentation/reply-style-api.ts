@@ -32,45 +32,15 @@ export function createReplyStyleApi(port: RpcRequester): ReplyStyleApi {
   const session = checkedRequests(port)
   return {
     read: async (channelId) =>
-      replyStyles(
-        await session.request(
-          ProductMethod.ReplyStyleRead,
-          channelId === undefined ? {} : { channelId },
-        ),
-      ),
+      (await session.request(
+        ProductMethod.ReplyStyleRead,
+        channelId === undefined ? {} : { channelId },
+      )) as ReplyStyles,
     set: async (role, choice, channelId) =>
-      replyStyles(
-        await session.request(ProductMethod.ReplyStyleSet, {
-          ...(channelId === undefined ? {} : { channelId }),
-          role,
-          ...(choice === undefined ? { mode: "default" } : choice),
-        }),
-      ),
+      (await session.request(ProductMethod.ReplyStyleSet, {
+        ...(channelId === undefined ? {} : { channelId }),
+        role,
+        ...(choice === undefined ? { mode: "default" } : choice),
+      })) as ReplyStyles,
   }
-}
-
-/** What the schema cannot say: a channel's styles come with its id, and only a custom style has text. */
-function replyStyles(value: unknown): ReplyStyles {
-  const answer = value as ReplyStyles
-  const choices = [
-    answer.nessa.coordinator,
-    answer.nessa.thread,
-    answer.channel?.coordinator,
-    answer.channel?.thread,
-    answer.effective.coordinator,
-    answer.effective.thread,
-  ]
-  if (
-    (answer.channelId === undefined) !== (answer.channel === undefined) ||
-    choices.some(
-      (choice) =>
-        (choice !== undefined &&
-          (choice.mode === "custom"
-            ? choice.text === undefined
-            : choice.mode !== "plain" && choice.mode !== "off")) ||
-        (choice !== undefined && choice.mode !== "custom" && choice.text !== undefined),
-    )
-  )
-    throw new TypeError("Invalid reply styles")
-  return answer
 }

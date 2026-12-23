@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use nessa_artifacts::application::Arranged;
 use nessa_conversation::application::{
@@ -8,7 +10,7 @@ use nessa_conversation::domain::ChannelId;
 
 use super::{Library, LibraryRule, NotArranged, Unread};
 
-pub struct ServiceLibrary(pub ConversationService);
+pub struct ServiceLibrary(pub Arc<ConversationService>);
 
 fn rule(refusal: &LibraryRefusal) -> LibraryRule {
     match refusal {

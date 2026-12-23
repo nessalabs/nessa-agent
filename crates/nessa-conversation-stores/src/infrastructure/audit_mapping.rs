@@ -253,11 +253,7 @@ pub(super) fn record_value(record: &ExecutionAuditRecord) -> Value {
                     }),
                     QuestionResponse::Cancelled(cause) => json!({
                         "kind":"cancelled",
-                        "cause":match cause {
-                            QuestionCancellation::ProviderWithdrawal => "provider_withdrawal",
-                            QuestionCancellation::ExecutionFinished => "execution_finished",
-                            QuestionCancellation::SessionEnded => "session_ended",
-                        },
+                        "cause":question_cancellation(*cause),
                     }),
                 },
                 "delivery":delivery(record.delivery()),
@@ -377,13 +373,7 @@ fn refused(record: &QuestionRefusalRecord) -> Value {
             "maxOpenAsks":MAX_OPEN_QUESTIONS,
             "maxOpenCost":MAX_OPEN_ASK_COST,
         })),
-        "reason":match record.reason() {
-            QuestionRefusalReason::TooManyOpen => "too_many_open",
-            QuestionRefusalReason::TooLarge => "too_large",
-            QuestionRefusalReason::Unsupported => "unsupported",
-            QuestionRefusalReason::UnreadableQuestion => "unreadable_question",
-            QuestionRefusalReason::SessionEnding => "session_ending",
-        },
+        "reason":question_refusal(record.reason()),
         "delivery":delivery(record.delivery()),
         "origin":{"kind":"runtime"},
     })
@@ -452,15 +442,34 @@ fn declined(record: &ReviewDeclineRecord) -> Value {
         "before":"running",
         "after":after,
         "declaredTool":decline.declared(),
-        "reason":match decline.reason() {
-            ReviewDeclineReason::ToolNotReviewable => "tool_not_reviewable",
-            ReviewDeclineReason::UnreadableRequest => "unreadable_request",
-            ReviewDeclineReason::UnusableOptions => "unusable_options",
-        },
+        "reason":review_decline(decline.reason()),
         "outcome":outcome,
         "delivery":delivery(record.delivery()),
         "origin":origin,
     })
+}
+pub(super) fn question_cancellation(cause: QuestionCancellation) -> &'static str {
+    match cause {
+        QuestionCancellation::ProviderWithdrawal => "provider_withdrawal",
+        QuestionCancellation::ExecutionFinished => "execution_finished",
+        QuestionCancellation::SessionEnded => "session_ended",
+    }
+}
+pub(super) fn question_refusal(reason: QuestionRefusalReason) -> &'static str {
+    match reason {
+        QuestionRefusalReason::TooManyOpen => "too_many_open",
+        QuestionRefusalReason::TooLarge => "too_large",
+        QuestionRefusalReason::Unsupported => "unsupported",
+        QuestionRefusalReason::UnreadableQuestion => "unreadable_question",
+        QuestionRefusalReason::SessionEnding => "session_ending",
+    }
+}
+pub(super) fn review_decline(reason: ReviewDeclineReason) -> &'static str {
+    match reason {
+        ReviewDeclineReason::ToolNotReviewable => "tool_not_reviewable",
+        ReviewDeclineReason::UnreadableRequest => "unreadable_request",
+        ReviewDeclineReason::UnusableOptions => "unusable_options",
+    }
 }
 /// One vocabulary for how a decision reached the provider, answered or refused.
 fn delivery(value: &PermissionAnswerDelivery) -> Value {
@@ -572,7 +581,7 @@ fn permission(value: &PermissionRequest) -> Value {
     };
     json!({"permissionId":value.id().as_str(),"executionId":value.execution_id().as_str(),"toolId":value.tool_id().as_str(),"options":value.options().choices().iter().map(|option|json!({"id":option.id().as_str(),"label":option.label(),"decision":decision(option.decision())})).collect::<Vec<_>>(),"transition":state})
 }
-fn launch_cause(cause: NativeHooksLaunchCause) -> &'static str {
+pub(super) fn launch_cause(cause: NativeHooksLaunchCause) -> &'static str {
     match cause {
         NativeHooksLaunchCause::Open | NativeHooksLaunchCause::DirectOpen => "open",
         NativeHooksLaunchCause::Restart => "restart",

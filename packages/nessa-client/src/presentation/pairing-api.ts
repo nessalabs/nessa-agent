@@ -12,15 +12,6 @@ import type {
   PairingSetTunnelResult,
   PairingTunnelResult,
 } from "../generated/product.js"
-import {
-  pairingApproveResult,
-  pairingCreateResult,
-  pairingOwnerStatus,
-  pairingPendingResult,
-  pairingSetLinkingResult,
-  pairingSetTunnelResult,
-  pairingTunnelResult,
-} from "../protocol/pairing-validate.js"
 import { checkedRequests } from "./checked-requests.js"
 
 /**
@@ -75,13 +66,9 @@ export type PairingApi = {
 
 export function createPairingApi(port: RpcRequester): PairingApi {
   const session = checkedRequests(port)
-  async function call<T>(
-    method: PairingMethod,
-    params: unknown,
-    validate: (value: unknown) => T,
-  ): Promise<T> {
+  async function call<T>(method: PairingMethod, params: unknown): Promise<T> {
     try {
-      return validate(await session.request(method, params))
+      return (await session.request(method, params)) as T
     } catch (cause) {
       if (cause instanceof NessaPairingError) throw cause
       throw new NessaPairingError(method, cause)
@@ -89,25 +76,15 @@ export function createPairingApi(port: RpcRequester): PairingApi {
   }
   const invitation = (invitationId: number[]) => ({ invitationId })
   return {
-    create: (params = {}) =>
-      call(ProductMethod.PairingCreate, params, pairingCreateResult),
-    pending: () => call(ProductMethod.PairingPending, {}, pairingPendingResult),
-    status: (invitationId) =>
-      call(ProductMethod.PairingStatus, invitation(invitationId), pairingOwnerStatus),
+    create: (params = {}) => call(ProductMethod.PairingCreate, params),
+    pending: () => call(ProductMethod.PairingPending, {}),
+    status: (invitationId) => call(ProductMethod.PairingStatus, invitation(invitationId)),
     approve: (invitationId, deviceKey) =>
-      call(
-        ProductMethod.PairingApprove,
-        { invitationId, deviceKey },
-        pairingApproveResult,
-      ),
-    deny: (invitationId) =>
-      call(ProductMethod.PairingDeny, invitation(invitationId), pairingOwnerStatus),
-    cancel: (invitationId) =>
-      call(ProductMethod.PairingCancel, invitation(invitationId), pairingOwnerStatus),
-    setLinking: (enabled) =>
-      call(ProductMethod.PairingSetLinking, { enabled }, pairingSetLinkingResult),
-    setTunnel: (params) =>
-      call(ProductMethod.PairingSetTunnel, params, pairingSetTunnelResult),
-    tunnel: () => call(ProductMethod.PairingTunnel, {}, pairingTunnelResult),
+      call(ProductMethod.PairingApprove, { invitationId, deviceKey }),
+    deny: (invitationId) => call(ProductMethod.PairingDeny, invitation(invitationId)),
+    cancel: (invitationId) => call(ProductMethod.PairingCancel, invitation(invitationId)),
+    setLinking: (enabled) => call(ProductMethod.PairingSetLinking, { enabled }),
+    setTunnel: (params) => call(ProductMethod.PairingSetTunnel, params),
+    tunnel: () => call(ProductMethod.PairingTunnel, {}),
   }
 }

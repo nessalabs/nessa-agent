@@ -113,6 +113,9 @@
     "nessa-host-pattern": {
       "layer": "domain"
     },
+    "nessa-host-release": {
+      "layer": "domain"
+    },
     "nessa-issues-core": {
       "layer": "domain"
     },
@@ -162,6 +165,10 @@
     "nessa-deployment": {
       "layer": "ports",
       "beside": ["nessa-timer"]
+    },
+    "nessa-github": {
+      "layer": "ports",
+      "only": []
     },
     "nessa-placement": {
       "layer": "ports",
@@ -267,8 +274,7 @@
         "nessa-docs",
         "nessa-mcp-authorization",
         "nessa-projection",
-        "nessa-protocol",
-        "nessa-vault"
+        "nessa-protocol"
       ]
     },
     "nessa-copies": {
@@ -455,6 +461,7 @@
         "nessa-contract-work",
         "nessa-gateway-follows",
         "nessa-gateway-frame",
+        "nessa-github",
         "nessa-mcp-protocol",
         "nessa-product-values",
         "nessa-projection-core",
@@ -490,8 +497,16 @@
       "layer": "adapters",
       "area": "work"
     },
+    "nessa-github-https": {
+      "layer": "adapters",
+      "only": ["nessa-github", "nessa-https-archives", "nessa-protocol"]
+    },
     "nessa-github-provider": {
       "layer": "adapters"
+    },
+    "nessa-keychain": {
+      "layer": "adapters",
+      "only": ["nessa-vault"]
     },
     "nessa-kms-aws": {
       "layer": "adapters"
@@ -665,11 +680,6 @@
     },
     {
       "from": "nessa-conversation",
-      "to": "rustls",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-conversation",
       "to": "tempfile",
       "piece": "P"
     },
@@ -686,11 +696,6 @@
     {
       "from": "nessa-conversation",
       "to": "tokio/process",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-conversation",
-      "to": "workspace_sdk",
       "piece": "P"
     },
     {
@@ -826,6 +831,11 @@
     },
     {
       "from": "nessa-gateway",
+      "to": "nessa-gateway-machines",
+      "piece": "P"
+    },
+    {
+      "from": "nessa-gateway",
       "to": "nessa-host-core",
       "piece": "F"
     },
@@ -852,6 +862,11 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-issues",
+      "piece": "P"
+    },
+    {
+      "from": "nessa-gateway",
+      "to": "nessa-keychain",
       "piece": "P"
     },
     {
@@ -933,11 +948,6 @@
       "from": "nessa-gateway",
       "to": "nessa-webhooks",
       "piece": "P"
-    },
-    {
-      "from": "nessa-github-provider",
-      "to": "nessa-gateway",
-      "piece": "M"
     },
     {
       "from": "nessa-mcp-client",

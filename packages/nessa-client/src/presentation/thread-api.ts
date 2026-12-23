@@ -1,11 +1,11 @@
-import type { ConversationMessageReceipt } from "../generated/product.js"
+import type {
+  ConversationMessageReceipt,
+  ConversationPeekResult,
+} from "../generated/product.js"
 import { ProductMethod } from "../generated/product.js"
 import { issueExecutionTarget } from "../domain/execution-target.js"
 import type { RpcRequester } from "../ports/session-port.js"
-import {
-  conversationIdPattern,
-  conversationPeek,
-} from "../protocol/conversation-validate.js"
+import { conversationIdPattern } from "../protocol/conversation-validate.js"
 import type {
   ConversationApi,
   ConversationCreateOptions,
@@ -84,11 +84,10 @@ export function createThreadCommands(
         throw new TypeError("Invalid execution ID")
       const id =
         executionId === undefined
-          ? (conversationPeek(
-              await session.request(ProductMethod.ConversationPeek, {
+          ? ((
+              (await session.request(ProductMethod.ConversationPeek, {
                 conversationId: threadId,
-              }),
-              threadId,
+              })) as ConversationPeekResult
             ).executionId ?? undefined)
           : executionId
       if (id === undefined) return { outcome: "no_active_turn" }

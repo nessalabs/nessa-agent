@@ -28,6 +28,7 @@
 //! `conversation.read` for the owner's own surface. The cache stays its own
 //! database. A write on that chat is refused here; the grantor is not called.
 
+mod acting;
 mod admission;
 pub(crate) mod agents_describe;
 pub mod agents_listing;
@@ -65,6 +66,7 @@ mod webhook_reset;
 pub mod wire;
 mod workspace;
 
+pub use chat_access::ChatAccess;
 pub(crate) use following::MOST_ANSWERS_WAITING;
 pub use guest::follow_guests;
 pub use guest_bridge_route::serve_bridge;
@@ -83,6 +85,7 @@ mod boat;
 mod budgets;
 mod changes;
 mod channel;
+mod chat_access;
 mod cloud;
 mod cloud_account;
 mod cloud_aws;
@@ -134,7 +137,6 @@ mod pairing;
 mod pairing_waiting;
 mod peers;
 pub mod preview;
-mod reply_style;
 mod second_right;
 mod share_offers;
 mod shares;
@@ -163,7 +165,8 @@ mod cloud_usage;
 pub mod copied_chats;
 mod copies;
 mod docs;
-mod folders;
+mod library_door;
+pub use library_door::WhoseLibrary;
 mod following;
 mod not_available;
 mod page_builds;

@@ -11,9 +11,9 @@ pub(super) fn read(
     service: &str,
     account: &str,
 ) -> Result<Option<Vec<u8>>, AgentCredentialFailure> {
-    crate::secrets::read_macos(service, account).map_err(|failure| match failure {
-        crate::secrets::SecretReadFailure::Unavailable => AgentCredentialFailure::Unavailable,
-        crate::secrets::SecretReadFailure::Invalid => AgentCredentialFailure::Invalid,
+    nessa_keychain::read_macos(service, account).map_err(|failure| match failure {
+        nessa_keychain::SecretReadFailure::Unavailable => AgentCredentialFailure::Unavailable,
+        nessa_keychain::SecretReadFailure::Invalid => AgentCredentialFailure::Invalid,
     })
 }
 
