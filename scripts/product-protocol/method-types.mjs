@@ -100,7 +100,7 @@ export function typescriptMethodMap(methods, facts) {
     ([method, { params, result }]) =>
       `  ${JSON.stringify(method)}: { params: ${paramsOf(method, params)}; result: ${result === null ? "unknown" : [result].flat().join(" | ")}${facts[method].requestId ? "; requestId: true" : ""}${errorsOf(facts[method].errors)} }`,
   )
-  return `import type { ${[...imports].sort().join(", ")} } from "./product"
+  return `import type { ${[...imports].sort().join(", ")} } from "./product.js"
 
 /** Every product method by its wire name, with the params it takes and what it answers. Where requestId is true, the request id belongs to the call and is not among the params. Errors are the codes the method adds to the shared refusals; without them, its codes are not listed yet. */
 export interface ProductMethods {

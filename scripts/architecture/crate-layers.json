@@ -518,7 +518,6 @@
     }
   },
   "expected": {
-    "nessa-agent-core": "E",
     "nessa-agent-ports": "S",
     "nessa-contract-cloud": "C",
     "nessa-contract-desk": "C",

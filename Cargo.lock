@@ -3993,6 +3993,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-agent-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-agent-credentials"
 version = "0.1.0"
 dependencies = [
@@ -4020,6 +4024,7 @@ dependencies = [
  "base64 0.22.1",
  "data-encoding",
  "libc",
+ "nessa-agent-core",
  "nessa-agent-domain",
  "nessa-local-storage",
  "nessa-session-store",
