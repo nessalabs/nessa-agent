@@ -4397,6 +4397,8 @@ pub enum AppRight {
     ProjectsReadEverywhere,
     #[serde(rename = "projects.change.everywhere")]
     ProjectsChangeEverywhere,
+    #[serde(rename = "everything")]
+    Everything,
 }
 impl AppRight {
     pub fn as_str(self) -> &'static str {
@@ -4428,6 +4430,7 @@ impl AppRight {
             Self::ProjectsChange => "projects.change",
             Self::ProjectsReadEverywhere => "projects.read.everywhere",
             Self::ProjectsChangeEverywhere => "projects.change.everywhere",
+            Self::Everything => "everything",
         }
     }
 }
@@ -19450,6 +19453,7 @@ impl From<nessa_types::app_rights::AppRight> for AppRight {
             nessa_types::app_rights::AppRight::ProjectsChangeEverywhere => {
                 Self::ProjectsChangeEverywhere
             }
+            nessa_types::app_rights::AppRight::Everything => Self::Everything,
         }
     }
 }
@@ -19483,6 +19487,7 @@ impl From<AppRight> for nessa_types::app_rights::AppRight {
             AppRight::ProjectsChange => Self::ProjectsChange,
             AppRight::ProjectsReadEverywhere => Self::ProjectsReadEverywhere,
             AppRight::ProjectsChangeEverywhere => Self::ProjectsChangeEverywhere,
+            AppRight::Everything => Self::Everything,
         }
     }
 }

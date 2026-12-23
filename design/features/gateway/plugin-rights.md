@@ -17,7 +17,7 @@ Sources:
 ## The one primitive
 
 A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
-`chats.change.everywhere`.
+`chats.change.everywhere`. One right names no part: `everything` is all of them.
 
 | Part | Values | Means |
 | --- | --- | --- |
@@ -153,6 +153,19 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 - Whose project it is, and the right it takes, are both asked of the conversation
   policy (`ownership.cedar`) too, so a call that got past the first check with
   the smaller reach is still refused there.
+- `everything` includes every right there is, at every reach, and those of groups
+  opened later. The generator adds it, no group may take its name, and no method
+  asks for it. Policy is never told of it: the rights it includes are given to
+  Cedar in its place (`AppRight::included`), so no policy has a second way to say
+  yes. Rejected: a list of every right in the package, which each new group makes
+  too short.
+- It opens nothing that has no right. Passwords, keys, sign-in, a plugin's own
+  permissions, other plugins, organization policy and answering for the person
+  stay closed to it as to every plugin. The card names the first five, and says
+  that the plugin can have any program on this computer run and agents act without
+  asking.
+- A person allows it only when the plugin asks for it. A plugin may ask for it
+  beside narrower rights, so that it still works while `everything` is off.
 - The permission to use the person's GitHub sign-in is gone. No method ever
   read it.
 - Installed plugins keep what they have. The store rewrites each manifest and
@@ -272,6 +285,11 @@ authorizes by, so it is never handed to that one.
   change that is refused is journaled with the project it named, and one that is
   made is in the settings audit as the plugin's. Its reach ends with its credential.
   Required scenarios: own-is-not-everywhere, read-changes-nothing, made-for-the-person, team-stays-closed, refusal-journaled, recorded-as-the-plugin, reach-ends-with-the-credential
+- **APPRIGHT-013**: `everything` admits a plugin to each method that has a right,
+  at every reach, and to no other. It is one critical card, off at first, that
+  names what stays closed. Turning any other right off turns it off, and turning
+  it on turns on all the plugin asks for.
+  Required scenarios: every-group-and-no-more, one-card-off-at-first
 - **APPRIGHT-014**: A plugin with `workspace.read.everywhere` reads what each of its
   person's open windows shows, and changes nothing there. One with
   `workspace.change.everywhere` also arranges a window and closes a pane, recorded
@@ -345,6 +363,14 @@ authorizes by, so it is never handed to that one.
   (made-for-the-person, refusal-journaled); `setup-sheet.test.ts` (the cards);
   and eval story `verification/eval/desktop/stories/app-projects.ts` over a
   running gateway.
+- APPRIGHT-013: every row of `spec_appright_002_*` in
+  `crates/nessa-auth/src/adapters/cedar/policy_table_tests.rs`, which takes
+  `everything` as a right like the others; `spec_appright_013_*` in
+  `crates/nessa-conversation/tests/conversation/app_projects.rs` and
+  `crates/nessa-gateway/tests/product/socket/installed_apps.rs`;
+  `protocol-generation.test.mjs` (no group takes the name); `setup-sheet.test.ts`
+  (one-card-off-at-first); and eval story
+  `verification/eval/desktop/stories/app-everything.ts` over a running gateway.
 - APPRIGHT-014: `spec_appright_014_*` in
   `crates/nessa-conversation/tests/conversation/app_chats.rs` (every right, and
   another person's window: only-its-persons-window) and

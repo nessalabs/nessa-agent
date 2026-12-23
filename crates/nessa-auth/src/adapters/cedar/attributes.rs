@@ -10,7 +10,7 @@ use crate::{
     },
 };
 use cedar_policy::RestrictedExpression;
-use nessa_types::app_rights::AppRight;
+use nessa_types::app_rights::AppMethodRight;
 use std::collections::HashMap;
 
 /// Attributes of a Nessa::Actor, projected from its current membership and the
@@ -156,7 +156,8 @@ impl ResourceAttributes<'_> {
                 RestrictedExpression::new_set(
                     call.rights
                         .iter()
-                        .copied()
+                        .flat_map(|held| held.included())
+                        .filter_map(|held| held.covers())
                         .map(right)
                         .collect::<Result<Vec<_>, _>>()?,
                 ),
@@ -202,12 +203,12 @@ impl ResourceAttributes<'_> {
     }
 }
 
-fn right(held: AppRight) -> Result<RestrictedExpression, AccessError> {
+fn right(held: AppMethodRight) -> Result<RestrictedExpression, AccessError> {
     RestrictedExpression::new_record(
         [
-            ("group", held.group().as_str()),
-            ("access", held.access().as_str()),
-            ("reach", held.reach().as_str()),
+            ("group", held.group.as_str()),
+            ("access", held.access.as_str()),
+            ("reach", held.reach.as_str()),
         ]
         .map(|(key, value)| {
             (

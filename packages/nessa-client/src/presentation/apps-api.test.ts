@@ -265,7 +265,7 @@ it("refuses credential answers that are not the documented shape", async () => {
     { ...issued, credential: "" },
     { ...issued, appId: "other" },
     { requestId: "c2", appId: "notes", revoked: -1 },
-    { ...review, requestedCapabilities: ["everything"] },
+    { ...review, requestedCapabilities: ["everything.read"] },
   ])
   const apps = createAppsApi(session as never)
   for (let index = 0; index < 5; index += 1)
