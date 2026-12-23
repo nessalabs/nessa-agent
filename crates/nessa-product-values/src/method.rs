@@ -1,6 +1,6 @@
 use serde::{de::DeserializeOwned, Serialize};
 
-use crate::{ErrorCode, ProductLane};
+use crate::{ErrorCode, ProductLane, TimeLimit};
 
 /// One method of the gateway, as a type. The contract generates one per method.
 pub trait Method: 'static {
@@ -12,6 +12,8 @@ pub trait Method: 'static {
     const LANE: ProductLane;
     /// The grant Cedar is asked for. `None` means another owner admits the method.
     const GRANT: Option<&'static str>;
+    /// How long the gateway may work on a call.
+    const ANSWERED_WITHIN: TimeLimit;
     /// What the method takes.
     type Params: DeserializeOwned + Send;
     /// What the method answers.

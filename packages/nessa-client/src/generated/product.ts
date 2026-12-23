@@ -6293,6 +6293,18 @@ export interface ServerDrainResult {
   drained: boolean
   activity: ServerActivityResult
 }
+/** Why the gateway refused a credential method or browser.loginCode it dispatched. credential_conflict: the request id was used for something else, the principal may not hold what was asked, or an older credential of the same webhook must be revoked first. credential_capacity: the store keeps as many as it may. credential_not_found: no such credential, or a login code nobody claimed. display_name_required: a new person needs a name. credential_store_unavailable: the store could not be read or written. audit_unavailable: the credential is revoked, but the paired device's secret could not be recorded as revoked. browser_login_codes_full: too many login codes wait to be claimed. */
+export const CredentialErrorCode = {
+  AuditUnavailable: "audit_unavailable",
+  BrowserLoginCodesFull: "browser_login_codes_full",
+  CredentialCapacity: "credential_capacity",
+  CredentialConflict: "credential_conflict",
+  CredentialNotFound: "credential_not_found",
+  CredentialStoreUnavailable: "credential_store_unavailable",
+  DisplayNameRequired: "display_name_required",
+} as const
+export type CredentialErrorCode =
+  (typeof CredentialErrorCode)[keyof typeof CredentialErrorCode]
 /** Result of browser.loginCode: a one-time login code for a browser, shown once. The page posts it to POST /browser/claim within two minutes, which spends it, mints the browser credential named here, and signs the page in. A code nobody claims leaves no credential. Revoking credentialId with credential.revoke ends the browser's session. */
 export interface BrowserLoginCodeResult {
   /** The code, 64 lowercase hexadecimal characters. Pass it to the page in the URL fragment (#login=<code>), never in a query or a command line. */
@@ -12608,14 +12620,13 @@ export const transcriptStates = [
   "stale",
   "unknown",
 ] as const
-/** Passive source and delivery deadlines, plus the client allowance. The minimum request deadline is their sum; clients raise shorter configured timeouts to this floor. */
+/** Passive source and delivery deadlines. The minimum request deadline is their sum and the travel time of every method; clients raise shorter configured timeouts to this floor. */
 export const passiveReadTiming = {
   readTimeoutMs: 10000,
   deliveryTimeoutMs: 30000,
-  clientAllowanceMs: 5000,
   minRequestTimeoutMs: 45000,
 } as const
-/** How long an MCP App's calls can take the gateway: a destructive tool's review waits up to reviewDeadlineMs for the person, then the call itself up to callTimeoutMs; a resource read up to readTimeoutMs; clientAllowanceMs covers audit writes, the response and scheduling. callDeadlineMs is reviewDeadlineMs + callTimeoutMs + clientAllowanceMs. A client waits at least callDeadlineMs for mcp.callTool and mcp.sendMessage, each of which can wait on a review, and for mcp.readResource and mcp.updateModelContext too, whose own steps fit within it; giving up sooner would drop an answer the gateway may still send. These bound a request to an open conversation. A closed one is opened first, the agent's launch and startup, and only then does the request's own budget, a review's among them, begin. No published deadline covers that opening, so a client that gives up after callDeadlineMs may still drop an answer the gateway sends later. */
+/** How long an MCP App's calls can take the gateway: a destructive tool's review waits up to reviewDeadlineMs for the person, then the call itself up to callTimeoutMs; a resource read up to readTimeoutMs; clientAllowanceMs covers audit writes, the response and scheduling. callDeadlineMs is reviewDeadlineMs + callTimeoutMs + clientAllowanceMs. callDeadlineMs is the time limit of the methods, and a client waits the travel time longer, for mcp.callTool and mcp.sendMessage, each of which can wait on a review, and for mcp.readResource and mcp.updateModelContext too, whose own steps fit within it; giving up sooner would drop an answer the gateway may still send. These bound a request to an open conversation. A closed one is opened first, the agent's launch and startup, and only then does the request's own budget, a review's among them, begin. No published deadline covers that opening, so a client that gives up then may still drop an answer the gateway sends later. */
 export const mcpAppCallTiming = {
   reviewDeadlineMs: 300000,
   callTimeoutMs: 60000,
@@ -12623,7 +12634,7 @@ export const mcpAppCallTiming = {
   clientAllowanceMs: 10000,
   callDeadlineMs: 370000,
 } as const
-/** How mcpServers.inspect is bounded: one inspection runs at most deadlineMs, reads at most maxToolPages pages of tools and maxUiReads UI resources, and at most maxConcurrent run at once. The client waits requestDeadlineMs, the deadline plus clientAllowanceMs for stopping the server, the audit records and the response. */
+/** How mcpServers.inspect is bounded: one inspection runs at most deadlineMs, reads at most maxToolPages pages of tools and maxUiReads UI resources, and at most maxConcurrent run at once. The method's time limit is requestDeadlineMs, the deadline plus clientAllowanceMs for stopping the server, the audit records and the response; a client waits the travel time longer. */
 export const mcpServerInspect = {
   deadlineMs: 30000,
   maxToolPages: 8,

@@ -16,9 +16,9 @@ import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { appliedOf } from "../domain/model/call.js"
 import type { RequestDeadline, SessionTransport } from "../ports/session-port.js"
 import { longestTimerMs } from "../domain/longest-timer.js"
+import { ordinaryWaitMs } from "../domain/method-waits.js"
 import { bounds, ProductEvent, ProductMethod } from "../generated/product.js"
 
-const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
 const utf8 = new TextEncoder()
 
 function boundedUtf8Length(text: string, maximum: number): number {
@@ -87,7 +87,7 @@ export class WireSession implements SessionTransport {
     private readonly wire: Wire,
     options: { clock: Clock; newRunId: () => string; requestTimeoutMs?: number },
   ) {
-    this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS
+    this.requestTimeoutMs = options.requestTimeoutMs ?? ordinaryWaitMs
     this.newRunId = options.newRunId
     this.clock = options.clock
     wire.listen({
