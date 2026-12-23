@@ -20,6 +20,7 @@ export function RenameArtifact({
   const { stem, extension } = artifactNameParts(name)
   const [typed, setTyped] = useState(stem)
   const form = useId()
+  const reason = useId()
   const field = useRef<HTMLInputElement>(null)
   const { name: next, fault } = artifactNamed(typed, extension, artifactBounds.nameBytes)
   const told = fault === undefined || fault === "empty" ? null : nameFaultWords[fault]
@@ -64,13 +65,14 @@ export function RenameArtifact({
           ref={field}
           aria-label="Name"
           aria-invalid={told !== null || undefined}
+          aria-describedby={told === null ? undefined : reason}
           value={typed}
           spellCheck={false}
           onFocus={(event) => event.target.select()}
           onChange={(event) => setTyped(event.target.value)}
         />
         {told === null ? null : (
-          <p className="library-note library-name-fault" role="alert">
+          <p id={reason} className="library-note library-name-fault" role="alert">
             {told}
           </p>
         )}

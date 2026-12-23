@@ -1,6 +1,6 @@
 import { artifactBounds } from "@nessa/client"
 import {
-  useCallback,
+  useRef,
   useMemo,
   useState,
   type DragEvent,
@@ -154,36 +154,45 @@ export function LibraryAdd({
   )
 }
 
-type NameEnded =
-  | { readonly kind: "stillTyping" }
-  | { readonly kind: "ended"; readonly name: string | null }
+const typing = () =>
+  document.activeElement?.matches('[data-slot="folder-tile-field"]') === true
 
-function useFolderNameEnd(): (typed: string | null) => NameEnded {
+function useFolderNaming(done: (name: string | null) => void) {
   const raise = useRaiseFailure()
   const resolve = useResolveFailure()
-  return useCallback(
-    (typed) => {
+  const refused = useRef(false)
+  const end = (name: string | null) => {
+    refused.current = false
+    done(name)
+  }
+  return {
+    onRenameEnd: (typed: string | null) => {
       resolve(nameRefused)
-      if (typed === null) return { kind: "ended", name: null }
+      if (typed === null) return end(null)
       const { name, fault } = artifactNamed(typed, "", artifactBounds.nameBytes)
-      if (fault === undefined) return { kind: "ended", name }
+      if (fault === undefined) return end(name)
       raise({
         key: nameRefused,
         title: "Couldn’t use that name",
         body: nameFaultWords[fault],
       })
-      const typing = document.activeElement?.matches('[data-slot="folder-tile-field"]')
-      return typing ? { kind: "stillTyping" } : { kind: "ended", name: null }
+      if (typing()) refused.current = true
+      else end(null)
     },
-    [raise, resolve],
-  )
+    onBlur: () => {
+      if (refused.current && !typing()) end(null)
+    },
+  }
 }
 
 export function FolderGrid({ shelf }: { shelf: LibraryShelf }) {
   const { folders, tiles, place, go } = shelf
   const [over, setOver] = useState<string | null>(null)
   const naming = place.naming?.kind === "new"
-  const endName = useFolderNameEnd()
+  const newName = useFolderNaming((name) => {
+    go({ type: "named" })
+    folders.create(name)
+  })
   const making = folders.pending?.kind === "create" ? folders.pending : null
   const drafting = naming || making !== null
   const focus = useFocusKept(
@@ -213,27 +222,17 @@ export function FolderGrid({ shelf }: { shelf: LibraryShelf }) {
         {...focus}
       >
         {tiles.map((folder) => (
-          <li key={folderKey(folder)}>
-            <Folder
-              folder={folder}
-              shelf={shelf}
-              over={over === folderKey(folder)}
-              onOver={setOver}
-            />
-          </li>
+          <Folder
+            key={folderKey(folder)}
+            folder={folder}
+            shelf={shelf}
+            over={over === folderKey(folder)}
+            onOver={setOver}
+          />
         ))}
         {naming ? (
-          <li>
-            <FolderTile
-              name={newFolderName}
-              renaming
-              onRenameEnd={(name) => {
-                const ended = endName(name)
-                if (ended.kind === "stillTyping") return
-                go({ type: "named" })
-                folders.create(ended.name)
-              }}
-            />
+          <li onBlur={newName.onBlur}>
+            <FolderTile name={newFolderName} renaming onRenameEnd={newName.onRenameEnd} />
           </li>
         ) : making ? (
           <li>
@@ -257,11 +256,15 @@ function Folder({
   onOver: (key: string | null) => void
 }) {
   const after = useAfterMenuCloses()
-  const endName = useFolderNameEnd()
   const pending = pendingOn(folders.pending, folder)
   const { naming } = place
   const from =
     naming?.kind === "rename" && sameFolder(naming.folder, folder) ? naming.from : null
+  const newName = useFolderNaming((next) => {
+    go({ type: "named" })
+    if (next !== null && from !== null && next !== from)
+      folders.rename(folder, from, next)
+  })
   const name = pending?.kind === "rename" ? pending.name : folder.name
   const rename = () => go({ type: "renameFolder", folder })
   const remove = () => folders.remove(folder)
@@ -272,65 +275,61 @@ function Folder({
       onOver(null)
   }
   return (
-    <ContextMenu onOpenChange={after.onOpenChange}>
-      <ContextMenuTrigger asChild>
-        <FolderTile
-          name={name}
-          data-library-own-folder={folder.name}
-          aria-busy={pending !== null || undefined}
-          renaming={from !== null}
-          onRenameEnd={(next) => {
-            const ended = endName(next)
-            if (ended.kind === "stillTyping") return
-            go({ type: "named" })
-            if (ended.name !== null && from !== null && ended.name !== from)
-              folders.rename(folder, from, ended.name)
-          }}
-          dropTarget={over && canDrop}
-          aria-keyshortcuts="F2 Delete Meta+Backspace"
-          onClick={() => go({ type: "folder", folder })}
-          onKeyDown={(event) => {
-            if (folders.busy || event.repeat) return
-            if (event.key === "F2") rename()
-            else if (
-              event.key === "Delete" ||
-              (event.metaKey && event.key === "Backspace")
-            )
-              remove()
-            else return
-            event.preventDefault()
-          }}
-          onDragOver={(event) => {
-            if (!canDrop) return
-            event.preventDefault()
-            event.dataTransfer.dropEffect = "move"
-            onOver(folderKey(folder))
-          }}
-          onDragLeave={leave}
-          onDrop={(event) => {
-            onOver(null)
-            if (!canDrop || !folders.carried) return
-            event.preventDefault()
-            folders.move(folders.carried, folder)
-          }}
-        />
-      </ContextMenuTrigger>
-      <ContextMenuContent onCloseAutoFocus={after.onCloseAutoFocus}>
-        <MenuItem onSelect={() => go({ type: "folder", folder })}>
-          <DesktopIcon name="open" size={16} aria-hidden="true" />
-          Open
-        </MenuItem>
-        <MenuItem disabled={folders.busy} onSelect={after.choose(rename)}>
-          <DesktopIcon name="rename" size={16} aria-hidden="true" />
-          Rename
-          <MenuShortcut>F2</MenuShortcut>
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem disabled={folders.busy} onSelect={remove}>
-          <DesktopIcon name="delete" size={16} aria-hidden="true" />
-          Delete folder
-        </MenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+    <li onBlur={newName.onBlur}>
+      <ContextMenu onOpenChange={after.onOpenChange}>
+        <ContextMenuTrigger asChild>
+          <FolderTile
+            name={name}
+            data-library-own-folder={folder.name}
+            aria-busy={pending !== null || undefined}
+            renaming={from !== null}
+            onRenameEnd={newName.onRenameEnd}
+            dropTarget={over && canDrop}
+            aria-keyshortcuts="F2 Delete Meta+Backspace"
+            onClick={() => go({ type: "folder", folder })}
+            onKeyDown={(event) => {
+              if (folders.busy || event.repeat) return
+              if (event.key === "F2") rename()
+              else if (
+                event.key === "Delete" ||
+                (event.metaKey && event.key === "Backspace")
+              )
+                remove()
+              else return
+              event.preventDefault()
+            }}
+            onDragOver={(event) => {
+              if (!canDrop) return
+              event.preventDefault()
+              event.dataTransfer.dropEffect = "move"
+              onOver(folderKey(folder))
+            }}
+            onDragLeave={leave}
+            onDrop={(event) => {
+              onOver(null)
+              if (!canDrop || !folders.carried) return
+              event.preventDefault()
+              folders.move(folders.carried, folder)
+            }}
+          />
+        </ContextMenuTrigger>
+        <ContextMenuContent onCloseAutoFocus={after.onCloseAutoFocus}>
+          <MenuItem onSelect={() => go({ type: "folder", folder })}>
+            <DesktopIcon name="open" size={16} aria-hidden="true" />
+            Open
+          </MenuItem>
+          <MenuItem disabled={folders.busy} onSelect={after.choose(rename)}>
+            <DesktopIcon name="rename" size={16} aria-hidden="true" />
+            Rename
+            <MenuShortcut>F2</MenuShortcut>
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem disabled={folders.busy} onSelect={remove}>
+            <DesktopIcon name="delete" size={16} aria-hidden="true" />
+            Delete folder
+          </MenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+    </li>
   )
 }
