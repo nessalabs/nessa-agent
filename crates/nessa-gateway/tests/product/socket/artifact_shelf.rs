@@ -4,7 +4,7 @@ use nessa_builders::{
     application::{Added, Caller as Builder, Filed, Filing, Made, Place, Shelf},
     domain::{digest_of, BuildersProblem, NewFile, PagesProblem},
 };
-use nessa_cloud_contract::{Mode, PageRole};
+use nessa_cloud_contract::{PageReach, PageRole};
 use nessa_docs::{
     application::{AccessAsk, DocMerge, DocPorts, LiveDocs, Piece},
     domain::{Author, AuthorKind, Caller as Typist, DocId, PersonId},
@@ -164,7 +164,7 @@ impl Here {
 
     async fn take(&self, who: &str, request: &str, html: &str) -> Result<Made, BuildersProblem> {
         self.shelf
-            .make_for(&person(who), request, &self.page, Mode::Public, app(html))
+            .make_for(&person(who), request, &self.page, PageReach::Public, app(html))
             .await
     }
 
@@ -253,7 +253,7 @@ async fn spec_pagebuild_022_the_first_version_is_the_persons_own_artifact() {
     assert_eq!(kept.made_in, None);
     assert_eq!(here.everything("ana").await, 1);
     let record = here.ledger.page("user_1", &here.page).await.unwrap();
-    assert_eq!(record.unwrap().mode, Mode::Public);
+    assert_eq!(record.unwrap().reach, PageReach::Public);
 
     let versions = here.shelf.versions(&person("ana"), &made.artifact).await;
     assert_eq!(versions.unwrap()[0].digest, digest_of(b"<p>one</p>"));
@@ -340,7 +340,7 @@ async fn spec_pagebuild_022_an_artifact_that_got_a_page_of_its_own_is_left_alone
         artifact: first.to_string(),
         owner: "ana".into(),
         kind: nessa_cloud_contract::PageKind::App,
-        mode: Mode::Public,
+        reach: PageReach::Public,
         name: None,
         was_public: true,
         moving: None,
@@ -360,7 +360,7 @@ async fn spec_pagebuild_022_an_artifact_that_got_a_page_of_its_own_is_left_alone
 async fn spec_pagebuild_022_who_may_not_edit_changes_nothing() {
     let here = Here::new().await;
     let made = here.made("take-1", "<p>one</p>").await;
-    let seen = |who: &'static str, request: &'static str, access: Mode| {
+    let seen = |who: &'static str, request: &'static str, access: PageReach| {
         let (shelf, page, artifact) =
             (here.shelf.clone(), here.page.clone(), made.artifact.clone());
         async move {
@@ -371,16 +371,16 @@ async fn spec_pagebuild_022_who_may_not_edit_changes_nothing() {
     };
     let mode = || async {
         let record = here.ledger.page("user_1", &here.page).await.unwrap();
-        record.unwrap().mode
+        record.unwrap().reach
     };
-    seen("ana", "take-2", Mode::Private).await.unwrap();
+    seen("ana", "take-2", PageReach::Private).await.unwrap();
     assert_eq!(
-        seen("kai", "take-3", Mode::Public).await,
+        seen("kai", "take-3", PageReach::Public).await,
         Err(BuildersProblem::ArtifactNotFound)
     );
-    assert_eq!(mode().await, Mode::Private);
-    seen("ana", "take-4", Mode::Public).await.unwrap();
-    assert_eq!(mode().await, Mode::Public);
+    assert_eq!(mode().await, PageReach::Private);
+    seen("ana", "take-4", PageReach::Public).await.unwrap();
+    assert_eq!(mode().await, PageReach::Public);
 }
 
 #[tokio::test]
@@ -476,7 +476,7 @@ async fn spec_pagebuild_022_a_document_is_added_to_under_the_people_typing() {
     let here = Here::new().await;
     let shelf = here.shelf.clone();
     let taken = shelf
-        .make_for(&person("ana"), "take-1", &here.page, Mode::Public, note("one\n"))
+        .make_for(&person("ana"), "take-1", &here.page, PageReach::Public, note("one\n"))
         .await;
     let Ok(Made::Filed(made)) = taken else {
         panic!("{taken:?}");
@@ -663,7 +663,7 @@ async fn spec_pagebuild_024_a_page_is_filed_for_the_person_who_asked() {
         builders: Arc::new(JustMe::new("user_2")),
     });
     let made = shelf
-        .make_for(&person("ana"), "take-1", &here.page, Mode::Public, app("<p>one</p>"))
+        .make_for(&person("ana"), "take-1", &here.page, PageReach::Public, app("<p>one</p>"))
         .await;
     let Ok(Made::Filed(made)) = made else {
         panic!("{made:?}");
@@ -804,7 +804,7 @@ async fn spec_pagebuild_024_every_part_uses_the_sign_in_that_was_opened() {
     let request = together.building.for_one_sign_in().await;
     let taken = request
         .builders
-        .take_in(&ana, "take-1", page, Mode::Public, None)
+        .take_in(&ana, "take-1", page, PageReach::Public, None)
         .await
         .unwrap();
     let artifact = taken.filed.artifact;
@@ -841,14 +841,14 @@ async fn spec_pagebuild_024_someone_else_signs_in_during_the_download() {
     let request = together.building.for_one_sign_in().await;
     let taken = request
         .builders
-        .take_in(&ana, "take-1", page, Mode::Public, None)
+        .take_in(&ana, "take-1", page, PageReach::Public, None)
         .await;
     let lost = Some(PagesProblem::Unavailable.into());
     assert_eq!(taken.err(), lost);
     has_switched.clone().wait_for(|done| *done).await.unwrap();
     let again = request
         .builders
-        .take_in(&ana, "take-1", page, Mode::Public, None)
+        .take_in(&ana, "take-1", page, PageReach::Public, None)
         .await;
     assert_eq!(again.err(), Some(PagesProblem::NotConnected.into()));
     assert_eq!(together.filed_for("user_ravi").await, None);

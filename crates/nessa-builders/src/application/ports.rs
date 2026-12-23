@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use async_trait::async_trait;
 use nessa_cloud_contract::{
     CloseDraftRequest, InviteRequest, KeyRef, LivePage, Member, MemberPage, MemberRoleRequest,
-    Mode, Page, PageToCopy, Release, ReleaseSummaryPage, RemoveMemberRequest, ReplacedContent,
-    RestoreSaveRequest, SavePage, SetDraftRequest,
+    PageReach, PageRecord as Page, PageToCopy, Release, ReleaseSummaryPage, RemoveMemberRequest,
+    ReplacedContent, RestoreSaveRequest, SavePage, SetDraftRequest,
 };
 
 use serde::{Deserialize, Serialize};
@@ -160,7 +160,7 @@ pub trait Shelf: Send + Sync {
         caller: &Caller,
         request: &str,
         page: &str,
-        access: Mode,
+        access: PageReach,
         file: NewFile,
     ) -> Result<Made, BuildersProblem>;
 
@@ -170,7 +170,7 @@ pub trait Shelf: Send + Sync {
         request: &str,
         page: &str,
         artifact: &str,
-        access: Mode,
+        access: PageReach,
     ) -> Result<(), BuildersProblem>;
 
     async fn add(
@@ -287,7 +287,7 @@ pub trait ReleaseMaker: Send + Sync {
 pub enum Action {
     TakeIn {
         page: String,
-        access: Mode,
+        access: PageReach,
         over: Option<u32>,
     },
     Copy {

@@ -5,7 +5,7 @@ use nessa_builders::{
     application::{Caller as BuildersCaller, PageBuilders, Pages},
     domain::{BuildersProblem, PagesProblem},
 };
-use nessa_cloud_contract::Page;
+use nessa_cloud_contract::PageRecord as Page;
 use nessa_publish::{
     application::{Builder, Builders, Caller, LedgerUnavailable},
     domain::PageProblem,

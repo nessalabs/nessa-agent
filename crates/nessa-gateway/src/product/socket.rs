@@ -3929,6 +3929,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::PageSetLive
         | ProductMethod::PageSetServerUnlock
         | ProductMethod::PageSetAccess
+        | ProductMethod::PageReplaceLink
         | ProductMethod::PageSetOptions
         | ProductMethod::PageTakeDown
         | ProductMethod::PageDelete => {

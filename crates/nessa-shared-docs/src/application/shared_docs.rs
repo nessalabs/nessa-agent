@@ -61,8 +61,8 @@ impl Shared {
 
     pub const fn mode(&self) -> Mode {
         match self {
-            Self::Doc(doc) => doc.mode,
-            Self::App(app) => app.mode,
+            Self::Doc(doc) => doc.lock.mode(),
+            Self::App(app) => app.lock.mode(),
         }
     }
 }

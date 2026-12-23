@@ -2,7 +2,7 @@ use std::future::Future;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_cloud_contract::{Page, PageRole, PageStanding};
+use nessa_cloud_contract::{PageReach, PageRole, PageStanding};
 use tokio::sync::OwnedMutexGuard;
 
 use super::{
@@ -12,7 +12,9 @@ use super::{
     Found, FoundLive, Ledger, LedgerUnavailable, Outcome, PageAct, PageKeys, PageView, PagesAudit,
     Session, SharedContent,
 };
-use crate::domain::{link, Elsewhere, PageProblem, PageRecord, Refused, ServiceProblem};
+use crate::domain::{
+    link, whole_link, Elsewhere, Page, PageProblem, PageRecord, Refused, ServiceProblem,
+};
 
 #[derive(Clone)]
 pub struct World {
@@ -297,6 +299,7 @@ impl Pages {
         Ok(PageView {
             draft,
             url: link(&page, title.as_deref()),
+            link: self.link_of(caller, session, &page, role).await,
             badge: session.account.badge,
             access_fixed: live
                 .as_ref()
@@ -309,6 +312,25 @@ impl Pages {
             role,
             seen,
         })
+    }
+
+    async fn link_of(
+        &self,
+        caller: &Caller,
+        session: &Session,
+        page: &Page,
+        role: PageRole,
+    ) -> Option<String> {
+        if page.reach != PageReach::Link {
+            return None;
+        }
+        let link = self.read(session.pages.page_link(&page.page)).await.ok()?;
+        let Some(key) = &link.key else {
+            return Some(link.url);
+        };
+        let held = self.key_in_link(caller, session, &page.page, role, key);
+        let held = held.await.ok()?;
+        whole_link(&link.url, held.secret.expose())
     }
 
     pub(super) async fn look(
@@ -343,7 +365,7 @@ impl Pages {
         };
         Some(Found {
             change: page.revision,
-            mode: page.mode,
+            reach: page.reach,
             url: page.url,
             options: page.options,
             standing: page.standing,

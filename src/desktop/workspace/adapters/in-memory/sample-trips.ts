@@ -253,7 +253,7 @@ function chats(tripVersions: number): readonly SampleSession[] {
       approval: {
         id: "publish-trip",
         command: "Publish Trip planner at trip-planner-sam.nessa.page",
-        reason: "Anyone with the link can open it and edit it together.",
+        reason: "Anyone can open it and edit it together.",
         origin: { kind: "agent" },
         options: [
           { id: "deny", label: "Not now", choice: "deny" },

@@ -485,11 +485,10 @@ describe("the agents overview", () => {
       },
     })
     await open()
-    const line =
-      "Publish for anyone with the link: Trip planner at trip-planner-sam.nessa.page"
+    const line = "Publish for everyone: Trip planner at trip-planner-sam.nessa.page"
     expect(card("first")?.querySelector(".agents-request-why")?.textContent).toBe(line)
     expect(card("first")?.querySelector(".agents-request-command")).toBeNull()
-    expect(card("first")?.getAttribute("aria-label")).toContain("anyone with the link")
+    expect(card("first")?.getAttribute("aria-label")).toContain("everyone")
     const answers = card("first")?.querySelectorAll("[data-option]") ?? []
     const words = [...answers].map((each) => each.textContent)
     expect(words).toContain("Not now")

@@ -96,6 +96,27 @@ impl PageKeys for OneKey {
     ) -> Result<KeySecret, KeyProblem> {
         self.key_for_room(caller, account, room).await
     }
+
+    async fn key_for_link(
+        &self,
+        caller: &Caller,
+        account: &str,
+        page: &str,
+        _revision: u64,
+    ) -> Result<KeySecret, KeyProblem> {
+        self.key_for_room(caller, account, page).await
+    }
+
+    async fn key_in_link(
+        &self,
+        caller: &Caller,
+        account: &str,
+        _owner: &str,
+        page: &str,
+        _key: &KeyRef,
+    ) -> Result<KeySecret, KeyProblem> {
+        self.key_for_room(caller, account, page).await
+    }
 }
 
 #[derive(Default)]
@@ -383,6 +404,40 @@ async fn access_and_live_settings_are_changed_on_the_page() {
     );
 }
 
+fn link_of(page: &Value) -> &str {
+    page["summary"]["link"].as_str().unwrap()
+}
+
+#[tokio::test]
+async fn a_link_only_page_shows_its_link_and_gets_a_new_one() {
+    let publishing = Publishing::new().await;
+    let open = publishing.published().await;
+    assert_eq!(open["summary"].get("link"), None);
+    let by_link = with(on(&open, "request-2"), json!({"access": "link"}));
+    let page = publishing.told("page.setAccess", by_link).await["page"].clone();
+    assert_eq!(page["summary"]["access"], "link");
+    assert_eq!(page["options"], json!({"copies": false, "searchable": false}));
+    assert_eq!(page.get("serverUnlock"), None);
+    let (_, key) = link_of(&page).split_once("#key=").unwrap();
+
+    let ask = on(&page, "request-3");
+    let renewed = publishing.told("page.replaceLink", ask.clone()).await["page"].clone();
+    assert_ne!(link_of(&renewed), link_of(&page));
+    assert!(link_of(&renewed).ends_with(key));
+    let again = publishing.told("page.replaceLink", ask).await["page"].clone();
+    assert_eq!(link_of(&again), link_of(&renewed));
+    assert_eq!(publishing.refused("page.replaceLink", on(&page, "request-4")).await, "stale_change");
+
+    let private = with(on(&renewed, "request-5"), json!({"access": "private"}));
+    let private = publishing.told("page.setAccess", private).await["page"].clone();
+    assert_eq!(private["summary"].get("link"), None);
+    let none = publishing.refused("page.replaceLink", on(&private, "request-6")).await;
+    assert_eq!(none, "invalid_request");
+    let records = publishing.audit.0.lock().unwrap();
+    assert!(records.iter().any(|record| record.act == PageAct::ReplaceLink));
+    assert!(!format!("{records:?}").contains(key));
+}
+
 #[tokio::test]
 async fn a_malformed_request_is_refused_before_anything_is_asked() {
     let publishing = Publishing::new().await;
@@ -390,6 +445,8 @@ async fn a_malformed_request_is_refused_before_anything_is_asked() {
     let publish = first("request-1", APP);
     let mut named_private = publish.clone();
     named_private["first"]["access"] = json!("private");
+    let mut named_link = publish.clone();
+    named_link["first"]["access"] = json!("link");
     let mut unnamed = publish.clone();
     unnamed["first"].as_object_mut().unwrap().remove("name");
     let mut bad_name = publish.clone();
@@ -404,6 +461,9 @@ async fn a_malformed_request_is_refused_before_anything_is_asked() {
         ("page.publish", with(publish.clone(), json!({"artifactId": "1"}))),
         ("page.publish", with(publish.clone(), json!({"pageId": NO_PAGE}))),
         ("page.publish", named_private),
+        ("page.publish", named_link),
+        ("page.setAccess", with(on(&page, "request-1"), json!({"access": "link", "name": "trip"}))),
+        ("page.replaceLink", with(on(&page, "request-1"), json!({"expectedChange": 0}))),
         ("page.publish", unnamed),
         ("page.publish", bad_name),
         ("page.read", json!({"pageId": "page_1"})),

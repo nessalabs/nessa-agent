@@ -45,6 +45,8 @@ export interface PageTools {
   readonly newId: (kind: string) => string
   readonly publicUrl: (name: string) => string
   readonly privateUrl: (name: string) => string
+  readonly newAddress: () => Required<Pick<PublishedPage, "url" | "link">>
+  readonly linkAt: (url: string) => string
 }
 
 export type KeptPageChange = Exclude<PageChange, { kind: "publish" | "delete" }>
@@ -96,13 +98,17 @@ export function hasSharedContent({ page, contents }: HeldPage): boolean {
   return page.kind === "app" && contents.length > 0
 }
 
+function withoutLink({ link: _stopped, ...page }: HeldPage["page"]): HeldPage["page"] {
+  return page
+}
+
 function inOtherMode(held: HeldPage, tools: PageTools): HeldPage {
   if (hasSharedContent(held)) refuse({ kind: "shared_content_stays" })
   const releaseId = tools.newId("release")
   const kept = withDraft(held, undefined)
   return {
     ...kept,
-    page: { ...kept.page, state: "live" },
+    page: { ...withoutLink(kept.page), state: "live" },
     liveId: releaseId,
     releases: [{ ...liveRelease(held), releaseId, by: tools.you, at: tools.now }],
   }
@@ -175,6 +181,25 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
         },
       }
     }
+    case "make_link_only": {
+      if (page.access === "link") refuse({ kind: "not_allowed" })
+      const moved = inOtherMode(held, tools)
+      const { on, change: at } = page.together
+      return {
+        ...moved,
+        page: {
+          ...moved.page,
+          ...tools.newAddress(),
+          access: "link",
+          options: { copies: false, searchable: false },
+          together: { on, anyone: "view", change: at + 1 },
+          serversCanRead: false,
+        },
+      }
+    }
+    case "renew_link":
+      if (page.access !== "link") refuse({ kind: "not_allowed" })
+      return { ...held, page: { ...page, link: tools.linkAt(page.url) } }
     case "make_private": {
       if (page.access === "private") refuse({ kind: "not_allowed" })
       const moved = inOtherMode(held, tools)
@@ -192,11 +217,12 @@ function changed(held: HeldPage, change: KeptPageChange, tools: PageTools): Held
       }
     }
     case "set_options":
-      if (change.options.searchable && page.access === "private")
+      if (change.options.searchable && page.access !== "public")
         refuse({ kind: "not_allowed" })
+      if (change.options.copies && page.access === "link") refuse({ kind: "not_allowed" })
       return { ...held, page: { ...page, options: change.options } }
     case "let_servers_read":
-      if (page.access === "public") refuse({ kind: "not_allowed" })
+      if (page.access !== "private") refuse({ kind: "not_allowed" })
       return { ...held, page: { ...page, serversCanRead: change.on } }
     case "take_down":
       return { ...held, page: { ...page, state: "down" } }

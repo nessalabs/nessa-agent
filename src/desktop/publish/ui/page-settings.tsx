@@ -9,15 +9,15 @@ import { ago } from "../../model/when"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
 import { everyRow } from "../application/every-row"
 import type { PublishSource } from "../application/ports"
-import type { PageAccess, PageRelease } from "../model/page"
+import type { PageRelease } from "../model/page"
 import { accessFixed, openChange, pageAsPressed } from "../model/share"
 import { AccessRow, SettingRow } from "./access-rows"
 import { SharingNote, isBusy } from "./change-note"
 import { PageBuilders, PageClash } from "./builders"
 import { DeletePage } from "./delete-page"
-import { LinkRow } from "./link-row"
 import { AppRules, type LiveProps } from "./live-page"
-import { GoPrivate, GoPublic } from "./mode-ask"
+import { AccessAsk, type Asked } from "./mode-ask"
+import { PageLinkRow } from "./page-link"
 import { AppPeople, PeopleList } from "./page-people"
 import { PageVisits } from "./page-visits"
 import { Pick as Choose } from "./pick"
@@ -56,7 +56,7 @@ function Settings({
   const sharing = useSharing(source, { pageId })
   const [tab, setTab] = useState<Tab>("general")
   const email = useState("")
-  const [asked, setAsked] = useState<PageAccess | null>(null)
+  const [asked, setAsked] = useState<Asked | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [merging, setMerging] = useState(false)
   const settled = useCallback(() => setMerging(false), [])
@@ -83,9 +83,9 @@ function Settings({
     people,
     clash: value?.clash ?? null,
     onMerge: merge,
-    onAccess: (access) => {
+    onAsk: (next) => {
       dropRefusal(sharing)
-      setAsked(access)
+      setAsked(next)
     },
   }
   return (
@@ -163,11 +163,9 @@ function Settings({
               onSettled={settled}
             />
           ) : null}
-          {asked === "public" ? (
-            <GoPublic sharing={sharing} page={live.page} onDone={answered} />
-          ) : null}
-          {asked === "private" ? (
-            <GoPrivate
+          {asked !== null ? (
+            <AccessAsk
+              asked={asked}
               sharing={sharing}
               page={live.page}
               people={people}
@@ -209,7 +207,7 @@ function General({ onDelete, ...live }: LiveProps & { onDelete: () => void }) {
   const { serversCanRead } = pageAsPressed(page, openChange(sharing.change))
   return (
     <>
-      <LinkRow url={page.url} mayOpen={page.state === "live"} />
+      <PageLinkRow {...live} mayOpen={page.state === "live"} />
       {page.state === "live" ? null : (
         <p className="publish-note">{offlineWords[page.state]}</p>
       )}
@@ -222,7 +220,7 @@ function General({ onDelete, ...live }: LiveProps & { onDelete: () => void }) {
             access={page.access}
             fixed={accessFixed(page)}
             disabled={busy}
-            onAccess={live.onAccess}
+            onAccess={live.onAsk}
           />
         )}
         {page.access === "private" ? (

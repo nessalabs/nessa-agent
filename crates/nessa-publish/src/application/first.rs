@@ -1,17 +1,17 @@
 use nessa_cloud_contract::{
-    AnyoneMay, ChangePageModeRequest, ChangePageOptionsRequest, CreatePageRequest,
-    LiveSettingsRequest, Mode, Page, PageAccess, PageKind, PageOptions, PageRole, PageStanding,
+    AnyoneMay, ChangePageOptionsRequest, ChangePageReachRequest, CreatePageRequest,
+    LiveSettingsRequest, NewPageReach, PageAccess, PageKind, PageOptions, PageReach, PageRole,
+    PageStanding,
 };
 
 use super::{Caller, Opened, Pages, Publish, Session, Want};
 use crate::domain::{
-    has_access, mode_of, name_of, request_id, Making, Moving, PageProblem, PageRecord, PageSlot,
-    Refused,
+    request_id, Access, Making, Moving, Page, PageProblem, PageRecord, PageSlot, Refused,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PublishFirst {
-    pub access: PageAccess,
+    pub access: Access,
     pub options: PageOptions,
     pub together: bool,
     pub anyone: Option<AnyoneMay>,
@@ -20,7 +20,7 @@ pub struct PublishFirst {
 impl PublishFirst {
     pub fn opened(&self) -> Opened {
         Opened {
-            name: name_of(&self.access),
+            name: self.access.name(),
             copies: self.options.copies,
             searchable: self.options.searchable,
             together: self.together,
@@ -47,10 +47,14 @@ impl Pages {
         let account = &session.account.id;
         let ledger = &self.world.ledger;
         ledger.save_making(account, artifact, &making).await?;
+        let access = making.access.before_it_opens();
         let call = CreatePageRequest {
             request_id: request_id(&making.request, "create"),
             kind: making.kind,
-            access: making.access.clone(),
+            access: match access.name() {
+                Some(name) => PageAccess::Public { name },
+                None => PageAccess::Private,
+            },
         };
         let page = match self
             .answered(tried_before, session.pages.create_page(&call))
@@ -74,15 +78,14 @@ impl Pages {
                 return Err(refused.unseen());
             }
         };
-        let mode = mode_of(&making.access);
         let record = PageRecord {
             page: page.page.clone(),
             artifact: artifact.to_owned(),
             owner: caller.principal.clone(),
             kind: making.kind,
-            mode,
-            name: name_of(&making.access),
-            was_public: mode == Mode::Public,
+            reach: access.reach(),
+            name: access.name(),
+            was_public: access.reach() == PageReach::Public,
             moving: None,
             chosen_by: asked.to_owned(),
             role: PageRole::Owner,
@@ -166,7 +169,7 @@ impl Pages {
         record: PageRecord,
     ) -> Result<Mine, PageProblem> {
         let record = self.settled(session, &page, record).await?;
-        if record.mode != page.mode {
+        if record.reach != page.reach {
             return Err(PageProblem::AccessChanged);
         }
         Ok(Mine { page, record })
@@ -174,7 +177,7 @@ impl Pages {
 
     pub(super) async fn move_page(
         &self,
-        session: &Session,
+        (caller, session): (&Caller, &Session),
         request: &str,
         record: PageRecord,
         moving: Moving,
@@ -185,22 +188,30 @@ impl Pages {
         let revision = *revision;
         let account = &session.account.id;
         let username = session.account.username.as_deref();
-        let sent = match access {
-            PageAccess::Private => record.clone().moved_to(access),
-            PageAccess::Public { .. } => PageRecord {
-                moving: Some(moving.clone()),
-                ..record.clone()
-            },
+        let to = self
+            .new_reach((caller, session), page, access, revision)
+            .await;
+        let to = to.map_err(|problem| match again {
+            true => PageProblem::Unconfirmed,
+            false => problem,
+        })?;
+        let closed = match access {
+            Access::Public { .. } => record.clone(),
+            Access::Link | Access::Private => record.clone().moved_to(&Access::Private),
+        };
+        let sent = PageRecord {
+            moving: access.opens().then(|| moving.clone()),
+            ..closed
         };
         self.world.ledger.save_page(account, &sent).await?;
-        let call = ChangePageModeRequest {
-            request_id: request_id(request, "mode"),
+        let call = ChangePageReachRequest {
+            request_id: request_id(request, "reach"),
             revision,
-            access: access.clone(),
+            to,
         };
-        let holds = |now: &Page| has_access(now, access, username);
+        let holds = |now: &Page| access.is_of(now, username);
         let changed = match self
-            .answered(again, session.pages.change_page_mode(page, &call))
+            .answered(again, session.pages.change_page_reach(page, &call))
             .await
         {
             Ok(Ok(page)) if !again => Ok(page),
@@ -221,25 +232,45 @@ impl Pages {
         Ok(Mine { page, record })
     }
 
+    pub(super) async fn new_reach(
+        &self,
+        (caller, session): (&Caller, &Session),
+        page: &str,
+        access: &Access,
+        revision: u64,
+    ) -> Result<NewPageReach, PageProblem> {
+        Ok(match access {
+            Access::Public { name } => NewPageReach::Public { name: name.clone() },
+            Access::Private => NewPageReach::Private,
+            Access::Link => {
+                let (keys, account) = (&self.world.keys, &session.account.id);
+                let made = keys.key_for_link(caller, account, page, revision).await?;
+                NewPageReach::Link {
+                    key: Some(made.key),
+                }
+            }
+        })
+    }
+
     pub(super) async fn fit(
         &self,
-        session: &Session,
+        (caller, session): (&Caller, &Session),
         request: &str,
         mut mine: Mine,
         first: &PublishFirst,
         again: bool,
     ) -> Result<Mine, PageProblem> {
         let username = session.account.username.as_deref();
-        let fits = has_access(&mine.page, &first.access, username);
+        let fits = first.access.is_of(&mine.page, username);
         let chosen = mine.record.clone().moved_to(&first.access);
         if mine.record.chosen_by != request && !(fits && chosen == mine.record) {
             return Err(PageProblem::Unconfirmed);
         }
         if !fits {
-            let public = mine.page.mode == Mode::Public;
+            let is_open = mine.page.reach != PageReach::Private;
             for access in [
-                public.then_some(PageAccess::Private),
-                (first.access != PageAccess::Private).then(|| first.access.clone()),
+                is_open.then_some(Access::Private),
+                first.access.opens().then(|| first.access.clone()),
             ]
             .into_iter()
             .flatten()
@@ -248,7 +279,7 @@ impl Pages {
                 let step = format!("{request}:{revision}");
                 let moving = Moving { access, revision };
                 mine = self
-                    .move_page(session, &step, mine.record, moving, again)
+                    .move_page((caller, session), &step, mine.record, moving, again)
                     .await?;
             }
         }
@@ -328,11 +359,11 @@ impl Pages {
 }
 
 pub(super) fn first_is_allowed(kind: PageKind, first: &PublishFirst) -> bool {
-    match mode_of(&first.access) {
-        Mode::Private => !first.options.searchable && first.anyone.is_none(),
-        Mode::Public => {
-            kind == PageKind::App
-                || !matches!(first.anyone, Some(AnyoneMay::Edit | AnyoneMay::Comment))
-        }
-    }
+    let anyone_may = match first.anyone {
+        None => true,
+        Some(AnyoneMay::View) => first.access.opens(),
+        Some(AnyoneMay::Edit | AnyoneMay::Comment) => first.access.opens() && kind == PageKind::App,
+    };
+    let is_public = first.access.reach() == PageReach::Public;
+    anyone_may && (is_public || !first.options.searchable)
 }

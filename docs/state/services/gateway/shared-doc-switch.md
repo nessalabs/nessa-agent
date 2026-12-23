@@ -11,6 +11,7 @@ sourceRevision: "a82e70482c019a854d6e919b14b2dd9d0e9b3c0b"
 sources:
   - design/features/gateway/shared-docs.md
   - crates/nessa-shared-docs-core/src/switch.rs
+  - crates/nessa-shared-docs/src/domain/page_lock.rs
   - crates/nessa-shared-docs/src/application/desk.rs
   - crates/nessa-shared-docs/src/application/page_side.rs
   - crates/nessa-shared-docs/src/application/app_mover.rs
@@ -40,7 +41,9 @@ modelCheck:
 # Switch a shared document or app between public and private
 
 A public page's content is open, and a private one's is locked with a key.
-Changing the mode closes the page's room at once and opens an empty one that
+A page open to anyone
+with its link counts as private here: its content is locked too, with the key in
+its link, which is on the room before it opens. Changing who can open the page closes the page's room at once and opens an empty one that
 waits for its content. One chart follows one switch:
 
 ```mermaid
@@ -49,7 +52,7 @@ stateDiagram-v2
     Filled --> Reading: mode changed, the old room is closed
     Reading --> Locking: old room read to its end, now private
     Reading --> Filling: old room read to its end, now public
-    Locking --> Filling: a new key made and set on the room
+    Locking --> Filling: a new key made and set on the room, or the link's key found on it
     Filling --> Filled: content put in, people get in
     Reading --> Reading: mode changed again, still read the last filled room
     Locking --> Reading: mode changed again

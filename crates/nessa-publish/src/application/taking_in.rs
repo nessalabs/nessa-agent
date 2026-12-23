@@ -1,4 +1,4 @@
-use nessa_cloud_contract::{Mode, PageRole};
+use nessa_cloud_contract::{PageReach, PageRole};
 
 use super::{service::Acting, After, Caller, PageAct, Pages, Session};
 use crate::domain::{digest, PageProblem, PageRecord, PageSlot, RequestRecord};
@@ -9,13 +9,14 @@ pub struct TakeIn {
     pub page: String,
     pub artifact: String,
     pub instead_of: Option<String>,
-    pub access: Mode,
+    pub access: PageReach,
 }
 
-fn seen_as(access: Mode, now: Mode) -> Mode {
-    match (access, now) {
-        (Mode::Public, Mode::Public) => Mode::Public,
-        _ => Mode::Private,
+fn seen_as(access: PageReach, now: PageReach) -> PageReach {
+    if access == now {
+        now
+    } else {
+        PageReach::Private
     }
 }
 
@@ -84,7 +85,7 @@ impl Pages {
             .role
             .unwrap_or(PageRole::View);
         let page = self.read_page(session, &take.page).await?;
-        let mode = seen_as(take.access, page.mode);
+        let reach = seen_as(take.access, page.reach);
         let kept = match record {
             Some(record) if take.instead_of.as_ref() == Some(&record.artifact) => {
                 self.is_free(session, take).await?;
@@ -106,9 +107,9 @@ impl Pages {
                     artifact: take.artifact.clone(),
                     owner: caller.principal.clone(),
                     kind: page.kind,
-                    mode,
+                    reach,
                     name: None,
-                    was_public: mode == Mode::Public,
+                    was_public: reach == PageReach::Public,
                     moving: None,
                     chosen_by: take.request.clone(),
                     role,
@@ -119,8 +120,8 @@ impl Pages {
                     && (is_first || record.chosen_by == take.request) =>
             {
                 PageRecord {
-                    mode,
-                    was_public: record.was_public || mode == Mode::Public,
+                    reach,
+                    was_public: record.was_public || reach == PageReach::Public,
                     chosen_by: take.request.clone(),
                     role,
                     ..record

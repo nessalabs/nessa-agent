@@ -12607,6 +12607,8 @@ impl PageErrorCode {
 pub enum PageAccess {
     #[serde(rename = "public")]
     Public,
+    #[serde(rename = "link")]
+    Link,
     #[serde(rename = "private")]
     Private,
 }
@@ -12614,6 +12616,7 @@ impl PageAccess {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Public => "public",
+            Self::Link => "link",
             Self::Private => "private",
         }
     }
@@ -12687,6 +12690,8 @@ pub struct PageSummary {
     pub kind: PageKind,
     pub title: String,
     pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
     pub state: PageState,
     pub access: PageAccess,
     pub role: PageRole,
@@ -12900,6 +12905,13 @@ pub struct PageSetAccessParams {
     pub access: PageAccess,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PageReplaceLinkParams {
+    pub request_id: String,
+    pub page_id: CloudPageId,
+    pub expected_change: u64,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -14594,6 +14606,7 @@ pub mod product_method {
     pub const PAGE_RESTORE: &str = "page.restore";
     pub const PAGE_RESTORE_SAVE: &str = "page.restoreSave";
     pub const PAGE_SET_ACCESS: &str = "page.setAccess";
+    pub const PAGE_REPLACE_LINK: &str = "page.replaceLink";
     pub const PAGE_SET_OPTIONS: &str = "page.setOptions";
     pub const PAGE_SET_LIVE: &str = "page.setLive";
     pub const PAGE_SET_SERVER_UNLOCK: &str = "page.setServerUnlock";
@@ -14858,7 +14871,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 458
+                items.len() <= 459
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -15293,6 +15306,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "page.restore",
     "page.restoreSave",
     "page.setAccess",
+    "page.replaceLink",
     "page.setOptions",
     "page.setLive",
     "page.setServerUnlock",
@@ -15819,6 +15833,7 @@ pub enum ProductMethod {
     PageRestore,
     PageRestoreSave,
     PageSetAccess,
+    PageReplaceLink,
     PageSetOptions,
     PageSetLive,
     PageSetServerUnlock,
@@ -16283,6 +16298,7 @@ impl ProductMethod {
         ProductMethod::PageRestore,
         ProductMethod::PageRestoreSave,
         ProductMethod::PageSetAccess,
+        ProductMethod::PageReplaceLink,
         ProductMethod::PageSetOptions,
         ProductMethod::PageSetLive,
         ProductMethod::PageSetServerUnlock,
@@ -16754,6 +16770,7 @@ impl ProductMethod {
             "page.restore" => Some(ProductMethod::PageRestore),
             "page.restoreSave" => Some(ProductMethod::PageRestoreSave),
             "page.setAccess" => Some(ProductMethod::PageSetAccess),
+            "page.replaceLink" => Some(ProductMethod::PageReplaceLink),
             "page.setOptions" => Some(ProductMethod::PageSetOptions),
             "page.setLive" => Some(ProductMethod::PageSetLive),
             "page.setServerUnlock" => Some(ProductMethod::PageSetServerUnlock),
@@ -17222,6 +17239,7 @@ impl ProductMethod {
             ProductMethod::PageRestore => "page.restore",
             ProductMethod::PageRestoreSave => "page.restoreSave",
             ProductMethod::PageSetAccess => "page.setAccess",
+            ProductMethod::PageReplaceLink => "page.replaceLink",
             ProductMethod::PageSetOptions => "page.setOptions",
             ProductMethod::PageSetLive => "page.setLive",
             ProductMethod::PageSetServerUnlock => "page.setServerUnlock",
@@ -17688,6 +17706,7 @@ impl ProductMethod {
             ProductMethod::PageRestore => Some("page.publish"),
             ProductMethod::PageRestoreSave => Some("page.publish"),
             ProductMethod::PageSetAccess => Some("page.share"),
+            ProductMethod::PageReplaceLink => Some("page.share"),
             ProductMethod::PageSetOptions => Some("page.share"),
             ProductMethod::PageSetLive => Some("page.share"),
             ProductMethod::PageSetServerUnlock => Some("page.share"),
@@ -18464,6 +18483,7 @@ impl ProductMethod {
             ProductMethod::PageRestore => None,
             ProductMethod::PageRestoreSave => None,
             ProductMethod::PageSetAccess => None,
+            ProductMethod::PageReplaceLink => None,
             ProductMethod::PageSetOptions => None,
             ProductMethod::PageSetLive => None,
             ProductMethod::PageSetServerUnlock => None,
@@ -18931,6 +18951,7 @@ impl ProductMethod {
             ProductMethod::PageRestore => false,
             ProductMethod::PageRestoreSave => false,
             ProductMethod::PageSetAccess => false,
+            ProductMethod::PageReplaceLink => false,
             ProductMethod::PageSetOptions => false,
             ProductMethod::PageSetLive => false,
             ProductMethod::PageSetServerUnlock => false,
@@ -19396,6 +19417,7 @@ impl ProductMethod {
             ProductMethod::PageRestore => ProductLane::Requests,
             ProductMethod::PageRestoreSave => ProductLane::Requests,
             ProductMethod::PageSetAccess => ProductLane::Requests,
+            ProductMethod::PageReplaceLink => ProductLane::Requests,
             ProductMethod::PageSetOptions => ProductLane::Requests,
             ProductMethod::PageSetLive => ProductLane::Requests,
             ProductMethod::PageSetServerUnlock => ProductLane::Requests,
@@ -19882,6 +19904,7 @@ impl ProductMethod {
             ProductMethod::PageRestore => Some(&["PageChangeResult"]),
             ProductMethod::PageRestoreSave => Some(&["PageRestoreSaveResult"]),
             ProductMethod::PageSetAccess => Some(&["PageChangeResult"]),
+            ProductMethod::PageReplaceLink => Some(&["PageChangeResult"]),
             ProductMethod::PageSetOptions => Some(&["PageChangeResult"]),
             ProductMethod::PageSetLive => Some(&["PageChangeResult"]),
             ProductMethod::PageSetServerUnlock => Some(&["PageChangeResult"]),
@@ -21254,6 +21277,9 @@ impl ProductMethod {
             ProductMethod::PageSetAccess => ProductParams::PageSetAccess(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::PageReplaceLink => ProductParams::PageReplaceLink(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::PageSetOptions => ProductParams::PageSetOptions(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -21827,6 +21853,7 @@ pub enum ProductParams {
     PageRestore(PageRestoreParams),
     PageRestoreSave(PageRestoreSaveParams),
     PageSetAccess(PageSetAccessParams),
+    PageReplaceLink(PageReplaceLinkParams),
     PageSetOptions(PageSetOptionsParams),
     PageSetLive(PageSetLiveParams),
     PageSetServerUnlock(PageSetServerUnlockParams),
@@ -22322,6 +22349,7 @@ impl ProductParams {
             ProductParams::PageRestore(_) => ProductMethod::PageRestore,
             ProductParams::PageRestoreSave(_) => ProductMethod::PageRestoreSave,
             ProductParams::PageSetAccess(_) => ProductMethod::PageSetAccess,
+            ProductParams::PageReplaceLink(_) => ProductMethod::PageReplaceLink,
             ProductParams::PageSetOptions(_) => ProductMethod::PageSetOptions,
             ProductParams::PageSetLive(_) => ProductMethod::PageSetLive,
             ProductParams::PageSetServerUnlock(_) => ProductMethod::PageSetServerUnlock,

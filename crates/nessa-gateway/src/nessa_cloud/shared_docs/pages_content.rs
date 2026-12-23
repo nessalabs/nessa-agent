@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nessa_cloud_contract::{LivePage, Page};
+use nessa_cloud_contract::{LivePage, PageRecord as Page};
 use nessa_publish::{
     application::{Session, SharedContent},
     domain::{PageProblem, PageRecord},

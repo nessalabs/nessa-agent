@@ -9,7 +9,7 @@ use nessa_auth::{
     },
     domain::{Action, AudienceId, Resource},
 };
-use nessa_cloud_contract::{Mode, PageAccess, PageKind, PageOptions, PageStanding};
+use nessa_cloud_contract::{PageKind, PageOptions, PageReach, PageStanding};
 use nessa_protocol::conversation::view::{
     ConversationPublishAccess, ConversationPublishAsk, ConversationPublishKind,
 };
@@ -18,7 +18,7 @@ use nessa_publish::{
         AuditRecord, Caller, CardAnswer, Offer, Outcome, PageAct, Pages, Publish, PublishFirst,
         Shown, Want,
     },
-    domain::{public_address, PageProblem},
+    domain::{public_address, Access, PageProblem},
 };
 use nessa_publish_core::bounds::{is_name, is_note};
 use tokio::sync::watch;
@@ -126,8 +126,9 @@ impl PagesForAgents {
                     artifact: ready.shown.artifact_id.clone(),
                     version: ready.shown.version,
                     access: Some(match ready.shown.access {
-                        ConversationPublishAccess::Public => Mode::Public,
-                        ConversationPublishAccess::Private => Mode::Private,
+                        ConversationPublishAccess::Public => PageReach::Public,
+                        ConversationPublishAccess::Link => PageReach::Link,
+                        ConversationPublishAccess::Private => PageReach::Private,
                     }),
                     opened: match wanted(ready) {
                         Ok(Want::First(first)) => Some(first.opened()),
@@ -150,7 +151,7 @@ impl PagesForAgents {
             (PageAccessAsk::Private, None) => (ConversationPublishAccess::Private, None, None),
             (PageAccessAsk::Public, Some(name)) if is_name(&name) => {
                 let held = offer.page.as_ref().filter(|page| {
-                    page.page.mode == Mode::Public
+                    page.page.reach == PageReach::Public
                         && page.record.as_ref().and_then(|record| record.name.as_ref())
                             == Some(&name)
                 });
@@ -227,9 +228,10 @@ fn wanted(ready: &ReadyToPublish) -> Result<Want, String> {
         }),
         (None, None) => Ok(Want::First(PublishFirst {
             access: match (shown.access, &shown.name) {
-                (ConversationPublishAccess::Private, _) => PageAccess::Private,
+                (ConversationPublishAccess::Private, _) => Access::Private,
+                (ConversationPublishAccess::Link, _) => Access::Link,
                 (ConversationPublishAccess::Public, Some(name)) => {
-                    PageAccess::Public { name: name.clone() }
+                    Access::Public { name: name.clone() }
                 }
                 (ConversationPublishAccess::Public, None) => {
                     return Err("invalid_request".to_owned())
@@ -282,9 +284,10 @@ impl AgentPages for PagesForAgents {
                 version,
                 title: offer.title,
                 kind: shown_kind(offer.kind),
-                access: match page.page.mode {
-                    Mode::Public => ConversationPublishAccess::Public,
-                    Mode::Private => ConversationPublishAccess::Private,
+                access: match page.page.reach {
+                    PageReach::Public => ConversationPublishAccess::Public,
+                    PageReach::Link => ConversationPublishAccess::Link,
+                    PageReach::Private => ConversationPublishAccess::Private,
                 },
                 name: None,
                 together: page.live.as_ref().is_some_and(|live| live.together),

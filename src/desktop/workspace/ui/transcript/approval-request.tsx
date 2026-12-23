@@ -104,9 +104,15 @@ export const answerTips: Readonly<
   message: { deny: "Don’t send it", once: "Send it once" },
 }
 
+const askedFor: Readonly<Record<PublishAsk["access"], string>> = {
+  public: "everyone",
+  link: "anyone with the link",
+  private: "people you add",
+}
+
 export function publishAskLine(ask: PublishAsk): Said {
   const { act } = publishAskWords(ask)
-  const who = ask.access === "public" ? "anyone with the link" : "people you add"
+  const who = askedFor[ask.access]
   const at = ask.url === undefined ? [] : [" at ", named(linkText(ask.url))]
   return [`${act} for ${who}: `, named(ask.title), ...at]
 }

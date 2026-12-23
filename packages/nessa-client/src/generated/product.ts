@@ -11252,8 +11252,8 @@ export const PageErrorCode = {
   PageAuditUnavailable: "page_audit_unavailable",
 } as const
 export type PageErrorCode = (typeof PageErrorCode)[keyof typeof PageErrorCode]
-/** public: anyone with the address can open it, and there is no key. private: only the people on its list, encrypted end to end unless its owner lets Nessa's servers unlock it. */
-export const PageAccess = { Public: "public", Private: "private" } as const
+/** public: anyone with the address can open it, and there is no key. link: anyone with its link can open it, and nobody finds it any other way; it is encrypted, and its key is only in the link. private: only the people on its list, encrypted end to end unless its owner lets Nessa's servers unlock it. */
+export const PageAccess = { Public: "public", Link: "link", Private: "private" } as const
 export type PageAccess = (typeof PageAccess)[keyof typeof PageAccess]
 /** app: HTML, served as a website at its own address. doc: a Markdown document. */
 export const PageKind = { App: "app", Doc: "doc" } as const
@@ -11285,8 +11285,10 @@ export interface PageSummary {
   kind: PageKind
   /** Its title: the artifact's name here, or its address when this gateway holds none. */
   title: string
-  /** The whole link to copy. A private page's has a random address and its title after #, which this gateway adds and Nessa pages is never told; the link opens the page whatever follows #. */
+  /** Its address. For a public or private page it is the whole link to copy: a private page's has a random address and its title after #, which this gateway adds and Nessa pages is never told; the link opens the page whatever follows #. For a page that opens by its link it lets in only the people on its list; link is the one to copy. */
   url: string
+  /** The whole link to copy, with the key that opens the page after #. Whoever has it can open the page. Present while access is link and this gateway could read it. */
+  link?: string
   /** Whether it opens. */
   state: PageState
   /** Who can open it. */
@@ -11308,10 +11310,10 @@ export interface PageSummary {
 export interface PageOptions {
   /** Whether people may make their own copy of it. */
   copies: boolean
-  /** Whether search engines may list it. True is refused invalid_request while private, and going private turns it off. */
+  /** Whether search engines may list it. True is refused invalid_request unless the page is public, and any other access turns it off. */
   searchable: boolean
 }
-/** What people who are not on the list may do on a public page. A public doc only has view. */
+/** What people who are not on the list may do on a public page, or on one they opened by its link. On such a doc they can only view. */
 export const PageAnyoneRole = { Edit: "edit", Comment: "comment", View: "view" } as const
 export type PageAnyoneRole = (typeof PageAnyoneRole)[keyof typeof PageAnyoneRole]
 /** Why a page can't be switched between public and private. */
@@ -11418,7 +11420,7 @@ export interface PageChangedDetails {
 }
 /** What a first release needs besides the artifact. */
 export interface PageFirst {
-  /** The person's own part of its address; Nessa pages adds a dash and their username. Required when public. Refused invalid_request when private: a private page gets a random one, so its address gives no name away. */
+  /** The person's own part of its address; Nessa pages adds a dash and their username. Required when public. Refused invalid_request otherwise: any other page gets a random one, so its address gives no name away. */
   name?: string
   /** Who can open it. */
   access: PageAccess
@@ -11490,7 +11492,7 @@ export interface PageRestoreParams {
   /** The release goes live because it is the page's draft. When someone closed or replaced that draft, the call is refused stale_change and changes nothing. */
   fromDraft?: boolean
 }
-/** Make a page public or private and publish its live release again for the new access. Its list of people stays and earlier releases go. Its address changes: a private page gets a new random one, and a public one the name given. Private closes it at once for everyone who is not on the list. Remove anyone who should not keep it before calling this. Until it is up again only the owner can open it. */
+/** Choose who can open a page and publish its live release again for the new access. Its list of people stays and earlier releases go. Its address changes: a public page gets the name given, and any other a new random one. Private closes it at once for everyone who is not on the list. Remove anyone who should not keep it before calling this. Until it is up again only the owner can open it. */
 export interface PageSetAccessParams {
   /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
   requestId: string
@@ -11500,8 +11502,17 @@ export interface PageSetAccessParams {
   expectedChange: number
   /** Who can open it. */
   access: PageAccess
-  /** As PageFirst.name: required when public, and may be refused address_taken; refused invalid_request when private. */
+  /** As PageFirst.name: required when public, and may be refused address_taken; refused invalid_request otherwise. */
   name?: string
+}
+/** Give a page that opens by its link a new link. The earlier one stops at once, also for people who have the page open and are not on its list. The page stays up and its key stays the same. Refused invalid_request when the page doesn't open by a link. The owner only. */
+export interface PageReplaceLinkParams {
+  /** Stable action identifier retained for retries of one logical command. A retry reuses it only to send the same thing again; anything else is a new request. */
+  requestId: string
+  /** The page. */
+  pageId: CloudPageId
+  /** The page's change number the caller last read. Another change since then refuses the call stale_change and changes nothing. */
+  expectedChange: number
 }
 /** Change what the owner allows on a page. */
 export interface PageSetOptionsParams {
@@ -12621,7 +12632,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 458,
+  maxReadyMethods: 459,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -13271,6 +13282,7 @@ export const ProductMethod = {
   PageRestore: "page.restore",
   PageRestoreSave: "page.restoreSave",
   PageSetAccess: "page.setAccess",
+  PageReplaceLink: "page.replaceLink",
   PageSetOptions: "page.setOptions",
   PageSetLive: "page.setLive",
   PageSetServerUnlock: "page.setServerUnlock",
@@ -13842,6 +13854,7 @@ export const productReadyMethods = [
   "page.restore",
   "page.restoreSave",
   "page.setAccess",
+  "page.replaceLink",
   "page.setOptions",
   "page.setLive",
   "page.setServerUnlock",
@@ -14304,6 +14317,7 @@ export const productMethodGrants = {
   "page.restore": "page.publish",
   "page.restoreSave": "page.publish",
   "page.setAccess": "page.share",
+  "page.replaceLink": "page.share",
   "page.setOptions": "page.share",
   "page.setLive": "page.share",
   "page.setServerUnlock": "page.share",

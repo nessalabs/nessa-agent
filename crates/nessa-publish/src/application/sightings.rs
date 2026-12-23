@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 use std::future::Future;
 
-use nessa_cloud_contract::{LivePage, Page};
+use nessa_cloud_contract::LivePage;
 use tokio::sync::Mutex;
 
 use super::{Pages, Session};
-use crate::domain::PageProblem;
+use crate::domain::{Page, PageProblem};
 
 #[derive(Clone)]
 pub(super) struct Sight {

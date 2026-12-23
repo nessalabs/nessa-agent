@@ -6,7 +6,7 @@ use nessa_cloud_contract::Mode;
 use nessa_shared_docs::application::{
     Carried, Follower, KeyKeeper, KeyProblem, SharedNow, SharedPages,
 };
-use nessa_shared_docs::domain::key_for_room;
+use nessa_shared_docs::domain::{key_for_room, PageLock};
 use nessa_shared_docs::infrastructure::PageKeyReaders;
 use nessa_shared_docs::stand_ins::{Fault, StandInPages, StandInPeople};
 use nessa_timer::clock;
@@ -157,7 +157,7 @@ async fn spec_shareddoc_010_record_is_private_before_the_page() {
     let mut gateway = gateway(Mode::Public);
     gateway.people.set(Some(&["zoe"]), 0);
     let mut early = gateway.world.shared.clone();
-    early.mode = Mode::Private;
+    early.lock = PageLock::RoomKey;
     gateway.pages.set(Some(vec![early.into()]));
     seconds(120).await;
     gateway.world.switch(Mode::Private);

@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use nessa_builders::application::{Caller, Handed, Locked, PageKeys as _};
 use nessa_builders::domain::{BuildersProblem, PagesProblem};
-use nessa_cloud_contract::{KeyRef, Mode, Page, PageKind, PageOptions, PageStanding};
+use nessa_cloud_contract::{
+    KeyRef, Mode, PageKind, PageOptions, PageReach, PageRecord as Page, PageStanding,
+};
 use nessa_publish::application::private_version;
 use nessa_publish_core::content::File;
 use nessa_shared_docs::application::{KeyKeeper, KeyProblem, PageKeys as _};
@@ -108,7 +110,8 @@ fn page(world: &World) -> Page {
         kind: PageKind::Doc,
         address: "plan".into(),
         url: "https://plan.nessa.page".into(),
-        mode: Mode::Private,
+        reach: PageReach::Private,
+        locked: true,
         options: PageOptions {
             copies: false,
             searchable: false,

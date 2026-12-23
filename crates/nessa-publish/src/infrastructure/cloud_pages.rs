@@ -4,14 +4,14 @@ use nessa_cloud_client::{
     Applied, CallError, CallProblem, CloudRequest, Method, RequestProblem, SignedCalls, Target,
 };
 use nessa_cloud_contract::{
-    ChangePageModeRequest, ChangePageOptionsRequest, CreatePageRequest, DeletePageRequest,
-    LivePage, LiveSettingsRequest, Page, PagePage, PageVisits, Refusal, Release,
-    ReleaseSummaryPage, StartReleaseRequest, SwitchPageRequest, TakeDownPageRequest,
+    ChangePageOptionsRequest, ChangePageReachRequest, CreatePageRequest, DeletePageRequest,
+    LivePage, LiveSettingsRequest, PageLink, PageVisits, Refusal, Release, ReleaseSummaryPage,
+    ReplaceLinkRequest, StartReleaseRequest, SwitchPageRequest, TakeDownPageRequest,
 };
 use serde::{de::DeserializeOwned, Serialize};
 
-use crate::application::PagesService;
-use crate::domain::{Refused, ServiceProblem};
+use crate::application::{Listed, PagesService};
+use crate::domain::{Page, Refused, ServiceProblem};
 
 const PAGES_AT_ONCE: u32 = 20;
 const ROWS_AT_ONCE: u32 = 40;
@@ -83,7 +83,7 @@ impl PagesService for CloudPages {
         self.post(&["pages"], request).await
     }
 
-    async fn list_pages(&self, after: Option<&str>) -> Result<PagePage, ServiceProblem> {
+    async fn list_pages(&self, after: Option<&str>) -> Result<Listed, ServiceProblem> {
         self.rows(&["pages"], PAGES_AT_ONCE, after).await
     }
 
@@ -107,12 +107,25 @@ impl PagesService for CloudPages {
         self.post(&["pages", page, "take-down"], request).await
     }
 
-    async fn change_page_mode(
+    async fn change_page_reach(
         &self,
         page: &str,
-        request: &ChangePageModeRequest,
+        request: &ChangePageReachRequest,
     ) -> Result<Page, ServiceProblem> {
-        self.post(&["pages", page, "mode"], request).await
+        self.post(&["pages", page, "reach"], request).await
+    }
+
+    async fn page_link(&self, page: &str) -> Result<PageLink, ServiceProblem> {
+        self.get(&["pages", page, "link"]).await
+    }
+
+    async fn replace_link(
+        &self,
+        page: &str,
+        request: &ReplaceLinkRequest,
+    ) -> Result<PageLink, ServiceProblem> {
+        self.post(&["pages", page, "link", "replace"], request)
+            .await
     }
 
     async fn change_page_options(

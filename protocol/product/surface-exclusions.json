@@ -68,6 +68,7 @@
   "page.restore": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat.",
   "page.restoreSave": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat.",
   "page.setAccess": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat.",
+  "page.replaceLink": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat.",
   "page.setOptions": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat.",
   "page.setLive": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat.",
   "page.setServerUnlock": "Changes what the person has on the web, who can open it, or brings it here. An agent asks first with its own publish tool, and the person answers in the chat.",

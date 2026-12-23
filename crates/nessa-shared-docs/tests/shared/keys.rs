@@ -3,7 +3,7 @@ use crate::world::{World, PAGE};
 use nessa_account_key::application::Initiator;
 use nessa_cloud_contract::Mode;
 use nessa_shared_docs::application::{KeyKeeper, KeyProblem};
-use nessa_shared_docs::domain::key_for_room;
+use nessa_shared_docs::domain::{is_link_key, key_for_link, key_for_room};
 use nessa_shared_docs::stand_ins::{Fault, StandInPeople};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -123,4 +123,34 @@ async fn spec_shareddoc_010_a_removal_waits_for_the_step_before_it() {
     drop(turn);
     assert_eq!(later.await.unwrap(), Ok(vec![]));
     assert!(handing.readers().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_shareddoc_021_the_key_in_a_link_is_given_and_never_taken_back() {
+    let mut handing = handing(Mode::Private).await;
+    let key = handing.world.open_by_link().await.key;
+    let held = |handing: &Handing| handing.world.keys.held_by(&key);
+    handing.people.set(Some(&["zoe", "max"]), 0);
+    assert_eq!(handing.follow().await, Ok(vec![]));
+    assert_eq!(held(&handing), ["max", "zoe"]);
+    handing.people.set(Some(&["max"]), 0);
+    assert_eq!(handing.follow().await, Ok(vec![]));
+    let turn = handing.keeper.turn(PAGE).await;
+    let taken = handing.keeper.take_back(&turn, caller(), "zoe").await;
+    assert_eq!(taken, Ok(()));
+    assert_eq!(held(&handing), ["max", "zoe"]);
+    assert!(handing.world.keys.stopped().is_empty());
+}
+
+#[test]
+fn spec_shareddoc_021_a_links_key_is_known_by_its_name() {
+    let key = key_for_link("page_a", 12);
+    assert_eq!(key.len(), "key_".len() + 32);
+    assert!(is_link_key("page_a", &key));
+    assert!(!is_link_key("page_b", &key));
+    assert!(!is_link_key("page_a", &key_for_room("page_a")));
+    assert_ne!(key, key_for_link("page_a", 13));
+    for broken in ["", "key_", "key_0000000c", "key_é000000", &key[1..]] {
+        assert!(!is_link_key("page_a", broken));
+    }
 }

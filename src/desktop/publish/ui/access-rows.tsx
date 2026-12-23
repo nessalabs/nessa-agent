@@ -7,7 +7,8 @@ import { refusalWords } from "./refusal-words"
 import "./publish.css"
 
 export const accessNames: Readonly<Record<PageAccess, string>> = {
-  public: "Anyone with the link",
+  public: "Everyone",
+  link: "Anyone with the link",
   private: "Only people you add",
 }
 

@@ -115,7 +115,7 @@ describe("the Share box", () => {
   it("[PAGEUI-002|test|first-app] publishes an app to anyone at the address it showed", async () => {
     await opened("publish-new")
     expect(named("textbox", "Address").getAttribute("value")).toBe("trip-planner")
-    expect(said()).toContain("Anyone with the link")
+    expect(said()).toContain("Everyone")
     expect(changes()).toEqual([])
     await press("button", "Publish")
     expect(changes()).toEqual([
@@ -184,7 +184,7 @@ describe("the Share box", () => {
     expect(document.querySelectorAll("[role=dialog]")).toHaveLength(1)
     expect(changes()).toEqual([])
     expect(isOff("button", "Publish")).toBe(false)
-    await pick("Who can open it", "Anyone with the link")
+    await pick("Who can open it", "Everyone")
     await press("button", "Publish")
     expect(changes()).toEqual([
       expect.objectContaining({
@@ -232,6 +232,65 @@ describe("the Share box", () => {
     await press("tab", "Link")
     await press("tab", "People")
     expect(named("textbox", "Add someone by email")).toHaveProperty("value", "ana@exam")
+  })
+
+  it("[PAGEUI-013|test|first-by-link] publishes with a link once this computer holds the key, and shows the link to copy", async () => {
+    await opened("publish-new")
+    await pick("Who can open it", "Anyone with the link")
+    expect(maybe("textbox", "Address")).toBeUndefined()
+    await press("button", "Publish")
+    await settle()
+    expect(changes()).toEqual([
+      expect.objectContaining({ kind: "publish", to: { access: "link" } }),
+    ])
+    expect(said()).toContain(".nessa.page/_nessa/link/")
+    expect(said()).not.toContain("#key=")
+    expect(maybe("switch", "Let others make their own copy")).toBeUndefined()
+  })
+
+  it("[PAGEUI-013|test|make-link-only] asks before a page opens by link, and changes nothing until then", async () => {
+    await opened("app-unused")
+    await pick("Who can open it", "Anyone with the link")
+    expect(said()).toContain("Make Trip planner link only?")
+    expect(said()).toContain("The public address stops working")
+    await press("button", "Cancel")
+    expect(changes()).toEqual([])
+    await pick("Who can open it", "Anyone with the link")
+    await press("button", "Make link only")
+    await settle()
+    expect(changes()).toEqual([expect.objectContaining({ kind: "make_link_only" })])
+    expect(isOff("button", "Who can open it: Anyone with the link")).toBe(false)
+  })
+
+  it("[PAGEUI-013|test|new-link] makes a new link only when asked, and then shows that one", async () => {
+    await opened("page-by-link")
+    const before = said()
+    await press("button", "New link…")
+    expect(said()).toContain("The link you have now stops working")
+    await press("button", "Cancel")
+    expect(changes()).toEqual([])
+    await press("button", "New link…")
+    await press("button", "Make new link")
+    expect(changes()).toEqual([expect.objectContaining({ kind: "renew_link" })])
+    expect(said()).toContain("/_nessa/link/")
+    expect(said()).not.toBe(before)
+    expect(said()).not.toContain("Make a new link for")
+  })
+
+  it("[PAGEUI-013|test|link-not-here] says when the link can't be shown, and offers no address in its place", async () => {
+    window_ = shareWindow("page-by-link")
+    const standing = window_.source.standing
+    vi.spyOn(window_.source, "standing").mockImplementation(async (artifact) => {
+      const read = await standing(artifact)
+      if (read.kind !== "page") return read
+      const { link: _missing, ...page } = read.page
+      return { ...read, page }
+    })
+    await window_.show(<ShareBoxHost />)
+    await act(async () => openShareBox({ artifact: trip, name: "Trip planner" }))
+    expect(said()).toContain("The link can’t be shown right now.")
+    expect(said()).not.toContain("nessa.page")
+    expect(maybe("button", "Copy link")).toBeUndefined()
   })
 
   it("[PAGEUI-010|test|key-wait-is-said] says that it waits for the key", async () => {
@@ -551,7 +610,7 @@ describe("the Share box", () => {
 
   it("[PAGEUI-004|test|asked-first] changes nothing until going public or private is agreed", async () => {
     await opened("doc-share", notes, "Lisbon notes")
-    await pick("Who can read it", "Anyone with the link")
+    await pick("Who can read it", "Everyone")
     expect(said()).toContain("Make Lisbon notes public?")
     await press("button", "Cancel")
     expect(changes()).toEqual([])
@@ -560,8 +619,8 @@ describe("the Share box", () => {
 
   it("[PAGEUI-004|test|make-public] goes public at the address shown and then shows its link", async () => {
     await opened("doc-share", notes, "Lisbon notes")
-    await pick("Who can read it", "Anyone with the link")
-    expect(said()).toContain("Anyone with the link will be able to read it")
+    await pick("Who can read it", "Everyone")
+    expect(said()).toContain("Anyone will be able to read it")
     await press("button", "Make public")
     expect(changes()).toEqual([
       expect.objectContaining({ kind: "make_public", name: "lisbon-notes" }),
@@ -589,7 +648,7 @@ describe("the Share box", () => {
   it("[PAGEUI-003|test|shared-content-stays] offers no switch for an app with shared content, and says why", async () => {
     const why = "This can’t be changed right now for an app with shared content."
     await opened("publish-live")
-    expect(isOff("button", "Who can open it: Anyone with the link")).toBe(true)
+    expect(isOff("button", "Who can open it: Everyone")).toBe(true)
     expect(said()).toContain(why)
     await window_.close()
     await opened("app-unused")
@@ -615,16 +674,16 @@ describe("the Share box", () => {
     expect(changes()).toHaveLength(1)
   })
 
-  it("[PAGEUI-005|test|anyone-role-pressed] shows the role picked for anyone with the link while it is open", async () => {
+  it("[PAGEUI-005|test|anyone-role-pressed] shows the role picked for everyone while it is open", async () => {
     await opened("publish-live")
     await press("tab", "People")
     const shown = () =>
       document
-        .querySelector("[aria-label^='What anyone with the link can do: ']")
+        .querySelector("[aria-label^='What everyone can do: ']")
         ?.getAttribute("aria-label")
     const before = shown()
     window_.setWeather({ kind: "lost" })
-    await pick("What anyone with the link can do", "Can view")
+    await pick("What everyone can do", "Can view")
     expect(before).not.toContain("Can view")
     expect(shown()).toContain("Can view")
   })
