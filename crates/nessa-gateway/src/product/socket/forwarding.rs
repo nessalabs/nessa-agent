@@ -4,10 +4,10 @@ use std::time::Duration;
 
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
-use nessa_protocol::product::generated::{
-    product_method, PermissionReviewNotice, PermissionReviewWaiting, RuleChanged,
+use nessa_contract_sessions::shapes::{
+    PermissionReviewNotice, PermissionReviewWaiting, RuleChanged,
 };
-use nessa_protocol::product_contract::generated::SessionCloseReason;
+use nessa_product_values::shapes::SessionCloseReason;
 use nessa_protocol::protocol::{RequestFrame, MAX_PAYLOAD_BYTES};
 use tokio::sync::{mpsc, watch, Semaphore};
 
@@ -163,7 +163,7 @@ pub(super) async fn admit_rule_changes_session(
     let frame = RequestFrame {
         kind: "req".to_owned(),
         id: String::new(),
-        method: product_method::PROJECT_RULES.to_owned(),
+        method: nessa_contract_sessions::methods::names::PROJECT_RULES.to_owned(),
         params: serde_json::Value::Null,
     };
     crate::product::read_access::admit_request(state, &current, &frame).await?;

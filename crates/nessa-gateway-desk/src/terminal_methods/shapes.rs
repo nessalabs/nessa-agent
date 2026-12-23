@@ -1,9 +1,12 @@
+use nessa_contract_desk::{
+    limits::MAX_SAVED_TERMINAL_PROGRAMS,
+    shapes::{
+        TerminalProgramStatus, TerminalResumeRule, TerminalResumeSettings, TerminalResumeState,
+        TerminalSavedProgram, TerminalSummary,
+    },
+};
 use nessa_gateway_frame::Refused;
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
-    TerminalProgramStatus, TerminalResumeRule, TerminalResumeSettings, TerminalResumeState,
-    TerminalSavedProgram, TerminalSummary, MAX_SAVED_TERMINAL_PROGRAMS,
-};
 
 use crate::terminal::{
     GridSize, ResumeRule, ResumeSettings, RuleAction, SavedProgram, TerminalEntry, TerminalKind,

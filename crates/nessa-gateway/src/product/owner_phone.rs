@@ -4,8 +4,8 @@ use super::state::ProductRouteState;
 use crate::conversation::application::{
     AdmitOwnerPhoneReader, OwnerPhoneOperation, OwnerPhoneReader,
 };
+use crate::product::method_list::action_for_method;
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::product::generated::action_for_method;
 use nessa_session_view::read_scope::ReadRefusal;
 
 /// One shared application factory owns classification and current original holding.

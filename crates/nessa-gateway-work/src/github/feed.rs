@@ -3,16 +3,16 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use futures_util::stream::{self, StreamExt};
+use nessa_contract_work::methods::GithubFeedError;
+use nessa_contract_work::shapes::{
+    GithubFeedIssue, GithubFeedParams, GithubFeedPull, GithubFeedResult,
+};
 use nessa_gateway_frame::Refused;
 use nessa_github::domain::{
     parse_rfc3339, CommitSha, GithubReadKind, GithubRepository, GithubStatus, GithubUserRead,
 };
 use nessa_github_access::{GithubConnections, GithubReadError};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
-    GithubFeedIssue, GithubFeedParams, GithubFeedPull, GithubFeedResult,
-};
-use nessa_protocol::product::methods::GithubFeedError;
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use serde_json::Value;
 

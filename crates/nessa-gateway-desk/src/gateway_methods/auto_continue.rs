@@ -1,14 +1,13 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{
+use nessa_contract_desk::methods::ConversationSetUsageLimitAutoContinue;
+use nessa_contract_desk::methods::ConversationSetUsageLimitAutoContinueError;
+use nessa_contract_desk::shapes::{
     ConversationSetUsageLimitAutoContinueParams, ConversationSetUsageLimitAutoContinueResult,
 };
-use nessa_protocol::product::methods::{
-    ConversationSetUsageLimitAutoContinue, ConversationSetUsageLimitAutoContinueError,
-};
+use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
+use nessa_product_values::SharedRefusal;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotSet {

@@ -7,12 +7,12 @@ use crate::product::{
 };
 use fixtures::{open, peer, prepare, receive, signal};
 use nessa_auth::adapters::pairing::{NativeIdentity, OsEntropy};
+use nessa_product_values::shapes::SessionCloseReason;
+use nessa_product_values::shapes::SessionTermination;
 use nessa_protocol::clock::Clock;
 use nessa_protocol::pairing::{
     encode_frame, MAX_PROTECTED_REQUEST_BYTES, MAX_PROTECTED_RESPONSE_BYTES,
 };
-use nessa_protocol::product::generated::{product_event, SessionTermination};
-use nessa_protocol::product_contract::generated::SessionCloseReason;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage, ResponseFrame};
 use serde_json::json;
 use std::error::Error;
@@ -1667,7 +1667,7 @@ fn first_physical_failure_survives_stop_before_error_payload_release() {
 fn termination(reason: SessionCloseReason, seq: u64) -> OutgoingMessage {
     OutgoingMessage::Event(
         EventFrame::push(
-            product_event::SESSION_TERMINATED,
+            nessa_product_values::events::SESSION_TERMINATED,
             &SessionTermination {
                 code: reason,
                 retryable: reason.retryable(),
@@ -1727,7 +1727,7 @@ fn plain_eof_stays_an_untyped_close_and_a_bad_termination_is_protocol() {
     let (endpoint, malformed) = peer(|wire| {
         wire.send(OutgoingMessage::Event(
             EventFrame::push(
-                product_event::SESSION_TERMINATED,
+                nessa_product_values::events::SESSION_TERMINATED,
                 &json!({"code": "credential_revoked", "retryable": true}),
                 1,
                 0,

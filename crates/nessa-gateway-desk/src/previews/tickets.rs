@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_contract_desk::methods::PreviewOpen;
 use nessa_gateway_frame::Standing;
-use nessa_protocol::product::methods::PreviewOpen;
 use nessa_session_view::domain::ConversationId;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{watch, OwnedSemaphorePermit, Semaphore};

@@ -1,10 +1,13 @@
-use crate::product::generated::{
-    ConversationViewCursor, RecordScope, MAX_RECORD_RESPONSE_BYTES,
-    MAX_VIEW_CURSOR_INCARNATION_CHARACTERS, MIN_VIEW_CURSOR_INCARNATION_CHARACTERS,
-};
 use crate::protocol::{RequestFrame, MAX_PAYLOAD_BYTES};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use nessa_product_values::{
+    limits::{
+        MAX_RECORD_RESPONSE_BYTES, MAX_VIEW_CURSOR_INCARNATION_CHARACTERS,
+        MIN_VIEW_CURSOR_INCARNATION_CHARACTERS,
+    },
+    shapes::{ConversationViewCursor, RecordScope},
+};
 use nessa_sync::replication::domain::{Id, Scope};
 use serde::Serialize;
 use std::io::{Error, Result as IoResult, Write};

@@ -9,7 +9,7 @@ use nessa_auth::application::session::{
     AuthenticatedSession, EnterGuestSession, GuestEntry, GuestRefusal,
 };
 use nessa_auth::domain::org_statement::StatementRefusal;
-use nessa_protocol::product::generated::{GuestErrorCode, GuestRefreshParams, GuestRefreshResult};
+use nessa_contract_people::shapes::{GuestErrorCode, GuestRefreshParams, GuestRefreshResult};
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use std::{sync::Arc, time::Duration};
 

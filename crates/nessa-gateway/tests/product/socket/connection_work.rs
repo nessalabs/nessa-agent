@@ -5,8 +5,8 @@ use nessa_gateway_frame::{
     UntilItEnds,
 };
 use nessa_product_values::NoParams;
-use nessa_protocol::product::generated::{GroupListResult, GroupMembersParams, GroupMembersResult};
-use nessa_protocol::product::methods::{GroupList, GroupListError, GroupMembers, GroupMembersError};
+use nessa_contract_people::shapes::{GroupListResult, GroupMembersParams, GroupMembersResult};
+use nessa_contract_people::methods::{GroupList, GroupListError, GroupMembers, GroupMembersError};
 use tokio::sync::Notify;
 
 use super::*;

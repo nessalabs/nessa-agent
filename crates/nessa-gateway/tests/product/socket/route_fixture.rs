@@ -26,10 +26,9 @@ use nessa_types::agents::AgentId;
 use nessa_protocol::clock::Clock as UptimeClock;
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::NoParams;
-use nessa_protocol::product::generated::{
-    EmptyResult, ServerActivityResult, ServerDrainResult, ServerReachResult,
-};
-use nessa_protocol::product::methods;
+use nessa_contract_desk::shapes::{ServerActivityResult, ServerDrainResult, ServerReachResult};
+use nessa_product_values::shapes::EmptyResult;
+
 use serde_json::{json, Value};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
@@ -250,12 +249,12 @@ const IDLE: ServerActivityResult = ServerActivityResult {
 };
 
 #[async_trait::async_trait]
-impl Handle<methods::ServerHealth> for AnswersForTheGateway {
+impl Handle<nessa_contract_desk::methods::ServerHealth> for AnswersForTheGateway {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<Value, Refused<methods::ServerHealthError>> {
+    ) -> Result<Value, Refused<nessa_contract_desk::methods::ServerHealthError>> {
         Ok(json!({
             "ok": true,
             "runtimeStatus": "ready",
@@ -265,12 +264,12 @@ impl Handle<methods::ServerHealth> for AnswersForTheGateway {
 }
 
 #[async_trait::async_trait]
-impl Handle<methods::ServerReach> for AnswersForTheGateway {
+impl Handle<nessa_contract_desk::methods::ServerReach> for AnswersForTheGateway {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<ServerReachResult, Refused<methods::ServerReachError>> {
+    ) -> Result<ServerReachResult, Refused<nessa_contract_desk::methods::ServerReachError>> {
         Ok(ServerReachResult {
             tunnel: None,
             relay: None,
@@ -279,23 +278,23 @@ impl Handle<methods::ServerReach> for AnswersForTheGateway {
 }
 
 #[async_trait::async_trait]
-impl Handle<methods::ServerActivity> for AnswersForTheGateway {
+impl Handle<nessa_contract_desk::methods::ServerActivity> for AnswersForTheGateway {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<ServerActivityResult, Refused<methods::ServerActivityError>> {
+    ) -> Result<ServerActivityResult, Refused<nessa_contract_desk::methods::ServerActivityError>> {
         Ok(IDLE)
     }
 }
 
 #[async_trait::async_trait]
-impl Handle<methods::ServerDrain> for AnswersForTheGateway {
+impl Handle<nessa_contract_desk::methods::ServerDrain> for AnswersForTheGateway {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<ServerDrainResult, Refused<methods::ServerDrainError>> {
+    ) -> Result<ServerDrainResult, Refused<nessa_contract_desk::methods::ServerDrainError>> {
         Ok(ServerDrainResult {
             drained: true,
             activity: IDLE,
@@ -304,12 +303,12 @@ impl Handle<methods::ServerDrain> for AnswersForTheGateway {
 }
 
 #[async_trait::async_trait]
-impl Handle<methods::ServerReopen> for AnswersForTheGateway {
+impl Handle<nessa_contract_desk::methods::ServerReopen> for AnswersForTheGateway {
     async fn handle(
         &self,
         _: &Caller,
         _: NoParams,
-    ) -> Result<EmptyResult, Refused<methods::ServerReopenError>> {
+    ) -> Result<EmptyResult, Refused<nessa_contract_desk::methods::ServerReopenError>> {
         Ok(EmptyResult {})
     }
 }
@@ -317,11 +316,11 @@ impl Handle<methods::ServerReopen> for AnswersForTheGateway {
 pub fn about_this_gateway(clock: Arc<dyn UptimeClock>) -> Routes {
     let area = Arc::new(AnswersForTheGateway(clock));
     Routes::new()
-        .on::<methods::ServerHealth, _>(&area)
-        .on::<methods::ServerReach, _>(&area)
-        .on::<methods::ServerActivity, _>(&area)
-        .on::<methods::ServerDrain, _>(&area)
-        .on::<methods::ServerReopen, _>(&area)
+        .on::<nessa_contract_desk::methods::ServerHealth, _>(&area)
+        .on::<nessa_contract_desk::methods::ServerReach, _>(&area)
+        .on::<nessa_contract_desk::methods::ServerActivity, _>(&area)
+        .on::<nessa_contract_desk::methods::ServerDrain, _>(&area)
+        .on::<nessa_contract_desk::methods::ServerReopen, _>(&area)
 }
 
 pub fn fixture(role: MembershipRole) -> (ProductRouteState, Arc<Authority>) {

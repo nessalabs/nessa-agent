@@ -1,4 +1,4 @@
-use nessa_protocol::product::generated::{
+use nessa_contract_desk::shapes::{
     WorkspaceAppView, WorkspaceArrangement, WorkspaceColumn, WorkspacePane, WorkspacePaneItem,
     WorkspacePaneKind, WorkspacePanel, WorkspaceShowing, WorkspaceWidget,
     WorkspaceWindow as WireWindow,

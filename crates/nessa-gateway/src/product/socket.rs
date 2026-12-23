@@ -9,6 +9,8 @@ use super::state::{note_limit, ProductRouteState};
 use crate::conversation::application::RecordReadLease;
 #[cfg(any(test, feature = "test-support"))]
 use crate::conversation_test_support as conversation_support;
+use crate::product::method_list::ProductMethod;
+use crate::product::method_list::ProductMethod;
 use crate::timer::clock;
 use axum::extract::ws::Message;
 use axum::Error;
@@ -18,15 +20,17 @@ use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::AuthenticatedSession;
 #[cfg(test)]
 use nessa_auth::application::session::SessionKind;
-use nessa_gateway_frame::ConnectionId;
-#[cfg(test)]
-use nessa_protocol::product::generated::wire_shape_product_session_ready;
-use nessa_protocol::product::generated::{
-    ProductMethod, MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES,
+use nessa_contract_machines::limits::{
+    MAX_LAUNCH_SOURCE_REQUEST_ID_BYTES, MAX_NATIVE_HOOKS_REQUEST_ID_BYTES,
     MIN_LAUNCH_SOURCE_REQUEST_ID_CHARACTERS, MIN_NATIVE_HOOKS_REQUEST_ID_CHARACTERS,
-    PRODUCT_HANDSHAKE_METHOD,
 };
-use nessa_protocol::product_contract::generated::SessionCloseReason;
+use nessa_gateway_frame::ConnectionId;
+use nessa_product_values::limits::PRODUCT_HANDSHAKE_METHOD;
+#[cfg(test)]
+use nessa_product_values::shapes::wire_shape_product_session_ready;
+#[cfg(test)]
+use nessa_product_values::shapes::wire_shape_product_session_ready;
+use nessa_product_values::shapes::SessionCloseReason;
 use nessa_protocol::protocol::{
     unique_envelope, OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES,
 };
@@ -743,24 +747,23 @@ async fn serve_authenticated<S>(
                 Ok((message, class, slot, record_work, mount_guard))
             } else {
                 let frame = admitted.request().frame();
-                let close = if frame.method
-                    == nessa_protocol::product::generated::product_method::PROVIDERS_CLOSE_ISSUE
-                {
-                    let Ok((_, Standing::Registry(snapshot))) =
-                        current_identity(&request_state, &request_session).await
-                    else {
-                        return Ok((
-                            WireResponse::ordinary(nothing_done(&frame.id, "forbidden")),
-                            class,
-                            slot,
-                            None,
-                            mount_guard,
-                        ));
+                let close =
+                    if frame.method == nessa_contract_work::methods::names::PROVIDERS_CLOSE_ISSUE {
+                        let Ok((_, Standing::Registry(snapshot))) =
+                            current_identity(&request_state, &request_session).await
+                        else {
+                            return Ok((
+                                WireResponse::ordinary(nothing_done(&frame.id, "forbidden")),
+                                class,
+                                slot,
+                                None,
+                                mount_guard,
+                            ));
+                        };
+                        Some(snapshot)
+                    } else {
+                        None
                     };
-                    Some(snapshot)
-                } else {
-                    None
-                };
                 let board = (close.is_some()
                     || frame.method == "issue.list"
                         && (frame.params.get("providerSourceVersion").is_some()
@@ -970,11 +973,11 @@ async fn set_launch_source(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    use nessa_gateway_machines::agents::application::{LaunchSourceChange, LaunchSourceChoice};
-    use nessa_gateway_machines::agents::infrastructure::LaunchSourceError;
-    use nessa_protocol::product::generated::{
+    use nessa_contract_machines::shapes::{
         AgentsSetLaunchSourceParams, AgentsSetLaunchSourceResult,
     };
+    use nessa_gateway_machines::agents::application::{LaunchSourceChange, LaunchSourceChoice};
+    use nessa_gateway_machines::agents::infrastructure::LaunchSourceError;
     let Some(sources) = state.agents.launch_sources.clone() else {
         return failure(&frame.id, "conversations_not_configured");
     };
@@ -1066,11 +1069,11 @@ async fn apply_launch_sources(
     frame: RequestFrame,
 ) -> OutgoingMessage {
     use crate::core::self_restart::{RestartEnd, Scheduled};
+    use nessa_contract_machines::shapes::{
+        AgentStartedSource, AgentsApplyLaunchSourcesParams, AgentsApplyLaunchSourcesResult,
+    };
     use nessa_gateway_machines::agents::application::{
         LaunchSourceRestart, LaunchSourceRestartPhase, StartedSource,
-    };
-    use nessa_protocol::product::generated::{
-        AgentStartedSource, AgentsApplyLaunchSourcesParams, AgentsApplyLaunchSourcesResult,
     };
     let (Some(sources), Some(catalog)) =
         (state.agents.launch_sources.clone(), state.agents_listing())
@@ -1189,11 +1192,9 @@ async fn set_native_hooks(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
+    use nessa_contract_machines::shapes::{AgentsSetNativeHooksParams, AgentsSetNativeHooksResult};
     use nessa_gateway_machines::agents::application::{
         NativeHooksAgent as Choice, NativeHooksChange, NativeHooksError,
-    };
-    use nessa_protocol::product::generated::{
-        AgentsSetNativeHooksParams, AgentsSetNativeHooksResult,
     };
     let Some(hooks) = state.agents.native_hooks.as_ref() else {
         return failure(&frame.id, "conversations_not_configured");
@@ -1867,8 +1868,8 @@ pub use route_fixture::HostProductFixture;
 /// `devices.list`'s answer, in the protocol's words.
 fn device_list(
     list: nessa_gateway_machines::devices::application::DeviceList,
-) -> nessa_protocol::product::generated::DevicesListResult {
-    use nessa_protocol::product::generated::{DeviceDisk, DeviceMachine, DevicesListResult};
+) -> nessa_contract_machines::shapes::DevicesListResult {
+    use nessa_contract_machines::shapes::{DeviceDisk, DeviceMachine, DevicesListResult};
     let machine = |report: nessa_protocol::lease::MachineReport| DeviceMachine {
         hostname: report.hostname,
         os: report.os,
@@ -1911,6 +1912,7 @@ mod tests {
     use crate::conversation::application::ReviewBoard;
     use crate::conversation::application::ReviewNoticeAuditFailure;
     use crate::conversation::domain::Creation;
+    use crate::product::method_list::{action_for_method, PRODUCT_READY_METHODS};
     use crate::product::passive_read::deadlines::RECORD_SEND_TIMEOUT;
     use crate::product::subscription::SubscriptionDeliveries;
     use futures_util::SinkExt;
@@ -1918,7 +1920,7 @@ mod tests {
         CredentialAdminError, IssueCredentialOutcome, IssueCredentialRequest,
         ListCredentialsRequest, RevokeCredentialOutcome, RevokeCredentialRequest,
     };
-    use nessa_auth::application::dto::{CredentialGrantDto, MembershipStateDto, ResourceDto};
+    use nessa_auth::application::dto::{CredentialGrantDto, ResourceDto};
     use nessa_auth::application::ports::{CredentialEvidence, Decision};
     use nessa_auth::application::session::{AuthenticateSession, ResumeSession};
     use nessa_auth::domain::Action;
@@ -1928,10 +1930,9 @@ mod tests {
     };
     use nessa_product_values::Applied;
     use nessa_product_values::ProductLane;
-    use nessa_protocol::product::generated::{
-        action_for_method, product_event, PermissionReviewNotice, PermissionReviewWaiting,
-        SessionTermination, MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES,
-        PRODUCT_READY_METHODS,
+    use nessa_product_values::{
+        limits::{MAX_PRODUCT_SURFACE_INSTANCE_CHARACTERS, MAX_RECORD_RESPONSE_BYTES},
+        shapes::SessionTermination,
     };
     use nessa_timer::clock::{timeout, timeout_at, Instant};
     use std::task::Poll;
@@ -1986,11 +1987,12 @@ mod tests {
         AudienceId, AuthContext, Credential, CredentialId, Grant, Membership, MembershipId,
         MembershipRole, MembershipStatus, OrganizationId, PrincipalId, Resource, ResourceId,
     };
-    use nessa_protocol::clock::Clock as UptimeClock;
-    use nessa_protocol::product::generated::{
-        ConversationRecordsPageResult, RecordPageRequest, RecordScope, RecordWireRecord,
-        MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
+    use nessa_contract_sessions::shapes::{
+        ConversationRecordsPageResult, RecordPageRequest, RecordWireRecord,
     };
+    use nessa_product_values::limits::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
+    use nessa_product_values::shapes::RecordScope;
+    use nessa_protocol::clock::Clock as UptimeClock;
     use nessa_protocol::product::passive_read::encode_response;
     use nessa_session_records::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES as SDK_MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
     use nessa_session_view::domain::ConversationId;
@@ -2435,7 +2437,7 @@ mod tests {
         board: Arc<dyn ReviewBoard>,
         state: ProductRouteState,
         session: AuthenticatedSession,
-    ) -> nessa_protocol::product::generated::PermissionReviewWaiting {
+    ) -> nessa_contract_sessions::shapes::PermissionReviewWaiting {
         let (send, mut recv) = mpsc::channel(1);
         let slots = Arc::new(Semaphore::new(1));
         let (_authority, authority_updates) = watch::channel(session.auth_revision());
@@ -2708,7 +2710,10 @@ mod tests {
                 let OutgoingMessage::Event(event) = serde_json::from_str(&text).unwrap() else {
                     panic!("review event expected")
                 };
-                assert_eq!(event.event, product_event::PERMISSION_REVIEW_WAITING);
+                assert_eq!(
+                    event.event,
+                    nessa_contract_sessions::events::PERMISSION_REVIEW_WAITING
+                );
                 let payload: PermissionReviewWaiting =
                     serde_json::from_value(event.payload).unwrap();
                 (event.state_version, event.seq, payload.reviews)
@@ -2826,7 +2831,10 @@ mod tests {
             let OutgoingMessage::Event(event) = serde_json::from_str(&text).unwrap() else {
                 panic!("review event expected")
             };
-            assert_eq!(event.event, product_event::PERMISSION_REVIEW_WAITING);
+            assert_eq!(
+                event.event,
+                nessa_contract_sessions::events::PERMISSION_REVIEW_WAITING
+            );
             let payload: PermissionReviewWaiting = serde_json::from_value(event.payload).unwrap();
             (event.state_version, payload.reviews.len())
         };
@@ -5413,7 +5421,10 @@ mod tests {
         assert!(wire_shape_product_session_ready(&payload));
         assert_eq!(payload["complete"], true);
         assert_eq!(payload["grants"].as_array().unwrap().len(), 17);
-        ready.grants.resize(2048, ready.grants[0].clone());
+        let first = payload["grants"][0].clone();
+        ready
+            .grants
+            .resize_with(2048, || serde_json::from_value(first.clone()).unwrap());
         let OutgoingMessage::Response(frame) = bounded_success("r", &ready) else {
             panic!("response expected")
         };
@@ -6352,8 +6363,8 @@ mod tests {
     async fn the_store_refuses_an_unsupported_issue_as_a_credential_conflict() {
         use nessa_auth::adapters::local::{BootstrapRequest, LocalCredentialStore};
         use nessa_auth::application::dto::{
-            MembershipInputDto, MembershipRoleDto, OrganizationInputDto, PrincipalInputDto,
-            PrincipalKindDto,
+            MembershipInputDto, MembershipRoleDto, MembershipStateDto, OrganizationInputDto,
+            PrincipalInputDto, PrincipalKindDto,
         };
         let directory = tempfile::tempdir().unwrap();
         let auth = directory.path().join("auth");

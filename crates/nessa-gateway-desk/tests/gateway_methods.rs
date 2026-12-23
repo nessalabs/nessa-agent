@@ -3,6 +3,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use nessa_contract_desk::methods::{
+    ServerActivity, ServerDrain, ServerHealth, ServerReach, ServerReopen,
+};
 use nessa_gateway_desk::terminal::{
     EngineCommand, EngineEvents, GridSize, OpenRequest, RunningTerminal, StartSpec,
     SystemTerminalClock, TerminalEngine, TerminalError, TerminalHub, TerminalKind, TerminalOwner,
@@ -13,9 +16,6 @@ use nessa_gateway_frame::testing::{
 };
 use nessa_gateway_frame::{Handle, Happened, LaneSizes, Lanes, NotAdmitted, WayIn};
 use nessa_product_values::{Method, NoParams};
-use nessa_protocol::product::methods::{
-    ServerActivity, ServerDrain, ServerHealth, ServerReach, ServerReopen,
-};
 use nessa_protocol::protocol::WebhookStatus;
 use serde_json::{json, Value};
 use tokio::sync::Notify;

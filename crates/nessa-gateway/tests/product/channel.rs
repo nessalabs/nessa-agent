@@ -317,7 +317,7 @@ fn each_refusal_has_its_own_code() {
 #[test]
 fn a_channel_has_no_placement_to_change() {
     assert_eq!(
-        nessa_protocol::product::generated::action_for_method("channel.setPlacement"),
+        crate::product::method_list::action_for_method("channel.setPlacement"),
         None
     );
 }
@@ -364,8 +364,7 @@ fn a_home_or_a_root_that_is_not_one_is_refused_before_the_service() {
     let box_id = "0b9d2f3e-1c4a-4f6b-8a7d-2e5c9f1b3a40";
     let read = |value: serde_json::Value| {
         twin(
-            &serde_json::from_value::<nessa_protocol::product::generated::ChannelTwin>(value)
-                .unwrap(),
+            &serde_json::from_value::<nessa_contract_sessions::shapes::ChannelTwin>(value).unwrap(),
         )
     };
     assert!(read(json!({ "box": box_id, "channel": "ch_bbbbbbbbbb" })).is_some());

@@ -104,7 +104,7 @@ pub fn router(product: crate::product::ProductRouteState) -> Router {
 /// another origin both ask before they can sign in. The answer names no
 /// person and no secret, and no cookie is read or sent with it.
 async fn identity_discovery(State(state): State<crate::product::ProductRouteState>) -> Response {
-    use nessa_protocol::product::generated::{AuthorizeParameter, IdentityProviderDiscovery};
+    use nessa_contract_people::shapes::{AuthorizeParameter, IdentityProviderDiscovery};
     const ANY_ORIGIN: (header::HeaderName, &str) = (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*");
     let Some(descriptor) = &state.browser.hosted_sign_in else {
         return ([ANY_ORIGIN], StatusCode::NOT_FOUND).into_response();

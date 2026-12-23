@@ -1,4 +1,4 @@
-import { PageErrorCode } from "@nessa/client/internal"
+import { CallFailed, PageErrorCode, Refusal } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import { clashIn } from "../../testing/clash-in"
 import {
@@ -18,7 +18,8 @@ import {
 } from "../../testing/page-gateway"
 import type { CopyPlace } from "../../model/bring"
 import { publishContract } from "../../testing/publish-contract"
-import { asPublishClient, gatewayPublish } from "./gateway-publish"
+import { LibraryRefused } from "../../../workspace/model/artifact-library"
+import { gatewayPublish, type GatewayPublishPorts } from "./gateway-publish"
 
 const trip = { gatewayId: "local", artifactId: tripArtifacts.trip }
 
@@ -30,6 +31,7 @@ function worldOf(name: string) {
   const gateway = pageGateway(cloud, [trip], testNow)
   const source = gatewayPublish({
     clientOf: async () => gateway.client,
+    library: gateway.library,
     chats: gateway.chats,
     now: () => testNow,
     changes: [],
@@ -165,16 +167,17 @@ describe("what only a gateway can answer", () => {
     const { gateway, pageId } = gatewayWorld()
     const closed = {
       ...gateway.client,
-      pages: {
-        ...gateway.client.pages,
-        takeDown: vi.fn(async () => {
-          throw new Error("closed")
+      cloud: {
+        ...gateway.client.cloud,
+        unpublishPage: vi.fn(async () => {
+          throw new CallFailed("page.takeDown", "lost", "unknown")
         }),
       },
     }
     let client = closed as typeof gateway.client
     const source = gatewayPublish({
       clientOf: async () => client,
+      library: gateway.library,
       chats: gateway.chats,
       now: () => testNow,
       changes: [],
@@ -184,13 +187,13 @@ describe("what only a gateway can answer", () => {
     expect((await refusedBy(source.change("press-1", stop)))?.kind).toBe("unanswered")
     client = gateway.client
     await source.change("press-1", stop)
-    expect(closed.pages.takeDown).toHaveBeenCalledTimes(1)
+    expect(closed.cloud.unpublishPage).toHaveBeenCalledTimes(1)
     expect((await source.page(pageId)).state).toBe("down")
   })
 
   it("[CLOUDUI-012|test|same-press] getting an app again after a lost answer brings the same artifact, also after the page went private", async () => {
     const { gateway, pageId } = gatewayWorld()
-    const { pages } = gateway.client
+    const { cloud } = gateway.client
     const brought = {
       requestId: "press-1",
       release: "r1",
@@ -198,19 +201,20 @@ describe("what only a gateway can answer", () => {
       version: 1,
     }
     const checkOut = vi
-      .fn<typeof pages.checkOut>()
-      .mockRejectedValueOnce(new Error("lost"))
+      .fn<typeof cloud.createPageArtifact>()
+      .mockRejectedValueOnce(new CallFailed("page.checkOut", "lost", "unknown"))
       .mockResolvedValue(brought)
     let access: "public" | "private" = "public"
-    const read: typeof pages.read = async (params) => {
-      const { page } = await pages.read(params)
+    const getPage: typeof cloud.getPage = async (params) => {
+      const { page } = await cloud.getPage(params)
       return { page: { ...page, summary: { ...page.summary, access } } }
     }
     const source = gatewayPublish({
       clientOf: async () => ({
         ...gateway.client,
-        pages: { ...pages, read, checkOut },
+        cloud: { ...cloud, getPage, createPageArtifact: checkOut },
       }),
+      library: gateway.library,
       chats: gateway.chats,
       now: () => testNow,
       changes: [],
@@ -311,7 +315,7 @@ describe("what only a gateway can answer", () => {
       })
       const refusals: ((cause: unknown) => void)[] = []
       const checkOut = vi
-        .spyOn(gateway.client.pages, "checkOut")
+        .spyOn(gateway.client.cloud, "createPageArtifact")
         .mockImplementation(() => new Promise((_, reject) => refusals.push(reject)))
       const merge = async (press: string) => {
         const overClash = (await clashIn(source, pageId))?.change ?? 0
@@ -470,6 +474,7 @@ describe("what only a gateway can answer", () => {
     const source = gatewayPublish({
       clientOf: async (gatewayId) =>
         gatewayId === "local" ? gateway.client : away.gateway.client,
+      library: gateway.library,
       chats: gateway.chats,
       now: () => testNow,
       changes: [],
@@ -487,6 +492,7 @@ describe("what only a gateway can answer", () => {
     const source = gatewayPublish({
       clientOf: async (gatewayId) =>
         gatewayId === "local" ? gateway.client : away.gateway.client,
+      library: gateway.library,
       chats: gateway.chats,
       now: () => testNow,
       changes: [],
@@ -501,13 +507,83 @@ describe("what only a gateway can answer", () => {
 
   it("[CLOUDUI-012|test|no-client] a gateway that cannot be reached or has no pages says which", async () => {
     const { gateway } = gatewayWorld()
-    const sourceOver = (clientOf: () => Promise<never>) =>
-      gatewayPublish({ clientOf, chats: gateway.chats, now: () => testNow, changes: [] })
-    const lost = sourceOver(() => Promise.reject(new Error("closed")))
+    const sourceOver = (over: Partial<GatewayPublishPorts>) =>
+      gatewayPublish({
+        clientOf: async () => gateway.client,
+        library: gateway.library,
+        chats: gateway.chats,
+        now: () => testNow,
+        changes: [],
+        ...over,
+      })
+    const lost = sourceOver({ clientOf: () => Promise.reject(new Error("closed")) })
     expect((await refusedBy(lost.standing(trip)))?.kind).toBe("offline")
-    const older = sourceOver(async () => asPublishClient({}) as never)
+    const libraryFails = (cause: Error) =>
+      sourceOver({
+        library: () => Promise.reject(new LibraryRefused("unavailable", { cause })),
+      })
+    const older = libraryFails(
+      new Refusal("artifact.library", "unknown_method", "no", {
+        message: "unknown_method",
+        listed: false,
+      }),
+    )
     expect((await refusedBy(older.standing(trip)))?.kind).toBe("not_available")
+    const dropped = libraryFails(
+      new CallFailed("artifact.library", "not_connected", "no"),
+    )
+    expect((await refusedBy(dropped.standing(trip)))?.kind).toBe("offline")
+    const closed = libraryFails(new Error("closed"))
+    expect((await refusedBy(closed.standing(trip)))?.kind).toBe("offline")
   })
+
+  it.each([
+    [PageErrorCode.VaultLocked, "locked"],
+    [PageErrorCode.PageLimitReached, "limit_reached"],
+  ])(
+    "[CLOUDUI-012|test|same-press] a publish asked again after a reconnect and then refused as %s may still have happened",
+    async (code, kind) => {
+      const { gateway } = gatewayWorld("publish-new")
+      let tells = 0
+      const refusedOver = (repeated: boolean) => {
+        const source = gatewayPublish({
+          clientOf: async () => ({
+            cloud: {
+              ...gateway.client.cloud,
+              publishPage: () =>
+                Promise.reject(
+                  new Refusal("page.publish", code, "unknown", {
+                    message: code,
+                    listed: true,
+                    repeated,
+                  }),
+                ),
+            },
+          }),
+          library: gateway.library,
+          chats: gateway.chats,
+          now: () => testNow,
+          changes: [],
+        })
+        source.follow(() => {
+          tells += 1
+        })
+        return refusedBy(
+          source.change("press-1", {
+            kind: "publish",
+            artifact: trip,
+            version: 1,
+            to: { access: "private" },
+            rules: { options: {} as never, together: false, anyone: "view" },
+          }),
+        )
+      }
+      expect((await refusedOver(false))?.kind).toBe(kind)
+      expect(tells).toBe(0)
+      expect((await refusedOver(true))?.kind).toBe("unanswered")
+      expect(tells).toBe(1)
+    },
+  )
 
   it("[CLOUDUI-012|test|follows] a change here and every outside sign ask for a read, until it is let go", async () => {
     const { gateway, pageId } = gatewayWorld()
@@ -515,6 +591,7 @@ describe("what only a gateway can answer", () => {
     let isFollowed = true
     const source = gatewayPublish({
       clientOf: async () => gateway.client,
+      library: gateway.library,
       chats: gateway.chats,
       now: () => testNow,
       changes: [

@@ -1389,7 +1389,7 @@ fn offered_last_frame(
     let written = deliveries.offer(
         "subscription",
         crate::product::subscription::Outgoing::Event {
-            name: product_event::CONVERSATION_SUBSCRIPTION_ENDED,
+            name: nessa_contract_sessions::events::CONVERSATION_SUBSCRIPTION_ENDED,
             payload: json!({}),
         },
         crate::product::subscription::Deadline::Last(deadline),

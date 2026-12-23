@@ -1,5 +1,5 @@
-use super::generated::{SessionTermination, PRODUCT_VERSION};
-use crate::product_contract::generated::SessionCloseReason;
+use nessa_product_values::shapes::SessionCloseReason;
+use nessa_product_values::{limits::PRODUCT_VERSION, shapes::SessionTermination};
 use serde_json::Value;
 
 /// `SessionTermination.retryAfterMs` maximum from `protocol/product/v1.json`.

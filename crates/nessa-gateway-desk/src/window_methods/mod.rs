@@ -7,21 +7,23 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth::domain::PrincipalId;
+use nessa_contract_desk::methods::{
+    WorkspaceAnswer, WorkspaceArrange, WorkspaceClosePane, WorkspacePublish, WorkspaceRead,
+};
+use nessa_contract_desk::methods::{
+    WorkspaceAnswerError, WorkspaceArrangeError, WorkspaceClosePaneError, WorkspacePublishError,
+    WorkspaceReadError,
+};
+use nessa_contract_desk::shapes::{
+    WorkspaceAnswerParams, WorkspaceAnswerResult, WorkspaceArrangeParams, WorkspaceClosePaneParams,
+    WorkspaceControlResult, WorkspaceOpenWindow, WorkspacePublishParams, WorkspacePublishResult,
+    WorkspaceReadResult,
+};
 use nessa_gateway_frame::{
     fit, AdmittedAs, Caller, Handle, OnConnection, Opened, PerConnection, Refused, Routes,
     UntilItEnds,
 };
 use nessa_product_values::{NoParams, SharedRefusal};
-use nessa_protocol::product::generated::{
-    WorkspaceAnswerParams, WorkspaceAnswerResult, WorkspaceArrangeParams, WorkspaceClosePaneParams,
-    WorkspaceControlResult, WorkspaceOpenWindow, WorkspacePublishParams, WorkspacePublishResult,
-    WorkspaceReadResult,
-};
-use nessa_protocol::product::methods::{
-    WorkspaceAnswer, WorkspaceAnswerError, WorkspaceArrange, WorkspaceArrangeError,
-    WorkspaceClosePane, WorkspaceClosePaneError, WorkspacePublish, WorkspacePublishError,
-    WorkspaceRead, WorkspaceReadError,
-};
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_session_view::domain::ConversationId;
 use nessa_windows_core::{

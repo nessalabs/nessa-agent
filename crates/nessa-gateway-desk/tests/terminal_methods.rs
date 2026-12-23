@@ -20,7 +20,7 @@ use nessa_gateway_frame::{
     UntilItEnds, WayIn,
 };
 use nessa_product_values::{ErrorCode, Method};
-use nessa_protocol::product::methods::*;
+use nessa_contract_desk::methods::*;
 use nessa_timer::clock;
 use serde_json::{json, Value};
 

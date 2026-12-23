@@ -1,6 +1,6 @@
+use nessa_contract_desk::methods::{WorkspaceArrangeError, WorkspaceClosePaneError};
 use nessa_gateway_frame::Refused;
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::methods::{WorkspaceArrangeError, WorkspaceClosePaneError};
 use nessa_windows_core::WindowCannot;
 
 use super::{NotChanged, NotRead, WhyNot};

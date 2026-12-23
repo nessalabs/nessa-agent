@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use nessa_contract_desk::shapes::{TerminalListed, TerminalOutput};
 use nessa_gateway_frame::{ConnectionGone, Event, Opened, PerConnection, Tell, UntilItEnds};
-use nessa_protocol::product::generated::{product_event, TerminalListed, TerminalOutput};
 
 use super::shapes::summary;
 use crate::terminal::{TerminalHub, TerminalLink, TerminalOwner, TerminalSignal, TerminalSignals};
@@ -43,7 +43,7 @@ fn event(signal: TerminalSignal, hub: &TerminalHub, owner: &TerminalOwner) -> Op
             view_id,
             message,
         } => (
-            product_event::TERMINAL_OUTPUT,
+            nessa_contract_desk::events::TERMINAL_OUTPUT,
             serde_json::to_value(TerminalOutput {
                 terminal_id,
                 view_id,
@@ -51,7 +51,7 @@ fn event(signal: TerminalSignal, hub: &TerminalHub, owner: &TerminalOwner) -> Op
             }),
         ),
         TerminalSignal::Listed => (
-            product_event::TERMINAL_LISTED,
+            nessa_contract_desk::events::TERMINAL_LISTED,
             serde_json::to_value(TerminalListed {
                 terminals: hub.list(owner).iter().map(summary).collect(),
             }),

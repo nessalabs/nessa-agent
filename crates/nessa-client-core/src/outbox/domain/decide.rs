@@ -4,7 +4,7 @@ use super::{
     Cause, Delivery, LookupAnswer, PhoneFailure, PhoneOutcome, PhoneRecord, ReceiptEffect,
     ReceiptStage, SendAnswer, UnknownCause,
 };
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_product_values::shapes::ConversationErrorCode;
 
 /// Sends one foreground call may make, the first included.
 ///

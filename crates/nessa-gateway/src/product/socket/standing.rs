@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use crate::product::method_list::{action_for_method, ProductMethod};
 use nessa_auth::application::authorization::AuthorizeAction;
 use nessa_auth::application::ports::{
     AccessError, AccessRefusal, AccessSnapshot, Decision, SessionEvidence,
@@ -9,8 +10,7 @@ use nessa_auth::application::session::{
     GUEST_CREDENTIAL_PREFIX,
 };
 use nessa_auth::domain::Action;
-use nessa_protocol::product::generated::{action_for_method, ProductMethod};
-use nessa_protocol::product_contract::generated::SessionCloseReason;
+use nessa_product_values::shapes::SessionCloseReason;
 use nessa_timer::clock::timeout;
 
 use crate::product::state::ProductRouteState;

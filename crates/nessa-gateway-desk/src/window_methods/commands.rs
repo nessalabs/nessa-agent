@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use nessa_contract_desk::shapes::WorkspaceCommand;
 use nessa_gateway_frame::{ConnectionGone, Event, Tell};
-use nessa_protocol::product::generated::{product_event, WorkspaceCommand};
 use nessa_windows_core::WindowCommand;
 use tokio::sync::mpsc;
 
@@ -22,7 +22,7 @@ fn event(command: WindowCommand) -> Event {
         command_id: command.id,
     };
     Event {
-        name: product_event::WORKSPACE_COMMAND,
+        name: nessa_contract_desk::events::WORKSPACE_COMMAND,
         payload: serde_json::to_value(command).expect("a command is plain JSON"),
     }
 }

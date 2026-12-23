@@ -1,4 +1,4 @@
-use nessa_protocol::product::generated::{
+use nessa_contract_desk::shapes::{
     WorkspaceAction, WorkspaceActionKind, WorkspaceAnswerOutcome, WorkspaceArrangeAction,
     WorkspaceArrangeKind, WorkspaceCommandRefusal, WorkspaceOpenPlace, WorkspaceView,
 };

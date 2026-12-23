@@ -1,12 +1,12 @@
-use nessa_gateway_frame::Refused;
-use nessa_github::application::GithubReadFailure;
-use nessa_github_access::GithubReadError;
-use nessa_product_values::{ErrorCode, SharedRefusal};
-use nessa_protocol::product::methods::{
+use nessa_contract_work::methods::{
     GithubAddCommentError, GithubCancelError, GithubCommentsError, GithubConnectError,
     GithubDisconnectError, GithubFeedError, GithubLiveEventsError, GithubReactCommentError,
     GithubRepositoriesError, GithubStatusError, GithubUnreactCommentError,
 };
+use nessa_gateway_frame::Refused;
+use nessa_github::application::GithubReadFailure;
+use nessa_github_access::GithubReadError;
+use nessa_product_values::{ErrorCode, SharedRefusal};
 
 pub(super) trait Everywhere: ErrorCode {
     const NOT_CONFIGURED: Self;

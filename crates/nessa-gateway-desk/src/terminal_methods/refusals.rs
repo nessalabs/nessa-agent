@@ -1,11 +1,11 @@
-use nessa_gateway_frame::Refused;
-use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{TerminalResumeRuleDetails, TerminalResumeRulePart};
-use nessa_protocol::product::methods::{
+use nessa_contract_desk::methods::{
     TerminalAttachError, TerminalCloseError, TerminalDetachError, TerminalFitError,
     TerminalFocusError, TerminalForgetSavedError, TerminalHistoryError, TerminalInputError,
     TerminalOpenError, TerminalRenameError, TerminalSetResumeSettingsError,
 };
+use nessa_contract_desk::shapes::{TerminalResumeRuleDetails, TerminalResumeRulePart};
+use nessa_gateway_frame::Refused;
+use nessa_product_values::SharedRefusal;
 
 use crate::terminal::{ResumeSettingsError, RuleError, RulePart, TerminalError};
 

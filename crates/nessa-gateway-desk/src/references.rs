@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_contract_desk::methods::ReferenceOpen;
+use nessa_contract_desk::methods::ReferenceOpenError;
+use nessa_contract_desk::shapes::{ReferenceOpenParams, ReferenceOpenResult};
 use nessa_gateway_frame::{AdmittedAs, Caller, Handle, Refused, Routes};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{ReferenceOpenParams, ReferenceOpenResult};
-use nessa_protocol::product::methods::{ReferenceOpen, ReferenceOpenError};
 use nessa_session_view::domain::ConversationId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

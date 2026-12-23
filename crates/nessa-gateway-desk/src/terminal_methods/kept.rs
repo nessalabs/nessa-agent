@@ -1,15 +1,19 @@
 use async_trait::async_trait;
-use nessa_gateway_frame::{Caller, Handle, Refused};
-use nessa_product_values::{NoParams, SharedRefusal};
-use nessa_protocol::product::generated::{
-    EmptyResult, TerminalCloseParams, TerminalForgetSavedParams, TerminalRenameParams,
+use nessa_contract_desk::methods::{
+    TerminalClose, TerminalForgetSaved, TerminalRename, TerminalResumeSettings,
+    TerminalSetResumeSettings,
+};
+use nessa_contract_desk::methods::{
+    TerminalCloseError, TerminalForgetSavedError, TerminalRenameError, TerminalResumeSettingsError,
+    TerminalSetResumeSettingsError,
+};
+use nessa_contract_desk::shapes::{
+    TerminalCloseParams, TerminalForgetSavedParams, TerminalRenameParams,
     TerminalResumeSettings as SettingsOnTheWire, TerminalResumeState,
 };
-use nessa_protocol::product::methods::{
-    TerminalClose, TerminalCloseError, TerminalForgetSaved, TerminalForgetSavedError,
-    TerminalRename, TerminalRenameError, TerminalResumeSettings, TerminalResumeSettingsError,
-    TerminalSetResumeSettings, TerminalSetResumeSettingsError,
-};
+use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::shapes::EmptyResult;
+use nessa_product_values::{NoParams, SharedRefusal};
 
 use super::refusals::{not_closed, not_forgotten, not_renamed, not_set};
 use super::shapes::{resume_state, settings_from_wire};

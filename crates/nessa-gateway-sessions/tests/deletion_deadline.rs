@@ -3,13 +3,13 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use nessa_artifacts::application::ChatArtifacts;
+use nessa_contract_sessions::methods::ConversationDelete;
 use nessa_gateway_frame::testing::{connected, person, KeptEnds, StandInGate, StandInWire, Told};
 use nessa_gateway_frame::{LaneSizes, Lanes, Routes, WayIn};
 use nessa_gateway_frame_core::Happened;
 use nessa_gateway_sessions::stand_ins::StandInDoor;
 use nessa_gateway_sessions::{ChatUpkeep, Failed, Opened, UpkeepArea};
 use nessa_product_values::Method;
-use nessa_protocol::product::methods::ConversationDelete;
 use nessa_session_view::domain::ConversationTitle;
 use serde_json::{json, Value};
 

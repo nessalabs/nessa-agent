@@ -1,8 +1,9 @@
 use async_trait::async_trait;
+use nessa_contract_desk::methods::TerminalOpen;
+use nessa_contract_desk::methods::TerminalOpenError;
+use nessa_contract_desk::shapes::{TerminalOpenParams, TerminalOpenResult};
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::{TerminalOpenParams, TerminalOpenResult};
-use nessa_protocol::product::methods::{TerminalOpen, TerminalOpenError};
 use nessa_session_view::domain::ConversationId;
 
 use super::refusals::not_opened;

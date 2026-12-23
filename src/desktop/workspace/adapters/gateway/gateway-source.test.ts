@@ -10,11 +10,12 @@ import { createHash } from "node:crypto"
 import described from "../../../../../protocol/defaults/agents-described.json"
 import { learnAgents } from "../../../../onboarding/model/onboarding"
 import {
+  type CallOptions,
   NessaConnectionClosedError,
   NessaCredentialUnavailableError,
   RetryableConnectError,
-  NessaConversationControlError,
-  NessaConversationMutationError,
+  CallFailed,
+  Refusal,
   NessaRpcError,
   questionTargetConversation,
   type ConversationMessage,
@@ -307,7 +308,7 @@ describe("the index and the list subscription", () => {
   it("L15: rows in many channels read the channels once on load", async () => {
     const { gateway, source, updates, follow } = started()
     for (const name of ["one", "two", "three"])
-      await gateway.client.channels.create({
+      await gateway.createChannel({
         requestId: name,
         name,
         agent: "codex",
@@ -323,10 +324,33 @@ describe("the index and the list subscription", () => {
     expect(kinds(updates)).not.toContain("resync")
   })
 
+  it("C1: lists every channel when the gateway answers them in pages", async () => {
+    const { gateway, source } = started()
+    gateway.channelsPerPage = 2
+    for (const name of ["one", "two", "three", "four"])
+      await gateway.createChannel({
+        requestId: name,
+        name,
+        agent: "codex",
+        model: "gpt-5",
+      })
+    const last = gateway.channels[3]?.channel.channelId ?? ""
+    gateway.rows.set(conversationA, { ...row(conversationA), channelId: last })
+    const index = await source.index()
+    expect(index.channels.map((channel) => channel.name).slice(1)).toEqual([
+      "one",
+      "two",
+      "three",
+      "four",
+    ])
+    expect(index.sessions[0]?.channelId).toBe(last)
+    expect(gateway.count("listChannels")).toBe(3)
+  })
+
   it("C1: lists the person's channels after the default one, each conversation in its own", async () => {
     const { gateway, source } = started()
     gateway.agentsCatalog = codexOnly("gpt-5.6-terra")
-    await gateway.client.channels.create({
+    await gateway.createChannel({
       requestId: "made",
       name: "design-review",
       folder: "/work/site",
@@ -407,7 +431,7 @@ describe("the index and the list subscription", () => {
     const warned = quiet()
     const { gateway, source } = started()
     gateway.once("listAgents", () => Promise.reject(new Error("lost")))
-    await expect(source.index()).rejects.toThrow("lost")
+    await expect(source.index()).rejects.toMatchObject({ reason: "unavailable" })
     gateway.agentsCatalog = codexOnly("gpt-5.6-sol")
     expect((await source.index()).channels[0].defaults?.model).toEqual({
       provider: "openai",
@@ -448,7 +472,9 @@ describe("the index and the list subscription", () => {
           expected = answer === "unlisted" ? undefined : modelOf[answer]
         }
         if (answer === "lost" && !read) {
-          await expect(source.index(), sequence.join(" ")).rejects.toThrow("lost")
+          await expect(source.index(), sequence.join(" ")).rejects.toMatchObject({
+            reason: "unavailable",
+          })
           continue
         }
         read = true
@@ -494,7 +520,7 @@ describe("the index and the list subscription", () => {
     follow()
     gateway.agentsCatalog = codexOnly("gpt-5.6-sol")
     gateway.once("listAgents", () => Promise.reject(new Error("lost")))
-    await expect(source.index()).rejects.toThrow("lost")
+    await expect(source.index()).rejects.toMatchObject({ reason: "unavailable" })
     updates.length = 0
     await advance(timing.retryMs)
     expect(kinds(updates)).toContain("resync")
@@ -541,7 +567,7 @@ describe("the index and the list subscription", () => {
         { agent: "kiro", defaultModel: "unlisted", models: [], launchSource: "default" },
       ],
     }
-    await gateway.client.channels.create({
+    await gateway.createChannel({
       requestId: "made",
       name: "made",
       agent: "codex",
@@ -587,7 +613,7 @@ describe("the index and the list subscription", () => {
         },
       ],
     }
-    await gateway.client.channels.create({
+    await gateway.createChannel({
       requestId: "made",
       name: "newer",
       folder: "/work/site",
@@ -613,7 +639,7 @@ describe("the index and the list subscription", () => {
     follow()
     await source.index()
     // Another window makes a channel and starts a conversation in it.
-    await gateway.client.channels.create({
+    await gateway.createChannel({
       requestId: "elsewhere",
       name: "design-review",
       agent: "codex",
@@ -646,7 +672,7 @@ describe("the index and the list subscription", () => {
     const { gateway, source, updates, follow } = started()
     follow()
     await source.index()
-    await gateway.client.channels.create({
+    await gateway.createChannel({
       requestId: "elsewhere",
       name: "design-review",
       agent: "codex",
@@ -675,7 +701,7 @@ describe("the index and the list subscription", () => {
 
   it("C1: a list of channels that fails keeps the channels last listed", async () => {
     const { gateway, source } = started()
-    await gateway.client.channels.create({
+    await gateway.createChannel({
       requestId: "made",
       name: "design-review",
       agent: "codex",
@@ -1107,8 +1133,10 @@ describe("conversations", () => {
     expect(shown.approvals).toEqual([])
     expect(atWork(shown)).toBe(true)
     await source.stop("a", "person")
-    // The conversation alone: the peek, not the view, picks the execution.
-    expect(gateway.calls.find((call) => call.method === "stop")?.args).toEqual(["a"])
+    expect(gateway.calls.find((call) => call.method === "stop")?.args).toEqual([
+      "a",
+      "turn",
+    ])
     gateway.publish("a")
     await flush()
     expect(atWork(transcriptsOf(updates, "a").at(-1))).toBe(false)
@@ -1123,8 +1151,30 @@ describe("conversations", () => {
     await expect(source.stop("a", "person")).rejects.toMatchObject({
       reason: "not-waiting",
     })
-    expect(gateway.count("stop")).toBe(1)
+    expect(gateway.count("peek")).toBe(1)
+    expect(gateway.count("stop")).toBe(0)
     expect(gateway.views.get("a")?.messages[0]?.status).toBe("running")
+  })
+
+  it("stops nothing when the connection dropped while it was asked which turn is active", async () => {
+    const { gateway, source } = started()
+    gateway.views.set("a", view("a", { messages: [running("first")] }))
+    gateway.active.set("a", "first")
+    await source.transcript("a")
+    const answer = deferred<void>()
+    gateway.once("peek", (normal) => answer.promise.then(normal))
+    const stopping = source.stop("a", "person").catch((error: unknown) => error)
+    await flush()
+    gateway.setState({
+      status: "reconnecting",
+      attempt: 1,
+      error: new NessaConnectionClosedError(1006, ""),
+    })
+    gateway.active.set("a", "second")
+    gateway.setState({ status: "connected" })
+    answer.resolve()
+    expect(await stopping).toMatchObject({ reason: "unavailable" })
+    expect(gateway.count("stop")).toBe(0)
   })
 
   it("withdraws a turn the person queued when none is active, so it never runs", async () => {
@@ -1161,12 +1211,12 @@ describe("conversations", () => {
         .map((call) => [
           call.method,
           call.method === "stop"
-            ? call.args[0]
+            ? call.args[1]
             : (call.args[0] as { executionId: string }).executionId,
         ]),
     ).toEqual([
       ["withdraw", "next"],
-      ["stop", "a"],
+      ["stop", "now"],
     ])
     expect(gateway.views.get("a")?.messages.map((turn) => turn.status)).toEqual([
       "cancelled",
@@ -1174,7 +1224,7 @@ describe("conversations", () => {
     ])
   })
 
-  it("maps synchronous stale-choice validation without mapping later TypeErrors", async () => {
+  it("an answer the client finds stale before sending is not waiting", async () => {
     const { gateway, source } = started()
     const question = {
       executionId: "turn",
@@ -1219,12 +1269,11 @@ describe("conversations", () => {
     gateway.publish("a")
     await flush()
 
-    // The SDK's local target/choice validation throws before sending its RPC.
     const answerQuestion = vi
-      .spyOn(gateway.client.conversation, "answerQuestion")
-      .mockImplementation(() => {
-        throw new TypeError("Select a field and choice offered by the captured question")
-      })
+      .spyOn(gateway.client.chat, "answerQuestion")
+      .mockRejectedValue(
+        new TypeError("Select a field and choice offered by the captured question"),
+      )
     await expect(
       source.answerQuestion(
         "a",
@@ -1250,20 +1299,6 @@ describe("conversations", () => {
       [{ key: "where", values: ["here"], ownWords: null }],
     )
     expect(gateway.count("answerQuestion")).toBe(0)
-
-    answerQuestion.mockRestore()
-    gateway.once("answerQuestion", () => Promise.reject(new TypeError("late failure")))
-    await expect(
-      source.answerQuestion(
-        "a",
-        "turn",
-        "q1",
-        [{ key: "where", values: ["there"] }],
-        "person",
-        again,
-      ),
-    ).rejects.toBeInstanceOf(TypeError)
-    expect(gateway.count("answerQuestion")).toBe(1)
   })
 
   it("shows a withheld-review notice without saying the session waits on the person", async () => {
@@ -1684,30 +1719,23 @@ describe("conversations", () => {
     source.guests([{ conversationId: "shared", access: "comment" }])
     const refusals: unknown[] = []
     source.onGuestRefused((_id, refusal) => refusals.push(refusal))
-    const retry = vi.fn(async () => ({}))
-    const message = vi
+    const addNote = vi
       .fn()
-      .mockRejectedValueOnce(
-        new NessaConversationMutationError(
-          "shared",
-          "r1",
-          "",
-          new Error("closed"),
-          retry,
-        ),
-      )
+      .mockRejectedValueOnce(new CallFailed("conversation.message", "lost", "unknown"))
+      .mockResolvedValueOnce({})
       .mockResolvedValueOnce({})
       .mockRejectedValueOnce(rpcCode("forbidden"))
-    Object.assign(gateway.client.conversation, { message })
+    Object.assign(gateway.client.chat, { addNote })
     await expect(source.comment("shared", "a note")).rejects.toThrow()
-    expect(message).toHaveBeenCalledWith("shared", "a note", "record_only", {
-      requestId: expect.any(String),
-    })
+    expect(addNote).toHaveBeenCalledWith(
+      { conversationId: "shared", text: "a note", delivery: "record_only" },
+      { requestId: expect.any(String), signal: expect.any(AbortSignal) },
+    )
     await source.comment("shared", "a note")
-    expect(message).toHaveBeenCalledTimes(1)
-    expect(retry).toHaveBeenCalledTimes(1)
     await source.comment("shared", "another")
-    expect(message).toHaveBeenCalledTimes(2)
+    const [first, again, another] = addNote.mock.calls
+    expect(again).toEqual(first)
+    expect(another?.[1].requestId).not.toBe(first?.[1].requestId)
     await expect(source.comment("shared", "refused")).rejects.toThrow()
     await flush()
     expect(refusals).toHaveLength(2)
@@ -1720,15 +1748,15 @@ describe("conversations", () => {
     await source.index()
     source.guests([{ conversationId: "shared", access: "comment" }])
     const answer = deferred<object>()
-    const message = vi.fn(() => answer.promise)
-    Object.assign(gateway.client.conversation, { message })
+    const addNote = vi.fn(() => answer.promise)
+    Object.assign(gateway.client.chat, { addNote })
     const first = source.comment("shared", "a note")
     const second = source.comment("shared", "a note")
     answer.resolve({})
     await Promise.all([first, second])
-    expect(message).toHaveBeenCalledTimes(1)
+    expect(addNote).toHaveBeenCalledTimes(1)
     await source.comment("shared", "a note")
-    expect(message).toHaveBeenCalledTimes(2)
+    expect(addNote).toHaveBeenCalledTimes(2)
   })
 
   it("D23, D25: a conversation let go while its open is on its way is subscribed again only after that open is closed, and so is the one that took its place", async () => {
@@ -2371,7 +2399,7 @@ describe("a connection that could not be made says why (#419)", () => {
     const revoked = new NessaConnectionClosedError(4002, "")
     const inner = gateway.client
     const client = {
-      conversation: inner.conversation,
+      chat: inner.chat,
       subscriptions: inner.subscriptions,
       get connectionState() {
         return inner.connectionState
@@ -2499,7 +2527,7 @@ describe("a connection that could not be made says why (#419)", () => {
     // As `NessaClient` does: the set the socket already received is handed
     // to a new listener after `on` returns.
     const handingOver = {
-      conversation: inner.conversation,
+      chat: inner.chat,
       subscriptions: inner.subscriptions,
       get connectionState() {
         return inner.connectionState
@@ -3299,7 +3327,7 @@ describe("writes", () => {
 
   it("W1: a first message in a channel of the person's opens its conversation there", async () => {
     const { gateway, source } = started()
-    await gateway.client.channels.create({
+    await gateway.createChannel({
       requestId: "made",
       name: "design-review",
       agent: "codex",
@@ -3322,7 +3350,7 @@ describe("writes", () => {
   it("W1: a first message on a cloud machine is followed while its creation waits, so each setup step can be said", async () => {
     const { gateway, source, updates, follow, advance } = started()
     follow()
-    await gateway.client.channels.create({
+    await gateway.createChannel({
       requestId: "made",
       name: "cloud",
       agent: "codex",
@@ -3363,7 +3391,7 @@ describe("writes", () => {
   it("W1: a first message whose creation failed after it was followed keeps its session, to send again", async () => {
     const { gateway, source, updates, follow, advance } = started()
     follow()
-    await gateway.client.channels.create({
+    await gateway.createChannel({
       requestId: "made",
       name: "cloud",
       agent: "codex",
@@ -4117,17 +4145,7 @@ describe("writes", () => {
         }),
       )
       await source.transcript(conversationS)
-      gateway.once("send", () =>
-        Promise.reject(
-          new NessaConversationMutationError(
-            conversationS,
-            "action",
-            "m",
-            rpcCode("selection_changed", "no"),
-            async () => {},
-          ),
-        ),
-      )
+      gateway.once("send", () => Promise.reject(rpcCode("selection_changed", "no")))
       await expect(
         source.send({
           sessionId: conversationS,
@@ -4177,22 +4195,11 @@ describe("writes", () => {
         if (method === "setModel") {
           store.dispatch(changeModel({ sessionId, model: target }))
           gateway.once("setModel", async () => {
-            throw new NessaConversationControlError(
-              sessionId,
-              "request",
-              undefined,
-              error,
-            )
+            throw error
           })
         } else {
           gateway.once("send", async () => {
-            throw new NessaConversationMutationError(
-              sessionId,
-              "action",
-              "m",
-              error,
-              async () => {},
-            )
+            throw error
           })
         }
         const message = { sessionId, initiator: "person" as const, messageId: "m" }
@@ -4379,6 +4386,53 @@ describe("writes", () => {
         .filter((call) => call.method === "answer")
         .map((call) => call.args[1]),
     ).toEqual(["opt-b"])
+  })
+
+  it("C6: a delete whose call settled unavailable is let go, so a reconnect never sends it again", async () => {
+    const { gateway, source, advance } = started()
+    gateway.rows.set(conversationA, row(conversationA))
+    await source.index()
+    gateway.once("delete", () => new Promise(() => {}))
+    const deleting = source
+      .delete(conversationA, "person")
+      .catch((error: unknown) => error)
+    await flush()
+    const signal = () =>
+      (gateway.calls.find((call) => call.method === "delete")?.args[1] as CallOptions)
+        .signal
+    expect(signal()?.aborted).toBe(false)
+    await advance(timing.callMs)
+    expect(await deleting).toMatchObject({ reason: "unavailable" })
+    expect(signal()?.aborted).toBe(true)
+  })
+
+  it("C6: a message and a note whose call settled unavailable are let go, so a reconnect never sends them again", async () => {
+    const { gateway, source, advance } = started()
+    gateway.views.set(conversationA, view(conversationA))
+    gateway.rows.set(conversationA, row(conversationA))
+    await source.index()
+    await source.transcript(conversationA)
+    gateway.views.set("shared", view("shared"))
+    source.guests([{ conversationId: "shared", access: "comment" }])
+    await flush()
+    gateway.once("send", () => new Promise(() => {}))
+    gateway.once("message", () => new Promise(() => {}))
+    const saying = [
+      source.send({
+        sessionId: conversationA,
+        messageId: "m",
+        text: "Hi",
+        model,
+        initiator: "person",
+      }),
+      source.comment("shared", "Later"),
+    ].map((asked) => asked.catch((error: unknown) => error))
+    await flush()
+    const letGo = () => gateway.chatSignals.map((signal) => signal?.aborted)
+    expect(letGo()).toEqual([false, false])
+    await advance(timing.callMs)
+    for (const said of saying) expect(await said).toMatchObject({ reason: "unavailable" })
+    expect(letGo()).toEqual([true, true])
   })
 
   it("C6: a first message whose call settled before the gateway answered sends neither create nor message", async () => {
@@ -4675,6 +4729,11 @@ it.each([false, true])(
 
 describe("refusals are typed (F)", () => {
   const rpc = (code: string, applied: "no" | "unknown" = "no") => rpcCode(code, applied)
+  const refused = (code: string, applied: "no" | "unknown" = "no") =>
+    new Refusal("conversation.send", code, applied, {
+      message: "message text nobody parses",
+      listed: true,
+    })
 
   it.each([
     ["agent_startup_deadline", false],
@@ -4682,13 +4741,9 @@ describe("refusals are typed (F)", () => {
   ] as const)(
     "[MODEL-080|test|answer-admission-unknown] keeps the client's admission certainty for %s",
     (code, uncertain) => {
-      const error = new NessaConversationMutationError(
-        "a",
-        "request",
-        "message",
-        code ? rpc(code) : new Error("lost acknowledgement"),
-        async () => {},
-      )
+      const error = code
+        ? refused(code)
+        : new CallFailed("conversation.send", "lost", "unknown")
       expect(refusalOf(error)).toMatchObject({ reason: "unavailable", uncertain })
     },
   )
@@ -4697,25 +4752,15 @@ describe("refusals are typed (F)", () => {
     expect(refusalOf(rpc("conversation_deleted"))).toMatchObject({
       reason: "unknown-session",
     })
-    expect(
-      refusalOf(
-        new NessaConversationMutationError(
-          "c",
-          "r",
-          "e",
-          rpc("conversation_not_found"),
-          () => Promise.resolve(),
-        ),
-      ),
-    ).toMatchObject({ reason: "unknown-session" })
+    expect(refusalOf(refused("conversation_not_found"))).toMatchObject({
+      reason: "unknown-session",
+    })
   })
 
   it("F2: a stale permission is not waiting", () => {
-    expect(
-      refusalOf(
-        new NessaConversationControlError("c", "r", "e", rpc("stale_permission"), true),
-      ),
-    ).toMatchObject({ reason: "not-waiting" })
+    expect(refusalOf(refused("stale_permission"))).toMatchObject({
+      reason: "not-waiting",
+    })
   })
 
   // A bare NessaRpcError comes only from a subscription or an observe page,
@@ -4745,7 +4790,7 @@ describe("refusals are typed (F)", () => {
       rpc("subscription_capacity"),
       rpc("a_code_nobody_taught_this_build"),
       new NessaConnectionClosedError(1006, ""),
-      new NessaConversationControlError("c", "r", "e", new Error("lost"), false),
+      new CallFailed("conversation.answer", "lost", "unknown"),
     ])
       expect(refusalOf(error)).toMatchObject({ reason: "unavailable" })
   })
@@ -4757,35 +4802,68 @@ describe("refusals are typed (F)", () => {
     await expect(source.index()).rejects.toBe(fault)
   })
 
+  it.each([
+    ["conversation_deleted", "no", "unknown-session", false],
+    ["agent_not_configured", "no", "agent-not-configured", false],
+    ["agent_not_configured", "unknown", "unavailable", true],
+    ["stale_permission", "unknown", "not-waiting", true],
+    ["a_code_nobody_taught_this_build", "no", "unavailable", false],
+  ] as const)(
+    "F4: a plain call refused %s with applied %s is %s",
+    (code, applied, reason, uncertain) => {
+      const error = new Refusal("conversation.create", code, applied, {
+        message: "message text nobody parses",
+        listed: true,
+      })
+      expect(refusalOf(error)).toMatchObject({
+        reason,
+        uncertain,
+        diagnostic: { code },
+      })
+    },
+  )
+
+  it("F4: a plain call refused for a reason the client words is said in those words", () => {
+    const refused = new Refusal("conversation.create", "selection_changed", "no", {
+      message: "message text nobody parses",
+      listed: true,
+    })
+    expect(refusalOf(refused)).toMatchObject({
+      diagnostic: { message: "The model changed in another window." },
+    })
+    const unworded = new Refusal("conversation.send", "submission_conflict", "no", {
+      message: "submission_conflict",
+      listed: true,
+    })
+    expect(refusalOf(unworded)).toMatchObject({
+      diagnostic: { message: "Conversation command failed", code: "submission_conflict" },
+    })
+  })
+
+  it.each([
+    ["not_connected", "no", false],
+    ["lost", "unknown", true],
+    ["timed_out", "unknown", true],
+  ] as const)(
+    "F4: a plain call that failed %s is unavailable, and may have been done only when sent",
+    (why, applied, uncertain) => {
+      expect(
+        refusalOf(new CallFailed("conversation.rename", why, applied)),
+      ).toMatchObject({ reason: "unavailable", uncertain })
+    },
+  )
+
   it("F4: a refusal for good the client cannot say was refused before it ran may have been done", () => {
-    expect(
-      refusalOf(
-        new NessaConversationMutationError(
-          "c",
-          "r",
-          "e",
-          rpc("submission_conflict", "unknown"),
-          () => Promise.resolve(),
-        ),
-      ),
-    ).toMatchObject({ reason: "unavailable" })
-    expect(
-      refusalOf(
-        new NessaConversationMutationError(
-          "c",
-          "r",
-          "e",
-          rpc("agent_not_configured"),
-          () => Promise.resolve(),
-        ),
-      ),
-    ).toMatchObject({ reason: "agent-not-configured" })
+    expect(refusalOf(refused("submission_conflict", "unknown"))).toMatchObject({
+      reason: "unavailable",
+    })
+    expect(refusalOf(refused("agent_not_configured"))).toMatchObject({
+      reason: "agent-not-configured",
+    })
     // Where the target stands holds whatever the command did.
-    expect(
-      refusalOf(
-        new NessaConversationControlError("c", "r", "e", rpc("stale_permission"), true),
-      ),
-    ).toMatchObject({ reason: "not-waiting" })
+    expect(refusalOf(refused("stale_permission"))).toMatchObject({
+      reason: "not-waiting",
+    })
   })
 
   it("traces a refused subscription with the session, the subject, and the gateway code", async () => {
@@ -5102,27 +5180,13 @@ describe("MCP Apps (#384)", () => {
     await expect(source.chatFate?.(conversationA)).rejects.toBeDefined()
   })
 
-  it("a subscription refused as deleted, even as a control error, is forgotten too", async () => {
+  it("a subscription refused as deleted is forgotten too", async () => {
     const { gateway, source, told } = withApps()
     gateway.once("subscribe", () => Promise.reject(rpcCode("conversation_deleted")))
     await expect(source.transcript(conversationA)).rejects.toMatchObject({
       reason: "unknown-session",
     })
-    gateway.once("subscribe", () =>
-      Promise.reject(
-        new NessaConversationControlError(
-          conversationB,
-          "r",
-          undefined,
-          rpcCode("conversation_deleted"),
-        ),
-      ),
-    )
-    await source.transcript(conversationB).catch(() => undefined)
-    expect(told).toEqual([
-      ["forget", conversationA],
-      ["forget", conversationB],
-    ])
+    expect(told).toEqual([["forget", conversationA]])
   })
 
   it("not found, an archive, or a complete list that leaves it out forgets nothing: a closed or archived conversation comes back", async () => {
@@ -6150,13 +6214,7 @@ describe("the subscription after a model receipt", () => {
   it("[MODEL-080|test|retry-invalid-snapshot-keeps-queue] rejects the idle subscription frame before publishing it to a waiting sibling", async () => {
     const { gateway, source, store, pick, send, retry, submit } = await chat(true)
     gateway.once("send", async () => {
-      throw new NessaConversationMutationError(
-        sessionId,
-        "action",
-        "m",
-        rpcCode("selection_changed", "no"),
-        async () => {},
-      )
+      throw rpcCode("selection_changed", "no")
     })
     expect(await send("m")).toBe("refused")
     pick(switched)
@@ -6217,13 +6275,7 @@ describe("the subscription after a model receipt", () => {
           })
           gateway.once("send", async () => {
             commit(c)
-            throw new NessaConversationMutationError(
-              sessionId,
-              "action",
-              "first",
-              rpcCode("selection_changed", "no"),
-              async () => {},
-            )
+            throw rpcCode("selection_changed", "no")
           })
         } else {
           gateway.once("send", async (accept) => {

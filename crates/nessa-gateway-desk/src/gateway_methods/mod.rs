@@ -4,15 +4,16 @@ mod work;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_contract_desk::methods::{
+    ServerActivity, ServerDrain, ServerHealth, ServerReach, ServerReopen,
+};
+use nessa_contract_desk::methods::{
+    ServerActivityError, ServerDrainError, ServerHealthError, ServerReachError, ServerReopenError,
+};
+use nessa_contract_desk::shapes::{ServerActivityResult, ServerDrainResult, ServerReachResult};
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
+use nessa_product_values::shapes::EmptyResult;
 use nessa_product_values::NoParams;
-use nessa_protocol::product::generated::{
-    EmptyResult, ServerActivityResult, ServerDrainResult, ServerReachResult,
-};
-use nessa_protocol::product::methods::{
-    ServerActivity, ServerActivityError, ServerDrain, ServerDrainError, ServerHealth,
-    ServerHealthError, ServerReach, ServerReachError, ServerReopen, ServerReopenError,
-};
 use nessa_protocol::protocol::{HealthResult, RuntimeStatus, WebhookStatus};
 use serde_json::Value;
 

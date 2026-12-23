@@ -478,6 +478,7 @@ describe("the two errors", () => {
       message: "refused: name_taken",
       applied: "no",
       details: { name: "New" },
+      repeated: false,
       runId: "run-1",
     })
     nothingLeft()
@@ -498,12 +499,16 @@ describe("the two errors", () => {
     expect((await refusal(asked)).applied).toBe(told)
   })
 
-  it("doubts a refused repeat, because the first send may have done it", async () => {
+  it("doubts a refused repeat, because the first send may have done it, and says that it was a repeat", async () => {
     const { connection, rename } = client()
     const renamed = rename()
     connection.lose()
     connection.refuse("name_taken", { applied: "no" })
-    expect(await refusal(renamed)).toMatchObject({ applied: "unknown", runId: "run-2" })
+    expect(await refusal(renamed)).toMatchObject({
+      applied: "unknown",
+      repeated: true,
+      runId: "run-2",
+    })
   })
 
   it("[CALL-006|test|failure-says-why] names the method and keeps the cause", async () => {

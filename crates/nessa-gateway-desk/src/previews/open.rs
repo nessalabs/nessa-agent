@@ -2,10 +2,11 @@ use std::num::NonZeroU16;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_contract_desk::methods::PreviewOpen;
+use nessa_contract_desk::methods::PreviewOpenError;
+use nessa_contract_desk::shapes::PreviewOpenParams;
 use nessa_gateway_frame::{Caller, Handle, Refused, Routes};
 use nessa_product_values::SharedRefusal;
-use nessa_protocol::product::generated::PreviewOpenParams;
-use nessa_protocol::product::methods::{PreviewOpen, PreviewOpenError};
 use nessa_session_view::domain::ConversationId;
 use serde_json::{json, Value};
 

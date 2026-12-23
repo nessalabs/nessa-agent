@@ -7,16 +7,16 @@ mod wire;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_contract_work::methods::{
+    McpServersAuthorize, McpServersInspect, McpServersList, McpServersRemove, McpServersRevoke,
+    McpServersSave,
+};
 use nessa_conversation::mcp_servers::application::{
     Edited, Inspection, McpServerInitiator, McpServerSettingsError, ServerList,
 };
 use nessa_conversation::mcp_servers::domain::ServerEdit;
 use nessa_gateway_frame::{Caller, Refused, Routes};
 use nessa_mcp_authorization::application::{AuthorizeAnswer, ListedAuthorization, RevokeAnswer};
-use nessa_protocol::product::methods::{
-    McpServersAuthorize, McpServersInspect, McpServersList, McpServersRemove, McpServersRevoke,
-    McpServersSave,
-};
 use uuid::Uuid;
 
 pub use wire::list_fits;

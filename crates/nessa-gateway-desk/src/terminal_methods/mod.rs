@@ -9,12 +9,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use nessa_gateway_frame::{Caller, OnConnection, Opened, PerConnection, Routes, UntilItEnds};
-use nessa_protocol::product::methods::{
+use nessa_contract_desk::methods::{
     TerminalAttach, TerminalClose, TerminalDetach, TerminalFit, TerminalFocus, TerminalForgetSaved,
     TerminalHistory, TerminalInput, TerminalList, TerminalOpen, TerminalRename,
     TerminalResumeSettings, TerminalSetResumeSettings,
 };
+use nessa_gateway_frame::{Caller, OnConnection, Opened, PerConnection, Routes, UntilItEnds};
 use nessa_session_view::domain::ConversationId;
 
 use crate::terminal::{TerminalHost, TerminalHub, TerminalLink};

@@ -1,16 +1,20 @@
 use async_trait::async_trait;
 use base64::{engine::general_purpose::STANDARD, Engine};
+use nessa_contract_desk::methods::{
+    TerminalAttach, TerminalDetach, TerminalFit, TerminalFocus, TerminalHistory, TerminalInput,
+    TerminalList,
+};
+use nessa_contract_desk::methods::{
+    TerminalAttachError, TerminalDetachError, TerminalFitError, TerminalFocusError,
+    TerminalHistoryError, TerminalInputError, TerminalListError,
+};
+use nessa_contract_desk::shapes::{
+    TerminalDetachParams, TerminalHistoryParams, TerminalInputParams, TerminalListResult,
+    TerminalViewParams,
+};
 use nessa_gateway_frame::{Caller, Handle, Refused};
+use nessa_product_values::shapes::EmptyResult;
 use nessa_product_values::{NoParams, SharedRefusal};
-use nessa_protocol::product::generated::{
-    EmptyResult, TerminalDetachParams, TerminalHistoryParams, TerminalInputParams,
-    TerminalListResult, TerminalViewParams,
-};
-use nessa_protocol::product::methods::{
-    TerminalAttach, TerminalAttachError, TerminalDetach, TerminalDetachError, TerminalFit,
-    TerminalFitError, TerminalFocus, TerminalFocusError, TerminalHistory, TerminalHistoryError,
-    TerminalInput, TerminalInputError, TerminalList, TerminalListError,
-};
 
 use super::refusals::OfAView;
 use super::shapes::{size, summary};

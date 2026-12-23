@@ -8,8 +8,8 @@ use nessa_issues::application::{
     IssueSources, RunnerState, SourceError, SourceKind, SourceRefused, SourceState, SourceView,
 };
 use nessa_issues::domain::{GithubRepo, ProjectId};
-use nessa_protocol::product::generated as wire;
-use nessa_protocol::product::generated::IssueErrorCode as Code;
+
+use nessa_contract_work::shapes::IssueErrorCode as Code;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use std::sync::Arc;
 
@@ -29,7 +29,7 @@ pub(super) async fn dispatch(
     let Some(sources) = sources else {
         return Some(failure(
             &frame.id,
-            wire::IssueErrorCode::IssuesUnavailable.as_str(),
+            nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable.as_str(),
         ));
     };
     let call = Call {
@@ -58,19 +58,25 @@ struct Call<'a> {
     frame: &'a RequestFrame,
 }
 
-type Answer = Result<serde_json::Value, wire::IssueErrorCode>;
+type Answer = Result<serde_json::Value, nessa_contract_work::shapes::IssueErrorCode>;
 
 fn json<T: serde::Serialize>(value: &T) -> Answer {
-    serde_json::to_value(value).map_err(|_| wire::IssueErrorCode::IssuesUnavailable)
+    serde_json::to_value(value)
+        .map_err(|_| nessa_contract_work::shapes::IssueErrorCode::IssuesUnavailable)
 }
 
 impl Call<'_> {
-    fn params<T: serde::de::DeserializeOwned>(&self) -> Result<T, wire::IssueErrorCode> {
+    fn params<T: serde::de::DeserializeOwned>(
+        &self,
+    ) -> Result<T, nessa_contract_work::shapes::IssueErrorCode> {
         serde_json::from_value(self.frame.params.clone())
-            .map_err(|_| wire::IssueErrorCode::InvalidRequest)
+            .map_err(|_| nessa_contract_work::shapes::IssueErrorCode::InvalidRequest)
     }
 
-    async fn admitted(&self, project: &ProjectId) -> Result<bool, wire::IssueErrorCode> {
+    async fn admitted(
+        &self,
+        project: &ProjectId,
+    ) -> Result<bool, nessa_contract_work::shapes::IssueErrorCode> {
         super::issues::project_allowed(
             self.state,
             self.session,
@@ -82,8 +88,12 @@ impl Call<'_> {
         .await
     }
 
-    async fn project(&self, id: &str) -> Result<ProjectId, wire::IssueErrorCode> {
-        let project = ProjectId::new(id).map_err(|_| wire::IssueErrorCode::InvalidRequest)?;
+    async fn project(
+        &self,
+        id: &str,
+    ) -> Result<ProjectId, nessa_contract_work::shapes::IssueErrorCode> {
+        let project = ProjectId::new(id)
+            .map_err(|_| nessa_contract_work::shapes::IssueErrorCode::InvalidRequest)?;
         if self.admitted(&project).await? {
             self.sources
                 .arm(self.owner.clone(), project.clone())
@@ -97,13 +107,13 @@ impl Call<'_> {
             .await
         {
             Ok(true) => Ok(project),
-            Ok(false) => Err(wire::IssueErrorCode::IssueNotPermitted),
+            Ok(false) => Err(nessa_contract_work::shapes::IssueErrorCode::IssueNotPermitted),
             Err(error) => Err(refused(error)),
         }
     }
 
     async fn read(&self) -> Answer {
-        let params: wire::IssueReadSourceParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueReadSourceParams = self.params()?;
         let project = self.project(&params.project_id).await?;
         let view = self
             .sources
@@ -160,7 +170,7 @@ impl Call<'_> {
     }
 
     async fn set(&self) -> Answer {
-        let params: wire::IssueSetSourceParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueSetSourceParams = self.params()?;
         if params.source.kind == "provider" {
             if params.source.repository.is_some()
                 || serde_json::to_value(&params).ok().as_ref() != Some(&self.frame.params)
@@ -249,12 +259,12 @@ impl Call<'_> {
     }
 
     async fn sync(&self) -> Answer {
-        let params: wire::IssueSyncParams = self.params()?;
+        let params: nessa_contract_work::shapes::IssueSyncParams = self.params()?;
         if self.frame.params.get("providerSourceVersion").is_some() {
             let status = super::provider_board::sync(self.state, self.session, self.frame)
                 .await
                 .map_err(provider_error)?;
-            return json(&wire::IssueSyncResult { status });
+            return json(&nessa_contract_work::shapes::IssueSyncResult { status });
         }
         let _steady = self.state.owner_moves().steady().await;
         let project = self.project(&params.project_id).await?;
@@ -263,7 +273,7 @@ impl Call<'_> {
             .sync(self.owner.clone(), project)
             .await
             .map_err(refused)?;
-        json(&wire::IssueSyncResult {
+        json(&nessa_contract_work::shapes::IssueSyncResult {
             status: sync_status(&view),
         })
     }
@@ -278,21 +288,21 @@ fn provider_error(code: &str) -> Code {
 }
 
 pub(super) fn repository(
-    source: &wire::IssueSource,
-) -> Result<Option<GithubRepo>, wire::IssueErrorCode> {
+    source: &nessa_product_values::shapes::IssueSource,
+) -> Result<Option<GithubRepo>, nessa_contract_work::shapes::IssueErrorCode> {
     if source.provider_id.is_some() {
-        return Err(wire::IssueErrorCode::InvalidRequest);
+        return Err(nessa_contract_work::shapes::IssueErrorCode::InvalidRequest);
     }
     match (source.kind.as_str(), source.repository.as_deref()) {
         ("nessa", None) => Ok(None),
         ("github", Some(repository)) => GithubRepo::parse(repository)
             .map(Some)
-            .map_err(|_| wire::IssueErrorCode::InvalidRequest),
-        _ => Err(wire::IssueErrorCode::InvalidRequest),
+            .map_err(|_| nessa_contract_work::shapes::IssueErrorCode::InvalidRequest),
+        _ => Err(nessa_contract_work::shapes::IssueErrorCode::InvalidRequest),
     }
 }
 
-pub(super) fn refused(refusal: SourceRefused) -> wire::IssueErrorCode {
+pub(super) fn refused(refusal: SourceRefused) -> nessa_contract_work::shapes::IssueErrorCode {
     match refusal {
         SourceRefused::NotExternal => Code::IssueProjectNotExternal,
         SourceRefused::Pending => Code::IssueSourcePending,
@@ -311,7 +321,7 @@ fn millis(value: i64) -> u64 {
     u64::try_from(value).unwrap_or(0)
 }
 
-pub(super) fn source_view(view: &SourceView) -> wire::IssueSourceView {
+pub(super) fn source_view(view: &SourceView) -> nessa_product_values::shapes::IssueSourceView {
     let (kind, repository, repository_id) = match &view.kind {
         SourceKind::Nessa => ("nessa", None, None),
         SourceKind::Provider(_) => ("provider", None, None),
@@ -321,7 +331,7 @@ pub(super) fn source_view(view: &SourceView) -> wire::IssueSourceView {
             Some(github.repo_id),
         ),
     };
-    wire::IssueSourceView {
+    nessa_product_values::shapes::IssueSourceView {
         kind: kind.to_owned(),
         repository,
         repository_id,
@@ -333,9 +343,9 @@ pub(super) fn source_view(view: &SourceView) -> wire::IssueSourceView {
     }
 }
 
-pub(super) fn sync_status(view: &SourceView) -> wire::IssueSyncStatus {
+pub(super) fn sync_status(view: &SourceView) -> nessa_contract_work::shapes::IssueSyncStatus {
     let row = view.row.as_ref();
-    wire::IssueSyncStatus {
+    nessa_contract_work::shapes::IssueSyncStatus {
         state: match view.runner {
             RunnerState::Off => "off",
             RunnerState::Idle => "idle",
@@ -351,8 +361,11 @@ pub(super) fn sync_status(view: &SourceView) -> wire::IssueSyncStatus {
     }
 }
 
-pub(super) fn source_result(project: &ProjectId, view: &SourceView) -> wire::IssueSourceResult {
-    wire::IssueSourceResult {
+pub(super) fn source_result(
+    project: &ProjectId,
+    view: &SourceView,
+) -> nessa_contract_work::shapes::IssueSourceResult {
+    nessa_contract_work::shapes::IssueSourceResult {
         available_provider: None,
         project_id: project.as_str().to_owned(),
         source: source_view(view),
@@ -362,7 +375,7 @@ pub(super) fn source_result(project: &ProjectId, view: &SourceView) -> wire::Iss
 
 pub(super) enum CreateRefused {
     Invalid,
-    Source(wire::ChannelErrorCode),
+    Source(nessa_product_values::shapes::ChannelErrorCode),
     Channel(crate::conversation::application::ChannelError),
 }
 
@@ -372,16 +385,16 @@ pub(super) async fn create_channel(
     owner: Owner,
     request_id: String,
     request: crate::conversation::domain::ChannelRequest,
-    issues: Option<&wire::IssueSource>,
+    issues: Option<&nessa_product_values::shapes::IssueSource>,
 ) -> Result<
     (
         crate::conversation::domain::Channel,
-        Option<wire::IssueSourceView>,
+        Option<nessa_product_values::shapes::IssueSourceView>,
     ),
     CreateRefused,
 > {
     use crate::conversation::application::ConversationService;
-    use wire::ChannelErrorCode as Code;
+    use nessa_product_values::shapes::ChannelErrorCode as Code;
     let conversations = state
         .conversation
         .service
@@ -443,8 +456,8 @@ pub(super) async fn create_channel(
     Ok((channel, view.as_ref().map(source_view)))
 }
 
-fn channel_code(refusal: SourceRefused) -> wire::ChannelErrorCode {
-    use wire::ChannelErrorCode as Code;
+fn channel_code(refusal: SourceRefused) -> nessa_product_values::shapes::ChannelErrorCode {
+    use nessa_product_values::shapes::ChannelErrorCode as Code;
     match refusal {
         SourceRefused::Source(SourceError::NotFound) => Code::ChannelIssuesSourceNotFound,
         SourceRefused::Source(SourceError::NotConnected) => Code::ChannelIssuesSourceNotConnected,

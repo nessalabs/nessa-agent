@@ -5,7 +5,7 @@ use nessa_aws_setup::application::{
     Change, ChangeAction, Desk, DeskError, DeskView, Form, Press, StackError,
 };
 use nessa_aws_setup::domain::{Failure, Offer, Profile, ProfileKind, Step};
-use nessa_protocol::product::generated::{
+use nessa_contract_machines::shapes::{
     AwsChange, AwsChangeAction, AwsProfile, AwsProfileKind, AwsProfilesResult, AwsSetupBeginParams,
     AwsSetupCloseParams, AwsSetupErrorCode, AwsSetupGatewayParams, AwsSetupGatewayResult,
     AwsSetupOffer, AwsSetupPlanParams, AwsSetupPressParams, AwsSetupReadResult, AwsSetupResult,

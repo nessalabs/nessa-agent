@@ -15,6 +15,7 @@ terminals = []
 terminal-engine = ["dep:pty-runtime", "dep:pty-runtime-infrastructure"]
 
 [dependencies]
+nessa-contract-desk = { path = "../nessa-contract-desk" }
 nessa-auth = { path = "../nessa-auth" }
 nessa-client-core = { path = "../nessa-client-core", default-features = false }
 nessa-gateway-frame = { path = "../nessa-gateway-frame" }
