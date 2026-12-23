@@ -1,4 +1,4 @@
-import { workPermissions } from "@nessa/client"
+import { readPermissions, workPermissions } from "@nessa/client"
 import { describe, expect, it } from "vitest"
 import {
   cleanName,
@@ -141,16 +141,24 @@ describe("outside keys in the gateway's list", () => {
 
   it("lists only live outside principals, with their names and scopes, newest first", () => {
     const keys = outsideKeysOf([
-      credential("a", outsidePrincipal("1", "Board", 256), ["server.read"], 5),
+      credential(
+        "a",
+        outsidePrincipal("1", "Board", 256),
+        ["agents.read", "machines.read"],
+        5,
+      ),
       credential(
         "b",
         outsidePrincipal("2", "Reader: two", 256),
-        ["conversation.read", ...workPermissions, "server.read"],
+        [...workPermissions, ...readPermissions],
         9,
       ),
-      credential("c", "phone", ["conversation.read"]),
+      credential("c", "phone", ["sessions.history"]),
       {
-        ...credential("d", outsidePrincipal("3", "Gone", 256), ["server.read"]),
+        ...credential("d", outsidePrincipal("3", "Gone", 256), [
+          "agents.read",
+          "machines.read",
+        ]),
         revokedAt: 3,
       },
       credential("e", outsidePrincipal("4", "Odd", 256), ["sessions.change"]),
@@ -164,8 +172,7 @@ describe("outside keys in the gateway's list", () => {
 
   it("issues the grants each scope names, on this gateway only", () => {
     expect(grantsFor("chats", "org", "gw").map((grant) => grant.action)).toEqual([
-      "server.read",
-      "conversation.read",
+      ...readPermissions,
       ...workPermissions,
     ])
     expect(cleanName(` a\u0007b ${"x".repeat(80)}`)).toHaveLength(60)

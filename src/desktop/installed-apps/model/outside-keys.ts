@@ -26,10 +26,16 @@ export type OutsideScope = "health" | "chats"
 export const OUTSIDE_SCOPES: readonly OutsideScope[] = ["health", "chats"]
 
 const ACTIONS: Record<OutsideScope, readonly string[]> = {
-  health: ["server.read"],
+  health: ["machines.read", "agents.read"],
   chats: [
-    "server.read",
-    "conversation.read",
+    "agents.read",
+    "artifacts.read",
+    "docs.read",
+    "machines.read",
+    "plugins.read",
+    "records.read",
+    "sessions.history",
+    "voice.read",
     "agents.change",
     "artifacts.change",
     "docs.change",
@@ -37,6 +43,7 @@ const ACTIONS: Record<OutsideScope, readonly string[]> = {
     "issues.read",
     "organization.change",
     "organization.read",
+    "organization.visit",
     "plugins.change",
     "projects.change",
     "projects.read",

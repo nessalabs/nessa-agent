@@ -68,7 +68,7 @@ it("follows credential pages and refuses a non-advancing continuation", async ()
     expiresAt: null,
     revokedAt: null,
     grants: Array.from({ length: 17 }, (_, i) => ({
-      action: "conversation.read",
+      action: "sessions.history",
       resource: { organizationId: "org", id: `conversation-${i}` },
     })),
   })

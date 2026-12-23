@@ -3,7 +3,7 @@ use super::*;
 pub(super) async fn library() -> SubscriptionFixture {
     let fixture = SubscriptionFixture::new().await;
     crate::conversation_test_support::bind_memory_artifacts(&fixture.service);
-    let allowed = nessa_types::permissions::work_and(&["conversation.read", "server.read"]);
+    let allowed = nessa_types::permissions::person_and(&[]);
     grants(&fixture.authority, &allowed);
     fixture
 }

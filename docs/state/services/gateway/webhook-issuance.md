@@ -98,7 +98,7 @@ stateDiagram-v2
     Receipt --> Original: Matching committed request
     Receipt --> Validate: No earlier receipt
     Validate --> Refused: Invalid linkage, resource, capacity or Cedar refusal
-    Validate --> Commit: Cedar permits integration member and conversation.read
+    Validate --> Commit: Cedar permits integration member and sessions.history
     Commit --> Refused: Durable write unavailable
     Commit --> Issued: Credential, verifier, receipt and audit commit together
     Original --> [*]: Current metadata and original transitions without secret
@@ -109,7 +109,7 @@ stateDiagram-v2
 The server-selected `CredentialIssuePurpose::Webhook` maps to `WebhookIssue`.
 The existing `GrantPolicyEvaluator` asks Cedar who may receive the credential
 and which grants it may hold. The webhook forbids permit only an integration
-member with `conversation.read`; the existing member/admin policies own the role
+member with `sessions.history`; the existing member/admin policies own the role
 decision. The registry owns identity linkage, audience, resource validation,
 receipt capacity, durable mutation and transition evidence. Destination or MAC
 key possession supplies no authority.

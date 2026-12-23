@@ -87,7 +87,7 @@ route serves a kept answer and never starts a process.
     setup open; whether and when to probe is the gateway's timer, so however
     many reads arrive the rate does not change, and with setup closed an agent
     that stays signed out or missing is never asked about again;
-  - the authenticated `agents.runtimeStatus` read (Cedar `server.read`), which
+  - the authenticated `agents.runtimeStatus` read (Cedar `agents.read`), which
     the desktop's setup sends before reading the route so "Check again" right
     after signing in is current. However often it is called, at most one probe
     runs and one waits behind it, and a person who can read the gateway can

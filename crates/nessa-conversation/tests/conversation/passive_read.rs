@@ -410,7 +410,7 @@ struct ConversationReadGrant;
 
 impl PassiveReadGrants for ConversationReadGrant {
     fn grant(&self, _: PassiveRead) -> Option<&'static str> {
-        Some("conversation.read")
+        Some("sessions.history")
     }
 }
 
@@ -429,7 +429,7 @@ fn access() -> Access {
             100,
             200,
             vec![Grant::new(
-                Action::new("conversation.read").unwrap(),
+                Action::new("sessions.history").unwrap(),
                 resource,
             )],
         )

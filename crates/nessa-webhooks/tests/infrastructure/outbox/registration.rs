@@ -101,7 +101,7 @@ impl Registered {
                 audience_id: "gateway".into(),
                 issued_at: 10,
                 expires_at: Some(100),
-                grants: vec![grant("conversation.read")],
+                grants: vec![grant("sessions.history")],
             },
             config: RegistrationConfig {
                 destination: Destination::parse("https://recipient.test/private-only-fixture")

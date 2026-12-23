@@ -1161,7 +1161,7 @@ mod tests {
                 issued_at: 1,
                 expires_at: None,
                 grants: vec![CredentialGrantDto {
-                    action: "server.read".into(),
+                    action: "machines.read".into(),
                     resource: ResourceDto {
                         organization_id: org_b.as_str().to_owned(),
                         id: "gateway".into(),
@@ -1442,7 +1442,7 @@ mod tests {
                 issued_at: 1,
                 expires_at: None,
                 grants: vec![CredentialGrantDto {
-                    action: "server.read".into(),
+                    action: "machines.read".into(),
                     resource: ResourceDto {
                         organization_id: org_b.as_str().to_owned(),
                         id: "gateway".into(),
@@ -1747,7 +1747,7 @@ mod tests {
                 issued_at: 1,
                 expires_at: None,
                 grants: vec![CredentialGrantDto {
-                    action: "server.read".into(),
+                    action: "machines.read".into(),
                     resource: ResourceDto {
                         organization_id: org_b.as_str().to_owned(),
                         id: "gateway".into(),
@@ -1988,7 +1988,7 @@ mod tests {
                 issued_at: 1,
                 expires_at: None,
                 grants: vec![CredentialGrantDto {
-                    action: "server.read".into(),
+                    action: "machines.read".into(),
                     resource: ResourceDto {
                         organization_id: org_b.as_str().to_owned(),
                         id: "gateway".into(),
@@ -2335,7 +2335,7 @@ mod tests {
                 issued_at: 1,
                 expires_at: None,
                 grants: vec![CredentialGrantDto {
-                    action: "server.read".into(),
+                    action: "machines.read".into(),
                     resource: ResourceDto {
                         organization_id: org_b.as_str().to_owned(),
                         id: "gateway".into(),
@@ -2594,7 +2594,7 @@ mod tests {
                 issued_at: 1,
                 expires_at: None,
                 grants: vec![CredentialGrantDto {
-                    action: "server.read".into(),
+                    action: "machines.read".into(),
                     resource: ResourceDto {
                         organization_id: org_b.as_str().to_owned(),
                         id: "gateway".into(),
@@ -3036,7 +3036,7 @@ mod tests {
                 issued_at: 1,
                 expires_at: None,
                 grants: vec![CredentialGrantDto {
-                    action: "server.read".into(),
+                    action: "machines.read".into(),
                     resource: ResourceDto {
                         organization_id: org_b.as_str().to_owned(),
                         id: "gateway".into(),
@@ -3398,7 +3398,7 @@ mod tests {
                 issued_at: 1,
                 expires_at: None,
                 grants: vec![CredentialGrantDto {
-                    action: "server.read".into(),
+                    action: "machines.read".into(),
                     resource: ResourceDto {
                         organization_id: org_b.as_str().to_owned(),
                         id: "gateway".into(),
@@ -3748,7 +3748,7 @@ mod tests {
                 issued_at: 1,
                 expires_at: None,
                 grants: vec![CredentialGrantDto {
-                    action: "server.read".into(),
+                    action: "machines.read".into(),
                     resource: ResourceDto {
                         organization_id: org_b.as_str().to_owned(),
                         id: "gateway".into(),
@@ -4071,7 +4071,7 @@ mod tests {
                 issued_at: 1,
                 expires_at: None,
                 grants: vec![CredentialGrantDto {
-                    action: "server.read".into(),
+                    action: "machines.read".into(),
                     resource: ResourceDto {
                         organization_id: org_b.as_str().to_owned(),
                         id: "gateway".into(),

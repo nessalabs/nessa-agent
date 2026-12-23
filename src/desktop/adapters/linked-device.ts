@@ -1,4 +1,9 @@
-import { ownerPhonePermissions, type CredentialMetadata } from "@nessa/client"
+import {
+  knownPermissions,
+  ownerPhonePermissions,
+  pairedReaderPermissions,
+  type CredentialMetadata,
+} from "@nessa/client"
 import { isOutsidePrincipal } from "../installed-apps/model/outside-keys"
 import type { LinkedDevice } from "../model/linked-device"
 
@@ -13,13 +18,13 @@ export function linkedDeviceOf(
     isOutsidePrincipal(credential.principalId)
   )
     return undefined
-  const actions = credential.grants.map((grant) => grant.action).join(" ")
-  const access = ACCESS.get(actions)
+  const access = accessOf(credential.grants.map((grant) => grant.action))
   return access && { credentialId: credential.id, issuedAt: credential.issuedAt, access }
 }
 
-const ACCESS = new Map<string, LinkedDevice["access"]>([
-  [ownerPhonePermissions.join(" "), "full"],
-  ["conversation.read", "shared"],
-  ["conversation.read conversation.write server.read", "outdated"],
-])
+function accessOf(actions: readonly string[]): LinkedDevice["access"] | undefined {
+  const words = actions.join(" ")
+  if (words === ownerPhonePermissions.join(" ")) return "full"
+  if (words === pairedReaderPermissions.join(" ")) return "shared"
+  return actions.some((action) => knownPermissions.has(action)) ? undefined : "outdated"
+}

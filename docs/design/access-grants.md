@@ -96,7 +96,7 @@ Policy bundles, each the decider for its question:
 
 | Question | Bundle |
 | --- | --- |
-| Which grants a credential may hold, and who may be issued one | `crates/nessa-auth/src/adapters/cedar/policies.cedar` (`hold.peer` allows a gateway `conversation.read` and `environment.serve`) |
+| Which grants a credential may hold, and who may be issued one | `crates/nessa-auth/src/adapters/cedar/policies.cedar` (`hold.peer` allows a gateway `sessions.history`, `artifacts.read` and `environment.serve`) |
 | What the owner may do with a conversation | `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/ownership.cedar` |
 | What a paired reader may do | `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/readers.cedar` |
 | Who may share | `crates/nessa-conversation-stores/src/infrastructure/access_policy/cedar/shares.cedar` |
@@ -144,7 +144,7 @@ change of policy applies to the next turn.
 ### Peer gateways and environment peers (#705, #706)
 
 [Peer gateways](auth/peer-gateways.md) enroll a gateway principal with
-`conversation.read` only. The owner then shares conversations one id at a
+`sessions.history` and `artifacts.read` only. The owner then shares conversations one id at a
 time. A peer gets no catalogue-wide change notices, because they would cover
 the owner's whole catalogue. The peer polls.
 
@@ -223,7 +223,7 @@ policy engine, a new crate, or a grant-by-list.
 | `paired.peer_gateway` | Not in this build's Cedar policies. `grant.comment` and `grant.drive` require the capability. A gateway principal is admitted by that capability. Startup does not delete the id out of an older conversation file. An older grant store is refused whole. That refusal does not open or delete the conversation file. |
 | A stored Drive role that a peer cannot use | `conversation.share` asks those permits before it writes. A denial writes nothing and returns the policy ids. The use case does not match a gateway principal on its own. The same permits deny a hand-built row at admission. |
 | `share_grants` key `(receiver_id, conversation_id)` | This build writes `(subject_kind, subject_id, resource_kind, resource_id)`. A paired device or gateway uses subject kind `receiver` and its receiver id, so two devices of one owner stay two rows. An integration or a later agent uses subject kind `principal`. One integration principal has one active webhook registration. The same-person link is not the subject. The directory slice does not change the key. A directory resource is minted once per `(environment, canonical path)`, and later subject grants on that same directory reuse it; there is no marker file. The grant store is its own file. A grant store at any other version is refused and not rewritten. Old `share_grants` rows left in the conversation file are not read and are not migrated. Refusing or deleting the grant store leaves conversations, deletions, and summaries in place. |
-| Credential `conversation.read`, the permissions of a person's own work, `environment.serve` | Stay. They say whether this credential may read, may be the conversation authority, or may serve. They do not name a conversation or a directory. `hold.peer` stays as written. |
+| Credential `sessions.history`, `artifacts.read`, the permissions of a person's own work, `environment.serve` | Stay. They say whether this credential may read, may be the conversation authority, or may serve. They do not name a conversation or a directory. `hold.peer` stays as written. |
 | `grants.json` on the environment | Stays on that machine, so the gateway cannot widen it. The same capability and constraint words. `domain::unwritten` stays the default facts (an absent ssh entry is the host's own set; an absent dialed gateway is empty). |
 | Gateway `denyPrograms` / `allowPrograms` | Stay the host's own program list in `commands.cedar`. A grant's command rules are a further constraint, deny wins. |
 | Remembered permission rules | Stay the owner's. `rules.cedar` already refuses a grant. |
@@ -467,7 +467,7 @@ one conversation with `conversation.subscribe`. The frame's cursor is
 applied. A new incarnation replaces the view. `cursor_ahead` is refused.
 A lagging subscriber resumes from `lastDelivered`
 ([record subscriptions](record-subscriptions.md)). A paired session is
-admitted on `conversation.read` by `admit_paired_follow`, and the
+admitted on `sessions.history` by `admit_paired_follow`, and the
 conversation is the share check.
 
 The live-follow slice opens two subscriptions on the grantor, both on the
@@ -621,7 +621,7 @@ This section does not add a delivery state.
 
 A webhook is an integration principal the owner issues with
 `credential.issue`. The registration stores an HTTPS URL and a 32-byte mac
-key. The credential holds `conversation.read`. It has no product socket and
+key. The credential holds `sessions.history` and `artifacts.read`. It has no product socket and
 no receiver binding: a receiver binding is what pairing creates, and a
 session that presented one would be admitted as a paired reader.
 

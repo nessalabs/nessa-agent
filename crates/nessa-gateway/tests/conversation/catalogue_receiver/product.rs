@@ -102,7 +102,7 @@ impl Owners {
                 AudienceId::new("gateway").unwrap(),
                 100,
                 200,
-                nessa_types::permissions::work_and(&["conversation.read", "server.read"])
+                nessa_types::permissions::person_and(&[])
                     .into_iter()
                     .map(|action| {
                         Grant::new(
@@ -464,9 +464,9 @@ async fn gateway_child() {
                     let principal = PrincipalId::new(owner).unwrap();
                     let credential = CredentialId::new(format!("{owner}-phone")).unwrap();
                     let grants = if read {
-                        nessa_types::permissions::work_and(&["conversation.read", "server.read"])
+                        nessa_types::permissions::person_and(&[])
                     } else {
-                        nessa_types::permissions::work_and(&["server.read"])
+                        nessa_types::permissions::work_and(&["machines.read", "agents.read"])
                     };
                     owners
                         .snapshots

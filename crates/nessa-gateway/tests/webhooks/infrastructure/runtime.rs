@@ -63,7 +63,7 @@ fn member_issue() -> IssueCredentialRequest {
         audience_id: "gateway".into(),
         issued_at: 1,
         expires_at: None,
-        grants: vec![grant("conversation.read")],
+        grants: vec![grant("sessions.history")],
     }
 }
 struct Time;

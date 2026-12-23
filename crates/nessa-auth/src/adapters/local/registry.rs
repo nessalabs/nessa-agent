@@ -53,7 +53,7 @@ use nessa_deployment::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fmt,
     fs::File,
     io::{self, Read, Write},
@@ -2185,6 +2185,7 @@ fn decode_registry(
     }
     validate_registry(&registry, config, grants)
         .map_err(|fault| invalid_registry(root, path, fault))?;
+    warn_of_unknown_permissions(&registry, grants);
     Ok((registry, converted))
 }
 
@@ -2559,7 +2560,7 @@ fn validate_registry(
                 Some(TransitionCauseDto::Issued { .. }) => IssuePath::StoredOnLoad,
                 _ => return Err(LocalStoreError::Corrupt),
             };
-            validate_grants(
+            validate_stored_grants(
                 grants,
                 &credential.metadata,
                 kind,
@@ -2916,6 +2917,56 @@ fn validate_grants(
         return Err(LocalStoreError::Conflict);
     }
     Ok(())
+}
+
+fn validate_stored_grants(
+    grants: &dyn GrantPolicyEvaluator,
+    metadata: &CredentialMetadataDto,
+    kind: PrincipalKind,
+    gateway_id: &str,
+    path: IssuePath,
+) -> Result<(), LocalStoreError> {
+    let credential = domain_credential(metadata)?;
+    if credential.grants().is_empty() {
+        return Err(LocalStoreError::Conflict);
+    }
+    for grant in credential.grants() {
+        let kept = grant.resource().id().as_str() == gateway_id
+            && (grants.may_hold(kind, grant, path) == Ok(Decision::Allow)
+                || grants.knows(grant) == Ok(false));
+        if !kept {
+            return Err(LocalStoreError::Conflict);
+        }
+    }
+    Ok(())
+}
+
+fn warn_of_unknown_permissions(registry: &Registry, grants: &dyn GrantPolicyEvaluator) {
+    let unknown = unknown_permissions(registry, grants);
+    if !unknown.is_empty() {
+        tracing::warn!(
+            permissions = ?unknown,
+            "stored credentials hold permissions this gateway does not know; they allow nothing"
+        );
+    }
+}
+
+fn unknown_permissions(registry: &Registry, grants: &dyn GrantPolicyEvaluator) -> BTreeSet<String> {
+    let mut words = BTreeMap::new();
+    for credential in &registry.credentials {
+        let Ok(credential) = domain_credential(&credential.metadata) else {
+            continue;
+        };
+        for grant in credential.grants() {
+            words
+                .entry(grant.action().as_str().to_owned())
+                .or_insert_with(|| grants.knows(grant) == Ok(false));
+        }
+    }
+    words
+        .into_iter()
+        .filter_map(|(word, unknown)| unknown.then_some(word))
+        .collect()
 }
 
 fn issue_fingerprint(
@@ -3356,7 +3407,9 @@ mod tests {
         let path = root.path().join("pairing/credentials.v1.json");
         let store = open_store(&path).unwrap();
         let mut request = bootstrap();
-        request.grants.push(grant("org-1", "conversation.read"));
+        request
+            .grants
+            .extend(nessa_types::permissions::PAIRED_READER.map(|action| grant("org-1", action)));
         let bootstrap = store.bootstrap(request).unwrap();
         let clock = Time(110_000);
         let audience = AudienceId::new("gateway-1").unwrap();
@@ -3606,7 +3659,7 @@ mod tests {
                 "nessa-panel",
                 "req-1".into(),
                 "cred-1".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 100,
                 None,
             ),
@@ -3886,7 +3939,7 @@ mod tests {
             audience_id: "gateway-1".into(),
             issued_at: 110,
             expires_at: Some(190),
-            grants: vec![grant("org-1", "server.read")],
+            grants: vec![grant("org-1", "machines.read")],
         };
         assert!(matches!(
             store.issue_sync(request.clone()).unwrap(),
@@ -3938,10 +3991,14 @@ mod tests {
         } = issue(
             "nessa-panel",
             "chat-one",
-            nessa_types::permissions::work_and(&["server.read", "credential.manage"])
-                .into_iter()
-                .map(Into::into)
-                .collect(),
+            nessa_types::permissions::work_and(&[
+                "machines.read",
+                "agents.read",
+                "credential.manage",
+            ])
+            .into_iter()
+            .map(Into::into)
+            .collect(),
         )
         else {
             panic!("new credential")
@@ -3950,7 +4007,11 @@ mod tests {
         assert_eq!(metadata.principal_id, "surface:nessa-panel");
         let IssueCredentialOutcome::Issued {
             evidence: plugin, ..
-        } = issue("plugin", "plugin-one", vec!["server.read".into()])
+        } = issue(
+            "plugin",
+            "plugin-one",
+            vec!["machines.read".into(), "agents.read".into()],
+        )
         else {
             panic!("new credential")
         };
@@ -3976,7 +4037,11 @@ mod tests {
                 ("surface:plugin".into(), MembershipRoleDto::Member),
             ]
         );
-        issue("nessa-panel", "chat-two", vec!["server.read".into()]);
+        issue(
+            "nessa-panel",
+            "chat-two",
+            vec!["machines.read".into(), "agents.read".into()],
+        );
         assert!(roles()
             .iter()
             .all(|(_, role)| *role == MembershipRoleDto::Member));
@@ -4041,25 +4106,36 @@ mod tests {
     }
 
     #[test]
-    fn spec_authz_007_an_old_owner_credential_loads_and_recovers() {
+    fn spec_authz_009_a_credential_with_an_unknown_word_loads_and_recovers() {
         let root = tempfile::tempdir().unwrap();
         let path = root.path().join("owner/credentials.v1.json");
         let store = open_store(&path).unwrap();
         let mut earlier = bootstrap();
-        earlier.grants = ["server.read", "sessions.change", "credential.manage"]
+        earlier.grants = ["machines.read", "sessions.change", "credential.manage"]
             .map(|action| grant("org-1", action))
             .into();
         earlier.expires_at = None;
         let original = store.bootstrap(earlier).unwrap();
         drop(store);
         let text = std::fs::read_to_string(&path).unwrap();
-        let old = text.replace("\"sessions.change\"", "\"conversation.write\"");
+        let old = text.replace("\"sessions.change\"", "\"nobody.used\"");
         assert_ne!(text, old);
         std::fs::write(&path, old).unwrap();
         let store = open_store(&path).unwrap();
+        assert_eq!(
+            unknown_permissions(
+                store.published.read().unwrap().as_ref().unwrap(),
+                store.grants.as_ref()
+            ),
+            BTreeSet::from(["nobody.used".to_owned()])
+        );
         let audience = AudienceId::new("gateway-1").unwrap();
         assert!(ready(store.verify(&original.evidence, &audience)).is_ok());
-        let current = nessa_types::permissions::work_and(&["server.read", "credential.manage"]);
+        let current = nessa_types::permissions::work_and(&[
+            "machines.read",
+            "agents.read",
+            "credential.manage",
+        ]);
         let recovered = store
             .recover_owner("owner-current".into(), &current, 150, None)
             .unwrap();
@@ -4078,18 +4154,18 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let store = open_store(root.path().join("owner/credentials.v1.json")).unwrap();
         let mut earlier = bootstrap();
-        earlier.grants = nessa_types::permissions::work_and(&["server.read", "credential.manage"])
-            .into_iter()
-            .map(|action| grant("org-1", action))
-            .collect();
+        earlier.grants = nessa_types::permissions::work_and(&[
+            "machines.read",
+            "agents.read",
+            "credential.manage",
+        ])
+        .into_iter()
+        .map(|action| grant("org-1", action))
+        .collect();
         earlier.expires_at = None;
         let original = store.bootstrap(earlier).unwrap();
         let identity = store.identity().unwrap();
-        let current = nessa_types::permissions::work_and(&[
-            "server.read",
-            "conversation.read",
-            "credential.manage",
-        ]);
+        let current = nessa_types::permissions::person_and(&["credential.manage"]);
         let recovered = store
             .recover_owner("owner-current".into(), &current, 150, None)
             .unwrap();
@@ -4137,10 +4213,7 @@ mod tests {
         request.expires_at = None;
         let original = store.bootstrap(request).unwrap();
         let before = fs::read(&path).unwrap();
-        for actions in [
-            &nessa_types::permissions::work_and(&["server.read", "conversation.read"])[..],
-            &[],
-        ] {
+        for actions in [&nessa_types::permissions::person_and(&[])[..], &[]] {
             assert!(matches!(
                 store.recover_owner("owner-narrow".into(), actions, 150, None),
                 Err(LocalStoreError::Conflict)
@@ -4185,7 +4258,7 @@ mod tests {
             issued_at: 120,
             expires_at: None,
             revoked_at: None,
-            grants: vec![grant(&organization_id, "server.read")],
+            grants: vec![grant(&organization_id, "machines.read")],
         };
         next.revision += 1;
         record_transition(
@@ -4220,7 +4293,7 @@ mod tests {
                     "panel",
                     request.into(),
                     id.into(),
-                    vec!["server.read".into()],
+                    vec!["machines.read".into(), "agents.read".into()],
                     at,
                     None,
                 )
@@ -4289,7 +4362,7 @@ mod tests {
                 "panel",
                 "panel-1".into(),
                 "panel-token-1".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 300,
                 None,
             )
@@ -4303,7 +4376,7 @@ mod tests {
                 "panel",
                 "panel-2".into(),
                 "panel-token-2".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 200,
                 None,
             )
@@ -4343,7 +4416,7 @@ mod tests {
                 "panel",
                 "panel-3".into(),
                 "panel-token-3".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 900,
                 None,
             )
@@ -4382,7 +4455,7 @@ mod tests {
                 "one",
                 "one".into(),
                 "one".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 110,
                 None,
             )
@@ -4393,7 +4466,7 @@ mod tests {
                 "two",
                 "two".into(),
                 "two".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 110,
                 None
             ),
@@ -4405,7 +4478,7 @@ mod tests {
                 "one",
                 "one".into(),
                 "one".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 110,
                 None
             ),
@@ -4684,7 +4757,7 @@ mod tests {
             audience_id: "gateway-1".into(),
             issued_at: 120,
             expires_at: None,
-            grants: vec![grant("org-1", "server.read")],
+            grants: vec![grant("org-1", "machines.read")],
         }
     }
     fn revoke(request_id: &str, credential_id: &str, at: u64) -> RevokeCredentialRequest {
@@ -4741,7 +4814,7 @@ mod tests {
                 "panel",
                 "panel-1".into(),
                 "panel-a".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 130,
                 None,
             )
@@ -4751,7 +4824,7 @@ mod tests {
                 "panel",
                 "panel-2".into(),
                 "panel-b".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 140,
                 None,
             )
@@ -4915,7 +4988,7 @@ mod tests {
                 "panel",
                 "panel-1".into(),
                 "panel-a".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 130,
                 None,
             )
@@ -4925,7 +4998,7 @@ mod tests {
                 "panel",
                 "panel-2".into(),
                 "panel-b".into(),
-                vec!["server.read".into()],
+                vec!["machines.read".into(), "agents.read".into()],
                 140,
                 None,
             )
@@ -5291,7 +5364,7 @@ mod tests {
                         "panel",
                         "panel".into(),
                         "panel".into(),
-                        vec!["server.read".into()],
+                        vec!["machines.read".into(), "agents.read".into()],
                         130,
                         None
                     ),
@@ -5301,8 +5374,9 @@ mod tests {
             );
             assert_eq!(fs::read(&path).unwrap(), before, "{answer:?}");
             drop(store);
-            assert!(
-                LocalCredentialStore::open(trusted, relative, policy.clone()).is_err(),
+            assert_eq!(
+                LocalCredentialStore::open(trusted, relative, policy.clone()).is_ok(),
+                answer.is_ok(),
                 "{answer:?}"
             );
             // A fresh registry cannot be bootstrapped under it either.

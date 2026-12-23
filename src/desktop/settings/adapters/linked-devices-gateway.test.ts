@@ -5,6 +5,9 @@ import {
   PairingEnrollee,
   PairingRefusalCode,
   nessaRelay,
+  ownerPhonePermissions,
+  pairedReaderPermissions,
+  readPermissions,
   workPermissions,
   type ConnectionState,
 } from "@nessa/client"
@@ -14,15 +17,6 @@ import {
   linkedDevicesGateway,
   type LinkedDevicesClient,
 } from "./linked-devices-gateway"
-
-const PHONE_WORK = [
-  "artifacts.change",
-  "issues.change",
-  "issues.read",
-  "projects.read",
-  "sessions.change",
-  "sessions.read",
-]
 
 const invitationId = Array.from({ length: 16 }, (_, index) => index)
 const deviceKey = Array.from({ length: 32 }, () => 1)
@@ -34,7 +28,7 @@ const status = {
   generation: 1,
   class: "gateway-conversation-read",
   grant: {
-    action: "conversation.read",
+    action: "sessions.history",
     resource: { organizationId: "personal", id: "gateway" },
   },
   createdAtMs: 1_000,
@@ -166,17 +160,13 @@ describe("linkedDevicesGateway", () => {
     const current = client()
     vi.mocked(current.credentials.list).mockResolvedValue({
       credentials: [
-        credential("session-credential", ["conversation.read"]),
-        credential("owner", ["conversation.read", "credential.manage"]),
-        credential("revoked", ["conversation.read"], 10),
-        credential("device-1", ["conversation.read"]),
-        credential("phone", ["conversation.read", ...PHONE_WORK, "server.read"]),
-        credential("everything", [
-          "conversation.read",
-          ...workPermissions,
-          "server.read",
-        ]),
-        credential("reordered", [...PHONE_WORK, "conversation.read", "server.read"]),
+        credential("session-credential", [...pairedReaderPermissions]),
+        credential("owner", [...pairedReaderPermissions, "credential.manage"]),
+        credential("revoked", [...pairedReaderPermissions], 10),
+        credential("device-1", [...pairedReaderPermissions]),
+        credential("phone", [...ownerPhonePermissions]),
+        credential("everything", [...workPermissions, ...readPermissions]),
+        credential("reordered", [...ownerPhonePermissions].reverse()),
       ],
     })
     const read = await gatewayFor(current).read()
@@ -190,7 +180,7 @@ describe("linkedDevicesGateway", () => {
     const current = client()
     vi.mocked(current.auth.session).mockRejectedValue(new Error("lost"))
     vi.mocked(current.credentials.list).mockResolvedValue({
-      credentials: [credential("device-1", ["conversation.read"])],
+      credentials: [credential("device-1", [...pairedReaderPermissions])],
     })
     await expect(gatewayFor(current).read()).resolves.toEqual({
       ok: false,

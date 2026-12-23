@@ -263,11 +263,7 @@ fn delegate(
 }
 #[test]
 fn every_owner_phone_capability_requires_current_delegation() {
-    let actions = nessa_types::permissions::work_and(&[
-        "credential.manage",
-        "conversation.read",
-        "server.read",
-    ]);
+    let actions = nessa_types::permissions::person_and(&["credential.manage"]);
     let phone = owner_phone_intent();
     let needed = phone.grants().map(|grant| grant.action().as_str());
     for missing in [None, Some("credential.manage")]
@@ -304,14 +300,10 @@ fn every_owner_phone_capability_requires_current_delegation() {
 fn current_revision_deadline_membership_and_original_identity_still_fence_consent() {
     let fixture = Fixture::new(
         MembershipRole::Admin,
-        nessa_types::permissions::work_and(&[
-            "credential.manage",
-            "conversation.read",
-            "server.read",
-        ])
-        .iter()
-        .map(|a| grant(a, "server-1"))
-        .collect(),
+        nessa_types::permissions::person_and(&["credential.manage"])
+            .iter()
+            .map(|a| grant(a, "server-1"))
+            .collect(),
     );
     let session = fixture.authenticate(b"correct secret", "server-1").unwrap();
     let mut older = fixture.store.snapshot();
@@ -373,7 +365,7 @@ fn owner_phone_capabilities_can_be_redeemed_by_code() {
     )
     .unwrap();
     assert!(!phone.signed_original());
-    assert_eq!(phone.intent().grants().count(), 8);
+    assert_eq!(phone.intent().grants().count(), nessa_types::permissions::OWNER_PHONE.len());
     for class in [
         ConsentClass::DeviceRead,
         ConsentClass::PeerRead,

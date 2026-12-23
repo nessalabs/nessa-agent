@@ -205,7 +205,7 @@ async fn a_secret_is_fingerprinted_and_left_out_of_the_bundle() {
     fs::write(
         root.join("auth/credentials.v1.json"),
         format!(
-            r#"{{"credentials":[{{"metadata":{{"id":"device-1","principalId":"user:one","organizationId":"org","audienceId":"gateway","issuedAt":1,"expiresAt":null,"revokedAt":9,"grants":[{{"action":"server.read","resource":{{"organizationId":"org","id":"gateway"}}}}]}},"verifier":"{verifier}"}}]}}"#
+            r#"{{"credentials":[{{"metadata":{{"id":"device-1","principalId":"user:one","organizationId":"org","audienceId":"gateway","issuedAt":1,"expiresAt":null,"revokedAt":9,"grants":[{{"action":"machines.read","resource":{{"organizationId":"org","id":"gateway"}}}}]}},"verifier":"{verifier}"}}]}}"#
         ),
     )
     .unwrap();
@@ -1015,7 +1015,7 @@ fn write_registry(root: &Path, id: &str) {
                 "issuedAt": 1,
                 "expiresAt": null,
                 "revokedAt": null,
-                "grants": [{"action": "server.read", "resource": {"organizationId": "org", "id": "gateway"}}]
+                "grants": [{"action": "machines.read", "resource": {"organizationId": "org", "id": "gateway"}}]
             },
             "verifier": "SECRET-VERIFIER"
         }]

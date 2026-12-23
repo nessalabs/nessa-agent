@@ -184,7 +184,7 @@ async fn gateway_child() {
             100,
             200,
             vec![Grant::new(
-                Action::new("conversation.read").unwrap(),
+                Action::new("sessions.history").unwrap(),
                 Resource::new(
                     OrganizationId::new("organization").unwrap(),
                     ResourceId::new("gateway-resource").unwrap(),

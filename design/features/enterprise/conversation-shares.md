@@ -56,7 +56,7 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: former-member-holds-nothing
 - **SHARE-007**: A turn a share started calls Nessa's own turn tools on its person's use share on an API key, never on the owner's name, and never the tools only an owner's own turn may call; a turn has no app of its own, since its person's app was checked when the drive that started it was allowed.
   Required scenarios: turn-tools-follow-the-share
-- **SHARE-008**: The owner shares a live chat with a reader paired by themselves in their organization that holds `conversation.read` on this gateway, and with no other party.
+- **SHARE-008**: The owner shares a live chat with a reader paired by themselves in their organization that holds `sessions.history` on this gateway, and with no other party.
   Required scenarios: paired-reader-share, shared-chat-follower-window, peer-grant-comment-drive-and-folder, share-dialog-states-focus-and-fit
 - **SHARE-009**: Sharing a single issue lets the sharee find its board in `share.received`, read it while shared, and comment only under a comment share (never editing, listing the board or project, resharing, or self-sharing); sharing its project lets the sharee list and read its issues until the end time passes (`docs/state/services/auth/auth-resource-shares.md`).
   Required scenarios: issue-and-project-shares, shared-work-draft-chat-names-and-feed

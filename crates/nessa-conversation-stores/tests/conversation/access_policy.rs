@@ -1266,7 +1266,7 @@ fn owner_unshare_and_shares_need_ownership_alone() {
 fn owner_share_needs_a_reader_paired_by_the_owner() {
     let policy = policy();
     let live = conversation("org", "owner", false);
-    let reads = [grant("conversation.read", gateway())];
+    let reads = [grant("sessions.history", gateway())];
     assert_eq!(
         allowed_by(&share(&policy, &live, "owner", "org", "owner", &reads)),
         Some(&["owner.share".to_owned()][..])
@@ -1819,13 +1819,13 @@ fn owner_share_answers_its_truth_table() {
     let other = Resource::new(organization("org"), ResourceId::new("other").unwrap());
     let grant_sets: [Vec<Grant>; 6] = [
         vec![],
-        vec![grant("conversation.read", gateway())],
-        vec![grant("conversation.read", other.clone())],
-        vec![grant("conversation.read", elsewhere.clone())],
+        vec![grant("sessions.history", gateway())],
+        vec![grant("sessions.history", other.clone())],
+        vec![grant("sessions.history", elsewhere.clone())],
         vec![grant("environment.serve", gateway())],
         vec![
             grant("environment.serve", gateway()),
-            grant("conversation.read", gateway()),
+            grant("sessions.history", gateway()),
         ],
     ];
     for deleted in [false, true] {
@@ -1838,7 +1838,7 @@ fn owner_share_answers_its_truth_table() {
                         && organization(target_org) == organization("org")
                         && principal(target_owner) == principal(who)
                         && grants.iter().any(|grant| {
-                            grant.action().as_str() == "conversation.read"
+                            grant.action().as_str() == "sessions.history"
                                 && grant.resource() == &gateway()
                         });
                     assert_eq!(

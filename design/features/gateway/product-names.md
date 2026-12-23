@@ -327,14 +327,13 @@ Three differences between a credential and a plugin stay as they are:
 
 No credential can do more after the rename. Each new permission stands for one
 decision of today's policy: the same grant, the same conditions, the same
-exceptions. One can do less: the list of people in an enterprise goes with the
-other reads of the organization, so a credential given only
-`conversation.read`, such as an integration's, no longer has it.
+exceptions. Where a permission stands for less than the word it replaced, or a holder
+gained by it, the [access policy](../enterprise/access-policy.md#one-permission-for-each-thing-in-place-of-three)
+says so.
 
 Two rules stay beside the permissions, because they decide more than a name can:
 
-- A paired gateway holds `sessions.history` and the other names for what
-  `conversation.read` gives today. Inside what it was granted, a rule of its own
+- A paired gateway holds `sessions.history` and `artifacts.read`. Inside what it was granted, a rule of its own
   lets it read and use sessions with that. It never gets `sessions.read`.
   `paired` lists the 11 reads and 11 commands.
 - Some calls ask the policy a second question, most often whether the owner's
@@ -379,11 +378,11 @@ the place. `moving` in `names.json` lists them.
 ## What the rename script can't do alone
 
 - **Permissions** need new policy text and new rows in the policy's own tests.
-  `conversation.write` is already 18 permissions; the read and admin ones follow.
+  The words for a person's own reading and work are already in use; the admin ones follow.
 - **Rights that are already stored.** An installed plugin's package, what the person
   turned off, and credentials in use hold today's words. A credential with an old
-  word still loads and admits nothing; the policy's `hold.stored_retired` names the
-  words that may still be read. The three new words need what main's own change needed: the
+  word still loads and admits nothing, as any word the gateway does not know
+  ([AUTHZ-009](../enterprise/access-policy.md#a-permission-nobody-knows)). The three new words need what main's own change needed: the
   packages change, so a team approves them again, and a plugin that runs its own
   program is given access again.
 - **`…AtMs` and `…AtSeconds`** come from each field's description. Whoever runs

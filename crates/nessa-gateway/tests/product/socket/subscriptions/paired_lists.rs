@@ -80,7 +80,7 @@ async fn paired_lists_filter_before_the_bound() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
-    grants(&fixture.authority, &["conversation.read", "server.read"]);
+    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
     let shared = stored_row(&fixture, 1, true).await;
     for n in 0..=MAX_LISTED_CONVERSATIONS {
         stored_row(&fixture, 100 + n as u64, false).await;
@@ -125,7 +125,7 @@ async fn paired_lists_start_empty_without_grants() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
-    grants(&fixture.authority, &["conversation.read", "server.read"]);
+    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
     stored_row(&fixture, 1, false).await;
     let mut client = fixture.connect();
     let (id, first) = open_list(&mut client).await;
@@ -156,7 +156,7 @@ async fn paired_lists_keep_channel_ids_without_widening_their_scope() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
-    grants(&fixture.authority, &["conversation.read", "server.read"]);
+    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
     let shared = stored_row(&fixture, 1, true).await;
     let hidden = stored_row(&fixture, 2, false).await;
     let private = fixture._directory.path().join("conversations");
@@ -249,7 +249,7 @@ async fn a_long_paired_list_ignores_ungranted_wakes() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
-    grants(&fixture.authority, &["conversation.read", "server.read"]);
+    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
     let oldest = stored_row(&fixture, 1, true).await;
     for n in 0..=MAX_LISTED_CONVERSATIONS {
         stored_row(&fixture, 2 + n as u64, true).await;
@@ -285,7 +285,7 @@ async fn a_cancelled_paired_list_releases_its_sources_while_capacity_is_held() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
-    grants(&fixture.authority, &["conversation.read", "server.read"]);
+    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
     let before = fixture.storage.committed_watches();
     let permits = fixture.state.admission.requests().available_permits() as u32;
     let held = fixture
@@ -310,7 +310,7 @@ async fn a_paired_list_rechecks_access_after_waiting_for_capacity() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
-    grants(&fixture.authority, &["conversation.read", "server.read"]);
+    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
     let before = fixture.storage.committed_watches();
     let permits = fixture.state.admission.requests().available_permits() as u32;
     let held = fixture
@@ -323,7 +323,7 @@ async fn a_paired_list_rechecks_access_after_waiting_for_capacity() {
     let mut client = fixture.connect();
     client.send("list", "conversation.subscribeList", json!({}));
     wait_for_watches(&fixture, before + 1).await;
-    grants(&fixture.authority, &["server.read"]);
+    grants(&fixture.authority, &["machines.read", "agents.read"]);
     drop(held);
     let (reply, frames) = client.reply("list").await;
     assert_eq!(reply["error"]["code"], "forbidden", "{reply}");
@@ -353,7 +353,7 @@ async fn a_paired_list_uses_the_configured_read_policy() {
         let fixture = SubscriptionFixture::new()
             .await
             .with_devices_asking(this_device(true), Arc::new(RefusedListRead(denial)));
-        grants(&fixture.authority, &["conversation.read", "server.read"]);
+        grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
         stored_row(&fixture, 1, true).await;
         for method in ["conversation.list", "conversation.observe"] {
             let reply = fixture.call(method, json!({})).await;
@@ -376,7 +376,7 @@ async fn a_paired_list_observation_keeps_its_scoped_cursor() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
-    grants(&fixture.authority, &["conversation.read", "server.read"]);
+    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
     let mut expected = std::collections::HashSet::new();
     for at in 0..=nessa_sync::replication::catalogue::MAX_CATALOGUE_ENTRIES {
         expected.insert(stored_row(&fixture, at as u64, true).await.to_string());
@@ -415,7 +415,7 @@ async fn a_paired_list_admits_its_scope_before_service_availability() {
         let mut fixture = SubscriptionFixture::new()
             .await
             .with_devices(Devices::new(&[("credential", "receiver", owner, true)]));
-        grants(&fixture.authority, &["conversation.read", "server.read"]);
+        grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
         fixture.state.conversation.service = None;
         for method in ["conversation.list", "conversation.observe"] {
             let reply = fixture.call(method, json!({})).await;
@@ -438,7 +438,7 @@ async fn a_paired_list_ends_with_storage_failure_after_its_initial_read() {
     let fixture = SubscriptionFixture::new()
         .await
         .with_devices(this_device(true));
-    grants(&fixture.authority, &["conversation.read", "server.read"]);
+    grants(&fixture.authority, &["sessions.history", "artifacts.read", "machines.read", "agents.read"]);
     let shared = stored_row(&fixture, 1, true).await;
     let watch_baseline = fixture.storage.committed_watches();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

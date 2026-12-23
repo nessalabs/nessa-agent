@@ -497,7 +497,7 @@ function AwsTile({ open, onOpen }: { open: AwsSetupView; onOpen: () => void }) {
 const linkedAccess: Record<LinkedDevice["access"], string> = {
   full: "Full access",
   shared: "Reads shared chats",
-  outdated: "Pair it again",
+  outdated: "Set it up again",
 }
 
 function LinkedTiles({ linked }: { linked: readonly LinkedDevice[] | null | undefined }) {

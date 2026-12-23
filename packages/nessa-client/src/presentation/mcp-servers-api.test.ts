@@ -419,7 +419,7 @@ describe("carriesMcpServersGrant", () => {
     expect(
       carriesMcpServersGrant({
         ...connected,
-        grants: [grantOf("conversation.read"), grantOf("sessions.change")],
+        grants: [grantOf("sessions.history"), grantOf("sessions.change")],
       }),
     ).toBe(false)
     expect(carriesMcpServersGrant({ ...connected, grants: [] })).toBe(false)

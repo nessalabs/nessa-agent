@@ -24,7 +24,7 @@ when {
     context.target.organization == principal.organization &&
     context.target.bindingOwner == principal.id &&
     context.target.grants.contains({
-        action: "conversation.read",
+        action: "sessions.history",
         organization: context.target.gateway.organization,
         resource: context.target.gateway.resource
     })

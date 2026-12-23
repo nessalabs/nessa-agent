@@ -283,7 +283,7 @@ async fn a_decision_read_needs_conversation_read_and_a_live_grant() {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["conversation.read"],
+        &["sessions.history", "artifacts.read"],
     );
     for (id, params) in [
         ("2", json!({ "grantId": "x", "tool": "read_file", "arguments": {} })),
@@ -354,7 +354,7 @@ async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_no
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &["conversation.read"],
+        &["sessions.history", "artifacts.read"],
     );
     let session = authenticate(&state).await;
     let context = session.context();
@@ -410,7 +410,7 @@ async fn a_held_read_the_chat_cannot_answer_is_recorded_and_one_unrecorded_is_no
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &nessa_types::permissions::work_and(&["conversation.read"]),
+        &nessa_types::permissions::work_and(&["sessions.history", "artifacts.read"]),
     );
     let renewed = payload(
         dispatch(

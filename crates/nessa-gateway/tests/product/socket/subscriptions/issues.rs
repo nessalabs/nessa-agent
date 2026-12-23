@@ -29,7 +29,7 @@ impl IssueFixture {
         let path = private.join("issues.sqlite3");
         let service = issues_at(&path);
         let (state, authority) = fixture(MembershipRole::Member);
-        grants(&authority, &nessa_types::permissions::work_and(&["conversation.read"]));
+        grants(&authority, &nessa_types::permissions::work_and(&["sessions.history", "artifacts.read"]));
         let state = state.with_issues(service.clone());
         let session = authenticate(&state).await;
         Self {

@@ -143,7 +143,7 @@ async fn owner_phone_refusal_trace_preserves_typed_evaluator_failure() {
     let result = tracing::subscriber::with_default(subscriber(output.clone()), || {
         r.admit_operation(OwnerPhoneOperation::ProductMethod {
             method: "server.health",
-            published_action: Some("server.read"),
+            published_action: Some("machines.read"),
         })
     });
     assert_eq!(result, Err(ReadRefusal::Unverifiable));

@@ -5,7 +5,7 @@ use nessa_issues::infrastructure::cedar::CedarIssuePolicyEvaluator;
 use std::path::PathBuf;
 
 fn full() -> Vec<&'static str> {
-    nessa_types::permissions::work_and(&["server.read", "credential.manage"])
+    nessa_types::permissions::work_and(&["machines.read", "agents.read", "credential.manage"])
 }
 
 fn binding() -> Value {
@@ -113,7 +113,7 @@ async fn spec_provider_011_binding_owner() {
 #[tokio::test]
 async fn spec_provider_011_binding_denied() {
     for (project, actions) in [
-        ("default", &["server.read", "credential.manage"][..]),
+        ("default", &["machines.read", "agents.read", "credential.manage"][..]),
         ("ch_aaaaaaaaaa", &full()),
     ] {
         let (root, state, session, authority) = setup("read", project).await;
@@ -135,7 +135,7 @@ async fn spec_provider_011_binding_recheck() {
         client.send("held", "providers.probe", binding());
         started(&root).await;
         let expected = if revoke {
-            grants(&authority, &["server.read", "credential.manage"]);
+            grants(&authority, &["machines.read", "agents.read", "credential.manage"]);
             "forbidden"
         } else {
             let mut writer = connect(state, &session);
@@ -197,7 +197,7 @@ impl PolicyEvaluator for RevokeDuringCheck {
             && self.audit.is_dir()
             && matches!(decision, Decision::Allow)
         {
-            grants(&self.authority, &nessa_types::permissions::work_and(&["server.read"]));
+            grants(&self.authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
             self.authority.snapshot.lock().unwrap().revision += 1;
         }
         Ok(decision)
@@ -368,7 +368,7 @@ async fn spec_provider_012_stale_selection() {
         client.send("select", "issue.setSource", selection(0));
         started(&root).await;
         let expected = if revoke {
-            grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
+            grants(&authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
             "issue_not_permitted"
         } else {
             let mut writer = connect(state, &session);
@@ -427,7 +427,7 @@ async fn registry_change_before_selection_commit_prevents_the_write() {
         client.send("select", "issue.setSource", selection(0));
         started(&root).await;
         if regrant {
-            grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
+            grants(&authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
             grants(&authority, &full());
             authority.snapshot.lock().unwrap().revision += 2;
         }
@@ -436,7 +436,7 @@ async fn registry_change_before_selection_commit_prevents_the_write() {
             .await
             .unwrap();
         if !regrant {
-            grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
+            grants(&authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
         }
         resume.notify_one();
         assert_eq!(
@@ -523,7 +523,7 @@ async fn a_provider_must_be_released_under_fresh_authority_before_github_resolut
     let release = json!({"projectId":"default","source":{"kind":"nessa"},"sourceVersion":1});
     writer.send("release", "issue.setSource", release.clone());
     timeout(EXPECTED, entered.notified()).await.unwrap();
-    grants(&authority, &["server.read"]);
+    grants(&authority, &["machines.read", "agents.read"]);
     resume.notify_one();
     assert_eq!(
         writer.reply("release").await.0["error"]["code"],
@@ -567,7 +567,7 @@ async fn spec_provider_013_board_delivery() {
         client.send(mode, "issue.list", params.clone());
         if mode == "hold-read" {
             started(&root).await;
-            grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
+            grants(&authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
             fs::write(root.path().join("release"), "").unwrap();
         }
         let (reply, events) = client.reply(mode).await;
@@ -589,7 +589,7 @@ async fn revoked_after_visible_request_prevents_the_read() {
     fs::write(root.path().join("scenario"), "hold-visible").unwrap();
     client.send("list", "issue.list", params);
     started(&root).await;
-    grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
+    grants(&authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
     fs::write(root.path().join("release"), "").unwrap();
     assert_eq!(client.reply("list").await.0["ok"], false);
     assert!(!root.path().join("read-hold-visible").exists());
@@ -707,7 +707,7 @@ async fn spec_provider_014_picker_admission() {
     let (root, state, session, authority) = setup("board", "default").await;
     let mut client = connect(state, &session);
     for (id, actions, expected) in [
-        ("off", &nessa_types::permissions::work_and(&["server.read"])[..], None),
+        ("off", &nessa_types::permissions::work_and(&["machines.read", "agents.read"])[..], None),
         ("on", &full(), Some("qa-tracker")),
     ] {
         grants(&authority, actions);
@@ -831,7 +831,7 @@ async fn spec_provider_015_linked_reviews() {
         client.send(mode, "issue.list", query.clone());
         if mode == "links-hold" {
             started(&root).await;
-            grants(&authority, &["server.read"]);
+            grants(&authority, &["machines.read", "agents.read"]);
             fs::write(root.path().join("release"), "").unwrap();
         }
         let (reply, events) = client.reply(mode).await;
@@ -952,7 +952,7 @@ async fn mounted_board_follows_complete_pages_without_exposing_checkpoint_data()
     let (root, state, session, authority) = setup("board", "default").await;
     grants(
         &authority,
-        &nessa_types::permissions::work_and(&["server.read", "credential.manage", "conversation.read"]),
+        &nessa_types::permissions::person_and(&["credential.manage"]),
     );
     let mut writer = connect(state.clone(), &session);
     let mut viewer = connect(state, &session);
@@ -1019,7 +1019,7 @@ async fn overlapping_board_reads_wait_for_the_slot_and_recheck_authority() {
         second.send("next", "issue.list", params);
         assert!(second.within(QUIET).await.is_none());
         if revoked {
-            grants(&authority, &nessa_types::permissions::work_and(&["server.read"]));
+            grants(&authority, &nessa_types::permissions::work_and(&["machines.read", "agents.read"]));
         }
         fs::write(root.path().join("release"), "").unwrap();
         let (reply, _) = second.reply("next").await;

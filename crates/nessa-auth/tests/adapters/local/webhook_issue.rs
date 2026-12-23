@@ -23,7 +23,7 @@ fn request() -> IssueCredentialRequest {
         audience_id: "gateway-1".into(),
         issued_at: 120,
         expires_at: Some(190),
-        grants: vec![grant("org-1", "conversation.read")],
+        grants: vec![grant("org-1", "sessions.history")],
     }
 }
 
@@ -46,7 +46,8 @@ fn webhook_issue_asks_cedar_before_registry_effects() {
     }
     for action in nessa_types::permissions::work_and(&[
         "credential.manage",
-        "server.read",
+        "machines.read",
+        "agents.read",
         "environment.serve",
     ]) {
         let mut command = request();

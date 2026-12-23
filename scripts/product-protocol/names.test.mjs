@@ -217,18 +217,17 @@ test("[NAMES-004|test|right-fits] a permission is about the thing and what is do
     names.unexpectedRights["conversation.send"] = "No reason."
   }, /unexpectedRights says why, or goes/)
   finds(({ names }) => {
-    names.permissions["sessions.talk"] = { means: "Talk.", heldWith: "server.read" }
+    names.permissions["sessions.talk"] = { means: "Talk.", holder: "read" }
   }, /permission sessions.talk has no method/)
 })
 
 test("[NAMES-004|test|no-wider-holder] a permission stands for one decision of today's policy", () => {
   finds(({ names }) => {
     names.methods["conversation.read"].permission = "sessions.history"
-  }, /conversation\.read: sessions.history comes with conversation\.read/)
+  }, /conversation\.read: sessions.history comes with sessions\.history, the method with sessions\.read/)
   finds(({ names }) => {
     names.methods["accountKey.approve"].permission = "accountKey.read"
   }, /accountKey.read has methods the policy decides in another way/)
-  finds(({ names }) => delete names.narrowed["enterprise.people"], /enterprise\.people: /)
   finds(({ names }) => {
     names.narrowed["conversation.send"] = "No reason."
   }, /conversation\.send: .*narrowed must/)

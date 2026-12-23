@@ -65,7 +65,7 @@ mod gateway {
         let organization = OrganizationId::new(organization).unwrap();
         let principal = PrincipalId::new(principal).unwrap();
         let mut grants = vec![Grant::new(
-            Action::new("server.read").unwrap(),
+            Action::new("machines.read").unwrap(),
             Resource::new(
                 organization.clone(),
                 ResourceId::new("gateway-resource").unwrap(),
@@ -73,7 +73,7 @@ mod gateway {
         )];
         if read {
             grants.push(Grant::new(
-                Action::new("conversation.read").unwrap(),
+                Action::new("sessions.history").unwrap(),
                 Resource::new(
                     organization.clone(),
                     ResourceId::new("gateway-resource").unwrap(),

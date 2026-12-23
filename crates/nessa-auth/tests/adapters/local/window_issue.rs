@@ -4,7 +4,7 @@ use crate::application::ports::Clock;
 use std::fs;
 
 fn panel_grants() -> Vec<&'static str> {
-    nessa_types::permissions::work_and(&["server.read", "credential.manage"])
+    nessa_types::permissions::work_and(&["machines.read", "agents.read", "credential.manage"])
 }
 
 struct At(u64);
@@ -212,7 +212,7 @@ fn provisioning_the_panel_and_recovering_the_owner_end_every_window() {
             "nessa-mcp",
             "provision-mcp".into(),
             "mcp-one".into(),
-            vec!["server.read".into()],
+            vec!["machines.read".into(), "agents.read".into()],
             121,
             None,
         )

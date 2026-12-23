@@ -535,7 +535,7 @@ impl AccessReader for ShareTarget {
                     1,
                     100,
                     vec![Grant::new(
-                        Action::new("conversation.read").unwrap(),
+                        Action::new("sessions.history").unwrap(),
                         resource(),
                     )],
                 )

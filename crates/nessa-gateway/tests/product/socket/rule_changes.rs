@@ -107,7 +107,7 @@ fn rule_change_authorized_fixture() -> (ProductRouteState, Arc<Authority>) {
     *authority.snapshot.lock().unwrap() = snapshot_with(
         MembershipRole::Member,
         MembershipStatus::Active,
-        &nessa_types::permissions::work_and(&["server.read"]),
+        &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
     );
     (state, authority)
 }
@@ -395,7 +395,7 @@ async fn forward_rule_changes_drops_updates_on_lag_after_revocation() {
 
 #[tokio::test]
 async fn forward_rule_changes_denies_credential_without_conversation_write() {
-    for actions in [&["server.read"][..], &["conversation.read"][..]] {
+    for actions in [&["machines.read", "agents.read"][..], &["sessions.history", "artifacts.read"][..]] {
         let (service, _, _, _) = conversation_support::fixture(
             crate::conversation::application::ConversationLimits::default(),
         );
@@ -494,7 +494,7 @@ async fn forward_rule_changes_stops_after_revocation_deactivation_or_browser_log
                 *authority.snapshot.lock().unwrap() = snapshot_with(
                     MembershipRole::Member,
                     MembershipStatus::Disabled,
-                    &nessa_types::permissions::work_and(&["server.read"]),
+                    &nessa_types::permissions::work_and(&["machines.read", "agents.read"]),
                 );
             }
             Invalidation::LogoutBrowserSession => {

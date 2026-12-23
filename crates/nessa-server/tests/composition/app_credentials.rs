@@ -263,7 +263,11 @@ async fn spec_plugin_021_an_app_acts_for_the_window_once_the_gateway_has_one() {
             "nessa-panel",
             "panel-1".into(),
             "panel-credential".into(),
-            vec!["server.read".into(), "credential.manage".into()],
+            vec![
+                "machines.read".into(),
+                "agents.read".into(),
+                "credential.manage".into(),
+            ],
             SystemClock.unix_seconds(),
             None,
         )

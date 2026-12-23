@@ -27,9 +27,12 @@ it("never takes an outside app's key for a linked device, whatever its grants", 
   ).toBeUndefined()
 })
 
-it("still lists a phone paired before the permissions were split, so it can be removed", () => {
-  const before = ["conversation.read", "conversation.write", "server.read"]
-  expect(linkedDeviceOf(credential("person", before), "mine")).toMatchObject({
+it("[AUTHZ-009|test|made-again-is-listed] lists a credential that allows nothing any more, so it can be removed", () => {
+  expect(linkedDeviceOf(credential("person", ["nobody.used"]), "mine")).toMatchObject({
     access: "outdated",
   })
+  for (const known of ["app.identity", "environment.serve", "credential.manage"])
+    expect(
+      linkedDeviceOf(credential("person", ["nobody.used", known]), "mine"),
+    ).toBeUndefined()
 })

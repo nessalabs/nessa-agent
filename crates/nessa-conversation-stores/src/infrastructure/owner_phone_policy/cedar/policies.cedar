@@ -86,9 +86,10 @@ when {
 permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.request", resource is NessaPhone::Scope)
 when {
     context has method && context has publishedAction &&
-    context.publishedAction == "conversation.read" &&
-    ["conversation.recordsHead", "conversation.recordsPage", "conversation.catalogueHead",
-     "conversation.catalogueManifest", "conversation.catalogueResolve", "artifact.read"].contains(context.method)
+    ((context.publishedAction == "sessions.history" &&
+      ["conversation.recordsHead", "conversation.recordsPage", "conversation.catalogueHead",
+       "conversation.catalogueManifest", "conversation.catalogueResolve"].contains(context.method)) ||
+     (context.publishedAction == "artifacts.read" && context.method == "artifact.read"))
 };
 
 @id("owner-phone.current-session")
@@ -98,8 +99,11 @@ when { context has method && context.method == "auth.session" && !(context has p
 @id("owner-phone.configured-runtimes")
 permit (principal is NessaPhone::Phone, action == NessaPhone::Action::"product.request", resource is NessaPhone::Scope)
 when {
-    context has method && context has publishedAction && context.publishedAction == "server.read" &&
-    ["server.health", "server.reach", "agents.list", "agents.follow"].contains(context.method)
+    context has method && context has publishedAction &&
+    ((context.publishedAction == "machines.read" &&
+      ["server.health", "server.reach"].contains(context.method)) ||
+     (context.publishedAction == "agents.read" &&
+      ["agents.list", "agents.follow"].contains(context.method)))
 };
 
 // The service owns the default fact; Cedar owns which creation selections this purpose permits.

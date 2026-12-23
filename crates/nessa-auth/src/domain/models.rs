@@ -8,9 +8,6 @@ use super::{
 };
 use nessa_types::app_rights::{AppMethodRight, AppRight, AppRightReach};
 
-/// The read action: the grant a device's or a reading peer's pairing issues.
-pub(crate) const CONVERSATION_READ: &str = "conversation.read";
-
 /// The environment action: the grant an environment peer's pairing issues. Its
 /// holder may connect to this gateway as an environment and admit the leases
 /// this gateway issues it; it reads nothing.
@@ -422,7 +419,7 @@ mod tests {
             100,
             200,
             vec![Grant::new(
-                Action::new("conversation.read").unwrap(),
+                Action::new("sessions.history").unwrap(),
                 Resource::new(
                     OrganizationId::new(grant_organization).unwrap(),
                     ResourceId::new("conversation-1").unwrap(),
