@@ -39,6 +39,38 @@ it("stays open when a large answer comes for a read nobody waits for any more", 
   expect(heard).not.toHaveBeenCalled()
 })
 
+it.each([
+  ProductMethod.ConversationRecordsHead,
+  ProductMethod.ConversationRecordsPage,
+  ProductMethod.ConversationCatalogueHead,
+  ProductMethod.ConversationCatalogueManifest,
+  ProductMethod.ConversationCatalogueResolve,
+])("takes a large answer to %s, waited for or forgotten", (method) => {
+  const { session, answer } = fixture()
+  const news: SendNews["type"][] = []
+  const waited = session.send(method, {}, ({ type }) => news.push(type))
+  const forgotten = session.send(method, {}, ({ type }) => news.push(type))
+  forgotten.forget()
+  answer(waited.runId, large)
+  answer(forgotten.runId, large)
+  expect(news).toEqual(["answered"])
+  expect(session.isOpen).toBe(true)
+})
+
+it("keeps a listener's mistake from reaching the wire", () => {
+  const { wire, session, answer } = fixture()
+  const mistake = () => {
+    throw new Error("listener")
+  }
+  const answered = session.send("a", {}, mistake)
+  const refused = session.send("a", {}, mistake)
+  expect(() => answer(answered.runId, {})).not.toThrow()
+  const error = { code: "forbidden", message: "no" }
+  const refusal = { type: "res", id: refused.runId, ok: false, error }
+  expect(() => wire.say(JSON.stringify(refusal))).not.toThrow()
+  expect(session.isOpen).toBe(true)
+})
+
 it("closes on a second large answer to a forgotten read, or one to another forgotten request", () => {
   const twice = fixture()
   const read = twice.session.send(ProductMethod.ConversationRecordsPage, {}, () => {})

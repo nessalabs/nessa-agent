@@ -1,11 +1,7 @@
-type Without<Shape, Key extends string> = Shape extends unknown ? Omit<Shape, Key> : never
-
 export type ParamsOf<Methods, M extends keyof Methods> = Methods[M] extends {
   params: infer Params
 }
-  ? Methods[M] extends { requestId: true }
-    ? Without<Params, "requestId">
-    : Params
+  ? Params
   : never
 
 export type ResultOf<Methods, M extends keyof Methods> = Methods[M] extends {

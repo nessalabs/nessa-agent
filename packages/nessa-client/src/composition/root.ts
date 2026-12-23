@@ -12,6 +12,8 @@ import {
   runProductHandshake,
   waitForSessionChallenge,
 } from "../application/product-connect-flow.js"
+import { productMethodRules } from "../generated/product-method-rules.js"
+import type { Requester } from "../ports/requester.js"
 import { sharedRefusals, type ProductMethods } from "../generated/product-methods.js"
 import { checkedAnswer } from "../protocol/product-shape.js"
 import { Calls } from "../application/calls.js"
@@ -146,19 +148,20 @@ export async function establishManagedSession(
     },
     prepared.pinGatewayIdentity ? initial.session.ready.gatewayId : undefined,
   )
+  const requester: Requester<ProductMethods> = new Calls<ProductMethods>({
+    connection: managed,
+    clock: systemClock,
+    ids: systemIds,
+    rules: productMethodRules,
+    sharedRefusals,
+    timeoutMs: config.requestTimeoutMs,
+    readAnswer: checkedAnswer,
+  })
   return {
     managed,
     profile: initial.session.profile,
     newRequestId: systemIds.requestId,
-    requester: new Calls<ProductMethods>({
-      connection: managed,
-      clock: systemClock,
-      ids: systemIds,
-      rules: {},
-      sharedRefusals,
-      timeoutMs: config.requestTimeoutMs,
-      readAnswer: checkedAnswer,
-    }),
+    requester,
     // Uploads go to the gateway this session is connected to, and nowhere a
     // caller names later. `fetch` is looked up per request, so a runtime
     // without one fails at the upload, as a typed `unreachable`.

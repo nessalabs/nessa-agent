@@ -41,9 +41,9 @@ Sources:
 
 ## Observations and assumptions
 
-- `repeat` and `changes` will come from the contract
-  (`protocol/product/manifest.json`). It doesn't have them yet: piece C of issue
-  2634 adds them and generates the table. The client keeps no list of its own.
+- `repeat`, `changes` and `requestId` come from the contract
+  (`protocol/product/method-facts.json`), which generates both the table and the
+  types. The client keeps no list of its own.
 - The gateway keeps the promise behind `remembered`, also after a restart.
 - `safe` covers reads, changes guarded by `ifRevision`, and ending one thing
   whose ID is never used again. A plain setter is `once`, because a late first
@@ -82,8 +82,8 @@ Sources:
   groups.
 - [x] `requester` Requests typed by the contract, and the two errors.
 - [x] `repeat` Repeats by the contract's `repeat`, with a check that only one file
-  outside the wire session sends. The rules table is empty until piece C fills it,
-  and until then no method has a request ID of its own in the types either.
+  outside the wire session sends. The rules come from
+  the generated `product-method-rules.ts`.
 - [ ] `groups` (piece K) The API objects use typed requests. With each group,
   update what says nothing is ever repeated: the commands state page, the client
   README, `options.ts`, `nessa-client.ts`, and the state page on authenticating and

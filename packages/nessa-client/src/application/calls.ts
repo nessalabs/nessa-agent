@@ -22,7 +22,13 @@ import type {
 } from "../ports/connection.js"
 import type { NessaRpcError } from "../ports/rpc-error.js"
 import type { Ids } from "../ports/ids.js"
-import type { CallOptions, ParamsOf, Requester, ResultOf } from "../ports/requester.js"
+import type {
+  CallOptions,
+  OptionsOf,
+  ParamsOf,
+  Requester,
+  ResultOf,
+} from "../ports/requester.js"
 import { CallFailed, Refusal } from "./call-errors.js"
 import { longestTimerMs } from "./longest-timer.js"
 
@@ -54,10 +60,10 @@ export class Calls<Methods> implements Requester<Methods> {
   request<M extends keyof Methods & string>(
     method: M,
     params: ParamsOf<Methods, M>,
-    options: CallOptions = {},
+    options?: OptionsOf<Methods, M>,
   ): Promise<ResultOf<Methods, M>> {
     return new Promise<unknown>((resolve, reject) => {
-      new Call(this.parts, method, params, options, resolve, reject).begin()
+      new Call(this.parts, method, params, options ?? {}, resolve, reject).begin()
     }) as Promise<ResultOf<Methods, M>>
   }
 }

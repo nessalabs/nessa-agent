@@ -1,5 +1,7 @@
 import { expect, it } from "vitest"
 import type { ProductSessionReady } from "../protocol/product-types.js"
+import { connectionContract } from "../ports/testing/connection-contract.js"
+import { FakeConnection, home } from "../ports/testing/fake-connection.js"
 import { countedIds } from "../ports/testing/counted-ids.js"
 import { FakeWire } from "../ports/testing/fake-wire.js"
 import { ManualClock } from "../ports/testing/manual-clock.js"
@@ -12,7 +14,7 @@ import { wait } from "./wait.js"
 
 type Methods = {
   "group.rename": {
-    params: { name: string; requestId: string }
+    params: { name: string }
     requestId: true
     result: unknown
   }
@@ -168,5 +170,32 @@ it("reads whether a refused call happened from the gateway's answer", async () =
     const error = { code: "name_taken", message: "taken", applied: said }
     wires[0].say(JSON.stringify({ type: "res", id, ok: false, error }))
     expect(await renamed).toMatchObject({ code: "name_taken", applied: told, runId: id })
+  }
+})
+
+connectionContract("The managed connection", () => {
+  const { session, wires, reconnected } = fixture()
+  return {
+    connection: session,
+    down: async () => wires.at(-1)!.drop(),
+    up: reconnected,
+    close: () => session.close(),
+    answer: (id, payload) =>
+      wires.at(-1)!.say(JSON.stringify({ type: "res", id, ok: true, payload })),
+  }
+})
+
+connectionContract("The pretend connection", () => {
+  const connection = new FakeConnection()
+  return {
+    connection,
+    down: async () => connection.drop(),
+    up: async () => connection.become(home),
+    close: () => connection.become("closed"),
+    answer: (runId, payload) =>
+      connection.answer(
+        payload,
+        connection.sends.findIndex((send) => send.runId === runId) + 1,
+      ),
   }
 })

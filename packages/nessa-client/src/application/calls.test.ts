@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { describe, expect, it, vi } from "vitest"
 import type { MethodTable } from "../domain/method-rules.js"
 import { MAX_SENDS } from "../domain/model/call.js"
+import { NessaConnectionClosedError } from "../ports/connection-closed-error.js"
 import { NessaRequestTooLargeError } from "../ports/request-too-large-error.js"
 import { RetryableConnectError } from "../ports/retryable-connect-error.js"
 import type { ProductMethods } from "../generated/product-methods.js"
@@ -15,7 +16,7 @@ import { Calls } from "./calls.js"
 type Sample = {
   "group.read": { params: { groupId: string }; result: { name: string } }
   "group.rename": {
-    params: { groupId: string; name: string; requestId: string }
+    params: { groupId: string; name: string }
     requestId: true
     result: { revision: number }
     errors: "name_taken" | "group_not_found"
@@ -54,7 +55,7 @@ function client(connection = new FakeConnection()) {
   })
   const rename = (options?: CallOptions) =>
     calls.request("group.rename", { groupId: "g", name: "New" }, options)
-  const leave = (options?: CallOptions) =>
+  const leave = (options?: Omit<CallOptions, "requestId">) =>
     calls.request("group.leave", { groupId: "g" }, options)
   const nothingLeft = () => {
     expect(clock.waiting).toBe(0)
@@ -158,6 +159,7 @@ describe("a call over a connection that can be lost", () => {
 
   it("sends no request id with a method that takes none", async () => {
     const { connection, leave } = client()
+    // @ts-expect-error: this method has no id of its own
     const left = leave({ requestId: "mine" })
     expect(connection.sends[0].params).toEqual({ groupId: "g" })
     connection.answer({})
@@ -180,6 +182,7 @@ describe("a call over a connection that can be lost", () => {
 
   it("[CALL-005|test|no-contract-entry] sends a method without rules once and says it may have happened", async () => {
     const { connection, calls } = client()
+    // @ts-expect-error: this method has no id of its own
     const counted = calls.request("group.count", {}, { requestId: "mine" })
     expect(connection.sends[0].params).toEqual({})
     connection.lose()
@@ -405,9 +408,10 @@ describe("a call over a connection that can be lost", () => {
   it("ignores what an earlier send still has to say", async () => {
     const { connection, rename } = client()
     const renamed = rename()
+    const { hear } = connection.sends[0]
     connection.lose(1)
-    connection.answer({ revision: 1 }, 1)
-    connection.refuse("name_taken", {}, 1)
+    hear({ type: "answered", payload: { revision: 1 } })
+    hear({ type: "lost", error: new NessaConnectionClosedError(1006, "") })
     connection.answer({ revision: 2 }, 2)
     await expect(renamed).resolves.toEqual({ revision: 2 })
   })

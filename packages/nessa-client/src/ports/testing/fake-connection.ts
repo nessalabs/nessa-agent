@@ -9,6 +9,7 @@ export type FakeSend = {
   readonly peer: Peer
   readonly hear: (news: SendNews) => void
   forgotten: boolean
+  settled: boolean
 }
 
 export const home: Peer = {
@@ -46,10 +47,11 @@ export class FakeConnection implements Connection {
             hear,
             runId: `run-${this.sends.length + 1}`,
             forgotten: false,
+            settled: false,
           }
           this.sends.push(send)
           this.during()
-          if (instead) hear(instead)
+          if (instead) this.tell(send, instead)
           return {
             runId: send.runId,
             forget: () => {
@@ -62,6 +64,7 @@ export class FakeConnection implements Connection {
   }
 
   onChange(handler: () => void): () => void {
+    if (this.peer === "closed") return () => {}
     const watcher = () => handler()
     this.watchers.add(watcher)
     return () => {
@@ -70,12 +73,19 @@ export class FakeConnection implements Connection {
   }
 
   become(peer: Peer | "not_connected" | "closed"): void {
+    if (this.peer === "closed") return
     this.peer = peer
     for (const watcher of [...this.watchers]) watcher()
   }
 
+  drop(): void {
+    this.peer = "not_connected"
+    for (const send of [...this.sends]) this.tellLost(send)
+    this.become("not_connected")
+  }
+
   answer(payload: unknown, send = this.sends.length): void {
-    this.sends[send - 1].hear({ type: "answered", payload })
+    this.tell(this.sends[send - 1], { type: "answered", payload })
   }
 
   refuse(
@@ -83,23 +93,30 @@ export class FakeConnection implements Connection {
     facts: { applied?: "no" | "unknown"; details?: unknown } = {},
     send = this.sends.length,
   ): void {
-    const { runId, hear } = this.sends[send - 1]
-    hear({
+    const asked = this.sends[send - 1]
+    this.tell(asked, {
       type: "refused",
       error: new NessaRpcError(
         code,
         `refused: ${code}`,
         facts.details,
-        runId,
+        asked.runId,
         facts.applied,
       ),
     })
   }
 
   lose(send = this.sends.length): void {
-    this.sends[send - 1].hear({
-      type: "lost",
-      error: new NessaConnectionClosedError(1006, ""),
-    })
+    this.tellLost(this.sends[send - 1])
+  }
+
+  private tellLost(send: FakeSend): void {
+    this.tell(send, { type: "lost", error: new NessaConnectionClosedError(1006, "") })
+  }
+
+  private tell(send: FakeSend, news: SendNews): void {
+    if (send.forgotten || send.settled) return
+    send.settled = true
+    send.hear(news)
   }
 }

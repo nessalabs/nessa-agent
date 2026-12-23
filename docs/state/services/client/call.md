@@ -71,12 +71,12 @@ stateDiagram-v2
 
 `domain/model/call.ts` decides, and `application/calls.ts` carries it out: it sends, listens, keeps the time limit and gives everything back when the call ends. It is the only file that sends a request again. It looks at the managed connection through the `Connection` port, and a wire session does the sending and matches answers to sends.
 
-Two things around the model:
+Around the model:
 
-- A method the contract has no entry for counts as `once` and as changing something. The contract has no entries yet, so nothing is repeated until they arrive.
+- A method the contract has no entry for counts as `once` and as changing something. The entries are in the generated `product-method-rules.ts`.
 - A method whose request may be sent again keeps a copy of its parameters from the start, so a caller who changes them later doesn't change the repeat.
-- A request that can't be written as JSON, or a time limit that isn't more than zero, is a mistake in the caller's code. Nothing is sent, and the caller gets that error as it is.
-- Some methods have a field called `requestId` that names an earlier request to look up. Those keep it as a field. Only where the contract says the ID is the call's own does it move to the options, where the client makes one if the caller gives none. The contract says so for no method yet.
+- A request that can't be written as JSON, or a time limit that isn't more than zero, is a mistake in the caller's code. The caller gets that error itself when the request is written, and nothing is sent.
+- Some methods have a field called `requestId` that names an earlier request to look up. Those keep it as a field. Only where the contract says the ID is the call's own does it move to the options, where the client makes one if the caller gives none.
 - A call that ended may still get its answer. The wire session drops it, and keeps the run ID of the newest 256 forgotten large reads, so their late answers don't count as oversized and close the connection.
 
 ## Events and order
