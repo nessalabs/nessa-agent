@@ -390,7 +390,7 @@ async fn spec_sessarea_016_a_send_whose_chat_is_deleted_as_it_is_taken_may_have_
 }
 
 #[tokio::test]
-async fn spec_sessarea_016_a_repeated_command_to_a_chat_deleted_meanwhile_may_have_happened() {
+async fn spec_sessarea_016_a_repeat_refused_by_a_deleted_chat_speaks_of_itself_only() {
     let directory = tempfile::tempdir().unwrap();
     let provider = Arc::new(ProviderFactory::default());
     let (service, storage, metadata) = fixture(&directory.path().join("data"), provider.clone());
@@ -422,29 +422,17 @@ async fn spec_sessarea_016_a_repeated_command_to_a_chat_deleted_meanwhile_may_ha
     send("sent").await.unwrap();
     stop("stopped").await.unwrap();
     tombstone(&metadata, &target).await;
-    for (command, took) in [("sent", true), ("never-sent", false)] {
-        let error = match send(command).await.err().unwrap() {
-            MutationFailure::Target(error) => error,
-            other => panic!("{command}: {other:?}"),
-        };
-        assert!(matches!(error.cause(), ConversationError::Deleted));
-        assert_eq!(
-            matches!(error, ConversationError::AfterItBegan(_)),
-            took,
-            "{command}"
-        );
+    for command in ["sent", "never-sent"] {
+        assert!(matches!(
+            send(command).await,
+            Err(MutationFailure::Target(ConversationError::Deleted))
+        ));
     }
-    for (command, took) in [("stopped", true), ("never-stopped", false)] {
-        let error = match stop(command).await.err().unwrap() {
-            MutationFailure::Target(error) => error,
-            other => panic!("{command}: {other:?}"),
-        };
-        assert!(matches!(error.cause(), ConversationError::Deleted));
-        assert_eq!(
-            matches!(error, ConversationError::AfterItBegan(_)),
-            took,
-            "{command}"
-        );
+    for command in ["stopped", "never-stopped"] {
+        assert!(matches!(
+            stop(command).await,
+            Err(MutationFailure::Target(ConversationError::Deleted))
+        ));
     }
     let _ = finish.send(());
     service.shutdown().await.unwrap();

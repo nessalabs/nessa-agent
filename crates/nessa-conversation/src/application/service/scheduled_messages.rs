@@ -2810,7 +2810,7 @@ fn settled_outcome(
     let MutationFailure::Target(error) = error else {
         return None;
     };
-    match error {
+    match error.cause() {
         ConversationError::Deleted => Some((ScheduleSettlement::Refused, "deleted")),
         ConversationError::NotFound => Some((ScheduleSettlement::Refused, "not_found")),
         ConversationError::Revoked | ConversationError::RevokedAfterSave => {

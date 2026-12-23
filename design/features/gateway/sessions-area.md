@@ -34,8 +34,13 @@ use a temporary folder where the real store needs one.
   refusal, but a send that was already taken can end with it too, when the chat
   is deleted meanwhile. Only the service knows which, so it marks a failure that
   came after the work began (`AfterItBegan`). The word sent stays the same.
-- A request id that was used before for another choice counts as begun, because
-  its earlier use may have changed something.
+- An answer speaks of its own call, never of an earlier try of the same request.
+  A repeat that is refused at the door says that nothing happened, and that is
+  true of the repeat. A caller that lost an earlier answer still doesn't know
+  about that try, and only the caller knows that there was one. Until a repeat
+  succeeds or the chat is read, it has to keep saying so.
+- A mode, model or agent choice that finds its request id on record for another
+  choice counts as begun: the service can't tell there whose record it is.
 - Deleting writes a mark first and cleans up after. Not found
   comes before any write, and a reused request finds the mark already there and
   leaves it as it is. A bad request can also
@@ -80,7 +85,7 @@ use a temporary folder where the real store needs one.
 - **SESSAREA-015**: A deletion is answered with its own result for as long as one may take, which is longer than other methods get, because the chat's agent is stopped and asked to delete its session first. One that never ends is refused as unknown before the client stops waiting.
   Required scenarios: the-longest-deletion, a-deletion-without-end, before-the-client-gives-up
 - **SESSAREA-016**: The live gateway and this area give one answer to whether a refused chat command happened, from one place, for that command. It says that nothing happened only for a refusal that comes before that command's work, or that the work itself reports as not applied. A command that isn't listed there can't tell.
-  Required scenarios: refused-before-the-work, cannot-tell, same-words-after-the-work, said-by-the-work-itself, a-method-that-is-not-listed-cannot-tell, a-send-whose-chat-is-deleted-as-it-is-taken-may-have-happened, an-accepted-send-that-cannot-be-described-may-have-happened, a-repeated-command-to-a-chat-deleted-meanwhile-may-have-happened, a-steer-that-fails-after-it-was-saved-may-have-happened, the-live-gateway-says-what-the-service-knows
+  Required scenarios: refused-before-the-work, cannot-tell, same-words-after-the-work, said-by-the-work-itself, a-method-that-is-not-listed-cannot-tell, a-send-whose-chat-is-deleted-as-it-is-taken-may-have-happened, an-accepted-send-that-cannot-be-described-may-have-happened, a-repeat-refused-by-a-deleted-chat-speaks-of-itself-only, a-steer-that-fails-after-it-was-saved-may-have-happened, the-live-gateway-says-what-the-service-knows
 
 ## Plan
 
