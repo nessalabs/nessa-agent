@@ -41,6 +41,8 @@ export {
   type AgentAccountsApi,
   type RecordReadApi,
   type AgentsSubscriptionHandlers,
+  type ArtifactSubscription,
+  type ArtifactSubscriptionHandlers,
   type ListSubscriptionHandlers,
   type Subscription,
   type SubscriptionApi,
@@ -102,6 +104,7 @@ export type {
   GatewayEndpointSource,
 } from "./application/index.js"
 export type { NessaClientEvents } from "./application/index.js"
+export { errorCode } from "./protocol/run-id.js"
 export {
   isLoopbackWebSocketUrl,
   isStage,

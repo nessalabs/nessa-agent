@@ -249,7 +249,13 @@ impl ConversationService {
                 self.owner_in(caller, place, &steady).await?;
             }
         }
-        store
+        let renamed_or_moved = match &change {
+            LibraryChange::RenameArtifact { id, .. } | LibraryChange::MoveArtifact { id, .. } => {
+                Some(*id)
+            }
+            _ => None,
+        };
+        let arranged = store
             .arrange(ArrangeAsk {
                 arrange: change.arrange(owner, same_kind),
                 ..ask
@@ -258,7 +264,16 @@ impl ConversationService {
             .map_err(|error| match store_error(error) {
                 ConversationError::ArtifactNotFound if of_a_folder => no_folder(),
                 error => error,
-            })
+            })?;
+        for artifact in arranged
+            .emptied
+            .iter()
+            .map(|left| left.id)
+            .chain(renamed_or_moved)
+        {
+            self.artifacts_changed(artifact).await;
+        }
+        Ok(arranged)
     }
 
     pub async fn create_artifact(

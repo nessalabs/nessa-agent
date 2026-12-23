@@ -99,6 +99,8 @@ export type PagesCloud = {
   closeDraftBeforeNextSwitch(): void
   allowCopies(page: string): void
   readonly runsThatLostAnAnswer: readonly unknown[]
+  goDown(down: boolean): void
+  readonly runsWhileDown: readonly unknown[]
   close(): Promise<void>
 }
 
@@ -124,8 +126,10 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
   const rooms = await startLiveRooms(now)
   const keys = new PretendKeyService(cloudUser)
   const runsThatLostAnAnswer: unknown[] = []
+  const runsWhileDown: unknown[] = []
   let losesNextSwitch = false
   let closesDraftFirst = false
+  let isDown = false
   let count = 0
   let pagesUrl = ""
 
@@ -473,6 +477,11 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
       pagesUrl = asked.origin
       keys.accepts(cloud.accountToken())
       if (keys.answers(request, response)) return true
+      if (isDown) {
+        runsWhileDown.push(request.headers["x-request-id"])
+        refuse(response, 503, { code: "unavailable" })
+        return true
+      }
       handle(asked, request, response).catch((problem: unknown) => {
         refuse(response, 500, { code: "unavailable", message: String(problem) })
       })
@@ -528,6 +537,10 @@ export async function startPagesCloud(now: () => number): Promise<PagesCloud> {
       losesNextSwitch = true
     },
     runsThatLostAnAnswer,
+    goDown: (down) => {
+      isDown = down
+    },
+    runsWhileDown,
     close: () => {
       rooms.close()
       return cloud.close()

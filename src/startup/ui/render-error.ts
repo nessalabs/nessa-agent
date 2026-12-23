@@ -31,6 +31,7 @@ export function reportWithComponents(error: unknown, info: { componentStack?: st
   const message = error.message.split("\n")[0]
   const named = new Error(`${message} (in ${where})`, { cause: error })
   named.name = error.name
+  Object.assign(named, { components: where })
   const stack = error.stack ?? ""
   const header = Error.prototype.toString.call(error)
   const frames =

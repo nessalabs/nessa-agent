@@ -70,7 +70,7 @@ pub fn record_window_failure(window: WebviewWindow, failure: WindowFailure) -> R
 
 fn failure_line(failure: &WindowFailure) -> String {
     format!(
-        "a part of the desktop window stopped working: {:?} details={:?}",
+        "an error in the desktop window was not handled: {:?} at={:?}",
         bounded(&failure.message, MOST_FAILURE_MESSAGE_BYTES),
         bounded(&failure.details, MOST_MESSAGE_BYTES)
     )
@@ -108,12 +108,12 @@ mod tests {
     #[test]
     fn a_window_failure_line_names_the_error_and_keeps_its_details_bounded() {
         let line = failure_line(&WindowFailure {
-            message: "Cannot read properties of undefined".into(),
+            message: "TypeError".into(),
             details: "x".repeat(MOST_MESSAGE_BYTES + 10),
         });
-        assert!(line.starts_with(
-            "a part of the desktop window stopped working: \"Cannot read properties of undefined\" details=\""
-        ));
+        assert!(
+            line.starts_with("an error in the desktop window was not handled: \"TypeError\" at=\"")
+        );
         assert!(line.len() < MOST_MESSAGE_BYTES + 200);
     }
 

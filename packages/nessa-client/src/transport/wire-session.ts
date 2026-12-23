@@ -117,7 +117,7 @@ export class WireSession {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         if (!this.pending.delete(id)) return
-        reject(new RetryableConnectError(`request timeout: ${method}`))
+        reject(new RetryableConnectError(`request timeout: ${method}`, id))
       }, timeoutMs)
 
       this.pending.set(id, {

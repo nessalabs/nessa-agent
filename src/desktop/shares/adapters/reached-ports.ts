@@ -43,7 +43,7 @@ export interface ReachedClients<W extends GuestSource> {
   onGateways(listener: () => void): () => void
   /** The organizations the window is connected to now, by their gateway ids. */
   organizationIds(): readonly string[]
-  source(gatewayKey: string, connect: () => Promise<NessaClient>): W
+  source(gatewayId: string, connect: () => Promise<NessaClient>): W
   readonly newId: () => string
 }
 
@@ -123,7 +123,7 @@ export function reachedPorts<W extends GuestSource>(
     },
     received: (session, pages) => readReceived(session.shares, pages),
     chats: (session, channelId) => readChats(session.shares, channelId),
-    source: (gatewayKey, connect) => clients.source(gatewayKey, connect),
+    source: (gatewayId, connect) => clients.source(gatewayId, connect),
     lend,
     onOrganizations(listener) {
       const named = () => [...clients.organizationIds()].sort().join("\n")

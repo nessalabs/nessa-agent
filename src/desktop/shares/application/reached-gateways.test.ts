@@ -62,6 +62,7 @@ function setup() {
   let organizationId = "org"
   let link: "linked" | "unlinked" | "unreachable" = "linked"
   const sources: FakeSource[] = []
+  const sourceIds: string[] = []
   const log: string[] = []
   let ending: Promise<void> = Promise.resolve()
   const stop = vi.fn(async () => {
@@ -104,7 +105,8 @@ function setup() {
       new Promise((resolve, reject) =>
         chatAsks.push({ session, channelId, resolve, reject }),
       ),
-    source: (_key, connect) => {
+    source: (gatewayId, connect) => {
+      sourceIds.push(gatewayId)
       const source = new FakeSource(connect)
       sources.push(source)
       return source
@@ -118,6 +120,7 @@ function setup() {
     answers,
     chatAsks,
     sources,
+    sourceIds,
     stop,
     settle,
     offer: (...keys: string[]) => {
@@ -148,6 +151,7 @@ describe("the window's reaches", () => {
     run.reached.read()
     await run.settle()
     expect(run.read).toEqual(["k"])
+    expect(run.sourceIds).toEqual(run.reached.entries().map((each) => each.gatewayId))
     expect(run.reached.entries()).toMatchObject([
       {
         gatewayKey: "k",
