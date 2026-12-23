@@ -91,8 +91,9 @@ export async function connectDevSession(
     return { client, hello: client.productSession, health }
   } catch (error) {
     client.close()
+    const failure = attemptFailure(error)
     throw new SessionHealthError(
-      error instanceof Error ? error.message : "Session probe failed",
+      failure instanceof Error ? failure.message : "Session probe failed",
       error,
     )
   }
