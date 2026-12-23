@@ -13,6 +13,20 @@ Shared conversation coordination and its durable event stream, harness settings
 readers, and gateway/UI integration remain future work; local session snapshots
 are already implemented.
 
+## Outside example
+
+[examples/outside](examples/outside) is a Cargo project of its own, outside the
+workspace. It uses nessa-sdk the way somebody else would: by path, with none of
+our other crates and no feature. `just outside-example` builds it from nothing,
+runs it twice on one records folder, and prints how many crates were built and how
+long that took. CI does the same for every change that reaches nessa-sdk. It takes
+its versions from the workspace's `Cargo.lock`, so it keeps no lock file.
+
+Today it opens saved sessions and shows that a session has one owner at a time. It
+can't start an agent yet: a model is made from an `AgentRegistry`, which only
+nessa-types has. The [agent API plan](../../design/features/agents/agent-api.md)
+closes that gap with EMBED-011, and the example then holds a conversation.
+
 ## Model data
 
 [catalog/models.json](../../catalog/models.json) is the single catalog, checked against official
