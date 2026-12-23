@@ -81,7 +81,7 @@ describe("issue copy rules", () => {
     expect([copy.phase, copy.downBecause]).toEqual(["catchingUp", undefined])
   })
 
-  it("[IFEED-009|test|a-new-start-replaces-all] a new start replaces every card and reads open tasks again", () => {
+  it("[IFEED-009|test|a-new-start-replaces-all] a new start replaces every card and reads open tasks again, shown as they were until then", () => {
     let copy = detailRead(detailOpened(live(), "1"), {
       feed,
       card: card("1", 4),
@@ -91,6 +91,7 @@ describe("issue copy rules", () => {
     copy = startArrived(copy, { feed, issues: [card("1", 2, "done")] })
     expect(copy.held).toEqual({ "1": card("1", 2, "done") })
     expect(detailNeedsRead(copy, "1")).toBe(2)
+    expect(copy.details["1"]?.data).toBe("text")
     expect(copy.children["1"]).toEqual({ epoch: epoch + 1, phase: "want" })
   })
 

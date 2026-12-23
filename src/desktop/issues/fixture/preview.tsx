@@ -43,8 +43,24 @@ if (view === "mirrored") {
 }
 const slotSeen = { calls: [] as string[], closes: [] as string[] }
 Object.assign(window, { slotSeen })
+const source = {
+  projectId: project,
+  availableProvider: "Atlas",
+  source: {
+    kind: view === "picker" ? ("nessa" as const) : ("provider" as const),
+    state: "armed" as const,
+  },
+  sync: { state: "off" as const, sourceVersion: 1, lastOutcome: "complete" as const },
+}
 const gateway: IssuesGateway = {
   ...memory,
+  follow: async function* (id, options) {
+    for await (const { start, changes } of memory.follow(id, options))
+      yield {
+        start,
+        changes: changes.map((change) => (change.source ? { source } : change)),
+      }
+  },
   slot: async (issueId) => ({
     issueVersion: slotIssue?.version ?? 1,
     sourceVersion: 1,

@@ -170,7 +170,10 @@ export function startArrived<C extends CardShape, D>(
     held: keepNewer<C>({}, start.issues),
     offBoard: {},
     details: Object.fromEntries(
-      Object.keys(copy.details).map((id) => [id, { changeSeq: 0, requested: 0 }]),
+      Object.entries(copy.details).map(([id, detail]) => [
+        id,
+        { ...detail, changeSeq: 0, requested: 0 },
+      ]),
     ),
     ...rowsAgain(copy.children, copy.childEpoch),
   }
