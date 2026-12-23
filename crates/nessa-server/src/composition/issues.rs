@@ -42,6 +42,20 @@ impl LinkedWorkNotifier for FeedWake {
     }
 }
 
+pub(super) fn provider_connections() -> Option<nessa_gateway::providers::McpConnections> {
+    let clock = Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new());
+    match nessa_sdk::infrastructure::mcp::McpServers::new(Vec::new(), clock.clone()) {
+        Ok(servers) => Some(nessa_gateway::providers::McpConnections {
+            over: Arc::new(servers),
+            clock,
+        }),
+        Err(error) => {
+            tracing::error!(%error, "issue providers are off this run: no MCP client could be made");
+            None
+        }
+    }
+}
+
 pub(super) struct GithubProvider {
     pub(super) processes: Arc<dyn nessa_gateway::providers::github_host::ProviderProcesses>,
     pub(super) sign_ins: Arc<dyn nessa_gateway::providers::github_host::GithubSignIns>,
@@ -82,15 +96,17 @@ pub(super) fn compose(
     };
     let feed = Arc::new(FeedWake::default());
     let clock = Arc::new(SystemWallClock);
-    let github = github.map(|github| {
-        Arc::new(nessa_gateway::providers::github_host::BuiltInGithub::new(
-            github.processes,
-            github.sign_ins,
-            github.data,
-            store.clone(),
-            store.clone(),
-            Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
-            clock.clone(),
+    let github = github.and_then(|github| {
+        Some(Arc::new(
+            nessa_gateway::providers::github_host::BuiltInGithub::new(
+                github.processes,
+                github.sign_ins,
+                github.data,
+                store.clone(),
+                store.clone(),
+                provider_connections()?,
+                clock.clone(),
+            ),
         ))
     });
     let mirrors = github

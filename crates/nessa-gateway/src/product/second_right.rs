@@ -1,0 +1,61 @@
+use super::state::ProductRouteState;
+use crate::conversation::application::{
+    AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
+    RequestShape,
+};
+use nessa_auth::application::session::AuthenticatedSession;
+use nessa_auth::domain::{AppNamespace, Owner, OwnerRef};
+use nessa_protocol::product::generated::{OwnerPeopleParams, ProductMethod};
+use serde_json::Value;
+
+pub(super) fn admit(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    method: &str,
+    params: &Value,
+) -> Result<(), &'static str> {
+    match ProductMethod::parse(method) {
+        Some(ProductMethod::OwnerPeople) => {
+            let owner = serde_json::from_value::<OwnerPeopleParams>(params.clone())
+                .ok()
+                .and_then(|params| OwnerRef::parse(&params.owner.kind, &params.owner.id))
+                .ok_or("invalid_request")?;
+            may_list(state, session, &owner)
+        }
+        _ => Ok(()),
+    }
+}
+
+fn may_list(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    owner: &OwnerRef,
+) -> Result<(), &'static str> {
+    let policy = state
+        .reads
+        .conversation_access
+        .as_deref()
+        .ok_or("temporarily_unavailable")?;
+    let context = session.context();
+    let owner = Owner::new(context.organization_id().clone(), owner.clone());
+    let ask = AccessAsk {
+        subject: AccessSubject::Person {
+            organization: context.organization_id(),
+            principal: context.principal_id(),
+            app_namespace: context.app_namespace(),
+        },
+        action: AccessAction::List,
+        resource: AccessResource::Catalogue {
+            owner: &owner,
+            app_namespace: &AppNamespace::DEFAULT,
+        },
+        held: None,
+        request: RequestShape::default(),
+        target: None,
+    };
+    match policy.evaluate(&ask) {
+        AccessDecision::Allow { .. } => Ok(()),
+        AccessDecision::Deny(AccessDenial::Unavailable) => Err("temporarily_unavailable"),
+        AccessDecision::Deny(_) => Err("forbidden"),
+    }
+}

@@ -12,7 +12,7 @@ summary: Settings › Teams, the New project owner question and a project's Acce
   started for another page is never shown for this one.
 sources:
   - docs/state/tla/services/desktop/workspace/TeamOwners.tla
-  - crates/nessa-gateway/src/product/owners.rs
+  - crates/nessa-gateway-people/src/owners.rs
   - crates/nessa-auth/src/adapters/local/registry/groups.rs
   - src/desktop/teams/model/team-reads.ts
   - src/desktop/teams/ui/use-team-read.ts

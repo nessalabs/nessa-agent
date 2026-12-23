@@ -42,7 +42,7 @@ const yes: BridgeAnswer = { kind: "result", result: { opens: ["page"] } }
 const answers: readonly BridgeAnswer[] = [
   yes,
   { kind: "result", result: {} },
-  { kind: "error", code: "app_tabs_off" },
+  { kind: "error", code: "app_tabs_off", applied: "no" },
 ]
 
 function events({ bridge }: World): readonly BridgeEvent[] {
