@@ -140,7 +140,6 @@ import {
 } from "../onboarding/adapters/agents"
 import type {
   AgentsApi,
-  IssueApi,
   ArtifactChanged,
   AttachmentApi,
   McpAppsApi,
@@ -211,7 +210,7 @@ import {
 import { unreadSubagentSource, type SubagentSource } from "./subagents"
 import { githubFeedGateway, type GithubFeedGateway } from "./github-issues"
 import type { IssuesSource, IssuesTimers } from "./issues/application/ports"
-import { issueGateway } from "./issues/adapters/gateway/issue-gateway"
+import { issueGateway, type IssueClient } from "./issues/adapters/gateway/issue-gateway"
 import type { SampleParts, SampleTimers, SampleWorkspace } from "./sample-workspace"
 import { createToasts, type Toasts } from "./toasts"
 import {
@@ -1129,9 +1128,9 @@ type WindowGatewayClient = {
   LaunchSourcesClient &
   WindowPublishClient &
   WindowCommandClient &
-  TerminalClient & {
+  TerminalClient &
+  IssueClient & {
     readonly agents: AgentsApi
-    readonly issues: IssueApi
     readonly mcpApps: McpAppsApi
     readonly attachments: AttachmentApi
   }
