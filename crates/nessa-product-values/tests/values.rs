@@ -27,9 +27,19 @@ fn spec_contract_004_todays_spelling() {
         "temporarily_unavailable"
     );
     assert_eq!(spelled(SharedRefusal::NotSupported), "unknown_method");
-    assert_eq!(spelled(SharedRefusal::RevisionMoved), "revision_conflict");
+    assert_eq!(
+        spelled(SharedRefusal::RevisionMoved { revision: 7 }),
+        "revision_conflict"
+    );
     assert_eq!(spelled(SharedRefusal::RequestReused), "request_reused");
-    assert_eq!(SharedRefusal::ALL.len(), 9);
+    assert_eq!(SharedRefusal::CODES.len(), 8);
+}
+
+#[test]
+fn spec_contract_017_a_moved_revision_says_the_new_one() {
+    let moved = SharedRefusal::RevisionMoved { revision: 7 };
+    assert_eq!(moved.details(), Some(json!({ "revision": 7 })));
+    assert_eq!(SharedRefusal::Busy.details(), None);
 }
 
 #[test]
