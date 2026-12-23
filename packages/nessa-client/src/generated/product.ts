@@ -4194,6 +4194,10 @@ export const AppRight = {
   RecordsRead: "records.read",
   RecordsChange: "records.change",
   WorkspaceChange: "workspace.change",
+  WorkspaceReadEverywhere: "workspace.read.everywhere",
+  WorkspaceChangeEverywhere: "workspace.change.everywhere",
+  DevicesReadEverywhere: "devices.read.everywhere",
+  DevicesChangeEverywhere: "devices.change.everywhere",
   UsageReadEverywhere: "usage.read.everywhere",
   UsageChangeEverywhere: "usage.change.everywhere",
   AgentsRead: "agents.read",
@@ -7640,6 +7644,22 @@ export interface WorkspaceAnswerResult {
   /** False when the command was not this connection's to answer, was answered already, or nobody waits for it now. */
   settled: boolean
 }
+/** One desktop window the person has open, as it last published itself. */
+export interface WorkspaceOpenWindow {
+  /** The window's own id, which workspace.arrange and workspace.closePane take. */
+  windowId: string
+  /** The publication that shows it. */
+  revision: number
+  /** What it shows. */
+  window: WorkspaceWindow
+}
+/** The answer to workspace.read: every desktop window the person has open, the most recently published first. A pane names its conversation by id only; reading that conversation is asked for separately. */
+export interface WorkspaceReadResult {
+  /** The windows. Empty when none is open. */
+  windows: WorkspaceOpenWindow[]
+  /** False when older windows were left out because they would not fit one message. */
+  complete: boolean
+}
 /** Change what one of the person's desktop windows shows (workspace.arrange), as a click there would: nothing is taken off the screen, and each change is undone the same way. The window carries it out by its own rules and the answer comes once it has published what it shows after. Audited, as each window change is. */
 export interface WorkspaceArrangeParams {
   /** The window, as read_window names it. Absent is the most recently published one. */
@@ -11083,7 +11103,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 385,
+  maxReadyMethods: 386,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -11515,6 +11535,7 @@ export const ProductMethod = {
   ConversationRevokePermissionRule: "conversation.revokePermissionRule",
   WorkspacePublish: "workspace.publish",
   WorkspaceAnswer: "workspace.answer",
+  WorkspaceRead: "workspace.read",
   WorkspaceArrange: "workspace.arrange",
   WorkspaceClosePane: "workspace.closePane",
   ChannelCreate: "channel.create",
@@ -11765,6 +11786,14 @@ export const appRightsIncluded: Readonly<Record<AppRight, readonly AppRight[]>> 
   "records.read": ["records.read"],
   "records.change": ["records.read", "records.change"],
   "workspace.change": ["workspace.change"],
+  "workspace.read.everywhere": ["workspace.read.everywhere"],
+  "workspace.change.everywhere": [
+    "workspace.change",
+    "workspace.read.everywhere",
+    "workspace.change.everywhere",
+  ],
+  "devices.read.everywhere": ["devices.read.everywhere"],
+  "devices.change.everywhere": ["devices.read.everywhere", "devices.change.everywhere"],
   "usage.read.everywhere": ["usage.read.everywhere"],
   "usage.change.everywhere": ["usage.read.everywhere", "usage.change.everywhere"],
   "agents.read": ["agents.read"],
@@ -11963,6 +11992,7 @@ export const productReadyMethods = [
   "conversation.revokePermissionRule",
   "workspace.publish",
   "workspace.answer",
+  "workspace.read",
   "workspace.arrange",
   "workspace.closePane",
   "channel.create",
@@ -12352,6 +12382,7 @@ export const productMethodGrants = {
   "conversation.revokePermissionRule": "conversation.write",
   "workspace.publish": "conversation.write",
   "workspace.answer": "conversation.write",
+  "workspace.read": "conversation.write",
   "workspace.arrange": "conversation.write",
   "workspace.closePane": "conversation.write",
   "channel.create": "conversation.write",

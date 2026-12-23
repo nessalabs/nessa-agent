@@ -547,6 +547,7 @@ mod tests {
     };
     use super::*;
     use crate::application::dto::{RevocationCauseDto, SupersessionDto, TransitionCauseDto};
+    use crate::application::group_admin::GroupClosureReader;
     use crate::application::{
         ports::{
             PersonStanding, PersonStandings, PortFuture, SessionEvidence, SessionVerifier,
@@ -974,6 +975,7 @@ mod tests {
                         right: AppMethodRight {
                             group: Group::Chats,
                             access: Access::Read,
+                            reach: Reach::Own,
                         },
                         reach: Reach::Own,
                         asks: &[],
@@ -1031,7 +1033,11 @@ mod tests {
                 &session,
                 AppCallFacts {
                     method,
-                    right: AppMethodRight { group, access },
+                    right: AppMethodRight {
+                        group,
+                        access,
+                        reach: Reach::Own,
+                    },
                     reach,
                     asks,
                 },
@@ -1438,6 +1444,16 @@ mod tests {
             policy: &policy,
         };
         let organization = owner.context().organization_id().clone();
+        assert_eq!(
+            store.closure(&organization, &app).unwrap_err(),
+            AccessError::Denied,
+            "an app is in no team, the whole organization's included"
+        );
+        assert!(!store
+            .closure(&organization, owner.context().principal_id())
+            .unwrap()
+            .groups
+            .is_empty());
         let standings = Arc::new(Standing(
             Mutex::new(PersonStanding::Active),
             owner.context().principal_id().clone(),
@@ -1458,6 +1474,7 @@ mod tests {
                     right: AppMethodRight {
                         group: Group::Usage,
                         access: Access::Change,
+                        reach: Reach::Everywhere,
                     },
                     reach: Reach::Everywhere,
                     asks: &[],

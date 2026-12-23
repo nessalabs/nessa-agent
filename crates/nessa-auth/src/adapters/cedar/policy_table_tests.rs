@@ -89,7 +89,14 @@ fn app_call(
         call: Some(AppCall {
             method: "any.method".to_owned(),
             rights: rights.to_vec(),
-            need: Some((AppMethodRight { group, access }, reach)),
+            need: Some((
+                AppMethodRight {
+                    group,
+                    access,
+                    reach,
+                },
+                reach,
+            )),
             asks: asks.iter().map(|each| (*each).to_owned()).collect(),
             usage: None,
         }),
