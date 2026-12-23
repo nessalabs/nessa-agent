@@ -1,6 +1,6 @@
+use crate::domain::ShareSubject;
 use nessa_auth::adapters::pairing::verify_visitor_dial;
 use nessa_auth::domain::pairing::DeviceKey;
-use nessa_enterprise::domain::ShareSubject;
 
 pub const DIAL_PROOF_DOMAIN: &[u8] = b"nessa-visitor-dial/v1";
 const SUBJECT_TAG_PERSON: u8 = 0x01;
@@ -58,10 +58,10 @@ pub fn verify_dial_proof(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::PersonId;
     use nessa_auth::adapters::pairing::NativeIdentity;
     use nessa_auth::application::pairing::PrivateKeyMaterial;
     use nessa_auth::domain::{GroupId, OrganizationId};
-    use nessa_enterprise::domain::PersonId;
     use zeroize::Zeroizing;
 
     #[test]
