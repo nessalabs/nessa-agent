@@ -458,8 +458,16 @@ pub enum StoreRefusal {
     Unavailable,
 }
 
+pub type StoreWork = Box<dyn FnOnce() + Send>;
+
+pub type StoreRunner = fn(StoreWork) -> PortFuture<'static, (), StoreWorkLost>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StoreWorkLost;
+
 /// The private store of installed packages. Every load verifies the bytes.
 pub trait AppStore: AppRecords + Send {
+    fn runner(&self) -> StoreRunner;
     fn install(
         &mut self,
         package: &VerifiedPackage,
@@ -764,6 +772,7 @@ pub struct InstalledApps {
     /// One change or read at a time: SQLite is synchronous, and each change
     /// must see what the last one left.
     store: Arc<Mutex<Box<dyn AppStore>>>,
+    run_store_work: StoreRunner,
     audit: Arc<dyn AppsAudit>,
     /// The credential store, when this gateway issues app credentials.
     credentials: Option<Arc<dyn AppCredentialAuthority>>,
@@ -792,6 +801,7 @@ impl InstalledApps {
         catalogue_fits: CatalogueFits,
     ) -> Self {
         Self {
+            run_store_work: store.runner(),
             store: Arc::new(Mutex::new(store)),
             audit,
             credentials: None,
@@ -1643,12 +1653,17 @@ impl InstalledApps {
         work: impl FnOnce(&mut dyn AppStore) -> T + Send + 'static,
     ) -> Result<T, AppsError> {
         let store = self.store.clone();
-        nessa_telemetry::blocking(move || {
-            let mut store = store.lock().map_err(|_| AppsError::StorageUnavailable)?;
-            Ok(work(store.as_mut()))
-        })
+        let (told, answer) = tokio::sync::oneshot::channel();
+        (self.run_store_work)(Box::new(move || {
+            let answer = match store.lock() {
+                Ok(mut store) => Ok(work(store.as_mut())),
+                Err(_) => Err(AppsError::StorageUnavailable),
+            };
+            let _ = told.send(answer);
+        }))
         .await
-        .map_err(|_| AppsError::StorageUnavailable)?
+        .map_err(|_| AppsError::StorageUnavailable)?;
+        answer.await.map_err(|_| AppsError::StorageUnavailable)?
     }
 
     pub(super) fn record(

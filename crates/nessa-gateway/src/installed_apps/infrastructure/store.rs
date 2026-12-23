@@ -13,10 +13,13 @@ use nessa_apps_core::setup::SetupStep;
 use nessa_apps_core::source::AppSource;
 use nessa_apps_core::source_request::HeldRequest;
 use nessa_apps_core::update::VersionTrust;
+use nessa_auth::application::ports::PortFuture;
 use nessa_types::app_identity::ExtensionAppId;
 use nessa_types::app_rights::AppRight;
 
-use crate::installed_apps::application::{AppStore, Installed, SetupChoice, StoreRefusal};
+use crate::installed_apps::application::{
+    AppStore, Installed, SetupChoice, StoreRefusal, StoreRunner, StoreWork, StoreWorkLost,
+};
 use crate::installed_apps::records::{AppRecords, RecordsRefusal};
 
 pub struct SqliteAppStore {
@@ -100,7 +103,16 @@ impl AppRecords for SqliteAppStore {
     }
 }
 
+fn off_the_async_threads(work: StoreWork) -> PortFuture<'static, (), StoreWorkLost> {
+    let done = nessa_telemetry::blocking(work);
+    Box::pin(async move { done.await.map_err(|_| StoreWorkLost) })
+}
+
 impl AppStore for SqliteAppStore {
+    fn runner(&self) -> StoreRunner {
+        off_the_async_threads
+    }
+
     fn install(
         &mut self,
         package: &VerifiedPackage,
@@ -288,5 +300,27 @@ fn listed(app: &InstalledApp) -> Installed {
         views: app.views().to_vec(),
         commands: app.commands().to_vec(),
         mounted_sidebar: app.mounted_sidebar(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::told_facts::told_in;
+
+    #[tokio::test]
+    async fn store_work_keeps_its_run_and_a_broken_one_is_lost() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = SqliteAppStore::open(&folder.path().join("apps.sqlite3")).unwrap();
+        let run_store_work = store.runner();
+        let told = told_in(async move {
+            let tell =
+                || nessa_telemetry::Run::here().raise(nessa_telemetry::Fact::new("app.kept"));
+            assert_eq!(run_store_work(Box::new(tell)).await, Ok(()));
+            let broken = run_store_work(Box::new(|| panic!("the store broke")));
+            assert_eq!(broken.await, Err(StoreWorkLost));
+        })
+        .await;
+        assert_eq!(told, ["app.kept"]);
     }
 }
