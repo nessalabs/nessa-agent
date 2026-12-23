@@ -6,7 +6,7 @@ use nessa_vault::{
     infrastructure::{EncryptedFileVault, FileAudit, OsEntropy},
 };
 
-use super::world::{github, World, CHAT_B, SENDER_SECRET};
+use super::world::{github, World, ACCOUNT, CHAT_B, SENDER_SECRET};
 use crate::nessa_cloud::{
     application::StoreError,
     domain::MAX_EXPIRES_AT_SECONDS,
@@ -14,8 +14,8 @@ use crate::nessa_cloud::{
         application::{HooksVaultStore, NoTurn},
         domain::{
             ChosenChat, DeadLetterEntry, DeadLetterHook, DeadLetterReason, HookCreator, HookId,
-            HookLabel, HookProvider, HookRecord, HookSigningSecret, HooksState, TurnBudget,
-            UnfinishedHook, MAX_SIGNING_SECRET_BYTES,
+            HookLabel, HookProvider, HookRecord, HookSigningSecret, HooksState, InboxOwner,
+            TurnBudget, UnfinishedHook, MAX_SIGNING_SECRET_BYTES,
         },
         infrastructure::VaultCloudWebhooksStore,
     },
@@ -55,6 +55,8 @@ fn everything() -> HooksState {
         order: 5,
         conversation_id: CHAT_B.to_owned(),
         since_seconds: 7,
+        tried_seconds: 8,
+        last_tried_seconds: 9,
     });
     state.unfinished.push(UnfinishedHook {
         request: "request-1".to_owned(),
@@ -139,11 +141,20 @@ async fn spec_nchook_004_all_of_it_comes_back_from_the_vault_as_it_was() {
     vault.create(&session.lease(), phrase, &[]).unwrap();
     let generation = vault.unlocked_generation().unwrap();
     let store = VaultCloudWebhooksStore(vault.clone());
+    let owner = |account: &str, device: &str| InboxOwner {
+        account: account.to_owned(),
+        device: device.to_owned(),
+    };
+    let another_person = owner("account_2", "device_1");
+    let owner = owner(ACCOUNT, "device_1");
 
-    assert_eq!(store.load(generation).await, Ok(HooksState::default()));
+    assert_eq!(
+        store.load(generation, &owner).await,
+        Ok(HooksState::default().of(&owner))
+    );
     let state = std::thread::spawn(everything).join().unwrap();
     store.save(generation, &state).await.unwrap();
-    assert_eq!(store.load(generation).await, Ok(state.clone()));
+    assert_eq!(store.load(generation, &owner).await, Ok(state.clone()));
     assert!(!format!("{state:?}").contains(SENDER_SECRET));
 
     for quote in ["\"", "\\", "a"] {
@@ -151,13 +162,24 @@ async fn spec_nchook_004_all_of_it_comes_back_from_the_vault_as_it_was() {
         let full = std::thread::spawn(move || as_much_as_fits(&quote));
         let full = full.join().unwrap();
         store.save(generation, &full).await.unwrap();
-        assert_eq!(store.load(generation).await, Ok(full));
+        assert_eq!(store.load(generation, &owner).await, Ok(full));
     }
     store.save(generation, &state).await.unwrap();
 
+    let nothing = HooksState::default().of(&another_person);
+    assert_eq!(
+        store.load(generation, &another_person).await,
+        Ok(nothing.clone())
+    );
+    store.save(generation, &nothing).await.unwrap();
+    assert_eq!(store.load(generation, &owner).await, Ok(state.clone()));
+
     let another = generation + 1;
-    assert_eq!(store.load(another).await, Err(StoreError::Locked));
+    assert_eq!(store.load(another, &owner).await, Err(StoreError::Locked));
     assert_eq!(store.save(another, &state).await, Err(StoreError::Locked));
     session.close().unwrap();
-    assert_eq!(store.load(generation).await, Err(StoreError::Locked));
+    assert_eq!(
+        store.load(generation, &owner).await,
+        Err(StoreError::Locked)
+    );
 }

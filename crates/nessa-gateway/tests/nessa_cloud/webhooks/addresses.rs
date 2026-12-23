@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 use nessa_account_key::infrastructure::halfway::{signs_out_at, SignedOut};
 use serde_json::Value;
 
-use super::world::{caller, github, github_hook, person, waits_until, World, CHAT_A};
+use super::world::{caller, github, github_hook, person, waits_until, World, ACCOUNT, CHAT_A};
 use crate::nessa_cloud::{
     application::{CloudAuditEvent, CloudConnectionWatcher},
     webhooks::{
@@ -292,28 +292,36 @@ fn spec_nchook_003_the_list_says_who_is_there() {
 }
 
 #[test]
-fn spec_nchook_008_an_address_left_from_another_account_is_removed() {
-    let (world, _) = World::with_a_hook();
-    world.lives(None, async |life| {
-        life.sign_ins.now(Some(person("account_2")));
-        life.signed_in.changes();
-        let there = std::mem::take(&mut world.cloud.state().live);
-        let made = life.hooks.create_hook(caller(), github_hook()).await;
-        let made = made.unwrap().hook.hook_id().clone();
-        world.settles().await;
-        assert_eq!(world.cloud.state().live, [made]);
+fn spec_nchook_008_another_account_for_a_while_changes_nothing_in_the_first() {
+    for makes_one_there in [false, true] {
+        let (world, hook) = World::with_a_hook();
+        let before = world.vault.saved();
+        world.lives(None, async |life| {
+            let first = std::mem::take(&mut world.cloud.state().live);
+            life.sign_ins.now(Some(person("account_2")));
+            life.signed_in.changes();
+            life.hooks.connection_changed();
+            if makes_one_there {
+                let made = life.hooks.create_hook(caller(), github_hook()).await;
+                made.unwrap();
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(600)).await;
+            assert_eq!(world.vault.saved(), before);
+            let there = world.vault.saved_of("account_2");
+            assert_eq!(there.hooks.len(), usize::from(makes_one_there));
+            assert_eq!(there.owner.is_some(), makes_one_there);
 
-        life.sign_ins.now(Some(person("account_1")));
-        life.signed_in.changes();
-        world.cloud.state().live = there;
-        life.hooks.connection_changed();
-        waits_until("the old address is gone", || {
-            world.cloud.state().live.is_empty()
-        })
-        .await;
-        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-        assert_eq!(life.hooks.stream_state(), HooksStreamState::Idle);
-    });
+            world.cloud.state().live = first;
+            life.sign_ins.now(Some(person(ACCOUNT)));
+            life.signed_in.changes();
+            life.hooks.connection_changed();
+            world.cloud.receives(&hook, github(None, "again"));
+            world.settles().await;
+        });
+        agrees(&world, "back in the first account");
+        assert_eq!(world.vault.saved().hooks.len(), 1);
+        assert_eq!(world.chats.turns().len(), 1);
+    }
 }
 
 #[test]
@@ -355,6 +363,31 @@ fn spec_nchook_003_a_secret_that_was_not_saved_is_told_as_that() {
     });
     let told = world.audit.told.lock().unwrap();
     assert!(told.contains(&CloudAuditEvent::HookSecretNotSaved { hook_id: hook }));
+}
+
+#[test]
+fn spec_nchook_003_a_full_vault_is_told_as_that_and_only_once() {
+    let (world, hook) = World::with_a_hook();
+    world.cloud.receives("hook_nobody-knows", github(None, "x"));
+    world.lives(None, async |life| {
+        world.settles().await;
+        let id = life.hooks.dead_letters().await.unwrap()[0].id().to_owned();
+        world.vault.is_full.store(true, Ordering::SeqCst);
+        let dismissed = life.hooks.dismiss_dead_letter(caller(), id.clone()).await;
+        assert_eq!(dismissed.unwrap_err(), WebhooksError::StorageUnavailable);
+        let not_dismissed = CloudAuditEvent::HookDeadLetterNotDismissed { entry: id };
+        assert!(world.audit.told.lock().unwrap().contains(&not_dismissed));
+    });
+    world.cloud.state().live.clear();
+    world.lives(None, async |_life| {
+        tokio::time::sleep(std::time::Duration::from_secs(6 * 3_600)).await;
+    });
+    let gone = CloudAuditEvent::HookGoneFromCloud { hook_id: hook };
+    let told = world.audit.told.lock().unwrap();
+    assert!(told.iter().filter(|event| **event == gone).count() > 1);
+    let files = std::fs::read_dir(world.audit.directory.path().join("audit")).unwrap();
+    let names = files.map(|file| file.unwrap().file_name().into_string().unwrap());
+    assert_eq!(names.filter(|name| name.contains("gone-from")).count(), 1);
 }
 
 #[test]

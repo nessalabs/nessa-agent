@@ -1,6 +1,7 @@
 use super::limits::{
     LEAST_TRYING_SECONDS, LONGEST_HOLD_SECONDS, MAX_CLOUD_DEAD_LETTERS, MAX_CLOUD_HOOKS,
-    MAX_SAVED_ADDRESS_BYTES, MAX_SAVED_BYTES, MAX_UNFINISHED_CHANGES, NEW_ADDRESS_BYTES,
+    MAX_SAVED_ADDRESS_BYTES, MAX_SAVED_BYTES, MAX_UNFINISHED_CHANGES, MOST_BETWEEN_TRIES_SECONDS,
+    NEW_ADDRESS_BYTES,
 };
 use super::place::{Missed, Place};
 use super::types::{
@@ -19,12 +20,34 @@ pub struct ChosenChat {
     pub order: u64,
     pub conversation_id: String,
     pub since_seconds: u64,
+    pub tried_seconds: u64,
+    pub last_tried_seconds: u64,
 }
 
 impl ChosenChat {
-    pub fn has_held_too_long(&self, tried_since_seconds: u64, now_seconds: u64) -> bool {
-        now_seconds.saturating_sub(self.since_seconds) >= LONGEST_HOLD_SECONDS
-            && now_seconds.saturating_sub(tried_since_seconds) >= LEAST_TRYING_SECONDS
+    pub fn new(order: u64, conversation_id: String, now_seconds: u64) -> Self {
+        Self {
+            order,
+            conversation_id,
+            since_seconds: now_seconds,
+            tried_seconds: 0,
+            last_tried_seconds: now_seconds,
+        }
+    }
+
+    pub fn tried_again(self, now_seconds: u64) -> Self {
+        let since_last = now_seconds.saturating_sub(self.last_tried_seconds);
+        let counted = since_last.min(MOST_BETWEEN_TRIES_SECONDS);
+        Self {
+            tried_seconds: (self.tried_seconds + counted).min(LONGEST_HOLD_SECONDS),
+            last_tried_seconds: now_seconds,
+            ..self
+        }
+    }
+
+    pub fn has_held_too_long(&self) -> bool {
+        let held = self.last_tried_seconds.saturating_sub(self.since_seconds);
+        held >= LONGEST_HOLD_SECONDS && self.tried_seconds >= LEAST_TRYING_SECONDS
     }
 }
 

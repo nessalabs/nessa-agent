@@ -191,7 +191,7 @@ pub trait WebhookSignatures: Send + Sync {
 
 #[async_trait]
 pub trait HooksVaultStore: Send + Sync {
-    async fn load(&self, generation: u64) -> Result<HooksState, StoreError>;
+    async fn load(&self, generation: u64, owner: &InboxOwner) -> Result<HooksState, StoreError>;
 
     async fn save(&self, generation: u64, state: &HooksState) -> Result<(), StoreError>;
 }

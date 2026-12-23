@@ -1,15 +1,23 @@
-use std::{io::Write, path::PathBuf, sync::Arc};
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
 use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 use crate::nessa_cloud::application::{
     AuditUnavailable, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller, CloudEndCause,
 };
 use crate::nessa_cloud::domain::CloudAccount;
+
+const RECORD_ID: &str = "recordId";
+const OBSERVED_AT: &str = "observedAtMs";
 
 pub struct DurableNessaCloudAudit {
     directory: PathBuf,
@@ -23,26 +31,48 @@ impl DurableNessaCloudAudit {
 
     fn write_sync(&self, record: &CloudAuditRecord) -> Result<(), AuditUnavailable> {
         create_directory(&self.directory).map_err(|_| AuditUnavailable)?;
-        let record_id = format!(
+        let told = serialize_record(record);
+        let name = format!(
             "nessa-cloud-{}-{}",
             record.operation_id,
             event_slug(&record.event)
         );
-        let mut value = serialize_record(record);
-        if let Value::Object(fields) = &mut value {
-            fields.insert("recordId".into(), json!(record_id));
-            fields.insert("observedAtMs".into(), json!(self.clock.unix_milliseconds()));
+        let content = serde_json::to_vec(&told).map_err(|_| AuditUnavailable)?;
+        let digest = hex::encode(Sha256::digest(content));
+        let other_name = format!("{name}-{}", &digest[..16]);
+        for record_id in [name, other_name] {
+            let path = self.directory.join(format!("{record_id}.json"));
+            if self.publishes(&path, &record_id, &told).is_ok() || is_told_in(&path, &told) {
+                return sync_directory(&self.directory).map_err(|_| AuditUnavailable);
+            }
         }
-        let mut file = PrivateTempFile::new_in(&self.directory).map_err(|_| AuditUnavailable)?;
-        serde_json::to_writer(file.as_file_mut(), &value).map_err(|_| AuditUnavailable)?;
-        file.as_file_mut()
-            .write_all(b"\n")
-            .and_then(|()| file.as_file().sync_all())
-            .map_err(|_| AuditUnavailable)?;
-        file.publish(&self.directory.join(format!("{record_id}.json")))
-            .map_err(|_| AuditUnavailable)?;
-        sync_directory(&self.directory).map_err(|_| AuditUnavailable)
+        Err(AuditUnavailable)
     }
+
+    fn publishes(&self, path: &Path, record_id: &str, told: &Value) -> std::io::Result<()> {
+        let mut value = told.clone();
+        if let Value::Object(fields) = &mut value {
+            fields.insert(RECORD_ID.into(), json!(record_id));
+            fields.insert(OBSERVED_AT.into(), json!(self.clock.unix_milliseconds()));
+        }
+        let mut file = PrivateTempFile::new_in(&self.directory)?;
+        serde_json::to_writer(file.as_file_mut(), &value)?;
+        file.as_file_mut().write_all(b"\n")?;
+        file.as_file().sync_all()?;
+        file.publish(path)
+    }
+}
+
+fn is_told_in(path: &Path, told: &Value) -> bool {
+    let read = std::fs::read(path).ok();
+    let Some(Value::Object(mut fields)) =
+        read.and_then(|content| serde_json::from_slice(&content).ok())
+    else {
+        return false;
+    };
+    fields.remove(RECORD_ID);
+    fields.remove(OBSERVED_AT);
+    Value::Object(fields) == *told
 }
 
 #[async_trait]
@@ -120,7 +150,8 @@ fn failure(event: &CloudAuditEvent) -> Option<&'static str> {
         | CloudAuditEvent::DirectoryListFailed { cause }
         | CloudAuditEvent::DirectoryRemoveFailed { cause } => Some(cause),
         CloudAuditEvent::HookDeliveryDeadLettered { reason, .. } => Some(reason.as_str()),
-        CloudAuditEvent::HookSecretNotSaved { .. } => Some("not_saved"),
+        CloudAuditEvent::HookSecretNotSaved { .. }
+        | CloudAuditEvent::HookDeadLetterNotDismissed { .. } => Some("not_saved"),
         CloudAuditEvent::ConnectRequested { .. }
         | CloudAuditEvent::Connected { .. }
         | CloudAuditEvent::ConnectCancelled { .. }
@@ -164,6 +195,9 @@ fn event_name(event: &CloudAuditEvent) -> &'static str {
         CloudAuditEvent::HookDeliveryDeadLettered { .. } => "cloud.hook_delivery_dead_lettered",
         CloudAuditEvent::HookDeliveriesMissed { .. } => "cloud.hook_deliveries_missed",
         CloudAuditEvent::HookDeadLetterDismissed { .. } => "cloud.hook_dead_letter_dismissed",
+        CloudAuditEvent::HookDeadLetterNotDismissed { .. } => {
+            "cloud.hook_dead_letter_not_dismissed"
+        }
         CloudAuditEvent::PhoneIntroduced { .. } => "cloud.phone_introduced",
         CloudAuditEvent::PhoneIntroductionRefused { .. } => "cloud.phone_introduction_refused",
         CloudAuditEvent::DirectoryListed { .. } => "cloud.directory_listed",
@@ -221,6 +255,7 @@ fn cause_slug(event: &CloudAuditEvent) -> &'static str {
         | CloudAuditEvent::HookSecretGiven { .. }
         | CloudAuditEvent::HookSecretNotSaved { .. }
         | CloudAuditEvent::HookDeadLetterDismissed { .. }
+        | CloudAuditEvent::HookDeadLetterNotDismissed { .. }
         | CloudAuditEvent::HookRevoked { .. }
         | CloudAuditEvent::HookRevokeFailed { .. } => "caller_requested",
         CloudAuditEvent::HookDeliveriesMissed { .. }
@@ -319,7 +354,8 @@ fn serialize_record(record: &CloudAuditRecord) -> Value {
             "first": first,
             "through": through,
         }),
-        CloudAuditEvent::HookDeadLetterDismissed { entry } => json!({ "entry": entry }),
+        CloudAuditEvent::HookDeadLetterDismissed { entry }
+        | CloudAuditEvent::HookDeadLetterNotDismissed { entry } => json!({ "entry": entry }),
         CloudAuditEvent::PhoneIntroduced {
             invitation,
             short_fingerprint,
@@ -375,6 +411,36 @@ mod tests {
                 .id("request", "q3XvT0b9Zr1mWc5sKd8yLw")
                 .word("failure", "expired")
         );
+    }
+
+    #[test]
+    fn spec_nchook_003_the_same_record_twice_is_one_record() {
+        struct Ticking(std::sync::atomic::AtomicU64);
+        impl Clock for Ticking {
+            fn unix_milliseconds(&self) -> u64 {
+                self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            }
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let clock = Arc::new(Ticking(1.into()));
+        let audit = DurableNessaCloudAudit::new(directory.path().join("audit"), clock);
+        let files = || std::fs::read_dir(directory.path().join("audit")).unwrap();
+        let missed = |first| {
+            let event = CloudAuditEvent::HookDeliveriesMissed { first, through: 9 };
+            record("inbox_1", event)
+        };
+        for _ in 0..3 {
+            audit.write_sync(&missed(1)).unwrap();
+        }
+        assert_eq!(files().count(), 1);
+        for _ in 0..3 {
+            audit.write_sync(&missed(4)).unwrap();
+        }
+        assert_eq!(files().count(), 2);
+        for file in files() {
+            std::fs::write(file.unwrap().path(), b"half a rec").unwrap();
+        }
+        assert_eq!(audit.write_sync(&missed(4)), Err(AuditUnavailable));
     }
 
     #[test]
@@ -499,6 +565,12 @@ mod tests {
                     entry: "webhook_1".into(),
                 },
                 "hook-dead-letter-dismissed",
+            ),
+            (
+                CloudAuditEvent::HookDeadLetterNotDismissed {
+                    entry: "webhook_1".into(),
+                },
+                "hook-dead-letter-not-dismissed",
             ),
             (
                 CloudAuditEvent::HookRevoked {

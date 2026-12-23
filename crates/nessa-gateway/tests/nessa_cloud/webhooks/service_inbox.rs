@@ -168,6 +168,36 @@ async fn spec_nchook_004_the_gateway_asks_the_way_the_contract_says() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn spec_nchook_008_the_list_of_addresses_is_read_to_its_end_or_not_at_all() {
+    let service = Service::new();
+    let id = |number: usize| format!("hook_{number:032x}");
+    let page = move |number: usize, next: Option<&str>| {
+        let one = json!({ "hook": id(number), "name": "github", "url": URL, "madeAtMs": 1 });
+        success(&json!({ "items": [one], "next": next }))
+    };
+    service.answers(move |asked| match asked.target.as_str() {
+        "/_api/v1/webhooks/addresses" => page(1, Some("next-one")),
+        "/_api/v1/webhooks/addresses?after=next-one" => page(2, None),
+        other => panic!("{other}"),
+    });
+    let found = service.inbox.addresses().await.unwrap();
+    let found: Vec<_> = found.iter().map(HookId::as_str).collect();
+    assert_eq!(found, [id(1), id(2)]);
+
+    service.answers(move |asked| {
+        if asked.target.contains("after=") {
+            return no(404, json!({ "code": "not_found", "message": "gone" }));
+        }
+        page(1, Some("next-one"))
+    });
+    assert!(service.inbox.addresses().await.is_err());
+
+    service.answers(move |_| page(1, Some("next-one")));
+    let endless = service.inbox.addresses().await;
+    assert_eq!(endless.unwrap_err(), InboxProblem::Unconfirmed);
+}
+
+#[tokio::test(start_paused = true)]
 async fn spec_nchook_008_only_a_plain_no_means_that_nothing_was_made() {
     let service = Service::new();
     let limit = json!({

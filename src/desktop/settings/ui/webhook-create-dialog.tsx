@@ -75,6 +75,7 @@ export function WebhookCreateDialog({
   const secretId = useId()
   const secretInputRef = useRef<HTMLInputElement>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
+  const wasShownRef = useRef(false)
   const wasOpenRef = useRef(false)
   const mountedRef = useRef(true)
   const openSessionRef = useRef(0)
@@ -132,12 +133,13 @@ export function WebhookCreateDialog({
   )
 
   const takesSecretFor =
-    open && created && webhookPreset(created.hook.provider).secretIsFrom
+    open && !busy && created && webhookPreset(created.hook.provider).secretIsFrom
       ? created.hook.hookId
       : undefined
   useEffect(() => {
-    if (takesSecretFor) secretInputRef.current?.focus()
-  }, [takesSecretFor])
+    if (takesSecretFor && wasShownRef.current) secretInputRef.current?.focus()
+    wasShownRef.current = open
+  }, [open, takesSecretFor])
 
   if (!open) return null
 
@@ -271,6 +273,10 @@ export function WebhookCreateDialog({
     >
       {created ? (
         <div className="webhooks-dialog" data-webhooks="created-view">
+          {secretIsFrom && error.text ? (
+            <DialogAlert data-webhooks="dialog-error">{error.text}</DialogAlert>
+          ) : null}
+          {secretIsFrom ? <ErrorCode runId={error.runId} /> : null}
           <div className="webhooks-secret-box">
             <div className="webhooks-secret-head">
               <p className="webhooks-secret-title">Webhook URL</p>
@@ -317,10 +323,6 @@ export function WebhookCreateDialog({
                 saveSecret()
               }}
             >
-              {error.text ? (
-                <DialogAlert data-webhooks="dialog-error">{error.text}</DialogAlert>
-              ) : null}
-              <ErrorCode runId={error.runId} />
               <fieldset className="settings-form" disabled={busy}>
                 <SettingsGroup surface="flat">
                   <SettingsRow

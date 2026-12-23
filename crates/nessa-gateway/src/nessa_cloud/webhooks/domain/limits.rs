@@ -12,6 +12,7 @@ pub const MAX_SIGNING_SECRET_BYTES: usize = 256;
 pub const MAX_UNFINISHED_CHANGES: usize = 8;
 pub const LONGEST_HOLD_SECONDS: u64 = 86_400;
 pub const LEAST_TRYING_SECONDS: u64 = 3_600;
+pub const MOST_BETWEEN_TRIES_SECONDS: u64 = 300;
 pub const MAX_SAVED_BYTES: usize = 16_000;
 pub const MAX_SAVED_ADDRESS_BYTES: usize = 12_288;
 pub const NEW_ADDRESS_BYTES: usize = 1_024;

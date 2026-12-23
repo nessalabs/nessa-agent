@@ -20,6 +20,7 @@ use crate::nessa_cloud::{
         AuditUnavailable, CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller,
         CloudConnectionWatcher, CloudError, StoreError,
     },
+    infrastructure::DurableNessaCloudAudit,
     webhooks::{
         application::{
             BellSilent, CannotTake, CloudInbox, GithubEventRef, HeldInbox, HeldInboxes,
@@ -32,6 +33,7 @@ use crate::nessa_cloud::{
     },
 };
 
+pub const ACCOUNT: &str = "account_1";
 pub const CHAT_A: &str = "11111111-1111-4111-8111-111111111111";
 pub const CHAT_B: &str = "22222222-2222-4222-8222-222222222222";
 pub const SENDER_SECRET: &str = "whsec_made-by-the-sender";
@@ -251,18 +253,24 @@ impl CloudInbox for FakeCloud {
 pub struct FakeVault {
     steps: Arc<Steps>,
     generation: Mutex<Option<u64>>,
-    saved: Mutex<HooksState>,
+    saved: Mutex<HashMap<String, HooksState>>,
     pub is_full: AtomicBool,
     pub cannot_be_read: AtomicBool,
 }
 
 impl FakeVault {
     pub fn saved(&self) -> HooksState {
-        self.saved.lock().unwrap().clone()
+        self.saved_of(ACCOUNT)
+    }
+
+    pub fn saved_of(&self, account: &str) -> HooksState {
+        let saved = self.saved.lock().unwrap();
+        saved.get(account).cloned().unwrap_or_default()
     }
 
     pub fn puts_back(&self, state: HooksState) {
-        *self.saved.lock().unwrap() = state;
+        let account = state.owner.as_ref().unwrap().account.clone();
+        self.saved.lock().unwrap().insert(account, state);
     }
 
     pub fn opens(&self, generation: Option<u64>) {
@@ -283,12 +291,12 @@ impl CloudAccess for FakeVault {
 
 #[async_trait]
 impl HooksVaultStore for FakeVault {
-    async fn load(&self, generation: u64) -> Result<HooksState, StoreError> {
+    async fn load(&self, generation: u64, owner: &InboxOwner) -> Result<HooksState, StoreError> {
         self.is_open_at(generation)?;
         if self.cannot_be_read.load(Ordering::SeqCst) {
             return Err(StoreError::Unavailable);
         }
-        Ok(self.saved())
+        Ok(self.saved_of(&owner.account).of(owner))
     }
 
     async fn save(&self, generation: u64, state: &HooksState) -> Result<(), StoreError> {
@@ -406,6 +414,8 @@ pub struct FakeAudit {
     steps: Arc<Steps>,
     pub told: Mutex<Vec<CloudAuditEvent>>,
     pub refuses: Mutex<Option<Refusal>>,
+    writer: DurableNessaCloudAudit,
+    pub directory: tempfile::TempDir,
 }
 
 #[async_trait]
@@ -416,7 +426,9 @@ impl CloudAudit for FakeAudit {
         if refuses.is_some_and(|refuses| refuses(&record.event)) {
             return Err(AuditUnavailable);
         }
+        self.writer.record(record).await?;
         self.told.lock().unwrap().push(record.event.clone());
+        self.steps.step().await;
         Ok(())
     }
 }
@@ -526,6 +538,9 @@ pub fn badly_signed() -> Result<WebhookRequest, NotOpened> {
 impl World {
     pub fn new() -> Self {
         let steps = Arc::new(Steps::new());
+        let clock = Arc::new(TestClock(AtomicU64::new(START_SECONDS * 1_000)));
+        let directory = tempfile::tempdir().unwrap();
+        let writer = DurableNessaCloudAudit::new(directory.path().join("audit"), clock.clone());
         Self {
             cloud: Arc::new(FakeCloud {
                 steps: steps.clone(),
@@ -568,14 +583,16 @@ impl World {
                 steps: steps.clone(),
                 told: Mutex::default(),
                 refuses: Mutex::new(None),
+                writer,
+                directory,
             }),
-            clock: Arc::new(TestClock(AtomicU64::new(START_SECONDS * 1_000))),
+            clock,
             steps,
         }
     }
 
     pub fn starts(&self) -> Life {
-        let sign_ins = Arc::new(StandInSignIns::of(Some(person("account_1"))));
+        let sign_ins = Arc::new(StandInSignIns::of(Some(person(ACCOUNT))));
         sign_ins.opens(self.vault.generation());
         let signed_in = Arc::new(SignedIn::new(sign_ins.clone()));
         let hooks = NessaCloudWebhooks::new(WebhookPorts {

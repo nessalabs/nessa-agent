@@ -82,15 +82,35 @@ fn spec_nchook_004_a_stop_at_every_step_loses_nothing() {
             return;
         }
         is_whole_after(&world, &format!("a stop at {first}"));
-        for second in 0.. {
-            let world = a_mixed_morning();
-            world.lives(Some(first), async |_life| world.settles().await);
-            if !world.lives(Some(second), async |_life| world.settles().await) {
-                break;
-            }
-            is_whole_after(&world, &format!("stops at {first} and {second}"));
-        }
     }
+}
+
+fn stops_again_at_every_step_after(first: usize) -> bool {
+    for second in 0.. {
+        let world = a_mixed_morning();
+        if !world.lives(Some(first), async |_life| world.settles().await) {
+            return false;
+        }
+        if !world.lives(Some(second), async |_life| world.settles().await) {
+            break;
+        }
+        is_whole_after(&world, &format!("stops at {first} and {second}"));
+    }
+    true
+}
+
+#[test]
+fn spec_nchook_004_a_second_stop_at_every_step_loses_nothing() {
+    const AT_ONCE: usize = 8;
+    std::thread::scope(|scope| {
+        for start in 0..AT_ONCE {
+            scope.spawn(move || {
+                let firsts = (start..).step_by(AT_ONCE);
+                let stopped = firsts.take_while(|first| stops_again_at_every_step_after(*first));
+                assert!(stopped.count() > 2);
+            });
+        }
+    });
 }
 
 #[test]
@@ -227,6 +247,20 @@ fn spec_nchook_005_a_vault_that_cannot_be_read_at_the_start_ends_nothing() {
         tokio::time::sleep(Duration::from_secs(301)).await;
         assert_eq!(world.chats.turns().len(), 1);
     });
+}
+
+#[test]
+fn spec_nchook_004_missing_twice_in_one_inbox_is_told_twice() {
+    let (world, hook) = World::with_a_hook();
+    for order in [2, 5] {
+        world.cloud.gives_up_through(order);
+        world.lives(None, async |_life| {
+            waits_until("told", || world.vault.saved().place.after() >= order).await;
+        });
+    }
+    world.cloud.receives(&hook, github(None, "after"));
+    world.lives(None, async |_life| world.settles().await);
+    assert_eq!(world.chats.turns().len(), 1);
 }
 
 #[test]

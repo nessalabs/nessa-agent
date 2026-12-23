@@ -134,7 +134,7 @@ const deadLetterReasons: Record<NessaCloudDeadLetterReason, string> = {
 
 const refusals: Record<NessaCloudHooksErrorCode, string> = {
   [NessaCloudHooksErrorCode.VaultLocked]:
-    "Unlock Nessa to manage encrypted incoming webhooks.",
+    "Unlock Nessa to manage incoming webhooks.",
   [NessaCloudHooksErrorCode.NessaCloudNotConfigured]:
     "Nessa Cloud webhooks are not configured on this gateway.",
   [NessaCloudHooksErrorCode.NessaCloudNotConnected]:

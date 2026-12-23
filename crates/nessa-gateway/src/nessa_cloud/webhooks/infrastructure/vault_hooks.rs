@@ -6,6 +6,7 @@ use nessa_vault::{
     domain::{EntryName, Failure as VaultFailure},
 };
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use crate::nessa_cloud::application::StoreError;
@@ -18,8 +19,10 @@ use crate::nessa_cloud::webhooks::domain::{
 
 pub struct VaultCloudWebhooksStore(pub Arc<Vault>);
 
-fn state_entry() -> EntryName {
-    EntryName::new("nessa-cloud.webhook-inbox").expect("static vault entry name is valid")
+fn entry_of(owner: &InboxOwner) -> Result<EntryName, StoreError> {
+    let account = hex::encode(Sha256::digest(owner.account.as_bytes()));
+    EntryName::new(format!("nessa-cloud.webhook-inbox.{}", &account[..32]))
+        .map_err(|_| StoreError::Unavailable)
 }
 
 fn map_vault_failure(failure: VaultFailure) -> StoreError {
@@ -49,6 +52,8 @@ struct StoredChosen {
     order: u64,
     conversation_id: String,
     since_seconds: u64,
+    tried_seconds: u64,
+    last_tried_seconds: u64,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -230,6 +235,8 @@ impl TryFrom<StoredState> for HooksState {
                 order: chosen.order,
                 conversation_id: chosen.conversation_id,
                 since_seconds: chosen.since_seconds,
+                tried_seconds: chosen.tried_seconds,
+                last_tried_seconds: chosen.last_tried_seconds,
             }),
             hooks: collected(stored.hooks)?,
             dead_letters: collected(stored.dead_letters)?,
@@ -265,6 +272,8 @@ impl From<&HooksState> for StoredState {
                 order: chosen.order,
                 conversation_id: chosen.conversation_id.clone(),
                 since_seconds: chosen.since_seconds,
+                tried_seconds: chosen.tried_seconds,
+                last_tried_seconds: chosen.last_tried_seconds,
             }),
             hooks: state.hooks.iter().map(StoredHook::from).collect(),
             dead_letters: state.dead_letters.iter().map(Into::into).collect(),
@@ -293,16 +302,19 @@ fn collected<From, To: TryFrom<From, Error = HookProblem>>(
 
 #[async_trait]
 impl HooksVaultStore for VaultCloudWebhooksStore {
-    async fn load(&self, generation: u64) -> Result<HooksState, StoreError> {
+    async fn load(&self, generation: u64, owner: &InboxOwner) -> Result<HooksState, StoreError> {
         let vault = self.0.clone();
+        let entry = entry_of(owner)?;
+        let owner = owner.clone();
         nessa_telemetry::blocking(move || {
-            let read = vault.read_in(generation, &state_entry());
+            let read = vault.read_in(generation, &entry);
             let Some(secret) = read.map_err(map_vault_failure)? else {
-                return Ok(HooksState::default());
+                return Ok(HooksState::default().of(&owner));
             };
             let stored: StoredState = serde_json::from_slice(&secret.into_zeroizing())
                 .map_err(|_| StoreError::Unavailable)?;
-            stored.try_into().map_err(|_| StoreError::Unavailable)
+            let state: HooksState = stored.try_into().map_err(|_| StoreError::Unavailable)?;
+            Ok(state.of(&owner))
         })
         .await
         .map_err(|_| StoreError::Unavailable)?
@@ -310,11 +322,12 @@ impl HooksVaultStore for VaultCloudWebhooksStore {
 
     async fn save(&self, generation: u64, state: &HooksState) -> Result<(), StoreError> {
         let vault = self.0.clone();
+        let entry = entry_of(state.owner.as_ref().ok_or(StoreError::Unavailable)?)?;
         let stored = StoredState::from(state);
         nessa_telemetry::blocking(move || {
             let bytes = serde_json::to_vec(&stored).map_err(|_| StoreError::Unavailable)?;
             vault
-                .write_in(generation, &state_entry(), &Zeroizing::new(bytes))
+                .write_in(generation, &entry, &Zeroizing::new(bytes))
                 .map_err(map_vault_failure)
         })
         .await

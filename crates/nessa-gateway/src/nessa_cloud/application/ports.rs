@@ -192,6 +192,9 @@ pub enum CloudAuditEvent {
     HookDeadLetterDismissed {
         entry: String,
     },
+    HookDeadLetterNotDismissed {
+        entry: String,
+    },
     PhoneIntroduced {
         invitation: String,
         short_fingerprint: String,

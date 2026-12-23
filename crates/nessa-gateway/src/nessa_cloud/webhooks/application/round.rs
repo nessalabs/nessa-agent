@@ -22,29 +22,6 @@ pub(super) enum RoundEnd {
 
 struct Later;
 
-#[derive(Default)]
-pub(super) struct Remembered {
-    confirmed: Option<Place>,
-    trying: Option<Trying>,
-}
-
-#[derive(Clone, Copy)]
-struct Trying {
-    order: u64,
-    since_seconds: u64,
-}
-
-impl Remembered {
-    fn tried_since(&mut self, order: u64, now_seconds: u64) -> u64 {
-        let first = Trying {
-            order,
-            since_seconds: now_seconds,
-        };
-        let trying = self.trying.filter(|trying| trying.order == order);
-        self.trying.insert(trying.unwrap_or(first)).since_seconds
-    }
-}
-
 enum Dealt {
     Started,
     SetAside,
@@ -64,13 +41,13 @@ pub(super) struct Round<'a> {
 }
 
 impl Round<'_> {
-    pub(super) async fn run(&self, remembered: &mut Remembered) -> RoundEnd {
+    pub(super) async fn run(&self, confirmed: &mut Option<Place>) -> RoundEnd {
         let mut started = 0;
         loop {
             if started >= STARTS_IN_ONE_ROUND {
                 return RoundEnd::Pause;
             }
-            match self.one_answer(remembered, &mut started).await {
+            match self.one_answer(confirmed, &mut started).await {
                 Ok(true) => {}
                 Ok(false) => return RoundEnd::NothingLeft,
                 Err(Later) => return RoundEnd::Later,
@@ -80,7 +57,7 @@ impl Round<'_> {
 
     async fn one_answer(
         &self,
-        remembered: &mut Remembered,
+        confirmed: &mut Option<Place>,
         started: &mut usize,
     ) -> Result<bool, Later> {
         let place = self.state().await?.place;
@@ -107,19 +84,20 @@ impl Round<'_> {
                     first: missed.first,
                     through: missed.through,
                 };
-                self.tells(&waiting.inbox, inbox_itself(), event).await?;
+                let told_as = format!("{}-{}", waiting.inbox, missed.through);
+                self.tells(&told_as, inbox_itself(), event).await?;
                 self.change(|state| state.tells_missing(place, missed, now))
                     .await?;
             }
             Found::Waiting => {}
             Found::NothingMore => {
-                self.confirms(&place, &mut remembered.confirmed).await?;
+                self.confirms(&place, confirmed).await?;
                 return Ok(false);
             }
         }
         let mut held_back = false;
         for webhook in &waiting.webhooks {
-            match self.deals_with(webhook, &waiting.inbox, remembered).await {
+            match self.deals_with(webhook, &waiting.inbox).await {
                 Ok(Dealt::Started) => *started += 1,
                 Ok(Dealt::SetAside) => {}
                 Err(Later) => {
@@ -132,7 +110,7 @@ impl Round<'_> {
             }
         }
         let place = self.state().await?.place;
-        self.confirms(&place, &mut remembered.confirmed).await?;
+        self.confirms(&place, confirmed).await?;
         if held_back {
             return Err(Later);
         }
@@ -152,12 +130,7 @@ impl Round<'_> {
         Ok(())
     }
 
-    async fn deals_with(
-        &self,
-        webhook: &WaitingWebhook,
-        inbox: &str,
-        remembered: &mut Remembered,
-    ) -> Result<Dealt, Later> {
+    async fn deals_with(&self, webhook: &WaitingWebhook, inbox: &str) -> Result<Dealt, Later> {
         let _guard = self.changes.lock().await;
         self.held.holding.may_go_on().map_err(|_| Later)?;
         let mut state = self.state().await?;
@@ -213,11 +186,7 @@ impl Round<'_> {
                     let reason = DeadLetterReason::BudgetExceeded;
                     return self.sets_aside(state, webhook, None, reason).await;
                 }
-                let chosen = ChosenChat {
-                    order: webhook.order,
-                    conversation_id: chat,
-                    since_seconds: now,
-                };
+                let chosen = ChosenChat::new(webhook.order, chat, now);
                 state.chosen = Some(chosen.clone());
                 self.saves(&state).await?;
                 chosen
@@ -231,17 +200,22 @@ impl Round<'_> {
             event_id: &turn.event_id,
             text: &turn.formatted_text,
         };
-        let tried_since = remembered.tried_since(webhook.order, self.now_seconds());
         let reason = match self.admitter.admit_turn(asked).await {
             Ok(execution_id) => {
                 return self
                     .has_started(state, webhook, &hook, &chosen, execution_id)
                     .await
             }
-            Err(NoTurn::Later) if !chosen.has_held_too_long(tried_since, self.now_seconds()) => {
-                return Err(Later)
+            Err(NoTurn::Later) => {
+                let chosen = chosen.clone().tried_again(self.now_seconds());
+                if !chosen.has_held_too_long() {
+                    state.chosen = Some(chosen);
+                    self.saves(&state).await?;
+                    return Err(Later);
+                }
+                DeadLetterReason::TurnUnconfirmed
             }
-            Err(NoTurn::Later | NoTurn::Unconfirmed) => DeadLetterReason::TurnUnconfirmed,
+            Err(NoTurn::Unconfirmed) => DeadLetterReason::TurnUnconfirmed,
             Err(NoTurn::UnauthorizedCreator) => DeadLetterReason::UnauthorizedCreator,
             Err(NoTurn::Refused) => DeadLetterReason::TurnRefused,
             Err(NoTurn::EventIdReused) => DeadLetterReason::EventIdReused,
@@ -392,8 +366,8 @@ impl Round<'_> {
 
     async fn state(&self) -> Result<HooksState, Later> {
         let generation = self.held.holding.generation();
-        let state = self.store.load(generation).await.map_err(|_| Later)?;
-        Ok(state.of(&self.held.owner))
+        let state = self.store.load(generation, &self.held.owner).await;
+        state.map_err(|_| Later)
     }
 
     async fn change(&self, change: impl FnOnce(&mut HooksState)) -> Result<(), Later> {

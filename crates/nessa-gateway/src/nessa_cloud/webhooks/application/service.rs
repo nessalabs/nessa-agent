@@ -11,14 +11,14 @@ use super::ports::{
     BellSilent, HeldInbox, HeldInboxes, HooksTurnAdmitter, HooksVaultStore, InboxBell,
     InboxProblem, MadeHook, WebhookSignatures, WebhookTargetResolver,
 };
-use super::round::{inbox_itself, ties_up_loose_ends, LooseEnd, Remembered, Round, RoundEnd};
+use super::round::{inbox_itself, ties_up_loose_ends, LooseEnd, Round, RoundEnd};
 use crate::nessa_cloud::application::{
     CloudAccess, CloudAudit, CloudAuditEvent, CloudAuditRecord, CloudCaller,
     CloudConnectionWatcher, CloudError, StoreError,
 };
 use crate::nessa_cloud::webhooks::domain::{
     DeadLetterEntry, HookCreator, HookId, HookLabel, HookProblem, HookProvider, HookRecord,
-    HookSigningSecret, HooksState, HooksStreamState, TurnBudget, UnfinishedHook,
+    HookSigningSecret, HooksState, HooksStreamState, Place, TurnBudget, UnfinishedHook,
 };
 
 const FIRST_WAIT: Duration = Duration::from_secs(1);
@@ -390,9 +390,14 @@ impl NessaCloudWebhooks {
         if !state.dismisses(&id) {
             return Err(WebhooksError::DeadLetterNotFound);
         }
-        let dismissed = CloudAuditEvent::HookDeadLetterDismissed { entry: id };
-        self.record(&random_id(16)?, &caller, dismissed).await?;
-        self.saves(&held, &state).await?;
+        let operation_id = random_id(16)?;
+        let dismissed = CloudAuditEvent::HookDeadLetterDismissed { entry: id.clone() };
+        self.record(&operation_id, &caller, dismissed).await?;
+        if let Err(error) = self.saves(&held, &state).await {
+            let not_dismissed = CloudAuditEvent::HookDeadLetterNotDismissed { entry: id };
+            let _ = self.record(&operation_id, &caller, not_dismissed).await;
+            return Err(error);
+        }
         Ok(state.dead_letters)
     }
 
@@ -418,7 +423,7 @@ impl NessaCloudWebhooks {
         tokio::spawn(async move { working.works().await });
     }
 
-    async fn one_round(&self, held: &HeldInbox, remembered: &mut Remembered) -> RoundEnd {
+    async fn one_round(&self, held: &HeldInbox, confirmed: &mut Option<Place>) -> RoundEnd {
         self.ties_up_first(held).await;
         let resolver = self
             .target_resolver
@@ -436,7 +441,7 @@ impl NessaCloudWebhooks {
             clock: ports.clock.as_ref(),
             changes: &self.changes,
         }
-        .run(remembered)
+        .run(confirmed)
         .await
     }
 
@@ -520,7 +525,7 @@ impl NessaCloudWebhooks {
         let gone = CloudAuditEvent::HookGoneFromCloud {
             hook_id: hook_id.as_str().to_owned(),
         };
-        self.record(&random_id(16)?, &inbox_itself(), gone).await
+        self.record(hook_id.as_str(), &inbox_itself(), gone).await
     }
 
     async fn held(&self) -> Result<HeldInbox, WebhooksError> {
@@ -535,8 +540,9 @@ impl NessaCloudWebhooks {
     }
 
     async fn load(&self, held: &HeldInbox) -> Result<HooksState, WebhooksError> {
-        let state = self.ports.store.load(held.holding.generation()).await;
-        Ok(state.map_err(from_store)?.of(&held.owner))
+        let generation = held.holding.generation();
+        let state = self.ports.store.load(generation, &held.owner).await;
+        state.map_err(from_store)
     }
 
     async fn saves(&self, held: &HeldInbox, state: &HooksState) -> Result<(), WebhooksError> {
@@ -554,11 +560,15 @@ impl NessaCloudWebhooks {
         change: impl FnOnce(&mut HooksState) -> Result<(), HookProblem>,
     ) -> Result<(), WebhooksError> {
         let _guard = self.changes.lock().await;
-        let mut state = self.load(held).await?;
+        let before = self.load(held).await?;
+        let mut state = before.clone();
         change(&mut state).map_err(|problem| match problem {
             HookProblem::LimitReached => WebhooksError::HookLimitReached,
             _ => WebhooksError::InvalidRequest,
         })?;
+        if state == before {
+            return Ok(());
+        }
         self.saves(held, &state).await
     }
 
@@ -645,7 +655,6 @@ impl Working {
     async fn works(self) {
         let mut reopens_after = self.hooks.first_wait;
         let mut looks_after = self.hooks.first_wait;
-        let mut remembered = Remembered::default();
         while let Some(epoch) = self.hooks.epoch(self.worker_id) {
             let held = match self.hooks.work().await {
                 Work::Held(held) => held,
@@ -683,9 +692,7 @@ impl Working {
             } else {
                 HooksStreamState::Reconnecting
             });
-            let end = self
-                .follows(&pass, &mut bell, &mut reopens_after, &mut remembered)
-                .await;
+            let end = self.follows(&pass, &mut bell, &mut reopens_after).await;
             if end == Followed::Broke {
                 self.shows(HooksStreamState::Reconnecting);
                 tokio::select! {
@@ -702,10 +709,10 @@ impl Working {
         pass: &Pass,
         bell: &mut Option<Box<dyn InboxBell>>,
         reopens_after: &mut Duration,
-        remembered: &mut Remembered,
     ) -> Followed {
         let hooks = &self.hooks;
         let mut tries_after = hooks.first_wait;
+        let mut confirmed: Option<Place> = None;
         loop {
             let Work::Held(held) = hooks.work().await else {
                 return Followed::Ended;
@@ -713,7 +720,7 @@ impl Working {
             if held.holding.pass().number() != pass.number() {
                 return Followed::Ended;
             }
-            let end = hooks.one_round(&held, remembered).await;
+            let end = hooks.one_round(&held, &mut confirmed).await;
             drop(held);
             let waits = match end {
                 RoundEnd::Pause => {

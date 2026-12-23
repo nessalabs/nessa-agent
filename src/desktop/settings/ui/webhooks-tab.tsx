@@ -30,6 +30,7 @@ import {
   DropdownMenuTrigger,
   MenuItem,
   MenuSeparator,
+  useAfterMenuCloses,
 } from "../../ui/menu"
 import {
   deadLetterDetail,
@@ -78,6 +79,72 @@ function useOptionalWorkspaceConversations(
     }
     return items
   }, [sessions, activeWorkspaceId])
+}
+
+function WebhookMenu({
+  hook,
+  busy,
+  isCopied,
+  onCopy,
+  onAskForSecret,
+  onRevoke,
+}: {
+  hook: NessaCloudHookSummary
+  busy: boolean
+  isCopied: boolean
+  onCopy: () => void
+  onAskForSecret: () => void
+  onRevoke: () => void
+}) {
+  const menu = useAfterMenuCloses()
+  const more = useRef<HTMLButtonElement>(null)
+  return (
+    <DropdownMenu modal={false} onOpenChange={menu.onOpenChange}>
+      <DropdownMenuTrigger asChild>
+        <IconButton
+          ref={more}
+          icon="moreHorizontal"
+          label={`More for ${hook.label}`}
+          size="sm"
+          disabled={busy}
+          data-webhooks={`more-${hook.hookId}`}
+        />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        data-webhooks-menu={hook.hookId}
+        onCloseAutoFocus={menu.onCloseAutoFocus}
+      >
+        <MenuItem disabled={busy} data-webhooks={`copy-${hook.hookId}`} onSelect={onCopy}>
+          <DesktopIcon name="copy" />
+          {isCopied ? "Copied URL" : "Copy URL"}
+        </MenuItem>
+        {webhookPreset(hook.provider).secretIsFrom ? (
+          <MenuItem
+            disabled={busy}
+            data-webhooks={`secret-${hook.hookId}`}
+            onSelect={menu.choose(() => {
+              more.current?.focus()
+              onAskForSecret()
+            })}
+          >
+            <DesktopIcon name="access" />
+            {hook.needsSigningSecret ? "Add signing secret…" : "Change signing secret…"}
+          </MenuItem>
+        ) : null}
+        <MenuSeparator />
+        <MenuItem
+          variant="destructive"
+          disabled={busy}
+          data-webhooks={`revoke-${hook.hookId}`}
+          onSelect={onRevoke}
+        >
+          <DesktopIcon name="delete" />
+          Revoke…
+        </MenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 }
 
 export function WebhooksTab() {
@@ -523,49 +590,14 @@ export function WebhooksTab() {
                 label={hook.label}
                 detail={`${webhookProviderLabel(hook.provider)} → ${conversationName(hook.conversationId)} · ${hook.needsSigningSecret ? "needs its signing secret" : `${hook.deliveredCount} delivered`}`}
                 control={
-                  <DropdownMenu modal={false}>
-                    <DropdownMenuTrigger asChild>
-                      <IconButton
-                        icon="moreHorizontal"
-                        label={`More for ${hook.label}`}
-                        size="sm"
-                        disabled={busy}
-                        data-webhooks={`more-${hook.hookId}`}
-                      />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" data-webhooks-menu={hook.hookId}>
-                      <MenuItem
-                        disabled={busy}
-                        data-webhooks={`copy-${hook.hookId}`}
-                        onSelect={() => void copyHookUrl(hook)}
-                      >
-                        <DesktopIcon name="copy" />
-                        {copiedHookId === hook.hookId ? "Copied URL" : "Copy URL"}
-                      </MenuItem>
-                      {webhookPreset(hook.provider).secretIsFrom ? (
-                        <MenuItem
-                          disabled={busy}
-                          data-webhooks={`secret-${hook.hookId}`}
-                          onSelect={() => askForSecret(hook)}
-                        >
-                          <DesktopIcon name="access" />
-                          {hook.needsSigningSecret
-                            ? "Add signing secret…"
-                            : "Change signing secret…"}
-                        </MenuItem>
-                      ) : null}
-                      <MenuSeparator />
-                      <MenuItem
-                        variant="destructive"
-                        disabled={busy}
-                        data-webhooks={`revoke-${hook.hookId}`}
-                        onSelect={() => setConfirmRevoke(hook)}
-                      >
-                        <DesktopIcon name="delete" />
-                        Revoke…
-                      </MenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <WebhookMenu
+                    hook={hook}
+                    busy={busy}
+                    isCopied={copiedHookId === hook.hookId}
+                    onCopy={() => void copyHookUrl(hook)}
+                    onAskForSecret={() => askForSecret(hook)}
+                    onRevoke={() => setConfirmRevoke(hook)}
+                  />
                 }
               />
             ))}
