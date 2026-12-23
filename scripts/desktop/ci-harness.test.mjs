@@ -1062,7 +1062,7 @@ test("the frontend job owns top-level script and verification-script tests, and 
   )
   assert.equal(
     root.scripts["frontend:static"],
-    "node scripts/run-each.mjs format:check lint lint:rules scripts:test architecture protocol:check client:docs:check client:typecheck typecheck",
+    "node scripts/run-each.mjs format:check lint lint:rules scripts:test architecture protocol:check client:docs:check client:typecheck modal-client:typecheck typecheck",
   )
   assert.equal(
     root.scripts["scripts:cloud:test"],

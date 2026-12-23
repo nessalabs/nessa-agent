@@ -9,7 +9,14 @@ import {
 } from "node:fs"
 import { connect, createServer, type Server, type Socket } from "node:net"
 import { dirname, join } from "node:path"
-import type { HarnessVariant, ProcessContext, RecordRow, RecordSource } from "./api.ts"
+import type {
+  AgentKind,
+  AgentLaunch,
+  HarnessVariant,
+  ProcessContext,
+  RecordRow,
+  RecordSource,
+} from "./api.ts"
 import { evalRoot, repoRoot } from "./capabilities.ts"
 import type { LocalGatewayOptions } from "./gateway.ts"
 import {
@@ -53,6 +60,25 @@ export function sandboxRunnerExecutable(
 }
 
 const shellQuote = (word: string) => `'${word.replaceAll("'", "'\\''")}'`
+
+export function sandboxAgentProgram(kind: AgentKind): string {
+  const launches = JSON.parse(
+    readFileSync(
+      join(repoRoot, "verification/agents/golden/sandbox-launch.json"),
+      "utf8",
+    ),
+  ) as Record<string, { readonly spec: { readonly executable: string } }>
+  if (!Object.hasOwn(launches, kind))
+    throw new Error(`no ${kind} agent runs in a sandbox`)
+  return launches[kind]!.spec.executable
+}
+
+export function openAgentControlSteps(control: string): readonly string[] {
+  return [
+    `chmod o+x ${shellQuote(dirname(control))} ${shellQuote(dirname(dirname(control)))}`,
+    `chmod -R a+rwX ${shellQuote(control)}`,
+  ]
+}
 
 export function sandboxRunnerPids(sandboxesDir: string): readonly SandboxRunnerRow[] {
   const instancesDir = join(sandboxesDir, "instances")
@@ -127,20 +153,81 @@ export async function startForwardBridge(
   }
 }
 
+export type SandboxAgent = Pick<
+  AgentLaunch,
+  "kind" | "control" | "command" | "stagedRuntime" | "args"
+>
+
+function sandboxAgentSteps(
+  scratch: string,
+  agents: readonly SandboxAgent[],
+): readonly string[] {
+  if (agents.length === 0) return []
+  const install = agents.flatMap((agent) => {
+    const program = sandboxAgentProgram(agent.kind)
+    const source = join(scratch, `agent-${agent.kind}`)
+    const argv = [agent.command, ...agent.stagedRuntime, ...agent.args]
+    writeFileSync(source, `#!/bin/sh\nexec ${argv.map(shellQuote).join(" ")}\n`)
+    return [
+      `mkdir -p "$view"${shellQuote(dirname(program))}`,
+      `install -m 755 ${shellQuote(source)} "$view"${shellQuote(program)}`,
+      ...openAgentControlSteps(agent.control),
+    ]
+  })
+  return [
+    `view="$(mktemp -d ${shellQuote(join(scratch, "fs.XXXXXX"))})"`,
+    'previous=""',
+    "count=$#",
+    'while [ "$count" -gt 0 ]; do',
+    '  word="$1"',
+    "  shift",
+    '  if [ "$previous" = "--root" ]; then',
+    '    mkdir -p "$word"',
+    '    mount --bind "$word" "$view"',
+    '    word="$view"',
+    "  fi",
+    '  previous="$word"',
+    '  set -- "$@" "$word"',
+    "  count=$((count - 1))",
+    "done",
+    'chmod 755 "$view"',
+    'mkdir -p /workspace "$view/workspace"',
+    'mount --bind "$view/workspace" /workspace',
+    ...install,
+  ]
+}
+
+export interface SandboxForward {
+  readonly address?: string
+  readonly port: number
+  readonly socket: string
+}
+
+const LOOPBACK = "127.0.0.1"
+
 export function writeSandboxWrapper(
   scratch: string,
   runner: string,
-  forwards: readonly { readonly port: number; readonly socket: string }[],
+  forwards: readonly SandboxForward[],
+  inside: {
+    readonly agents?: readonly SandboxAgent[]
+    readonly steps?: readonly string[]
+  } = {},
 ): string {
   const wrapper = join(scratch, "runner")
-  const inside = join(evalRoot, "src/sandbox-netns-inside.ts")
-  const forwardSpec = forwards.map(({ port, socket }) => `${port}@${socket}`).join(",")
+  const bridge = join(evalRoot, "src/sandbox-netns-inside.ts")
+  const forwardSpec = forwards
+    .map(({ address = LOOPBACK, port, socket }) => `${address}:${port}@${socket}`)
+    .join(",")
+  const addresses = new Set(
+    forwards.flatMap(({ address }) => (address === undefined ? [] : [address])),
+  )
   const readyPrefix = join(scratch, "netns-ready")
   const insideScript = [
     "ip link set lo up",
-    `ready=${shellQuote(readyPrefix)}.$$`,
-    'rm -f "$ready"',
-    `${shellQuote(process.execPath)} ${shellQuote(inside)} ${shellQuote(forwardSpec)} "$ready" &`,
+    ...[...addresses].map((address) => `ip addr add ${shellQuote(address)}/32 dev lo`),
+    'ready="$0"',
+    `${shellQuote(process.execPath)} ${shellQuote(bridge)} ${shellQuote(forwardSpec)} "$ready" &`,
     "tries=0",
     'while [ ! -e "$ready" ] && [ "$tries" -lt 200 ]; do sleep 0.05; tries=$((tries + 1)); done',
     'rm -f "$ready"',
@@ -153,7 +240,10 @@ export function writeSandboxWrapper(
     '  NESSA_EVAL_NETNS_ENTERED=1 exec unshare -m --propagation private "$0" "$@"',
     "fi",
     "unset NESSA_EVAL_NETNS_ENTERED",
-    `exec unshare -n sh -c ${shellQuote(insideScript)} sh ${shellQuote(runner)} "$@"`,
+    ...sandboxAgentSteps(scratch, inside.agents ?? []),
+    ...(inside.steps ?? []),
+    `ready="$(mktemp -u ${shellQuote(`${readyPrefix}.XXXXXX`)})"`,
+    `exec unshare -n --pid --fork --kill-child --mount-proc sh -c ${shellQuote(insideScript)} "$ready" ${shellQuote(runner)} "$@"`,
     "",
   ].join("\n")
   writeFileSync(wrapper, script, { mode: 0o755 })
@@ -223,7 +313,9 @@ export function sandbox(options: SandboxGatewayOptions = {}): HarnessVariant {
             ),
           )
         }
-        const wrapper = writeSandboxWrapper(scratch, runner, bridges)
+        const wrapper = writeSandboxWrapper(scratch, runner, bridges, {
+          agents: context.agents,
+        })
         const env = gatewayEnvironment(
           {
             environment: {

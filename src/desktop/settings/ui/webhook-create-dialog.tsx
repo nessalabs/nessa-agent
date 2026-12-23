@@ -22,6 +22,8 @@ import {
 } from "../adapters/nessa-cloud-webhooks-gateway"
 import "./settings.css"
 import "./webhooks-tab.css"
+import { ErrorCode } from "../../cloud"
+import type { NessaCloudProblem } from "../adapters/nessa-cloud-gateway"
 import { DialogAlert } from "../../ui/dialog-alert"
 
 const MAX_HOOK_LABEL_UTF8_BYTES = 80
@@ -57,14 +59,13 @@ export function WebhookCreateDialog({
   initialProvider?: NessaCloudHookProvider
   conversations: readonly WebhookConversationChoice[]
   busy: boolean
-  error: string
+  error: NessaCloudProblem
   created: NessaCloudHookCreateResult | undefined
   onOpenChange: (open: boolean) => void
   onCreate: (params: NessaCloudHookCreateParams) => Promise<void>
   onCopy: (text: string) => Promise<void>
 }) {
   const nameId = useId()
-  const conversationInputId = useId()
   const nameInputRef = useRef<HTMLInputElement>(null)
   const wasOpenRef = useRef(false)
   const mountedRef = useRef(true)
@@ -163,8 +164,10 @@ export function WebhookCreateDialog({
     }
   }
 
-  const problemText = labelTooLong
-    ? `Webhook name must be ${MAX_HOOK_LABEL_UTF8_BYTES} UTF-8 bytes or fewer.`
+  const problem: NessaCloudProblem = labelTooLong
+    ? {
+        text: `Webhook name must be ${MAX_HOOK_LABEL_UTF8_BYTES} UTF-8 bytes or fewer.`,
+      }
     : error
 
   return (
@@ -184,7 +187,7 @@ export function WebhookCreateDialog({
           ? created.hook.provider === NessaCloudHookProvider.GithubApp
             ? "Paste this URL in Nessa Cloud → Integrations → GitHub. Nessa Cloud signs deliveries with its issuer key."
             : "Copy this signing secret now — it won’t be shown again."
-          : "Route incoming events from an external service to a conversation."
+          : "Route incoming events from an external service to a chat."
       }
       footer={
         created ? (
@@ -271,9 +274,10 @@ export function WebhookCreateDialog({
         </div>
       ) : (
         <form className="webhooks-dialog" onSubmit={handleSubmit}>
-          {problemText ? (
-            <DialogAlert data-webhooks="dialog-error">{problemText}</DialogAlert>
+          {problem.text ? (
+            <DialogAlert data-webhooks="dialog-error">{problem.text}</DialogAlert>
           ) : null}
+          <ErrorCode runId={problem.runId} />
 
           <fieldset className="settings-form" disabled={busy}>
             <SettingsGroup surface="flat">
@@ -311,17 +315,11 @@ export function WebhookCreateDialog({
               />
 
               <SettingsRow
-                label={
-                  conversations.length > 0 ? (
-                    "Conversation"
-                  ) : (
-                    <label htmlFor={conversationInputId}>Conversation</label>
-                  )
-                }
+                label="Chat"
                 control={
                   conversations.length > 0 ? (
                     <ChoiceMenu
-                      label="Conversation"
+                      label="Chat"
                       value={conversationId}
                       options={conversationOptions}
                       onChange={setConversationId}
@@ -329,17 +327,9 @@ export function WebhookCreateDialog({
                       data-webhooks="conversation-choice"
                     />
                   ) : (
-                    <input
-                      id={conversationInputId}
-                      type="text"
-                      className="settings-input settings-form-short settings-input-mono"
-                      data-webhooks="conversation-input"
-                      placeholder="Conversation ID"
-                      autoComplete="off"
-                      spellCheck={false}
-                      value={conversationId}
-                      onChange={(event) => setConversationId(event.target.value.trim())}
-                    />
+                    <span className="settings-value" data-webhooks="no-chats">
+                      No chats yet
+                    </span>
                   )
                 }
               />

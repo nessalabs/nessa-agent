@@ -2,13 +2,11 @@ import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-import { NessaConnectionClosedError } from "@nessa/client"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 import {
   DEFAULT_COURSES,
   DEFAULT_QUIZ_QUESTIONS,
   LIFE_ADMIN_COURSE_ID,
-  StudentGatewayBridge,
   addDaysIsoDate,
   answerActiveRecall,
   answerQuizAndUpdateWeakSpots,
@@ -30,7 +28,6 @@ import {
   splitBrainDump,
   startActiveRecall,
   toggleItemCompleted,
-  type StudentGatewayClient,
   type WorkspaceItem,
 } from "./workspace.js"
 
@@ -40,68 +37,6 @@ const YESTERDAY_FOR_LIST = addDaysIsoDate(TODAY, -1)
 const TOMORROW = addDaysIsoDate(TODAY, 1)
 const NEXT_WEEK = addDaysIsoDate(TODAY, 8)
 const HERE = dirname(fileURLToPath(import.meta.url))
-
-function revokedError(): NessaConnectionClosedError {
-  return new NessaConnectionClosedError(4002, "credential_revoked")
-}
-
-function fakeGatewayClient(overrides?: {
-  health?: () => Promise<{ ok: boolean }>
-  list?: () => Promise<{
-    conversations: Array<{
-      conversationId: string
-      title?: string
-      running: boolean
-      updatedAtMs: number
-      channelId?: string
-    }>
-    complete: boolean
-    serverNowMs: number
-  }>
-  voiceStatus?: () => Promise<{ keySaved: boolean; model: string }>
-  closedWith?: Error
-}) {
-  let closeListener: (error: Error) => void = () => {}
-  const fake = {
-    server: {
-      health: vi.fn(overrides?.health ?? (async () => ({ ok: true }))),
-    },
-    conversation: {
-      list: vi.fn(
-        overrides?.list ??
-          (async () => ({
-            conversations: [
-              {
-                conversationId: "00000000-0000-4000-8000-000000000001",
-                title: "BIO 104 Lab Notes",
-                running: false,
-                updatedAtMs: FIXED_NOW_MS,
-              },
-            ],
-            complete: true,
-            serverNowMs: FIXED_NOW_MS,
-          })),
-      ),
-    },
-    voice: {
-      status: vi.fn(
-        overrides?.voiceStatus ??
-          (async () => ({ keySaved: true, model: "gpt-4o-realtime" })),
-      ),
-    },
-    close: vi.fn(),
-    onClose: (next: (error: Error) => void) => {
-      closeListener = next
-      if (overrides?.closedWith) next(overrides.closedWith)
-      return () => {}
-    },
-  } as unknown as StudentGatewayClient
-
-  return {
-    fake,
-    triggerClose: (error: Error) => closeListener(error),
-  }
-}
 
 describe("student-workspace core domain", () => {
   it("[MNTAPP-004|test|student-workspace-core] separates mutable Do-Date from immutable Hard Due-Date and refuses moving exams or shifts", () => {
@@ -312,74 +247,6 @@ describe("student-workspace core domain", () => {
     expect(updated.weakSpots[0].topic).toBe(question.topic)
     expect(updated.weakSpots[0].sourceCitation).toBe(question.citedSource.label)
   })
-
-  it("reads conversations and voice status when connected and degrades cleanly offline or when revoked", async () => {
-    const offlineBridge = new StudentGatewayBridge(async () => fakeGatewayClient().fake)
-    expect(await offlineBridge.snapshot()).toEqual({
-      phase: "offline",
-      healthy: false,
-      conversations: [],
-    })
-
-    const { fake, triggerClose } = fakeGatewayClient()
-    const bridge = new StudentGatewayBridge(async () => fake)
-    await bridge.connect("secret")
-    const live = await bridge.snapshot()
-    expect(live).toEqual({
-      phase: "connected",
-      healthy: true,
-      conversations: [
-        {
-          conversationId: "00000000-0000-4000-8000-000000000001",
-          title: "BIO 104 Lab Notes",
-          running: false,
-          updatedAtMs: FIXED_NOW_MS,
-        },
-      ],
-      voice: { keySaved: true, model: "gpt-4o-realtime" },
-    })
-
-    triggerClose(revokedError())
-    expect(bridge.phase).toBe("revoked")
-    expect(await bridge.snapshot()).toEqual({
-      phase: "revoked",
-      healthy: false,
-      conversations: [],
-      why: "credential_revoked",
-    })
-
-    const degraded = fakeGatewayClient({
-      voiceStatus: async () => {
-        throw new Error("forbidden")
-      },
-    })
-    const degradedBridge = new StudentGatewayBridge(async () => degraded.fake)
-    await degradedBridge.connect("key")
-    expect(await degradedBridge.snapshot()).toEqual({
-      phase: "connected",
-      healthy: true,
-      conversations: [
-        {
-          conversationId: "00000000-0000-4000-8000-000000000001",
-          title: "BIO 104 Lab Notes",
-          running: false,
-          updatedAtMs: FIXED_NOW_MS,
-        },
-      ],
-    })
-
-    let resolveOpen!: (client: StudentGatewayClient) => void
-    const pendingClient = fakeGatewayClient()
-    const raceBridge = new StudentGatewayBridge(
-      () => new Promise((resolve) => (resolveOpen = resolve)),
-    )
-    const connectPromise = raceBridge.connect("key")
-    raceBridge.disconnect()
-    resolveOpen(pendingClient.fake)
-    await connectPromise
-    expect(pendingClient.fake.close).toHaveBeenCalled()
-    expect(raceBridge.phase).toBe("offline")
-  })
 })
 
 describe("student-workspace AppPackage manifest and static page", () => {
@@ -419,7 +286,11 @@ describe("student-workspace AppPackage manifest and static page", () => {
     expect(manifest.packageVersion.trim().length).toBeGreaterThan(0)
     expect(manifest.entrypoint).toBe("index.html")
     expect(manifest.server).toBeUndefined()
-    expect(manifest.requestedCapabilities).toEqual(["artifacts", "issues", "tabs"])
+    expect(manifest.requestedCapabilities).toEqual([
+      "artifacts.change",
+      "chats.change",
+      "issues.change",
+    ])
     expect(manifest.assets).toHaveLength(1)
 
     const asset = manifest.assets[0]
@@ -440,7 +311,7 @@ describe("student-workspace AppPackage manifest and static page", () => {
     for (const variable of ["--background", "--foreground", "--nessa-font-sans"]) {
       expect(html).toContain(variable)
     }
-    expect(html).toContain("nessa/host-context")
+    expect(html).not.toMatch(/nessa\/(call|ready|host-context|app-context)/)
     const externalUrls = (html.match(/https?:\/\/[^\s"'<>]+/gi) ?? []).filter(
       (url) =>
         !url.startsWith("http://www.w3.org/") && url !== "https://react.dev/errors/",

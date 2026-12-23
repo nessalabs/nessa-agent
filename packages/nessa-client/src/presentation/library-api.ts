@@ -1,3 +1,4 @@
+import { failedRun } from "../application/failed-run.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 import type { RpcRequester } from "../ports/session-port.js"
 import {
@@ -33,6 +34,7 @@ export type LibraryApi = {
 export class NessaLibraryError extends Error {
   readonly refusal: LibraryErrorCode | undefined
   readonly isMalformed: boolean
+  readonly runId: string | undefined
 
   constructor(cause: unknown) {
     const code = cause instanceof NessaRpcError ? cause.code : undefined
@@ -41,6 +43,7 @@ export class NessaLibraryError extends Error {
     this.name = "NessaLibraryError"
     this.refusal = refusal
     this.isMalformed = cause instanceof NessaAnswerShapeError
+    this.runId = failedRun(cause)
   }
 }
 

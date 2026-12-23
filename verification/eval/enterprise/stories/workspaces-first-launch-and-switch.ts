@@ -299,6 +299,11 @@ export default story(
             "Settings heading to show People after switching back",
           )
           await page
+            .locator(`[data-settings-environment="${orgGatewayId}"]`, {
+              hasText: orgWorkspaceLabel,
+            })
+            .waitFor({ timeout: UI_TIMEOUT_MS })
+          await page
             .locator("[data-people-page]")
             .getByText(/^Invited/)
             .first()

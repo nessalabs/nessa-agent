@@ -17,7 +17,7 @@ export interface ChannelSettingsRequest {
 }
 
 export const channelSettingsSurface = lazySurface(
-  "Channel settings",
+  "Project settings",
   () => import("./channel-settings-sheet"),
 )
 
@@ -66,7 +66,7 @@ export function ChannelSettingsButton({
       ref={trigger}
       data-channel-settings-open={channelId}
       icon="preferences"
-      label={`Settings for #${name}`}
+      label={`Settings for ${name}`}
       size="sm"
       onClick={(event) => {
         event.stopPropagation()

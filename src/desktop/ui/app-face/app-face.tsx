@@ -1,7 +1,7 @@
 import { memo, useId, type CSSProperties } from "react"
-import { agentMarkDrawing } from "../../../onboarding/ui/agent-mark"
 import type { AgentId } from "../../../onboarding/model/onboarding"
 import { DesktopIcon } from "../icons"
+import { AgentArt } from "./agent-art"
 import { useProjectIcon } from "./project-icons"
 import "./app-face.css"
 
@@ -26,7 +26,11 @@ export function projectFace(id: string, name: string): FaceKind {
   return { kind: "project", id, name }
 }
 
-export function tileHeight(size: number): number {
+export function tileSide(size: number): number {
+  return Math.round(size * 1.125)
+}
+
+export function listFaceSize(size: number): number {
   return Math.round(size * 0.8)
 }
 
@@ -40,16 +44,15 @@ export const AppFace = memo(function AppFace({
   face,
   size = 18,
   working = false,
-  look = "tile",
 }: {
   face: FaceKind
   size?: number
   working?: boolean
-  look?: "tile" | "bare"
 }) {
+  const side = tileSide(size)
   const style = {
-    width: Math.round(size * 1.36),
-    height: size,
+    width: side,
+    height: side,
     borderRadius: Math.round(size * 0.3),
     fontSize: Math.round(size * 0.56),
   }
@@ -57,21 +60,6 @@ export const AppFace = memo(function AppFace({
   const glyph = { width: Math.round(size * 0.62), height: Math.round(size * 0.62) }
   const icon = useProjectIcon(face.kind === "project" ? face.id : undefined)?.src
   const shade = useId()
-  if (face.kind === "project" && look === "bare")
-    return icon ? (
-      <img
-        className="app-face"
-        data-look="bare"
-        data-face="image"
-        src={icon}
-        alt=""
-        draggable={false}
-      />
-    ) : (
-      <span className="app-face" data-look="bare" data-face="monogram" aria-hidden="true">
-        {face.name.slice(0, 1).toUpperCase()}
-      </span>
-    )
   if (face.kind === "project" || face.kind === "app") {
     if (icon)
       return (
@@ -183,24 +171,16 @@ export const AppFace = memo(function AppFace({
         <DesktopIcon name="newSession" style={glyph} />
       </span>
     )
-  const drawing = agentMarkDrawing(face.agent)
-  const tinted = drawing !== undefined && drawing.fill !== "currentColor"
   return (
     <span
       className="app-face"
       role="img"
       aria-hidden="true"
-      data-face={tinted ? "tinted" : "plain"}
+      data-face="agent"
       data-agent={face.agent}
-      style={tinted ? { ...style, background: drawing.fill } : style}
+      style={style}
     >
-      {drawing ? (
-        <svg viewBox="0 0 24 24" fillRule="evenodd" aria-hidden="true" style={glyph}>
-          <path d={drawing.path} fill="currentColor" />
-        </svg>
-      ) : (
-        <span>{face.agent.slice(0, 1).toUpperCase()}</span>
-      )}
+      <AgentArt agent={face.agent} />
     </span>
   )
 })

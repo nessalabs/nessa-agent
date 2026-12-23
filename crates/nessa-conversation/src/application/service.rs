@@ -6069,9 +6069,21 @@ impl ConversationService {
             listed.unreadable += part.unreadable;
             listed.conversations.extend(part.conversations);
         }
+        let made_for_it = match reader {
+            Reader::Owner => self.listed_in_app_projects(&caller, archived).await?,
+            _ => Vec::new(),
+        };
+        let merged = owners.len() > 1 || !made_for_it.is_empty();
+        let known: HashSet<ConversationId> =
+            listed_ids(&listed.conversations).into_iter().collect();
+        listed.conversations.extend(
+            made_for_it
+                .into_iter()
+                .filter(|row| !known.contains(row.conversation.id())),
+        );
         // One catalogue is already in the listing's order; several are
         // merged into it: latest first, then by id.
-        if owners.len() > 1 {
+        if merged {
             listed.conversations.sort_by(|left, right| {
                 right
                     .summary

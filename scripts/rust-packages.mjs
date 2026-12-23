@@ -35,6 +35,7 @@ export const NOT_SHARED = Object.freeze({
     "local-auth.yml",
     "Once on Linux, in a step of its own.",
   ),
+  "nessa-compute": elsewhere("local-auth.yml", "Once on Linux, in a step of its own."),
   "nessa-deployment": elsewhere(
     "local-auth.yml",
     "On Linux only: here, and with Postgres in store-contract.yml.",
@@ -55,6 +56,10 @@ export const NOT_SHARED = Object.freeze({
   "nessa-kms-aws": elsewhere(
     "local-auth.yml",
     "On Linux only: here, and with Postgres in store-contract.yml.",
+  ),
+  "nessa-lambda-client": elsewhere(
+    "local-auth.yml",
+    "Once on Linux, in a step of its own.",
   ),
   "nessa-local-database": elsewhere(
     "local-auth.yml",
@@ -87,7 +92,10 @@ export const NOT_SHARED = Object.freeze({
   "nessa-desktop-notices": nowhere("Only compiled, as a dependency of nessa-app."),
   "nessa-github-provider": nowhere("Only compiled, as a dependency of nessa-server."),
   "nessa-host-pattern": nowhere("Only compiled, as a dependency of nessa-app."),
-  "nessa-model-egress": nowhere("Only compiled, as a dependency of nessa-server."),
+  "nessa-model-egress": elsewhere(
+    "local-auth.yml",
+    "Only its eval test runs. No workflow runs the rest.",
+  ),
   "nessa-placement": nowhere("Only compiled, as a dependency of nessa-postgres."),
   "nessa-terminal-helper": nowhere("A program with no tests of its own."),
 })

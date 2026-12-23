@@ -54,7 +54,7 @@ createRoot(element).render(
         loginAvailable: () => Promise.resolve(true),
       }}
     >
-      <article className="workspace-pane h-screen" aria-label="New session">
+      <article className="workspace-pane h-screen" aria-label="New chat">
         <div className="workspace-pane-body">
           <div className="workspace-pane-home">
             <Home

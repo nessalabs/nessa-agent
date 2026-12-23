@@ -1,5 +1,5 @@
 import { useNow } from "../../../clock"
-import { ago } from "../../workspace/model/decisions"
+import { ago } from "../../model/when"
 import { allowPhoneText, type IntroducedPhone } from "../model/introduced-phones"
 import { Tile } from "./device-tile"
 
@@ -15,9 +15,8 @@ export function IntroducedPhoneTile({
     <Tile
       art="phone"
       name={phone.deviceName}
-      kind={allowPhoneText.waiting}
+      kind={allowPhoneText.requested(ago(phone.requestedAtMs, now))}
       status="waiting"
-      footer={<span>Requested {ago(phone.requestedAtMs, now)}</span>}
       onClick={() => onOpen(phone)}
       data-devices-introduced={phone.invitationId}
     />

@@ -85,7 +85,6 @@ export function SshHostPage({ alias, onBack }: { alias: string; onBack: () => vo
             className="devices-detail-action devices-primary"
             variant="inverse"
             size="30"
-            shape="pill"
             onClick={() => press(lead)}
             data-ssh-host-action={lead}
           >
@@ -114,7 +113,6 @@ export function SshHostPage({ alias, onBack }: { alias: string; onBack: () => vo
                 <Button
                   variant="tinted"
                   size="24"
-                  shape="pill"
                   onClick={() => press("update")}
                   data-ssh-host-action="update"
                 >
@@ -144,7 +142,6 @@ export function SshHostPage({ alias, onBack }: { alias: string; onBack: () => vo
           className="devices-ssh-remove"
           variant="danger"
           size="28"
-          shape="pill"
           onClick={() => press("remove")}
           data-ssh-host-action="remove"
         >
@@ -200,7 +197,6 @@ export function AddSshHost({
                     <Button
                       variant="tinted"
                       size="28"
-                      shape="pill"
                       disabled={!hosts}
                       onClick={() => {
                         setAdding(row.alias)

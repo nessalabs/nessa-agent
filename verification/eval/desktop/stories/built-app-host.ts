@@ -115,7 +115,7 @@ function hostOf(
     packageVersion: "1.0.0",
     entrypoint: "index.html",
     ...(server ? { server } : {}),
-    requestedCapabilities: server ? ["list"] : [],
+    requestedCapabilities: server ? ["chats.read"] : [],
     assets: paths.map((path) => ({
       path,
       sizeBytes: Buffer.byteLength(files[path]),

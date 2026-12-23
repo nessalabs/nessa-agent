@@ -3,7 +3,6 @@ import { useElapsed, useNow } from "../../../../clock"
 import { voiceCallOpen } from "../../../voice/model/phase"
 import { useVoiceSnapshot } from "../../../voice/ui/voice-context"
 import { Button } from "@nessa-ui/react/button"
-import { Kbd } from "@nessa-ui/react/kbd"
 import { DesktopIcon } from "../../../ui/icons"
 import { useWorkspaceSelector, useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectWaitingDecisions } from "../../adapters/store/selectors"
@@ -52,7 +51,6 @@ function useChatCallOpen(): boolean {
 export function TalkThroughButton() {
   const talk = useTalk()
   if (!talk) return null
-  const label = talk.on ? "In a call" : "Talk through"
   const blocked = !talk.on && talk.chatCall
   const title = talk.on
     ? "End the call (V)"
@@ -62,7 +60,7 @@ export function TalkThroughButton() {
   return (
     <Button
       variant="plain"
-      size="28"
+      size="icon-sm"
       className="decisions-talk-through"
       aria-pressed={talk.on}
       disabled={blocked}
@@ -71,8 +69,7 @@ export function TalkThroughButton() {
       data-decisions-talk-through={talk.on ? "on" : ""}
       onClick={talk.toggle}
     >
-      <DesktopIcon name="microphone" />
-      <span>{label}</span>
+      <DesktopIcon name="call" />
     </Button>
   )
 }
@@ -417,7 +414,7 @@ export function TalkPill({
               <span className="decisions-talk-note">. {view.note}</span>
             ) : null}
           </span>
-          <Kbd aria-hidden="true">↵</Kbd>
+          <DesktopIcon name="enter" />
         </Button>
       ) : (
         <span className="decisions-talk-status" role="status">

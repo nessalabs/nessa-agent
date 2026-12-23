@@ -30,7 +30,8 @@ export async function chooseLayout(
   await page
     .locator(".settings-nav-item:not(.settings-result)", { hasText: "Workspace" })
     .click()
-  await page.getByRole("radiogroup").getByText(label, { exact: true }).click()
+  await page.getByRole("button", { name: "Layout", exact: true }).click()
+  await page.getByRole("menuitemradio", { name: label, exact: true }).click()
   await page.getByRole("button", { name: "Back to nessa Studio" }).first().click()
   await page.waitForSelector(".settings", { state: "detached", timeout: 10_000 })
 }

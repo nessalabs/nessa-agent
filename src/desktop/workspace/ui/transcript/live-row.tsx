@@ -19,11 +19,13 @@ export function LiveRow({
   activity: reported,
   after,
   view = "detailed",
+  waitsFor,
 }: {
   activity: Activity | null
   after: readonly Message[]
   /** How much of the agent's work to show; detailed where not said. */
   view?: TranscriptView
+  waitsFor?: "answer" | "approval"
 }) {
   // Drawn only once the work lasts: a send refused at once never flickers.
   const settled = useSettledWorking(reported !== null, reported?.since)
@@ -31,6 +33,12 @@ export function LiveRow({
   const shown = liveActivity(view, after, reported)
   const drawn = shown !== null && settled
   const activity = shown ?? reported
+  if (waitsFor)
+    return (
+      <div className="workspace-live" role="status">
+        Waiting for your {waitsFor}
+      </div>
+    )
   return (
     <div className={drawn ? "workspace-live" : "workspace-live-spoken"} role="status">
       <WorkingWords working={drawn} settled>

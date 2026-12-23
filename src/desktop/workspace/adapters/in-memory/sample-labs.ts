@@ -57,6 +57,7 @@ export const labsSamples: readonly SampleSession[] = [
       id: "retry-tests",
       command: "cargo test -p gateway reconnect",
       reason: "Runs the reconnect tests, including the new budget-exhaustion case.",
+      why: "Run the reconnect tests with the new budget case",
       origin: { kind: "agent" },
       options: sampleApprovalOptions,
       ask: "tool",
@@ -167,8 +168,10 @@ export const labsSamples: readonly SampleSession[] = [
       // As Claude asks: its shell tool and the tool's input, five answers.
       command: `mcp__nessa__shell ${JSON.stringify({
         command: "cargo run -p gateway -- --clients 200",
+        reason: "Restart the gateway with 200 clients to prove the jitter",
       })}`,
       reason: "Restarts the local gateway and opens 200 connections.",
+      why: "Restart the gateway with 200 clients to prove the jitter",
       origin: { kind: "agent" },
       options: [
         { id: "no", label: "No", choice: "deny" },
