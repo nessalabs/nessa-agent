@@ -429,6 +429,54 @@ fn count(transaction: &Transaction<'_>, sql: &str, id: &str) -> Result<i64, Conv
 }
 
 impl ShareGrants for LocalConversationStore {
+    fn principal_conversations(
+        &self,
+        principal: PrincipalId,
+        credential: CredentialId,
+        limit: usize,
+    ) -> ConversationFuture<'_, Vec<(ConversationId, u64)>> {
+        Box::pin(async move {
+            let take = limit
+                .checked_add(1)
+                .and_then(|n| i64::try_from(n).ok())
+                .ok_or(ConversationError::Metadata)?;
+            self.run(move |connection| {
+                let mut statement = connection
+                    .prepare(
+                        "SELECT resource_id,policy_revision FROM grants.share_grants \
+                         WHERE principal_id=?1 AND credential_id=?2 AND resource_kind=?3 \
+                         AND receiver_id IS NULL ORDER BY resource_id LIMIT ?4",
+                    )
+                    .map_err(failed)?;
+                let mut rows = statement
+                    .query(params![
+                        principal.as_str(),
+                        credential.as_str(),
+                        CONVERSATION,
+                        take
+                    ])
+                    .map_err(failed)?;
+                let mut result = Vec::new();
+                while let Some(row) = rows.next().map_err(failed)? {
+                    let text = row
+                        .get_ref(0)
+                        .map_err(failed)?
+                        .as_str()
+                        .map_err(|_| ConversationError::Metadata)?;
+                    let id = ConversationId::new(text).map_err(|_| ConversationError::Metadata)?;
+                    let revision = sequence(row.get::<_, i64>(1).map_err(failed)?)
+                        .ok_or(ConversationError::Metadata)?;
+                    result.push((id, revision));
+                }
+                if result.len() > limit {
+                    return Err(ConversationError::Capacity);
+                }
+                Ok(result)
+            })
+            .await
+        })
+    }
+
     fn hold_principal_gate<'a>(
         &'a self,
         id: &'a ConversationId,
@@ -1543,36 +1591,6 @@ impl LocalConversationStore {
                 Err(error) => Err(failed(error)),
             }
         })
-    }
-}
-
-impl LocalConversationStore {
-    /// Bounded scheduling candidates, not read authority. The caller must
-    /// freshly admit each principal/resource revision before physical reads.
-    pub async fn principal_conversations(
-        &self,
-        principal: PrincipalId,
-        credential: CredentialId,
-        limit: usize,
-    ) -> Result<Vec<(ConversationId, u64)>, ConversationError> {
-        let take = limit
-            .checked_add(1)
-            .and_then(|n| i64::try_from(n).ok())
-            .ok_or(ConversationError::Metadata)?;
-        self.run(move |connection| {
-            let mut statement=connection.prepare("SELECT resource_id,policy_revision FROM grants.share_grants WHERE principal_id=?1 AND credential_id=?2 AND resource_kind=?3 AND receiver_id IS NULL ORDER BY resource_id LIMIT ?4").map_err(failed)?;
-            let mut rows=statement.query(params![principal.as_str(),credential.as_str(),CONVERSATION,take]).map_err(failed)?;
-            let mut result=Vec::new();
-            while let Some(row)=rows.next().map_err(failed)? {
-                // The UUID value object checks borrowed text before its fixed-size value.
-                let text=row.get_ref(0).map_err(failed)?.as_str().map_err(|_|ConversationError::Metadata)?;
-                let id=ConversationId::new(text).map_err(|_|ConversationError::Metadata)?;
-                let revision=sequence(row.get::<_,i64>(1).map_err(failed)?).ok_or(ConversationError::Metadata)?;
-                result.push((id,revision));
-            }
-            if result.len()>limit {return Err(ConversationError::Capacity);}
-            Ok(result)
-        }).await
     }
 }
 
