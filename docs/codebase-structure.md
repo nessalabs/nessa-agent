@@ -851,8 +851,11 @@ evidence goes to. `infrastructure/lambda.rs` uses `crates/nessa-lambda-client`
 `infrastructure/modal.rs` runs Modal's own JavaScript client in Node, once for
 each call. That client is `packages/modal-client`, built into
 `infrastructure/modal/helper.mjs` by `pnpm --dir packages/modal-client build`.
-Machines are recorded only by their tags at the provider. No gateway method
-calls the crate yet.
+Machines are recorded only by their tags at the provider.
+`crates/nessa-gateway/src/compute` keeps the two accounts in the vault, decides
+when one may be connected or let go, runs the sweep and writes the evidence to
+`conversations/audit/compute`; `product/compute.rs` answers the `compute.*`
+methods from it, and `crates/nessa-server/src/composition/compute.rs` wires it.
 
 `crates/nessa-images` fits one image to a consumer's limits: it reads the
 encoding from the bytes, turns the image upright, scales it down, and converts or

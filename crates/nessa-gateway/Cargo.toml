@@ -38,6 +38,7 @@ nessa-device-pairing = { path = "../nessa-device-pairing" }
 nessa-ssh-forward = { path = "../nessa-ssh-forward" }
 nessa-backup = { path = "../nessa-backup" }
 nessa-aws-setup = { path = "../nessa-aws-setup" }
+nessa-compute = { path = "../nessa-compute" }
 nessa-conversation = { path = "../nessa-conversation" }
 nessa-changes = { path = "../nessa-changes" }
 # Issues (nessa-agent#1540): only product/issues.rs and the IssueTools server use it.
@@ -150,6 +151,7 @@ security-framework = "3.7"
 security-framework-sys = "2.17"
 
 [dev-dependencies]
+nessa-compute = { path = "../nessa-compute", features = ["contract-tests"] }
 nessa-policy-table = { path = "../nessa-policy-table" }
 # The conversation fixtures the gateway's own tests build conversations with.
 nessa-conversation = { path = "../nessa-conversation", features = ["test-support"] }

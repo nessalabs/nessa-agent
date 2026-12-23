@@ -109,8 +109,14 @@ impl Compute {
         settled(started, recorded)
     }
 
-    pub async fn read_job(&self, job: &Job, from: u64) -> Result<JobRead, ComputeError> {
-        let bounds = format!("from={}\nmost={MOST_READ}\n", from.saturating_add(1));
+    pub async fn read_job(
+        &self,
+        job: &Job,
+        from: u64,
+        most: usize,
+    ) -> Result<JobRead, ComputeError> {
+        let most = most.min(MOST_READ);
+        let bounds = format!("from={}\nmost={most}\n", from.saturating_add(1));
         let command = Command::new(&script(READ, &job.name, &bounds), Vec::new(), JOB_CALL)?;
         read_answer(&self.provider.run(&job.machine, &command).await?)
     }

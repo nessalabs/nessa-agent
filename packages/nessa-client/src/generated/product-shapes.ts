@@ -277,6 +277,31 @@ export type ProductShapeName =
   | "CloudChooseParams"
   | "CloudErrorCode"
   | "CompactionReportingSupport"
+  | "ComputeAccount"
+  | "ComputeAccounts"
+  | "ComputeAddress"
+  | "ComputeAddresses"
+  | "ComputeCloud"
+  | "ComputeCloudParams"
+  | "ComputeConnectParams"
+  | "ComputeErrorCode"
+  | "ComputeGroup"
+  | "ComputeGroupParams"
+  | "ComputeGroupSummary"
+  | "ComputeGroups"
+  | "ComputeJobParams"
+  | "ComputeJobRead"
+  | "ComputeJobState"
+  | "ComputeMachine"
+  | "ComputeMachineState"
+  | "ComputeOffer"
+  | "ComputeOffers"
+  | "ComputeReadJobParams"
+  | "ComputeRunParams"
+  | "ComputeRunResult"
+  | "ComputeStartJobParams"
+  | "ComputeStartParams"
+  | "ComputeStopResult"
   | "ConnectorAuthorizeResult"
   | "ConnectorChangeResult"
   | "ConnectorCreateParams"
@@ -1468,6 +1493,19 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "nessaCloudHooks.quota": ["NessaCloudHooksQuotaResult"],
   "nessaCloudHooks.deadLetters": ["NessaCloudDeadLettersResult"],
   "nessaCloudHooks.dismissDeadLetter": ["NessaCloudDeadLettersResult"],
+  "compute.accounts": ["ComputeAccounts"],
+  "compute.connect": ["ComputeAccounts"],
+  "compute.disconnect": ["ComputeAccounts"],
+  "compute.offers": ["ComputeOffers"],
+  "compute.groups": ["ComputeGroups"],
+  "compute.group": ["ComputeGroup"],
+  "compute.start": ["ComputeGroup"],
+  "compute.stop": ["ComputeStopResult"],
+  "compute.addresses": ["ComputeAddresses"],
+  "compute.run": ["ComputeRunResult"],
+  "compute.startJob": ["EmptyResult"],
+  "compute.readJob": ["ComputeJobRead"],
+  "compute.stopJob": ["EmptyResult"],
 }
 /** The schema definition each product event carries. */
 export const productEventPayloads: Readonly<Record<string, readonly string[] | null>> = {
@@ -2020,6 +2058,54 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["string"],"enum":["vault_locked","cloud_not_configured","invalid_request","cloud_storage_unavailable"]}',
   CompactionReportingSupport:
     '{"type":["string"],"enum":["unsupported_not_implemented","supported_with_invocation_correlation"]}',
+  ComputeAccount:
+    '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"},"connected":{"type":["boolean"]},"endsMachinesItself":{"type":["boolean"]}},"required":["cloud","connected","endsMachinesItself"]}',
+  ComputeAccounts:
+    '{"type":["object"],"additionalProperties":false,"properties":{"accounts":{"type":["array"],"items":{"$ref":"ComputeAccount"},"maxItems":8},"complete":{"type":["boolean"],"const":true}},"required":["accounts","complete"]}',
+  ComputeAddress:
+    '{"type":["object"],"additionalProperties":false,"properties":{"machine":{"type":["integer"],"minimum":0,"maximum":63},"address":{"type":["string"]}},"required":["machine"]}',
+  ComputeAddresses:
+    '{"type":["object"],"additionalProperties":false,"properties":{"addresses":{"type":["array"],"items":{"$ref":"ComputeAddress"},"maxItems":64},"complete":{"type":["boolean"]}},"required":["addresses","complete"]}',
+  ComputeCloud: '{"type":["string"],"enum":["modal","lambda"]}',
+  ComputeCloudParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"}},"required":["cloud"]}',
+  ComputeConnectParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"},"keyId":{"type":["string"],"minLength":1,"maxLength":256,"pattern":"^[!-~]+$"},"key":{"type":["string"],"minLength":1,"maxLength":256,"pattern":"^[!-~]+$"}},"required":["cloud","key"]}',
+  ComputeErrorCode:
+    '{"type":["string"],"enum":["compute_not_configured","compute_not_connected","compute_already_connected","compute_in_use","compute_key_refused","compute_account_refused","compute_quota","compute_no_room","compute_shape_not_offered","compute_out_of_bounds","compute_group_differs","compute_job_differs","compute_rejected","compute_not_found","compute_unavailable","compute_uncertain","compute_left_running","compute_unrecorded","compute_storage_unavailable","vault_locked"]}',
+  ComputeGroup:
+    '{"type":["object"],"additionalProperties":false,"properties":{"group":{"type":["string"]},"ready":{"type":["boolean"]},"machines":{"type":["array"],"items":{"$ref":"ComputeMachine"}},"complete":{"type":["boolean"]}},"required":["group","ready","machines","complete"]}',
+  ComputeGroupParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"},"group":{"type":["string"],"minLength":1,"maxLength":40,"pattern":"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"}},"required":["cloud","group"]}',
+  ComputeGroupSummary:
+    '{"type":["object"],"additionalProperties":false,"properties":{"group":{"type":["string"]},"machines":{"type":["integer"],"minimum":1},"ready":{"type":["boolean"]},"endsAt":{"type":["integer"],"minimum":0}},"required":["group","machines","ready","endsAt"]}',
+  ComputeGroups:
+    '{"type":["object"],"additionalProperties":false,"properties":{"groups":{"type":["array"],"items":{"$ref":"ComputeGroupSummary"}},"complete":{"type":["boolean"]}},"required":["groups","complete"]}',
+  ComputeJobParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"},"group":{"type":["string"],"minLength":1,"maxLength":40,"pattern":"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},"machine":{"type":["integer"],"minimum":0,"maximum":63},"job":{"type":["string"],"minLength":1,"maxLength":40,"pattern":"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"}},"required":["cloud","group","machine","job"]}',
+  ComputeJobRead:
+    '{"type":["object"],"additionalProperties":false,"properties":{"state":{"$ref":"ComputeJobState"},"code":{"type":["integer"],"minimum":-2147483648,"maximum":2147483647},"output":{"type":["string"],"maxLength":32768},"outputBytes":{"type":["integer"],"minimum":0}},"required":["state","output","outputBytes"]}',
+  ComputeJobState: '{"type":["string"],"enum":["running","ended","stopped","lost"]}',
+  ComputeMachine:
+    '{"type":["object"],"additionalProperties":false,"properties":{"machine":{"type":["integer"],"minimum":0,"maximum":65535},"id":{"type":["string"]},"shape":{"type":["string"]},"region":{"type":["string"]},"state":{"$ref":"ComputeMachineState"},"endsAt":{"type":["integer"],"minimum":0}},"required":["machine","id","shape","state","endsAt"]}',
+  ComputeMachineState:
+    '{"type":["string"],"enum":["starting","ready","stopping","broken"]}',
+  ComputeOffer:
+    '{"type":["object"],"additionalProperties":false,"properties":{"shape":{"type":["string"],"minLength":1},"gpu":{"type":["string"]},"gpus":{"type":["integer"],"minimum":0},"centsPerHour":{"type":["integer"],"minimum":0},"regions":{"type":["array"],"items":{"type":["string"]}}},"required":["shape","gpus"]}',
+  ComputeOffers:
+    '{"type":["object"],"additionalProperties":false,"properties":{"offers":{"type":["array"],"items":{"$ref":"ComputeOffer"}},"complete":{"type":["boolean"]}},"required":["offers","complete"]}',
+  ComputeReadJobParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"},"group":{"type":["string"],"minLength":1,"maxLength":40,"pattern":"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},"machine":{"type":["integer"],"minimum":0,"maximum":63},"job":{"type":["string"],"minLength":1,"maxLength":40,"pattern":"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},"from":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["cloud","group","machine","job","from"]}',
+  ComputeRunParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"},"group":{"type":["string"],"minLength":1,"maxLength":40,"pattern":"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},"machine":{"type":["integer"],"minimum":0,"maximum":63},"script":{"type":["string"],"minLength":1,"maxLength":32768},"input":{"type":["string"],"maxLength":32768},"seconds":{"type":["integer"],"minimum":1,"maximum":600}},"required":["cloud","group","machine","script","seconds"]}',
+  ComputeRunResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["integer"],"minimum":-2147483648,"maximum":2147483647},"stdout":{"type":["string"],"maxLength":32768},"stderr":{"type":["string"],"maxLength":16384},"cut":{"type":["boolean"]}},"required":["code","stdout","stderr","cut"]}',
+  ComputeStartJobParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"},"group":{"type":["string"],"minLength":1,"maxLength":40,"pattern":"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},"machine":{"type":["integer"],"minimum":0,"maximum":63},"job":{"type":["string"],"minLength":1,"maxLength":40,"pattern":"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},"script":{"type":["string"],"minLength":1,"maxLength":32768}},"required":["cloud","group","machine","job","script"]}',
+  ComputeStartParams:
+    '{"type":["object"],"additionalProperties":false,"properties":{"cloud":{"$ref":"ComputeCloud"},"group":{"type":["string"],"minLength":1,"maxLength":40,"pattern":"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"},"size":{"type":["integer"],"minimum":1,"maximum":64},"shape":{"type":["string"],"minLength":1,"maxLength":128},"region":{"type":["string"],"minLength":1,"maxLength":64},"image":{"type":["string"],"minLength":1,"maxLength":256},"seconds":{"type":["integer"],"minimum":60,"maximum":2592000}},"required":["cloud","group","size","shape","seconds"]}',
+  ComputeStopResult:
+    '{"type":["object"],"additionalProperties":false,"properties":{"stopped":{"type":["integer"],"minimum":0}},"required":["stopped"]}',
   ConnectorAuthorizeResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"status":{"type":["string"],"enum":["not_required","pending_consent","ready"]},"attemptId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"consentUrl":{"type":["string"],"maxLength":4096},"deadlineMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"generation":{"type":["integer"],"minimum":0,"maximum":9007199254740991}},"required":["status"]}',
   ConnectorChangeResult:
@@ -3202,7 +3288,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ProductResource:
     '{"type":["object"],"additionalProperties":false,"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"id":{"type":["string"],"minLength":1,"maxLength":256}},"required":["organizationId","id"]}',
   ProductSessionReady:
-    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"complete":{"type":["boolean"],"const":true},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":65536},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":372}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","complete","grants","methods"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"complete":{"type":["boolean"],"const":true},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":65536},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":385}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","complete","grants","methods"]}',
   ProductSurface:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ProductSurfaceKind"},"instance":{"type":["string"],"minLength":1,"maxLength":256}},"required":["kind","instance"]}',
   ProductSurfaceKind: '{"type":["string"],"enum":["panel","web","desktop","cli"]}',
