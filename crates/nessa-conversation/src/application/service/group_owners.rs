@@ -22,7 +22,7 @@ use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
     ListedConversation, OwnerTransfer, Reader, RequestShape,
 };
-use crate::domain::{Channel, ChannelId, Conversation, ConversationRefusal};
+use crate::domain::{Channel, ChannelId, CommentAuthor, Conversation, ConversationRefusal};
 use nessa_auth::application::owner_moves::{OwnerMoves, OwnerMoving, OwnersSteady};
 use nessa_auth::application::{
     app_credential::{is_app_principal, AppReach, AppReaches},
@@ -171,6 +171,14 @@ impl ConversationService {
         self.app_reach(caller)?
             .map(Some)
             .ok_or(ConversationError::NotFound)
+    }
+
+    pub(super) fn written_by(caller: &ConversationCaller, app: &AppReach) -> ConversationCaller {
+        ConversationCaller {
+            principal_id: app.acts_for.clone(),
+            surface_id: CommentAuthor::app_surface(&app.app),
+            ..caller.clone()
+        }
     }
 
     pub(super) fn opener(

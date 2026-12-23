@@ -60,7 +60,7 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
     critical: false,
   },
   "artifacts.change": {
-    label: "Read, save, edit and delete its project’s artifacts",
+    label: "Change and delete its project’s artifacts",
     group: "Its project",
     critical: false,
   },
@@ -91,7 +91,7 @@ const GATEWAY_ASKS: Readonly<Record<GatewayAsk, AskFacts>> = {
   "artifacts.read.everywhere": everywhere("Read all your artifacts"),
   "artifacts.change.everywhere": everywhere(
     "Use all your artifacts",
-    "It can read, edit, comment on and delete any artifact, in any chat",
+    "It can read, edit, comment on and delete any of them",
   ),
 }
 

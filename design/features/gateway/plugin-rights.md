@@ -71,6 +71,13 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   now edit, comment on and delete what is in its own project, and nothing else.
 - Saving into another project starts a chat there, so it needs both rights that
   change everywhere, artifacts and chats. Nothing is saved without a chat.
+- `artifact.read` gives the bytes of a file the chat holds to whoever names it by
+  digest. A plugin that also reads chats learns the digest of a file the person
+  attached, so the two rights together read it, as the person would expect of
+  one that reads the chat and its files. With one of them alone it cannot.
+- Upload tickets are counted per chat and organization, not per plugin: one that
+  begins uploads and sends nothing can hold up attaching in that chat until they
+  lapse, 5 minutes. Turning its right off ends it.
 - `artifact.opened` stays the person's: it says what they looked at.
 - Whose chat an upload is kept in is one question, `attachment.keep`, asked of
   the conversation policy for a person and a plugin alike. A plugin's page has no
@@ -162,8 +169,10 @@ authorizes by, so it is never handed to that one.
   Required scenarios: own-artifacts-read, persons-artifacts-read, library-lists-what-it-reads, chat-rights-read-no-artifact, page-works-with-artifacts
 - **APPRIGHT-008**: With `artifacts.change`, at the same two reaches, a plugin
   uploads and records a new version, deletes an artifact, and comments, replies
-  and resolves. Each is recorded, and shown, as the person's with the plugin
-  named. A retry is answered once, two plugins never meet in one retry, and a
+  and resolves. A version, a deletion and a comment are recorded as the person's
+  with the plugin named, and a version and a comment are shown so. Resolving keeps
+  no author, a person's or a plugin's. A right turned off while a change waits its
+  turn stops that change. A retry is answered once, two plugins never meet in one retry, and a
   plugin's comments never use up its person's.
   Required scenarios: own-artifacts-changed, persons-artifacts-changed, named-with-its-person, retry-is-per-plugin, separate-comment-limit, page-works-with-artifacts
 - **APPRIGHT-009**: A plugin saves a new artifact in its own project with
@@ -194,8 +203,8 @@ authorizes by, so it is never handed to that one.
   database, and in `crates/nessa-gateway/tests/installed_apps/mod.rs`
   (rewrite-audited, update-asks-for-the-rest).
 - APPRIGHT-007, 008: `spec_appright_007_*` and `spec_appright_008_*` in
-  `crates/nessa-conversation/tests/conversation/app_artifacts.rs` and
-  `artifact_comments_rules.rs`; `artifacts-gateway.test.ts` (named-with-its-person
+  `crates/nessa-conversation/tests/conversation/app_artifacts.rs`, and `an_apps_window_is_its_own` in
+  `artifact_comments_store.rs`; `artifacts-gateway.test.ts` (named-with-its-person
   in the window); and eval story `verification/eval/desktop/stories/app-artifacts.ts`,
   a plugin's page that reads, rewrites and comments on the person's artifact, and
   is refused once the person turns its right off.

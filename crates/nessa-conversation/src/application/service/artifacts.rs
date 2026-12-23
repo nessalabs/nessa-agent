@@ -125,13 +125,9 @@ impl Revision {
             "artifact.revise",
             &format!("{}\n{}", app.app.as_str(), caller.action_id),
         );
-        let person = ConversationCaller {
-            principal_id: app.acts_for,
-            ..caller.clone()
-        };
         Ok(Self {
+            actor: ConversationService::written_by(caller, &app).actor()?,
             source: ArtifactSource::App { app: app.app },
-            actor: person.actor()?,
             request,
         })
     }
@@ -269,6 +265,12 @@ impl ConversationService {
         let owner = ConversationCaller::owner_of(&record, "revise", "revise")?.principal_id;
         let live = self.resolve(&id, &Self::opener(&record, &caller)?).await?;
         let _slot = self.inner.records.publishes().lock(&id).await;
+        self.access().admit_to(
+            AccessAction::ArtifactRevise,
+            &record,
+            &caller.organization_id,
+            &caller.principal_id,
+        )?;
         let manager = live.agent.session_manager();
         let versions = manager
             .artifact_versions(&ask.artifact)

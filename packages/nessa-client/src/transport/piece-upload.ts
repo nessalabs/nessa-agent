@@ -1,4 +1,7 @@
-import type { AttachmentUploadTransport } from "../application/attachment-upload.js"
+import {
+  uploadRefusal,
+  type AttachmentUploadTransport,
+} from "../application/attachment-upload.js"
 import { HELD_FILE_RANGE_BYTES } from "../application/held-file-read.js"
 import { NessaRpcError } from "../application/rpc-error.js"
 import type { RpcRequester } from "../application/session-port.js"
@@ -37,10 +40,13 @@ export function pieceUpload(session: RpcRequester): AttachmentUploadTransport {
             data: base64(piece),
             last,
           })
-          if (last) return { status: 200, body: stored(body) }
+          if (last || (body as { received?: unknown }).received !== end)
+            return { status: 200, body: stored(body) }
         } catch (cause) {
-          if (!(cause instanceof NessaRpcError) || cause.code === "forbidden") throw cause
-          return { status: 422, body: { code: refusedAs(cause.code) } }
+          if (!(cause instanceof NessaRpcError)) throw cause
+          const code = refusedAs(cause.code)
+          if (uploadRefusal({ code }) === "unexpected_response") throw cause
+          return { status: 422, body: { code } }
         }
       }
     },

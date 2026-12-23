@@ -634,7 +634,7 @@ fn apply(tx: &mut dyn Tx, write: &CommentWrite) -> Result<CommentWritten, Failur
     )?;
     tx.execute(
         "INSERT INTO author_writes(principal, at) VALUES (?, ?)",
-        params![author.person, write.at_ms],
+        params![budget, write.at_ms],
     )?;
     tx.execute(
         "INSERT INTO artifacts(conversation, artifact, changes) VALUES (?, ?, 1)

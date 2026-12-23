@@ -146,6 +146,18 @@ describe("a call from a plugin's page", () => {
     await expect(kept).resolves.toEqual({ ...held, size: bytes.length })
   })
 
+  it("[PAGECLIENT-007|test|uploads-in-pieces] stops when a piece was not taken whole", async () => {
+    const { nessa, said, answer } = page()
+    const upload = nessa.client.attachments.upload(ticket, {
+      mimeType: held.mimeType,
+      bytes: new Blob([new Uint8Array(40_000)]),
+    })
+    await vi.waitFor(() => expect(said).toHaveLength(1))
+    answer(0, { received: 5, digest: null, mimeType: null, size: null })
+    await expect(upload).rejects.toMatchObject({ code: "unexpected_response" })
+    expect(said).toHaveLength(1)
+  })
+
   it.each([
     ["upload_ticket_invalid", "ticket_invalid"],
     ["upload_failed", "upload_unresolved"],
@@ -162,17 +174,20 @@ describe("a call from a plugin's page", () => {
     await expect(upload).rejects.toMatchObject({ code: named })
   })
 
-  it("[PAGECLIENT-007|test|upload-refusal-named] keeps a refused permission readable", async () => {
-    const { nessa, said, refuse } = page()
-    const upload = nessa.client.attachments.upload(ticket, {
-      mimeType: held.mimeType,
-      bytes: new Blob(["x"]),
-    })
-    await vi.waitFor(() => expect(said).toHaveLength(1))
-    refuse(0, { code: "forbidden" })
-    const cause = await upload.catch((error: unknown) => error)
-    expect(nessa.refusal(cause)).toBe("forbidden")
-  })
+  it.each(["forbidden", "app_session_closed", "too_many_requests"])(
+    "[PAGECLIENT-007|test|upload-refusal-named] keeps the window's own %s readable",
+    async (code) => {
+      const { nessa, said, refuse } = page()
+      const upload = nessa.client.attachments.upload(ticket, {
+        mimeType: held.mimeType,
+        bytes: new Blob(["x"]),
+      })
+      await vi.waitFor(() => expect(said).toHaveLength(1))
+      refuse(0, { code })
+      const cause = await upload.catch((error: unknown) => error)
+      expect(nessa.refusal(cause)).toBe(code)
+    },
+  )
 
   it("[PAGECLIENT-003|test|refusal-keeps-code-and-details] rejects with the gateway's code, message and details", async () => {
     const { nessa, refuse } = page()

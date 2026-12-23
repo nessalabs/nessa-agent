@@ -175,9 +175,13 @@ impl CommentAuthor {
         Self {
             kind: CommentAuthorKind::Person,
             person: person.to_owned(),
-            surface: format!("{APP_SURFACE_PREFIX}{}", app.as_str()),
+            surface: Self::app_surface(app),
             execution: None,
         }
+    }
+
+    pub fn app_surface(app: &ExtensionAppId) -> String {
+        format!("{APP_SURFACE_PREFIX}{}", app.as_str())
     }
 
     pub fn app(&self) -> Option<ExtensionAppId> {

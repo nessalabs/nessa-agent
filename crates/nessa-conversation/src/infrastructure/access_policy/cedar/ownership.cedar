@@ -198,6 +198,7 @@ when {
     ]) &&
     resource has madeFor &&
     resource.madeFor == principal.id &&
+    resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization &&
     !resource.deleted
 };
@@ -239,6 +240,7 @@ when {
     ]) &&
     resource has madeFor &&
     resource.madeFor == principal.id &&
+    resource.owner == principal.app.actsFor &&
     principal.organization == resource.organization &&
     !resource.deleted
 };

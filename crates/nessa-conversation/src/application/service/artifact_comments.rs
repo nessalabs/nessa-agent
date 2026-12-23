@@ -338,6 +338,12 @@ impl ConversationService {
             },
             CommentAsk::Resolve { thread, resolved } => CommentChange::Resolve { thread, resolved },
         };
+        self.access().admit_to(
+            AccessAction::ArtifactComment,
+            &record,
+            &access.organization_id,
+            access.answerer(),
+        )?;
         let write = CommentWrite {
             conversation: id.clone(),
             artifact,

@@ -1,11 +1,12 @@
 use super::*;
+use crate::application::ConversationRepository;
 use crate::application::{
     AccessAction, AppArtifactSave, ArtifactKind, ArtifactListingIndex, ArtifactListingStore,
     ArtifactRevise, CommentAsk, CommentReader, LibraryAsk, LibraryReach, ListedActor,
     ListedArtifact,
 };
 use crate::attachments::{ConversationHolds, RepositoryOwnership};
-use crate::domain::CommentText;
+use crate::domain::{CommentText, Conversation, ConversationRole};
 use crate::infrastructure::{artifact_comments, LocalArtifactListing};
 use nessa_attachments::{
     application::{AttachmentLimits, ConversationOwnership, Ownership},
@@ -211,6 +212,47 @@ async fn spec_appright_007_an_app_reads_artifacts_as_far_as_its_right_reaches() 
 }
 
 #[tokio::test]
+async fn spec_appright_007_no_right_reaches_a_groups_or_the_decision_helpers_chat() {
+    let files = Files::new();
+    let project = files.chats.project_of(APP).await;
+    let (id, _) = files.chat("person", Some(&project)).await;
+    files.holds(AppRight::ArtifactsChangeEverywhere);
+    let stored = ConversationRepository::load(files.chats.fixture.metadata.as_ref(), &id)
+        .await
+        .unwrap()
+        .unwrap();
+    let app = caller(APP, "ask");
+    let access = files.service().access();
+    let organization = app.organization_id.clone();
+    let group = nessa_auth::domain::Owner::new(
+        organization,
+        nessa_auth::domain::OwnerRef::Group(nessa_auth::domain::GroupId::new("team").unwrap()),
+    );
+    for action in [
+        AccessAction::ArtifactRead,
+        AccessAction::ArtifactRevise,
+        AccessAction::ArtifactUnpublish,
+        AccessAction::ArtifactComment,
+        AccessAction::AttachmentKeep,
+    ] {
+        let admits = |record: &Conversation| {
+            access
+                .admit_to(action, record, &app.organization_id, &app.principal_id)
+                .is_ok()
+        };
+        assert!(admits(&stored), "{action:?}");
+        assert!(
+            !admits(&stored.clone().transferred_to(group.clone())),
+            "{action:?}"
+        );
+        assert!(
+            !admits(&stored.clone().with_role(ConversationRole::DecisionHelper)),
+            "{action:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn spec_appright_007_an_apps_library_holds_only_the_chats_it_reads() {
     let files = Files::new();
     let project = files.chats.project_of(APP).await;
@@ -383,6 +425,7 @@ async fn spec_appright_008_what_an_app_writes_names_the_app_and_its_person() {
         .await
         .unwrap()
         .threads;
+    assert_eq!(versions[1].actor.surface_id(), "app:notes");
     let author = &threads[0].thread.author;
     assert_eq!(author.app(), Some(notes()));
     assert_eq!(author.person, "person");

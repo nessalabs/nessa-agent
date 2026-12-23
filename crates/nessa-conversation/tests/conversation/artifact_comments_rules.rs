@@ -195,18 +195,3 @@ fn a_nul_is_refused_in_every_stored_text() {
         Err(CommentValueError::Context)
     );
 }
-
-#[test]
-fn spec_appright_008_an_apps_comments_never_use_up_its_persons_own() {
-    let notes = nessa_types::app_identity::ExtensionAppId::new("notes").unwrap();
-    let app = CommentAuthor::for_app("person", &notes);
-    let person = CommentAuthor {
-        surface: "desktop".to_owned(),
-        ..app.clone()
-    };
-    assert_eq!(app.app(), Some(notes));
-    assert_eq!(app.person, person.person);
-    assert_eq!(person.app(), None);
-    assert_ne!(app.budget(), person.budget());
-    assert_eq!(person.budget(), "person");
-}

@@ -14,7 +14,7 @@ impl ConversationService {
         caller: ConversationCaller,
         artifact: ArtifactId,
     ) -> Result<(), ConversationError> {
-        let actor = caller.actor()?;
+        caller.actor()?;
         let _admission = self.admit().await?;
         let _submissions = self.inner.records.mode_changes().lock(&id).await;
         let record = load_conversation(self.inner.metadata.as_ref(), &id)
@@ -32,6 +32,17 @@ impl ConversationService {
             .clone()
             .ok_or(ConversationError::ArtifactNotFound)?;
         let live = self.resolve(&id, &Self::opener(&record, &caller)?).await?;
+        self.access().admit_to(
+            AccessAction::ArtifactUnpublish,
+            &record,
+            &caller.organization_id,
+            &caller.principal_id,
+        )?;
+        let actor = match self.writing_app(&caller)? {
+            Some(app) => Self::written_by(&caller, &app),
+            None => caller.clone(),
+        }
+        .actor()?;
         let release = AttachmentRelease {
             organization_id: caller.organization_id.clone(),
             conversation_id: id.clone(),
