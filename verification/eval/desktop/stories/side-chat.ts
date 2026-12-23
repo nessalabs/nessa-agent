@@ -86,10 +86,11 @@ export default story(
       abort,
       "SIDECHAT-001: the side chat's composer to have the keyboard",
     )
-    assert.equal(
-      await focused.getAttribute("placeholder"),
-      "Ask something…",
-      "SIDECHAT-003 asks-first",
+    await waitFor(
+      () => focused.getAttribute("placeholder"),
+      (placeholder) => placeholder === "Ask something…",
+      abort,
+      "SIDECHAT-003 asks-first: the side chat's composer to ask for a question",
     )
     await page.keyboard.type(QUESTION)
     await page.keyboard.press("Enter")
