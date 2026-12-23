@@ -227,7 +227,7 @@ impl McpServerSettingsError {
             Self::StorageUnavailable { .. } => "storage_unavailable",
             Self::Stopping => "stopping",
             Self::AuditUnavailable { .. } => "audit_unavailable",
-            Self::AuthorizationHeld => "authorization_held",
+            Self::AuthorizationHeld => AUTHORIZATION_HELD,
             Self::Inspect(failure) => match failure {
                 InspectFailure::Invalid(_) => "invalid",
                 InspectFailure::StartFailed => "start_failed",
@@ -441,11 +441,11 @@ impl McpServerSettings {
         // Dropping the handle with the caller's future leaves the task
         // running; `running` goes with the task, however it ends — after a
         // panic's outcome record, which is the owner's and not the caller's.
-        let answered = tokio::spawn({
+        let answered = nessa_telemetry::spawn({
             let reached = reached.clone();
             async move {
                 let _running = running;
-                match tokio::spawn(work).await {
+                match nessa_telemetry::spawn(work).await {
                     Ok(answer) => answer,
                     Err(_) => Err(operations.panicked(&reached).await),
                 }
@@ -1089,6 +1089,7 @@ struct Published {
 /// The reason an outcome record names for a task that panicked before its
 /// change was published, or before its inspected server's launch began.
 const PANICKED: &str = "panicked";
+pub(in crate::mcp_servers) const AUTHORIZATION_HELD: &str = "authorization_held";
 
 /// A new change's identity.
 fn operation_id() -> String {
