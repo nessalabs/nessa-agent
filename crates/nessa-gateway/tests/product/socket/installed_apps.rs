@@ -3509,7 +3509,7 @@ mod admission {
             }
         }
         let folder = gateway.folder.path().join("hooks");
-        let hooks = crate::agents::infrastructure::NativeHooksPreferences::open(
+        let hooks = nessa_gateway_machines::agents::infrastructure::NativeHooksPreferences::open(
             folder.clone(),
             Arc::new(Now),
         )

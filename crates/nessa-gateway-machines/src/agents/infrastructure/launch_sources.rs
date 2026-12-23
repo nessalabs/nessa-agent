@@ -1045,12 +1045,18 @@ mod tests {
         assert_eq!(record["correlationId"], "request-1");
     }
 
+    struct Stopped;
+    impl Clock for Stopped {
+        fn unix_milliseconds(&self) -> u64 {
+            1_766_466_000_000
+        }
+    }
+
     #[tokio::test]
     async fn spec_devrun_010_a_launch_source_or_a_pin_is_told_without_its_path() {
         let directory = private();
         let audit =
-            DurableLaunchSourceAudit::new(directory.path(), Arc::new(crate::told_facts::Stopped))
-                .expect("audit");
+            DurableLaunchSourceAudit::new(directory.path(), Arc::new(Stopped)).expect("audit");
         let source = change(AgentId::CODEX, LaunchSourceChoice::Mock);
         let pin = LaunchSourceChange {
             setting: LaunchSourceSetting::Pin(ExecutablePin::new(Path::new("/home/me/codex"))),
@@ -1060,7 +1066,7 @@ mod tests {
         let evidence = |change: &LaunchSourceChange, phase| {
             change.evidence(phase, LaunchSourceChoice::Default.into(), None, 0)
         };
-        let told = crate::told_facts::told_in(async {
+        let told = nessa_telemetry::testing::told_in(async {
             for change in [&source, &pin] {
                 for phase in [LaunchSourcePhase::Requested, LaunchSourcePhase::Outcome] {
                     audit.record(&evidence(change, phase)).expect("kept");

@@ -269,7 +269,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let audit = DurableEnablementAudit::new(directory.path(), Arc::new(Fixed)).unwrap();
         let (on, off) = (command(true, "on"), command(false, "off"));
-        let told = crate::told_facts::told_in(async {
+        let told = nessa_telemetry::testing::told_in(async {
             audit.requested(&on, Some(&before())).unwrap();
             audit.requested(&on, Some(&before())).unwrap();
             let outcome = EnablementOutcome {

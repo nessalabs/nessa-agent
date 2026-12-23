@@ -10,8 +10,8 @@ summary: "HostRuntimes publishes one status per agent with a per-agent
   agents.setExecutablePath are commands under runtime.manage."
 parent: gateway-host-agent-runtimes
 sources:
-  - crates/nessa-gateway/src/agents/application/launch_sources.rs
-  - crates/nessa-gateway/src/agents/infrastructure/launch_sources.rs
+  - crates/nessa-gateway-machines/src/agents/application/launch_sources.rs
+  - crates/nessa-gateway-machines/src/agents/infrastructure/launch_sources.rs
   - crates/nessa-gateway/src/product/agents_describe.rs
   - crates/nessa-auth/src/adapters/cedar/policies.cedar
 diagramLinks: {}

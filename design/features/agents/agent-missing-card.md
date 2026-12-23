@@ -124,7 +124,7 @@ reinstalls what they already have. That case gets its own few words.
   one strong action; the test gateway offers no sign-in account, so the window
   story cannot reach the button).
 - AGENTMISS-003: `spec_agentmiss_003_a_found_program_that_could_not_be_verified_is_not_called_missing`
-  in `crates/nessa-gateway/tests/agents/domain.rs` (`readiness-table`, every
+  in `crates/nessa-gateway-machines/tests/agents/domain.rs` (`readiness-table`, every
   pair involving `Unusable`, plus the not-installed rows); `spec_agentmiss_003_a_found_program_that_cannot_be_used_is_unusable_not_missing`
   and `spec_agentmiss_003_each_refusal_maps_to_its_readiness_answer` in
   `crates/nessa-server/tests/composition/current_agent.rs` (`host-mapping`:
@@ -139,4 +139,4 @@ reinstalls what they already have. That case gets its own few words.
   configured command, so the setup route answers `not-configured` for a
   program the host found, and a planted program never reaches this rule
   there. The wire name is checked by `names_are_what_the_wire_and_the_interface_use`
-  in `crates/nessa-gateway/tests/agents/http.rs`.
+  in `crates/nessa-gateway/tests/server/agents.rs`.
