@@ -1132,18 +1132,100 @@ export interface ProductMethods {
     result: ConversationMutationResult
     requestId: true
   }
-  "mcpServers.list": { params: Record<string, never>; result: McpServersListResult }
-  "mcpServers.save": { params: McpServersSaveParams; result: McpServersWriteResult }
-  "mcpServers.remove": { params: McpServersRemoveParams; result: McpServersWriteResult }
+  "mcpServers.list": {
+    params: Record<string, never>
+    result: McpServersListResult
+    errors:
+      | "mcp_servers_not_configured"
+      | "mcp_servers_config_invalid"
+      | "mcp_servers_config_too_large"
+      | "mcp_servers_storage_unavailable"
+  }
+  "mcpServers.save": {
+    params: McpServersSaveParams
+    result: McpServersWriteResult
+    errors:
+      | "mcp_servers_not_configured"
+      | "mcp_servers_invalid"
+      | "mcp_servers_reserved_name"
+      | "mcp_servers_not_found"
+      | "mcp_servers_revision_conflict"
+      | "mcp_servers_busy"
+      | "mcp_servers_config_invalid"
+      | "mcp_servers_config_too_large"
+      | "mcp_servers_storage_unavailable"
+      | "audit_unavailable"
+      | "mcp_servers_stopping"
+      | "mcp_servers_authorization_held"
+  }
+  "mcpServers.remove": {
+    params: McpServersRemoveParams
+    result: McpServersWriteResult
+    errors:
+      | "mcp_servers_not_configured"
+      | "mcp_servers_reserved_name"
+      | "mcp_servers_not_found"
+      | "mcp_servers_revision_conflict"
+      | "mcp_servers_busy"
+      | "mcp_servers_config_invalid"
+      | "mcp_servers_config_too_large"
+      | "mcp_servers_storage_unavailable"
+      | "audit_unavailable"
+      | "mcp_servers_stopping"
+      | "mcp_servers_authorization_held"
+  }
   "mcpServers.inspect": {
     params: McpServersInspectParams
     result: McpServersInspectResult
+    errors:
+      | "mcp_servers_not_configured"
+      | "mcp_servers_invalid"
+      | "mcp_servers_reserved_name"
+      | "mcp_servers_not_found"
+      | "mcp_servers_busy"
+      | "mcp_servers_config_invalid"
+      | "mcp_servers_config_too_large"
+      | "mcp_servers_storage_unavailable"
+      | "audit_unavailable"
+      | "mcp_servers_stopping"
+      | "mcp_server_start_failed"
+      | "mcp_server_timed_out"
+      | "mcp_server_gone"
+      | "mcp_server_malformed"
+      | "mcp_server_remote_error"
+      | "mcp_server_unreachable"
+      | "mcp_server_unauthorized"
+      | "mcp_server_insufficient_scope"
+      | "mcp_server_session_collision"
   }
   "mcpServers.authorize": {
     params: McpServersAuthorizeParams
     result: McpServersAuthorizeResult
+    errors:
+      | "mcp_servers_not_configured"
+      | "mcp_servers_not_found"
+      | "mcp_servers_revision_conflict"
+      | "mcp_servers_busy"
+      | "mcp_servers_config_invalid"
+      | "mcp_servers_config_too_large"
+      | "mcp_servers_storage_unavailable"
+      | "audit_unavailable"
+      | "mcp_servers_store_unavailable"
+      | "mcp_servers_registration_unsupported"
+      | "mcp_servers_discovery_failed"
+      | "mcp_servers_authorization_incomplete"
   }
-  "mcpServers.revoke": { params: McpServersRevokeParams; result: McpServersRevokeResult }
+  "mcpServers.revoke": {
+    params: McpServersRevokeParams
+    result: McpServersRevokeResult
+    errors:
+      | "mcp_servers_not_configured"
+      | "mcp_servers_not_found"
+      | "mcp_servers_revision_conflict"
+      | "mcp_servers_config_invalid"
+      | "mcp_servers_config_too_large"
+      | "mcp_servers_storage_unavailable"
+  }
   "apps.trusted": { params: Record<string, never>; result: AppsTrustedResult }
   "apps.untrust": {
     params: Omit<AppsUntrustParams, "requestId">

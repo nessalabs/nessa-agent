@@ -36,7 +36,7 @@ const real = {
 }
 const facts = methodFacts(real)
 
-const METHODS_WITHOUT_LISTED_ERRORS = 391
+const METHODS_WITHOUT_LISTED_ERRORS = 385
 const CHANGES_WITHOUT_REQUEST_ID = 171
 
 const small = (fact, { hint, name = "things.rename", requestId = {} } = {}) =>
@@ -178,7 +178,7 @@ test("[CONTRACT-015|test|missing-means-careful] the client's table leaves out on
   const careful = { changes: true, repeat: "once", requestId: false }
   for (const [method, rule] of Object.entries(facts))
     assert.deepEqual(productMethodRules[method] ?? careful, rule, method)
-  assert.equal(Object.hasOwn(productMethodRules, "github.addComment"), false)
+  assert.equal(Object.hasOwn(productMethodRules, "boat.disconnect"), false)
   assert.doesNotMatch(typescriptMethodRules({ "a.b": careful }), /"a\.b"/)
   assert.match(
     typescriptMethodRules({ "a.b": { ...careful, requestId: true } }),

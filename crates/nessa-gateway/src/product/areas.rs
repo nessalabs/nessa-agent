@@ -72,6 +72,12 @@ answered_by_areas! {
     GithubAddComment
     GithubReactComment
     GithubUnreactComment
+    McpServersList
+    McpServersSave
+    McpServersRemove
+    McpServersInspect
+    McpServersAuthorize
+    McpServersRevoke
     OwnerChoices
     OwnerPeople
     PersonRename

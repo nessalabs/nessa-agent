@@ -187,6 +187,13 @@ no area sets up fails the test that composes a real server.
   join, a leave or an admin's change whose answer was lost says that it may have
   happened. When it isn't known whether an organization rule was saved, open
   visits are checked again.
+- `mcpServers.*`: params that can't be read are refused as `invalid_request`, also
+  where the gateway manages no servers, and so is a malformed server id before the
+  list is read. Signing in and out say why the list couldn't be read, where they said
+  `mcp_servers_not_found`. A list must fit one frame for the longest request id,
+  with room for the sign-in of each remote server, so a save near that limit is refused
+  sooner. A refused sign-in says that something may have happened, because the last one
+  was already given up and the provider may have been asked.
 - `github.*`: params that can't be read are refused as `invalid_request` first, also
   while the vault is locked. `github.repositories` refuses as `vault_locked` when the
   vault was locked while it read, as the feed already did. A comment, a reaction or a

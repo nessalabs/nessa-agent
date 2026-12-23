@@ -5,6 +5,7 @@ use nessa_gateway::product::{ProductRouteState, WhoseLibrary};
 use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_work::folders::{FoldersArea, Library, LibraryDoor, ServiceLibrary};
 use nessa_gateway_work::github::{Github, GithubArea, GithubVaultAccess};
+use nessa_gateway_work::mcp_servers::{McpServersArea, SignIns, StoredServers};
 use nessa_github_access::GithubAccess;
 use nessa_product_values::SharedRefusal;
 
@@ -17,6 +18,18 @@ pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Route
             .clone()
             .map(|service| Arc::new(ServiceLibrary(service)) as Arc<dyn Library>),
     };
+    let servers = McpServersArea {
+        servers: product
+            .mcp
+            .settings
+            .clone()
+            .map(|settings| settings as Arc<dyn StoredServers>),
+        sign_ins: product
+            .mcp
+            .authorization
+            .clone()
+            .map(|owner| Arc::new(owner) as Arc<dyn SignIns>),
+    };
     let github = GithubArea {
         github,
         vault: product.accounts.vault.as_ref().map(|routes| {
@@ -24,7 +37,10 @@ pub(super) fn work(product: &ProductRouteState, github: Option<Github>) -> Route
         }),
         clock: product.clock.clone(),
     };
-    folders.routes().join(github.routes())
+    folders
+        .routes()
+        .join(servers.routes())
+        .join(github.routes())
 }
 
 struct OwnLibrary(WhoseLibrary);

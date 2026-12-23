@@ -31,6 +31,12 @@ owns which crate may name which.
   Required scenarios: lost-answer, store-away, a-list-changes-nothing
 - **WORKAREA-007**: Every folder method first asks the area's door whether this caller may use the Library. A caller it refuses reaches nothing. A change is made as the caller, under the request's id.
   Required scenarios: the-door-refuses, as-the-caller, a-paired-device-through-the-real-gate, no-library
+- **WORKAREA-008**: Each of the six MCP server methods answers what the owner of the stored servers or of the sign-ins says, typed, and no answer or refusal carries a variable's value. A caller the gate refuses reaches neither owner.
+  Required scenarios: each-server-method, names-only, typed-inspection, went-live, the-gate-refuses
+- **WORKAREA-009**: An MCP server method refuses only with its own codes and the shared ones, and says whether the change may have happened. A gateway that manages no servers says so. Only a remote server at the listed revision is signed in or out.
+  Required scenarios: whether-it-may-have-happened, nothing-to-manage, a-sign-in-that-did-not-begin, which-server
+- **WORKAREA-010**: An answer fits one frame for the longest request id. An inspection drops tools from the end and says so. A list is refused with its revision, so that a remove still works, and a save whose list would not fit with every remote server signed in is refused before it is written.
+  Required scenarios: drops-tools, whole-up-to-the-last-byte, a-list-past-the-frame, once-signed-in, a-remove-recovers
 - **WORKAREA-011**: What connecting, keeping, using and ending a GitHub sign-in does, for a person and for a team's app, is decided in `nessa-github-access`. It reaches GitHub, the vault, the audit and the signing key only through ports.
   Required scenarios: the-border-check
 - **WORKAREA-012**: Work on a GitHub sign-in that outlives the request that asked for it (waiting for the person at GitHub, renewing a token, finishing a team app's registration) runs in the run of that request.
@@ -60,6 +66,7 @@ owns which crate may name which.
 | The sign-in in the vault, its audit, the app's RSA signature and background work | `nessa-gateway-work/src/github` | adapters |
 | Handlers of `github.*`, and their port `LiveEvents` | `nessa-gateway-work/src/github` | adapters |
 | Handlers of `folder.*`, and their port `Library` | `nessa-gateway-work/src/folders` | adapters |
+| Handlers of `mcpServers.*`, and their ports `StoredServers` and `SignIns` | `nessa-gateway-work/src/mcp_servers` | adapters |
 | Putting them together | `nessa-server/src/composition/installed_apps.rs` and `work_area.rs` | composition |
 
 The store is synchronous, so its port has two parts: the work itself, and
@@ -81,6 +88,13 @@ same check the methods of artifacts use, and `nessa-server` hands it to the area
 A gateway without conversations has no Library, so after the door each method
 answers `unknown_method`: this gateway does not offer it. The methods of artifacts still say
 `conversations_not_configured` there.
+
+`mcp_servers/service.rs` is the only file of those handlers that names the two
+owners: `McpServerSettings` for the list, its changes and an inspection, and
+`AuthorizationOwner` for signing in and out. An app's CSP and permissions and a
+server's own error have their wire form in
+`nessa-conversation/src/mcp_apps_wire.rs`, because the methods of MCP Apps, still
+in the gateway, need it too.
 
 The `github.*` handlers share one lock for what changes the sign-in, so a sign-out
 that waited for a connect still knows which unlock admitted it. The live events of
@@ -130,3 +144,10 @@ What still sits in `nessa-gateway`, and why:
   what that service can't be made to say. The paired device asks the gateway's own
   gate, in `crates/nessa-gateway/tests/product/socket/subscriptions/artifacts.rs`. That a repeat is remembered in the SQL
   store too is `spec_folder_004_every_folder_change_sent_again_gets_its_first_answer`.
+- WORKAREA-008 to 010: tests named `spec_workarea_<number>_…` in
+  `crates/nessa-gateway-work/tests/mcp_servers.rs`. They ask through the way in, over
+  the real settings with a real child process and a file in a temporary folder, and
+  over stand-ins for what those can't be made to say. That a member without the
+  grant is refused by the gateway's own gate is
+  `s1_mcp_servers_are_forbidden_without_credential_manage_before_params` in
+  `crates/nessa-gateway/src/product/socket.rs`.

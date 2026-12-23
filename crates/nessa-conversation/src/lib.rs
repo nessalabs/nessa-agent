@@ -43,6 +43,7 @@ pub mod domain;
 pub mod for_stores;
 pub mod library_wire;
 pub mod limit_log;
+pub mod mcp_apps_wire;
 pub mod mcp_servers;
 pub mod settings;
 pub mod timer;

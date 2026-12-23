@@ -5185,6 +5185,7 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "futures-util",
+ "nessa-agent-domain",
  "nessa-agent-ports",
  "nessa-app-package",
  "nessa-apps-core",
@@ -5198,6 +5199,7 @@ dependencies = [
  "nessa-github-access",
  "nessa-installed-apps",
  "nessa-local-storage",
+ "nessa-mcp-authorization",
  "nessa-product-values",
  "nessa-protocol",
  "nessa-telemetry",
@@ -5211,6 +5213,7 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+ "uuid",
  "zeroize",
 ]
 
