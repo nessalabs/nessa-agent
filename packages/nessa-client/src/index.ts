@@ -102,6 +102,7 @@ export type {
   GatewayEndpointSource,
 } from "./application/index.js"
 export type { NessaClientEvents } from "./application/index.js"
+export { errorCode } from "./protocol/run-id.js"
 export {
   isLoopbackWebSocketUrl,
   isStage,

@@ -1,3 +1,4 @@
+import { failedRun } from "../application/failed-run.js"
 import { NessaRpcError } from "../application/rpc-error.js"
 import type { RpcRequester } from "../application/session-port.js"
 import {
@@ -31,12 +32,15 @@ export class NessaCopiesError extends Error {
   readonly refusal: CopiesErrorCode | undefined
   readonly isMalformed: boolean
 
+  readonly runId: string | undefined
+
   constructor(cause: unknown) {
     const code = cause instanceof NessaRpcError ? cause.code : undefined
     const refusal = Object.values(CopiesErrorCode).find((entry) => entry === code)
     super(refusal ? `Copies refused (${refusal})` : "Copies unavailable")
     this.name = "NessaCopiesError"
     this.refusal = refusal
+    this.runId = failedRun(cause)
     this.isMalformed = cause instanceof NessaAnswerShapeError
   }
 }

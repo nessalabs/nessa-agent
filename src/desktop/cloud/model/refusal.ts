@@ -12,9 +12,9 @@ export type CloudLimit =
 export type CloudRefusal =
   | { readonly kind: "not_available" }
   | { readonly kind: "offline" }
-  | { readonly kind: "unanswered" }
-  | { readonly kind: "malformed" }
-  | { readonly kind: "unavailable" }
+  | { readonly kind: "unanswered"; readonly runId?: string }
+  | { readonly kind: "malformed"; readonly runId?: string }
+  | { readonly kind: "unavailable"; readonly runId?: string }
   | { readonly kind: "signed_out" }
   | { readonly kind: "username_needed" }
   | { readonly kind: "paused" }
@@ -86,4 +86,18 @@ const uncertain: Readonly<Record<CloudRefusalKind, boolean>> = {
 
 export function mayHaveHappened(refusal: CloudRefusal): boolean {
   return uncertain[refusal.kind]
+}
+
+type Outage = Extract<CloudRefusal, { readonly runId?: string }>
+
+function isOutage(refusal: CloudRefusal): refusal is Outage {
+  return uncertain[refusal.kind]
+}
+
+export function inRun(refusal: CloudRefusal, runId: string | undefined): CloudRefusal {
+  return runId !== undefined && isOutage(refusal) ? { ...refusal, runId } : refusal
+}
+
+export function runOf(refusal: CloudRefusal): string | undefined {
+  return isOutage(refusal) ? refusal.runId : undefined
 }

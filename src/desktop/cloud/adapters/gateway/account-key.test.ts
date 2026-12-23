@@ -110,7 +110,8 @@ function gateway(first: AccountKeyStatus) {
     },
   }
 }
-const refusal = (code: string) => new NessaAccountKeyError(new NessaRpcError(code, code))
+const refusal = (code: string, runId?: string) =>
+  new NessaAccountKeyError(new NessaRpcError(code, code, undefined, runId))
 const refused = async (asked: Promise<unknown>) =>
   refusalOf(await asked.catch((error: unknown) => error))
 
@@ -315,6 +316,20 @@ describe("the account key through the gateway", () => {
     world.refusal = undefined
     await pass(quietPollMs)
     expect(told).toHaveBeenCalledTimes(2)
+  })
+
+  it("[DEVRUN-008|test|same-outage-again] an outage keeps its run, and the same one in a later run is no news", async () => {
+    const { world, source, pass } = gateway(ready)
+    const told = vi.fn()
+    source.follow(told)
+    await source.standing()
+    world.refusal = refusal("nessa_cloud_upstream_unavailable", "R1")
+    await pass(quietPollMs)
+    expect(told).toHaveBeenCalledTimes(1)
+    world.refusal = refusal("nessa_cloud_upstream_unavailable", "R2")
+    await pass(4 * quietPollMs)
+    expect(told).toHaveBeenCalledTimes(1)
+    expect(await refused(source.standing())).toEqual({ kind: "unavailable", runId: "R2" })
   })
 
   it("[ACCOUNTKEY-009|test|hidden-window] rests while the window is hidden, looks when it returns, and stops with the last follower", async () => {
