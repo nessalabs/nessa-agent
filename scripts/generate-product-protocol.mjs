@@ -640,10 +640,7 @@ ts += `export const nessaRelay = ${JSON.stringify(nessaRelay)} as const\n`
 // Subscription capacity and delivery deadline are product policy too: the
 // server reads these constants, and the desktop keeps within the same limit.
 const subscriptionLimits = schema["x-subscriptionLimits"]
-const subscriptionLimitNames = [
-  "conversationTargets",
-  "deliveryTimeoutMs",
-]
+const subscriptionLimitNames = ["conversationTargets", "deliveryTimeoutMs"]
 for (const name of subscriptionLimitNames) {
   if (
     !subscriptionLimits ||
