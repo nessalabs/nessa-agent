@@ -33,7 +33,7 @@ of the wire, and the compiler should tell them when they disagree.
 - A method's `errors` in `method-facts.json` are the codes it adds to the shared
   refusals, found by reading its handler and the use case behind it. That a
   method gives exactly these is checked by the compiler only once its handler
-  answers with the type. The group
+  answers with the type. The group, person, owner
   and terminal methods have theirs. A method without that list has the enum that
   `scripts/product-protocol/method-errors.mjs` names for its handler, or
   `UnlistedCode`. Such an enum can name codes the method never gives, and a

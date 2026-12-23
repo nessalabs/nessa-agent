@@ -3,7 +3,6 @@ use nessa_artifacts::application::ChatArtifacts;
 use nessa_conversation::application::AccessAction;
 use nessa_gateway_frame::{Caller, Handle, Refused};
 use nessa_product_values::{Applied, SharedRefusal};
-use nessa_protocol::conversation::domain::ConversationTitle;
 use nessa_protocol::product::generated::{
     ConversationArchiveParams, ConversationDeleteParams, ConversationMutationResult,
     ConversationRenameParams,
@@ -12,6 +11,7 @@ use nessa_protocol::product::methods::{
     ConversationArchive, ConversationDelete, ConversationRename, ConversationUnarchive,
     UnlistedCode,
 };
+use nessa_session_view::domain::ConversationTitle;
 
 use super::{Failed, UpkeepArea};
 use crate::door::open;

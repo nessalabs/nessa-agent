@@ -37,14 +37,75 @@
         "group_store_unavailable"
       ]
     },
-    "person.rename": { "changes": true, "repeat": "safe", "guard": "revision" },
-    "person.membership": { "changes": false, "repeat": "safe" },
-    "person.invite": { "changes": true, "repeat": "once" },
-    "person.invites": { "changes": false, "repeat": "safe" },
-    "person.withdrawInvite": { "changes": true, "repeat": "safe", "ends": "inviteId" },
-    "person.remove": { "changes": true, "repeat": "once" },
-    "person.restore": { "changes": true, "repeat": "once" },
-    "person.setRole": { "changes": true, "repeat": "once" },
+    "person.rename": {
+      "changes": true,
+      "repeat": "safe",
+      "guard": "revision",
+      "errors": ["person_not_found", "person_capacity", "person_store_unavailable"]
+    },
+    "person.membership": { "changes": false, "repeat": "safe", "errors": [] },
+    "person.invite": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "person_capacity",
+        "person_store_unavailable",
+        "membership_managed_by_provider",
+        "person_standing_conflict"
+      ]
+    },
+    "person.invites": {
+      "changes": false,
+      "repeat": "safe",
+      "errors": ["person_store_unavailable", "membership_managed_by_provider"]
+    },
+    "person.withdrawInvite": {
+      "changes": true,
+      "repeat": "safe",
+      "ends": "inviteId",
+      "errors": [
+        "person_capacity",
+        "person_store_unavailable",
+        "membership_managed_by_provider",
+        "invite_not_found",
+        "person_standing_conflict"
+      ]
+    },
+    "person.remove": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "person_not_found",
+        "person_capacity",
+        "person_store_unavailable",
+        "membership_managed_by_provider",
+        "person_standing_conflict",
+        "person_last_admin"
+      ]
+    },
+    "person.restore": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "person_not_found",
+        "person_capacity",
+        "person_store_unavailable",
+        "membership_managed_by_provider",
+        "person_standing_conflict"
+      ]
+    },
+    "person.setRole": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "person_not_found",
+        "person_capacity",
+        "person_store_unavailable",
+        "membership_managed_by_provider",
+        "person_standing_conflict",
+        "person_last_admin"
+      ]
+    },
     "group.rename": {
       "changes": true,
       "repeat": "safe",
@@ -337,8 +398,8 @@
     "workspace.closePane": { "changes": true, "repeat": "once" },
     "channel.create": { "changes": true, "repeat": "once" },
     "owner.transfer": { "changes": true, "repeat": "once" },
-    "owner.choices": { "changes": false, "repeat": "safe" },
-    "owner.people": { "changes": false, "repeat": "safe" },
+    "owner.choices": { "changes": false, "repeat": "safe", "errors": [] },
+    "owner.people": { "changes": false, "repeat": "safe", "errors": [] },
     "channel.list": { "changes": false, "repeat": "safe" },
     "channel.setCoordinator": { "changes": true, "repeat": "once" },
     "channel.setDefaults": { "changes": true, "repeat": "once" },

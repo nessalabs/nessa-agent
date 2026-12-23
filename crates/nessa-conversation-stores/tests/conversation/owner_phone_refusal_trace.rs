@@ -1,7 +1,7 @@
 //! Current purpose refusal observations retain canonical evidence without body data.
 use super::*;
 use crate::application::{AdmitOwnerPhoneReader, OwnerPhoneReader};
-use nessa_protocol::conversation::read_scope::ReadRefusal;
+use nessa_session_view::read_scope::ReadRefusal;
 use std::{
     io::{self, Write},
     sync::Mutex,

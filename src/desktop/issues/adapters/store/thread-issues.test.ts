@@ -1,4 +1,4 @@
-import type { IssueCard } from "@nessa/client"
+import type { IssueCard } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { qualifyEntityId } from "../../../workspace/model/gateway-id"
 import { emptyCopy } from "../../model/issue-copy"

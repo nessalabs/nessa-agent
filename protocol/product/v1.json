@@ -6192,7 +6192,7 @@
           "description": "Last durably committed preset."
         },
         "approvalModes": {
-          "x-whole": "crates/nessa-protocol/src/conversation/domain/conversation_selection.rs#ConversationApprovalMode",
+          "x-whole": "crates/nessa-session-view/src/domain/conversation_selection.rs#ConversationApprovalMode",
           "type": "array",
           "items": { "$ref": "#/$defs/ApprovalModeChoice" },
           "maxItems": 3,

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { HostedSignIn } from "@nessa/client"
+import { HostedSignIn } from "@nessa/client/internal"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"

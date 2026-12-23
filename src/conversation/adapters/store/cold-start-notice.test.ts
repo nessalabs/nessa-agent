@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { NessaClient } from "@nessa/client"
+import type { NessaClient } from "@nessa/client/internal"
 import { systemClock } from "../../../../packages/nessa-client/src/transport/system-clock"
 import { systemIds } from "../../../../packages/nessa-client/src/transport/system-ids"
 import { WebSocketWire } from "../../../../packages/nessa-client/src/transport/web-socket-wire"

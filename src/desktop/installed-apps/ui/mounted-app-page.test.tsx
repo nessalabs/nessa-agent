@@ -4,7 +4,7 @@ import { act } from "react"
 import { Provider } from "react-redux"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { NessaRpcError, type CheckedAppPackage } from "@nessa/client"
+import { NessaRpcError, type CheckedAppPackage } from "@nessa/client/internal"
 import { exportableFile } from "../../widgets/app/ui/sandboxed-document-frame"
 import {
   PlaceContentProvider,
@@ -29,7 +29,7 @@ import type { AppSessions } from "../adapters/app-sessions"
 import { InstalledAppsContext } from "./installed-apps-context"
 import { unownedAppChanges } from "./use-app-changes-owner"
 import { MountedAppPage } from "./mounted-app-page"
-import type { InstalledApp } from "@nessa/client"
+import type { InstalledApp } from "@nessa/client/internal"
 import { wholeAppView } from "../model/app-views"
 
 const hostMocks = vi.hoisted(() => ({

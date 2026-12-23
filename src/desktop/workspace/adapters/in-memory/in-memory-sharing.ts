@@ -12,7 +12,7 @@
  * What it holds is replaced, never changed: a read hands out values that stay
  * as they were.
  */
-import { toolPolicyBounds } from "@nessa/client"
+import { toolPolicyBounds } from "@nessa/client/internal"
 import { SharingError, type SharingSource } from "../../application/ports"
 import type { ShareGrant, ShareTarget, SharingFailure } from "../../model/sharing"
 

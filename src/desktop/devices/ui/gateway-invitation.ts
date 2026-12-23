@@ -1,7 +1,7 @@
 /** Gateway invitation presentation values, not the registry lifecycle.
  * add-gateway.test.tsx and gateway-invitation.test.ts cover replacement, teardown,
  * receipt ordering and claimed-key correlation. */
-import type { PairingApi } from "@nessa/client"
+import type { PairingApi } from "@nessa/client/internal"
 
 export type GatewayInvitationStatus = Awaited<ReturnType<PairingApi["status"]>>
 type Approval = Awaited<ReturnType<PairingApi["approve"]>>

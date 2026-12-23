@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use nessa_browser_contracts::bridge::ActStep;
-use nessa_protocol::conversation::view::{
+use nessa_sdk::application::agent_execution::permissions::ActionContext;
+use nessa_session_view::view::{
     ConversationBrowserAsk, ConversationBrowserStep, ConversationBrowserStepKind,
     ConversationBrowserTool, MAX_BROWSER_STEP_TEXT_CHARS,
 };
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use serde_json::{json, Value};
 use tokio::sync::watch;
 

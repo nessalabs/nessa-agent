@@ -8,7 +8,7 @@ const PASSPHRASE = "eval account key vault passphrase"
 const DATABASE = "account-key.db"
 
 async function refusal(call: Promise<unknown>): Promise<string | undefined> {
-  const { NessaAccountKeyError } = await import("@nessa/client")
+  const { NessaAccountKeyError } = await import("@nessa/client/internal")
   return call.then(
     () => assert.fail("the account key must refuse"),
     (cause: unknown) => {

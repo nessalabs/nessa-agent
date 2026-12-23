@@ -6,7 +6,7 @@ and quarantined restore (stage, accept, and fetching one deferred conversation
 when it is opened).
 
 ```text
-nessa-server ──▶ nessa-backup ──▶ nessa-auth, nessa-protocol, nessa-local-storage,
+nessa-server ──▶ nessa-backup ──▶ nessa-auth, nessa-local-storage,
                                   nessa-local-database, nessa-timer
 ```
 

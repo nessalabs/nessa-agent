@@ -12,10 +12,8 @@ use crate::{
     },
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::domain::{ConversationApprovalMode, ConversationModelId},
-};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use uuid::Uuid;
 

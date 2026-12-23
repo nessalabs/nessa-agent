@@ -3,8 +3,8 @@ use crate::application::{
     ConversationError, ConversationFuture, NamedFileNudgeAudit, NamedFileNudgeAuditRecord,
     NAMED_FILE_NUDGE_SURFACE,
 };
+use nessa_conversation_core::ConversationId;
 use nessa_local_storage::create_directory;
-use nessa_protocol::conversation::domain::ConversationId;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -81,7 +81,7 @@ mod tests {
     use super::*;
     use crate::application::{NamedFileFound, NamedFileNudgeDecision};
     use nessa_auth::domain::{OrganizationId, PrincipalId};
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_conversation_core::ConversationId;
 
     fn record(decision: NamedFileNudgeDecision, at: u64) -> NamedFileNudgeAuditRecord {
         NamedFileNudgeAuditRecord {

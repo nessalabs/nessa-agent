@@ -15,7 +15,7 @@ import {
   OrgLinkErrorCode,
   productBounds,
   type OrgApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   linkMac,
   supportsOrgAttestation,

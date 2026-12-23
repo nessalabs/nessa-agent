@@ -11,12 +11,13 @@ use crate::mcp_servers::infrastructure::OsTokens;
 use crate::mcp_servers::infrastructure::TeamRelay;
 use nessa_auth::domain::OrganizationId;
 use nessa_mcp_authorization::application::team_connectors::ConnectorId;
+use nessa_mcp_client::McpServers;
+use nessa_sdk::application::agent_execution::mcp_servers::{
+    McpError, McpOwner, McpServerLaunch, OpenMcpSession,
+};
 use nessa_sdk::domain::agent_execution::sessions::SessionId;
 use nessa_sdk::infrastructure::acp::sessions::{StandInGrants, StdioMcpServer};
-use nessa_sdk::infrastructure::{
-    clock::RuntimeClock,
-    mcp::{McpError, McpOwner, McpServerLaunch, McpServers, McpSession},
-};
+use nessa_sdk::infrastructure::clock::RuntimeClock;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use tokio::sync::watch;
@@ -89,7 +90,7 @@ impl TeamRelay for Team {
         session: &SessionId,
         stand_in: &TeamStandIn,
         _: McpOwner,
-    ) -> Result<McpSession, McpError> {
+    ) -> Result<Box<dyn OpenMcpSession>, McpError> {
         self.opened
             .lock()
             .unwrap()
@@ -119,7 +120,7 @@ fn opened(session: Option<TeamSession>) -> Opened {
         environment: std::collections::BTreeMap::new(),
     };
     let servers = McpServers::new(vec![launch], Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new("conversation").unwrap());
     let token = grant.environment()[0].1.clone();
     let slot = TeamSlot::default();
@@ -134,7 +135,7 @@ fn opened(session: Option<TeamSession>) -> Opened {
         let relay: Arc<dyn TeamRelay> = team.clone();
         assert!(slot.set(relay).is_ok());
     }
-    let relay = Relay::new(servers, grants, key())
+    let relay = Relay::new(Arc::new(servers), grants, key())
         .with_team(slot)
         .with_built_in(Arc::new(Tools {
             name: PERSON,
@@ -251,7 +252,7 @@ async fn spec_conn_008_call_gate_rereads_the_chat() {
         session,
         connector: Some(linear().connector),
     };
-    use nessa_sdk::infrastructure::mcp::CallGate;
+    use nessa_sdk::application::agent_execution::mcp_servers::CallGate;
     assert_eq!(personal.admit("tools/call").await, Ok(()));
     assert!(
         connector.admit("tools/list").await.is_err(),

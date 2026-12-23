@@ -25,7 +25,7 @@
 //! `nessa doctor` reads.
 
 use super::super::core::local_timings::FileTimingJournal;
-use nessa_protocol::conversation::view::{ConversationPart, ConversationView};
+use nessa_session_view::view::{ConversationPart, ConversationView};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 

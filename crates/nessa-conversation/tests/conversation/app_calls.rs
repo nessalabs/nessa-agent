@@ -15,16 +15,16 @@ use nessa_projection::{
     question_entry, review_entry, MAX_LISTED_REVIEWS, MAX_REVIEW_ENTRY_BYTES,
     MAX_REVIEW_ENTRY_TOOL_NAME_BYTES, MAX_VIEW_BYTES,
 };
-use nessa_protocol::conversation::view::{
-    ConversationMessage, ConversationPermissionOrigin, ConversationReviewEntry,
-    ConversationReviewKind, ConversationTranscriptState,
-};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::agents::AgentError;
 use nessa_sdk::application::agent_execution::permissions::PermissionCaller;
 use nessa_sdk::domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
 use nessa_sdk::domain::agent_execution::questions::MAX_OPEN_QUESTIONS;
 use nessa_sdk::domain::mcp_apps::{ToolHints, ToolUi, UiCsp, UiResource, UiVisibility};
+use nessa_session_view::view::{
+    ConversationMessage, ConversationPermissionOrigin, ConversationReviewEntry,
+    ConversationReviewKind, ConversationTranscriptState,
+};
 use serde_json::json;
 use std::sync::atomic::Ordering;
 use std::time::Duration;

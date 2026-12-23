@@ -1,6 +1,6 @@
 import * as React from "react"
 import { ModelPicker, type ModelPickerGroup } from "@nessa-ui/react/model-picker"
-import type { AgentsListResult } from "@nessa/client"
+import type { AgentsListResult } from "@nessa/client/internal"
 import { agentChoice } from "../../onboarding/model/onboarding"
 import { AgentMark } from "../../onboarding/ui/agent-mark"
 

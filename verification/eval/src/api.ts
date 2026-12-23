@@ -1,4 +1,4 @@
-import type { NessaClient } from "@nessa/client"
+import type { NessaClient } from "@nessa/client/internal"
 import type { Page } from "playwright"
 import type { LegacyKind, LegacySuite } from "./layout.ts"
 

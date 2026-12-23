@@ -1,16 +1,21 @@
-//! What the ACP binding and the MCP client both say about MCP servers: the
-//! servers a host configures, the host's grant for one provider open, and what
-//! that open's stand-ins forwarded. It sits below both adapters, so neither
-//! depends on the other.
+//! What the ACP binding, the MCP client and the host all say about MCP
+//! servers: the servers a host configures, the host's grant for one provider
+//! open, what that open's stand-ins forwarded, and the ports a host calls the
+//! client through. It sits below both adapters, so neither depends on the
+//! other and a host names neither.
 //!
 //! ```text
-//! ACP binding ──▶ mcp_servers ◀── MCP client
+//! ACP binding ──▶ mcp_servers ◀── MCP client (implements ports)
+//!                      ▲
+//!                      └── host (calls ports)
 //!                   ├── server (StdioMcpServer and why a set is refused)
 //!                   ├── stand_ins (the grant of one open)
 //!                   ├── forwarded (results and arguments kept for the binding)
 //!                   ├── structured_result (a structured result, bounded)
 //!                   ├── launch, remote (what a server is started with or reached at)
 //!                   ├── gate (what a host asks before each request)
+//!                   ├── owner (whose a session is, and the grant that ends it)
+//!                   ├── ports (what a host asks of the client, by need)
 //!                   ├── authorization, http_exchange (ports a remote session calls)
 //!                   └── error, listed (what a caller of the client is told)
 //! ```
@@ -18,11 +23,15 @@
 //! Arrows mean "depends on".
 mod authorization;
 mod error;
+#[cfg(feature = "test-support")]
+pub mod fake;
 mod forwarded;
 mod gate;
 mod http_exchange;
 mod launch;
 mod listed;
+mod owner;
+mod ports;
 mod remote;
 mod server;
 mod stand_ins;
@@ -41,6 +50,11 @@ pub use launch::{
     configuration_problem, McpServerLaunch, MAX_MCP_ENVIRONMENT_NAME_BYTES, MCP_SESSION_VARIABLE,
 };
 pub use listed::ListedPages;
+pub use owner::{GrantedSession, McpOwner};
+pub use ports::{
+    McpConfigured, McpDeclaredUis, McpInput, McpOnceOpener, McpOpener, McpOutput, McpOverStreams,
+    McpServerSet, McpSessionCalls, OpenMcpSession, INITIALIZE_TIMEOUT, REQUEST_TIMEOUT,
+};
 pub use remote::{RemoteMcpServer, RemoteMcpUrl, RemoteUrlProblem};
 pub use server::{
     server_name_unacceptable, McpServerProblem, StdioMcpServer, MAX_MCP_SERVERS,

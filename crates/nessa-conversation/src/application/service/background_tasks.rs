@@ -16,13 +16,14 @@ use crate::domain::{
 };
 use crate::timer::Timer;
 use futures_util::FutureExt;
+use nessa_conversation_core::ConversationId;
 use nessa_projection::bound_view;
-use nessa_protocol::conversation::{domain::ConversationId, view::ConversationView};
 use nessa_sdk::domain::common::value_objects::Sha256Digest;
 use nessa_sdk::{
     application::agent_execution::executions::ExecutionUpdate,
     domain::agent_execution::tools::{ToolObservation, ToolStatus},
 };
+use nessa_session_view::view::ConversationView;
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,

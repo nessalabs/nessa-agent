@@ -2,7 +2,7 @@ use crate::application::{
     AgentPublish, AgentToolRequest, ConversationService, PageAccessAsk, PUBLISH_PAGE_TOOL,
 };
 use crate::mcp_servers::owner_ask::{parse, supplied, supplied_word};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_publish_core::bounds::{MOST_NAME_BYTES, MOST_NOTE_BYTES};
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use serde::Deserialize;

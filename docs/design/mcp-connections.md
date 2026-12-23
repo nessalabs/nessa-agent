@@ -73,7 +73,7 @@ mapped user journey or the existing desktop or MCP App state charts.
 harness session ──spawns──▶ nessa mcp-relay <socket> <server> <configuration>
                                  │  (bytes, after a one-line hello)
                                  ▼
-gateway  relay listener ─▶ McpServers::open (SDK) ─▶ McpSession: one server
+gateway  relay listener ─▶ McpOpener::open_as ─▶ McpSession: one server
                                                      process, one connection
                                                         │  newline JSON-RPC
                                                         ▼
@@ -96,7 +96,11 @@ has not been run. The SDK
 (`crates/nessa-mcp-client/src/`) owns the protocol: the
 handshake, `tools/list` with each tool's `_meta.ui`, `resources/read` of an
 MCP App resource, forwarding a stand-in's traffic, and each session's
-process. The gateway (`crates/nessa-gateway/src/mcp_servers/`) owns the
+process. Its callers hold ports (`McpOpener`, `McpServerSet`,
+`McpSessionCalls` and the others in
+`crates/nessa-agent-engine/src/agent_execution/mcp_servers/ports.rs`); only
+`nessa-server` names the client. `nessa-conversation`
+(`crates/nessa-conversation/src/mcp_servers/`) owns the
 socket, the `mcp-relay` command, and the lookup the conversation view asks.
 
 **Which conversation a stand-in belongs to.** What a harness is launched
@@ -111,7 +115,9 @@ of which it keeps only the SHA-256. The SDK puts it in every stand-in's ACP
 `session/resume` and for all three profiles, and never in the arguments
 ([why](#mcp-servers-and-the-restoration-identity)). The relay
 reads it from its environment and says it in its hello. The session it
-opens is owned by that open (`McpOwner`: the SDK session and the grant).
+opens is owned by that open (`McpOwner`, in the engine: the SDK session and
+the grant, which keeps the sessions registered under it, whichever client
+opened them).
 When the provider session ends — closed, deleted, stopped, retired, shut
 down, warm-up done — the grant is dropped and revoked: its token is refused
 from then on, no session opens under it (one opening then is refused), and
@@ -532,6 +538,11 @@ them. Results stay (A16).
 
 Each row above has at least one test, named after it:
 
+- The ports: what the fake, the client on a real process and the client on a
+  loopback HTTP server answer alike (`crates/nessa-mcp-client/tests/mcp/port.rs`),
+  and a grant's own rules with no client
+  (`crates/nessa-agent-engine/tests/application/agent_execution/mcp_servers/owner.rs`).
+
 - SDK, in-process fixture servers over in-memory pipes and a manual clock
   (`crates/nessa-mcp-client/tests/mcp/`): the handshake and declared
   extension, version refusal, list with pages and `_meta.ui`, a tool without
@@ -589,7 +600,7 @@ Each row above has at least one test, named after it:
 - Protocol: a call's arguments are on `ConversationMcpTool.argumentsJson` and
   stay when a later update of the same server and tool does not repeat them
   (V1); past the view's budget they yield after the history and before the
-  tool row (V2, V3) (`crates/nessa-protocol/tests/conversation/projection.rs`).
+  tool row (V2, V3) (`crates/nessa-projection/tests/projection.rs`).
   The schema bound is the SDK's (`nessa-conversation/tests/conversation/agreement.rs`).
 - Desktop: a gateway tool with a `resourceUri` maps to a `widget` part. A
   running call with no arguments sends no `tool-input`; the arguments the
@@ -620,7 +631,7 @@ and `replace` all ask it.
 
 A stand-in is opened only on the configuration it was admitted against:
 the relay admits a hello against the digests, then opens what it admitted
-with `McpServers::open_as`, which refuses `ConfigurationChanged` (or
+with `McpOpener::open_as`, which refuses `ConfigurationChanged` (or
 `NotConfigured`) when the set was replaced in between. So a stand-in is never
 served by a different configuration under the same name, which is what makes
 what [MCP servers and the restoration identity](#mcp-servers-and-the-restoration-identity)
@@ -968,7 +979,7 @@ meet the stand-in and forwarded-result rows above.
 
 `mcpServers.inspect {name}` starts the stored server under `name` once —
 turned on or off, never one not yet saved — outside any conversation, with no
-relay and no session token, through `McpServers::open_once(launch)`: launched
+relay and no session token, through `McpOnceOpener::open_once(launch)`: launched
 as the live set launches it (`LaunchSettings`), on the live set's SDK client —
 which the gateway stops only after it has stopped and drained the
 inspections, so a stop past the drain's bound still ends one — never kept

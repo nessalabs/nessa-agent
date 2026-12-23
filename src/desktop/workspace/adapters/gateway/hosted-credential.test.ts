@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { NessaClient } from "@nessa/client"
+import type { NessaClient } from "@nessa/client/internal"
 import { connectHosted } from "./hosted-connect"
 import { hostedCredential, hostedTokensOf } from "./hosted-credential"
 

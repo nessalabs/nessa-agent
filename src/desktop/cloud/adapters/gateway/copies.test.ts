@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { CopiesErrorCode, NessaRpcError, copiesBounds } from "@nessa/client"
+import { CopiesErrorCode, NessaRpcError, copiesBounds } from "@nessa/client/internal"
 import { createCopiesApi } from "../../../../../packages/nessa-client/src/presentation/copies-api"
 import { artifactRefKey, type ArtifactRef } from "../../model/artifact-ref"
 import type { CopiesChange } from "../../model/copies"

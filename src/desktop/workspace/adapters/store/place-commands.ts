@@ -6,7 +6,7 @@
  * twin, and the root's home. Each step asks them again rather than keeping
  * an answer here, which is safe because every one of them is idempotent.
  */
-import { channelRules } from "@nessa/client"
+import { channelRules } from "@nessa/client/internal"
 import { ChannelCreationError, type ChannelSource } from "../../application/ports"
 import { channelOf, gatewayStartsOn } from "../../application/workspace-state"
 import type { Channel } from "../../model/workspace-index"

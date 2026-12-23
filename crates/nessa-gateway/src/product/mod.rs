@@ -75,8 +75,8 @@ pub use shares::restore_enterprise_offers;
 pub use socket::handle_socket;
 pub use socket::{RECORD_LANE, RECORD_SLOT, REFUSAL_LANE};
 pub use state::{
-    catalog_status, GatewayProver, GuestRoutes, HostedPeopleRoutes, InvalidSessionSettings,
-    ProductDependencies, ProductRouteState, SessionSettings,
+    catalog_status, GatewayProver, GuestRoutes, InvalidSessionSettings, ProductDependencies,
+    ProductRouteState, SessionSettings,
 };
 
 mod agent37;
@@ -98,6 +98,12 @@ mod github_feed;
 mod groups;
 mod id_page;
 mod installed_apps;
+#[cfg(test)]
+#[path = "../../tests/product/owners.rs"]
+mod owners;
+#[cfg(test)]
+#[path = "../../tests/product/people.rs"]
+mod people;
 pub use installed_apps::{catalogue_fits, listing_fits};
 mod issue_github;
 mod issue_source;
@@ -105,7 +111,6 @@ mod issues;
 mod model_accounts;
 pub use budgets::BudgetRoutes;
 pub use model_accounts::ModelAccountRoutes;
-mod people;
 mod provider_board;
 mod provider_probe;
 mod provider_slots;
@@ -126,12 +131,12 @@ mod nessa_cloud;
 mod nessa_cloud_hooks;
 mod org_attest;
 mod org_link;
-mod owners;
 mod pairing;
 mod pairing_waiting;
 mod peers;
 pub mod preview;
 mod reply_style;
+mod second_right;
 mod share_offers;
 mod shares;
 mod terminal;

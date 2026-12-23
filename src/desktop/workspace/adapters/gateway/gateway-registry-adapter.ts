@@ -31,7 +31,7 @@ import {
   type AttachmentApi,
   type ConnectionState,
   type NessaClient as NessaClientType,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { isSignedOut } from "../../../../session"
 import {
   LOCAL_GATEWAY_ID,

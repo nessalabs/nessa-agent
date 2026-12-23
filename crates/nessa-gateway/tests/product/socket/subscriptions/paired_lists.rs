@@ -6,10 +6,8 @@ use crate::conversation::application::{
     MAX_LISTED_CONVERSATIONS,
 };
 use crate::conversation::domain::ShareAccess;
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationModelId, ConversationSummary,
-};
+use nessa_types::agents::AgentId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId, ConversationSummary};
 
 async fn stored_row(fixture: &SubscriptionFixture, at: u64, shared: bool) -> ConversationId {
     let id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
@@ -433,7 +431,7 @@ mod stress;
 #[tokio::test]
 async fn a_paired_list_ends_with_storage_failure_after_its_initial_read() {
     use nessa_local_database::rusqlite::Connection;
-    use nessa_protocol::conversation::domain::ConversationPreview;
+    use nessa_session_view::domain::ConversationPreview;
     use tokio_tungstenite::tungstenite::Message as PeerMessage;
     let fixture = SubscriptionFixture::new()
         .await

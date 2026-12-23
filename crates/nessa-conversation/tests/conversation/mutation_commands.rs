@@ -15,10 +15,6 @@ use crate::{
     infrastructure::LocalConversationStore,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationSummary;
-use nessa_protocol::conversation::view::{
-    AskUndo, AutoPick, DecisionActor, OwnerDecisionOutcome, RaisedAccess,
-};
 use nessa_sdk::application::agent_execution::permissions::{
     PermissionRules, RememberError, RememberRequest, SettledRule,
 };
@@ -35,6 +31,10 @@ use nessa_sdk::domain::agent_execution::executions::{ExecutionId, Initiation, In
 use nessa_sdk::domain::agent_execution::prompts::{PromptText, UserMessage};
 use nessa_sdk::infrastructure::session_storage::{
     RecordStorage, RuntimeMessageCommitClock, UNMARKED_SESSION_BATCH,
+};
+use nessa_session_view::domain::ConversationSummary;
+use nessa_session_view::view::{
+    AskUndo, AutoPick, DecisionActor, OwnerDecisionOutcome, RaisedAccess,
 };
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -2103,7 +2103,7 @@ async fn a_replacement_during_preparation_refuses_the_answer() {
     let pending = AnswerAttempt {
         execution: record.request.execution_id.clone(),
         actor: record.actor.clone(),
-        settlement: nessa_protocol::conversation::view::Settlement::decided(DecisionActor::Chat),
+        settlement: nessa_session_view::view::Settlement::decided(DecisionActor::Chat),
     };
     service
         .inner
@@ -2349,7 +2349,7 @@ async fn spec_dset_007_a_return_whose_write_failed_is_repaired_as_returned() {
 #[tokio::test]
 async fn spec_dset_003_a_retried_auto_pick_settles_the_answer_it_already_admitted() {
     use crate::application::{ConversationSummaries, WaitingAutoPick};
-    use nessa_protocol::conversation::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
+    use nessa_session_view::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
     let app = AppFixture::new().await;
     let service = &app.service;
     let target = &app.id;
@@ -2379,7 +2379,7 @@ async fn spec_dset_003_a_retried_auto_pick_settles_the_answer_it_already_admitte
         background: None,
         steps: Vec::new(),
         asked_of: Some(owner.principal_id.as_str().to_owned()),
-        kind: nessa_protocol::conversation::view::OwnerAskKind::Decision,
+        kind: nessa_session_view::view::OwnerAskKind::Decision,
         screening_deadline_ms: None,
         stakes: None,
         why_you: None,
@@ -2709,7 +2709,7 @@ async fn a_cold_history_gap_cannot_clear_a_bound_answer() {
     let attempt = AnswerAttempt {
         execution: ExecutionId::new("original").unwrap(),
         actor: caller("original").actor().unwrap(),
-        settlement: nessa_protocol::conversation::view::Settlement::decided(DecisionActor::Chat),
+        settlement: nessa_session_view::view::Settlement::decided(DecisionActor::Chat),
     };
     service
         .inner
@@ -2778,9 +2778,7 @@ async fn a_bound_answer_requires_matching_saved_evidence() {
         let attempt = AnswerAttempt {
             execution: ExecutionId::new("refused").unwrap(),
             actor: caller("original").actor().unwrap(),
-            settlement: nessa_protocol::conversation::view::Settlement::decided(
-                DecisionActor::Chat,
-            ),
+            settlement: nessa_session_view::view::Settlement::decided(DecisionActor::Chat),
         };
         let ask_id = "a".repeat(32);
         service

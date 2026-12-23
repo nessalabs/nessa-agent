@@ -38,13 +38,12 @@ use nessa_conversation_stores::infrastructure::{
     LocalConversationStore,
 };
 use nessa_local_database::rusqlite::{Connection, OpenFlags};
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::{
-        domain::{ConversationApprovalMode, ConversationId, ConversationModelId},
-        read_scope::ReadRefusal,
-    },
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::{
+    domain::{ConversationApprovalMode, ConversationModelId},
+    read_scope::ReadRefusal,
 };
+use nessa_types::agents::AgentId;
 use nessa_webhooks::application::{MacKey, RegistrationConfig};
 use nessa_webhooks::domain::Destination;
 use nessa_webhooks::infrastructure::SqlOutbox;

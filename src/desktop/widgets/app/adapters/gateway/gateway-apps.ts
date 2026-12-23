@@ -8,7 +8,7 @@
  * as it makes the transcript's widget parts from them, and a deleted
  * conversation to `forget`.
  */
-import type { McpAppsApi } from "@nessa/client"
+import type { McpAppsApi } from "@nessa/client/internal"
 import type { DesktopWidgetRegistry } from "../../../ui/plugin"
 import type { McpAppPorts } from "../../application/ports"
 import { appPluginId } from "../../model/app-ref"

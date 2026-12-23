@@ -1,9 +1,9 @@
 use super::ConversationService;
 use crate::application::sign_in_reports::TurnSignIn;
-use nessa_protocol::agents::AgentId;
 use nessa_sdk::application::agent_execution::agents::AgentError;
 use nessa_sdk::application::agent_execution::sessions::{InvocationRecord, SessionSnapshot};
 use nessa_sdk::domain::agent_execution::executions::ExecutionOutcome;
+use nessa_types::agents::AgentId;
 
 impl ConversationService {
     /// Report what the settled `execution`, run by `agent`, said about sign-in.

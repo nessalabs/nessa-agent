@@ -1486,7 +1486,7 @@ async fn a_closed_chat_whose_model_is_no_longer_offered_is_read_without_opening(
     let view = c.service.read(c.id.clone(), caller()).await.unwrap();
     assert_eq!(
         view.lifecycle.phase,
-        nessa_protocol::conversation::view::ConversationLifecyclePhase::Absent
+        nessa_session_view::view::ConversationLifecyclePhase::Absent
     );
     assert!(view
         .messages
@@ -1508,7 +1508,7 @@ async fn a_closed_chat_whose_model_is_no_longer_offered_is_read_without_opening(
 
 async fn read_refused_as(
     refusal: ConversationError,
-) -> Result<nessa_protocol::conversation::view::ConversationView, ConversationError> {
+) -> Result<nessa_session_view::view::ConversationView, ConversationError> {
     let c = Case::ready().await;
     c.service.close(c.id.clone(), caller()).await.unwrap();
     *c.provider.resolve_refusal.lock().unwrap() = Some(refusal);
@@ -1531,7 +1531,7 @@ async fn a_selection_not_offered_here_is_read_without_opening() {
         let view = read_refused_as(refusal).await.unwrap();
         assert_eq!(
             view.lifecycle.phase,
-            nessa_protocol::conversation::view::ConversationLifecyclePhase::Absent,
+            nessa_session_view::view::ConversationLifecyclePhase::Absent,
             "{named}"
         );
         assert!(

@@ -1,4 +1,4 @@
-import { artifactBounds } from "@nessa/client"
+import { artifactBounds } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import { inMemoryArtifacts } from "../adapters/in-memory/in-memory-artifacts"
 import type { StoredDraft } from "../model/artifact-draft"

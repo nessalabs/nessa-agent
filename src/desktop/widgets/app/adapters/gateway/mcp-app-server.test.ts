@@ -19,7 +19,7 @@ import {
   type McpAppsApi,
   type McpReadResourceResult,
   type McpResourceFailureCode,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { createHash } from "node:crypto"
 import { inspect } from "node:util"
 import { afterEach, describe, expect, it, vi } from "vitest"

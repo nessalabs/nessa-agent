@@ -679,7 +679,7 @@ own current lifecycle and API contracts.
 | `nessa-acp/src/`, and `vendors/` in it | Shared transport lifecycle, and one module per provider for its own configuration and tool translation. Verification shared by more than one provider moves up out of `vendors/`, as ordered session configuration did once Codex and Opencode both needed it. |
 | `nessa-mcp-client/src/` | The MCP client: server connections over stdio and HTTP, stand-ins for the tools a harness calls, reading and verifying a server's skills, and app resources. |
 | `nessa-mcp-protocol/src/` | What Nessa's own MCP servers answer, with no I/O: the protocol revision (`versions.rs`, also what the client speaks) and the skills methods (`skills.rs`). |
-| `nessa-agent-engine/src/agent_execution/mcp_servers/` | What the ACP and MCP adapters both say about MCP servers, below both of them: a configured server and what it may be started with (`server.rs`, `launch.rs`), a remote one and its authorization and HTTP ports (`remote.rs`, `authorization.rs`, `http_exchange.rs`), the gate on a session's calls (`gate.rs`), a tool list read page by page (`listed.rs`), and why talking to a server failed (`error.rs`). |
+| `nessa-agent-engine/src/agent_execution/mcp_servers/` | What the ACP and MCP adapters both say about MCP servers, below both of them: a configured server and what it may be started with (`server.rs`, `launch.rs`), a remote one and its authorization and HTTP ports (`remote.rs`, `authorization.rs`, `http_exchange.rs`), the gate on a session's calls (`gate.rs`), a tool list read page by page (`listed.rs`), why talking to a server failed (`error.rs`), a grant and the sessions registered under it (`owner.rs`), the ports the client's callers hold (`ports.rs`), and an in-memory client for their tests (`fake.rs`, `test-support`). |
 | `nessa-session-records/src/` | What saved session records say, with no database: `physical_record.rs` holds the stream identity, record schema and size limit; `stream_fact.rs` cuts one fact into records and puts it together again; `save_group.rs` owns the shared unpublished-unit/completion lineage codec; `snapshot/` serializes explicit evidence; `transcript.rs` folds records into a transcript, with chunked semantic checkpoints. |
 | `nessa-session-store/src/` | Memory snapshots, SQLite semantic record persistence, physical source construction, bounded terminal-discovery progress for sync-engine, shared read/write admission and shutdown ownership, the Tokio streaming commit clock adapter, and the ownership snapshot file `ownership.sqlite3`: `nessa-local-storage::physical_operation` owns physical admission and captured cleanup, with an independent Worker per adapter; sibling `ownership/tests.rs` holds queue, cancellation, poison and runtime watchdog regressions; `ownership/settlement.rs` owns the strict typed close-proof/Completion codec and `ownership/tests/settlement.rs` its real reopen and contradiction cases. |
 | `nessa-acp/src/json_rpc/`, `nessa-acp/src/process.rs`, `nessa-agent-engine/src/model_metadata_json.rs` | Framing, process supervision, and model catalog parsing. |
@@ -888,9 +888,9 @@ what both ends of a gateway connection agree on and nothing only one end does.
 It holds the wire frames and generated payloads (`protocol/`), the product
 contract's outcome values (`product_contract/`), the product DTOs, handshake
 rules and read codecs (`product/`), native pairing framing, codec, channel and
-socket (`pairing/`), the monotonic `Clock` port (`clock.rs`), and the
-conversation read model with the agent names it uses (`conversation/`,
-`agents/`). `nessa-server` depends on it; it depends on neither the gateway nor
+socket (`pairing/`), and the monotonic `Clock` port (`clock.rs`). The conversation read model is
+[`nessa-session-view`](../crates/nessa-session-view/README.md), and agent names are
+`nessa-types`. `nessa-server` depends on it; it depends on neither the gateway nor
 any client. See the [protocol crate](../crates/nessa-protocol/README.md) and
 [ADR 483](adr/done/483-protocol-and-client-core-crates.md).
 
@@ -1295,7 +1295,7 @@ the `own-tests` feature, so they run in their crate only.
 
 The conversation's summary,
 the bounded view and its projection, catalogue metadata and the read-scope checks
-are the read model in `crates/nessa-protocol/src/conversation/`, which a device
+are the read model in `crates/nessa-session-view/src/`, which a device
 reads with too; the projection's tests drive the service and stay in
 `tests/conversation/projection.rs`. A conversation reopens on its committed agent unless the selection owner authorizes a pending handoff after audit, so
 `composition/agent.rs` builds fixed providers for configured bundled agents.
@@ -1650,9 +1650,9 @@ ports (`application/ports.rs`), with the adapters
 `infrastructure/stored_servers.rs` (the one reader and writer of
 `agents.mcpServers`), `infrastructure/config_store.rs` (`config.json`, its
 lock and the lock's bounded wait), `infrastructure/live_set.rs` (the live set
-over `McpServers`, and `LaunchSettings`, the one place a stored server becomes
+over the `McpServerSet` port, and `LaunchSettings`, the one place a stored server becomes
 a launch), `infrastructure/inspector.rs` (one server started once with
-`McpServers::open_once`, read within its bounds, then stopped; tested against
+`McpOnceOpener::open_once`, read within its bounds, then stopped; tested against
 real processes in `tests/mcp_servers/inspect.rs`) and
 `infrastructure/settings_audit.rs`
 ([design](design/mcp-connections.md#managing-the-stored-servers)); in
@@ -1662,8 +1662,7 @@ real processes in `tests/mcp_servers/inspect.rs`) and
 `protocol/mcp-servers-validate.ts`;
 `crates/nessa-mcp-authorization/` (crate `nessa-mcp-authorization`) owns one remote server's consent, token
 generation, refresh and revoke (ADR 392): the domain statechart, the
-owner that fences a URL change before the live set is replaced, the
-transport adapter that names an admitted token for the HTTP session, HTTPS
+owner that fences a URL change before the live set is replaced, HTTPS
 discovery and token calls, the loopback callback, and the non-secret
 record beside the sealed token files. The optional local-storage
 `physical_operation` capability serves `FileRecords` and `FileAuthorizationAudit`
@@ -1677,6 +1676,8 @@ names the adapter lifecycle boundary. `mcpServers.authorize` and
 refuses, cannot reach, or answers with insufficient scope is
 `mcp_unauthorized`, `mcp_unreachable`, or `mcp_insufficient_scope`, not
 `mcp_session_unavailable`.
+`composition/mcp_transport_authorization.rs` in nessa-server answers the
+client's `RemoteAuthorization` port with that owner.
 `composition/mcp_servers.rs` takes the configured servers
 into `McpServers`, the one owner of the live set, gives every provider open
 the stand-ins for that set as it is then (`StandIns`, an
@@ -1684,7 +1685,7 @@ the stand-ins for that set as it is then (`StandIns`, an
 on Unix even with no server configured — and the ticket store, before any
 agent is built, and builds the settings over the live set. The relay admits
 each stand-in against the set's digests at its hello, then opens only what it
-admitted (`McpServers::open_as`). The digest it compares is keyed per gateway
+admitted (`McpOpener::open_as`). The digest it compares is keyed per gateway
 process (`domain::ConfigurationKey`) over a server's command, arguments and
 environment, its fields chosen once by `infrastructure::launch_digest`. The policy an MCP App's calls are held to is
 `mcp_servers/domain/app_call.rs`, its session port's adapter
@@ -2074,7 +2075,7 @@ the auth registry resolves current identity and access state on every admission.
 start here, before there is a session to authenticate with.
 `AgentId` — which carries the one name an agent is known by outside the
 server, because configuration, this route, the socket and the conversation
-records on disk must all spell it the same way — is `nessa_protocol::agents`,
+records on disk must all spell it the same way — is `nessa_types::agents`,
 since a device reads that name too. `domain/value_objects/` owns the host's
 three-way `HostAnswer`, and the `Readiness` rule that turns two answers into one
 thing to tell the person;
@@ -2677,16 +2678,17 @@ resource body only for a `200`, cut off one byte past `maxBytes`. The caller of 
 port decides what either means. After an abort, the ticket may
 or may not be spent. A ticket is a secret and is never logged.
 
-The client has three entrances. `entrances/session.ts` puts a connected session
+The client has four entrances. `entrances/session.ts` puts a connected session
 together for the first two, and `entrances/connected-client.ts` makes from it what
-`connect` answers and the class both extend. Each has its own `connect`,
-`NessaClient` and guest reach, so nothing in one connects through the other.
+`connect` answers and the class both extend. Each has its own `connect` and
+`NessaClient`, so nothing in one connects through the other.
 
 | Import | File | For |
 | --- | --- | --- |
-| `@nessa/client` | `index.ts`, `entrances/nessa-client.ts` | Our windows and any other host. Reads no files. Needs a credential, or a source for one, and a URL outside `dev`. In `dev` the URL falls back to `defaultUrl` |
+| `@nessa/client` | `index.ts`, `entrances/nessa-client.ts` | Programs outside Nessa, in any host: connecting, the groups, the contract's types and the errors. Reads no files. Needs a credential, or a source for one, and a URL outside `dev`. In `dev` the URL falls back to `defaultUrl` |
 | `@nessa/client/node` | `entrances/node.ts` | Node: the same, and it finds the local gateway and its credential file. A plugin's own server gets this one as `@nessa/client` (`scripts/desktop/app-client-bundle.mjs`) |
 | `@nessa/client/page` | `entrances/page.ts`, `entrances/page-client.ts` | A plugin's page. It speaks to its window only, has no socket, and stays under a size limit |
+| `@nessa/client/internal` | `entrances/internal.ts`, `entrances/guest-reach.ts` | Our own apps in `src/` and the evaluation suite, which never import `@nessa/client`. All of `@nessa/client`, and the parts we don't promise to others: the old API objects' types, limits, guest reach and hosted sign-in. `scripts/eslint/client-entrance.mjs` holds each side to its entrance |
 
 `NessaClient.defaultUrl` uses port 7421, the `dev` port in
 `protocol/defaults/gateway-ports.json`. An installed Nessa owns 7420.
@@ -2760,7 +2762,7 @@ record store it gives the enrollment client, a purge before the record goes. The
 SQLite adapter under `infrastructure/cache/` retains catalogue values, SDK
 checkpoints, pending physical records and their atomic progress. Offline
 transcript views use the shared bounded passive projection,
-`nessa_protocol::conversation::projection`; `infrastructure/cache/purge.rs` deletes a receiver's rows with the
+`nessa_projection::projection`; `infrastructure/cache/purge.rs` deletes a receiver's rows with the
 receipt that fences it. Cache/command evidence lives under
 `crates/nessa-client-core/tests/read_only_sync/infrastructure/`; the [example design](design/read-only-sync-example.md)
 names ordering and resource evidence. Real paired-credential client/gateway
@@ -2862,7 +2864,7 @@ Tauri merges the declared `src-tauri/Info.plist` and signs with
 `AgentError::authentication_required` reads the explicit adapter-owned refusal;
 the ACP worker translates its protocol’s reserved authentication code into that
 variant. Generic provider errors keep their numeric code and diagnostic.
-`crates/nessa-protocol/src/conversation/projection.rs` publishes it through one
+`crates/nessa-projection/src/projection.rs` publishes it through one
 `authentication_refusal` owner: a retained provider report owns dispatched
 outcomes; without a report, the primary typed terminal startup cause survives
 queue audit/storage wrappers. Independent failure notices remain separate. SDK
@@ -2870,7 +2872,7 @@ new/resume contracts and public Agent queue/storage restoration live in
 `crates/nessa-acp/tests/acp/contracts/{codex,agents}.rs` and
 `crates/nessa-agent-engine/tests/application/agent_execution/agents/initialization.rs`.
 Live/restored projection regressions live in
-`crates/nessa-protocol/tests/conversation/projection.rs`. The desktop
+`crates/nessa-projection/tests/projection.rs`. The desktop
 maps the refused execution identity and latest published input across dispatched
 and pending inputs, then draws
 the shared `src/provider-authentication/ui/provider-sign-in.tsx` (on the

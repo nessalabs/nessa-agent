@@ -7,11 +7,11 @@ use crate::conversation_test_support::{access_policy_ref, MemoryRepository, Obse
 use crate::domain::ConversationDeletion;
 use crate::domain::Creation;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::{NoteDelivery, NoteId, NoteText};
 use nessa_sdk::domain::agent_execution::executions::{AgentSource, ExecutionId, GrantInitiator};
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::sync::Mutex;
 
 /// Grants answered from a script, counting each read.

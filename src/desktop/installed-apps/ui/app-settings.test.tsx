@@ -12,7 +12,7 @@ import {
   type AppServerRuntime,
   type CheckedAppPackage,
   type InstalledApp,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   AppNotPlacedError,
   type InstalledAppsGateway,

@@ -106,11 +106,12 @@ struct Opened {
 
 fn opened() -> Opened {
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new("conversation").unwrap());
     let token = grant.environment()[0].1.clone();
     let fake = Arc::new(Fake::default());
-    let relay = Arc::new(Relay::new(servers, grants.clone(), key()).with_built_in(fake.clone()));
+    let relay =
+        Arc::new(Relay::new(Arc::new(servers), grants.clone(), key()).with_built_in(fake.clone()));
     Opened {
         fake,
         grants,
@@ -413,7 +414,7 @@ async fn a_built_in_server_with_skills_serves_sep2640_and_binds_its_digest() {
     let (served_server, expected_uri, expected_ref_uri, expected_ref_needle) = {
         use crate::mcp_servers::conversation_tools::ConversationTools;
         let agents: Arc<dyn BuiltInServer> = ConversationTools::new(std::sync::Arc::new(
-            nessa_protocol::agents::AgentRegistry::compiled(),
+            nessa_types::agents::AgentRegistry::compiled(),
         ));
         (
             agents,
@@ -431,11 +432,12 @@ async fn a_built_in_server_with_skills_serves_sep2640_and_binds_its_digest() {
     );
 
     let servers = McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).unwrap();
-    let grants = ConversationGrants::new(servers.clone(), Arc::new(OsTokens));
+    let grants = ConversationGrants::new(Arc::new(OsTokens));
     let grant = grants.grant(&SessionId::new("session-agents").unwrap());
     let token = grant.environment()[0].1.clone();
-    let relay =
-        Arc::new(Relay::new(servers, grants.clone(), key()).with_built_in(served_server.clone()));
+    let relay = Arc::new(
+        Relay::new(Arc::new(servers), grants.clone(), key()).with_built_in(served_server.clone()),
+    );
     let digest = built_in_digest(&key(), served_server.as_ref());
     let (client, server) = tokio::io::duplex(1 << 20);
     let served = tokio::spawn(async move { relay.serve(server).await });

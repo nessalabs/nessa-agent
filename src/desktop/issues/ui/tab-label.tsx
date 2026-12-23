@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import type { IssueCard } from "@nessa/client"
+import type { IssueCard } from "@nessa/client/internal"
 import { browserFavicons } from "../../browser/favicon-cache"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"

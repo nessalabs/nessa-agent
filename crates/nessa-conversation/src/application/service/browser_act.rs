@@ -14,9 +14,9 @@ use nessa_browser_contracts::identity::{
 use nessa_browser_contracts::lifecycle::TabResidency;
 use nessa_browser_contracts::page::{PageUrl, PublishedSite};
 use nessa_browser_contracts::AgentAccessMode;
-use nessa_protocol::conversation::view::ConversationBrowserAsk;
 use nessa_sdk::application::agent_execution::permissions::PermissionRules;
 use nessa_sdk::domain::agent_execution::executions::Initiator;
+use nessa_session_view::view::ConversationBrowserAsk;
 use serde_json::{json, Value};
 use tokio::sync::{broadcast, watch};
 
@@ -37,7 +37,7 @@ use crate::application::{
 };
 use crate::domain::{AgentAccess, BrowserTool, GrantBasis, GrantInitiator, Site};
 use crate::timer::{clock, Moment};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BrowserAgentSignal {
@@ -1402,7 +1402,7 @@ mod tests {
     };
     use crate::domain::{AgentAccess, ChatAccess};
     use nessa_auth::domain::{OrganizationId, PrincipalId};
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_conversation_core::ConversationId;
 
     #[derive(Default)]
     struct RecordingAudit {

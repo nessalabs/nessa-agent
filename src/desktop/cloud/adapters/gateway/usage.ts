@@ -4,7 +4,7 @@ import {
   type NessaCloudApi,
   type NessaCloudUsage,
   type NessaCloudUsageAmount,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { UsageSource } from "../../application/ports"
 import { CloudRefused, inRun, type CloudRefusal } from "../../model/refusal"
 import type { CloudUsage, Meter } from "../../model/usage"

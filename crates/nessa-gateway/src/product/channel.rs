@@ -30,10 +30,6 @@ use base64::Engine as _;
 use nessa_auth::application::ports::AccessHold;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{GroupId, Owner, OwnerRef, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::{
-    ConversationApprovalMode, ConversationId, ConversationModelId,
-};
 use nessa_protocol::product::generated::{
     ApprovalMode, Channel as WireChannel, ChannelCreateParams, ChannelCreateResult,
     ChannelErrorCode, ChannelFolderPack, ChannelFolderPackParams, ChannelFolderPackResult,
@@ -45,6 +41,9 @@ use nessa_protocol::product::generated::{
     ChannelTwinOf as WireTwinOf, OwnerTransferParams, OwnerTransferResult, WorkOwner,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_types::agents::AgentId;
 use std::path::PathBuf;
 
 /// What the default channel is called in a list. It is never stored: its
@@ -239,19 +238,18 @@ pub(super) async fn dispatch(
             }
         }
         "channel.setDefaults" => {
-            let Some((params, channel, agent, model)) =
-                serde_json::from_value::<ChannelSetDefaultsParams>(frame.params)
-                    .ok()
-                    .and_then(|params| {
-                        let channel = ChannelId::new(&params.channel_id).ok()?;
-                        let agent = nessa_types::agents::AgentId::parse(&params.agent)?;
-                        let model = nessa_protocol::conversation::domain::ConversationModelId::new(
-                            params.model.clone(),
-                        )
+            let Some((params, channel, agent, model)) = serde_json::from_value::<
+                ChannelSetDefaultsParams,
+            >(frame.params)
+            .ok()
+            .and_then(|params| {
+                let channel = ChannelId::new(&params.channel_id).ok()?;
+                let agent = nessa_types::agents::AgentId::parse(&params.agent)?;
+                let model =
+                    nessa_session_view::domain::ConversationModelId::new(params.model.clone())
                         .ok()?;
-                        Some((params, channel, agent, model))
-                    })
-            else {
+                Some((params, channel, agent, model))
+            }) else {
                 return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
             };
             let caller = super::conversation::caller(session, params.request_id);

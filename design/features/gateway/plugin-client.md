@@ -26,7 +26,7 @@ Sources:
   the manifest, and the gateway refuses it as well. It never sees a credential.
 - The rest of what a page and the window say to each other is beside the client:
   `context`, `onContext`, `onCommand`, `open`, `theme`, `onTheme`. The names on the
-  wire have one owner, `pageMessages` in `@nessa/client`, which the window reads.
+  wire have one owner, `pageMessages` in `@nessa/client/internal`, which the window reads.
 - The page says it listens (`nessa/ready`) only once something subscribes to its
   context or commands. The window hands a picked command to the first document
   that listens, so a page that speaks the messages itself would otherwise lose

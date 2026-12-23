@@ -5,7 +5,7 @@ import {
   type ArtifactCopyState,
   type CopiesApi,
   type CopyComputer as ComputerWithCopies,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { artifactKindOf } from "../../../workspace/model/artifacts"
 import type { CopiesSource } from "../../application/ports"
 import { artifactRefKey, type ArtifactRef } from "../../model/artifact-ref"

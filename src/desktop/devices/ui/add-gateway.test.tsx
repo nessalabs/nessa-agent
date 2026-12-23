@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { PairingApi } from "@nessa/client"
+import type { PairingApi } from "@nessa/client/internal"
 import type { GatewayPairing, PairingScope } from "../adapters/gateway-pairing"
 import * as deviceKey from "../../settings/model/device-key"
 import { AddGateway } from "./add-gateway"
