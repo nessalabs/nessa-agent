@@ -3328,7 +3328,10 @@ fn dispatch_authorized<'a>(
             Box::pin(std::future::ready(super::workspace::answer(window, frame)))
         }
         ProductMethod::WorkspaceArrange | ProductMethod::WorkspaceClosePane => {
-            Box::pin(async move { super::workspace::control(state, session, frame).await })
+            Box::pin(async move { super::workspace::control(state, session, None, frame).await })
+        }
+        ProductMethod::WorkspaceRead => {
+            Box::pin(async move { super::workspace::read(state, session, None, frame).await })
         }
         ProductMethod::AgentsList
         | ProductMethod::AgentsDescribe

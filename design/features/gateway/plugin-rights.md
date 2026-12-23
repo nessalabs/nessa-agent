@@ -21,7 +21,7 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
 
 | Part | Values | Means |
 | --- | --- | --- |
-| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `usage`, `agents` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it. `usage` is tokens, spend and cost limits. `agents` is which agents and models there are, and how each one runs. |
+| Group | `chats`, `issues`, `artifacts`, `records`, `workspace`, `usage`, `agents` | Which part of Nessa. `workspace` is Nessa's window: what is opened in it, what is on screen, and how it is arranged. `usage` is tokens, spend and cost limits. |
 | Access | `read`, `change` | To change includes to read. |
 | Reach | none, or `everywhere` | None is the plugin's own: its project, its chats, its records. `everywhere` is everything of the person's, and includes its own. |
 
@@ -88,14 +88,22 @@ A **right** is a group, an access and a reach: `chats.read`, `chats.change`,
   until the person turns it on. A right to the plugin's own work is an ordinary
   line.
 - A group with nothing that is the plugin's own reaches only everywhere, so it is
-  a critical card and starts off. The generator says so for each method
-  (`AppMethodRight::least_reach`), and the gateway asks policy for that reach.
+  a critical card and starts off. A method says so in its right,
+  `usage.read.everywhere`, and the gateway asks policy for no less. A group may
+  hold both kinds: opening the plugin's own chat is `workspace.change`, folding
+  the person's sidebar is `workspace.change.everywhere`.
   Rejected: an own reach that is refused on every call, which would be a switch
   that does nothing.
 - `usage` is such a group. The ledger counts by organization, team and person,
   not by plugin or project. Rejected for now: the spend of the plugin's own chats
   as an own reach, until a plugin needs it, since the ledger does not say whose
   plugin a chat is.
+- What is on screen is one person's, so seeing and arranging it is everywhere only.
+  `workspace.read` answers which chat a pane shows by id and nothing about it:
+  its title and messages are the chats group's. Opening, focusing or closing a
+  chat's pane needs that chat to be one the plugin may read, and the window to
+  list it: one in a project the person sees, with a message in it. The change
+  takes the path an agent's does, and its record names the plugin and the person it acts for.
 - Setting a cost limit is `usage.change`, not organization policy: it is part of
   the same page in Settings, and the person who may allow it is an admin. The
   limit is kept as set by the plugin's own principal.
@@ -166,8 +174,9 @@ authorizes by, so it is never handed to that one.
   Required scenarios: right-declared-once, unknown-right-refused, no-right-refused
 - **APPRIGHT-002**: A plugin calls a method exactly when it holds the method's
   group at the same or greater access and reach. `change` includes `read`, and
-  `everywhere` includes its own. No other right helps.
-  Required scenarios: read-changes-nothing, change-reads, everywhere-includes-own, own-is-not-everywhere, other-group-refused
+  `everywhere` includes its own. No other right helps. A plugin is a member of no
+  team, the whole organization's included: what a team owns is not the plugin's.
+  Required scenarios: plugin-in-no-team, read-changes-nothing, change-reads, everywhere-includes-own, own-is-not-everywhere, other-group-refused
 - **APPRIGHT-003**: A plugin forks, stops, sends and steers in its own chats with
   `chats.change`, and in no other chat of the person's.
   Required scenarios: own-chat-forked, persons-chat-refused
@@ -225,6 +234,14 @@ authorizes by, so it is never handed to that one.
   was tried and found invalid among them. Looking for the programs again stores
   nothing and has no record. No right opens an agent's accounts or keys.
   Required scenarios: read-changes-nothing, change-named-in-audit, change-is-critical, accounts-stay-closed
+- **APPRIGHT-014**: A plugin with `workspace.read.everywhere` reads what each of its
+  person's open windows shows, and changes nothing there. One with
+  `workspace.change.everywhere` also arranges a window and closes a pane, recorded
+  in the window-control audit as the plugin acting for the person. Any other
+  right gives neither, and no plugin reaches another person's window. When the
+  windows do not fit one message, the newest that fit are listed and the answer
+  says it is not complete.
+  Required scenarios: window-read-back, only-its-persons-window, plugin-arranges-window, list-cut-short
 
 ## Verification
 
@@ -235,7 +252,9 @@ authorizes by, so it is never handed to that one.
   `crates/nessa-auth/src/adapters/cedar/policy_table_tests.rs`, every open
   method against every right at both reaches, with `app_call.right` in the
   mutant check; eval story `verification/eval/desktop/stories/app-right-exact.ts`
-  over a running gateway.
+  over a running gateway; and `spec_appright_007_*` in
+  `crates/nessa-auth/src/adapters/local/registry/app_credentials.rs`
+  (plugin-in-no-team).
 - APPRIGHT-003: `spec_appright_003_*` in
   `crates/nessa-conversation/tests/conversation/app_chats.rs`.
 - APPRIGHT-004: `setup-sheet.test.ts`, `plugins-tab.test.tsx`,
@@ -272,3 +291,10 @@ authorizes by, so it is never handed to that one.
   `spec_appright_001_*` there; `setup-sheet.test.ts` (change-is-critical); and
   eval story `verification/eval/desktop/stories/app-agents.ts` over a running
   gateway.
+- APPRIGHT-014: `spec_appright_014_*` in
+  `crates/nessa-conversation/tests/conversation/app_chats.rs` (every right, and
+  another person's window: only-its-persons-window) and
+  `crates/nessa-gateway/tests/product/workspace.rs` (window-read-back,
+  list-cut-short), and eval
+  story `verification/eval/desktop/stories/app-right-window.ts`
+  (plugin-arranges-window).

@@ -204,7 +204,7 @@ async fn offered(
         let Some(right) = method.right() else {
             continue;
         };
-        if still_reaches(state, session, method.as_str(), right.least_reach()).await? {
+        if still_reaches(state, session, method.as_str(), right.reach).await? {
             methods.push(method.as_str().to_owned());
         }
     }
@@ -389,6 +389,7 @@ fn target(frame: &RequestFrame) -> Option<String> {
     }
     let named = match frame.method.as_str() {
         "conversation.fork" => frame.params.get("sourceConversationId"),
+        "workspace.arrange" => frame.params.pointer("/action/conversationId"),
         method if method.starts_with("agents.") => frame.params.get("agent"),
         _ => frame.params.get("conversationId"),
     };
@@ -403,6 +404,7 @@ fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
         Some(AppMethodRight {
             group: AppRightGroup::Chats | AppRightGroup::Artifacts,
             access: AppRightAccess::Change,
+            ..
         }) => &[
             "conversation_not_found",
             "conversation_deleted",
@@ -414,6 +416,7 @@ fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
         Some(AppMethodRight {
             group: AppRightGroup::Agents,
             access: AppRightAccess::Change,
+            ..
         }) => &[
             AgentRuntimeCommandErrorCode::AgentExecutableInvalid.as_str(),
             AgentRuntimeCommandErrorCode::AgentRuntimeManaged.as_str(),
@@ -457,7 +460,14 @@ async fn dispatch(
         AppRightGroup::Workspace if method == ProductMethod::ReferenceOpen => {
             super::app_references::open(state, session, frame).await
         }
-        AppRightGroup::Workspace => failure(&frame.id, "forbidden"),
+        AppRightGroup::Workspace if method == ProductMethod::WorkspaceRead => {
+            let person = session.binding().person();
+            super::workspace::read(state, app, Some(person), frame).await
+        }
+        AppRightGroup::Workspace => {
+            let person = session.binding().person();
+            super::workspace::control(state, app, Some(person), frame).await
+        }
         AppRightGroup::Records => super::app_records::dispatch(state, session, frame).await,
         AppRightGroup::Issues => match own_project {
             Some(project) => {
@@ -497,7 +507,7 @@ fn asked(
         }
     };
     let mut asked = Asked {
-        reach: right.least_reach(),
+        reach: right.reach,
         asks: Vec::new(),
     };
     match frame.method.as_str() {

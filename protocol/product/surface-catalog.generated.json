@@ -1341,6 +1341,13 @@
       "destructive": false
     },
     {
+      "name": "workspace.read",
+      "params": null,
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "workspace.arrange",
       "params": "WorkspaceArrangeParams",
       "grant": "conversation.write",
