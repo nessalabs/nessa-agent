@@ -75,7 +75,6 @@ pub mod artifacts;
 pub mod committed_changes;
 #[cfg(feature = "contract-tests")]
 pub mod contract_tests;
-// Immutable committed event DTOs and the observation port; no execution authority.
 mod events;
 pub use events::{
     CommittedEvent, CommittedEventCursor, CommittedEventData, CommittedEventPage,
@@ -96,6 +95,8 @@ pub mod plans;
 pub mod turn_outcomes;
 pub use committed_changes::{ChangeWatchError, ChangeWatchState, CommittedChangeWatch};
 #[doc(hidden)]
+pub mod queue_validation;
+#[doc(hidden)]
 pub mod records;
 #[doc(hidden)]
 pub mod retained;
@@ -104,9 +105,6 @@ pub mod retention;
 mod runtime_commit_clock;
 #[doc(hidden)]
 pub mod steering_position;
-// Queue membership is replayed separately from provider/lifecycle scheduling.
-#[doc(hidden)]
-pub mod queue_validation;
 pub mod storage;
 #[cfg(test)]
 #[path = "../../../tests/application/agent_execution/sessions/support.rs"]

@@ -174,9 +174,6 @@ pub fn successor_request(
     successor: ExecutionId,
 ) -> Result<ExecutionRequest, AgentError> {
     let original = &record.request.user_message;
-    // A successor's own text opens with its notice: the next one replaces
-    // it rather than stacking on it, and says the provider had the request
-    // when an earlier turn in the chain reached it.
     let mut request = original.text_str();
     let mut dispatched = dispatched(record);
     while let Some((rest, reached)) = NOTICES

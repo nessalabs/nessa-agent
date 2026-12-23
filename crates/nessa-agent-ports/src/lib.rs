@@ -20,8 +20,6 @@
 //!
 //! `runner` holds what states that the engine did something. nessa-sdk leaves it
 //! out, so a host cannot reach it.
-// Outside tests, time is read only through nessa_timer::clock and a process is
-// started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 #[cfg(test)]
 extern crate self as nessa_agent_ports;
