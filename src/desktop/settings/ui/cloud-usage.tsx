@@ -40,7 +40,7 @@ export interface AccountCloud extends AccountCloudView {
 }
 
 export function useAccountCloud(
-  signedIn: { readonly accountId: string; readonly until: number } | undefined,
+  signedIn: { readonly accountId: string; readonly times: number } | undefined,
   onAccountRefused: () => void,
 ): AccountCloud {
   const { usage, copies } = useCloudSources()
@@ -48,7 +48,7 @@ export function useAccountCloud(
   const [opening, setOpening] = useState(false)
   const [asked, setAsked] = useState<readonly unknown[]>([])
   const accountId = signedIn?.accountId
-  const key = signedIn ? `${signedIn.accountId} ${signedIn.until}` : ""
+  const key = signedIn ? `${signedIn.accountId} ${signedIn.times}` : ""
   const connected = accountId !== undefined
   const { read } = useHeld<CloudUsage | null>(key, {
     read: async () => (connected && usage ? usage.usage(accountId) : null),
@@ -129,7 +129,7 @@ function heard<T>(read: Shown<T | null>, asked: readonly unknown[]): Heard<T> {
   }
 }
 
-const waiting: readonly UsageFigureId[] = ["published", "live", "synced"]
+const waiting: readonly UsageFigureId[] = ["published", "live", "stored"]
 const blank = () => "\u00a0"
 
 export function CloudUsageMeters({
@@ -149,7 +149,7 @@ export function CloudUsageMeters({
   }
   const opens: Readonly<Partial<Record<UsageFigureId, () => void>>> = {
     ...(publish ? { published: show("published") } : {}),
-    ...(copies ? { synced: show("synced") } : {}),
+    ...(copies ? { stored: show("synced") } : {}),
   }
   return (
     <KeepsFocus

@@ -1,10 +1,3 @@
-//! Pure domain types and invariants for the sign-in to Nessa Cloud.
-//!
-//! ```text
-//! KeptSignIns ──► CloudSignIn (in use) ──► DeviceToken, CloudAccount
-//!             ──► DeviceToken (to be ended)
-//! ```
-//! Arrows mean composition of immutable value objects.
 mod account;
 mod keys;
 mod names;

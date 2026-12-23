@@ -305,11 +305,8 @@ async function offerOf(
 ): Promise<PublishStanding> {
   const kind = here && pageKindOf(here)
   if (!here || !kind) throw new CloudRefused({ kind: "gone" })
-  const [username, usage] = await Promise.all([
-    usernameOf(nessaCloud),
-    known ? undefined : nessaCloud.usage().catch(() => undefined),
-  ])
-  const stopped = known ?? stopFor(username, usage)
+  const usage = await nessaCloud.usage().catch(() => undefined)
+  const stopped = known ?? stopFor(usage)
   return {
     kind: "no_page",
     offer: {
@@ -317,7 +314,7 @@ async function offerOf(
       name: here.name,
       kind,
       version: here.version,
-      address: addressFor(here.name, username),
+      address: addressFor(here.name, usage?.username),
       rules: firstRules(kind),
     },
     ...(stopped ? { stopped } : {}),
@@ -325,18 +322,11 @@ async function offerOf(
 }
 
 function stopFor(
-  username: string | undefined,
   usage: NessaCloudUsage | undefined,
 ): PublishStop | undefined {
-  if (username === undefined) return { kind: "username_needed" }
   if (!usage) return undefined
+  if (usage.needsUsername) return { kind: "username_needed" }
   return usage.publishing === "paused" ? { kind: "paused" } : firstPublishLimit(usage)
-}
-
-async function usernameOf({
-  status,
-}: PublishClient["nessaCloud"]): Promise<string | undefined> {
-  return (await status()).account?.username
 }
 
 async function lastLiveRelease(pages: PagesApi, pageId: string) {
@@ -364,15 +354,15 @@ async function wholePage(
   known?: ArtifactHere,
 ): Promise<PublishedPage> {
   const { pageId, artifactId, state, artifactVersion } = page.summary
-  const [here, lastLive, username] = await Promise.all([
+  const [here, lastLive, usage] = await Promise.all([
     known ?? (artifactId === undefined ? undefined : artifactHere(artifacts, artifactId)),
     state === "live" ? undefined : lastLiveRelease(pages, pageId),
-    usernameOf(nessaCloud).catch(() => undefined),
+    nessaCloud.usage().catch(() => undefined),
   ])
   const isFromHere = (artifactVersion ?? lastLive?.artifactVersion) !== undefined
   const standing =
     artifactId === undefined || isFromHere ? undefined : await standingHere(pages, pageId)
-  return pageOf(gatewayId, page, { here, standing, lastLive, username })
+  return pageOf(gatewayId, page, { here, standing, lastLive, username: usage?.username })
 }
 
 async function liveLinks(
