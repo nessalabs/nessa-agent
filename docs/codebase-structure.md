@@ -1160,7 +1160,8 @@ private-file adapter through physical-write observer loss, failure and recovery.
 
 Client permission controls capture related IDs through
 `packages/nessa-client/src/domain/permission-target.ts` and consume those
-opaque targets in `presentation/conversation-api.ts`. Panel effects and control
+opaque targets in `application/client-chat.ts` and the older
+`presentation/conversation-api.ts`. Panel effects and control
 arguments carry the same target; the desktop gateway source captures it from its
 enclosing read. The factory's tests sit beside it, and panel routing/interleaving
 tests live in `src/conversation/adapters/store/permission-targets.test.ts`.
@@ -1175,8 +1176,9 @@ Client regressions sit beside the factory and panel routing tests live in
 `src/conversation/adapters/store/question-targets.test.ts`; see
 [question targets](design/question-targets.md) for ownership and orderings.
 
-Client message preparation in `presentation/conversation-api.ts` issues copied
-`PreparedSubmission` values before effects and consumes them through `submit`.
+Client message preparation in `application/prepared-submission.ts` issues copied
+`PreparedSubmission` values before effects. `client.chat.send`
+(`application/client-chat.ts`) and the older `submit` consume them.
 `domain/execution-target.ts` captures read-only conversation/execution intent
 for stop/remove from those values or an enclosing view.
 `adapters/store/prepared-operation-table.ts` owns the panel's internal prepared

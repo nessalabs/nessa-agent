@@ -1,5 +1,6 @@
 import { Calls } from "../application/calls.js"
 import { longestWait } from "../domain/method-waits.js"
+import { clientChat, type ClientChat } from "../application/client-chat.js"
 import type { Applied } from "../domain/model/call.js"
 import { productMethodRules } from "../generated/product-method-rules.js"
 import { sharedRefusals, type ProductMethods } from "../generated/product-methods.js"
@@ -25,6 +26,7 @@ export type Asked = { readonly method: string; readonly params: unknown }
 
 export type AnsweringClient = {
   readonly calls: ClientGroups
+  readonly chat: ClientChat
   readonly asked: readonly Asked[]
 }
 
@@ -42,6 +44,8 @@ export const refusing = (
 
 export const losing = (): NessaConnectionClosedError =>
   new NessaConnectionClosedError(1006, "")
+
+const ordinaryMs = 30_000
 
 const unhandled = (mistake: unknown): void => {
   void Promise.reject(mistake)
@@ -91,9 +95,13 @@ export function answeringClient(
     ids: { requestId: () => `request-${++requests}` },
     rules: productMethodRules,
     sharedRefusals,
-    timeoutMs: 30_000,
+    timeoutMs: ordinaryMs,
     longestWait,
     readAnswer: checkedAnswer,
   })
-  return { calls: clientGroups(requester), asked }
+  return {
+    calls: clientGroups(requester),
+    chat: clientChat(requester, ordinaryMs),
+    asked,
+  }
 }
