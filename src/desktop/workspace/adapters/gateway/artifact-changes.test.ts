@@ -128,22 +128,49 @@ describe("an artifact followed by itself", () => {
     expect(waits).toEqual([])
   })
 
-  it("[ARTIFACT-023|test|refused-until-the-next-connection] asks the next connection when one refused it for good, for everyone who looks", async () => {
+  it("[ARTIFACT-023|test|refused-and-asked-again] asks again after a refusal, on the same connection or the next, for everyone who looks", async () => {
     const { hub, opened, waits, answers, passWait, reconnect } = gateway()
     const heard: ArtifactChange[] = []
     answers(refuses("unauthorized"))
     hub.follow(alone, (change) => heard.push(change))
-    await vi.waitFor(() => expect(waits).toHaveLength(1))
+    await vi.waitFor(() => expect(waits.map(({ ms }) => ms)).toEqual([1_000]))
     hub.follow(alone, (change) => heard.push(change))
-    passWait()
-    await vi.waitFor(() => expect(waits).toHaveLength(1))
-    expect(opened).toHaveLength(1)
-    answers((link) => stands(link, 7))
     reconnect()
+    passWait()
+    await vi.waitFor(() => expect(waits.map(({ ms }) => ms)).toEqual([2_000]))
+    answers((link) => stands(link, 7))
     passWait()
     const change = { kind: "changed", key: alone, change: 7 }
     await vi.waitFor(() => expect(heard).toEqual([change, change]))
-    expect(opened).toHaveLength(2)
+    expect(opened).toHaveLength(3)
+  })
+
+  it("[ARTIFACT-023|test|left-while-it-connects] leaves nothing waiting when the last one leaves before there is a connection", async () => {
+    const waits: (() => void)[] = []
+    const opened = vi.fn()
+    const arrivals: ((client?: ArtifactFollowClient) => void)[] = []
+    const hub = artifactChangeHub({
+      clientOf: () =>
+        new Promise((resolve, reject) => {
+          arrivals.push((client) =>
+            client ? resolve(client) : reject(new Error("not reachable")),
+          )
+        }),
+      after: (_, run) => {
+        waits.push(run)
+        return () => undefined
+      },
+      retryMs: 1_000,
+    })
+    const heard = vi.fn()
+    hub.follow(alone, heard)()
+    hub.follow(alone, heard)()
+    arrivals[0]!()
+    arrivals[1]!({ artifacts: { follow: opened } })
+    await settle()
+    expect(waits).toEqual([])
+    expect(opened).not.toHaveBeenCalled()
+    expect(heard).not.toHaveBeenCalled()
   })
 
   it("[ARTIFACT-023|test|gone] is not followed again once it is gone or out of reach", async () => {
@@ -159,18 +186,14 @@ describe("an artifact followed by itself", () => {
     expect(waits).toEqual([])
   })
 
-  it("[ARTIFACT-023|test|heard-through-its-chat] a guest, who may not follow it, still hears what its chat tells, and is not asked again on that connection", async () => {
-    const { hub, opened, waits, answers, passWait } = gateway()
+  it("[ARTIFACT-023|test|heard-through-its-chat] a guest, who may not follow it, still hears what its chat tells", async () => {
+    const { hub, waits, answers } = gateway()
     answers(refuses("forbidden"))
     const gatewayId = "guest:k.1"
     const heard: ArtifactChange[] = []
     const key = artifactIn(qualifyEntityId(gatewayId, conversationId), artifactId)
     hub.follow(key, (change) => heard.push(change))
-    await vi.waitFor(() => expect(opened).toHaveLength(1))
     await vi.waitFor(() => expect(waits).toHaveLength(1))
-    passWait()
-    await vi.waitFor(() => expect(waits).toHaveLength(1))
-    expect(opened).toHaveLength(1)
     hub.take(gatewayId, {
       conversationId,
       artifactId,

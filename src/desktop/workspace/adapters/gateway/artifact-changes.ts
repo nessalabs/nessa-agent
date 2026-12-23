@@ -38,7 +38,6 @@ export function artifactChangeOf(
 }
 
 const gone = "artifact_not_found"
-const full = "follow_limit_reached"
 
 export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChangeHub {
   const listeners = new Map<string, Set<Listener>>()
@@ -54,17 +53,15 @@ export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChangeHub
     const { signal } = given
     let wait = ports.retryMs
     let stopWaiting: (() => void) | undefined
-    let refused: ArtifactFollowClient | undefined
     const later = () => {
       if (signal.aborted) return
       stopWaiting = ports.after(wait, () => void begin())
       wait = Math.min(wait * 2, longestFollowWaitMs)
     }
     const begin = async () => {
-      let client: ArtifactFollowClient | undefined
       try {
-        client = await ports.clientOf(gatewayId)
-        if (signal.aborted || client === refused) return later()
+        const client = await ports.clientOf(gatewayId)
+        if (signal.aborted) return
         for await (const { changes } of client.artifacts.follow(artifactId, { signal })) {
           wait = ports.retryMs
           for (const { change } of changes) tell({ kind: "changed", key, change })
@@ -74,7 +71,6 @@ export function artifactChangeHub(ports: ArtifactFollowPorts): ArtifactChangeHub
           if (!signal.aborted) tell({ kind: "removed", key })
           return
         }
-        if (cause instanceof Refusal && cause.code !== full) refused = client
         later()
       }
     }
