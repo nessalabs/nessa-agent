@@ -128,18 +128,16 @@ export function hasEnded(endsAtMs: number | undefined, nowMs: number): boolean {
   return endsAtMs !== undefined && endsAtMs <= nowMs
 }
 
-const dayFormat = new Intl.DateTimeFormat("en-GB", {
+const dayFormat = new Intl.DateTimeFormat("en-US", {
   weekday: "short",
   day: "numeric",
   month: "short",
 })
 
-/** "Wed 10 Dec", in the person's time zone. */
 export function dayLabel(ms: number): string {
-  return dayFormat.format(new Date(ms)).replace(",", "")
+  return dayFormat.format(ms)
 }
 
-/** What a share row says on its right: "Can use · until Wed 10 Dec", "Ended Mon 1 Dec". */
 export function shareStatus(share: Share): string {
   if (share.ended && share.endsAtMs !== undefined)
     return `Ended ${dayLabel(share.endsAtMs)}`

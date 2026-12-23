@@ -35,13 +35,13 @@ afterEach(() => {
 })
 
 function recorder() {
-  const heard: unknown[][] = []
+  const heard: unknown[] = []
   const said: string[] = []
   const link: FrameBridgeLink = {
     opened: () => said.push("opened"),
     listening: () => said.push("listening"),
     pressed: () => said.push("pressed"),
-    heard: (...call) => heard.push(call),
+    heard: (call) => heard.push(call),
     open: () => said.push("open"),
     left: () => said.push("left"),
   }
@@ -92,7 +92,7 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
     say(call, window)
     expect(heard).toEqual([])
     say(call)
-    expect(heard).toEqual([[1, "issue.create", { title: "Help" }]])
+    expect(heard).toEqual([{ id: 1, method: "issue.create", params: { title: "Help" } }])
   })
 
   it("says the document left when the proxy says so, and hears nothing after", () => {
@@ -120,7 +120,57 @@ describe("a mounted frame's calls (PLUGIN-003)", () => {
       method: pageCall,
       params: { method: "issue.list", params: { at: Number.NaN } },
     })
-    expect(heard).toEqual([[3, undefined, undefined]])
+    expect(heard).toEqual([{ id: 3, method: undefined, params: undefined }])
+  })
+
+  it.each([
+    [240_000, { id: 4, method: "conversation.create", params: {}, atLeastMs: 240_000 }],
+    [0, { id: 4 }],
+    [1.5, { id: 4 }],
+    [2 ** 31, { id: 4 }],
+    ["240000", { id: 4 }],
+  ])(
+    "[PAGECLIENT-002|test|wait-reaches-the-session] passes a wait of %s only when a timer can hold it",
+    (atLeastMs, expected) => {
+      const { link, heard } = recorder()
+      render(link, () => {})
+      say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+      say({
+        jsonrpc: "2.0",
+        id: 4,
+        method: pageCall,
+        params: { method: "conversation.create", params: {}, atLeastMs },
+      })
+      expect(heard).toEqual([expected])
+    },
+  )
+
+  it("[PAGECLIENT-001|test|there-before-the-page] writes the client before the page, and only where it is given", () => {
+    const { link } = recorder()
+    const posted: string[] = []
+    const show = (client?: string) => {
+      act(() =>
+        root.render(
+          <SandboxedDocumentFrame
+            key={client}
+            html="<p>app</p>"
+            title="App"
+            sandbox={sandbox}
+            bridge={link}
+            client={client}
+          />,
+        ),
+      )
+      const inside = container.querySelector("iframe")?.contentWindow as Window
+      vi.spyOn(inside, "postMessage").mockImplementation((message: unknown) => {
+        posted.push((message as { params: { html: string } }).params.html)
+      })
+      say({ jsonrpc: "2.0", method: sandboxMethods.proxyReady, params: {} })
+    }
+    show("theClient()")
+    show()
+    expect(posted[0]).toMatch(/theClient\(\)<\/script><p>app<\/p>$/)
+    expect(posted[1]).not.toContain("theClient")
   })
 
   it("says the document left when the frame goes", () => {

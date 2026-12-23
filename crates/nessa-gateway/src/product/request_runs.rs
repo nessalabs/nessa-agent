@@ -18,17 +18,19 @@ fn run_method(frame: &RequestFrame) -> &'static str {
     ProductMethod::parse(&frame.method).map_or(UNKNOWN, ProductMethod::as_str)
 }
 
-pub(super) async fn answered(
+pub(super) async fn answered<Answer>(
     run: &Run,
     method: &str,
-    answering: impl Future<Output = OutgoingMessage>,
-) -> OutgoingMessage {
+    answering: impl Future<Output = Answer>,
+    message: impl FnOnce(&Answer) -> Option<&OutgoingMessage>,
+) -> Answer {
     let span = tracing::error_span!("run", id = %run.id());
-    let response = run.carry(answering).instrument(span).await;
-    if let Some(code) = failed(&response).filter(|_| !run.has_failed()) {
+    let answer = run.carry(answering).instrument(span).await;
+    let code = message(&answer).and_then(failed);
+    if let Some(code) = code.filter(|_| !run.has_failed()) {
         run.raise_failed(Failure::of_request(method, code), Some(run.age()));
     }
-    response
+    answer
 }
 
 pub(super) fn refused(runs: &Runs, frame: &RequestFrame, code: &'static str) {
@@ -108,13 +110,13 @@ mod tests {
         let answer = |code: &'static str, fails: bool| {
             let run = runs.begin(None, StartedBy::Request("page.list"));
             async move {
-                answered(&run, "page.list", async {
+                let answering = async {
                     if fails {
                         Run::here().raise_failed(Failure::new("store", "read", "broken"), None);
                     }
                     super::super::socket::failure("1", code)
-                })
-                .await
+                };
+                answered(&run, "page.list", answering, |answer| Some(answer)).await
             }
         };
         refused(&runs, &frame("1", "page.list"), "temporarily_unavailable");

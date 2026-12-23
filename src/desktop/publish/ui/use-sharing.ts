@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react"
-import { errorCode } from "@nessa/client"
-import { runOf, useSharedHeld, type HeldControls } from "../../cloud"
+import { useSharedHeld, type HeldControls } from "../../cloud"
 import type { HeldSource } from "../../cloud/application/held-source"
+import { withCode } from "../../cloud/ui/code-toast"
 import { artifactRefKey } from "../../cloud/model/artifact-ref"
 import { useRaiseFailure } from "../../toasts"
 import type { PublishSource } from "../application/ports"
@@ -43,19 +43,7 @@ export function useSharing(source: PublishSource, subject: SharingSubject): Shar
   useEffect(
     () =>
       press.tellUnseen((end) => {
-        const runId = runOf(end.refusal)
-        const details = runId === undefined ? undefined : errorCode(runId)
-        const { title, body } = unseenWords(end)
-        raise(
-          details === undefined
-            ? { key: `sharing:${key}`, title, body }
-            : {
-                key: `sharing:${key}`,
-                title,
-                body: `${body} Error code ${details}.`,
-                details,
-              },
-        )
+        raise(withCode({ key: `sharing:${key}`, ...unseenWords(end) }, end.refusal))
       }),
     [press, raise, key],
   )

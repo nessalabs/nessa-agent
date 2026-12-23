@@ -7,12 +7,14 @@ import {
   askOwnerTurn,
   closeDecisions,
   DECISIONS_ENTRY,
+  helperPrompts,
   newProjectChat,
   openDecisions,
   openProject,
   openScreenedProject,
   outcomeOf,
   sayInChat,
+  SCREEN_PROMPT,
   screeningTurn,
   waitForShownAsk,
 } from "../steps/decision-helper.ts"
@@ -102,6 +104,13 @@ export default story(
         .waitFor({ state: "visible", timeout: STEP_MS })
       assert.equal(await view.locator("[data-decisions-row]").count(), 0)
       assert.deepEqual(window.errors(), [])
+
+      await waitFor(
+        async () => helperPrompts(await claude.frames(), SCREEN_PROMPT).length,
+        (prompts) => prompts === 1,
+        abort,
+        "the helper to take up the ask before the gateway restarts",
+      )
 
       let loads = 0
       page.on("load", () => {

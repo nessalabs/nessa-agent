@@ -6,7 +6,12 @@ import {
   type LibraryApi,
 } from "@nessa/client"
 import { cloudChangesMs, type Follow } from "../../../cloud/adapters/gateway/follow"
-import { CloudRefused, refusalOf, type CloudRefusal } from "../../../cloud/model/refusal"
+import {
+  CloudRefused,
+  inRun,
+  refusalOf,
+  type CloudRefusal,
+} from "../../../cloud/model/refusal"
 import type { ArtifactSource } from "../../../workspace/application/ports"
 import type { FolderSource } from "../../application/ports"
 import type { FolderChange, LibraryFolder } from "../../model/library-folders"
@@ -217,8 +222,11 @@ const refusals: Readonly<Record<LibraryErrorCode, CloudRefusal>> = {
 
 function refusalFrom(cause: unknown): CloudRefusal {
   if (!(cause instanceof NessaLibraryError)) return refusalOf(cause)
-  if (cause.refusal !== undefined) return refusals[cause.refusal]
-  return { kind: cause.isMalformed ? "malformed" : "unanswered" }
+  const refusal: CloudRefusal =
+    cause.refusal === undefined
+      ? { kind: cause.isMalformed ? "malformed" : "unanswered" }
+      : refusals[cause.refusal]
+  return inRun(refusal, cause.runId)
 }
 
 async function answered<Answer>(ask: () => Promise<Answer>): Promise<Answer> {

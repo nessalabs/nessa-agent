@@ -30,7 +30,7 @@ import {
 } from "../../devices/model/introduced-phones"
 import { AllowPhoneDialog } from "../../devices/ui/allow-phone-dialog"
 import { DesktopIcon } from "../../ui/icons"
-import { linkedOn } from "../../model/linked-device"
+import { ago, dayOf } from "../../model/when"
 import type { LinkedDevicesGateway } from "../adapters/linked-devices-gateway"
 import {
   approvable,
@@ -614,11 +614,12 @@ function ReviewRow({
   state: LinkedDevicesState
   onReview: (phone: IntroducedPhone) => void
 }) {
+  const now = useNow(30_000)
   return (
     <SettingsRow
       className="settings-row"
       label={phone.deviceName}
-      detail={allowPhoneText.waiting}
+      detail={allowPhoneText.requested(ago(phone.requestedAtMs, now))}
       data-invitation={phone.invitationId}
       data-introduced
       control={
@@ -733,7 +734,7 @@ function DeviceRow({
 }) {
   const confirming = state.confirmRevoke === device.credentialId
   const ready = canAct(state)
-  const issued = linkedOn(device.issuedAt)
+  const issued = dayOf(device.issuedAt * 1000, useNow(60_000))
   return (
     <SettingsRow
       className="settings-row"

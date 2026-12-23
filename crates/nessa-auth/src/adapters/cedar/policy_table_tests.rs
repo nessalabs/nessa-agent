@@ -8,6 +8,10 @@ use crate::domain::{
     PrincipalKind, ResourceId,
 };
 use nessa_policy_table::{Change, Decision as Table, Row};
+use nessa_types::app_rights::{
+    AppMethodRight, AppRight, AppRightAccess as Access, AppRightGroup as Group,
+    AppRightReach as Reach,
+};
 
 const ORG: &str = "organization-1";
 const GATEWAY: &str = "gateway-1";
@@ -74,11 +78,27 @@ fn app_actor() -> Actor {
     }
 }
 
-fn app_call(method: &str, capabilities: &[&str], asks: &[&str]) -> Target {
+const CREATES_CHAT: (Group, Access) = (Group::Chats, Access::Change);
+const CREATES_ISSUE: (Group, Access) = (Group::Issues, Access::Change);
+
+fn app_call(
+    (group, access): (Group, Access),
+    reach: Reach,
+    rights: &[AppRight],
+    asks: &[&str],
+) -> Target {
     Target {
         call: Some(AppCall {
-            method: method.to_owned(),
-            capabilities: capabilities.iter().map(|each| (*each).to_owned()).collect(),
+            method: "any.method".to_owned(),
+            rights: rights.to_vec(),
+            need: Some((
+                AppMethodRight {
+                    group,
+                    access,
+                    reach,
+                },
+                reach,
+            )),
             asks: asks.iter().map(|each| (*each).to_owned()).collect(),
             usage: None,
         }),
@@ -90,7 +110,8 @@ fn app_use(method: &str, conversations: u64, running: u64, starts_run: bool) -> 
     Target {
         call: Some(AppCall {
             method: method.to_owned(),
-            capabilities: vec![],
+            rights: vec![],
+            need: None,
             asks: vec![],
             usage: Some(AppCallUsage {
                 conversations,
@@ -589,54 +610,56 @@ fn session_rows(rows: &mut Vec<Row<Ask>>) {
     }
 }
 
-const APP_CALLS: [(&str, &[&str]); 11] = [
-    ("list", &["conversation.list"]),
-    (
-        "read",
-        &[
-            "conversation.read",
-            "conversation.readEarlier",
-            "conversation.receipt",
-            "conversation.messageStatus",
-        ],
-    ),
-    ("create", &["conversation.create"]),
-    ("subscribe", &["conversation.observe"]),
-    ("stop", &["conversation.stop"]),
-    ("send", &["conversation.send", "conversation.steer"]),
-    ("issues", &["issue.create", "issue.list", "issue.read"]),
-    ("artifacts", &["artifact.save"]),
-    ("tabs", &["tab.open"]),
-    ("tabs", &["reference.open"]),
-    (
-        "records",
-        &[
-            "record.list",
-            "record.read",
-            "record.write",
-            "record.delete",
-        ],
-    ),
-];
+fn admits(right: AppRight, (group, access): (Group, Access), reach: Reach) -> bool {
+    right.covers().is_none_or(|held| {
+        held.group == group
+            && (held.access == access || held.access == Access::Change)
+            && (held.reach == reach || held.reach == Reach::Everywhere)
+    })
+}
 
 fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
     let call = |actor: Actor, target: Target| Ask::Actor(actor, "appCredential.call", target);
-    for (capability, methods) in APP_CALLS {
-        let others: Vec<&'static str> = APP_CALLS
-            .iter()
-            .map(|(other, _)| *other)
-            .filter(|other| *other != capability)
-            .collect();
-        for method in methods.iter().copied() {
-            rows.push(allow(
-                "app-calls-its-capability",
-                call(app_actor(), app_call(method, &[capability], &[])),
-            ));
-            rows.push(deny(
-                "app-calls-its-capability",
-                call(app_actor(), app_call(method, &others, &[])),
+    for right in AppRight::ALL {
+        for asked in AppRight::ALL {
+            let Some(AppMethodRight {
+                group,
+                access,
+                reach,
+            }) = asked.covers()
+            else {
+                assert_eq!(right.includes(asked), right == asked);
+                continue;
+            };
+            let need = (group, access);
+            assert_eq!(right.includes(asked), admits(right, need, reach));
+            let row = if admits(right, need, reach) {
+                allow
+            } else {
+                deny
+            };
+            rows.push(row(
+                "app-calls-its-right",
+                call(app_actor(), app_call(need, reach, &[right], &[])),
             ));
         }
+        let Some(AppMethodRight {
+            group,
+            access,
+            reach,
+        }) = right.covers()
+        else {
+            continue;
+        };
+        let need = (group, access);
+        let others: Vec<AppRight> = AppRight::ALL
+            .into_iter()
+            .filter(|other| !admits(*other, need, reach))
+            .collect();
+        rows.push(deny(
+            "app-calls-its-right",
+            call(app_actor(), app_call(need, reach, &others, &[])),
+        ));
         for refused in [
             Actor {
                 active: false,
@@ -652,336 +675,165 @@ fn app_call_rows(rows: &mut Vec<Row<Ask>>) {
             },
         ] {
             rows.push(deny(
-                "app-calls-its-capability",
-                call(refused, app_call(methods[0], &[capability], &[])),
+                "app-calls-its-right",
+                call(refused, app_call(need, reach, &[right], &[])),
             ));
         }
         rows.push(deny(
-            "app-calls-its-capability",
+            "app-method-without-a-right",
             call(
                 app_actor(),
-                app_call("conversation.delete", &[capability], &[]),
+                Target {
+                    call: Some(AppCall {
+                        method: "conversation.delete".to_owned(),
+                        rights: vec![right],
+                        need: None,
+                        asks: vec![],
+                        usage: None,
+                    }),
+                    ..gateway()
+                },
             ),
         ));
     }
-    for asked in ["fullAccess", "channel", "environment", "linkedFiles"] {
+    rows.push(deny(
+        "app-method-without-a-right",
+        call(app_actor(), gateway()),
+    ));
+}
+
+fn app_ask_rows(rows: &mut Vec<Row<Ask>>) {
+    let call = |target: Target| Ask::Actor(app_actor(), "appCredential.call", target);
+    for asked in ["environment", "linkedFiles"] {
         rows.push(deny(
             "app-asks-refused",
-            call(
-                app_actor(),
-                app_call("conversation.list", &["list"], &[asked]),
-            ),
+            call(app_call(CREATES_CHAT, Reach::Own, &AppRight::ALL, &[asked])),
         ));
     }
-    rows.push(deny("app-asks-refused", call(app_actor(), gateway())));
-    rows.push(allow(
-        "app-own-project-with-tabs",
-        call(
-            app_actor(),
-            app_call("conversation.create", &["create", "tabs"], &["ownProject"]),
+    let without = |left_out: AppRight| {
+        AppRight::ALL
+            .into_iter()
+            .filter(|right| !right.includes(left_out))
+            .collect::<Vec<_>>()
+    };
+    for reach in [Reach::Own, Reach::Everywhere] {
+        for right in [AppRight::ChatsChangeEverywhere, AppRight::Everything] {
+            rows.push(allow(
+                "app-full-access",
+                call(app_call(CREATES_CHAT, reach, &[right], &["fullAccess"])),
+            ));
+        }
+    }
+    for (rule, need, asked) in [
+        (
+            "app-saves-where-it-starts-chats",
+            (Group::Artifacts, Access::Change),
+            "startChat",
         ),
-    ));
-    rows.push(deny(
-        "app-own-project-with-tabs",
-        call(
-            app_actor(),
-            app_call("conversation.create", &["create"], &["ownProject"]),
-        ),
-    ));
-    rows.push(deny(
-        "app-own-project-with-tabs",
-        call(
-            app_actor(),
-            app_call(
-                "conversation.create",
-                &["create", "issues"],
-                &["ownProject"],
-            ),
-        ),
-    ));
-    rows.push(allow(
-        "app-issues-in-own-project",
-        call(
-            app_actor(),
-            app_call("issue.create", &["issues"], &["ownProject"]),
-        ),
-    ));
-    rows.push(deny(
-        "app-issues-in-own-project",
-        call(
-            app_actor(),
-            app_call("issue.create", &["issues", "tabs"], &["channel"]),
-        ),
-    ));
-    for method in ["issue.list", "issue.read"] {
+        ("app-lead-in-own-project", CREATES_ISSUE, "startLead"),
+    ] {
         rows.push(allow(
-            "app-issues-in-own-project",
-            call(app_actor(), app_call(method, &["issues"], &["ownProject"])),
-        ));
-        rows.push(deny(
-            "app-issues-in-own-project",
-            call(app_actor(), app_call(method, &["tabs"], &["ownProject"])),
-        ));
-    }
-    for method in ["issue.create", "issue.list", "issue.read"] {
-        rows.push(allow(
-            "app-all-issues-asked-for",
-            call(
-                app_actor(),
-                app_call(method, &["issues", "allIssues"], &["otherProject"]),
-            ),
-        ));
-        rows.push(deny(
-            "app-all-issues-asked-for",
-            call(
-                app_actor(),
-                app_call(method, &["issues"], &["otherProject"]),
-            ),
+            rule,
+            call(app_call(
+                need,
+                Reach::Own,
+                &[AppRight::Everything],
+                &[asked],
+            )),
         ));
     }
     rows.push(deny(
-        "app-all-issues-asked-for",
-        call(
-            app_actor(),
-            app_call(
-                "conversation.list",
-                &["list", "issues", "allIssues"],
-                &["otherProject"],
-            ),
-        ),
+        "app-full-access",
+        call(app_call(
+            CREATES_CHAT,
+            Reach::Own,
+            &without(AppRight::ChatsChangeEverywhere),
+            &["fullAccess"],
+        )),
     ));
+    let saves = |rights: &[AppRight]| {
+        let saves = (Group::Artifacts, Access::Change);
+        call(app_call(saves, Reach::Everywhere, rights, &["startChat"]))
+    };
     rows.push(allow(
+        "app-saves-where-it-starts-chats",
+        saves(&[
+            AppRight::ArtifactsChangeEverywhere,
+            AppRight::ChatsChangeEverywhere,
+        ]),
+    ));
+    for missing in [
+        AppRight::ArtifactsChangeEverywhere,
+        AppRight::ChatsChangeEverywhere,
+    ] {
+        rows.push(deny(
+            "app-saves-where-it-starts-chats",
+            saves(&without(missing)),
+        ));
+    }
+    for chats in [AppRight::ChatsChange, AppRight::ChatsChangeEverywhere] {
+        rows.push(allow(
+            "app-lead-in-own-project",
+            call(app_call(
+                CREATES_ISSUE,
+                Reach::Own,
+                &[AppRight::IssuesChange, chats],
+                &["startLead"],
+            )),
+        ));
+    }
+    rows.push(deny(
         "app-lead-in-own-project",
-        call(
-            app_actor(),
-            app_call(
-                "issue.create",
-                &["issues", "tabs"],
-                &["ownProject", "startLead"],
-            ),
-        ),
+        call(app_call(
+            CREATES_ISSUE,
+            Reach::Everywhere,
+            &AppRight::ALL,
+            &["startLead"],
+        )),
     ));
-    for (method, capabilities, asks) in [
-        (
-            "issue.create",
-            &["issues"][..],
-            &["ownProject", "startLead"][..],
-        ),
-        (
-            "issue.create",
-            &["tabs"][..],
-            &["ownProject", "startLead"][..],
-        ),
-        ("issue.create", &["issues", "tabs"][..], &["startLead"][..]),
-        (
-            "issue.create",
-            &["issues", "tabs", "allIssues"][..],
-            &["otherProject", "startLead"][..],
-        ),
-        (
-            "issue.list",
-            &["issues", "tabs"][..],
-            &["ownProject", "startLead"][..],
-        ),
+    for rights in [
+        &[AppRight::IssuesChange, AppRight::ChatsReadEverywhere][..],
+        &[AppRight::ChatsChange, AppRight::IssuesRead][..],
     ] {
         rows.push(deny(
             "app-lead-in-own-project",
-            call(app_actor(), app_call(method, capabilities, asks)),
+            call(app_call(CREATES_ISSUE, Reach::Own, rights, &["startLead"])),
         ));
     }
-}
-
-fn app_chat_access_rows(rows: &mut Vec<Row<Ask>>) {
-    let call = |actor: Actor, target: Target| Ask::Actor(actor, "appCredential.call", target);
-    let reads = [
-        "conversation.list",
-        "conversation.read",
-        "conversation.readEarlier",
-        "conversation.receipt",
-        "conversation.messageStatus",
-        "conversation.observe",
-    ];
-    let changes = [
-        "conversation.create",
-        "conversation.stop",
-        "conversation.send",
-        "conversation.steer",
-        "conversation.fork",
-    ];
-    for method in reads.into_iter().chain(changes) {
-        rows.push(allow(
-            "app-all-chats",
-            call(app_actor(), app_call(method, &["allChats"], &[])),
-        ));
-    }
-    for method in reads {
-        rows.push(allow(
-            "app-read-others",
-            call(app_actor(), app_call(method, &["readOthers"], &[])),
-        ));
-    }
-    for method in changes {
-        rows.push(deny(
-            "app-read-others",
-            call(app_actor(), app_call(method, &["readOthers"], &[])),
-        ));
-    }
-    for method in [
-        "conversation.answer",
-        "conversation.setApprovalMode",
-        "conversation.delete",
-        "issue.list",
-    ] {
-        rows.push(deny(
-            "app-all-chats",
-            call(app_actor(), app_call(method, &["allChats"], &[])),
-        ));
-    }
-    for refused in [
-        Actor {
-            active: false,
-            ..app_actor()
-        },
-        Actor {
-            issuance: IssuanceCause::AdminIssue,
-            ..app_actor()
-        },
-        Actor {
-            grants: vec![],
-            ..app_actor()
-        },
-    ] {
-        rows.push(deny(
-            "app-all-chats",
-            call(refused, app_call("conversation.fork", &["allChats"], &[])),
-        ));
-    }
-    rows.push(deny(
-        "app-all-chats",
-        call(
-            app_actor(),
-            app_call(
-                "conversation.fork",
-                &[
-                    "list",
-                    "read",
-                    "create",
-                    "send",
-                    "stop",
-                    "subscribe",
-                    "readOthers",
-                ],
-                &[],
-            ),
-        ),
-    ));
-    for asked in ["channel", "fullAccess", "ownProject"] {
-        rows.push(allow(
-            "app-all-chats-starts",
-            call(
-                app_actor(),
-                app_call("conversation.create", &["allChats"], &[asked]),
-            ),
-        ));
-        rows.push(deny(
-            "app-all-chats-starts",
-            call(
-                app_actor(),
-                app_call("conversation.create", &["create", "readOthers"], &[asked]),
-            ),
-        ));
-        rows.push(deny(
-            "app-all-chats-starts",
-            call(
-                app_actor(),
-                app_call("conversation.send", &["allChats"], &[asked]),
-            ),
-        ));
-    }
-    for asked in ["environment", "linkedFiles"] {
-        rows.push(deny(
-            "app-all-chats-starts",
-            call(
-                app_actor(),
-                app_call("conversation.create", &["allChats"], &[asked]),
-            ),
-        ));
-    }
-}
-
-fn app_save_rows(rows: &mut Vec<Row<Ask>>) {
-    let call = |actor: Actor, target: Target| Ask::Actor(actor, "appCredential.call", target);
-    rows.push(allow(
-        "app-saves-in-own-project",
-        call(
-            app_actor(),
-            app_call("artifact.save", &["artifacts"], &["ownProject"]),
-        ),
-    ));
-    for (capabilities, asks) in [
-        (&["artifacts"][..], &["otherProject"][..]),
-        (
-            &["artifacts", "issues", "allIssues"][..],
-            &["otherProject"][..],
-        ),
-        (&["artifacts"][..], &["channel"][..]),
-        (&["artifacts"][..], &["ownProject", "startLead"][..]),
-        (&["tabs", "issues"][..], &["ownProject"][..]),
-    ] {
-        rows.push(deny(
-            "app-saves-in-own-project",
-            call(app_actor(), app_call("artifact.save", capabilities, asks)),
-        ));
-    }
-    rows.push(deny(
-        "app-saves-in-own-project",
-        call(
-            app_actor(),
-            app_call("conversation.create", &["artifacts"], &["ownProject"]),
-        ),
-    ));
 }
 
 fn app_tab_rows(rows: &mut Vec<Row<Ask>>) {
-    let call = |method: &str, capabilities: &[&str], asks: &[&str]| {
+    let call = |rights: &[AppRight], asks: &[&str]| {
         Ask::Actor(
             app_actor(),
             "appCredential.call",
-            app_call(method, capabilities, asks),
+            app_call((Group::Workspace, Access::Change), Reach::Own, rights, asks),
         )
     };
-    for ask in ["webPage", "ownProject"] {
-        rows.push(allow(
-            "app-opens-its-tabs",
-            call("tab.open", &["tabs"], &[ask]),
-        ));
-        rows.push(deny(
-            "app-opens-its-tabs",
-            call(
-                "tab.open",
-                &["create", "read", "artifacts", "issues"],
-                &[ask],
-            ),
-        ));
+    let opens = |right: &AppRight| right.includes(AppRight::WorkspaceChange);
+    for right in AppRight::ALL {
+        for asks in [&["webPage"][..], &[]] {
+            let row = if opens(&right) { allow } else { deny };
+            rows.push(row("app-opens-its-tabs", call(&[right], asks)));
+        }
     }
-    for ask in ["otherProject", "channel", "startLead"] {
+    rows.push(deny(
+        "app-opens-its-tabs",
+        call(&AppRight::ALL, &["otherChat"]),
+    ));
+    for need in [CREATES_CHAT, CREATES_ISSUE] {
         rows.push(deny(
             "app-opens-its-tabs",
-            call(
-                "tab.open",
-                &["tabs", "issues", "allIssues", "readOthers"],
-                &[ask],
+            Ask::Actor(
+                app_actor(),
+                "appCredential.call",
+                app_call(
+                    need,
+                    Reach::Own,
+                    &[AppRight::ChatsChange, AppRight::IssuesChange],
+                    &["webPage"],
+                ),
             ),
-        ));
-    }
-    for (method, capability) in [
-        ("conversation.create", "create"),
-        ("issue.create", "issues"),
-        ("artifact.save", "artifacts"),
-    ] {
-        rows.push(deny(
-            "app-opens-its-tabs",
-            call(method, &[capability, "tabs"], &["webPage"]),
         ));
     }
 }
@@ -1014,7 +866,7 @@ fn app_use_rows(rows: &mut Vec<Row<Ask>>) {
     ));
     rows.push(deny(
         "app-within-limits",
-        using(app_call("conversation.read", &["read"], &[])),
+        using(app_call(CREATES_CHAT, Reach::Own, &AppRight::ALL, &[])),
     ));
     for refused in [
         Actor {
@@ -1103,8 +955,7 @@ fn table() -> Vec<Row<Ask>> {
     issue_rows(&mut rows);
     session_rows(&mut rows);
     app_call_rows(&mut rows);
-    app_chat_access_rows(&mut rows);
-    app_save_rows(&mut rows);
+    app_ask_rows(&mut rows);
     app_tab_rows(&mut rows);
     app_use_rows(&mut rows);
     standing_rows(&mut rows);
@@ -1235,8 +1086,13 @@ fn spec_authz_005_app_session_enters() {
 }
 
 #[test]
-fn spec_authz_006_app_calls_its_capability() {
-    holds("app-calls-its-capability");
+fn spec_appright_002_an_app_calls_what_its_rights_name_and_nothing_else() {
+    holds("app-calls-its-right");
+}
+
+#[test]
+fn spec_appright_001_a_method_that_names_no_right_is_not_an_apps() {
+    holds("app-method-without-a-right");
 }
 
 #[test]
@@ -1250,33 +1106,23 @@ fn spec_authz_006_app_within_limits() {
 }
 
 #[test]
-fn spec_plugin_003_an_app_saves_an_artifact_only_in_its_own_project_with_artifacts() {
-    holds("app-saves-in-own-project");
-}
-
-#[test]
-fn spec_apptab_001_an_app_opens_only_pages_and_its_own_projects_tabs_with_tabs() {
+fn spec_apptab_001_an_app_opens_only_pages_and_its_own_projects_tabs_with_workspace_change() {
     holds("app-opens-its-tabs");
 }
 
 #[test]
-fn spec_plugin_003_an_app_starts_a_lead_only_in_its_own_project_with_issues_and_tabs() {
+fn spec_plugin_003_an_app_starts_a_lead_only_in_its_own_project_with_issues_and_chats() {
     holds("app-lead-in-own-project");
 }
 
 #[test]
-fn spec_appchats_003_only_an_app_with_all_chats_changes_or_forks_a_persons_chats() {
-    holds("app-all-chats");
+fn spec_appright_010_an_app_saves_in_another_project_only_where_it_starts_chats() {
+    holds("app-saves-where-it-starts-chats");
 }
 
 #[test]
-fn spec_appchats_003_an_app_with_all_chats_starts_in_any_project_and_at_full_access() {
-    holds("app-all-chats-starts");
-}
-
-#[test]
-fn spec_appchats_003_an_app_that_reads_others_changes_nothing() {
-    holds("app-read-others");
+fn spec_appchats_003_only_an_app_that_changes_every_chat_starts_one_at_full_access() {
+    holds("app-full-access");
 }
 
 const ROLE_CLOSED: &str =
@@ -1291,32 +1137,20 @@ fn every_access_policy_mutant_breaks_a_row() {
     let dropped = |condition: &str| Change::OperandDropped(0, condition.to_owned());
     let unguarded =
         |policy, attribute: &str| (policy, dropped(&format!("resource has {attribute}")));
-    let mut invalid = vec![
+    let invalid = vec![
         unguarded("app_credential.owner_only", "ownerMembershipId"),
         unguarded("nessa_account.its_person_only", "accountPerson"),
         unguarded("app_call.shape", "appAsks"),
+        unguarded("app_call.shape", "appRights"),
+        unguarded("app_call.right", "appRights"),
+        unguarded("app_call.right", "appGroup"),
+        unguarded("app_call.right", "appAccess"),
+        unguarded("app_call.right", "appReach"),
         unguarded("app_use.limits", "appMethod"),
         unguarded("app_use.limits", "appConversations"),
         unguarded("app_use.limits", "appRunning"),
         unguarded("app_use.limits", "appStartsRun"),
     ];
-    for policy in [
-        "app_call.list",
-        "app_call.read",
-        "app_call.create",
-        "app_call.subscribe",
-        "app_call.stop",
-        "app_call.send",
-        "app_call.fork",
-        "app_call.issues",
-        "app_call.artifacts",
-        "app_call.tabs",
-        "app_call.records",
-        "app_call.references",
-    ] {
-        invalid.push(unguarded(policy, "appCapabilities"));
-        invalid.push(unguarded(policy, "appMethod"));
-    }
     let either_role = r#"(principal.role == "member" || principal.role == "admin")"#;
     let equivalent = [
         ("server.read", dropped(either_role), ROLE_CLOSED),

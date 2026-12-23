@@ -307,7 +307,6 @@ export function AddGateway({
             className="devices-primary"
             variant="inverse"
             size="30"
-            shape="pill"
             type="submit"
             disabled={busy || ((samePerson || recovering) && !token.trim())}
           >
@@ -318,7 +317,6 @@ export function AddGateway({
               <Button
                 variant="tinted"
                 size="30"
-                shape="pill"
                 type="button"
                 disabled={busy}
                 onClick={() => {
@@ -331,7 +329,6 @@ export function AddGateway({
               <Button
                 variant="tinted"
                 size="30"
-                shape="pill"
                 type="button"
                 disabled={busy}
                 onClick={() => {
@@ -346,7 +343,6 @@ export function AddGateway({
             <Button
               variant="tinted"
               size="30"
-              shape="pill"
               type="button"
               disabled={busy}
               onClick={() => {
@@ -369,7 +365,6 @@ export function AddGateway({
                 className="devices-primary"
                 variant="inverse"
                 size="30"
-                shape="pill"
                 disabled={!canCreate}
                 onClick={() =>
                   void run(async () => {
@@ -389,7 +384,6 @@ export function AddGateway({
           <Button
             variant="tinted"
             size="30"
-            shape="pill"
             disabled={busy}
             onClick={() => void run(() => readPending())}
           >
@@ -400,7 +394,6 @@ export function AddGateway({
               key={bytesToHex(each.invitationId)}
               variant="tinted"
               size="30"
-              shape="pill"
               disabled={busy}
               onClick={() =>
                 void run(async () => {
@@ -476,7 +469,6 @@ export function AddGateway({
                     className="devices-primary"
                     variant="inverse"
                     size="30"
-                    shape="pill"
                     disabled={!fingerprint}
                     aria-disabled={busy || !fingerprint}
                     onClick={() => {
@@ -506,7 +498,6 @@ export function AddGateway({
               <Button
                 variant="tinted"
                 size="30"
-                shape="pill"
                 aria-disabled={busy}
                 onClick={() => {
                   if (busy) return
@@ -529,7 +520,6 @@ export function AddGateway({
         <Button
           variant="tinted"
           size="30"
-          shape="pill"
           onClick={() => {
             retire()
             setSignedIn(false)

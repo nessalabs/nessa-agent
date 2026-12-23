@@ -228,7 +228,7 @@ export const selectionScreens = [
     await shield(composerControls.accessValue.ask).hover()
     await page
       .locator(`${css.tooltip}[data-shown]`)
-      .getByText("This conversation uses Ask for approval.")
+      .getByText("This chat uses Ask for approval.")
       .waitFor()
   }),
   screen(

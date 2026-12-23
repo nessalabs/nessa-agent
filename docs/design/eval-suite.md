@@ -163,6 +163,15 @@ toolchain, the Rust cache, Node, the pnpm install, and the gateway built with
 everywhere, and a phase whose capability needs a build, a browser or a
 service adds it there once.
 
+`eval.yml` runs the `enterprise` area as root, because a sandbox gets its own
+network, processes and users. The step hands its variables to root by name and
+value, because not every `sudo` can keep the whole environment. The area's
+`ci.json` requires `world.postgres` and `world.sandbox.root` in the `merge`,
+`full` and `nightly` tiers, so a runner without root or a database fails the area
+instead of leaving those checks unreached. The other sandbox checks in the area
+then drop to an unprivileged user themselves. The `pr` tier runs without root and
+reports them as not reached.
+
 The `pr` tier runs with `--changed-from` on pull requests and every area on
 pushes; its step bound is
 the sum of the areas' `pr` budgets plus `EVAL_HEADROOM_MINUTES`, held by
@@ -532,10 +541,9 @@ links (its normal dependencies, read from `cargo metadata`) is marked in
 `clock-clean/` or bound in `CLOCK_BOUND` (`src/capabilities.ts`), and the
 `sim-clock` feature of `nessa-timer` is no longer empty. A bound crate reads a
 time no warp can move; its `CLOCK_BOUND` entry says what, which warps that
-breaks, and which capabilities run the code, or that every world does. A warp
-a bound crate breaks in every world is absent; one it breaks only beside some
-capabilities makes a check that needs both "not reached" with the crate as its
-reason (`warpClash`). A world warps only the kinds it named in its needs, so
+breaks, and which capabilities run the code. A check that needs such a warp
+beside one of those capabilities is "not reached" with the crate as its reason
+(`warpClash`). A world warps only the kinds it named in its needs, so
 that check covers every warp it can make. A test holds the table to the time scanner: a bound crate must
 still have a read the scanner reports and no clean marker. A T0 pull request adds an empty file named after its crate. Until T0 turns the clippy
 `disallowed-methods` list to deny, `census/time-sources.mjs` holds each marker;
@@ -636,8 +644,9 @@ or action other than `.github/actions/eval-world` that builds with
 `nessa-server/eval`.
 
 **One reader of the control folder.** `nessa-eval-control` is the only Rust
-code that reads `$NESSA_EVAL_CONTROL`. `nessa server` starts it before it
-serves; other subcommands (`auth init` during provisioning) do not. A thread
+code that reads `$NESSA_EVAL_CONTROL`. `nessa server` and
+`nessa enterprise serve` start it before they serve; other subcommands
+(`auth init` during provisioning) do not. A thread
 polls `clock.jsonl` and `faults.json` every 10 ms of `clock::os` time, applies
 what changed, and then writes what it applied to `seen/<process>.json`
 (`NESSA_EVAL_PROCESS`, `gateway` by default), by writing a temporary file and
@@ -842,8 +851,8 @@ What the census changed in the plan:
   the owner, and an area that finds two owners reports it as a product bug.
 - Several audit records order only by time or by a counter that restarts per
   process. Invariants over them order within one process only.
-- The egress ledger keeps time in the database, so budget stories set its
-  store clock rather than warp.
+- On Postgres the egress ledger keeps the database's time, which no warp moves;
+  on SQLite it keeps the gateway's, which a wall warp does.
 - Every one of the 177 Cedar policies already has an `@id`. Seven evaluators
   build from a constant or a static, not from a string.
 - Running the backup inventory policy through `nessa-policy-table` showed that

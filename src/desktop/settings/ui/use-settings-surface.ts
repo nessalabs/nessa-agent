@@ -15,6 +15,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from "react"
+import { hasNativeHost } from "../../../host"
 import type { HostKind } from "../../../host/features"
 import { holdStill, slideFrom } from "../../adapters/hold-still"
 import { isMac } from "../../adapters/platform"
@@ -199,6 +200,7 @@ export function useSettingsSurface({
       const gates: Record<SettingsGate, boolean> = {
         usage: usageShown,
         "mock-agents": mockAgentsShown,
+        setup: hasNativeHost(),
       }
       return gates[gate]
     },

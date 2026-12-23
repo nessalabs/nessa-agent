@@ -22,3 +22,5 @@ crates/nessa-cloud-contract/generated/* text eol=lf linguist-generated=true
 # These run and are compared byte for byte; keep them LF on every host.
 crates/nessa-shared-docs/app-script/*.js text eol=lf linguist-generated=true
 crates/nessa-shared-docs/app-script/*.json text eol=lf linguist-generated=true
+# The gateway embeds Modal's client; keep its bytes the ones the build made.
+crates/nessa-compute/src/infrastructure/modal/helper.mjs text eol=lf linguist-generated=true -diff

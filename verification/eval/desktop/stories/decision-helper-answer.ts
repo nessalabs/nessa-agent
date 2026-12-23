@@ -113,7 +113,7 @@ export default story(
         .click({ timeout: STEP_MS })
       await settings
         .locator("[data-decisions-projects]")
-        .getByRole("button", { name: `#${PROJECT}`, exact: true })
+        .getByRole("button", { name: PROJECT, exact: true })
         .click({ timeout: STEP_MS })
       const easy = settings.locator("[data-decisions-helper-easy]")
       await easy.click({ timeout: STEP_MS })

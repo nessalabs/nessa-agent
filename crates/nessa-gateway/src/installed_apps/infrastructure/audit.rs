@@ -7,6 +7,7 @@ use std::{io::Write, path::PathBuf, sync::Arc};
 
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{create_directory, sync_directory, PrivateTempFile};
+use nessa_telemetry::{Fact, Run};
 use serde_json::{json, Value};
 
 use nessa_apps_core::setup::SetupStep;
@@ -120,31 +121,34 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             permission,
             before,
             on,
+            also,
         } => (
             "requested",
             "app_permission",
-            json!({ "permission": permission, "before": switch(*before), "after": switch(*on) }),
+            json!({ "permission": permission, "also": also, "before": switch(*before), "after": switch(*on) }),
         ),
         AppsEvent::PermissionChanged {
             permission,
             before,
             on,
+            also,
             generation,
         } => (
             "permission_changed",
             "app_permission",
-            json!({ "permission": permission, "before": switch(*before), "after": switch(*on), "generation": generation }),
+            json!({ "permission": permission, "also": also, "before": switch(*before), "after": switch(*on), "generation": generation }),
         ),
         AppsEvent::PermissionChangeFailed {
             permission,
             before,
             on,
+            also,
             reason,
             stored,
         } => (
             "failed",
             "app_permission",
-            json!({ "permission": permission, "before": switch(*before), "asked": switch(*on), "after": switch(if *stored { *on } else { *before }), "reason": reason }),
+            json!({ "permission": permission, "also": also, "before": switch(*before), "asked": switch(*on), "after": switch(if *stored { *on } else { *before }), "reason": reason }),
         ),
         AppsEvent::SetupStepped { step, made } => (
             match step {
@@ -263,6 +267,19 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
             "app_trust",
             json!({ "installId": install_id, "packageVersion": package_version, "before": before, "after": after }),
         ),
+        AppsEvent::PermissionsRenamed {
+            install_id,
+            requested,
+            turned_off,
+        } => (
+            "permissions_renamed",
+            "app_permission",
+            json!({
+                "installId": install_id,
+                "before": { "requested": requested.0, "turnedOff": turned_off.0 },
+                "after": { "requested": requested.1, "turnedOff": turned_off.1 },
+            }),
+        ),
         AppsEvent::SourceBlockRequested {
             source,
             before,
@@ -349,7 +366,108 @@ impl AppsAudit for DurableAppsAudit {
                     && same_record(&path, phase, &value) => {}
             Err(_) => return Err(AuditUnavailable),
         }
-        sync_directory(&self.directory).map_err(|_| AuditUnavailable)
+        sync_directory(&self.directory).map_err(|_| AuditUnavailable)?;
+        Run::here().raise(fact(record));
+        Ok(())
+    }
+}
+
+fn fact(record: &AppsRecord) -> Fact {
+    let named = |name| {
+        let fact = Fact::new(name);
+        match &record.cause {
+            AppsCause::CallerRequested => fact.word("cause", "caller_requested"),
+            AppsCause::SourceBlocked { .. } => fact.word("cause", "source_blocked"),
+            AppsCause::StoreUpgraded => return fact.word("cause", "store_upgraded"),
+        }
+        .id("request", &record.operation_id)
+    };
+    let failed = |name, reason| named(name).word("failure", reason);
+    match &record.event {
+        AppsEvent::InstallRequested { trust, .. } => {
+            named("app.install_requested").word("trust", trust)
+        }
+        AppsEvent::Installed { .. } => named("app.installed"),
+        AppsEvent::InstallFailed { reason } => failed("app.install_failed", reason),
+        AppsEvent::UpdateAsked { trust, .. } => named("app.update_asked").word("trust", trust),
+        AppsEvent::UpdateRequested {
+            trust, approved_by, ..
+        } => named("app.update_requested")
+            .word("trust", trust)
+            .word("approvedBy", approver_name(*approved_by)),
+        AppsEvent::Updated { .. } => named("app.updated"),
+        AppsEvent::UpdateFailed { reason, .. } => failed("app.update_failed", reason),
+        AppsEvent::UninstallRequested { .. } => named("app.uninstall_requested"),
+        AppsEvent::Uninstalled => named("app.uninstalled"),
+        AppsEvent::UninstallFailed { reason } => failed("app.uninstall_failed", reason),
+        AppsEvent::PermissionChangeRequested { permission, on, .. } => {
+            named("app.permission_change_requested")
+                .word("permission", permission)
+                .word("to", switch(*on))
+        }
+        AppsEvent::PermissionChanged { permission, on, .. } => named("app.permission_changed")
+            .word("permission", permission)
+            .word("to", switch(*on)),
+        AppsEvent::PermissionChangeFailed {
+            permission,
+            before,
+            on,
+            reason,
+            stored,
+            ..
+        } => failed("app.permission_change_failed", reason)
+            .word("permission", permission)
+            .word("after", switch(if *stored { *on } else { *before })),
+        AppsEvent::SetupStepped { step, .. } => {
+            named("app.setup_step_reached").word("step", step_name(*step))
+        }
+        AppsEvent::SetupFailed { reason } => failed("app.setup_failed", reason),
+        AppsEvent::RecordDeleteRequested { .. } => named("app.record_delete_requested"),
+        AppsEvent::RecordDeleted { .. } => named("app.record_deleted"),
+        AppsEvent::RecordDeleteFailed { reason, .. } => failed("app.record_delete_failed", reason),
+        AppsEvent::CredentialIssued { .. } => named("app.credential_issued"),
+        AppsEvent::CredentialsRevoked { revoked } => {
+            named("app.credentials_revoked").number("count", *revoked as u64)
+        }
+        AppsEvent::ConversationsStopped => named("app.conversations_stopped"),
+        AppsEvent::ConversationsErased => named("app.conversations_erased"),
+        AppsEvent::ProjectRemoved { chats, .. } => {
+            named("app.project_removed").number("chats", *chats)
+        }
+        AppsEvent::MountChangeRequested { sidebar, .. } => {
+            named("app.mount_change_requested").word("to", switch(*sidebar))
+        }
+        AppsEvent::MountChanged { sidebar: true, .. } => named("app.mounted"),
+        AppsEvent::MountChanged { sidebar: false, .. } => named("app.unmounted"),
+        AppsEvent::MountChangeFailed { reason, .. } => failed("app.mount_change_failed", reason),
+        AppsEvent::ApprovalChangeRequested { approved, .. } => {
+            named("app.team_approval_change_requested").word("to", switch(*approved))
+        }
+        AppsEvent::ApprovalChanged { approved: true, .. } => named("app.team_approved"),
+        AppsEvent::ApprovalChanged {
+            approved: false, ..
+        } => named("app.team_approval_removed"),
+        AppsEvent::ApprovalChangeFailed { reason, .. } => {
+            failed("app.team_approval_change_failed", reason)
+        }
+        AppsEvent::ApprovalDropped { .. } => named("app.team_approval_dropped"),
+        AppsEvent::TrustLowered { before, after, .. } => named("app.trust_lowered")
+            .word("before", before)
+            .word("after", after),
+        AppsEvent::PermissionsRenamed { .. } => named("app.permissions_renamed"),
+        AppsEvent::SourceBlockRequested { blocked, .. } => {
+            named("app.source_block_change_requested").word("to", switch(*blocked))
+        }
+        AppsEvent::SourceBlockChanged { blocked: true, .. } => named("app.source_blocked"),
+        AppsEvent::SourceBlockChanged { blocked: false, .. } => named("app.source_unblocked"),
+        AppsEvent::SourceBlockFailed {
+            before,
+            blocked,
+            stored,
+            reason,
+            ..
+        } => failed("app.source_block_change_failed", reason)
+            .word("after", switch(if *stored { *blocked } else { *before })),
     }
 }
 
@@ -377,4 +495,113 @@ fn same_record(path: &std::path::Path, phase: &str, value: &Value) -> bool {
         record
     };
     comparable(&kept) == comparable(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::installed_apps::application::AppsCaller;
+
+    #[tokio::test]
+    async fn spec_devrun_010_an_app_is_told_by_what_happened_and_not_by_name() {
+        let folder = tempfile::tempdir().unwrap();
+        let audit = DurableAppsAudit::new(
+            folder.path().join("audit"),
+            Arc::new(crate::told_facts::Stopped),
+        );
+        let record = |operation: &str, event| AppsRecord {
+            operation_id: operation.into(),
+            request_id: "r".into(),
+            app_id: "divorce-notes".into(),
+            caller: AppsCaller {
+                organization_id: "org".into(),
+                principal_id: "owner".into(),
+                credential_id: "panel".into(),
+                audience_id: "gateway".into(),
+            },
+            cause: AppsCause::CallerRequested,
+            event,
+        };
+        let refused = record(
+            "op2",
+            AppsEvent::PermissionChangeFailed {
+                permission: "files",
+                before: false,
+                on: true,
+                reason: "store_unavailable",
+                stored: true,
+                also: Vec::new(),
+            },
+        );
+        let told = crate::told_facts::told_in(async {
+            let installed = record("op1", AppsEvent::Installed { digest: "d".into() });
+            audit.record(&installed).unwrap();
+            assert_eq!(audit.record(&installed), Err(AuditUnavailable));
+            audit.record(&refused).unwrap();
+        })
+        .await;
+        assert_eq!(told, ["app.installed", "app.permission_change_failed"]);
+        assert_eq!(
+            fact(&refused),
+            Fact::new("app.permission_change_failed")
+                .word("cause", "caller_requested")
+                .id("request", "op2")
+                .word("failure", "store_unavailable")
+                .word("permission", "files")
+                .word("after", "on")
+        );
+        let source = String::from("https://example.com");
+        for (event, name) in [
+            (
+                AppsEvent::MountChanged {
+                    before: false,
+                    sidebar: true,
+                },
+                "app.mounted",
+            ),
+            (
+                AppsEvent::MountChanged {
+                    before: true,
+                    sidebar: false,
+                },
+                "app.unmounted",
+            ),
+            (
+                AppsEvent::ApprovalChanged {
+                    digest: "d".into(),
+                    before: false,
+                    approved: true,
+                },
+                "app.team_approved",
+            ),
+            (
+                AppsEvent::ApprovalChanged {
+                    digest: "d".into(),
+                    before: true,
+                    approved: false,
+                },
+                "app.team_approval_removed",
+            ),
+            (
+                AppsEvent::SourceBlockChanged {
+                    source: source.clone(),
+                    before: false,
+                    blocked: true,
+                    ended: Vec::new(),
+                },
+                "app.source_blocked",
+            ),
+            (
+                AppsEvent::SourceBlockChanged {
+                    source,
+                    before: true,
+                    blocked: false,
+                    ended: Vec::new(),
+                },
+                "app.source_unblocked",
+            ),
+        ] {
+            assert_eq!(fact(&record("op3", event)).name(), name);
+        }
+    }
 }

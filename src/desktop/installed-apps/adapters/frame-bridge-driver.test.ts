@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaRpcError } from "@nessa/client"
-import { appSessions, type AppSessionClient } from "./app-sessions"
+import { NessaRequestTooLargeError, NessaRpcError } from "@nessa/client"
+import { appSessions, type AppSessionClient, type AppSessions } from "./app-sessions"
 import { pendingLimit } from "../../widgets/app/application/bridge"
 import { retainedBytesLimit } from "../model/frame-bridge"
 import { frameBridge, pressLastsMs, type After } from "./frame-bridge-driver"
@@ -93,7 +93,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
     await settle()
     expect(posted.at(-1)).toMatchObject({ id: 2, error: { message: "not_focused" } })
     expect(shows).toEqual([1, 2])
-    bridge.heard(3, "reference.open", { ...reference })
+    bridge.heard({ id: 3, method: "reference.open", params: { ...reference } })
     await settle()
     expect(shows).toEqual([1, 2])
     show(4)
@@ -126,7 +126,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
   it("issues the app's credential, relays the call on the app's session, and posts the answer", async () => {
     const { sessions, issueCredential, clients } = world()
     const { bridge, posted } = frame(sessions, "a")
-    bridge.heard(1, "issue.create", { title: "Help" })
+    bridge.heard({ id: 1, method: "issue.create", params: { title: "Help" } })
     await settle()
     expect(issueCredential).toHaveBeenCalledTimes(1)
     expect(clients[0]?.calls).toEqual([["issue.create", { title: "Help" }]])
@@ -144,8 +144,8 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
     const { sessions, issueCredential, clients } = world()
     const one = frame(sessions, "a")
     const two = frame(sessions, "b")
-    one.bridge.heard(1, "issue.list", {})
-    two.bridge.heard(1, "issue.list", {})
+    one.bridge.heard({ id: 1, method: "issue.list", params: {} })
+    two.bridge.heard({ id: 1, method: "issue.list", params: {} })
     await settle()
     expect(issueCredential).toHaveBeenCalledTimes(1)
     expect(clients).toHaveLength(1)
@@ -160,10 +160,10 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
   it("answers a superseded session's calls as closed and opens again on the next call", async () => {
     const { sessions, issueCredential, clients } = world()
     const { bridge, posted } = frame(sessions, "a")
-    bridge.heard(1, "issue.list", {})
+    bridge.heard({ id: 1, method: "issue.list", params: {} })
     await settle()
     clients[0]?.close(new Error("credential revoked"))
-    bridge.heard(2, "issue.list", {})
+    bridge.heard({ id: 2, method: "issue.list", params: {} })
     await settle()
     expect(issueCredential).toHaveBeenCalledTimes(2)
     expect(posted).toHaveLength(2)
@@ -172,7 +172,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
   it("never answers a document that has gone", async () => {
     const { sessions } = world()
     const { bridge, posted } = frame(sessions, "a")
-    bridge.heard(1, "issue.list", {})
+    bridge.heard({ id: 1, method: "issue.list", params: {} })
     bridge.left()
     bridge.opened((message) => posted.push(message))
     await settle()
@@ -184,7 +184,7 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
       throw new NessaRpcError("app_not_installed", "gone")
     })
     const { bridge, posted } = frame(sessions, "a")
-    bridge.heard(7, "issue.create", {})
+    bridge.heard({ id: 7, method: "issue.create", params: {} })
     await settle()
     expect(clients).toHaveLength(0)
     expect(posted).toEqual([
@@ -217,15 +217,97 @@ describe("the frame bridge, driven (PLUGIN-003, PLUGIN-015)", () => {
     const refused = frameBridge("student-workspace", shown, refusing, "b", noTabs)
     const answers: unknown[] = []
     refused.opened((message) => answers.push(message))
-    refused.heard("x", "issue.create", { startLead: {} })
+    refused.heard({ id: "x", method: "issue.create", params: { startLead: {} } })
     await settle()
     expect(answers).toEqual([
       {
         jsonrpc: "2.0",
         id: "x",
-        error: { code: -32000, message: "forbidden", data: { code: "forbidden" } },
+        error: {
+          code: -32000,
+          message: "forbidden",
+          data: { code: "forbidden", message: "no" },
+        },
       },
     ])
+  })
+})
+
+describe("what a page's client needs of the bridge", () => {
+  const answering = (call: AppSessions["call"]) => {
+    const posted: unknown[] = []
+    const bridge = frameBridge(
+      "notes",
+      shown,
+      {
+        want: (_app, _holder, tell) => tell({ type: "sessionOpened" }),
+        release: () => false,
+        call,
+      },
+      "a",
+      noTabs,
+    )
+    bridge.opened((message) => posted.push(message))
+    return { bridge, posted }
+  }
+
+  it("[PAGECLIENT-002|test|wait-reaches-the-session] hands the session the wait the page asked for, also for a call that waited for it", async () => {
+    const deadlines: unknown[] = []
+    const sessions = appSessions({
+      gateway: { issueCredential: async () => ({ credential: SECRET }) as never },
+      connect: async () => ({
+        appRelay: {
+          call: async (_method, _params, deadline) => {
+            deadlines.push(deadline)
+            return {}
+          },
+        },
+        onClose: () => () => {},
+        close: () => {},
+      }),
+      requestId: () => "r",
+    })
+    const { bridge } = frame(sessions, "a")
+    bridge.heard({ id: 1, method: "conversation.create", params: {}, atLeastMs: 9_000 })
+    await settle()
+    bridge.heard({ id: 2, method: "conversation.create", params: {}, atLeastMs: 8_000 })
+    bridge.heard({ id: 3, method: "issue.list", params: {} })
+    await settle()
+    expect(deadlines).toEqual([{ atLeastMs: 9_000 }, { atLeastMs: 8_000 }, undefined])
+  })
+
+  it("[PAGECLIENT-003|test|refusal-reaches-the-page] posts the gateway's message and details beside the code", async () => {
+    const { bridge, posted } = answering(() =>
+      Promise.reject(
+        new NessaRpcError("app_record_conflict", "Changed", { revision: 7 }),
+      ),
+    )
+    bridge.heard({ id: 1, method: "record.write", params: {} })
+    await settle()
+    expect(posted).toEqual([
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        error: {
+          code: -32000,
+          message: "app_record_conflict",
+          data: {
+            code: "app_record_conflict",
+            message: "Changed",
+            details: { revision: 7 },
+          },
+        },
+      },
+    ])
+  })
+
+  it("[PAGECLIENT-003|test|refusal-reaches-the-page] says a request was too large, so the page does not ask it again", async () => {
+    const { bridge, posted } = answering(() =>
+      Promise.reject(new NessaRequestTooLargeError("record.write", 70_000)),
+    )
+    bridge.heard({ id: 1, method: "record.write", params: {} })
+    await settle()
+    expect(posted).toMatchObject([{ error: { data: { code: "request_too_large" } } }])
   })
 })
 
@@ -249,7 +331,8 @@ describe("a flood of calls while the app's session opens (PLUGIN-003)", () => {
         }),
     )
     const { bridge, posted } = frame(sessions, "a")
-    for (let id = 0; id < 1_000; id++) bridge.heard(id, "issue.list", { id })
+    for (let id = 0; id < 1_000; id++)
+      bridge.heard({ id: id, method: "issue.list", params: { id } })
     expect(posted).toEqual(
       Array.from({ length: 1_000 - pendingLimit }, (_, at) => tooMany(pendingLimit + at)),
     )
@@ -257,7 +340,7 @@ describe("a flood of calls while the app's session opens (PLUGIN-003)", () => {
     await settle()
     expect(clients[0]?.calls).toHaveLength(pendingLimit)
     expect(posted).toHaveLength(1_000)
-    bridge.heard(1_000, "issue.list", {})
+    bridge.heard({ id: 1_000, method: "issue.list", params: {} })
     await settle()
     expect(posted.at(-1)).toEqual({
       jsonrpc: "2.0",
@@ -270,9 +353,9 @@ describe("a flood of calls while the app's session opens (PLUGIN-003)", () => {
     const { sessions } = world(() => new Promise(() => {}))
     const { bridge, posted } = frame(sessions, "a")
     const half = "x".repeat(retainedBytesLimit / 2)
-    bridge.heard(1, "issue.create", { body: half })
+    bridge.heard({ id: 1, method: "issue.create", params: { body: half } })
     expect(posted).toEqual([])
-    bridge.heard(2, "issue.create", { body: half })
+    bridge.heard({ id: 2, method: "issue.create", params: { body: half } })
     expect(posted).toEqual([tooMany(2)])
   })
 })
@@ -310,7 +393,7 @@ describe("a session that closes before it is heard (PLUGIN-015)", () => {
       requestId: () => "r",
     })
     const { bridge, posted } = frame(sessions, "a")
-    bridge.heard(1, "issue.list", {})
+    bridge.heard({ id: 1, method: "issue.list", params: {} })
     await settle()
     expect(posted).toEqual([
       {
@@ -323,7 +406,7 @@ describe("a session that closes before it is heard (PLUGIN-015)", () => {
         },
       },
     ])
-    bridge.heard(2, "issue.list", {})
+    bridge.heard({ id: 2, method: "issue.list", params: {} })
     await settle()
     expect(issued).toBe(2)
     expect(connected[1]?.calls).toBe(1)
@@ -430,7 +513,7 @@ describe("the app's own context", () => {
   it("[APPTAB-002|unit|opens-only-on-yes] opens the tab the gateway allowed, once, and forgets it when the page goes", async () => {
     const { bridge, told } = pressedPage(async () => ({ opens: ["page", "chat"] }))
     bridge.pressed()
-    bridge.heard(1, "tab.open", askedPage)
+    bridge.heard({ id: 1, method: "tab.open", params: askedPage })
     expect(told).toEqual([])
     await settle()
     expect(told).toEqual([{ tab: askedPage, opens: ["page", "chat"] }])
@@ -443,7 +526,7 @@ describe("the app's own context", () => {
       throw new NessaRpcError("app_tab_not_its_own", "no")
     })
     bridge.pressed()
-    bridge.heard(1, "tab.open", askedPage)
+    bridge.heard({ id: 1, method: "tab.open", params: askedPage })
     await settle()
     expect(told).toEqual(["app_tab_not_its_own"])
     expect(posted).toMatchObject([
@@ -454,7 +537,7 @@ describe("the app's own context", () => {
   it("[APPTAB-003|unit|unasked-is-quiet] refuses a tab nobody pressed for without telling the person", async () => {
     const calls: string[] = []
     const { bridge, told, posted } = pressedPage(async (method) => calls.push(method))
-    bridge.heard(1, "tab.open", askedPage)
+    bridge.heard({ id: 1, method: "tab.open", params: askedPage })
     await settle()
     expect(calls).toEqual([])
     expect(told).toEqual([])
@@ -480,7 +563,7 @@ describe("the app's own context", () => {
       { ms: pressLastsMs, stopped: false },
     ])
     timers[1]?.run()
-    bridge.heard(1, "tab.open", askedPage)
+    bridge.heard({ id: 1, method: "tab.open", params: askedPage })
     await settle()
     expect(posted).toMatchObject([
       { id: 1, error: { data: { code: "app_tab_needs_press" } } },
@@ -493,7 +576,7 @@ describe("the app's own context", () => {
   it("[APPTAB-002|unit|replaced-page-opens-nothing] opens nothing for a page that was replaced", async () => {
     const { bridge, told } = pressedPage(async () => ({ opens: ["page"] }))
     bridge.pressed()
-    bridge.heard(1, "tab.open", askedPage)
+    bridge.heard({ id: 1, method: "tab.open", params: askedPage })
     bridge.left()
     await settle()
     expect(told).toEqual(["dropped"])

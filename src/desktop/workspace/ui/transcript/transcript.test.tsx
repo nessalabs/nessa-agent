@@ -182,7 +182,7 @@ const buttons = () =>
     ],
   )
 
-const unreadConversation = "Nessa couldn’t read this conversation just now."
+const unreadConversation = "Nessa couldn’t read this chat just now."
 
 async function failedRead(reason: "unavailable" | "signed-out") {
   const source = fakeSource()
@@ -1513,6 +1513,7 @@ describe("a transcript", () => {
             kind: "transcript",
             transcript: {
               ...conversation,
+              approvals: [],
               revision: 2,
               activity: { label: "Thinking", since: 0 },
             },
@@ -1544,6 +1545,7 @@ describe("a transcript", () => {
               kind: "transcript",
               transcript: {
                 ...conversation,
+                approvals: [],
                 revision,
                 messages: [
                   ...conversation.messages,

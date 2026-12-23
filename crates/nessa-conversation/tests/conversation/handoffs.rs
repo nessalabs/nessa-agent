@@ -750,7 +750,14 @@ async fn a_fork_starts_a_new_conversation_from_the_sources_turns() {
     let store = fixture.service.commands().unwrap();
     fixture
         .service
-        .fork(store.clone(), fork.clone(), caller("fork"), source.clone())
+        .fork(
+            store.clone(),
+            fork.clone(),
+            caller("fork"),
+            source.clone(),
+            None,
+            false,
+        )
         .await
         .unwrap();
     let record = fixture.record(&fork).await;
@@ -790,7 +797,14 @@ async fn a_fork_starts_a_new_conversation_from_the_sources_turns() {
     // A retry of the same fork answers as the first did, copying nothing again.
     fixture
         .service
-        .fork(store.clone(), fork.clone(), caller("fork"), source.clone())
+        .fork(
+            store.clone(),
+            fork.clone(),
+            caller("fork"),
+            source.clone(),
+            None,
+            false,
+        )
         .await
         .unwrap();
     assert_eq!(fixture.snapshot(&fork).await.handoffs.len(), 1);
@@ -802,7 +816,9 @@ async fn a_fork_starts_a_new_conversation_from_the_sources_turns() {
                 store.clone(),
                 source.clone(),
                 caller("self"),
-                source.clone()
+                source.clone(),
+                None,
+                false
             )
             .await,
         Err(CreationFailure::Target(ConversationError::InvalidInput))
@@ -822,10 +838,141 @@ async fn a_fork_starts_a_new_conversation_from_the_sources_turns() {
     );
     fixture
         .service
-        .fork(store, fork.clone(), caller("fork"), source.clone())
+        .fork(
+            store,
+            fork.clone(),
+            caller("fork"),
+            source.clone(),
+            None,
+            false,
+        )
         .await
         .unwrap();
     assert_eq!(fixture.snapshot(&fork).await.handoffs.len(), 1);
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_fork_left_unlisted_is_listed_by_a_retry_under_its_title() {
+    let fixture = Fixture::new();
+    let source = fixture.create().await;
+    let fork = new_id();
+    let store = fixture.service.commands().unwrap();
+    let title = ConversationTitle::new("Side chat").unwrap();
+    for listed_before in [true, false] {
+        fixture
+            .service
+            .fork(
+                store.clone(),
+                fork.clone(),
+                caller("fork"),
+                source.clone(),
+                Some(title.clone()),
+                true,
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            fixture.service.title(&fork).await.as_deref(),
+            Some("Side chat")
+        );
+        if listed_before {
+            fixture.service.inner.summaries.erase(&fork).await.unwrap();
+        }
+    }
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_side_chat_names_its_source_and_shows_only_what_is_said_in_it() {
+    let fixture = Fixture::new();
+    let source = fixture.create().await;
+    fixture.turn(&source, "first").await;
+    let side = new_id();
+    let store = fixture.service.commands().unwrap();
+    fixture
+        .service
+        .fork(
+            store.clone(),
+            side.clone(),
+            caller("fork"),
+            source.clone(),
+            None,
+            true,
+        )
+        .await
+        .unwrap();
+    let listed = fixture
+        .service
+        .inner
+        .summaries
+        .load(&side)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(listed.title().is_some());
+    assert_eq!(listed.preview(), None);
+    fixture.turn(&side, "second").await;
+    let given = fixture
+        .claude
+        .messages
+        .lock()
+        .unwrap()
+        .last()
+        .cloned()
+        .unwrap();
+    assert_eq!(given.history().unwrap().turns().len(), 1);
+    let read = |id: &ConversationId| fixture.service.read(id.clone(), caller("read"));
+    let view = read(&side).await.unwrap();
+    assert_eq!(view.side_of, Some(source.to_string()));
+    assert!(view.handoffs.is_empty());
+    assert_eq!(view.messages.len(), 1);
+    assert_eq!(read(&source).await.unwrap().side_of, None);
+
+    let fork = new_id();
+    fixture
+        .service
+        .fork(store, fork.clone(), caller("again"), side, None, false)
+        .await
+        .unwrap();
+    let view = read(&fork).await.unwrap();
+    assert_eq!(view.side_of, None);
+    assert_eq!(view.handoffs[0].turns.len(), 2);
+    fixture.retire().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_fork_is_listed_under_the_title_it_was_given() {
+    let fixture = Fixture::new();
+    let source = fixture.create().await;
+    fixture.turn(&source, "first").await;
+    let before = fixture.service.title(&source).await;
+    let fork = new_id();
+    let store = fixture.service.commands().unwrap();
+    for title in ["Side chat: first", "Another name"] {
+        fixture
+            .service
+            .fork(
+                store.clone(),
+                fork.clone(),
+                caller("fork"),
+                source.clone(),
+                Some(ConversationTitle::new(title).unwrap()),
+                false,
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            fixture.service.title(&fork).await.as_deref(),
+            Some("Side chat: first")
+        );
+    }
+    fixture.turn(&fork, "second").await;
+    assert_eq!(
+        fixture.service.title(&fork).await.as_deref(),
+        Some("Side chat: first")
+    );
+    assert_eq!(fixture.service.title(&source).await, before);
     fixture.retire().await;
 }
 
@@ -961,7 +1108,14 @@ async fn a_fork_of_a_source_not_its_own_or_into_a_conversation_with_turns_is_ref
     let fork = new_id();
     assert!(fixture
         .service
-        .fork(store.clone(), fork.clone(), stranger, source.clone())
+        .fork(
+            store.clone(),
+            fork.clone(),
+            stranger,
+            source.clone(),
+            None,
+            false
+        )
         .await
         .is_err());
     assert!(load_conversation(fixture.metadata.as_ref(), &fork)
@@ -973,7 +1127,14 @@ async fn a_fork_of_a_source_not_its_own_or_into_a_conversation_with_turns_is_ref
     fixture.turn(&target, "own").await;
     let refused = fixture
         .service
-        .fork(store, target.clone(), caller("fork"), source.clone())
+        .fork(
+            store,
+            target.clone(),
+            caller("fork"),
+            source.clone(),
+            None,
+            false,
+        )
         .await;
     assert!(
         matches!(refused, Err(CreationFailure::Conflict)),
@@ -997,7 +1158,14 @@ async fn a_fork_reaching_a_target_another_fork_just_made_is_refused() {
     let fork = new_id();
     fixture
         .service
-        .fork(store.clone(), fork.clone(), caller("fork"), source.clone())
+        .fork(
+            store.clone(),
+            fork.clone(),
+            caller("fork"),
+            source.clone(),
+            None,
+            false,
+        )
         .await
         .unwrap();
 
@@ -1018,7 +1186,7 @@ async fn a_fork_reaching_a_target_another_fork_just_made_is_refused() {
     // The fork's own request is still answered by the fork it made.
     fixture
         .service
-        .fork(store, fork.clone(), caller("fork"), source)
+        .fork(store, fork.clone(), caller("fork"), source, None, false)
         .await
         .unwrap();
     let handoffs = fixture.snapshot(&fork).await.handoffs;
@@ -1082,7 +1250,11 @@ async fn a_fork_retried_while_the_first_runs_is_saved_once() {
     let first = tokio::spawn({
         let service = fixture.service.clone();
         let (store, fork, source) = (store.clone(), fork.clone(), source.clone());
-        async move { service.fork(store, fork, caller("fork"), source).await }
+        async move {
+            service
+                .fork(store, fork, caller("fork"), source, None, false)
+                .await
+        }
     });
     // The fork's own opening, not a notification an earlier one left.
     tokio::time::timeout(BOUND, async {
@@ -1094,7 +1266,14 @@ async fn a_fork_retried_while_the_first_runs_is_saved_once() {
     .unwrap();
     let retried = fixture
         .service
-        .fork(store.clone(), fork.clone(), caller("fork"), source.clone())
+        .fork(
+            store.clone(),
+            fork.clone(),
+            caller("fork"),
+            source.clone(),
+            None,
+            false,
+        )
         .await;
     assert!(
         matches!(
@@ -2002,7 +2181,14 @@ async fn a_fork_fetches_deferred_source_history_before_copying_it() {
     let store = fixture.service.commands().unwrap();
     fixture
         .service
-        .fork(store, fork.clone(), caller("fork"), source.clone())
+        .fork(
+            store,
+            fork.clone(),
+            caller("fork"),
+            source.clone(),
+            None,
+            false,
+        )
         .await
         .unwrap();
     let view = fixture.service.read(fork, caller("read")).await.unwrap();
@@ -2026,7 +2212,14 @@ async fn a_fork_stops_when_the_deferred_source_cannot_be_fetched() {
     let store = fixture.service.commands().unwrap();
     let error = fixture
         .service
-        .fork(store.clone(), new_id(), caller("fork"), source.clone())
+        .fork(
+            store.clone(),
+            new_id(),
+            caller("fork"),
+            source.clone(),
+            None,
+            false,
+        )
         .await
         .unwrap_err();
     assert!(
@@ -2046,7 +2239,7 @@ async fn a_fork_stops_when_the_deferred_source_cannot_be_fetched() {
     };
     let _ = fixture
         .service
-        .fork(store, new_id(), stranger, source)
+        .fork(store, new_id(), stranger, source, None, false)
         .await;
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
     fixture.retire().await;
@@ -3156,12 +3349,21 @@ async fn transcript_pages_keep_the_root_and_parent_of_a_nested_fork() {
             parent.clone(),
             caller("first-fork"),
             source.clone(),
+            None,
+            false,
         )
         .await
         .unwrap();
     fixture.turn(&parent, "second").await;
     service
-        .fork(store, child.clone(), caller("next-fork"), parent.clone())
+        .fork(
+            store,
+            child.clone(),
+            caller("next-fork"),
+            parent.clone(),
+            None,
+            false,
+        )
         .await
         .unwrap();
     fixture.turn(&parent, "private").await;

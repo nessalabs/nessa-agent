@@ -9,7 +9,11 @@ import {
   type NessaCloudStatus,
 } from "@nessa/client"
 import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
-import { NessaCloudRow } from "./nessa-cloud-row"
+import {
+  NessaCloudRow,
+  useNessaCloudConnection,
+  type NessaCloudConnection,
+} from "./nessa-cloud-row"
 import { NessaCloudProvider } from "./settings-wiring"
 
 let root: Root
@@ -256,6 +260,45 @@ describe("NessaCloudRow and native sign-in modal", () => {
       expect(codes()).toEqual(shown ? [shown] : [])
     },
   )
+
+  it("[DEVRUN-008|test|sign-in-ended] shows the code of a sign-in that failed after the browser opened, until it is read as gone", async () => {
+    const read = vi
+      .fn<NessaCloudGateway["read"]>()
+      .mockResolvedValueOnce({
+        state: "disconnected",
+        signIn: {
+          state: "failed",
+          cause: "nessa_cloud_storage_unavailable",
+          runId: "7K2MQ4RT9XWB",
+        },
+      })
+      .mockResolvedValue({ state: "locked" })
+    const gateway: NessaCloudGateway = {
+      read,
+      signIn: vi.fn(),
+      cancelSignIn: vi.fn(),
+      disconnect: vi.fn(),
+      open: vi.fn(),
+      pollMs: 2000,
+    }
+    let cloud: NessaCloudConnection | undefined
+    function Reader() {
+      cloud = useNessaCloudConnection()
+      return null
+    }
+    await act(async () =>
+      root.render(
+        <NessaCloudProvider gateway={gateway}>
+          <Reader />
+        </NessaCloudProvider>,
+      ),
+    )
+    expect(cloud?.error.runId).toBe("7K2MQ4RT9XWB")
+    expect(cloud?.error.text).not.toBe("")
+    await act(async () => cloud?.reread())
+    expect(cloud?.status?.state).toBe("locked")
+    expect(cloud?.error).toEqual({ text: "" })
+  })
 
   it("coalesces back-to-back clicks and skips polls while an action is in flight", async () => {
     vi.useFakeTimers()

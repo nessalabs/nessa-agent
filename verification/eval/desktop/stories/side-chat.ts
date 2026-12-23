@@ -30,7 +30,10 @@ export default story(
     await page.setViewportSize({ width: 1600, height: 900 })
     await openSettings(page, abort, "Plugins")
     await pressAdd(page, SIDE_CHAT, shipped.digest)
-    await page.locator('[data-setup-critical="allChats"]').getByRole("switch").click()
+    await page
+      .locator('[data-setup-critical="chats.change.everywhere"]')
+      .getByRole("switch")
+      .click()
     await answerSetup(page, abort, SIDE_CHAT, true)
     await waitFor(
       () => activity(owner, SIDE_CHAT),
@@ -79,12 +82,33 @@ export default story(
       abort,
       "SIDECHAT-001: the side chat's composer to have the keyboard",
     )
+    assert.equal(
+      await focused.getAttribute("placeholder"),
+      "Ask something…",
+      "SIDECHAT-003 asks-first",
+    )
     await page.keyboard.type(QUESTION)
     await page.keyboard.press("Enter")
     assert.equal(
       await settled(owner, side.conversationId, QUESTION, abort),
       "completed",
       "the side chat answers",
+    )
+    const { conversations: listed } = await owner.conversation.list()
+    const titleOf = (id: string) =>
+      listed.find((each) => each.conversationId === id)?.title
+    assert.equal(
+      titleOf(side.conversationId),
+      `Side chat: ${titleOf(chat)}`,
+      "SIDECHAT-001 named-after-its-chat",
+    )
+    const sideView = await owner.conversation.read(side.conversationId)
+    assert.equal(sideView.sideOf, chat, "SIDECHAT-003 names-its-chat")
+    const sidePane = page.locator("[data-pane-focused]")
+    assert.equal(
+      await sidePane.locator('[data-handoff], [data-role="user"]').count(),
+      1,
+      "SIDECHAT-003 only-its-own-messages: just the question",
     )
     const asked = page.getByText(QUESTION)
     assert.ok(

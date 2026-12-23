@@ -58,7 +58,7 @@ export default story(
         abort,
         "the journal to record the app's closed session",
       )
-      await install(owner, "leaving", ["list"])
+      await install(owner, "leaving", ["chats.read"])
       assert.equal(
         (await activity(owner, "leaving"))?.conversations,
         0,
