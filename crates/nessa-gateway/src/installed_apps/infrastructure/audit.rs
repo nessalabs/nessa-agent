@@ -531,5 +531,58 @@ mod tests {
                 .word("permission", "files")
                 .word("after", "on")
         );
+        let source = String::from("https://example.com");
+        for (event, name) in [
+            (
+                AppsEvent::MountChanged {
+                    before: false,
+                    sidebar: true,
+                },
+                "app.mounted",
+            ),
+            (
+                AppsEvent::MountChanged {
+                    before: true,
+                    sidebar: false,
+                },
+                "app.unmounted",
+            ),
+            (
+                AppsEvent::ApprovalChanged {
+                    digest: "d".into(),
+                    before: false,
+                    approved: true,
+                },
+                "app.team_approved",
+            ),
+            (
+                AppsEvent::ApprovalChanged {
+                    digest: "d".into(),
+                    before: true,
+                    approved: false,
+                },
+                "app.team_approval_removed",
+            ),
+            (
+                AppsEvent::SourceBlockChanged {
+                    source: source.clone(),
+                    before: false,
+                    blocked: true,
+                    ended: Vec::new(),
+                },
+                "app.source_blocked",
+            ),
+            (
+                AppsEvent::SourceBlockChanged {
+                    source,
+                    before: true,
+                    blocked: false,
+                    ended: Vec::new(),
+                },
+                "app.source_unblocked",
+            ),
+        ] {
+            assert_eq!(fact(&record("op3", event)).name(), name);
+        }
     }
 }

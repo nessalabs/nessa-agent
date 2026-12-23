@@ -63,7 +63,7 @@ use nessa_protocol::protocol::{
     health_check_message, unique_envelope, EventFrame, OutgoingMessage, RequestFrame,
     ResponseFrame, MAX_PAYLOAD_BYTES,
 };
-use nessa_telemetry::Run;
+use nessa_telemetry::{Failure, Run};
 use nessa_timer::clock::{interval, timeout, timeout_at, Elapsed, Instant};
 use serde_json::json;
 use std::collections::{HashMap, VecDeque};
@@ -2727,6 +2727,10 @@ async fn answer_passive_read(
 }
 
 fn passive_access_failure(request_id: &str, error: AccessError) -> WireResponse {
+    if error.is_momentary() {
+        let failure = Failure::new("access", "read", admission_code(error));
+        Run::here().raise_failed(failure, None);
+    }
     let code = refusal_code(access_refusal(error));
     WireResponse::ordinary(failure(request_id, code.as_str()))
 }
@@ -8186,6 +8190,8 @@ mod tests {
                     reads: AtomicU64::new(0),
                 });
                 state.reads.record_source = Some(Arc::new(UnreachableRecordSource));
+                let failures = FailuresTold::default();
+                let telemetry = failures.told_by(&mut state);
                 state.settings = SessionSettings::new(
                     Duration::from_secs(20),
                     Duration::from_secs(5),
@@ -8212,6 +8218,18 @@ mod tests {
                     .await
                     .unwrap()
                     .unwrap();
+                assert!(telemetry.flush(Duration::from_secs(10)));
+                assert_eq!(
+                    failures
+                        .0
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .filter(|told| told.ends_with(" read temporarily_unavailable"))
+                        .count(),
+                    usize::from(expected == "unverifiable"),
+                    "{error:?} {method}"
+                );
                 for (received, id, code) in [
                     (responses.remove(0), "outage", expected),
                     (responses.remove(0), "recovered", "invalid_request"),
@@ -8314,7 +8332,7 @@ mod tests {
         let (mut state, _) = fixture(MembershipRole::Member);
         let session = authenticate(&state).await;
         let telemetry = failures.told_by(&mut state);
-        let read = async |state: &ProductRouteState, id: &str, kind: &str| {
+        let read = async |state: &ProductRouteState, id: &str, kind: &str, time: Duration| {
             let mut frame = request(id, "conversation.recordsHead");
             frame.kind = kind.into();
             dispatch_passive_read(
@@ -8322,13 +8340,13 @@ mod tests {
                 &session,
                 frame,
                 RecordReadLease::new(()),
-                Instant::now() + Duration::from_millis(20),
+                Instant::now() + time,
             )
             .await
         };
-        read(&state, "0123456789AC", "refused as no request").await;
+        read(&state, "0123456789AC", "refused", PASSIVE_READ_TIMEOUT).await;
         state.access = Arc::new(PendingRecordAuthority);
-        read(&state, "0123456789AB", "req").await;
+        read(&state, "0123456789AB", "req", Duration::from_millis(20)).await;
         assert!(telemetry.flush(Duration::from_secs(10)));
         assert_eq!(
             *failures.0.lock().unwrap(),

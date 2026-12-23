@@ -210,6 +210,18 @@ mod tests {
                 .id("request", "op")
                 .word("failure", "denied")
         );
+        let approved = GithubAuditEvent::Connected {
+            account: GithubAccount {
+                id: 7,
+                login: "octo".into(),
+            },
+        };
+        assert_eq!(
+            fact(&record(approved)),
+            Fact::new("github.connect_approved")
+                .word("cause", "github_answered")
+                .id("request", "op")
+        );
     }
 
     #[tokio::test]

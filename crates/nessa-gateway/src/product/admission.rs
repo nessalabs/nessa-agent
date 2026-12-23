@@ -169,7 +169,6 @@ impl Admission {
 
 /// A request refused because its lane's pool was full.
 pub struct LaneFull {
-    /// The refused frame, to answer it by.
     pub frame: Box<RequestFrame>,
     /// The limit the refusal is noted under.
     pub limit_id: &'static str,

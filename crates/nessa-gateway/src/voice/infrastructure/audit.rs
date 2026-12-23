@@ -286,6 +286,17 @@ mod tests {
             fact(&read(ReadOutcome::Unavailable)),
             told("voice.decision_read_failed").word("failure", "unavailable")
         );
+        for (reason, name) in [
+            (MintFailure::Rejected, "voice.call_refused"),
+            (MintFailure::Unreachable, "voice.call_failed"),
+        ] {
+            let mut record = read(ReadOutcome::Answered);
+            record.event = VoiceEvent::CallRefused {
+                conversation_id: "c1".into(),
+                reason,
+            };
+            assert_eq!(fact(&record).name(), name);
+        }
     }
 
     #[test]

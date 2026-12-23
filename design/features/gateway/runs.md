@@ -84,7 +84,7 @@ records. A fact may be lost and never stops anything.
 | DEVRUN-007 | Nothing leaves this computer. The records never slow or stop the work: a full queue or a full disk loses them. | `a_full_queue_drops_and_counts`, `a_run_log_keeps_no_spans`, composition tests |
 | DEVRUN-008 | An outage, of our cloud or of the gateway, told in the share box, a page's settings, the toast of either, the account key's dialogs and rows, the syncing switch, the usage, the sign-in, the webhooks page and the toasts of the Library has its run as a code, `7K2M-Q4RT-9XWB`, which a button copies. A sign-in that ends after the browser opened keeps the run that started it, as `runId` of its status, when this computer could not save it or its record. A refusal, a connection that dropped and an answer that can't be read have none. | `[DEVRUN-008]`, `spec_devrun_008_*`, the stories `share-box-error-code`, `nessa-cloud-usage` and `nessa-cloud-webhooks` |
 | DEVRUN-009 | An error the window did not handle is one line in `host.log`: its name, the files and lines it came from and where it was drawn, never its words. Each kind is told once per window, and at most 50. | `[DEVRUN-009]` |
-| DEVRUN-010 | A change of a page, the sign-in, the account key, the vault, GitHub, voice, an app, an agent or a remote gateway is a fact of the run that made it, told once its audit record is kept. A request that is carried out again is told again, in its own run; one that had ended is not. Its name says what happened, and it says why. It never says who, which app, a path, or the name of what is in the vault. | `spec_devrun_010_*`, the story `run-log-lost-answer` |
+| DEVRUN-010 | A change of a page, the sign-in, the account key, the vault, GitHub, voice, an app, an agent or a remote gateway is a fact of the run that made it, told once its audit record is kept. A request that is carried out again is told again, in its own run. Its name says what happened, and it says why. It never says who, which app, a path, or the name of what is in the vault. | `spec_devrun_010_*`, the story `run-log-lost-answer` |
 
 ## Events
 
@@ -118,7 +118,8 @@ name is not a valid record, and `fact` in the other audits.
 | `app.record_delete_requested`, `record_deleted`, `record_delete_failed`, `conversations_stopped`, `conversations_erased`, `project_removed` | something an app kept or started ends | `chats`, `cause`, `failure`, `request` |
 
 A change to what already was is told too: `app.mounted` says that the app is in the
-sidebar now, not that it wasn't before.
+sidebar now, not that it wasn't before. An app installed again while it is there is
+told as `app.installed` without `install_requested`.
 
 `request` is the `operationId` of the audit records, without the word in front of
 it. They have the rest. The vault's journal is in order and has no such id.
@@ -141,7 +142,8 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
   repeat is told too early.
 - Raising is O(1). A failure copies at most 30 steps.
 - In a real conversation: the story `run-log-lost-answer` loses the cloud's
-  answer while an agent publishes, and finds the failure by the cloud's id.
+  answer while an agent publishes, and finds the failure by the cloud's id. It also
+  turns an agent's own hooks off and finds both events in one run.
 
 ## Left for the next pull requests
 
@@ -149,8 +151,14 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
   `background`.
 - What the sign-in and the account key save in the vault still has a run of its
   own: the files in `NOT_YET` of `scripts/architecture/blocking-runs.mjs`.
-- An account key change whose audit record could not be kept at once is told in
-  the run that keeps it later, often a background one. Both runs' facts carry the
-  same `request`.
+- A change whose audit record could not be kept at once is told in the run that
+  keeps it later, often a background one: of the account key, or an app that was
+  removed. So is a sign-in to GitHub that ended because the vault locked. The facts
+  of both runs carry the same `request`.
+- A read of records that answers `unverifiable` is told as a failure when the
+  person's access could not be looked up. When what the read itself needs could not
+  be looked up, it isn't yet: that answer is a refusal too.
+- A panic while records are read is told in a run of its own, beside the failure of
+  the read.
 - Facts for shared docs and copies, then for conversations and what they use, the
   linking of devices, and an app registered with GitHub.

@@ -551,14 +551,18 @@ impl LaunchSourceAudit for DurableLaunchSourceAudit {
             "observedAtMs": self.clock.unix_milliseconds(),
         });
         self.write(&destination, record)?;
-        Run::here().raise(Fact::new(match phase {
-            LaunchSourceRestartPhase::Requested => "agent.restart_requested",
-            LaunchSourceRestartPhase::Exec => "agent.restarting",
-            LaunchSourceRestartPhase::ExecFailed => "agent.restart_failed",
-            LaunchSourceRestartPhase::Cancelled => "agent.restart_cancelled",
-        }));
+        Run::here().raise(restart_fact(phase));
         Ok(())
     }
+}
+
+fn restart_fact(phase: LaunchSourceRestartPhase) -> Fact {
+    Fact::new(match phase {
+        LaunchSourceRestartPhase::Requested => "agent.restart_requested",
+        LaunchSourceRestartPhase::Exec => "agent.restarting",
+        LaunchSourceRestartPhase::ExecFailed => "agent.restart_failed",
+        LaunchSourceRestartPhase::Cancelled => "agent.restart_cancelled",
+    })
 }
 
 fn fact(evidence: &LaunchSourceEvidence) -> Fact {
@@ -1079,6 +1083,20 @@ mod tests {
                 .id("agent", "codex")
                 .word("to", "pinned")
         );
+        for (phase, name) in [
+            (
+                LaunchSourceRestartPhase::Requested,
+                "agent.restart_requested",
+            ),
+            (LaunchSourceRestartPhase::Exec, "agent.restarting"),
+            (LaunchSourceRestartPhase::ExecFailed, "agent.restart_failed"),
+            (
+                LaunchSourceRestartPhase::Cancelled,
+                "agent.restart_cancelled",
+            ),
+        ] {
+            assert_eq!(restart_fact(phase).name(), name);
+        }
     }
 
     #[test]
