@@ -3142,6 +3142,50 @@ async fn set_native_hooks(
     }
 }
 
+pub(super) async fn server_facts(
+    state: &ProductRouteState,
+    method: ProductMethod,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    if frame.params != json!({}) {
+        return failure(&frame.id, "invalid_request");
+    }
+    match method {
+        ProductMethod::ServerHealth => health_check_message(
+            &frame.id,
+            state.uptime_clock.elapsed_ms(),
+            state
+                .accounts
+                .webhooks
+                .as_ref()
+                .map(|runtime| runtime.status()),
+        )
+        .unwrap_or_else(|_| failure(&frame.id, "internal_error")),
+        ProductMethod::ServerReach => {
+            let tunnel = state
+                .linking
+                .tunnel
+                .as_ref()
+                .and_then(|tunnel| tunnel.address());
+            success(
+                &frame.id,
+                &nessa_protocol::product::generated::ServerReachResult {
+                    tunnel: tunnel.map(String::from),
+                    relay: served_relay(state),
+                },
+            )
+        }
+        ProductMethod::ServerActivity => success(&frame.id, &server_activity(state).await),
+        ProductMethod::DevicesList => {
+            let Some(devices) = state.machines.devices.as_ref() else {
+                return failure(&frame.id, "devices_unavailable");
+            };
+            success(&frame.id, &device_list(devices.list().await))
+        }
+        _ => failure(&frame.id, "unknown_method"),
+    }
+}
+
 /// What runs on this gateway now, whoever started it (`server.activity`).
 /// A gateway that keeps no conversations, or serves no terminals, has none
 /// of them running.
@@ -3253,6 +3297,43 @@ fn browser_login_code(
     }
 }
 
+pub(super) async fn agents(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    method: ProductMethod,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    match method {
+        ProductMethod::AgentsList | ProductMethod::AgentsDescribe if frame.params != json!({}) => {
+            failure(&frame.id, "invalid_request")
+        }
+        ProductMethod::AgentsList => match state.agents_catalog_now() {
+            Some(catalog) => success(&frame.id, &catalog),
+            None => failure(&frame.id, "conversations_not_configured"),
+        },
+        ProductMethod::AgentsDescribe => success(
+            &frame.id,
+            &super::agents_describe::describe(&state.agents.gateway_catalog),
+        ),
+        ProductMethod::AgentsRuntimeStatus => super::agent_runtime::runtime_status(state, frame),
+        ProductMethod::AgentsRecheckRuntimes => {
+            super::agent_runtime::recheck_runtimes(state, session, frame).await
+        }
+        ProductMethod::AgentsSetExecutablePath => {
+            super::agent_runtime::set_executable_path(state, session, frame).await
+        }
+        ProductMethod::AgentsSetEnabled => {
+            super::agent_runtime::set_enabled(state, session, frame).await
+        }
+        ProductMethod::AgentsSetNativeHooks => set_native_hooks(state, session, frame).await,
+        ProductMethod::AgentsApplyLaunchSources => {
+            apply_launch_sources(state, session, frame).await
+        }
+        ProductMethod::AgentsSetLaunchSource => set_launch_source(state, session, frame).await,
+        _ => failure(&frame.id, "unknown_method"),
+    }
+}
+
 fn dispatch_authorized<'a>(
     state: &'a ProductRouteState,
     session: &'a AuthenticatedSession,
@@ -3291,34 +3372,21 @@ fn dispatch_authorized<'a>(
             Box::pin(std::future::ready(super::workspace::answer(window, frame)))
         }
         ProductMethod::WorkspaceArrange | ProductMethod::WorkspaceClosePane => {
-            Box::pin(async move { super::workspace::control(state, session, frame).await })
+            Box::pin(async move { super::workspace::control(state, session, None, frame).await })
         }
-        ProductMethod::AgentsList => Box::pin(std::future::ready(if frame.params != json!({}) {
-            failure(&frame.id, "invalid_request")
-        } else {
-            match state.agents_catalog_now() {
-                Some(catalog) => success(&frame.id, &catalog),
-                None => failure(&frame.id, "conversations_not_configured"),
-            }
-        })),
-        ProductMethod::AgentsDescribe => {
-            Box::pin(std::future::ready(if frame.params != json!({}) {
-                failure(&frame.id, "invalid_request")
-            } else {
-                success(
-                    &frame.id,
-                    &super::agents_describe::describe(&state.agents.gateway_catalog),
-                )
-            }))
+        ProductMethod::WorkspaceRead => {
+            Box::pin(async move { super::workspace::read(state, session, None, frame).await })
         }
-        ProductMethod::AgentsSetNativeHooks => {
-            Box::pin(async move { set_native_hooks(state, session, frame).await })
-        }
-        ProductMethod::AgentsApplyLaunchSources => {
-            Box::pin(async move { apply_launch_sources(state, session, frame).await })
-        }
-        ProductMethod::AgentsSetLaunchSource => {
-            Box::pin(async move { set_launch_source(state, session, frame).await })
+        ProductMethod::AgentsList
+        | ProductMethod::AgentsDescribe
+        | ProductMethod::AgentsRuntimeStatus
+        | ProductMethod::AgentsRecheckRuntimes
+        | ProductMethod::AgentsSetExecutablePath
+        | ProductMethod::AgentsSetEnabled
+        | ProductMethod::AgentsSetNativeHooks
+        | ProductMethod::AgentsApplyLaunchSources
+        | ProductMethod::AgentsSetLaunchSource => {
+            Box::pin(async move { agents(state, session, method, frame).await })
         }
         ProductMethod::AgentAccountList
         | ProductMethod::AgentAccountAdd
@@ -3328,20 +3396,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::AgentAccountSignInCommand
         | ProductMethod::AgentAccountRemove => {
             Box::pin(async move { super::agent_accounts::dispatch(state, session, frame).await })
-        }
-        ProductMethod::AgentsRuntimeStatus => Box::pin(std::future::ready(
-            super::agent_runtime::runtime_status(state, frame),
-        )),
-        ProductMethod::AgentsRecheckRuntimes => {
-            Box::pin(
-                async move { super::agent_runtime::recheck_runtimes(state, session, frame).await },
-            )
-        }
-        ProductMethod::AgentsSetExecutablePath => Box::pin(async move {
-            super::agent_runtime::set_executable_path(state, session, frame).await
-        }),
-        ProductMethod::AgentsSetEnabled => {
-            Box::pin(async move { super::agent_runtime::set_enabled(state, session, frame).await })
         }
         ProductMethod::ConversationWebhookCursor | ProductMethod::ConversationWebhookReset => {
             Box::pin(async move { super::webhook_reset::dispatch(state, session, frame).await })
@@ -3701,6 +3755,21 @@ fn dispatch_authorized<'a>(
         | ProductMethod::CloudBoxesDelete => {
             Box::pin(async move { super::cloud_boxes::dispatch(state, session, frame).await })
         }
+        ProductMethod::ComputeAccounts
+        | ProductMethod::ComputeConnect
+        | ProductMethod::ComputeDisconnect
+        | ProductMethod::ComputeOffers
+        | ProductMethod::ComputeGroups
+        | ProductMethod::ComputeGroup
+        | ProductMethod::ComputeStart
+        | ProductMethod::ComputeStop
+        | ProductMethod::ComputeAddresses
+        | ProductMethod::ComputeRun
+        | ProductMethod::ComputeStartJob
+        | ProductMethod::ComputeReadJob
+        | ProductMethod::ComputeStopJob => {
+            Box::pin(async move { super::compute::dispatch(state, session, frame).await })
+        }
         ProductMethod::BoatStatus
         | ProductMethod::BoatSave
         | ProductMethod::BoatSignIn
@@ -3787,22 +3856,6 @@ fn dispatch_authorized<'a>(
         | ProductMethod::RemoteCredential => Box::pin(std::future::ready(super::remote::dispatch(
             state, session, frame,
         ))),
-        ProductMethod::ServerReach => Box::pin(std::future::ready(if frame.params != json!({}) {
-            failure(&frame.id, "invalid_request")
-        } else {
-            let tunnel = state
-                .linking
-                .tunnel
-                .as_ref()
-                .and_then(|tunnel| tunnel.address());
-            success(
-                &frame.id,
-                &nessa_protocol::product::generated::ServerReachResult {
-                    tunnel: tunnel.map(String::from),
-                    relay: served_relay(state),
-                },
-            )
-        })),
         ProductMethod::BrowserLoginCode => {
             Box::pin(std::future::ready(if frame.params != json!({}) {
                 failure(&frame.id, "invalid_request")
@@ -3822,12 +3875,12 @@ fn dispatch_authorized<'a>(
         ProductMethod::ProvidersProbe => {
             Box::pin(async move { super::provider_probe::dispatch(state, session, frame).await })
         }
-        ProductMethod::ServerActivity => Box::pin(async move {
-            if frame.params != json!({}) {
-                return failure(&frame.id, "invalid_request");
-            }
-            success(&frame.id, &server_activity(state).await)
-        }),
+        method @ (ProductMethod::ServerHealth
+        | ProductMethod::ServerReach
+        | ProductMethod::ServerActivity
+        | ProductMethod::DevicesList) => {
+            Box::pin(async move { server_facts(state, method, frame).await })
+        }
         ProductMethod::ServerDrain => Box::pin(async move {
             if frame.params != json!({}) {
                 return failure(&frame.id, "invalid_request");
@@ -3863,29 +3916,6 @@ fn dispatch_authorized<'a>(
         ProductMethod::ReplyStyleRead | ProductMethod::ReplyStyleSet => {
             Box::pin(async move { super::reply_style::dispatch(state, session, frame).await })
         }
-        ProductMethod::DevicesList => Box::pin(async move {
-            if frame.params != json!({}) {
-                return failure(&frame.id, "invalid_request");
-            }
-            let Some(devices) = state.machines.devices.as_ref() else {
-                return failure(&frame.id, "devices_unavailable");
-            };
-            success(&frame.id, &device_list(devices.list().await))
-        }),
-        ProductMethod::ServerHealth => Box::pin(std::future::ready(if frame.params != json!({}) {
-            failure(&frame.id, "invalid_request")
-        } else {
-            health_check_message(
-                &frame.id,
-                state.uptime_clock.elapsed_ms(),
-                state
-                    .accounts
-                    .webhooks
-                    .as_ref()
-                    .map(|runtime| runtime.status()),
-            )
-            .unwrap_or_else(|_| failure(&frame.id, "internal_error"))
-        })),
         ProductMethod::CredentialIssue => Box::pin(async move {
             let Some(admin) = state.accounts.admin.as_ref() else {
                 return failure(&frame.id, "credential_store_unavailable");
@@ -4173,7 +4203,10 @@ fn correlatable_invalid_request(text: &str) -> Option<OutgoingMessage> {
 }
 
 pub(super) fn bounded_success(id: &str, payload: &impl serde::Serialize) -> OutgoingMessage {
-    let response = success(id, payload);
+    bounded(id, success(id, payload))
+}
+
+pub(super) fn bounded(id: &str, response: OutgoingMessage) -> OutgoingMessage {
     if response
         .to_wire_text()
         .is_ok_and(|text| text.len() <= MAX_PAYLOAD_BYTES as usize)
@@ -4844,6 +4877,10 @@ mod tests {
 
     mod session_journal_tests {
         include!("../../tests/product/socket/session_journal.rs");
+    }
+
+    mod compute_tests {
+        include!("../../tests/product/socket/compute.rs");
     }
 
     mod voice_tests {

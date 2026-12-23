@@ -16,7 +16,7 @@ export default story(
     const owner = await people.owner.client()
     const first = await installedApp(world, owner, "first")
     try {
-      const lister = await installedApp(world, owner, "lister", ["list"])
+      const lister = await installedApp(world, owner, "lister", ["chats.read"])
       try {
         await isolated(first.app, lister.app, abort)
       } finally {

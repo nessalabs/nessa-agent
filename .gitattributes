@@ -17,3 +17,5 @@ crates/nessa-app-package/shipped/experiments/index.html text eol=lf
 crates/nessa-app-package/shipped/experiments/manifest.json text eol=lf
 # The catalog revision check compares checkout bytes with the base commit; keep the catalog LF on every host.
 catalog/** text eol=lf
+# The gateway embeds Modal's client; keep its bytes the ones the build made.
+crates/nessa-compute/src/infrastructure/modal/helper.mjs text eol=lf linguist-generated=true -diff

@@ -4125,6 +4125,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-compute"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "nessa-compute",
+ "nessa-lambda-client",
+ "nessa-local-storage",
+ "nessa-ssh-forward",
+ "nessa-timer",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "nessa-conversation"
 version = "0.1.0"
 dependencies = [
@@ -4362,6 +4382,7 @@ dependencies = [
  "nessa-catalog",
  "nessa-changes",
  "nessa-client-core",
+ "nessa-compute",
  "nessa-conversation",
  "nessa-deployment",
  "nessa-device-client",
@@ -4532,6 +4553,21 @@ dependencies = [
  "nessa-kms-aws",
  "nessa-secrets",
  "nessa-timer",
+ "serde",
+ "serde_json",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
+name = "nessa-lambda-client"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "nessa-timer",
+ "nessa-types",
+ "reqwest 0.13.4",
+ "rustls",
  "serde",
  "serde_json",
  "tokio",
@@ -4911,6 +4947,7 @@ dependencies = [
  "nessa-changes",
  "nessa-client-core",
  "nessa-cognito-aws",
+ "nessa-compute",
  "nessa-conversation",
  "nessa-deployment",
  "nessa-device-client",
@@ -4925,6 +4962,7 @@ dependencies = [
  "nessa-images",
  "nessa-issues",
  "nessa-kms-aws",
+ "nessa-lambda-client",
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-mcp-authorization",

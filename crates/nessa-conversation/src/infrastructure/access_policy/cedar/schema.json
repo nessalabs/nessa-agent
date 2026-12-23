@@ -133,6 +133,13 @@
             },
             "required": false
           },
+          "appNeedsOneOf": {
+            "type": "Set",
+            "element": {
+              "type": "String"
+            },
+            "required": false
+          },
           "target": {
             "type": "ShareTarget",
             "required": false
@@ -371,7 +378,7 @@
                   "name": "Owner",
                   "required": true
                 },
-                "capabilities": {
+                "rights": {
                   "type": "Set",
                   "element": {
                     "type": "String"
@@ -560,7 +567,8 @@
               "required": true
             },
             "owner": {
-              "type": "String",
+              "type": "Entity",
+              "name": "Owner",
               "required": true
             }
           },
@@ -871,6 +879,15 @@
           }
         }
       },
+      "attachment.keep": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "artifact.comment": {
         "appliesTo": {
           "principalTypes": ["Person", "Reader", "WebhookReader"],
@@ -1087,6 +1104,15 @@
           }
         }
       },
+      "channel.read": {
+        "appliesTo": {
+          "principalTypes": ["Person"],
+          "resourceTypes": ["Channel"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
       "owner.transfer": {
         "appliesTo": {
           "principalTypes": ["Person"],
@@ -1150,7 +1176,16 @@
           }
         }
       },
-      "app.records": {
+      "app.records.read": {
+        "appliesTo": {
+          "principalTypes": ["AgentTurn"],
+          "resourceTypes": ["Conversation"],
+          "context": {
+            "type": "Ask"
+          }
+        }
+      },
+      "app.records.change": {
         "appliesTo": {
           "principalTypes": ["AgentTurn"],
           "resourceTypes": ["Conversation"],

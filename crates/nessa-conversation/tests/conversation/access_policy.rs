@@ -15,7 +15,6 @@ use crate::domain::Creation;
 use crate::domain::{
     Conversation, ConversationDeletion, ConversationRefusal, Setting, SettingLevel,
 };
-use nessa_auth::application::app_credential::AppCapability;
 use nessa_auth::application::resource_shares::ShareRole;
 use nessa_auth::domain::{
     Action, Grant, MembershipRole, OrganizationId, PrincipalId, Resource, ResourceId,
@@ -28,6 +27,7 @@ use nessa_protocol::conversation::view::DecisionActor;
 use nessa_sdk::domain::agent_execution::executions::{
     AgentSource, ExecutionId, GrantInitiator, Initiator, SharedInitiator,
 };
+use nessa_types::app_rights::AppRight;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
@@ -281,6 +281,7 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
                 app_namespace: &nessa_auth::domain::AppNamespace::DEFAULT,
             },
             AccessAction::ChannelUse
+            | AccessAction::ChannelRead
             | AccessAction::ChannelSettings
             | AccessAction::RuleChange
             | AccessAction::HelperNotesWrite => AccessResource::Channel {
@@ -328,7 +329,8 @@ fn the_checked_in_bundle_validates_and_names_every_action() {
             | AccessAction::StartThread
             | AccessAction::PublishFile
             | AccessAction::PlanWrite
-            | AccessAction::AppRecords
+            | AccessAction::AppRecordsRead
+            | AccessAction::AppRecordsChange
             | AccessAction::ProjectRulesRead
             | AccessAction::DecisionScreen
             | AccessAction::HelperContextRead
@@ -847,6 +849,15 @@ fn owner_channels_are_the_owners_own_and_nobody_elses() {
             "owner.channel_use",
         ),
         (
+            AccessAction::ChannelRead,
+            AccessResource::Channel {
+                id: None,
+                owner: &nessa_auth::domain::Owner::person(org.clone(), owner.clone()),
+                made_for: None,
+            },
+            "owner.channel_use",
+        ),
+        (
             AccessAction::ChannelSettings,
             AccessResource::Channel {
                 id: None,
@@ -979,6 +990,124 @@ fn spec_plugin_016_an_app_acts_on_chats_in_the_project_made_for_it() {
 }
 
 #[test]
+fn spec_appchats_003_an_agent_in_a_chat_made_for_an_app_leads_threads_there() {
+    let policy = policy();
+    let (org, elsewhere, app, guest) = (
+        organization("org"),
+        organization("elsewhere"),
+        principal("app-lab"),
+        principal("guest"),
+    );
+    let made =
+        |deleted| conversation("org", "owner", deleted).in_project_made_for(Some(app.clone()));
+    let needs = std::cell::Cell::new(AppRight::ChatsChange);
+    let ask = |action,
+               chat: &Conversation,
+               organization: &OrganizationId,
+               principal: &PrincipalId,
+               owner_initiated,
+               asked| {
+        policy.evaluate(&AccessAsk {
+            subject: AccessSubject::AgentTurn {
+                organization,
+                principal,
+                owner_initiated,
+                conversation: "source",
+                is_helper: false,
+            },
+            action,
+            resource: if action == AccessAction::CloseCreated {
+                AccessResource::created(chat, Some("source"))
+            } else {
+                AccessResource::of(chat)
+            },
+            held: None,
+            request: RequestShape {
+                thread_access: (action == AccessAction::StartThread).then_some(ThreadAccess {
+                    asked,
+                    current: "auto",
+                }),
+                app_holds: Some(&[AppRight::ChatsChange]),
+                app_needs: Some(needs.get()),
+                ..RequestShape::default()
+            },
+            target: None,
+        })
+    };
+    let auto = "auto";
+    for off in AppRight::ALL
+        .into_iter()
+        .filter(|right| !AppRight::ChatsChange.includes(*right))
+    {
+        needs.set(off);
+        assert!(!allowed(&ask(
+            AccessAction::AgentTools,
+            &made(false),
+            &org,
+            &app,
+            true,
+            auto
+        )));
+    }
+    needs.set(AppRight::ChatsRead);
+    assert!(allowed(&ask(
+        AccessAction::AgentTools,
+        &made(false),
+        &org,
+        &app,
+        true,
+        auto
+    )));
+    needs.set(AppRight::ChatsChange);
+    for (action, rule, only_when_asked) in [
+        (AccessAction::AgentTools, "app.agent_tools", true),
+        (AccessAction::StartThread, "app.start_thread", true),
+        (AccessAction::CloseCreated, "app.close_created", true),
+        (AccessAction::ReadTurns, "app.agent_reads_and_plans", false),
+        (AccessAction::PlanWrite, "app.agent_reads_and_plans", false),
+    ] {
+        assert_eq!(
+            allowed_by(&ask(action, &made(false), &org, &app, true, auto)),
+            Some(&[rule.to_owned()][..])
+        );
+        assert_eq!(
+            allowed(&ask(action, &made(false), &org, &app, false, auto)),
+            !only_when_asked
+        );
+        for (chat, organization, principal) in [
+            (made(false), &org, &guest),
+            (made(false), &elsewhere, &app),
+            (made(true), &org, &app),
+            (conversation("org", "owner", false), &org, &app),
+        ] {
+            assert!(!allowed(&ask(
+                action,
+                &chat,
+                organization,
+                principal,
+                true,
+                auto
+            )));
+        }
+    }
+    assert!(!allowed(&ask(
+        AccessAction::StartThread,
+        &made(false),
+        &org,
+        &app,
+        true,
+        "full"
+    )));
+    for action in [
+        AccessAction::AskOwner,
+        AccessAction::RequestAccess,
+        AccessAction::PublishFile,
+    ] {
+        assert!(!allowed(&ask(action, &made(false), &org, &app, true, auto)));
+    }
+}
+
+#[test]
 fn spec_plugrec_006_a_turn_reaches_records_only_in_its_apps_live_chat_while_they_are_on() {
     let policy = policy();
     let (org, elsewhere, owner, app, guest) = (
@@ -990,86 +1119,101 @@ fn spec_plugrec_006_a_turn_reaches_records_only_in_its_apps_live_chat_while_they
     );
     let made =
         |deleted| conversation("org", "owner", deleted).in_project_made_for(Some(app.clone()));
-    let on_now = [AppCapability::Read, AppCapability::Records];
-    let ask_as = |is_helper,
-                  chat: &Conversation,
-                  organization: &OrganizationId,
-                  principal: &PrincipalId,
-                  owner_initiated,
-                  app_holds| {
-        policy.evaluate(&AccessAsk {
-            subject: AccessSubject::AgentTurn {
+    let on_now = [AppRight::ChatsRead, AppRight::RecordsChange];
+    for (action, id) in [
+        (AccessAction::AppRecordsRead, "agent.app_records_read"),
+        (AccessAction::AppRecordsChange, "agent.app_records_change"),
+    ] {
+        let ask_as = |is_helper,
+                      chat: &Conversation,
+                      organization: &OrganizationId,
+                      principal: &PrincipalId,
+                      owner_initiated,
+                      app_holds| {
+            policy.evaluate(&AccessAsk {
+                subject: AccessSubject::AgentTurn {
+                    organization,
+                    principal,
+                    owner_initiated,
+                    conversation: "source",
+                    is_helper,
+                },
+                action,
+                resource: AccessResource::of(chat),
+                held: None,
+                request: RequestShape {
+                    app_holds,
+                    ..RequestShape::default()
+                },
+                target: None,
+            })
+        };
+        let ask = |chat: &Conversation,
+                   organization: &OrganizationId,
+                   principal: &PrincipalId,
+                   owner_initiated,
+                   app_holds| {
+            ask_as(
+                false,
+                chat,
                 organization,
                 principal,
                 owner_initiated,
-                conversation: "source",
-                is_helper,
-            },
-            action: AccessAction::AppRecords,
-            resource: AccessResource::of(chat),
-            held: None,
-            request: RequestShape {
                 app_holds,
-                ..RequestShape::default()
-            },
-            target: None,
-        })
-    };
-    let ask = |chat: &Conversation,
-               organization: &OrganizationId,
-               principal: &PrincipalId,
-               owner_initiated,
-               app_holds| {
-        ask_as(
-            false,
-            chat,
-            organization,
-            principal,
-            owner_initiated,
-            app_holds,
-        )
-    };
-    assert!(!allowed(&ask_as(
-        true,
-        &made(false),
-        &org,
-        &owner,
-        true,
-        Some(&on_now)
-    )));
-    for (principal, owner_initiated) in [(&app, true), (&owner, true), (&owner, false)] {
-        assert_eq!(
-            allowed_by(&ask(
-                &made(false),
-                &org,
-                principal,
-                owner_initiated,
-                Some(&on_now)
-            )),
-            Some(&["agent.app_records".to_owned()][..])
-        );
-    }
-    for (chat, organization, principal, app_holds) in [
-        (made(false), &org, &guest, Some(&on_now[..])),
-        (made(false), &elsewhere, &owner, Some(&on_now[..])),
-        (made(true), &org, &owner, Some(&on_now[..])),
-        (made(false), &org, &owner, Some(&on_now[..1])),
-        (made(false), &org, &owner, Some(&[][..])),
-        (made(false), &org, &owner, None),
-        (
-            conversation("org", "owner", false),
+            )
+        };
+        assert!(!allowed(&ask_as(
+            true,
+            &made(false),
             &org,
             &owner,
-            Some(&on_now[..]),
-        ),
-    ] {
-        assert!(!allowed(&ask(
-            &chat,
-            organization,
-            principal,
             true,
-            app_holds
+            Some(&on_now)
         )));
+        for (principal, owner_initiated) in [(&app, true), (&owner, true), (&owner, false)] {
+            assert_eq!(
+                allowed_by(&ask(
+                    &made(false),
+                    &org,
+                    principal,
+                    owner_initiated,
+                    Some(&on_now)
+                )),
+                Some(&[id.to_owned()][..])
+            );
+        }
+        for (chat, organization, principal, app_holds) in [
+            (made(false), &org, &guest, Some(&on_now[..])),
+            (made(false), &elsewhere, &owner, Some(&on_now[..])),
+            (made(true), &org, &owner, Some(&on_now[..])),
+            (made(false), &org, &owner, Some(&on_now[..1])),
+            (made(false), &org, &owner, Some(&[][..])),
+            (made(false), &org, &owner, None),
+            (
+                conversation("org", "owner", false),
+                &org,
+                &owner,
+                Some(&on_now[..]),
+            ),
+        ] {
+            assert!(!allowed(&ask(
+                &chat,
+                organization,
+                principal,
+                true,
+                app_holds
+            )));
+        }
+        assert_eq!(
+            allowed(&ask(
+                &made(false),
+                &org,
+                &owner,
+                true,
+                Some(&[AppRight::RecordsRead])
+            )),
+            action == AccessAction::AppRecordsRead
+        );
     }
 }
 
@@ -3536,7 +3680,8 @@ fn a_shared_turns_tools_are_decided_by_its_persons_share() {
     for action in [
         AccessAction::AgentTools,
         AccessAction::RequestAccess,
-        AccessAction::AppRecords,
+        AccessAction::AppRecordsRead,
+        AccessAction::AppRecordsChange,
     ] {
         assert!(
             !calls(&shared(ShareRole::Use, true), action, false),

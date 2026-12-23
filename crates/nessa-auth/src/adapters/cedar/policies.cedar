@@ -348,37 +348,21 @@ forbid (
     resource is Nessa::Resource
 )
 unless {
-    resource has appAsks &&
+    resource has appAsks && resource has appRights &&
     !resource.appAsks.containsAny(["environment", "linkedFiles"]) &&
-    (!resource.appAsks.containsAny(["channel", "fullAccess"]) ||
-        (resource has appCapabilities && resource has appMethod &&
-            resource.appMethod == "conversation.create" &&
-            resource.appCapabilities.contains("allChats"))) &&
-    (!resource.appAsks.contains("ownProject") ||
-        (resource has appCapabilities && resource has appMethod &&
-            ((resource.appMethod == "conversation.create" &&
-              resource.appCapabilities.containsAny(["tabs", "allChats"])) ||
-             (resource.appMethod == "artifact.save" && resource.appCapabilities.contains("artifacts")) ||
-             (["issue.create", "issue.list", "issue.read"].contains(resource.appMethod) &&
-              resource.appCapabilities.contains("issues"))))) &&
-    (!resource.appAsks.contains("otherProject") ||
-        (resource has appCapabilities && resource has appMethod &&
-            ["issue.create", "issue.list", "issue.read"].contains(resource.appMethod) &&
-            resource.appCapabilities.contains("issues") &&
-            resource.appCapabilities.contains("allIssues"))) &&
+    (!resource.appAsks.contains("fullAccess") ||
+        resource.appRights.contains({ group: "chats", access: "change", reach: "everywhere" })) &&
+    (!resource.appAsks.contains("startChat") ||
+        resource.appRights.contains({ group: "chats", access: "change", reach: "everywhere" })) &&
     (!resource.appAsks.contains("startLead") ||
-        (resource has appCapabilities && resource has appMethod &&
-            resource.appMethod == "issue.create" &&
-            resource.appAsks.contains("ownProject") &&
-            resource.appCapabilities.contains("issues") &&
-            resource.appCapabilities.contains("tabs")))
+        (resource has appReach && resource.appReach == "own" &&
+            resource.appRights.containsAny([
+                { group: "chats", access: "change", reach: "own" },
+                { group: "chats", access: "change", reach: "everywhere" }
+            ])))
 };
 
-// What an app session may call. The owner approved the app's operations at
-// install; each one admits these methods and nothing else, and only for a
-// registry-proven app at its own audience. Whose conversation it is stays
-// the conversation policy's to decide.
-@id("app_call.list")
+@id("app_call.right")
 permit (
     principal is Nessa::Actor,
     action == Nessa::Action::"appCredential.call",
@@ -388,159 +372,11 @@ when {
     principal.active &&
     principal.issuance == "app_issue" &&
     principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
-    resource has appCapabilities && resource has appMethod &&
-    resource.appCapabilities.containsAny(["list", "readOthers", "allChats"]) &&
-    resource.appMethod == "conversation.list"
-};
-
-@id("app_call.read")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"appCredential.call",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.issuance == "app_issue" &&
-    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
-    resource has appCapabilities && resource has appMethod &&
-    resource.appCapabilities.containsAny(["read", "readOthers", "allChats"]) &&
-    ["conversation.read", "conversation.readEarlier", "conversation.receipt", "conversation.messageStatus"].contains(resource.appMethod)
-};
-
-@id("app_call.create")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"appCredential.call",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.issuance == "app_issue" &&
-    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
-    resource has appCapabilities && resource has appMethod &&
-    resource.appCapabilities.containsAny(["create", "allChats"]) &&
-    resource.appMethod == "conversation.create"
-};
-
-@id("app_call.subscribe")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"appCredential.call",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.issuance == "app_issue" &&
-    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
-    resource has appCapabilities && resource has appMethod &&
-    resource.appCapabilities.containsAny(["subscribe", "readOthers", "allChats"]) &&
-    resource.appMethod == "conversation.observe"
-};
-
-@id("app_call.stop")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"appCredential.call",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.issuance == "app_issue" &&
-    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
-    resource has appCapabilities && resource has appMethod &&
-    resource.appCapabilities.containsAny(["stop", "allChats"]) &&
-    resource.appMethod == "conversation.stop"
-};
-
-@id("app_call.send")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"appCredential.call",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.issuance == "app_issue" &&
-    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
-    resource has appCapabilities && resource has appMethod &&
-    resource.appCapabilities.containsAny(["send", "allChats"]) &&
-    ["conversation.send", "conversation.steer"].contains(resource.appMethod)
-};
-
-@id("app_call.fork")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"appCredential.call",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.issuance == "app_issue" &&
-    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
-    resource has appCapabilities && resource has appMethod &&
-    resource.appCapabilities.contains("allChats") &&
-    resource.appMethod == "conversation.fork"
-};
-
-@id("app_call.issues")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"appCredential.call",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.issuance == "app_issue" &&
-    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
-    resource has appCapabilities && resource has appMethod &&
-    resource.appCapabilities.contains("issues") &&
-    ["issue.create", "issue.list", "issue.read"].contains(resource.appMethod)
-};
-
-@id("app_call.artifacts")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"appCredential.call",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.issuance == "app_issue" &&
-    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
-    resource has appCapabilities && resource has appMethod &&
-    resource.appCapabilities.contains("artifacts") &&
-    resource.appMethod == "artifact.save"
-};
-
-@id("app_call.records")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"appCredential.call",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.issuance == "app_issue" &&
-    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
-    resource has appCapabilities && resource has appMethod &&
-    resource.appCapabilities.contains("records") &&
-    ["record.list", "record.read", "record.write", "record.delete"].contains(resource.appMethod)
-};
-
-@id("app_call.references")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"appCredential.call",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.issuance == "app_issue" &&
-    principal.grants.contains({ action: "app.identity", resourceId: resource.id, organizationId: resource.organizationId }) &&
-    resource has appCapabilities && resource has appMethod &&
-    resource.appCapabilities.contains("tabs") &&
-    resource.appMethod == "reference.open"
+    resource has appRights && resource has appGroup && resource has appAccess && resource has appReach &&
+    (resource.appRights.contains({ group: resource.appGroup, access: resource.appAccess, reach: resource.appReach }) ||
+     resource.appRights.contains({ group: resource.appGroup, access: "change", reach: resource.appReach }) ||
+     resource.appRights.contains({ group: resource.appGroup, access: resource.appAccess, reach: "everywhere" }) ||
+     resource.appRights.contains({ group: resource.appGroup, access: "change", reach: "everywhere" }))
 };
 
 // How much one app may keep and run at once, so one runaway app cannot

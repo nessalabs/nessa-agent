@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { refusal } from "../conversations.ts"
 import { hostWindow, settledApps, sheetCoveredBy } from "../pages/apps.ts"
 
 const CREATE_APP_KIND = '[data-setting="create-app"] [data-create-app-kind]'
@@ -39,7 +40,7 @@ export default story(
       1,
       "running its program is a red card of its own",
     )
-    await sheet.locator('[data-setup-ask="send"] [role="switch"]').click()
+    await sheet.locator('[data-setup-ask="chats.change"] [role="switch"]').click()
     await sheet.locator('[data-setup-ask="localCode"] [role="switch"]').click()
     const digest = await sheet.getAttribute("data-setup-digest")
     await sheet.locator("[data-setup-accept]").click()
@@ -65,10 +66,9 @@ export default story(
     )
     const setup = installed.find((app) => app.appId === appId)?.setup
     assert.ok(setup?.projectId, "setup made the app's own project")
-    const issued = await owner.apps.issueCredential(appId, randomUUID())
-    assert.deepEqual(
-      issued.capabilities,
-      ["list", "read", "create"],
+    assert.equal(
+      await refusal(owner.apps.issueCredential(appId, randomUUID())),
+      "app_requests_nothing",
       "what was turned off on the sheet is not issued",
     )
     assert.deepEqual(window.errors(), [])

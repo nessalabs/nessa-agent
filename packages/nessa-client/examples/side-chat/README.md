@@ -11,9 +11,12 @@ does is these pieces put together:
 | Piece | Here |
 | --- | --- |
 | A view that opens beside | `views` in `manifest.json` |
-| A command on a chat | `commands` in `manifest.json`; the page is told `nessa/command` with the chat |
-| Full chat access | `allChats`, which lets the page call `conversation.fork` |
-| Opening a chat in the page's place | `nessa/open` with `opens: "here"`, which `tabs` allows |
+| A command on a chat | `commands` in `manifest.json`; `nessa.onCommand` tells the page which chat |
+| Full chat access | `chats.change.everywhere`, which lets the page call `nessa.client.conversation.fork` |
+| Opening a chat in the page's place | `nessa.open` with `opens: "here"`, which `workspace.change` allows |
+
+The page calls Nessa with the client Nessa puts in it, `window.nessa`
+([In a plugin's page](../../README.md#in-a-plugins-page)).
 
 `index.html` is written by hand. After changing it, format it and pack it from
 the repository root:

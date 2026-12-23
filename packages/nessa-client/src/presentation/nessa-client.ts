@@ -15,7 +15,8 @@ import { createChangesApi, type ChangesApi } from "./changes-api.js"
 import { createArtifactsApi, type ArtifactsApi } from "./artifacts-api.js"
 import { createSubscriptionApi, type SubscriptionApi } from "./subscription-api.js"
 import type { ProductSessionReady } from "../protocol/product-types.js"
-import type { ManagedSession, ConnectionState } from "../application/managed-session.js"
+import type { ConnectionState } from "../application/managed-session.js"
+import type { ClientSession } from "../application/client-session.js"
 import type { EventHandler, NessaClientEvents } from "../application/events.js"
 import type { NessaClientConnectOptions } from "../application/options.js"
 import { establishManagedSession } from "../composition/root.js"
@@ -32,6 +33,7 @@ import { createServerApi, type ServerApi } from "./server-api.js"
 import { createWorkspaceApi, type WorkspaceApi } from "./workspace-api.js"
 import { createTerminalApi, type TerminalApi } from "./terminal-api.js"
 import { createChannelApi, type ChannelApi } from "./channel-api.js"
+import { createAppRecordsApi, type AppRecordsApi } from "./app-records-api.js"
 import { createAppRelayApi, type AppRelayApi } from "./app-relay-api.js"
 import { createCredentialApi, type CredentialApi } from "./credential-api.js"
 import { createAwsSetupApi, type AwsSetupApi } from "./aws-setup-api.js"
@@ -49,6 +51,7 @@ import { createGuestApi, type GuestApi } from "./guest-api.js"
 import { createVaultApi, type VaultApi } from "./vault-api.js"
 import { createGithubApi, type GithubApi } from "./github-api.js"
 import { createIssueApi, type IssueApi } from "./issue-api.js"
+import { createComputeApi, type ComputeApi } from "./compute-api.js"
 import { createVoiceApi, type VoiceApi } from "./voice-api.js"
 import { createPairingApi, type PairingApi } from "./pairing-api.js"
 import { createPeerApi, type PeerApi } from "./peer-api.js"
@@ -142,6 +145,8 @@ export class NessaClient {
   readonly conversation: ConversationApi
   /** Bounded committed physical records for an authorized receiver. */
   readonly records: RecordReadApi
+  /** The records an installed app keeps, on the app's own session. */
+  readonly appRecords: AppRecordsApi
   /** Finite owner catalogue reads under current receiver authority. */
   readonly catalogue: CatalogueReadApi
   /** Replay-to-live conversation views and lists on this connection. */
@@ -190,6 +195,8 @@ export class NessaClient {
   readonly issues: IssueApi
   /** The gateway's realtime voice key, and the voice calls it starts. */
   readonly voice: VoiceApi
+  /** Rented GPU machines: connect Modal or Lambda, see offers, start and stop groups, and run jobs. */
+  readonly compute: ComputeApi
   /** Connection-owned local vault controls; no secret-read API. */
   readonly vault: VaultApi
   /** Fetch a fresh snapshot of the authenticated product identity and restrictions. */
@@ -212,7 +219,7 @@ export class NessaClient {
   readonly appRelay: AppRelayApi
 
   private constructor(
-    private readonly wire: ManagedSession,
+    private readonly wire: ClientSession,
     /** Authenticated connection profile. */
     readonly profile: "product",
     newRequestId: () => string,
@@ -235,6 +242,7 @@ export class NessaClient {
     this.conversation = createConversationApi(wire, newRequestId)
     this.threadCommands = createThreadCommands(this.conversation, newRequestId, wire)
     this.records = createRecordReadApi(wire)
+    this.appRecords = createAppRecordsApi(wire)
     this.catalogue = createCatalogueReadApi(wire)
     this.subscriptions = createSubscriptionApi(wire)
     this.agents = createAgentsApi(wire)
@@ -259,6 +267,7 @@ export class NessaClient {
     this.github = createGithubApi(wire)
     this.issues = createIssueApi(wire)
     this.voice = createVoiceApi(wire)
+    this.compute = createComputeApi(wire)
     this.vault = createVaultApi(wire)
     this.auth = createAuthApi(wire)
     this.workspace = createWorkspaceApi(wire)
@@ -276,9 +285,31 @@ export class NessaClient {
    * @throws StageConfigError for invalid options, NessaProtocolCompatibilityError for
    * incompatible versions, or an RPC/transport error when setup fails. */
   static async connect(options: NessaClientConnectOptions): Promise<NessaClient> {
-    const { managed, profile, newRequestId, upload, resources, httpTimer } =
-      await establishManagedSession(options, NessaClient.defaultUrl)
-    return new NessaClient(managed, profile, newRequestId, upload, resources, httpTimer)
+    const { managed, ...host } = await establishManagedSession(
+      options,
+      NessaClient.defaultUrl,
+    )
+    return NessaClient.overSession(managed, host)
+  }
+
+  /** @internal A client over a session composition made; {@link connect} is the public way in. */
+  static overSession(
+    session: ClientSession,
+    host: {
+      readonly newRequestId: () => string
+      readonly upload: AttachmentUploadTransport
+      readonly resources: McpResourceTransport
+      readonly httpTimer: RequestTimer
+    },
+  ): NessaClient {
+    return new NessaClient(
+      session,
+      "product",
+      host.newRequestId,
+      host.upload,
+      host.resources,
+      host.httpTimer,
+    )
   }
 
   /**

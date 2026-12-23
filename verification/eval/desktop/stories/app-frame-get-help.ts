@@ -22,9 +22,9 @@ export default story(
     const pkg = await loadStudentWorkspacePackage()
     const review = await owner.apps.review(pkg)
     assert.deepEqual([...review.requestedCapabilities].sort(), [
-      "artifacts",
-      "issues",
-      "tabs",
+      "artifacts.change",
+      "chats.change",
+      "issues.change",
     ])
     await owner.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
     await owner.apps.setMounted("student-workspace", true, `eval-${randomUUID()}`)

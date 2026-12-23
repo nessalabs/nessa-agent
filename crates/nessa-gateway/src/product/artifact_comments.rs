@@ -177,6 +177,7 @@ fn actor(author: &CommentAuthor, names: &BTreeMap<PrincipalId, PersonName>) -> A
             .and_then(|person| names.get(&person))
             .map(|name| name.as_str().to_owned()),
         execution_id: author.execution.clone(),
+        app: author.app().map(|app| app.as_str().to_owned()),
     }
 }
 

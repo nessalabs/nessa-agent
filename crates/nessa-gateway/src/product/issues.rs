@@ -8,7 +8,7 @@ use crate::conversation::application::{
 };
 use crate::conversation::domain::ChannelId;
 use nessa_auth::application::ports::AccessError;
-use nessa_auth::application::session::{AppCallAsk, AuthenticatedSession, ScopedAppSession};
+use nessa_auth::application::session::{AuthenticatedSession, ScopedAppSession};
 use nessa_auth::domain::{GroupId, Owner, OwnerRef, PrincipalId};
 use nessa_issues::application::{
     CommentFrom, CreateIssue, GithubReader, IssueCursor, IssueError, IssueFilter, IssueRef,
@@ -23,6 +23,7 @@ use nessa_protocol::conversation::domain::{ConversationApprovalMode, Conversatio
 use nessa_protocol::product::generated as wire;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::application::agent_execution::commands::CreationFailure;
+use nessa_types::app_rights::AppRightReach;
 use serde::de::DeserializeOwned;
 
 #[path = "issue_slots.rs"]
@@ -413,12 +414,12 @@ impl Call<'_> {
         let Some(app) = &self.app else {
             return Ok(());
         };
-        let ask = if *project == app.own {
-            AppCallAsk::OwnProject
+        let reach = if *project == app.own {
+            AppRightReach::Own
         } else {
-            AppCallAsk::OtherProject
+            AppRightReach::Everywhere
         };
-        match super::app_session::still_reaches(self.state, app.session, &self.frame.method, &[ask])
+        match super::app_session::still_reaches(self.state, app.session, &self.frame.method, reach)
             .await
         {
             Ok(true) => Ok(()),

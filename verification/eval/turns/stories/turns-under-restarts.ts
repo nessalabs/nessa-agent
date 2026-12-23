@@ -4,6 +4,24 @@ import { gateway, mock, modelRun, nessaClient, waitFor } from "../../src/index.t
 import { CONVERSATION_VIEWS, conversationRecords } from "../records/conversations.ts"
 
 const TERMINAL = new Set(["completed", "failed", "cancelled"])
+const INTO_TURN = "Steer into turn "
+const INTO_IDLE = "Steer while idle "
+
+type Message = ConversationView["messages"][number]
+
+function cutOffInsideTurn(message: Message): boolean {
+  return (
+    message.status === "unresolved" &&
+    message.retryOwed !== true &&
+    message.parts.length === 0 &&
+    message.userText.startsWith(INTO_TURN) &&
+    message.resumedFrom === undefined
+  )
+}
+
+function atRest(message: Message): boolean {
+  return TERMINAL.has(message.status) || cutOffInsideTurn(message)
+}
 
 const chatIdsByWorld = new WeakMap<object, string[]>()
 
@@ -104,9 +122,16 @@ const steerTurn: Action = {
     const client = await context.people.owner.app()
     const conversationId = random.pick(ids)
     const token = `steer-${random.int(1_000_000)}`
+    const view = await client.conversation.read(conversationId).catch(() => null)
+    if (!view) return
+    const resuming = view.messages.some(
+      (message) => message.status === "unresolved" && !cutOffInsideTurn(message),
+    )
+    if (resuming) return
+    const running = view.messages.some((message) => message.status === "running")
     const prepared = client.conversation.prepare(
       conversationId,
-      `Steer ${token}`,
+      `${running ? INTO_TURN : INTO_IDLE}${token}`,
       [],
       [],
       { mode: "steering" },
@@ -220,7 +245,7 @@ async function settleAtRest(context: CheckContext): Promise<void> {
           view.pending.length > 0 ||
           view.approvalModeChange !== undefined ||
           view.modelChange !== undefined ||
-          view.messages.some((message) => !TERMINAL.has(message.status))
+          view.messages.some((message) => !atRest(message))
         ) {
           return false
         }
@@ -294,7 +319,7 @@ const everyMessageEndedOnce: Invariant = {
   records: [CONVERSATION_VIEWS],
   faults: ["restart"],
   control: {
-    name: "a message is left running at rest",
+    name: "a message sent to an idle chat is left unresolved at rest",
     plant: (snapshot) =>
       withViews(snapshot, (views) => {
         const targetIndex = views.findIndex((view) => view.messages.length > 0)
@@ -304,7 +329,12 @@ const everyMessageEndedOnce: Invariant = {
             ? {
                 ...view,
                 messages: [
-                  { ...view.messages[0], status: "running" as const },
+                  {
+                    ...view.messages[0],
+                    userText: `${INTO_IDLE}planted`,
+                    status: "unresolved" as const,
+                    parts: [],
+                  },
                   ...view.messages.slice(1),
                 ],
               }
@@ -316,7 +346,7 @@ const everyMessageEndedOnce: Invariant = {
     for (const view of viewsOf(snapshot)) {
       const seen = new Set<string>()
       for (const message of view.messages) {
-        if (!TERMINAL.has(message.status))
+        if (!atRest(message))
           return {
             holds: false,
             why: `${view.conversationId} message ${message.executionId} has non-terminal status ${message.status}`,

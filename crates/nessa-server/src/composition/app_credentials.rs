@@ -8,7 +8,7 @@ use std::sync::Arc;
 use nessa_auth::adapters::cedar::CedarPolicyEvaluator;
 use nessa_auth::adapters::local::{LocalCredentialStore, LocalStoreError};
 use nessa_auth::application::app_credential::{
-    is_app_principal, AppCapabilities, AppCredentials, IssueAppCredential,
+    is_app_principal, AppCredentials, AppRights, IssueAppCredential,
 };
 use nessa_auth::application::credential_admin::{
     CredentialAdmin, CredentialAdminError, IssueCredentialOutcome, ListCredentialsRequest,
@@ -124,7 +124,7 @@ impl AppCredentialAuthority for LocalAppCredentials {
         owner: &'a AuthenticatedSession,
         request_id: String,
         app: ExtensionAppId,
-        capabilities: AppCapabilities,
+        rights: AppRights,
     ) -> PortFuture<'a, IssuedAppCredential, CredentialRefusal> {
         Box::pin(async move {
             // The registry ends the app's older credential in the same
@@ -133,7 +133,7 @@ impl AppCredentialAuthority for LocalAppCredentials {
             let credential_id = CredentialId::new(format!("app-{}", Uuid::new_v4().simple()))
                 .map_err(|_| CredentialRefusal::Unavailable)?;
             let expires_at = SystemClock.unix_seconds() + APP_CREDENTIAL_LIFETIME_SECONDS;
-            let granted = capabilities.iter().collect::<Vec<_>>();
+            let granted = rights.iter().collect::<Vec<_>>();
             let outcome = self
                 .store
                 .issue_app(
@@ -142,7 +142,7 @@ impl AppCredentialAuthority for LocalAppCredentials {
                         request_id,
                         credential_id,
                         app,
-                        capabilities,
+                        rights,
                         expires_at,
                     },
                     &SystemClock,
@@ -164,7 +164,7 @@ impl AppCredentialAuthority for LocalAppCredentials {
                 secret: String::from_utf8(evidence.expose_bytes().to_vec())
                     .map_err(|_| CredentialRefusal::Unavailable)?,
                 expires_at: metadata.expires_at.unwrap_or(expires_at),
-                capabilities: granted,
+                rights: granted,
             })
         })
     }
