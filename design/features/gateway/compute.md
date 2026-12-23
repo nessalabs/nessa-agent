@@ -1,4 +1,4 @@
-# Compute: GPU machines rented from Modal and Lambda
+# Compute: machines rented from Boat, Modal and Lambda
 
 ## User intent
 
@@ -7,6 +7,13 @@ GPU clusters and run experiments there as needed nessa can provide these for
 our own usecase or for experiments later [...] lets add those two for now see
 if they have their own clients then we can use that"
 ([#2595](https://github.com/nessalabs/nessa-agent/issues/2595)).
+
+Saurav, 2026-12-23, for Experiments: "during the start when users describe their
+experiments then we can have the agents sugggest the enviornments [...] and we
+can give them a rough eestimate with * on how much it'd take based on the public
+api pricing [...] we can hardcode those list and regualrly update that file dont
+bake that in binary", and "most likely we'll just be running these on boat
+instances", with a GPU only when the work needs one and the person picks it.
 
 Nessa owns five pieces, and a feature such as Experiments is made of them:
 
@@ -25,6 +32,9 @@ start one, stop some, run a command, private address.
 
 ## Which client each provider has
 
+- **Boat** rents computers without a GPU, in four sizes. Nessa uses the client it
+  has for cloud boxes and the same sign-in, so Boat has no key here and is
+  connected and let go under cloud boxes.
 - **Modal** publishes clients for Python, JavaScript and Go and no public web
   API. Nessa uses the JavaScript one (`modal` on npm, 0.12.1, Apache-2.0),
   bundled into one file that the gateway embeds and runs with Node, once for
@@ -57,8 +67,21 @@ private protocol that Modal may change at any time.
   record fails, and then says so.
 
 - **Renting is the gateway manager's.** Every `compute.*` method asks Cedar for
-  `credential.manage`, as cloud boxes do: it is that person's key and money. No
-  method has a plugin right yet, so no plugin can call one.
+  `credential.manage`, as cloud boxes do: it is that person's key and money. A
+  plugin can call them with the `compute` rights the person gave it
+  ([APPRIGHT-019](plugin-rights.md#requirements)), all but the two that take a key
+  or let an account go.
+- **Prices are a file, not part of the program.** `crates/nessa-compute/prices.json`
+  is the public price of each shape and the day it was checked. Nessa reads the
+  copy on the main branch, keeps it for a day and on disk, and so shows new prices
+  without a new version. A price is an estimate for people: nothing is bought or
+  refused by it, and without the list everything else works. Rejected: asking each
+  provider, since Modal tells no price and none answers without an account.
+- **An agent uses a machine and never rents one.** The built-in server
+  `nessa-machines` lets an agent look at a machine, run a script, start, read and
+  stop a job, and send a file from its chat's folder. It works only in the chats of
+  a plugin that holds the right, and the machine is named by the plugin. Renting
+  and giving back stay calls a person's press leads to.
 - **One account for each provider, in the vault.** An entry holds the key, and
   for Lambda the SSH key Nessa made with it. Replacing an account is
   disconnecting it first, and that is refused while it has machines, since
@@ -146,14 +169,17 @@ Lambda the next start or a stop finds both.
   Required scenarios: an-account-with-machines-is-not-disconnected, a-key-the-provider-refuses-can-be-replaced, an-account-is-not-taken-from-a-start
 - **COMPUTE-019**: While the gateway runs unlocked, machines whose time is up are ended within about a minute at a provider that does not do it, and a failure is told and tried again.
   Required scenarios: the-sweep-ends-machines-whose-time-is-up, the-sweep-goes-on-after-a-failure, a-provider-that-ends-machines-itself-is-not-swept, a-connected-account-is-swept-at-once
-- **COMPUTE-020**: Who manages the gateway can connect an account, rent a group, use it and give it back through `compute.*`; nobody else and no plugin can. A key is never answered or recorded, a refusal says why, and a call outlives its caller.
+- **COMPUTE-020**: Who manages the gateway can connect an account, rent a group, use it and give it back through `compute.*`; nobody else can, and a plugin only as APPRIGHT-019 says. A key is never answered or recorded, a refusal says why, and a call outlives its caller.
   Required scenarios: only-who-manages-the-gateway-rents-machines, a-key-is-never-answered-and-odd-params-change-nothing, a-group-is-rented-used-and-given-back, a-job-is-started-read-and-stopped, a-refusal-says-why-and-a-start-outlives-its-caller, a-list-that-does-not-fit-says-so, an-unrecorded-end-keeps-what-a-retry-may-assume, a-group-is-rented-and-given-back
 - **COMPUTE-021**: Settings › Accounts says for each provider where it stands: loading, locked, not connected, connected, or not readable and why. A read that failed is never shown as not connected. Only the newest read is shown, and an action is followed by a new read.
   Required scenarios: each-state-has-its-words-and-one-button, a-failed-read-is-never-not-connected, unlock-reads-again, only-the-newest-read-is-shown, a-refusal-says-why-in-words
 - **COMPUTE-022**: A key is typed in a dialog that names its parts, and is gone when the dialog closes. Why it was refused is said in the dialog, or on the row when the dialog was closed first. Before someone connects a provider that does not end machines itself, and all the while it is connected, Settings says that machines run past their time and cost money while Nessa is off, asleep or locked.
   Required scenarios: a-key-is-asked-for-in-its-parts-and-forgotten, closing-the-dialog-does-not-hide-the-outcome, an-account-found-connected-closes-the-dialog, the-overrun-is-said-before-and-after-connecting, a-refusal-never-hides-the-overrun, an-account-is-connected-and-given-up-in-settings
-- **COMPUTE-023**: Running groups are listed with their size and time left, looked at again every half minute while the window is in view, and stopped after one question. Until the first list is there, Settings says that it is looking. An account whose provider refuses the key is given up only after Settings says that machines may still run there.
-  Required scenarios: running-groups-are-looked-at-again, a-running-group-is-stopped-after-one-question, a-stopped-group-is-shown-stopping, a-refused-key-is-given-up-only-when-told, the-last-question-goes-when-the-key-works-again, time-left-is-said-in-words
+- **COMPUTE-023**: Running groups, those at Boat too, are listed with their size and time left, looked at again every half minute while the window is in view, and stopped after one question. Until the first list is there, Settings says that it is looking. An account whose provider refuses the key is given up only after Settings says that machines may still run there.
+  Required scenarios: machines-at-boat-are-listed-and-stopped, running-groups-are-looked-at-again, a-running-group-is-stopped-after-one-question, a-stopped-group-is-shown-stopping, a-refused-key-is-given-up-only-when-told, the-last-question-goes-when-the-key-works-again, time-left-is-said-in-words
+- **COMPUTE-024**: Boat rents machines through the same pieces, on the account signed in for cloud boxes. Its four sizes are its offers, each machine carries its group and end, Boat ends it at that time by itself, and a job outlives the call that started it. That account is not connected or let go here.
+- **COMPUTE-025**: The price list is read from its published address, not from the program, at most once a day, and from the copy on disk when the address does not answer. A list with a provider or a detail this Nessa does not know keeps the rest; one that is otherwise wrong or too large is not used.
+- **COMPUTE-026**: An agent in a chat of a plugin that may rent machines can look at one, run a script, work with a job and send a file from its own folder, each recorded with the plugin and the chat. In any other chat every tool is refused, with only the reading right those that change are, and no tool rents, gives back or names an account.
 
 ## Not known until a real account is used
 
@@ -165,7 +191,9 @@ live run, which costs money and needs Saurav's keys, has to check:
 - how long a stopped Modal machine holds its name;
 - whether a job keeps running at Modal after the call that started it ends;
 - the private address between Modal machines, which needs a region;
-- which of Modal's GPU counts an account may use.
+- which of Modal's GPU counts an account may use;
+- whether a job at Boat keeps running after the call that started it ends, and
+  how long its machine takes to be ready.
 
 ## Limits
 
@@ -183,6 +211,10 @@ live run, which costs money and needs Saurav's keys, has to check:
   gateway is off, asleep or locked. The next sweep ends it.
 - A machine that appears at Lambda only after a start failed and its account was
   disconnected is found when that account is connected again, not before.
+- Prices leave out taxes, plans, storage and what Modal adds for processor and
+  memory. The list says when it was checked, and someone has to keep it.
+- A machine Boat is asked for is not looked for again when Boat signs out: Boat
+  ends it at its time.
 - Disconnecting leaves the SSH key named `nessa-…` in the Lambda account.
 - Settings unlocks the vault of the gateway on this computer. When another
   gateway is the workspace and its vault is locked, it is unlocked there.
@@ -200,7 +232,10 @@ live run, which costs money and needs Saurav's keys, has to check:
   see and stop what runs (`src/desktop/settings/ui/rented-machines-rows.tsx`).
   Nothing there starts a machine; a screen that does has to show the same
   overrun warning (`overrunWarning`).
-- [ ] `plugins` A plugin right, so Experiments can rent for its own project.
+- [x] `boat` Boat as a provider (`crates/nessa-compute/src/infrastructure/boat.rs`).
+- [x] `prices` The price list and `compute.prices`.
+- [x] `plugins` The `compute` rights, the agents' tools, and Experiments, which
+  suggests a place, rents once its plan is approved, and gives it back.
 - [ ] `live` The first run on real accounts, with Saurav's go-ahead.
 
 ## Verification
@@ -211,6 +246,13 @@ live run, which costs money and needs Saurav's keys, has to check:
   scripts in a real shell.
 - `crates/nessa-compute/tests/fixtures/modal-calls.json` is what the gateway and
   the Modal client say to each other; both sides are tested against it.
+- COMPUTE-024 and 025: `spec_compute_024_*` and `spec_compute_025_*` in
+  `crates/nessa-compute/tests/boat.rs`, against an HTTP stand-in for Boat, and
+  in `crates/nessa-gateway/tests/compute/mod.rs`.
+- COMPUTE-026: `spec_compute_026_*` in
+  `crates/nessa-server/tests/composition/machine_tools.rs`, and eval story
+  `verification/eval/desktop/stories/app-right-machines.ts`, where a plugin rents
+  from the Lambda stand-in at the listed price and its agent looks at the machine.
 - `cargo test -p nessa-gateway --lib compute`: accounts, the sweep and every
   method over a provider in memory.
 - `verification/eval/desktop/stories/compute-rent-and-return.ts`: a running

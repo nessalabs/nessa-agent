@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useId, useRef, useState } from "react"
-import type { ComputeCloud, ComputeGroupSummary } from "@nessa/client"
+import type { ComputeGroupSummary } from "@nessa/client"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { useNow } from "../../../clock"
@@ -7,6 +7,7 @@ import { useVaultUnlock } from "../../../vault"
 import type { RentedMachinesGateway, Told } from "../adapters/rented-machines-gateway"
 import {
   accountWords,
+  boatMachines,
   groupWords,
   leaveWords,
   lookingWords,
@@ -17,8 +18,10 @@ import {
   rentingClouds,
   stillStopping,
   stopWords,
+  type Provider,
   type Refused,
   type RentingCloud,
+  type RentingCloudId,
   type Stopped,
 } from "../model/rented-machines"
 import { setting } from "../model/settings-catalogue"
@@ -72,11 +75,46 @@ export function RentedMachinesRows() {
   const gateway = useContext(RentedMachinesContext)
   const accounts = useComputeAccounts(gateway)
   return (
-    <Group title="GPU machines">
+    <Group title="Rented machines">
+      <BoatRows gateway={gateway} accounts={accounts} />
       {rentingClouds.map(({ id }) => (
         <CloudRows key={id} cloud={id} gateway={gateway} accounts={accounts} />
       ))}
     </Group>
+  )
+}
+
+function BoatRows({
+  gateway,
+  accounts,
+}: {
+  gateway: RentedMachinesGateway | undefined
+  accounts: ComputeAccountsRead
+}) {
+  const connected = accounts.value?.some(
+    (each) => each.cloud === boatMachines.id && each.connected,
+  )
+  const groups = useComputeGroups(gateway, "boat", connected === true)
+  if (connected !== true) return null
+  return (
+    <>
+      {groups.refused ? (
+        <ItemRow
+          label={`Machines at ${boatMachines.name}`}
+          detail={refusedWords(boatMachines, groups.refused)}
+          data-compute-state="unread"
+        />
+      ) : null}
+      {groups.value?.map((group) => (
+        <GroupRow
+          key={group.group}
+          cloud={boatMachines}
+          group={group}
+          gateway={gateway}
+          after={groups.look}
+        />
+      ))}
+    </>
   )
 }
 
@@ -85,7 +123,7 @@ function CloudRows({
   gateway,
   accounts,
 }: {
-  cloud: ComputeCloud
+  cloud: RentingCloudId
   gateway: RentedMachinesGateway | undefined
   accounts: ComputeAccountsRead
 }) {
@@ -318,7 +356,7 @@ function GroupRow({
   gateway,
   after,
 }: {
-  cloud: RentingCloud
+  cloud: Provider
   group: ComputeGroupSummary
   gateway: RentedMachinesGateway | undefined
   after: () => Promise<void>

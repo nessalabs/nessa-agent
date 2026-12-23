@@ -4413,6 +4413,10 @@ pub enum AppRight {
     ProjectsReadEverywhere,
     #[serde(rename = "projects.change.everywhere")]
     ProjectsChangeEverywhere,
+    #[serde(rename = "compute.read.everywhere")]
+    ComputeReadEverywhere,
+    #[serde(rename = "compute.change.everywhere")]
+    ComputeChangeEverywhere,
     #[serde(rename = "everything")]
     Everything,
 }
@@ -4454,6 +4458,8 @@ impl AppRight {
             Self::ProjectsChange => "projects.change",
             Self::ProjectsReadEverywhere => "projects.read.everywhere",
             Self::ProjectsChangeEverywhere => "projects.change.everywhere",
+            Self::ComputeReadEverywhere => "compute.read.everywhere",
+            Self::ComputeChangeEverywhere => "compute.change.everywhere",
             Self::Everything => "everything",
         }
     }
@@ -12018,6 +12024,8 @@ pub struct DirectoryTeamsResult {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ComputeCloud {
+    #[serde(rename = "boat")]
+    Boat,
     #[serde(rename = "modal")]
     Modal,
     #[serde(rename = "lambda")]
@@ -12026,6 +12034,7 @@ pub enum ComputeCloud {
 impl ComputeCloud {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Boat => "boat",
             Self::Modal => "modal",
             Self::Lambda => "lambda",
         }
@@ -12151,6 +12160,28 @@ pub struct ComputeOffer {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ComputeOffers {
     pub offers: Vec<ComputeOffer>,
+    pub complete: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputePrice {
+    pub cloud: ComputeCloud,
+    pub shape: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<String>,
+    pub gpus: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpus: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_gib: Option<u64>,
+    pub micros_per_hour: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputePrices {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked_on: Option<String>,
+    pub prices: Vec<ComputePrice>,
     pub complete: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -12801,6 +12832,7 @@ pub mod product_method {
     pub const COMPUTE_ACCOUNTS: &str = "compute.accounts";
     pub const COMPUTE_CONNECT: &str = "compute.connect";
     pub const COMPUTE_DISCONNECT: &str = "compute.disconnect";
+    pub const COMPUTE_PRICES: &str = "compute.prices";
     pub const COMPUTE_OFFERS: &str = "compute.offers";
     pub const COMPUTE_GROUPS: &str = "compute.groups";
     pub const COMPUTE_GROUP: &str = "compute.group";
@@ -13022,7 +13054,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 387
+                items.len() <= 388
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -13426,6 +13458,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "compute.accounts",
     "compute.connect",
     "compute.disconnect",
+    "compute.prices",
     "compute.offers",
     "compute.groups",
     "compute.group",
@@ -13881,6 +13914,7 @@ pub enum ProductMethod {
     ComputeAccounts,
     ComputeConnect,
     ComputeDisconnect,
+    ComputePrices,
     ComputeOffers,
     ComputeGroups,
     ComputeGroup,
@@ -14274,6 +14308,7 @@ impl ProductMethod {
         ProductMethod::ComputeAccounts,
         ProductMethod::ComputeConnect,
         ProductMethod::ComputeDisconnect,
+        ProductMethod::ComputePrices,
         ProductMethod::ComputeOffers,
         ProductMethod::ComputeGroups,
         ProductMethod::ComputeGroup,
@@ -14674,6 +14709,7 @@ impl ProductMethod {
             "compute.accounts" => Some(ProductMethod::ComputeAccounts),
             "compute.connect" => Some(ProductMethod::ComputeConnect),
             "compute.disconnect" => Some(ProductMethod::ComputeDisconnect),
+            "compute.prices" => Some(ProductMethod::ComputePrices),
             "compute.offers" => Some(ProductMethod::ComputeOffers),
             "compute.groups" => Some(ProductMethod::ComputeGroups),
             "compute.group" => Some(ProductMethod::ComputeGroup),
@@ -15071,6 +15107,7 @@ impl ProductMethod {
             ProductMethod::ComputeAccounts => "compute.accounts",
             ProductMethod::ComputeConnect => "compute.connect",
             ProductMethod::ComputeDisconnect => "compute.disconnect",
+            ProductMethod::ComputePrices => "compute.prices",
             ProductMethod::ComputeOffers => "compute.offers",
             ProductMethod::ComputeGroups => "compute.groups",
             ProductMethod::ComputeGroup => "compute.group",
@@ -15466,6 +15503,7 @@ impl ProductMethod {
             ProductMethod::ComputeAccounts => Some("credential.manage"),
             ProductMethod::ComputeConnect => Some("credential.manage"),
             ProductMethod::ComputeDisconnect => Some("credential.manage"),
+            ProductMethod::ComputePrices => Some("credential.manage"),
             ProductMethod::ComputeOffers => Some("credential.manage"),
             ProductMethod::ComputeGroups => Some("credential.manage"),
             ProductMethod::ComputeGroup => Some("credential.manage"),
@@ -16216,19 +16254,68 @@ impl ProductMethod {
             ProductMethod::NessaCloudHooksQuota => None,
             ProductMethod::NessaCloudHooksDeadLetters => None,
             ProductMethod::NessaCloudHooksDismissDeadLetter => None,
-            ProductMethod::ComputeAccounts => None,
+            ProductMethod::ComputeAccounts => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Compute,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
             ProductMethod::ComputeConnect => None,
             ProductMethod::ComputeDisconnect => None,
-            ProductMethod::ComputeOffers => None,
-            ProductMethod::ComputeGroups => None,
-            ProductMethod::ComputeGroup => None,
-            ProductMethod::ComputeStart => None,
-            ProductMethod::ComputeStop => None,
-            ProductMethod::ComputeAddresses => None,
-            ProductMethod::ComputeRun => None,
-            ProductMethod::ComputeStartJob => None,
-            ProductMethod::ComputeReadJob => None,
-            ProductMethod::ComputeStopJob => None,
+            ProductMethod::ComputePrices => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Compute,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::ComputeOffers => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Compute,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::ComputeGroups => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Compute,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::ComputeGroup => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Compute,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::ComputeStart => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Compute,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::ComputeStop => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Compute,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::ComputeAddresses => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Compute,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::ComputeRun => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Compute,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::ComputeStartJob => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Compute,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::ComputeReadJob => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Compute,
+                access: nessa_types::app_rights::AppRightAccess::Read,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
+            ProductMethod::ComputeStopJob => Some(nessa_types::app_rights::AppMethodRight {
+                group: nessa_types::app_rights::AppRightGroup::Compute,
+                access: nessa_types::app_rights::AppRightAccess::Change,
+                reach: nessa_types::app_rights::AppRightReach::Everywhere,
+            }),
         }
     }
 
@@ -16615,6 +16702,7 @@ impl ProductMethod {
             ProductMethod::ComputeAccounts => false,
             ProductMethod::ComputeConnect => false,
             ProductMethod::ComputeDisconnect => false,
+            ProductMethod::ComputePrices => false,
             ProductMethod::ComputeOffers => false,
             ProductMethod::ComputeGroups => false,
             ProductMethod::ComputeGroup => false,
@@ -17009,6 +17097,7 @@ impl ProductMethod {
             ProductMethod::ComputeAccounts => ProductLane::Requests,
             ProductMethod::ComputeConnect => ProductLane::Requests,
             ProductMethod::ComputeDisconnect => ProductLane::Requests,
+            ProductMethod::ComputePrices => ProductLane::Requests,
             ProductMethod::ComputeOffers => ProductLane::Requests,
             ProductMethod::ComputeGroups => ProductLane::Requests,
             ProductMethod::ComputeGroup => ProductLane::Requests,
@@ -17424,6 +17513,7 @@ impl ProductMethod {
             ProductMethod::ComputeAccounts => Some(&["ComputeAccounts"]),
             ProductMethod::ComputeConnect => Some(&["ComputeAccounts"]),
             ProductMethod::ComputeDisconnect => Some(&["ComputeAccounts"]),
+            ProductMethod::ComputePrices => Some(&["ComputePrices"]),
             ProductMethod::ComputeOffers => Some(&["ComputeOffers"]),
             ProductMethod::ComputeGroups => Some(&["ComputeGroups"]),
             ProductMethod::ComputeGroup => Some(&["ComputeGroup"]),
@@ -18659,6 +18749,10 @@ impl ProductMethod {
             ProductMethod::ComputeDisconnect => ProductParams::ComputeDisconnect(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ComputePrices => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::ComputePrices,
+                _ => return Err(ParamsRefused),
+            },
             ProductMethod::ComputeOffers => ProductParams::ComputeOffers(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -19077,6 +19171,7 @@ pub enum ProductParams {
     ComputeAccounts,
     ComputeConnect(ComputeConnectParams),
     ComputeDisconnect(ComputeDisconnectParams),
+    ComputePrices,
     ComputeOffers(ComputeCloudParams),
     ComputeGroups(ComputeCloudParams),
     ComputeGroup(ComputeGroupParams),
@@ -19499,6 +19594,7 @@ impl ProductParams {
             ProductParams::ComputeAccounts => ProductMethod::ComputeAccounts,
             ProductParams::ComputeConnect(_) => ProductMethod::ComputeConnect,
             ProductParams::ComputeDisconnect(_) => ProductMethod::ComputeDisconnect,
+            ProductParams::ComputePrices => ProductMethod::ComputePrices,
             ProductParams::ComputeOffers(_) => ProductMethod::ComputeOffers,
             ProductParams::ComputeGroups(_) => ProductMethod::ComputeGroups,
             ProductParams::ComputeGroup(_) => ProductMethod::ComputeGroup,
@@ -19574,6 +19670,10 @@ impl From<nessa_types::app_rights::AppRight> for AppRight {
             nessa_types::app_rights::AppRight::ProjectsChangeEverywhere => {
                 Self::ProjectsChangeEverywhere
             }
+            nessa_types::app_rights::AppRight::ComputeReadEverywhere => Self::ComputeReadEverywhere,
+            nessa_types::app_rights::AppRight::ComputeChangeEverywhere => {
+                Self::ComputeChangeEverywhere
+            }
             nessa_types::app_rights::AppRight::Everything => Self::Everything,
         }
     }
@@ -19616,6 +19716,8 @@ impl From<AppRight> for nessa_types::app_rights::AppRight {
             AppRight::ProjectsChange => Self::ProjectsChange,
             AppRight::ProjectsReadEverywhere => Self::ProjectsReadEverywhere,
             AppRight::ProjectsChangeEverywhere => Self::ProjectsChangeEverywhere,
+            AppRight::ComputeReadEverywhere => Self::ComputeReadEverywhere,
+            AppRight::ComputeChangeEverywhere => Self::ComputeChangeEverywhere,
             AppRight::Everything => Self::Everything,
         }
     }

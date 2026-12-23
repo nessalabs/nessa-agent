@@ -18,7 +18,7 @@ fn spec_appright_001_every_method_open_to_an_app_is_a_real_product_method() {
         .map(|method| method.as_str())
         .filter(|method| right_of(method).is_some())
         .collect();
-    assert_eq!(open.len(), 88);
+    assert_eq!(open.len(), 100);
     for method in open {
         assert!(action_for_method(method).is_some(), "{method}");
     }
@@ -73,6 +73,8 @@ fn spec_appright_015_what_takes_or_answers_a_credential_has_no_right() {
         "cloud.aws.",
         "cloud.boxes.create",
         "cloud.boxes.ensure",
+        "compute.connect",
+        "compute.disconnect",
         "credential.",
         "pairing.",
         "phone.",
@@ -571,4 +573,21 @@ fn spec_appright_018_a_call_says_it_starts_one() {
         asked(&mut call, Some("ch_aaaaaaaaaa")),
         everywhere(&[AppCallAsk::StartCall])
     );
+}
+
+#[test]
+fn spec_appright_019_a_refused_change_names_the_machines_it_was_for() {
+    let group = json!({ "cloud": "boat", "group": "far" });
+    for method in ["compute.start", "compute.stop", "compute.run"] {
+        assert_eq!(
+            target(&frame(method, group.clone())).as_deref(),
+            Some("boat:far"),
+            "{method}"
+        );
+        let response = failure("1", "compute_not_found");
+        assert!(refused_a_change(method, &response), "{method}");
+        assert!(!refused_a_change("compute.group", &response));
+    }
+    let listed = frame("compute.groups", json!({ "cloud": "boat" }));
+    assert_eq!(target(&listed).as_deref(), Some("boat"));
 }

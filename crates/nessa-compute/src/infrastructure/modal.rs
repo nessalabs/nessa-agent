@@ -185,7 +185,7 @@ fn shape(gpu: &str, count: u16) -> String {
     format!("{gpu}x{count}")
 }
 
-fn offers() -> Vec<Offer> {
+pub fn offers() -> Vec<Offer> {
     let gpus = GPUS.iter().flat_map(|(gpu, counts)| {
         counts.iter().map(|count| Offer {
             shape: shape(gpu, *count),

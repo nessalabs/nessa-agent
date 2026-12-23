@@ -326,7 +326,7 @@ pub(super) async fn product_state(
     #[cfg(unix)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     #[cfg(unix)]
-    let (workspace_service, cloud_boxes_service, cloud_aws_service) = {
+    let (workspace_service, cloud_boxes_service, cloud_aws_service, boat_account) = {
         let boat_app = boat_app();
         let boat_oauth: Option<Arc<dyn BoatAuthorization>> = BoatOAuthHttps::new(boat_app.clone())
             .map(|oauth| Arc::new(oauth) as Arc<dyn BoatAuthorization>);
@@ -427,7 +427,11 @@ pub(super) async fn product_state(
             ])),
             audit,
         ));
-        (workspaces, cloud_boxes, cloud_aws)
+        let boat_account = super::compute::BoatAccount {
+            settings: boat_settings,
+            api: boat_app.api_base(),
+        };
+        (workspaces, cloud_boxes, cloud_aws, boat_account)
     };
     let inventory =
         Arc::new(CommittedInventory::open(namespace, Arc::new(SystemClock)).map_err(setup_error)?);
@@ -617,7 +621,13 @@ pub(super) async fn product_state(
     );
     // Voice calls, with their key in the same vault.
     let voice = super::voice::compose(namespace, vault.vault.clone());
-    let compute = super::compute::compose(namespace, &vault.vault, host_environment.clone());
+    let compute = super::compute::compose(
+        namespace,
+        &vault.vault,
+        host_environment.clone(),
+        #[cfg(unix)]
+        boat_account,
+    );
     let nessa_cloud = super::nessa_cloud::compose(
         namespace,
         vault.vault.clone(),
@@ -630,6 +640,7 @@ pub(super) async fn product_state(
     let remote_gateways = super::remote_gateways::compose(namespace, vault.vault.clone());
     let apps = super::installed_apps::compose(namespace);
     let record_tools = super::record_tools::RecordTools::new();
+    let machine_tools = super::machine_tools::MachineTools::new(compute.clone());
     // A leftover plaintext sign-in is removed before agents start, whether or
     // not the vault is unlocked. A failed delete stops startup; the file is
     // not left in place and treated as signed out.
@@ -745,6 +756,7 @@ pub(super) async fn product_state(
                         telemetry: telemetry.clone(),
                         issues: issues.clone(),
                         record_tools: record_tools.clone(),
+                        machine_tools: machine_tools.clone(),
                         sandboxes: sandboxes.clone(),
                         #[cfg(unix)]
                         local_team: local_team.clone(),
@@ -1392,6 +1404,7 @@ pub(super) async fn product_state(
         if let Some(by_principal) = apps_by_principal {
             shared_service.bind_app_holdings(by_principal.clone());
             record_tools.attach((*shared_service).clone(), by_principal);
+            machine_tools.attach((*shared_service).clone());
         }
         if let Some((ref admitter, ref hooks)) = nessa_cloud_hooks_admitter {
             admitter.set_conversations(shared_service.clone());
@@ -1733,6 +1746,7 @@ struct ConversationSettings {
     /// The issues a thread works, when their store opened.
     issues: Option<super::issues::ComposedIssues>,
     record_tools: Arc<super::record_tools::RecordTools>,
+    machine_tools: Arc<super::machine_tools::MachineTools>,
     sandboxes: Option<Arc<super::sandboxes::LeaderSandboxes>>,
     /// Team chats here run their agents through the in-process egress.
     #[cfg(unix)]
@@ -2095,6 +2109,7 @@ async fn conversations(
         telemetry,
         issues,
         record_tools,
+        machine_tools,
         record_origin,
         sandboxes,
         local_team,
@@ -2122,6 +2137,7 @@ async fn conversations(
         conversation_tools.clone(),
         background_tools.clone(),
         record_tools,
+        machine_tools,
     ];
     let issue_notes = issues.as_ref().map(|issues| {
         super::issue_notes::IssueNotes::new(issues.outbox.clone(), issues.service.clone())
