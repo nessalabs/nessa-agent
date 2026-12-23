@@ -125,7 +125,7 @@ use a temporary folder where the real store needs one.
 | SESSAREA-010, 011 | `tests/permission_rules.rs` |
 | SESSAREA-012 | `tests/upkeep.rs`, `tests/reply_styles.rs`, `tests/permission_rules.rs` |
 | SESSAREA-013 | `tests/upkeep_contract.rs` |
-| SESSAREA-015 | `tests/deletion_deadline.rs`, against `protocol/defaults/agent-startup-budgets.json` |
+| SESSAREA-015 | `tests/deletion_deadline.rs`, against `protocol/defaults/agent-startup-budgets.json`; the limit is the method's own (CONTRACT-022) |
 | SESSAREA-014 | `verification/eval/turns/stories/sessarea-a-chat-from-name-to-deletion.ts` |
 
 ## Adversarial review
