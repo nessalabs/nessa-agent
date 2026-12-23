@@ -1,11 +1,11 @@
 //! Metadata projection and source-correlation regressions.
 use super::*;
+use nessa_sdk::application::agent_execution::sessions::StreamIncarnation;
 use nessa_sdk::application::agent_execution::{agents::AgentError, executions::ExecutionEvent};
 use nessa_sdk::domain::agent_execution::{
     executions::ExecutionId,
     tools::{McpTool, ToolCallId, ToolCallUpdate},
 };
-use nessa_sync::replication::domain::Id;
 
 fn conversation() -> ConversationId {
     ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap()
@@ -13,7 +13,7 @@ fn conversation() -> ConversationId {
 fn cursor(id: &ConversationId, index: u64) -> CommittedEventCursor {
     CommittedEventCursor::new(
         conversation_session(id),
-        Id::new("incarnation").unwrap(),
+        StreamIncarnation::new("incarnation").unwrap(),
         1,
         Some(index),
     )
@@ -166,7 +166,7 @@ mod progress_tests {
     fn cursor(incarnation: &str, position: u64, index: Option<u64>) -> CommittedEventCursor {
         CommittedEventCursor::new(
             SessionId::new("session").unwrap(),
-            Id::new(incarnation).unwrap(),
+            StreamIncarnation::new(incarnation).unwrap(),
             position,
             index,
         )
@@ -256,7 +256,7 @@ mod progress_tests {
         progress.accept(&EventRead::Preparing).unwrap();
         let foreign = CommittedEventCursor::new(
             SessionId::new("another-session").unwrap(),
-            Id::new("store").unwrap(),
+            StreamIncarnation::new("store").unwrap(),
             3,
             None,
         );

@@ -4028,7 +4028,6 @@ dependencies = [
  "nessa-agent-domain",
  "nessa-local-storage",
  "nessa-session-store",
- "nessa-sync",
  "nessa-timer",
  "nessa-types",
  "rusqlite",
