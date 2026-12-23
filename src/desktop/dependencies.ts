@@ -102,12 +102,7 @@ import {
 } from "./devices"
 import { openPlaceEvent } from "./workspace/adapters/open-place"
 import { gatewayVault, type VaultSource } from "../vault"
-import type {
-  ClientFiles,
-  ClientGroups,
-  RemoteApi,
-  AppsApi,
-} from "@nessa/client/internal"
+import type { ClientGroups, RemoteApi, AppsApi } from "@nessa/client/internal"
 /**
  * The desktop window's composition: every outside thing it talks to — the
  * workspace source, the clock, ids, the page's measure of the panes' room,
@@ -123,13 +118,6 @@ import type {
  * The sample subagent source is joined only then; any other window's source
  * stays unread and the plugin is not registered.
  *
- * Beside a gateway's source, where apps are drawn, real servers' apps are
- * too: the source hands each view it reads to `gatewayApps`, which registers
- * an app plugin for each server a view names with a UI, and their calls go on
- * the source's own client (`client.mcpApps`, #384,
- * `widgets/app/adapters/gateway/`). The fixture app stays with the sample
- * workspace.
- *
  * ```ts
  * const dependencies = createDesktopDependencies({ gateway: () => connect(), apps })
  * const store = makeDesktopStore(dependencies)
@@ -139,7 +127,7 @@ import {
   learnAgentsFrom,
   type ReadinessRefreshClient,
 } from "../onboarding/adapters/agents"
-import type { AgentsApi, ArtifactChanged, McpAppsApi } from "@nessa/client/internal"
+import type { AgentsApi, ArtifactChanged, ClientFiles } from "@nessa/client/internal"
 import {
   bindWaitingReviewNotices,
   browserReviewNotifier,
@@ -194,6 +182,7 @@ import {
 } from "./settings"
 import {
   createWidgetRegistry,
+  appGateway,
   gatewayApps,
   platformFor,
   readPageContext,
@@ -206,7 +195,7 @@ import {
 import { unreadSubagentSource, type SubagentSource } from "./subagents"
 import { githubFeedGateway, type GithubFeedGateway } from "./github-issues"
 import type { IssuesSource, IssuesTimers } from "./issues/application/ports"
-import { asIssueClient, issueGateway } from "./issues/adapters/gateway/issue-gateway"
+import { issueGateway, type IssueClient } from "./issues/adapters/gateway/issue-gateway"
 import type { SampleParts, SampleTimers, SampleWorkspace } from "./sample-workspace"
 import { createToasts, type Toasts } from "./toasts"
 import {
@@ -217,28 +206,24 @@ import {
   paintedRoom,
   rememberedFilter,
   rememberedPins,
-  asOutputsClient,
   outputsGateway,
   heldFilesGateway,
   artifactChangeHub,
+  type ArtifactFollowClient,
   type ArtifactChangeHub,
   artifactsGateway,
-  asArtifactsClient,
   createArtifactDrafts,
   draftStoreHere,
   sharingGateway,
-  asDecisionsClient,
   decisionsGateway,
-  asDecisionInsightsClient,
   decisionInsightsGateway,
+  type DecisionInsightsClient,
   gatewaysReadIn,
   changesGateway,
-  asChangesClient,
   type DecisionSource,
   type DecisionInsightsSource,
   type DecisionsCallSource,
   type ChangesSource,
-  type DecisionsClient,
   channelGateway,
   terminalGateway,
   type TerminalClient,
@@ -261,7 +246,6 @@ import {
   type GatewayClient,
   type GatewaySource,
   type ImageBytes,
-  type SharingClient,
   type WindowPublishClient,
   type WorkspaceDependencies,
   type WorkspaceSource,
@@ -456,7 +440,7 @@ export function createDesktopDependencies(
       : undefined
   const subagents = samples?.subagents ?? unreadSubagentSource()
   const artifactChangesHere = artifactChangeHub({
-    clientOf: async (gatewayId) => asArtifactsClient(await clientOf(gatewayId)),
+    clientOf: async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
     after,
     retryMs: defaultGatewayTiming.retryMs,
   })
@@ -490,7 +474,7 @@ export function createDesktopDependencies(
     gatewaySignIn(() => readinessClient?.calls, options.terminalSignIn)
   const localChannels = source
     ? channelGateway({
-        connected: () => source.connected(),
+        connected: callsOf(source),
         agents: () => source.agents(),
       })
     : undefined
@@ -694,7 +678,7 @@ export function createDesktopDependencies(
       }
   const artifacts = source
     ? artifactsGateway(
-        async (gatewayId) => asArtifactsClient(await clientOf(gatewayId)),
+        async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
         (ms) => new Promise((resolve) => after(ms, resolve)),
       )
     : sampleArtifacts
@@ -752,7 +736,7 @@ export function createDesktopDependencies(
     ? installedAppsGateway(callsOf(source))
     : samples?.installedApps
   const gatewayInsights = decisionInsightsGateway({
-    connected: async (gatewayId) => asDecisionInsightsClient(await clientOf(gatewayId)),
+    connected: async (gatewayId) => (await clientOf(gatewayId)) as WindowGatewayClient,
     activeWorkspaceId: () =>
       activeWorkspace?.snapshot().activeWorkspaceId ?? LOCAL_GATEWAY_ID,
     workspaceGatewayIds:
@@ -905,7 +889,7 @@ export function createDesktopDependencies(
     // Shared on the gateway's own client; the sample shares in memory, and a
     // window with neither offers no Share.
     sharing: source
-      ? sharingGateway({ connected: () => source.connected() })
+      ? sharingGateway({ connected: callsOf(source) })
       : (samples?.sharing ?? options.sharing),
     // Channels are made on the gateway's own client; the sample makes them in
     // memory, and a window with neither offers no add button.
@@ -945,7 +929,7 @@ export function createDesktopDependencies(
             gateway: (gatewayId, owner) =>
               gatewayId === LOCAL_GATEWAY_ID || remoteClient
                 ? issueGateway(
-                    async () => asIssueClient(await clientOf(gatewayId)),
+                    async () => (await clientOf(gatewayId)) as WindowGatewayClient,
                     gatewayId,
                     owner,
                   )
@@ -955,7 +939,7 @@ export function createDesktopDependencies(
         : samples?.issues),
     decisions: source
       ? decisionsGateway({
-          connected: async (gatewayId) => asDecisionsClient(await clientOf(gatewayId)),
+          connected: callsAt,
         })
       : samples?.decisions,
     decisionInsights: source ? gatewayInsights : samples?.decisionInsights,
@@ -992,14 +976,11 @@ export function createDesktopDependencies(
       options.outputs ??
       (source
         ? outputsGateway({
-            local: async () => asOutputsClient(await source.connected()),
-            remote: remoteClient,
+            connected: callsAt,
             newId,
           })
         : undefined),
-    changes: source
-      ? changesGateway(async (gatewayId) => asChangesClient(await clientOf(gatewayId)))
-      : samples?.changes,
+    changes: source ? changesGateway(callsAt) : samples?.changes,
     heldFiles,
   }
 }
@@ -1127,13 +1108,13 @@ type WindowGatewayClient = {
   NessaCloudWebhooksClient &
   LinkedDevicesClient &
   LaunchSourcesClient &
-  SharingClient &
-  DecisionsClient &
   WindowPublishClient &
   WindowCommandClient &
-  TerminalClient & {
+  TerminalClient &
+  IssueClient &
+  ArtifactFollowClient &
+  Required<Pick<DecisionInsightsClient, "on">> & {
     readonly agents: AgentsApi
-    readonly mcpApps: McpAppsApi
     readonly files: ClientFiles
   }
 
@@ -1189,8 +1170,6 @@ function gatewayWorkspace(
       onArtifactChanged,
       imageBytes,
     })
-  const mcpApps = (): Promise<McpAppsApi> =>
-    source.connected().then((client) => client.mcpApps)
   const source: GatewaySource<WindowGatewayClient> = gatewaySource({
     connect,
     clock,
@@ -1200,24 +1179,10 @@ function gatewayWorkspace(
     imageBytes,
     apps: gatewayApps({
       registry,
-      mcpApps: {
-        // Through the source, which follows the conversation the call may
-        // wait on a review in (#436).
-        callTool: (...args) =>
-          source.appCall(args[0], () => mcpApps().then((api) => api.callTool(...args))),
-        readResource: (...args) => mcpApps().then((api) => api.readResource(...args)),
-        // Through the source too: every message waits on the person's review
-        // there (#390, D-E).
-        sendMessage: (...args) =>
-          source.appCall(args[0], () =>
-            mcpApps().then((api) => api.sendMessage(...args)),
-          ),
-        // Nothing waits on the person: it follows nothing.
-        updateModelContext: (...args) =>
-          mcpApps().then((api) => api.updateModelContext(...args)),
-        fetchResource: (...args) => mcpApps().then((api) => api.fetchResource(...args)),
-        releaseApp: (...args) => mcpApps().then((api) => api.releaseApp(...args)),
-      },
+      gateway: appGateway(
+        () => source.connected(),
+        (conversationId, act) => source.appCall(conversationId, act),
+      ),
       ports: appPorts(apps, clock.after),
     }),
   })

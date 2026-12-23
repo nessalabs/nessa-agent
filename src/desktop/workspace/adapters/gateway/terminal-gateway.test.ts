@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaConnectionClosedError, NessaRpcError } from "@nessa/client/internal"
+import {
+  fromBase64,
+  NessaConnectionClosedError,
+  NessaRpcError,
+  terminalInputLimit,
+} from "@nessa/client/internal"
 import type { TerminalProtocolMessage } from "../../application/ports"
 import type { TerminalEntry } from "../../model/terminal"
 import { settle } from "../../testing"
@@ -75,16 +80,18 @@ describe("the gateway's terminals", () => {
     // Like the gateway, each input lands when its own request runs: an
     // earlier one can take longer than a later one.
     let delay = 8
-    gateway.client.terminals.input = (_terminalId, bytes) =>
-      new Promise((resolve) =>
-        setTimeout(
-          () => {
-            arrived.push(new TextDecoder().decode(bytes))
-            resolve()
-          },
-          Math.max(0, delay--),
+    vi.spyOn(gateway.client.calls.window, "writeTerminal").mockImplementation(
+      ({ data }) =>
+        new Promise((resolve) =>
+          setTimeout(
+            () => {
+              arrived.push(new TextDecoder().decode(fromBase64(data)))
+              resolve({})
+            },
+            Math.max(0, delay--),
+          ),
         ),
-      )
+    )
     const source = terminalGateway({
       connected: async () => gateway.client,
       newId: () => "view-1",
@@ -118,9 +125,56 @@ describe("the gateway's terminals", () => {
     view.release()
   })
 
+  it("[TERM-005|test|offline-keys] drops keys typed offline, also behind a scroll that was still waiting", async () => {
+    const { gateway, source } = setup()
+    const opened = await source.open({ kind: "shell" }, "r1", { cols: 80, rows: 24 })
+    const calls = gateway.client.calls.window
+    let online = true
+    const arrived: string[] = []
+    vi.spyOn(calls, "getTerminalHistory").mockImplementation(
+      (_params, options) =>
+        new Promise((resolve, reject) => {
+          back.promise.then(() => resolve({}))
+          options?.signal?.addEventListener("abort", () => reject(new Error("aborted")))
+        }),
+    )
+    const back = deferred<void>()
+    vi.spyOn(calls, "writeTerminal").mockImplementation(async ({ data }) => {
+      if (!online) throw new NessaConnectionClosedError(1006, "closed")
+      arrived.push(new TextDecoder().decode(fromBase64(data)))
+      return {}
+    })
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const view = source.view(opened.id)
+    view.fit({ cols: 40, rows: 5 })
+    await drained()
+    view.history(0, 20)
+    await drained()
+
+    online = false
+    gateway.setState({
+      status: "reconnecting",
+      attempt: 1,
+      error: new NessaConnectionClosedError(1006, "closed"),
+    })
+    view.input(new TextEncoder().encode("rm -r build\r"))
+    await drained()
+    online = true
+    gateway.setState({ status: "connected" })
+    back.resolve()
+    await drained()
+    expect(arrived).toEqual([])
+
+    view.input(new TextEncoder().encode("ls\r"))
+    await drained()
+    expect(arrived).toEqual(["ls\r"])
+    view.release()
+    warned.mockRestore()
+  })
+
   it("restores focus only to the last focused view after reconnect", async () => {
     const { gateway, source } = setup()
-    const focus = vi.spyOn(gateway.client.terminals, "focus")
+    const focus = vi.spyOn(gateway.client.calls.window, "focusTerminal")
     const opened = await source.open({ kind: "shell" }, "r1", { cols: 80, rows: 24 })
     const first = source.view(opened.id)
     const second = source.view(opened.id)
@@ -144,8 +198,10 @@ describe("the gateway's terminals", () => {
   it("attaches a first fit once when that fit also needs to bind the client", async () => {
     const { gateway, source } = setup()
     const fit = { cols: 80, rows: 24 }
-    const terminal = await gateway.client.terminals.open({ requestId: "r1", ...fit })
-    const attach = vi.spyOn(gateway.client.terminals, "attach")
+    const { terminal } = await gateway.client.calls.window.openTerminal(fit, {
+      requestId: "r1",
+    })
+    const attach = vi.spyOn(gateway.client.calls.window, "attachTerminal")
     const view = source.view(terminal.terminalId)
     view.fit(fit)
     await settle(20)
@@ -160,8 +216,10 @@ describe("the gateway's terminals", () => {
   it("attaches using the saved fit when the workspace adopts a client after a refused first fit", async () => {
     const gateway = fakeGateway()
     const fit = { cols: 80, rows: 24 }
-    const terminal = await gateway.client.terminals.open({ requestId: "r1", ...fit })
-    const attach = vi.spyOn(gateway.client.terminals, "attach")
+    const { terminal } = await gateway.client.calls.window.openTerminal(fit, {
+      requestId: "r1",
+    })
+    const attach = vi.spyOn(gateway.client.calls.window, "attachTerminal")
     const initial = deferred<TerminalClient>()
     const connected = vi
       .fn()
@@ -201,22 +259,22 @@ describe("the gateway's terminals", () => {
       const latest = { cols: 100, rows: 30 }
       const opened = await source.open({ kind: "shell" }, "r1", initial)
       const view = source.view(opened.id)
-      const focus = vi.spyOn(gateway.client.terminals, "focus")
+      const focus = vi.spyOn(gateway.client.calls.window, "focusTerminal")
       view.focus(initial)
       await vi.waitFor(() => expect(focus).toHaveBeenCalledTimes(1))
       focus.mockClear()
       const started = deferred<void>()
       const acknowledge = deferred<void>()
-      const restoreAttach = gateway.client.terminals.attach
-      vi.spyOn(gateway.client.terminals, "attach").mockImplementationOnce(
+      const restoreAttach = gateway.client.calls.window.attachTerminal
+      vi.spyOn(gateway.client.calls.window, "attachTerminal").mockImplementationOnce(
         async (params) => {
           started.resolve()
           await acknowledge.promise
-          await restoreAttach(params)
+          return restoreAttach(params)
         },
       )
-      const fit = vi.spyOn(gateway.client.terminals, "fit")
-      const detach = vi.spyOn(gateway.client.terminals, "detach")
+      const fit = vi.spyOn(gateway.client.calls.window, "fitTerminal")
+      const detach = vi.spyOn(gateway.client.calls.window, "detachTerminal")
       reconnect(gateway)
       await started.promise
       if (action === "fit") view.fit(latest)
@@ -236,7 +294,10 @@ describe("the gateway's terminals", () => {
         expect(fit).toHaveBeenCalledTimes(1)
         view.release()
       } else {
-        expect(detach).toHaveBeenCalledExactlyOnceWith(opened.id, "view-1")
+        expect(detach).toHaveBeenCalledExactlyOnceWith({
+          terminalId: opened.id,
+          viewId: "view-1",
+        })
         expect(focus).not.toHaveBeenCalled()
       }
     },
@@ -258,13 +319,17 @@ describe("the gateway's terminals", () => {
     ]
     for (const [code, reason] of cases) {
       const { gateway, source } = setup()
-      gateway.client.terminals.open = () => Promise.reject(new NessaRpcError(code, code))
+      vi.spyOn(gateway.client.calls.window, "openTerminal").mockRejectedValue(
+        new NessaRpcError(code, code),
+      )
       await expect(
         source.open({ kind: "shell" }, "r", { cols: 1, rows: 1 }),
       ).rejects.toMatchObject({ reason })
     }
     const { gateway, source } = setup()
-    gateway.client.terminals.open = () => Promise.reject(new Error("transport reset"))
+    vi.spyOn(gateway.client.calls.window, "openTerminal").mockRejectedValue(
+      new Error("transport reset"),
+    )
     await expect(
       source.open({ kind: "shell" }, "r", { cols: 1, rows: 1 }),
     ).rejects.toMatchObject({ reason: "unavailable" })
@@ -275,8 +340,9 @@ describe("the gateway's terminals", () => {
     try {
       for (const code of ["terminal_unavailable", "method_not_found"]) {
         const { gateway, source } = setup()
-        gateway.client.terminals.list = () =>
-          Promise.reject(new NessaRpcError(code, code))
+        vi.spyOn(gateway.client.calls.window, "listTerminals").mockRejectedValue(
+          new NessaRpcError(code, code),
+        )
         const lists: (readonly TerminalEntry[])[] = []
         const stop = source.follow((list) => lists.push(list))
         await settle()
@@ -287,5 +353,28 @@ describe("the gateway's terminals", () => {
     } finally {
       warn.mockRestore()
     }
+  })
+
+  it("sends a large paste in pieces the gateway takes, in order, and an empty one once", async () => {
+    const { gateway, source } = setup()
+    const { terminal } = await gateway.client.calls.window.openTerminal(
+      { cols: 80, rows: 24 },
+      { requestId: "r1" },
+    )
+    const write = vi.spyOn(gateway.client.calls.window, "writeTerminal")
+    const pasted = new Uint8Array(terminalInputLimit * 2 + 1).map((_, at) => at % 251)
+    source.input(terminal.terminalId, pasted)
+    await drained()
+    const pieces = write.mock.calls.map(([{ data }]) => fromBase64(data))
+    expect(pieces.map((piece) => piece.length)).toEqual([
+      terminalInputLimit,
+      terminalInputLimit,
+      1,
+    ])
+    expect(pieces.flatMap((piece) => [...piece])).toEqual([...pasted])
+    write.mockClear()
+    source.input(terminal.terminalId, new Uint8Array())
+    await drained()
+    expect(write).toHaveBeenCalledTimes(1)
   })
 })

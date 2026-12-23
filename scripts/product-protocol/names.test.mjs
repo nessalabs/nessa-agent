@@ -241,7 +241,7 @@ test("[NAMES-004|test|no-wider-holder] a permission stands for one decision of t
   finds(({ secondChecks }) => {
     secondChecks["issues.rs"] = { "owner.surface": true }
   }, /second check issues\.rs owner\.surface has no row/)
-  finds(({ paired }) => paired.reads.delete("grants.page"), /paired read grants\.page/)
+  finds(({ paired }) => paired.reads.delete("grants.follow"), /paired read grants\.follow/)
   finds(({ paired }) => paired.commands.add("issue.read"), /paired command issue\.read/)
   finds(({ names }) => {
     names.paired.permission = "sessions.peek"

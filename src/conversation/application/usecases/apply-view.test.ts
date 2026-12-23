@@ -771,3 +771,30 @@ it("preserves unchanged turn references when streaming updates only the latest t
   })
   expect(metadataOnly.turns).toBe(second.turns)
 })
+
+it("[TURN-019|test|panel-knows-what-to-send-again] keeps its words to send again when it was words alone", () => {
+  const image = { digest: "sha256:a", mimeType: "image/png" as const, size: 4 }
+  const left = {
+    executionId: "left",
+    userText: "Plot May",
+    attachments: [],
+    files: [],
+    parts: [],
+    status: "cancelled",
+    notSent: true,
+  }
+  const drawn = (message: ConversationView["messages"][number]) =>
+    applyView(conversation("c0"), { ...view, tools: [], messages: [message] }).turns.find(
+      (turn): turn is UserTurn => turn.from === "user",
+    )
+
+  expect(drawn(left)?.notSent).toEqual({ words: "Plot May" })
+  expect(drawn({ ...left, notSent: undefined })).not.toHaveProperty("notSent")
+  for (const more of [
+    { attachments: [image] },
+    { files: [{ path: "/notes.md" }] },
+    { plugin: "Weather" },
+    { app: { server: "weather" } },
+  ])
+    expect(drawn({ ...left, ...more })?.notSent).toEqual({})
+})

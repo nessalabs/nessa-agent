@@ -1,4 +1,4 @@
-import { NessaRpcError, Refusal, following, issueBounds } from "@nessa/client/internal"
+import { Refusal, following, issueBounds } from "@nessa/client/internal"
 import type {
   Issue,
   IssueCard,
@@ -64,11 +64,10 @@ export interface InMemoryIssues extends IssuesGateway {
   issues(projectId: string): readonly Issue[]
 }
 
-const notYours = () =>
-  new Refusal("follow", "issue_not_permitted", "no", {
-    message: "not yours",
-    listed: true,
-  })
+const refused = (code: string, message: string, method = "issue") =>
+  new Refusal(method, code, "no", { message, listed: true })
+
+const notYours = () => refused("issue_not_permitted", "not yours", "follow")
 
 const textBytes = (text: string) => new TextEncoder().encode(text).length
 
@@ -187,12 +186,11 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
     if (byId) return byId
     for (const stored of store.values())
       if (String(stored.issue.number) === issue) return stored
-    throw new NessaRpcError("issue_not_found", "no such issue")
+    throw refused("issue_not_found", "no such issue")
   }
 
   function check(projectId: string) {
-    if (revoked.has(projectId))
-      throw new NessaRpcError("issue_not_permitted", "not yours")
+    if (revoked.has(projectId)) throw refused("issue_not_permitted", "not yours")
   }
 
   const seen = new Map<string, { readonly parentId?: string; readonly done: boolean }>()
@@ -307,7 +305,7 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
   ): Issue {
     const stored = find(issue)
     check(stored.issue.projectId)
-    if (stored.issue.version !== version) throw new NessaRpcError("issue_stale", "stale")
+    if (stored.issue.version !== version) throw refused("issue_stale", "stale")
     change(stored)
     stored.issue = { ...stored.issue, version: stored.issue.version + 1 }
     return full(stored)
@@ -315,7 +313,7 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
 
   function text(value: string, max: number): string {
     if (value.length === 0 || value !== gatewayText(value) || utf8Bytes(value) > max)
-      throw new NessaRpcError("invalid_request", "text the gateway does not take")
+      throw refused("invalid_request", "text the gateway does not take")
     return value
   }
 
@@ -443,7 +441,7 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
 
     follow(projectId, { closedSince, ...options }) {
       if (!Number.isSafeInteger(closedSince))
-        throw new NessaRpcError("invalid_request", "closedSince is whole milliseconds")
+        throw refused("invalid_request", "closedSince is whole milliseconds")
       const opened = new Map<number, Live>()
       const every = isEveryProject(projectId)
       const link: FollowLink<IssueFollowed, Error> = {
@@ -488,7 +486,7 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
       return answer(() => {
         const project = store.get(parent)?.issue.projectId
         if (project === undefined || revoked.has(project))
-          throw new NessaRpcError("issue_not_found", "no such issue")
+          throw refused("issue_not_found", "no such issue")
         const all = [...store.values()]
           .filter(({ issue }) => issue.parentId === parent && issue.number > cursor)
           .sort((a, b) => a.issue.number - b.issue.number)
@@ -571,7 +569,7 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
             ((action === "close" || action === "cancel") &&
               from !== "done" &&
               from !== "canceled")
-          if (!legal) throw new NessaRpcError("issue_status_move", "no such move")
+          if (!legal) throw refused("issue_status_move", "no such move")
           stored.issue = { ...stored.issue, status: to }
           if (to === "done" || to === "canceled") {
             const { lead: _lead, ...rest } = stored.issue
@@ -592,7 +590,7 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
       return answer(() =>
         write(issue, version, (stored) => {
           if (threadId === null) {
-            if (!stored.issue.lead) throw new NessaRpcError("issue_not_there", "no lead")
+            if (!stored.issue.lead) throw refused("issue_not_there", "no lead")
             const { lead: _lead, ...rest } = stored.issue
             stored.issue = { ...rest, status: "todo" } as Issue
           } else {
@@ -635,14 +633,14 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
       return answer(() => {
         const held = sourceOf(projectId)
         if (sourceVersion !== undefined && sourceVersion !== held.version)
-          throw new NessaRpcError("issue_source_stale", "the source changed")
+          throw refused("issue_source_stale", "the source changed")
         if (source.kind === "provider")
-          throw new NessaRpcError("issue_not_permitted", "no configured provider")
+          throw refused("issue_not_permitted", "no configured provider")
         if (
           source.kind === "github" &&
           !repositories.some((r) => r.fullName === source.repository)
         )
-          throw new NessaRpcError("issue_source_not_found", "no such repository")
+          throw refused("issue_source_not_found", "no such repository")
         sources.set(projectId, {
           kind: source.kind,
           ...(source.kind === "github" && source.repository
@@ -672,7 +670,7 @@ export function inMemoryIssues(settings: InMemoryIssuesOptions = {}): InMemoryIs
     readGithub(issue, refresh) {
       calls.push(`readGithub:${refresh}`)
       return answer(() => {
-        if (githubRefusal) throw new NessaRpcError(githubRefusal, "refused")
+        if (githubRefusal) throw refused(githubRefusal, "refused")
         const stored = find(issue)
         check(stored.issue.projectId)
         const id = stored.issue.issueId

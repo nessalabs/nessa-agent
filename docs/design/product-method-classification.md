@@ -223,9 +223,7 @@ as described above; unknown names are absent and retain Requests/Ordinary refusa
 | `channel.list` | `channel` | Ordinary | Requests | Request(CatalogueWrite) |
 | `channel.setHome` | `channel` | Ordinary | Requests | Request(CatalogueWrite) |
 | `cloud.boxes.ensure` | `cloud_boxes` | Ordinary | Requests | Manifest |
-| `grants.subscribe` | `subscription` | Ordinary | ConnectionOwned | FollowGrants |
-| `grants.page` | `subscription` | Ordinary | ConnectionOwned | FollowGrants |
-| `grants.unsubscribe` | `subscription` | Ordinary | ConnectionOwned | FollowGrants |
+| `grants.follow` | `following` | Ordinary | ConnectionOwned | FollowGrants |
 | `conversation.subscribe` | `subscription` | Ordinary | ConnectionOwned | FollowConversation |
 | `conversation.subscribeList` | `subscription` | Ordinary | ConnectionOwned | FollowList |
 | `conversation.unsubscribe` | `subscription` | Ordinary | ConnectionOwned | UnsubscribeConversation |
