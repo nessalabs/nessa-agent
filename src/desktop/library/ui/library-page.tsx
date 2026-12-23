@@ -19,6 +19,7 @@ import {
 import { openArtifact, openSession } from "../../workspace/adapters/store/commands"
 import {
   selectChannels,
+  selectAwayGateways,
   selectReadableGateways,
 } from "../../workspace/adapters/store/selectors"
 import { useArtifactPorts } from "../../workspace/ui/artifacts/use-artifact"
@@ -143,6 +144,7 @@ export function useRowActions(
 
 export function LibraryPage() {
   const gateways = useWorkspaceSelector(selectReadableGateways)
+  const away = useWorkspaceSelector(selectAwayGateways)
   const sidebar = useSidebarView()
   const channels = useWorkspaceSelector(selectChannels)
   const { opening, openingTaken, openTab } = useContext(LibraryHost)
@@ -180,7 +182,11 @@ export function LibraryPage() {
     [question, project, folder, tab],
   )
   const browsing = browsingProjects(place)
-  const view = useLibraryFeed(scoped, browsing ? noGateways : gateways)
+  const view = useLibraryFeed(
+    scoped,
+    browsing ? noGateways : gateways,
+    browsing ? noGateways : away,
+  )
   const { feed, wantMore, refresh } = view
   const shelf = useLibraryShelf(view, scoped, control)
   const leave = useCallback(

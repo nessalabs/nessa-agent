@@ -20,6 +20,8 @@ export interface Opened {
   readonly state: Uint8Array
 }
 
+export type Remembered = Omit<Opened, "head">
+
 interface Heard {
   readonly seq: number
   readonly data: Uint8Array
@@ -48,6 +50,7 @@ export interface Delivery {
   readonly phase: Phase
   readonly round: number
   readonly linked: boolean
+  readonly shown: boolean
   readonly owed: boolean
   readonly kept: boolean
   readonly alone: number
@@ -66,6 +69,7 @@ export type DeliveryEvent =
   | { readonly type: "unlinked" }
   | { readonly type: "unsure" }
   | { readonly type: "outbox"; readonly owed: boolean; readonly kept: boolean }
+  | { readonly type: "remembered"; readonly remembered: Remembered }
   | { readonly type: "nothing_ready"; readonly round: number }
   | { readonly type: "left" }
   | { readonly type: "opened"; readonly round: number; readonly liveId: string }
@@ -136,6 +140,7 @@ export const newDelivery: Delivery = {
   phase: { at: "away" },
   round: 0,
   linked: false,
+  shown: false,
   owed: false,
   kept: true,
   alone: 0,
@@ -172,6 +177,8 @@ export function deliveryStep(state: Delivery, event: DeliveryEvent): Step {
       const isSending = phase.at === "together" && phase.sending
       return isDone(next) && !isSending ? end(next) : send(next, [])
     }
+    case "remembered":
+      return remembered(state, event.remembered)
     case "nothing_ready":
       if (event.round !== state.round || phase.at !== "together") return [state, []]
       return [{ ...state, phase: { ...phase, sending: false } }, []]
@@ -275,6 +282,16 @@ function end(state: Delivery, reason?: DocEnded): Step {
   return [{ ...rest, phase: { at: "ended" }, round: state.round + 1 }, effects]
 }
 
+function remembered(state: Delivery, copy: Remembered): Step {
+  if (state.shown || state.leaving) return [state, []]
+  const { writer, canWrite, state: update } = copy
+  const joined = { writer, canWrite, update, startOver: false }
+  return [
+    { ...state, shown: true },
+    [tell({ say: "joined", joined }), tell({ say: "status", status: "away" })],
+  ]
+}
+
 function send(state: Delivery, before: readonly DeliveryEffect[]): Step {
   const { phase, round } = state
   if (phase.at !== "together" || phase.sending || !state.owed) return [state, before]
@@ -296,6 +313,7 @@ function joined(before: Delivery, opened: Opened): Step {
   }
   let together: Delivery = {
     ...state,
+    shown: true,
     startOver: undefined,
     phase: {
       ...live,

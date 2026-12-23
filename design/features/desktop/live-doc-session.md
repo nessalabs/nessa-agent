@@ -100,7 +100,7 @@ sequenceDiagram
 | The document's bytes on the wire: base64, 32 KiB pieces, the parts of a state | `packages/nessa-client/src/presentation/docs-api.ts` |
 | What is unsent, its order, and what of it is on disk | the engine's `Outbox`, one for each open editor |
 | Which window may send what a closed one left | the engine, through Web Locks |
-| The key that locks what one person typed | the gateway, `doc.personKey` ([LIVEDOC-021](../gateway/live-docs.md)). It is only in memory here. |
+| The key that locks what one person typed | the gateway, `doc.personKey` ([LIVEDOC-021](../gateway/live-docs.md)). The system's keychain remembers it, for [opening without a connection](live-doc-offline.md). |
 | Sending what closed windows left | `adapters/gateway/courier.ts`, when the app starts and when a document is opened. It looks again after two seconds, then less and less often, down to every five minutes |
 | Whether the window is connected | the client, read by `adapters/gateway/doc-link.ts` |
 | The text, its merge and the caret | the editor behind `DocSession` |
@@ -161,9 +161,10 @@ cross it.
 - **What closed windows left is sent apart from the open editor.** The gateway
   tells an editor every change but its own, so an editor that sent an earlier
   window's typing would not show it. Sent apart, it arrives like anyone else's.
-- **Signing out clears nothing.** The key is gone from memory, so what is on disk
-  can't be read until the same person signs in again. It is sent then. Typing
-  that somebody else left is passed over.
+- **Removing a gateway leaves its unsent typing.** Its key goes from memory and
+  from the keychain, so what is on disk can't be read until the same person adds
+  the gateway again. It is sent then. Typing that somebody else left is passed
+  over.
 - **A session never goes on as another person.** Each time it joins, before it
   sends anything, it asks for the key again. When that is another person's key,
   the session ends and its typing stays on disk. The same connection can come

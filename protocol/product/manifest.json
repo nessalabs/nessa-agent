@@ -2384,6 +2384,12 @@
       "lane": "artifactReads",
       "result": "DocJoinResult"
     },
+    "doc.keep": {
+      "params": "DocKeepParams",
+      "grant": "conversation.read",
+      "lane": "artifactReads",
+      "result": "DocKeepResult"
+    },
     "doc.personKey": {
       "params": null,
       "grant": "conversation.read",

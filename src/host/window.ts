@@ -1615,6 +1615,17 @@ export async function vaultBiometrics(request: {
   return invoke("vault_biometrics", { request })
 }
 
+export type PersonKeyRequest =
+  | { operation: "read"; gateway: string }
+  | { operation: "keep"; gateway: string; key: string }
+  | { operation: "forget"; gateway: string }
+
+export async function personKey(request: PersonKeyRequest): Promise<unknown> {
+  if (!inTauri) return null
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke("person_key", { request })
+}
+
 /* ——— Installed apps ——— */
 
 /** A verified package as the host is handed it and hands it back. */

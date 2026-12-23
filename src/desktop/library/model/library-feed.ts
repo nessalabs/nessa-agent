@@ -16,6 +16,7 @@ export type { LibraryPage, LibraryRefusal }
 export interface LibraryTarget {
   readonly gatewayId: string
   readonly ask: LibraryAsk | null
+  readonly kept?: readonly LibraryRow[]
 }
 
 export type GatewayKinds = "pending" | "unknown" | readonly LibraryKind[]
@@ -78,13 +79,14 @@ export const noFeed: LibraryFeed = {
   apps: [],
 }
 
-function fresh({ gatewayId, ask }: LibraryTarget): GatewayFeed {
+function fresh({ gatewayId, ask, kept = [] }: LibraryTarget): GatewayFeed {
+  const kindsKept = [...new Set(kept.map(({ kind }) => kind))]
   return {
     gatewayId,
-    kinds: ask === null ? [] : "pending",
+    kinds: ask === null ? kindsKept : "pending",
     apps: ask === null ? [] : "pending",
     ask,
-    waiting: [],
+    waiting: ask === null ? kept : [],
     next: ask === null ? null : "first",
     loading: false,
     whole: true,

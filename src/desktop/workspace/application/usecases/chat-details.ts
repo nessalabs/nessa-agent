@@ -74,12 +74,19 @@ export function setChangesMode(
   return step(state, { kind: "setChangesMode", mode })
 }
 
-export function keepChatDetails(state: WorkspaceState): WorkspaceState {
+export function keepChatDetails(
+  before: WorkspaceState | undefined,
+  state: WorkspaceState,
+): WorkspaceState {
   const { card, view } = state.chatDetails
   if (!card && !view) return state
+  const wasListed =
+    view !== null &&
+    before !== undefined &&
+    Object.hasOwn(before.sessions, view.sessionId)
   return step(state, {
     kind: "keep",
     panes: state.panes ? panesOf(state.panes).map((pane) => pane.key) : [],
-    sessions: state.status === "ready" ? Object.keys(state.sessions) : null,
+    sessions: state.status === "ready" && wasListed ? Object.keys(state.sessions) : null,
   })
 }

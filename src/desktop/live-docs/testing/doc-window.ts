@@ -1,11 +1,15 @@
 import type { ConnectionState, DocsApi } from "@nessa/client"
 import {
+  copies,
   outboxes,
+  type CopyStore,
   type Lock,
   type Outboxes,
   type OutboxStore,
 } from "@nessalabs/nessa-sync-web"
 import { memoryMakers, memoryOutboxStore } from "@nessalabs/nessa-sync-web/testing"
+import { changedRecord, withoutNumber } from "../adapters/storage/kept-docs"
+import type { KeptDocsStore, KeptRecord, Keeping, PersonKeys } from "../application/kept"
 import { gatewayDocLink } from "../adapters/gateway/doc-link"
 import { gatewayDocSession, sendWhatIsLeft } from "../adapters/gateway/doc-session"
 import type { DocConnection, Lost } from "../application/ports"
@@ -15,10 +19,51 @@ import { DocsRoom } from "./docs-room"
 
 const never = new Promise<never>(() => {})
 
-export function newComputer(store: OutboxStore = memoryOutboxStore()) {
+export function memoryKeptDocs(): KeptDocsStore {
+  const all = new Map<string, KeptRecord>()
+  const nameOf = (at: { scope: string; stream: string; key: string }) =>
+    JSON.stringify([at.scope, at.stream, at.key])
+  return {
+    all: async () => [...all.values()],
+    add: async (at, change) => {
+      const next = changedRecord(at, all.get(nameOf(at)), change)
+      all.set(nameOf(at), next)
+      return next
+    },
+    takeNumber: async (at) => {
+      const found = all.get(nameOf(at))
+      if (found === undefined) return { canWrite: false }
+      const [rest, number] = withoutNumber(found)
+      all.set(nameOf(at), rest)
+      return { canWrite: rest.canWrite, ...(number === undefined ? {} : { number }) }
+    },
+    drop: async (at) => void all.delete(nameOf(at)),
+  }
+}
+
+export function memoryKeys(): PersonKeys & { readonly held: Map<string, Uint8Array> } {
+  const held = new Map<string, Uint8Array>()
+  return {
+    held,
+    read: async (gateway) => held.get(gateway),
+    keep: async (gateway, key) => {
+      held.set(gateway, key)
+      return true
+    },
+    forget: async (gateway) => void held.delete(gateway),
+  }
+}
+
+export function newComputer(
+  store: OutboxStore & CopyStore = memoryOutboxStore(),
+  keys?: PersonKeys,
+) {
   const makers = memoryMakers()
+  const docs = memoryKeptDocs()
   return {
     store,
+    docs,
+    keys,
     start: (after: Clock["after"]) => {
       let isDead = false
       const leaving = new Set<() => void>()
@@ -43,8 +88,24 @@ export function newComputer(store: OutboxStore = memoryOutboxStore()) {
           forget: (scope) => alive(() => store.forget(scope)),
         },
       })
+      const keeping: Keeping | undefined = keys && {
+        keys,
+        docs,
+        merge: async () => (pieces) => joinBytes(pieces),
+        copies: copies({
+          after,
+          store: {
+            look: (...asked) => alive(() => store.look(...asked)),
+            begin: (...asked) => alive(() => store.begin(...asked)),
+            keep: (...asked) => alive(() => store.keep(...asked)),
+            drop: (...asked) => alive(() => store.drop(...asked)),
+            copies: () => alive(() => store.copies()),
+          },
+        }),
+      }
       return {
         boxes,
+        keeping,
         kill: () => {
           isDead = true
           leaving.forEach((leave) => leave())
@@ -130,9 +191,11 @@ export async function openWindow(
   time: Clock = clock(),
   client = room.client(name),
   computer = newComputer(),
+  isAway = false,
 ) {
-  const { boxes, kill } = computer.start(time.after)
+  const { boxes, keeping, kill } = computer.start(time.after)
   const wire = connection(client)
+  if (isAway) await wire.become("reconnecting")
   const wires = [wire]
   const text = new Set<number>()
   const heard: string[] = []
@@ -145,8 +208,9 @@ export async function openWindow(
   let notLive = 0
   let people: readonly DocPerson[] = []
   let writer: number | undefined
+  let canWrite = false
   const session = gatewayDocSession({
-    artifactId: "trip",
+    place,
     link: gatewayDocLink({
       connected: async () => (wires.at(-1) ?? wire).client,
       after: time.after,
@@ -163,6 +227,7 @@ export async function openWindow(
       await new Promise<void>((resolve) => seen.push(resolve))
     },
     ...partsOf(boxes),
+    ...(keeping ? { keeping } : {}),
     notLive: () => {
       notLive += 1
     },
@@ -175,6 +240,7 @@ export async function openWindow(
     joined: (joined) => {
       if (joined.startOver) text.clear()
       writer = joined.writer
+      canWrite = joined.canWrite
       joined.update.forEach((byte) => text.add(byte))
       heard.push(joined.startOver ? "start over" : "joined")
     },
@@ -182,7 +248,10 @@ export async function openWindow(
     people: (next) => {
       people = next
     },
-    access: (canWrite) => heard.push(canWrite ? "can write" : "can read"),
+    access: (may) => {
+      canWrite = may
+      heard.push(may ? "can write" : "can read")
+    },
     status: (status) => heard.push(status),
     ended: (reason) => heard.push(`ended ${reason}`),
   })
@@ -215,6 +284,8 @@ export async function openWindow(
     notLive: () => notLive,
     people: () => people,
     writer: () => writer,
+    canWrite: () => canWrite,
+    keeping,
     text: () => [...text].sort(),
     type: async (byte: number) => {
       text.add(byte)
@@ -237,7 +308,7 @@ export async function sendLeft(
   let isDone = false
   let seen = () => {}
   void sendWhatIsLeft({
-    artifactId: "trip",
+    place,
     link: gatewayDocLink({
       connected: async () => wire.client,
       after: time.after,

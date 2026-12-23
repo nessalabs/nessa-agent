@@ -1,5 +1,5 @@
 import { DocEndReason, DocErrorCode } from "@nessa/client"
-import type { OutboxStore } from "@nessalabs/nessa-sync-web"
+import type { CopyStore, OutboxStore } from "@nessalabs/nessa-sync-web"
 import { memoryOutboxStore } from "@nessalabs/nessa-sync-web/testing"
 import { describe, expect, it, vi } from "vitest"
 import { joinBytes } from "../../model/delivery"
@@ -31,7 +31,7 @@ function pausedAt(method: "put" | "settle") {
   const store = memoryOutboxStore()
   let pause: Promise<void> | undefined
   let goOn = () => {}
-  const paused: OutboxStore = {
+  const paused: OutboxStore & CopyStore = {
     ...store,
     [method]: async (...asked: never[]) => {
       await pause
@@ -289,7 +289,7 @@ it("[DOCWIRE-009|test|gateway-removed] closes what opens only after it stopped",
   const docs = newRoom(1).client("Ana")
   const time = clock()
   void sendWhatIsLeft({
-    artifactId: "trip",
+    place: { scope: "gateway", stream: "trip" },
     link: {
       follow: (listener, whenRemoved) => {
         listener(docs)

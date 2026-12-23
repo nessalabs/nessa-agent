@@ -27,6 +27,7 @@ export class DocsRoom {
   readonly calls: string[] = []
   desks: Desk[] = []
   gone: DocErrorCode | undefined
+  canWrite = true
   private writers = 0
   private faults: { method: string; fault: Fault; code: string }[] = []
 
@@ -83,7 +84,13 @@ export class DocsRoom {
             this.tell(other, (to) => to.presence(here(other, desk)))
           }
           const { liveId } = desk
-          return { liveId, writer, canWrite: true, head: this.log.length, parts: 1 }
+          return {
+            liveId,
+            writer,
+            canWrite: this.canWrite,
+            head: this.log.length,
+            parts: 1,
+          }
         }),
       state: ({ liveId, head }) =>
         this.call("state", async () => {
@@ -118,6 +125,13 @@ export class DocsRoom {
           for (const other of this.desks) {
             this.tell(other, (to) => to.presence({ ...here(other, desk), here: false }))
           }
+        }),
+      keep: (_, numbers) =>
+        this.call("keep", async () => {
+          this.calls.push("keep")
+          if (this.gone !== undefined) throw refused(this.gone)
+          const writers = Array.from({ length: numbers }, () => (this.writers += 1))
+          return { canWrite: this.canWrite, writers: this.canWrite ? writers : [] }
         }),
       personKey: () => this.call("personKey", async () => new TextEncoder().encode(name)),
       follow: (next) => {

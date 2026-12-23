@@ -102,6 +102,9 @@ export const selectReadableGateways = createSelector([selectGateways], (gateways
     .filter((gateway) => gateway.gatewayId !== LOCAL_GATEWAY_ID && readsFrom(gateway))
     .map((gateway) => gateway.gatewayId),
 ])
+export const selectAwayGateways = createSelector([selectGateways], (gateways) =>
+  gateways.filter((gateway) => !readsFrom(gateway)).map(({ gatewayId }) => gatewayId),
+)
 export const selectGateway = (state: Root, gatewayId: string) =>
   entry(state.workspace.gateways, gatewayId)
 export const selectHasMultipleGateways = (state: Root) =>

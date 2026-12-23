@@ -78,6 +78,13 @@ async fn spec_livedoc_014_over_the_socket() {
     let read = |answer: &Value| STANDARD.decode(answer["payload"]["key"].as_str().unwrap());
     assert_eq!(read(&one_key).unwrap().len(), 32);
     assert_eq!(read(&one_key), read(&two_key));
+    let kept = json!({"artifactId": ARTIFACT, "numbers": 2});
+    let kept = answer(&mut one, "doc.keep", kept).await;
+    assert_eq!(kept["payload"]["canWrite"], true);
+    assert_eq!(kept["payload"]["writers"].as_array().unwrap().len(), 2);
+    let strange = json!({"artifactId": "00000000000000000000000000000002", "numbers": 2});
+    let strange = answer(&mut one, "doc.keep", strange).await;
+    assert_eq!(strange["error"]["code"], "artifact_not_found");
     let mut windows = Vec::new();
     for peer in [&mut one, &mut two] {
         let joined = answer(peer, "doc.join", json!({"artifactId": ARTIFACT})).await;

@@ -2,6 +2,8 @@ import type { CloudSources } from "./cloud"
 import {
   gatewayLiveDocs,
   notSavedNote,
+  removedGateways,
+  windowKeeping,
   windowOutboxes,
   type DocClient,
 } from "./live-docs"
@@ -754,8 +756,11 @@ export function createDesktopDependencies(
               : [...(reached?.entries() ?? []), ...(gatewayRegistry?.list() ?? [])].find(
                   ({ gatewayId }) => lastingGatewayId(gatewayId) === name,
                 )?.gatewayId,
+          onRemoved: gatewayRegistry ? removedGateways(gatewayRegistry) : () => {},
         },
         after,
+        now,
+        ...(typeof indexedDB === "undefined" ? {} : { keeping: windowKeeping(after) }),
         retryMs: defaultGatewayTiming.retryMs,
         merge: async (updates) => (await import("yjs")).mergeUpdates(updates),
         words: async (updates) =>

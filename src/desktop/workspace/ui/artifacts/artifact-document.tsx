@@ -57,6 +57,7 @@ import {
   type ArtifactKind,
   type ArtifactVersion,
 } from "../../model/artifacts"
+import { parseQualifiedId } from "../../model/gateway-id"
 import type { ArtifactChoices } from "../../model/chat-details"
 import type { FilePart, Message } from "../../model/transcript"
 import { agentName, agentOf, type ModelRef } from "../../model/workspace-index"
@@ -83,7 +84,10 @@ import {
   isLive,
   offersEditing,
   overNote,
+  useKeepName,
+  useKeptName,
   useLiveDoc,
+  type NamedDoc,
   type DocSession,
   type Lost,
 } from "../../../live-docs"
@@ -139,10 +143,28 @@ const nobody: readonly LivePerson[] = []
 const noMessages: readonly Message[] = []
 const noComments: readonly ArtifactComment[] = []
 
+function namedDoc(
+  version: ArtifactVersion | undefined,
+  madeIn: string | undefined,
+): NamedDoc | undefined {
+  if (version === undefined) return undefined
+  const { name, mimeType, size, digest, recordedAt, author } = version
+  return {
+    name,
+    mimeType,
+    size,
+    version: version.version,
+    digest,
+    recordedAt,
+    publisher: author.kind === "agent" ? "agent" : "person",
+    ...(madeIn === undefined ? {} : { conversationId: parseQualifiedId(madeIn).rawId }),
+  }
+}
+
 export function ArtifactDocument({
   artifact: key,
   chat: sessionId,
-  file,
+  file: given,
   choices,
   onChoices,
   children,
@@ -157,6 +179,11 @@ export function ArtifactDocument({
   const { artifactId, gatewayId } = key
   const { drafts, liveDocs, source, sandbox, newId: requestId } = useArtifactPorts()
   const dispatch = useWorkspaceDispatch()
+  const keptName = useKeptName(liveDocs, key, given === undefined)
+  const file = useMemo<FilePart | undefined>(
+    () => given ?? (keptName && { ...keptName, kind: "file", artifactId }),
+    [given, keptName, artifactId],
+  )
   const openLink = useCallback(
     (url: string) => {
       if (pagesOpenHere() && /^https?:/i.test(url))
@@ -252,6 +279,12 @@ export function ArtifactDocument({
   const over = live?.shown.at === "over" ? live.shown.reason : undefined
   const shut = gone || over !== undefined
   const away = live?.shown.at === "shared" && live.shown.status === "away"
+  const isTogether = live?.shown.at === "shared" && live.shown.status === "together"
+  const about = useMemo(
+    () => (isTogether ? namedDoc(artifactShown.version, madeIn) : undefined),
+    [isTogether, artifactShown.version, madeIn],
+  )
+  useKeepName(liveDocs, key, about)
   const [liveText, setLiveText] = useState<string>()
   const [people, setPeople] = useState(nobody)
   const mayEdit =

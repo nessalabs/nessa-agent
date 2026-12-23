@@ -1,13 +1,29 @@
 import type { Outboxes } from "@nessalabs/nessa-sync-web"
-import type { LiveDocs, Lost } from "../../application/ports"
+import type { KeptAt, Keeping } from "../../application/kept"
+import type { DocName, KeptDoc, LiveDocs, Lost } from "../../application/ports"
 import { typingLock } from "../crypto/typing-lock"
 import { createCourier } from "./courier"
 import { gatewayDocLink, type DocClient, type DocLink } from "./doc-link"
+import { createRechecks } from "./rechecks"
 import { gatewayDocSession, sendWhatIsLeft } from "./doc-session"
+
+const NAME_ID = "name"
+
+const nameOfPlace = ({ scope, stream, key }: KeptAt) =>
+  JSON.stringify([scope, stream, key])
+
+function nameIn(plain: Uint8Array): DocName | undefined {
+  try {
+    return JSON.parse(new TextDecoder().decode(plain)) as DocName
+  } catch {
+    return undefined
+  }
+}
 
 export interface LastingNames {
   lasting(gatewayId: string): string
   current(name: string): string | undefined
+  onRemoved(listener: (name: string) => void): void
 }
 
 export function gatewayLiveDocs({
@@ -19,6 +35,8 @@ export function gatewayLiveDocs({
   words,
   outboxes,
   notSaved,
+  keeping,
+  now,
 }: {
   client: (gatewayId: string) => Promise<DocClient>
   gateways: LastingNames
@@ -28,6 +46,8 @@ export function gatewayLiveDocs({
   words: (updates: Uint8Array[]) => Promise<string>
   outboxes: Outboxes
   notSaved: (lost: Lost) => Promise<void>
+  keeping?: Keeping
+  now: () => number
 }): LiveDocs {
   const links = new Map<string, DocLink>()
   const linkOf = (name: string) => {
@@ -47,7 +67,7 @@ export function gatewayLiveDocs({
     return made
   }
   const partsOf = (name: string, artifactId: string) => ({
-    artifactId,
+    place: { scope: name, stream: artifactId },
     link: linkOf(name),
     outbox: () => outboxes.open({ scope: name, stream: artifactId }),
     lockOf: typingLock,
@@ -62,10 +82,48 @@ export function gatewayLiveDocs({
     after,
   })
   courier.look()
+  const rechecks = keeping && createRechecks({ keeping, linkOf, lockOf: typingLock })
+  rechecks?.start()
+  gateways.onRemoved((name) => rechecks?.forget(name))
+  const lockAt = async (name: string) => {
+    const secret = await keeping?.keys.read(name)
+    return secret && typingLock(secret)
+  }
   return {
+    keepName: async (key, about) => {
+      const place = { scope: gateways.lasting(key.gatewayId), stream: key.artifactId }
+      const lock = await lockAt(place.scope)
+      if (lock === undefined || keeping === undefined) return
+      const plain = new TextEncoder().encode(
+        JSON.stringify({ ...about, openedAt: now() }),
+      )
+      const name = await lock.seal(plain, place, NAME_ID)
+      await keeping.docs.add({ ...place, key: lock.key }, { name })
+      rechecks?.follow(place.scope)
+    },
+    kept: async () => {
+      if (keeping === undefined) return []
+      const [records, copies] = await Promise.all([
+        keeping.docs.all(),
+        keeping.copies.all(),
+      ])
+      const held = new Set(copies.map(nameOfPlace))
+      const found = records
+        .filter((record) => held.has(nameOfPlace(record)))
+        .map(async ({ scope, stream, key, name }): Promise<KeptDoc | undefined> => {
+          const gatewayId = gateways.current(scope)
+          const lock = await lockAt(scope)
+          if (gatewayId === undefined || lock?.key !== key || !name) return undefined
+          const plain = await lock.open(name, { scope, stream }, NAME_ID)
+          const about = plain && nameIn(plain)
+          return about && { gatewayId, artifactId: stream, about }
+        })
+      return (await Promise.all(found)).filter((one) => one !== undefined)
+    },
     session: (key, host) => {
       const session = gatewayDocSession({
         ...partsOf(gateways.lasting(key.gatewayId), key.artifactId),
+        ...(keeping ? { keeping } : {}),
         notSaved: (lost) => host.notSaved(lost),
         notLive: () => host.notLive(),
       })

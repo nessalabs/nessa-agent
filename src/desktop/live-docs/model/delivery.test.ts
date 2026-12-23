@@ -40,6 +40,7 @@ type Flying =
   | { is: "read"; round: number; live: string; writer: number; state: number[] }
   | { is: "save"; round: number; live: string; batch: Batch }
   | { is: "answer"; batch: Batch; event: DeliveryEvent }
+  | { is: "copy"; state: number[] }
   | { is: "event"; live: string; event: DeliveryEvent }
   | { is: "timer"; timer: Timer; round: number }
 
@@ -50,6 +51,7 @@ interface World {
   joins: number
   flying: Flying[]
   view: number[]
+  status: "none" | "together" | "away"
   typed: number[]
   queue: Queue
   disk: readonly (Change | Aside)[]
@@ -74,6 +76,7 @@ interface Trouble {
   refusals?: number
   kills?: number
   diskFails?: boolean
+  copy?: boolean
   alone?: boolean
 }
 
@@ -84,14 +87,16 @@ const start = ({
   refusals = 0,
   kills = 0,
   diskFails = false,
+  copy = false,
   alone = false,
 }: Trouble): World => ({
   desk: newDelivery,
   log: [7],
   open: [],
   joins: 0,
-  flying: [],
+  flying: copy ? [{ is: "copy", state: [7] }] : [],
   view: [],
+  status: "none",
   typed: [],
   queue: diskFails ? notWritten(emptyQueue, "failed") : emptyQueue,
   disk: [],
@@ -119,8 +124,11 @@ function hear(world: World, said: Said): World {
     case "joined": {
       const { update, startOver } = said.joined
       const kept = startOver ? [] : world.view
-      return { ...world, view: [...new Set([...kept, ...update])] }
+      const view = [...new Set([...kept, ...update])]
+      return { ...world, view, status: "together" }
     }
+    case "status":
+      return { ...world, status: said.status }
     case "changed":
       return { ...world, view: [...new Set([...world.view, ...said.update])] }
     case "ended":
@@ -196,9 +204,10 @@ function write(world: World): World {
   if (step === undefined) return world
   const next = hold(world, written(world.queue, step))
   if (step.do === "put") return { ...next, disk: [...world.disk, ...step.changes] }
+  const cleared = [...step.arrived.map(({ id }) => id), ...step.dropped]
   const disk = world.disk
-    .filter(({ id }) => !step.clear.includes(id))
-    .map((one) => step.mark.find(({ id }) => id === one.id) ?? one)
+    .filter(({ id }) => !cleared.includes(id))
+    .map((one) => step.refused.find(({ id }) => id === one.id) ?? one)
   return { ...next, disk }
 }
 
@@ -330,6 +339,14 @@ const stepWorld =
       flying: world.flying.filter((_, at) => at !== Number(index)),
     }
     switch (one.is) {
+      case "copy": {
+        const remembered = {
+          writer: 100,
+          canWrite: true,
+          state: Uint8Array.from(one.state),
+        }
+        return on(rest, { type: "remembered", remembered })
+      }
       case "join": {
         if (world.opening === "to_unlock") {
           const queue = tookOver(emptyQueue, world.disk)
@@ -445,6 +462,14 @@ const invariants: Invariant<World>[] = [
       return (opening === "to_unlock" ? waiting(disk) : queue.unsent).length === 0
     },
   },
+  {
+    name: "SaysWhetherItIsConnected",
+    check: ({ status, desk, left, ended }) =>
+      status === "none" ||
+      left ||
+      ended ||
+      (status === "together") === (desk.phase.at === "together"),
+  },
   { name: "NothingBroken", check: ({ broken }) => broken === "" },
   {
     name: "EndsTheSame",
@@ -507,7 +532,7 @@ const explore = (step: Stepper, trouble: Trouble) =>
     maxStates: 400_000,
   })
 
-describe("[DOCWIRE-001|test|every-order] a document's delivery in every order", () => {
+describe("[DOCWIRE-001|test|every-order] [DOCAWAY-001|test|every-order] a document's delivery in every order", () => {
   it.each([
     ["one fault", { faults: 1 }],
     ["one refusal", { refusals: 1 }],
@@ -517,6 +542,10 @@ describe("[DOCWIRE-001|test|every-order] a document's delivery in every order", 
     ["the app killed twice", { kills: 2 }],
     ["a fault and the app killed", { faults: 1, kills: 1 }],
     ["a refusal and the app killed", { refusals: 1, kills: 1 }],
+    ["a copy", { copy: true }],
+    ["a copy and a fault", { copy: true, faults: 1, alone: true }],
+    ["a copy and a refusal", { copy: true, refusals: 1, alone: true }],
+    ["a copy and the app killed", { copy: true, kills: 1, alone: true }],
     ["a disk that fails, and a fault", { diskFails: true, faults: 1 }],
     ["a disk that fails, and a refusal", { diskFails: true, refusals: 1 }],
   ] satisfies [string, Trouble][])(
@@ -586,6 +615,14 @@ describe("[DOCWIRE-001|test|every-order] a document's delivery in every order", 
           : deliveryStep(state, event),
     ],
     [
+      "shows a copy that was read late",
+      "SaysWhetherItIsConnected",
+      (state, event) =>
+        event.type === "remembered"
+          ? deliveryStep({ ...state, shown: false }, event)
+          : deliveryStep(state, event),
+    ],
+    [
       "does not ask again",
       "NeverStuck",
       (state, event) => {
@@ -598,12 +635,11 @@ describe("[DOCWIRE-001|test|every-order] a document's delivery in every order", 
   it.each(mistakes)(
     "catches one that %s",
     (_, rule, step) => {
-      const found = [
-        explore(step, { faults: 1 }),
-        explore(step, { faults: 2 }),
-        explore(step, { kills: 1 }),
-      ].map(({ violation }) => violation?.invariant)
-      expect(found).toContain(rule)
+      const troubles = [{ copy: true }, { kills: 1 }, { faults: 1 }, { faults: 2 }]
+      const isCaught = troubles.some(
+        (trouble) => explore(step, trouble).violation?.invariant === rule,
+      )
+      expect(isCaught).toBe(true)
     },
     60_000,
   )

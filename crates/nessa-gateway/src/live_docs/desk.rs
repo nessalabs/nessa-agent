@@ -3,7 +3,7 @@ use super::wire::{signals, DocSignal, Told, PIECE_BYTES};
 use async_trait::async_trait;
 use nessa_auth::application::people_admin::{PersonAdmin, PersonAdminError};
 use nessa_auth::domain::{AppNamespace, OrganizationId, PrincipalId};
-use nessa_docs::application::{LiveDocs, LiveEvent, LiveEvents, LiveId, Piece, WhenEnded};
+use nessa_docs::application::{KeptDoc, LiveDocs, LiveEvent, LiveEvents, LiveId, Piece, WhenEnded};
 use nessa_docs::domain::{Author, AuthorKind, Caller, DocId, DocRefusal, PersonId, WriterId};
 use nessa_protocol::product::generated::DocPersonKind;
 use nessa_shared_docs::application::{is_guest, LocalNames};
@@ -223,8 +223,8 @@ impl DocDesk {
         Ok(open.live.clone())
     }
 
-    pub async fn join(&self, doc: &str, have: Option<&[u8]>) -> Result<Joined, DocRefusal> {
-        let caller = Caller {
+    fn caller(&self) -> Caller {
+        Caller {
             author: Author {
                 kind: AuthorKind::Person,
                 person: PersonId::new(self.owner.principal.as_str()),
@@ -232,9 +232,17 @@ impl DocDesk {
             },
             organization: self.owner.organization.clone(),
             app: self.owner.app.clone(),
-        };
+        }
+    }
+
+    pub async fn keep(&self, doc: &str, numbers: usize) -> Result<KeptDoc, DocRefusal> {
         let docs = &self.hub.docs;
-        let joined = docs.join(&DocId::new(doc), caller, have).await?;
+        docs.keep(&DocId::new(doc), self.caller(), numbers).await
+    }
+
+    pub async fn join(&self, doc: &str, have: Option<&[u8]>) -> Result<Joined, DocRefusal> {
+        let docs = &self.hub.docs;
+        let joined = docs.join(&DocId::new(doc), self.caller(), have).await?;
         let live_id = Uuid::new_v4().simple().to_string();
         let parts = joined.change.len().div_ceil(PIECE_BYTES).max(1);
         let told = Joined {

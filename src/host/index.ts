@@ -121,6 +121,8 @@ export {
   retryGatewayStartup,
   saveAgentApiKey,
   vaultCommand,
+  personKey,
+  type PersonKeyRequest,
   vaultBiometrics,
   signInToProvider,
   providerLoginAvailable,

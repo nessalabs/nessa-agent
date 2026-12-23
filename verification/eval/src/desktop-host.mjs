@@ -159,6 +159,10 @@ export function gatewayHost({
                   : answer,
               )
           : Promise.resolve({ available: false, saved: false })
+      if (command === "person_key")
+        return typeof window.__NESSA_PERSON_KEY === "function"
+          ? window.__NESSA_PERSON_KEY(args.request)
+          : Promise.resolve(args.request.operation === "keep" ? false : null)
       if (notices) {
         const answered = noticeHost(command, args)
         if (answered) return answered

@@ -15,6 +15,7 @@ pub use ports::{
     NewestVersion, OwedRecord, Receipt, SavedChange, VersionRefusal, VersionsLeft,
 };
 pub use service::{
-    JoinedDoc, LiveDocs, LiveId, NewText, Outside, OutsidePresence, RoomCarry, Save,
+    JoinedDoc, KeptDoc, LiveDocs, LiveId, NewText, Outside, OutsidePresence, RoomCarry, Save,
+    MAX_KEPT_NUMBERS,
 };
 pub use tending::{keep_tended, TEND_EVERY};
