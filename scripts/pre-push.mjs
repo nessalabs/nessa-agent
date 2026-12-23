@@ -83,7 +83,6 @@ export function checkEnvironment(env, localVariables) {
   return clean
 }
 
-/** The plan `push-plan.mjs` makes for this branch against main. */
 function changedPlan(env) {
   const script = fileURLToPath(new URL("./push-plan.mjs", import.meta.url))
   const result = spawnSync(process.execPath, [script], {
