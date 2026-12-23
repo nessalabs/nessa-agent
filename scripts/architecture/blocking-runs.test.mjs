@@ -15,6 +15,14 @@ test("[DEVRUN-002|test|blocking-keeps-its-run] blocking work that would lose its
     assert.equal(blockingRunViolations(file, text).length, 1, text)
 })
 
+test("what was moved out of the gateway is still held to it", () => {
+  for (const file of [
+    "crates/nessa-gateway-work/src/installed_apps/store.rs",
+    "crates/nessa-installed-apps/src/store_work.rs",
+  ])
+    assert.equal(blockingRunViolations(file, "spawn_blocking(work)").length, 1, file)
+})
+
 test("what keeps the run, a handle's own call, words and other crates are not", () => {
   for (const text of [
     "nessa_telemetry::blocking(work)",

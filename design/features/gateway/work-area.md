@@ -17,10 +17,10 @@ owns which crate may name which.
 
 ## Requirements
 
-- **WORKAREA-001**: What installing, updating, setting up and removing a plugin does is decided in `nessa-installed-apps`, which names no file, database, telemetry or wire contract.
+- **WORKAREA-001**: What installing, updating, setting up and removing a plugin does is decided in `nessa-installed-apps`, which itself touches no file, database, telemetry or wire contract. The types of the package crate it uses still live beside that crate's store.
   Required scenarios: the-border-check
 - **WORKAREA-002**: Work on the plugin store runs away from the async threads, in the run that asked for it. Work that breaks is answered as lost, and the caller is told that the store is unavailable.
-  Required scenarios: keeps-its-run, breaks
+  Required scenarios: keeps-its-run, breaks, never-ran
 - **WORKAREA-003**: The sizes a transfer allows are the sizes the wire contract publishes.
   Required scenarios: the-build
 
@@ -33,8 +33,9 @@ owns which crate may name which.
 | Putting them together | `nessa-server/src/composition/installed_apps.rs` | composition |
 
 The store is synchronous, so its port has two parts: the work itself, and
-`runner`, which says how that work leaves the async threads. The use cases only
-wait for it.
+`runner`, which says how that work leaves the async threads. `HeldStore` owns
+the one lock and brings the answer back. Work that started finishes, also when
+nobody waits for it any more, so a runner may not stop it.
 
 What still sits in `nessa-gateway`, and why:
 
@@ -42,6 +43,8 @@ What still sits in `nessa-gateway`, and why:
   connection, and the way in doesn't know the connection yet.
 - What a plugin itself calls (records, issues, artifacts). Plugins don't come
   through the way in yet.
+- The words of `nessa-apps-core` in the `apps.*` handlers. The gateway reads them
+  through `nessa-installed-apps`, and stops when the handlers move.
 - The tests of the use cases in `crates/nessa-gateway/tests/installed_apps`.
   They measure a list with the gateway's own answer, so they move with the
   handlers.
@@ -51,6 +54,7 @@ What still sits in `nessa-gateway`, and why:
 - WORKAREA-001: `nessa-installed-apps` in `scripts/architecture/crate-layers.json`,
   checked by `node scripts/check-architecture.mjs`.
 - WORKAREA-002: `store_work_keeps_its_run_and_a_broken_one_is_lost` in
-  `crates/nessa-gateway-work/src/installed_apps/store.rs`.
+  `crates/nessa-gateway-work/src/installed_apps/store.rs` for the real store, and
+  `crates/nessa-installed-apps/tests/store_work.rs`.
 - WORKAREA-003: two compile-time assertions in
   `crates/nessa-gateway/src/product/installed_apps.rs`.

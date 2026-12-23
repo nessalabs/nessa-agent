@@ -2,7 +2,7 @@ use super::{Attachment, Caller, ImageModel};
 use crate::domain::AttachmentError;
 use nessa_agent_domain::common::value_objects::Sha256Digest;
 use nessa_auth::domain::OrganizationId;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use std::fmt;
 use subtle::ConstantTimeEq;
 

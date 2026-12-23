@@ -81,7 +81,7 @@ nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-model-egress = { path = "../nessa-model-egress" }
 nessa-sync = { workspace = true }
 nessa-images = { path = "../nessa-images" }
-nessa-app-package = { path = "../nessa-app-package" }
+nessa-app-package = { path = "../nessa-app-package", features = ["disposable-store"] }
 nessa-installed-apps = { path = "../nessa-installed-apps" }
 nessa-types = { path = "../nessa-types" }
 nessa-local-database = { path = "../nessa-local-database", features = ["encryption"] }

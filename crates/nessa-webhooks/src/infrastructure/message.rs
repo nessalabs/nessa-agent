@@ -1,4 +1,4 @@
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sync::replication::domain::Id;
 use serde::Serialize;
 use serde_json::value::RawValue;

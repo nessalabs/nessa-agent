@@ -104,7 +104,7 @@ Each becomes a requirement above in the pull request that makes it true.
 | EMBED-009: A `Turn` gives its own turn's events only, from the first. | builder and handles | engine tests with two turns and a slow reader |
 | EMBED-010: A closed agent stays closed. | builder and handles | engine test over every handle's calls |
 | EMBED-011: Every public name of nessa-sdk is on a checked list, documented, and usable without another Nessa crate. | public surface | a test that reads the list, `deny(missing_docs)`, and an example built outside the workspace |
-| EMBED-014: What became of a message is decided in one place, one saved step at a time; `applied()`, `owed()` and recovery all read it. | `owed` | a Kani proof of one step from any valid state in nessa-agent-core, the exhaustive comparison with today, and a test that `AgentError` and `resumption.rs` decide nothing themselves |
+| EMBED-014: What became of a message is decided in one place, one saved step at a time; `applied()`, `owed()` and recovery all read it. | `owed` | a Kani proof of one step from any valid state in nessa-agent-core, the exhaustive comparison of whole saved records with single steps, and an authority review: a second decider that agrees today would pass any test |
 | EMBED-015: The agent sees a repeated message only behind the notice that says so. | `owed` | tests over every resume, already in `resumption` |
 | EMBED-016: An outside project starts an agent and names its model in nessa-sdk's own words. No type of nessa-types, `AgentRegistry` included, is needed or re-exported. | builder and handles | the outside example (`crates/nessa-sdk/examples/outside`), which holds a conversation |
 | EMBED-012: nessa-server uses only names from nessa-sdk's root and the listed ports. | callers | the architecture check |
@@ -180,10 +180,13 @@ every turn that resumed it, one at a time, and does constant work
 for each on the message it belongs to. What
 must be true of it:
 
-- It is the only place that decides. `leaves_work_owed`,
-  `blocks_immediate_resume`, `usage_limit` and the owed decisions in
-  `resumption.rs` move into it and leave nothing behind. The engine puts its
-  answer on every `SendError` and `TurnError`; recovery reads the same answer.
+- It is the only place that decides. `resumption.rs` keeps what to do about an owed
+  turn, and `AgentError` keeps only which single fault can pass
+  ([`faults.rs`](../../../crates/nessa-agent-engine/src/agent_execution/agents/faults.rs)).
+  [`saved_turns.rs`](../../../crates/nessa-agent-engine/src/agent_execution/agents/saved_turns.rs)
+  reads saved records as its steps. A record whose steps contradict each other is
+  ended, so it is never sent again. The engine will put the same answer on every
+  `SendError` and `TurnError`.
 - `applied()` and `owed()` on an error judge the message's own turns alone. Recovery
   also leaves out what a later message or a usage limit holds back. Those can end:
   a later message that is live can be cut before it runs. So a message held back is
@@ -212,15 +215,14 @@ every step that nothing else is kept. Loading a session reads its history once.
 
 The states and steps are `Fate`, `Step` and `Cause` in
 [`fate.rs`](../../../crates/nessa-agent-core/src/fate.rs), and what later messages do is
-[`messages.rs`](../../../crates/nessa-agent-core/src/messages.rs). `resumption.rs` still
-decides in production until it moves onto them. Seven Kani proofs cover one step from
+[`messages.rs`](../../../crates/nessa-agent-core/src/messages.rs). Seven Kani proofs cover one step from
 every valid state: the state stays valid, a refused step changes nothing, nothing
 follows a `No`, an ending that owes nothing stays so, only an owed ending is resumed, a later message or a live turn only
 takes an answer away, and one more fault only takes the retry away.
 
 The [comparison](../../../crates/nessa-agent-engine/tests/application/agent_execution/fates.rs)
-runs every history below through today's code and the new crate, and compares the
-answers after every step, with entries let go and with none let go:
+runs every history below twice, as whole saved records through production and one
+step at a time through the crate, and compares the answers after every step, with entries let go and with none let go:
 
 | Messages | Resumed turns for each | Steps |
 | --- | --- | --- |
@@ -238,8 +240,8 @@ answers after every step, with entries let go and with none let go:
   replays a cancellation prepared before a restart for a message that is not owed.
   The caller of `release` keeps such a message until that step is saved.
 - **Liveness and an unsaved decline** cannot be given to `owed_turn_ids`, so the test
-  hands today's code the record it reads the same way. The test file says which.
-- **Kept after the old code goes:** today's answers are in `fates.fixture.txt`. The
+  hands production the record it reads the same way. The test file says which.
+- **The old code's answers** are in `fates.fixture.txt`, written before it went. The
   two wide runs take minutes and are run by hand when either side changes.
 - **Named cases** are tests in
   [`tests/messages.rs`](../../../crates/nessa-agent-core/tests/messages.rs).
@@ -361,7 +363,7 @@ letting entries go are linear in the messages kept.
 
 - [x] `model` Model the handles, start and drop, one message, and a turn's events, with a control for each rule.
 - [x] `core` Add nessa-agent-core with its proofs and the exhaustive comparison. A crate of its own, so it does not wait for the split.
-- [ ] `owed` Move `resumption.rs` and the owed answers of `AgentError` onto nessa-agent-core, once the split has moved those files.
+- [x] `owed` Move `resumption.rs` and the owed answers of `AgentError` onto nessa-agent-core.
 - [ ] `errors` Add the operation types and shared causes, move every producer over, and delete `AgentError`. Waits for step 1 of the crate split; step 2 of the split waits for it.
 - [ ] `handles` Add the builder, `Draining`, and the handles over the one state machine.
 - [ ] `callers` Move nessa-conversation, nessa-gateway and nessa-server, one handle at a time, in an order agreed with the owner of nessa-conversation's layout. Then delete the old methods.

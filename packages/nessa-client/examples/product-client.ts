@@ -6,7 +6,7 @@ import {
   SurfaceKind,
   ConnectionProfile,
   Stage,
-} from "../src/index.js"
+} from "../src/entrances/node.js"
 
 /** Caller loads credential evidence from its own private storage. */
 export async function checkHealth(credential: string) {
