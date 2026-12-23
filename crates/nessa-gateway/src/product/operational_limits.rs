@@ -5,7 +5,7 @@
 //! A configuration file replaces a field or it does not; it never invents a
 //! second default. Fixed limits (a socket's record slot, the request frame)
 //! stay with their owners and are not fields here.
-use crate::conversation::infrastructure::READ_WORK_BUDGET;
+use crate::conversation::application::READ_WORK_BUDGET;
 use crate::live_docs::DOC_EVENT_SLOTS;
 use crate::timer::clock;
 use std::time::Duration;

@@ -311,7 +311,7 @@ test("a method with no surface entry is refused before any artifact is written",
       }
     })
     edit(path, "protocol/product/method-facts.json", (facts) => {
-      facts["example.extra"] = { changes: false, repeat: "safe" }
+      facts.methods["example.extra"] = { changes: false, repeat: "safe" }
     })
     const result = unchanged(path, productOutputs, () =>
       generate(path, "generate-product-protocol"),

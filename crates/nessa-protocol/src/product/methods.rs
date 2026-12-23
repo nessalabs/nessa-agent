@@ -1,3 +1,4 @@
+#![allow(clippy::enum_variant_names)]
 use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane};
 use serde::Serialize;
 use serde_json::Value;
@@ -98,11 +99,6 @@ impl ErrorCode for dto::DocErrorCode {
     }
 }
 impl ErrorCode for dto::GithubErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
-impl ErrorCode for dto::GroupErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
     }
@@ -212,6 +208,165 @@ impl ErrorCode for dto::VaultErrorCode {
 pub enum CredentialIssueAnswer {
     IssuedCredentialResult(dto::IssuedCredentialResult),
     ExistingCredentialResult(dto::ExistingCredentialResult),
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupListError {
+    GroupStoreUnavailable,
+}
+impl ErrorCode for GroupListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupMembersError {
+    GroupNotFound,
+    GroupStoreUnavailable,
+}
+impl ErrorCode for GroupMembersError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupNotFound => "group_not_found",
+            Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupCreateError {
+    GroupParentNotFound,
+    GroupTooDeep,
+    GroupMemberNotFound,
+    GroupCapacity,
+    GroupStoreUnavailable,
+}
+impl ErrorCode for GroupCreateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupParentNotFound => "group_parent_not_found",
+            Self::GroupTooDeep => "group_too_deep",
+            Self::GroupMemberNotFound => "group_member_not_found",
+            Self::GroupCapacity => "group_capacity",
+            Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupRenameError {
+    GroupNotFound,
+    GroupMemberNotFound,
+    GroupCapacity,
+    GroupStoreUnavailable,
+}
+impl ErrorCode for GroupRenameError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupNotFound => "group_not_found",
+            Self::GroupMemberNotFound => "group_member_not_found",
+            Self::GroupCapacity => "group_capacity",
+            Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupMoveError {
+    GroupNotFound,
+    GroupParentNotFound,
+    GroupRootFixed,
+    GroupCycle,
+    GroupTooDeep,
+    GroupMemberNotFound,
+    GroupCapacity,
+    GroupStoreUnavailable,
+}
+impl ErrorCode for GroupMoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupNotFound => "group_not_found",
+            Self::GroupParentNotFound => "group_parent_not_found",
+            Self::GroupRootFixed => "group_root_fixed",
+            Self::GroupCycle => "group_cycle",
+            Self::GroupTooDeep => "group_too_deep",
+            Self::GroupMemberNotFound => "group_member_not_found",
+            Self::GroupCapacity => "group_capacity",
+            Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupDeleteError {
+    GroupNotFound,
+    GroupRootFixed,
+    GroupHasChildren,
+    GroupOwnsResources,
+    GroupHasShares,
+    GroupMemberNotFound,
+    GroupCapacity,
+    GroupStoreUnavailable,
+}
+impl ErrorCode for GroupDeleteError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupNotFound => "group_not_found",
+            Self::GroupRootFixed => "group_root_fixed",
+            Self::GroupHasChildren => "group_has_children",
+            Self::GroupOwnsResources => "group_owns_resources",
+            Self::GroupHasShares => "group_has_shares",
+            Self::GroupMemberNotFound => "group_member_not_found",
+            Self::GroupCapacity => "group_capacity",
+            Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupAddMemberError {
+    GroupNotFound,
+    GroupRootFixed,
+    GroupAlreadyMember,
+    GroupMemberNotFound,
+    GroupCapacity,
+    GroupStoreUnavailable,
+}
+impl ErrorCode for GroupAddMemberError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupNotFound => "group_not_found",
+            Self::GroupRootFixed => "group_root_fixed",
+            Self::GroupAlreadyMember => "group_already_member",
+            Self::GroupMemberNotFound => "group_member_not_found",
+            Self::GroupCapacity => "group_capacity",
+            Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupRemoveMemberError {
+    GroupNotFound,
+    GroupRootFixed,
+    GroupNotMember,
+    GroupMemberNotFound,
+    GroupCapacity,
+    GroupStoreUnavailable,
+}
+impl ErrorCode for GroupRemoveMemberError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GroupNotFound => "group_not_found",
+            Self::GroupRootFixed => "group_root_fixed",
+            Self::GroupNotMember => "group_not_member",
+            Self::GroupMemberNotFound => "group_member_not_found",
+            Self::GroupCapacity => "group_capacity",
+            Self::GroupStoreUnavailable => "group_store_unavailable",
+        }
+    }
 }
 pub struct SessionAuthenticate;
 impl Method for SessionAuthenticate {
@@ -361,7 +516,7 @@ impl Method for GroupList {
     const GRANT: Option<&'static str> = Some("group.manage");
     type Params = NoParams;
     type Answer = dto::GroupListResult;
-    type Error = dto::GroupErrorCode;
+    type Error = GroupListError;
 }
 pub struct GroupMembers;
 impl Method for GroupMembers {
@@ -371,7 +526,7 @@ impl Method for GroupMembers {
     const GRANT: Option<&'static str> = Some("group.manage");
     type Params = dto::GroupMembersParams;
     type Answer = dto::GroupMembersResult;
-    type Error = dto::GroupErrorCode;
+    type Error = GroupMembersError;
 }
 pub struct GroupCreate;
 impl Method for GroupCreate {
@@ -381,7 +536,7 @@ impl Method for GroupCreate {
     const GRANT: Option<&'static str> = Some("group.manage");
     type Params = dto::GroupCreateParams;
     type Answer = dto::GroupChangeResult;
-    type Error = dto::GroupErrorCode;
+    type Error = GroupCreateError;
 }
 pub struct PersonRename;
 impl Method for PersonRename {
@@ -471,7 +626,7 @@ impl Method for GroupRename {
     const GRANT: Option<&'static str> = Some("group.manage");
     type Params = dto::GroupRenameParams;
     type Answer = dto::GroupChangeResult;
-    type Error = dto::GroupErrorCode;
+    type Error = GroupRenameError;
 }
 pub struct GroupMove;
 impl Method for GroupMove {
@@ -481,7 +636,7 @@ impl Method for GroupMove {
     const GRANT: Option<&'static str> = Some("group.manage");
     type Params = dto::GroupMoveParams;
     type Answer = dto::GroupChangeResult;
-    type Error = dto::GroupErrorCode;
+    type Error = GroupMoveError;
 }
 pub struct GroupDelete;
 impl Method for GroupDelete {
@@ -491,7 +646,7 @@ impl Method for GroupDelete {
     const GRANT: Option<&'static str> = Some("group.manage");
     type Params = dto::GroupDeleteParams;
     type Answer = dto::GroupChangeResult;
-    type Error = dto::GroupErrorCode;
+    type Error = GroupDeleteError;
 }
 pub struct GroupAddMember;
 impl Method for GroupAddMember {
@@ -501,7 +656,7 @@ impl Method for GroupAddMember {
     const GRANT: Option<&'static str> = Some("group.manage");
     type Params = dto::GroupMemberParams;
     type Answer = dto::GroupChangeResult;
-    type Error = dto::GroupErrorCode;
+    type Error = GroupAddMemberError;
 }
 pub struct GroupRemoveMember;
 impl Method for GroupRemoveMember {
@@ -511,7 +666,7 @@ impl Method for GroupRemoveMember {
     const GRANT: Option<&'static str> = Some("group.manage");
     type Params = dto::GroupMemberParams;
     type Answer = dto::GroupChangeResult;
-    type Error = dto::GroupErrorCode;
+    type Error = GroupRemoveMemberError;
 }
 pub struct BrowserLoginCode;
 impl Method for BrowserLoginCode {

@@ -212,6 +212,9 @@
       "layer": "use cases",
       "whole": true
     },
+    "nessa-compute": {
+      "layer": "adapters"
+    },
     "nessa-backup": {
       "layer": "use cases",
       "beside": ["nessa-auth", "nessa-protocol"],
@@ -380,6 +383,9 @@
       ]
     },
     "nessa-ssh-forward": {
+      "layer": "I/O tools"
+    },
+    "nessa-lambda-client": {
       "layer": "I/O tools"
     },
     "nessa-telemetry": {
@@ -802,6 +808,11 @@
     {
       "from": "nessa-gateway",
       "to": "nessa-ssh-forward",
+      "piece": "P"
+    },
+    {
+      "from": "nessa-gateway",
+      "to": "nessa-compute",
       "piece": "P"
     },
     {

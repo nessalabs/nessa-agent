@@ -94,8 +94,6 @@ mod usage_limit_policy;
 pub use usage_limit_policy::CedarUsageLimitPreferencePolicy;
 mod change_watch;
 pub use change_watch::NessaRecordWatches;
-// Composed only by the Unix gateway (`composition/local_auth.rs`), as
-// `LaunchedDeletions` below is; the conversation tests build it on every host.
 #[cfg(any(unix, test, feature = "test-support"))]
 mod environment;
 mod sandbox_environment;
@@ -151,7 +149,6 @@ mod catalogue_read;
 mod record_read;
 pub use catalogue_read::NessaCatalogueReadSource;
 pub use record_read::{InvalidReadWorkBudget, NessaRecordReadSource};
-pub use record_read::{DISCOVERY_STEPS_PER_READ, READ_WORK_BUDGET};
 pub use store::access_grants_path;
 pub use store::{
     ConversationStoreOpenError, ExportFacts, ExportFences, ExportSkip, LocalConversationStore,
@@ -163,11 +160,6 @@ pub use catalogue_source::{CatalogueWorkerError, NessaCatalogueSource};
 
 mod provider_sessions;
 pub use provider_sessions::BindingSessionEraser;
-
-#[cfg(unix)]
-mod launched_deletions;
-#[cfg(unix)]
-pub use launched_deletions::LaunchedDeletions;
 
 mod creation_audit;
 pub use creation_audit::DurableConversationCreationAudit;
@@ -217,7 +209,7 @@ mod validated;
 pub use tool_policy::{CedarAppCallPolicyEvaluator, CedarToolPolicyEvaluator};
 
 mod permission_rules;
-pub use permission_rules::{PermissionMemory, PublishedReview, RulesOpenError};
+pub use permission_rules::{PermissionMemory, RulesOpenError};
 
 mod browser_policy;
 pub use browser_policy::CedarBrowserPolicyEvaluator;
