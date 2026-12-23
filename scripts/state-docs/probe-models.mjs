@@ -80,6 +80,7 @@ import { probes as remoteHost } from "./probes/remote-host.mjs"
 import { probes as sshWeb } from "./probes/ssh-web.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
+import { probes as cloudBoxMachine } from "./probes/cloud-box-machine.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
 import { probes as browserPageCover } from "./probes/browser-page-cover.mjs"
 import { probes as projectTabPlaces } from "./probes/project-tab-places.mjs"
@@ -276,6 +277,7 @@ const probes = [
   ...sshWeb,
   ...hostBundle,
   ...cloudBoxInstall,
+  ...cloudBoxMachine,
   ...browserTabPreview,
   ...browserPageCover,
   ...projectTabPlaces,

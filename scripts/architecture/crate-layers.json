@@ -412,6 +412,10 @@
         "nessa-types"
       ]
     },
+    "nessa-machine-keys": {
+      "layer": "adapters",
+      "only": ["nessa-sql", "nessa-telemetry"]
+    },
     "nessa-cognito-aws": {
       "layer": "adapters"
     },

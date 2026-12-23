@@ -675,7 +675,7 @@ dependencies = [
 [[package]]
 name = "boat_client"
 version = "0.1.0"
-source = "git+https://github.com/nessalabs/workspace-sdk?rev=f665dbf2972efed3d6f34518c8bd1d14554a4de4#f665dbf2972efed3d6f34518c8bd1d14554a4de4"
+source = "git+https://github.com/nessalabs/workspace-sdk?rev=8c9968e07bf6b168fcdd3fedee890e09057821f0#8c9968e07bf6b168fcdd3fedee890e09057821f0"
 dependencies = [
  "base64 0.22.1",
  "fastrand",
@@ -5130,6 +5130,21 @@ dependencies = [
  "nessa-timer",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "nessa-machine-keys"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-local-storage",
+ "nessa-postgres",
+ "nessa-sql",
+ "nessa-telemetry",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "workspace_sdk",
 ]
 
 [[package]]
@@ -10743,7 +10758,7 @@ dependencies = [
 [[package]]
 name = "workspace_sdk"
 version = "0.2.0"
-source = "git+https://github.com/nessalabs/workspace-sdk?rev=f665dbf2972efed3d6f34518c8bd1d14554a4de4#f665dbf2972efed3d6f34518c8bd1d14554a4de4"
+source = "git+https://github.com/nessalabs/workspace-sdk?rev=8c9968e07bf6b168fcdd3fedee890e09057821f0#8c9968e07bf6b168fcdd3fedee890e09057821f0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
