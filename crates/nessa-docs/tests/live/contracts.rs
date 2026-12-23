@@ -1,16 +1,17 @@
-use crate::world::{agent, asks, person, sqlite_log};
+use crate::world::{agent, asks, person, sqlite_log, sqlite_log_in, sqlite_log_with};
 use nessa_docs::application::{
-    DocLog, DocLogError, DocMerge, Fact, HostedLog, LogEntry, LoggedDoc, MarkdownHost,
+    DocLog, DocLogError, DocMerge, Draws, Fact, HostedLog, LogEntry, LoggedDoc, MarkdownHost,
     MergeProblem, OwedRecord, Receipt, SavedChange,
 };
 use nessa_docs::domain::{Author, AuthorKind, DocId, PersonId, RequestId, ThreadId, WriterId};
-use nessa_docs::infrastructure::{SqlDocLog, YrsMerge, SCHEMA};
+use nessa_docs::infrastructure::{OsDraws, SqlDocLog, YrsMerge, SCHEMA};
 use nessa_docs::stand_ins::MemoryDocLog;
 use nessa_docs_core::edits::Splice;
 use nessa_docs_core::version_ledger::{OwedVersion, VersionBy};
 use nessa_sql::{BlockingDatabase, Epoch, PoolOptions, PostgresTarget, SqlStore};
 use nessa_sync::shared_log::infrastructure::{check_store, StoreSamples};
-use std::sync::Arc;
+use std::collections::{BTreeSet, VecDeque};
+use std::sync::{Arc, Mutex};
 
 fn change(head: u64, author: Author) -> LogEntry {
     LogEntry {
@@ -67,11 +68,11 @@ async fn log_contract(log: impl DocLog + 'static) {
 
     let ana = PersonId::new("ana");
     let writer = log.new_writer(&doc, now.session, &ana).await.unwrap();
-    assert!(writer.get() > now.writer.get());
+    assert_ne!(first.writer, now.writer);
+    assert!(now.writer < writer && writer.get() < 1 << 31);
     assert_eq!(log.holder(&doc, writer).await, Ok(Some(ana.clone())));
     assert_eq!(log.holder(&doc, now.writer).await, Ok(None));
     assert_eq!(log.holder(&doc, WriterId::new(0)).await, Ok(None));
-    assert_eq!(log.holder(&doc, WriterId::new(900)).await, Ok(None));
     let theirs = WriterId::new(u32::MAX);
     let mia = PersonId::new("mia");
     for person in [&mia, &mia, &ana] {
@@ -257,7 +258,74 @@ async fn spec_livedoc_012_log_contract_postgres() {
         };
         SqlStore::postgres(&target, SCHEMA, Epoch::new(1).unwrap()).unwrap()
     });
-    log_contract(SqlDocLog::new(store.await.unwrap())).await;
+    log_contract(SqlDocLog::new(store.await.unwrap(), Arc::new(OsDraws))).await;
+}
+
+async fn numbers(log: &dyn DocLog) -> BTreeSet<WriterId> {
+    let doc = DocId::new("d1");
+    let claimed = log.claim(&doc).await.unwrap();
+    let mut numbers = BTreeSet::from([claimed.writer]);
+    for name in ["ana", "ben", "ana"] {
+        let person = PersonId::new(name);
+        let writer = log.new_writer(&doc, claimed.session, &person).await;
+        numbers.insert(writer.unwrap());
+    }
+    numbers
+}
+
+#[tokio::test]
+async fn spec_livedoc_020_the_log_went_back() {
+    let (dir, log) = sqlite_log();
+    let file = dir.path().join("private/docs.db");
+    let mut given = numbers(&log).await;
+    drop(log);
+    let earlier = std::fs::read(&file).unwrap();
+    given.append(&mut numbers(&sqlite_log_in(&dir)).await);
+    std::fs::write(&file, earlier).unwrap();
+    given.append(&mut numbers(&sqlite_log_in(&dir)).await);
+    assert_eq!(given.len(), 12);
+
+    let log = MemoryDocLog::default();
+    let mut given = numbers(&log).await;
+    let earlier = log.copy();
+    given.append(&mut numbers(&log).await);
+    log.goes_back_to(&earlier);
+    given.append(&mut numbers(&log).await);
+    assert_eq!(given.len(), 12);
+}
+
+struct Drawn(Mutex<VecDeque<u32>>);
+
+impl Draws for Drawn {
+    fn draw(&self) -> Result<u32, DocLogError> {
+        let next = self.0.lock().unwrap().pop_front();
+        next.ok_or_else(|| DocLogError::Unavailable("nothing to draw".into()))
+    }
+}
+
+#[tokio::test]
+async fn spec_livedoc_020_the_draw_was_given_out() {
+    let (dir, log) = sqlite_log();
+    drop(log);
+
+    let draws = [&[7, 7, 7, 9][..], &[7; 8], &[7; 2]].concat();
+    let log = sqlite_log_with(&dir, Arc::new(Drawn(Mutex::new(draws.into()))));
+    let doc = DocId::new("d1");
+    let first = log.claim(&doc).await.unwrap();
+    assert_eq!(first.writer, WriterId::new(7));
+    let ana = PersonId::new("ana");
+    let writer = log.new_writer(&doc, first.session, &ana).await.unwrap();
+    assert_eq!(writer, WriterId::new((1 << 30) + 7));
+    let drawn_again = log.new_writer(&doc, first.session, &ana).await;
+    assert_eq!(drawn_again, Ok(WriterId::new((1 << 30) + 9)));
+
+    let full = log.claim(&doc).await;
+    assert!(matches!(full, Err(DocLogError::Corrupt(_))), "{full:?}");
+    let nothing = log.claim(&doc).await;
+    assert!(matches!(nothing, Err(DocLogError::Unavailable(_))));
+    log.write(&doc, first.session, change(1, person("ana")))
+        .await
+        .unwrap();
 }
 
 fn splice(at: usize, delete: usize, insert: &str) -> [Splice; 1] {

@@ -1,12 +1,12 @@
 use nessa_auth::domain::{AppNamespace, OrganizationId};
 use nessa_docs::application::{
-    AccessAsk, DocLog, DocMerge, DocPorts, JoinedDoc, LiveDocs, LiveEvent, LiveId, MergedDoc,
-    NewText, Piece, Save,
+    AccessAsk, DocLog, DocMerge, DocPorts, Draws, JoinedDoc, LiveDocs, LiveEvent, LiveId,
+    MergedDoc, NewText, Piece, Save,
 };
 use nessa_docs::domain::{
     Author, AuthorKind, Caller, ConnectionEnd, DocId, DocRefusal, PersonId, Request, RequestId,
 };
-use nessa_docs::infrastructure::{SqlDocLog, YrsMerge, SCHEMA};
+use nessa_docs::infrastructure::{OsDraws, SqlDocLog, YrsMerge, SCHEMA};
 use nessa_docs::stand_ins::{
     Fault, Faults, ManualClock, MemoryAccess, MemoryDocLog, MemoryVersions,
 };
@@ -56,8 +56,18 @@ pub fn sqlite_log() -> (tempfile::TempDir, SqlDocLog) {
     let dir = tempfile::tempdir().unwrap();
     let private = dir.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
-    let store = SqlStore::sqlite(&private.join("docs.db"), SCHEMA, Epoch::new(1).unwrap());
-    (dir, SqlDocLog::new(store.unwrap()))
+    let log = sqlite_log_in(&dir);
+    (dir, log)
+}
+
+pub fn sqlite_log_in(dir: &tempfile::TempDir) -> SqlDocLog {
+    sqlite_log_with(dir, Arc::new(OsDraws))
+}
+
+pub fn sqlite_log_with(dir: &tempfile::TempDir, draws: Arc<dyn Draws>) -> SqlDocLog {
+    let file = dir.path().join("private/docs.db");
+    let store = SqlStore::sqlite(&file, SCHEMA, Epoch::new(1).unwrap());
+    SqlDocLog::new(store.unwrap(), draws)
 }
 
 #[derive(Clone)]

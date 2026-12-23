@@ -34,8 +34,10 @@ Sources:
   them. Edits are found in UTF-8 and converted by the adapter.
 - **The gateway hands out writer numbers.** A Yjs change names the writer who
   made it, and two writers with one number would make copies differ for good.
-  Each join gets a new number from the document's own counter, below 2^31. A
-  change may only add under numbers that were given to the same person. People
+  Each join gets a number drawn at random below 2^31 that the document's log
+  has not given out. A counter would start over from the log's last save after
+  a power cut or a restored backup, and hand out numbers that other copies
+  already hold text under. A change may only add under numbers that were given to the same person. People
   outside pick theirs from 2^31 up ([Shared documents](shared-docs.md)).
 - **The document's bytes are at most 8 MiB** (`artifact.document_bytes`), as
   today.
@@ -82,6 +84,8 @@ Sources:
   Required scenarios: seen-while-someone-has-it-open, typing-since-the-version-read, an-older-or-unknown-version, an-unchanged-document, an-unchanged-document-after-typing, asked-again-after-any-lost-answer, another-ask-under-the-same-request, too-large-or-no-version-left, the-three-saves-reach-an-open-window, a-document-keeps-its-type, an-agents-whole-document-is-a-replacement, an-answer-waits-for-its-version, an-agents-answer-after-its-lease
 - **LIVEDOC-018**: A version made for a comment thread names that thread, also when the gateway restarts before the version is made. A save naming a thread the document does not hold is refused and changes nothing. A replacement keeps the list of the blocks it overrode. When the last room goes after a save, its text joins the next version there is room for, made with whatever was typed since: that one names its writers, but no thread and no list.
   Required scenarios: the-thread-it-was-made-for, the-artifact-store-says-what-a-version-was-made-for
+- **LIVEDOC-020** [provable]: A writer number is given out once, also when the change log goes back to an earlier moment, as after a power cut or a restored backup. The gateway's own number is below every person's, so an agent's text comes before what someone typed at the same spot at the same time.
+  Required scenarios: the-log-went-back, the-draw-was-given-out
 
 ## Cost
 

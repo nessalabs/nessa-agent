@@ -15,6 +15,7 @@ nessa-sql = { path = "../nessa-sql" }
 nessa-sync = { workspace = true, features = ["yrs"] }
 nessa-timer = { path = "../nessa-timer" }
 async-trait = "0.1"
+getrandom = "0.3"
 tokio = { version = "1", features = ["macros", "rt", "sync"] }
 tracing = "0.1"
 
