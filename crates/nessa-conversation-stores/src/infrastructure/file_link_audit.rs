@@ -32,8 +32,8 @@ use crate::application::{
     ConversationFileLinkCause, ConversationFileLinkState, ConversationFuture, InputFileAudit,
     InputFileStage,
 };
+use nessa_agent_ports::agent_execution::providers::UserFileError;
 use nessa_local_storage::create_directory;
-use nessa_sdk::application::agent_execution::providers::UserFileError;
 use nessa_telemetry::Fact;
 use serde_json::{json, Value};
 use std::path::PathBuf;

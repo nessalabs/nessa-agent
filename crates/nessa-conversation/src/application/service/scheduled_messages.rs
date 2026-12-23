@@ -49,16 +49,17 @@ use crate::application::usage_limit_policy::{
 use crate::application::{ConversationFuture, Reader};
 use crate::domain::{ContinuationCause, ContinuationPlan};
 use crate::timer::clock;
-use nessa_auth::application::ports::Clock;
-use nessa_sdk::application::agent_execution::commands::{
-    CreationFuture, CreationInitializationFailure, CreationStorage, MutationBinding,
-    MutationCoordinator, MutationFailure, MutationOperation, MutationOutcome, MutationPlan,
-    MutationReceipt, MutationStage, MutationTarget,
-};
-use nessa_sdk::application::agent_execution::permissions::ActionContext;
-use nessa_sdk::domain::agent_execution::executions::{
+use nessa_agent_domain::agent_execution::executions::{
     ExecutionId, GrantInitiator, Initiation, Initiator, ToolChecking,
 };
+use nessa_agent_engine::agent_execution::commands::MutationCoordinator;
+use nessa_agent_ports::agent_execution::commands::{
+    CreationFuture, CreationInitializationFailure, CreationStorage, MutationBinding,
+    MutationFailure, MutationOperation, MutationOutcome, MutationPlan, MutationReceipt,
+    MutationStage, MutationTarget,
+};
+use nessa_agent_ports::agent_execution::permissions::ActionContext;
+use nessa_auth::application::ports::Clock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -1666,12 +1667,12 @@ impl ConversationService {
                 .result
                 .as_ref()
                 .and_then(|result| result.as_ref().err())
-                .and_then(nessa_sdk::application::agent_execution::agents::AgentError::usage_limit);
+                .and_then(nessa_agent_ports::agent_execution::agents::AgentError::usage_limit);
             crate::domain::ObservedUsageLimit {
                 causal_execution: invocation.request.execution_id.as_str().to_owned(),
                 resets_at_ms: limit.and_then(|limit| {
                     (limit.recovery()
-                        == nessa_sdk::application::agent_execution::agents::UsageLimitRecovery::TimedReset)
+                        == nessa_agent_ports::agent_execution::agents::UsageLimitRecovery::TimedReset)
                         .then_some(limit.resets_at_ms())
                         .flatten()
                 }),
@@ -2728,7 +2729,7 @@ fn floor_bytes(text: &str, max: usize) -> usize {
 }
 
 fn invocation_limit(
-    invocation: &nessa_sdk::application::agent_execution::sessions::storage::InvocationRecord,
+    invocation: &nessa_agent_ports::agent_execution::sessions::storage::InvocationRecord,
 ) -> crate::domain::InvocationLimit {
     use crate::domain::InvocationLimit;
     match invocation.result.as_ref() {
@@ -2736,7 +2737,7 @@ fn invocation_limit(
         Some(result) => match result
             .as_ref()
             .err()
-            .and_then(nessa_sdk::application::agent_execution::agents::AgentError::usage_limit)
+            .and_then(nessa_agent_ports::agent_execution::agents::AgentError::usage_limit)
         {
             Some(_) => InvocationLimit::UsageLimit,
             None => InvocationLimit::Settled,
@@ -2798,9 +2799,9 @@ fn schedule_caller(row: &ScheduledMessage) -> Result<ConversationCaller, Convers
 }
 
 fn settled_outcome(
-    error: &nessa_sdk::application::agent_execution::commands::MutationFailure<ConversationError>,
+    error: &nessa_agent_ports::agent_execution::commands::MutationFailure<ConversationError>,
 ) -> Option<(ScheduleSettlement, &'static str)> {
-    use nessa_sdk::application::agent_execution::commands::MutationFailure;
+    use nessa_agent_ports::agent_execution::commands::MutationFailure;
     if matches!(error, MutationFailure::Interrupted(_)) {
         return Some((
             ScheduleSettlement::Unconfirmed,

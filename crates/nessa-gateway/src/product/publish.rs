@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_builders::application::Caller as BuildersCaller;
 use nessa_cloud_contract::{
@@ -22,7 +23,6 @@ use nessa_publish::{
     },
     domain::{is_name, is_note, Elsewhere, PageProblem},
 };
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use serde::Serialize;
 use time::OffsetDateTime;
 

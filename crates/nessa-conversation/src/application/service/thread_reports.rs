@@ -37,18 +37,16 @@ use super::{
 };
 use crate::application::{AgentToolSource, ConversationFuture};
 use crate::timer::clock;
+#[cfg(test)]
+use nessa_agent_domain::agent_execution::executions::ExecutionOutcome;
+#[cfg(test)]
+use nessa_agent_domain::agent_execution::executions::InvocationStage;
+use nessa_agent_domain::agent_execution::executions::{AgentSource, ExecutionId};
+use nessa_agent_domain::agent_execution::prompts::MessageSender;
+#[cfg(test)]
+use nessa_agent_ports::agent_execution::{executions::ExecutionUpdate, sessions::InvocationRecord};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-#[cfg(test)]
-use nessa_sdk::application::agent_execution::{
-    executions::ExecutionUpdate, sessions::InvocationRecord,
-};
-#[cfg(test)]
-use nessa_sdk::domain::agent_execution::executions::ExecutionOutcome;
-#[cfg(test)]
-use nessa_sdk::domain::agent_execution::executions::InvocationStage;
-use nessa_sdk::domain::agent_execution::executions::{AgentSource, ExecutionId};
-use nessa_sdk::domain::agent_execution::prompts::MessageSender;
 use std::{
     collections::{HashMap, HashSet},
     sync::{

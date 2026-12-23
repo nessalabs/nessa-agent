@@ -6,7 +6,8 @@ status: implemented
 parent: sdk
 summary: A turn that failed for a passing reason is sent again by the gateway,
   up to three more times. The chat shows the person's message once, with one
-  line above it that says where the retries stand, and at most one failure.
+  line above it that says where the retries stand, and at most one failure. One
+  that was never sent says so, with Send again.
 sources:
   - docs/state/tla/services/sdk/RetryRow.tla
   - crates/nessa-agent-engine/src/agent_execution/agents/resumption.rs
@@ -25,10 +26,10 @@ model:
   config: tla/services/sdk/RetryRow.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-06T10:26:42.976Z
+  date: 2026-12-23T16:09:35.139Z
   config: tla/services/sdk/RetryRow.cfg
-  modelDigest: a643daf1bfbbc8b27653af44b843c32f44e295a4101d1e64a9e3945d849350dc
-  states: 50
+  modelDigest: 22acd79a43c219eb87e62c9652f3f626059110d8697b163b1b7cadf2cef89a69
+  states: 253
   held:
     - TypeOK
     - EndKept
@@ -40,6 +41,7 @@ modelCheck:
     - FinalFailureShown
     - FirstTryQuiet
     - RecoveredMeansRetried
+    - NotSentIsTrue
   broke: []
   unchecked: []
 ---
@@ -64,6 +66,7 @@ four Failed lines. The chat now folds the chain into one message.
 | How a try ended | its ending edge, the first scheduling edge that left Queued or Running (`InvocationRecord::ending`), with its result | the projection reads the status here; a `NotResumed` edge the host appends later says only that no try follows, and never changes it |
 | What the event feed says of a `NotResumed` edge | the edge's own cause and the stage before it (`event_read.rs`, `project_events`) | `state.changed` with status `not_resumed` after an ended turn; `cancelled` only when the edge is itself the ending |
 | Which ended turn is owed | the history's owed rule (`owed_turn_ids`), with a successor left in the chain | marked by the projection; a usage limit or a sign-in refusal is never marked |
+| Which ended turn was never sent | the history again (`ended_turns(..).unsent`): the host stopped it before the agent was given its words in any try, and a newer message or a usage limit left it behind | published as `notSent`; a turn anybody stopped or decided about while it was still owed, that shows an error, or that may have reached the agent, never is |
 | Whether a try will follow, and when | the gateway's retry loop (`failure_retry`: its unfinished mark, not left to the next opening, which the loop records when it gives up) | the gateway keeps `retryOwed` only while this holds, adds `retryAtMs`, and publishes a live change whenever it schedules or gives up |
 | What the row says | the window (`model/retry.ts`) | read from the chain's newest try alone; never kept |
 
@@ -79,6 +82,8 @@ stateDiagram-v2
     Running --> Waiting: fails for a passing reason, a try is left
     Running --> Failed: fails for good, or no try is left
     Running --> Stopped: the person stops it
+    Running --> Waiting: the host stops it before the agent has it, a try is left
+    Waiting --> NotSent: a newer message or a usage limit leaves it behind, and no try reached the agent
     Waiting --> Running: the gateway sends the next try
     Waiting --> Failed: the person sends a new message, the host declines, or the loop gives up
     Failed --> Waiting: the next opening takes the owed work up again
@@ -93,6 +98,7 @@ stateDiagram-v2
 | Recovered | Retried 1 time | nothing |
 | Failed, first try | none | Failed · Send again |
 | Failed, after retries | none | Failed after 4 tries · Send again |
+| Not sent | none | Not sent · Send again |
 | Stopped, after retries | Retried 2 times | nothing (Cancelled stays under the reply) |
 
 A failure is said once, under the person's message, in one row with Send
@@ -112,7 +118,8 @@ It checks that the chain never runs past its successors
 (`TriesBounded`), is one bubble with at most one failure (`OneRow`), waits
 exactly when the gateway will send again (`WaitingIsOwed`), never shows a
 failure that will be retried (`NoFailureWhileOwed`), says a failure once no
-retry follows (`FinalFailureShown`), and leaves a first try that will not be
+retry follows (`FinalFailureShown`), says "Not sent" exactly when no try reached
+the agent and it was left behind (`NotSentIsTrue`), and leaves a first try that will not be
 retried as it always read (`FirstTryQuiet`, `RecoveredMeansRetried`).
 
 It also keeps each try's two scheduling facts
@@ -130,14 +137,17 @@ turn staying cancelled, so the model leaves it out.
 Negative controls in `scripts/state-docs/probes/retry-row.mjs` show the
 failure while a retry waits, forget the chain's bound, wait on a failure a
 newer message moved past, publish the history's mark after the loop gave
-up, read a try's status from its last edge, and record `NotResumed` on a try
-that did not end owing work. Each breaks its rule.
+up, read a try's status from its last edge, record `NotResumed` on a try
+that did not end owing work, and say "Not sent" of a message an earlier try gave,
+one that will still be sent, or one somebody decided about. Each breaks its rule.
 
 ## Where it is tested
 
 - `crates/nessa-projection/tests/projection.rs`: a passing failure is marked
   owed; a sign-in refusal, a spent chain and a failure a newer message moved
   past are not.
+- `crates/nessa-projection/tests/projection.rs`: a message left behind before
+  the agent had it is marked not sent; one that ran, or a person stopped, is not.
 - `crates/nessa-projection/tests/projection.rs`: a failed turn the host
   stops resuming stays failed, with or without a saved result, and a cut-off
   turn stays cancelled.
@@ -153,6 +163,9 @@ that did not end owing work. Each breaks its rule.
   into one message, the hidden failure while owed, and Try again once spent.
 - `verification/eval/turns/stories/turn-retried-once-shown-once.ts`: a scripted
   overload that recovers on its second try, checked in the window.
+- `verification/eval/turns/stories/turn-not-sent-can-be-sent-again.ts`: a message
+  waiting behind a failure is left behind by a newer one, reads "Not sent" in the
+  window, and Send again gets it answered.
 - `verification/eval/turns/stories/turn-spent-retries-stay-failed.ts`: a
   scripted overload on every try, still "Failed after 4 tries" in the gateway's
   view and in the window after the gateway restarts and runs its exhaustion

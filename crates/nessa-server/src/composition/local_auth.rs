@@ -637,7 +637,7 @@ pub(super) async fn product_state(
     // A leftover plaintext sign-in is removed before agents start, whether or
     // not the vault is unlocked. A failed delete stops startup; the file is
     // not left in place and treated as signed out.
-    crate::github::infrastructure::remove_plaintext_sign_in(namespace.join("github"))
+    nessa_gateway_work::github::remove_plaintext_sign_in(namespace.join("github"))
         .await
         .map_err(|_| RunError::Agent("the plaintext GitHub sign-in could not be removed".into()))?;
     // The GitHub sign-in, composed where agents are: they are what it is for.
@@ -971,6 +971,7 @@ pub(super) async fn product_state(
         PersistentSessions::open(journal.store, SystemClock.unix_seconds())
             .map_err(|cause| RunError::opening_browser_sessions(&journal.place, cause))?
     }));
+    product = product.with_store_incarnation(leader.store_incarnation());
     if let Some(owner) = catalogue_owner {
         product = product.with_catalogue_owner(owner);
     }
@@ -1654,7 +1655,7 @@ const PROVIDER_ENVIRONMENT: [&str; 8] = [
 #[cfg(unix)]
 fn github_provider(
     namespace: &Path,
-    connections: Option<Arc<crate::github::application::GithubConnections>>,
+    connections: Option<Arc<nessa_github_access::GithubConnections>>,
 ) -> Option<super::issues::GithubProvider> {
     let executable = std::env::current_exe().ok()?;
     let environment = PROVIDER_ENVIRONMENT
@@ -1844,7 +1845,7 @@ struct ConversationSettings {
     org_relay: Arc<nessa_conversation_stores::infrastructure::OrgRelayWatch>,
     /// The gateway-owned GitHub sign-in used only by source-authorized reads.
     #[cfg(unix)]
-    github: Option<Arc<crate::github::application::GithubConnections>>,
+    github: Option<Arc<nessa_github_access::GithubConnections>>,
     /// Where turns and decisions are told, as config.json turns it on.
     telemetry: nessa_telemetry::Telemetry,
     /// The issues a thread works, when their store opened.
@@ -2766,9 +2767,7 @@ async fn conversations(
         })?,
     ));
     service.bind_changes(Arc::new(nessa_changes::application::ChangesService::new(
-        Arc::new(nessa_changes::infrastructure::GitRepositoryReader::new(
-            "git",
-        )),
+        Arc::new(nessa_changes_git::GitRepositoryReader::new("git")),
         channel_file.clone(),
         Arc::new(nessa_conversation::changes_wire::SchemaGuideShape::new()),
     )));

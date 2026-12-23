@@ -18,10 +18,10 @@
 
 use std::sync::Arc;
 
+use nessa_agent_domain::agent_execution::executions::Initiation;
 use nessa_product_values::ProductLane;
 use nessa_protocol::product::generated::ProductMethod;
 use nessa_protocol::protocol::RequestFrame;
-use nessa_sdk::domain::agent_execution::executions::Initiation;
 use tokio::sync::Semaphore;
 
 use super::operational_limits::OperationalLimits;
@@ -43,6 +43,10 @@ impl Admission {
             change_reads: ChangesService::CONCURRENT_READS,
             deletions: limits.deletions(),
         }))
+    }
+
+    pub fn lanes(&self) -> &Lanes {
+        &self.0
     }
 
     /// Admit `request` to its lane without waiting, or refuse it, naming the

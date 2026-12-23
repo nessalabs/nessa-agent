@@ -17,6 +17,18 @@ use crate::domain::ProviderSessionErasure;
 use crate::infrastructure::{
     CedarConversationAccessPolicy, LocalChannelStore, LocalConversationStore,
 };
+use nessa_agent_domain::{
+    agent_execution::{
+        leases::{LeaseId, SandboxProfiles},
+        sessions::ExecutionSessionId,
+    },
+    common::value_objects::MediaType,
+};
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::{
+    permissions::ActionContext,
+    sessions::{ArtifactId, ArtifactName, ArtifactSource},
+};
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_artifacts::{
     application::{
@@ -28,18 +40,7 @@ use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::resource_shares::{ShareRole, ShareRow, ShareRows, SharedResource};
 use nessa_auth::domain::{AppNamespace, GroupId, OrganizationId, Owner, PrincipalId};
-use nessa_sdk::application::agent_execution::{
-    permissions::ActionContext,
-    sessions::{ArtifactId, ArtifactName, ArtifactSource},
-};
-use nessa_sdk::domain::{
-    agent_execution::{
-        leases::{LeaseId, SandboxProfiles},
-        sessions::ExecutionSessionId,
-    },
-    common::value_objects::MediaType,
-};
-use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_types::agents::AgentId;
 use nessa_types::app_identity::ExtensionAppId;

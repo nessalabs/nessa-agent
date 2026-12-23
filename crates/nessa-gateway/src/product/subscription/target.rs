@@ -27,6 +27,9 @@ use crate::product::{
     state::{note_limit, ProductRouteState},
 };
 use crate::timer::clock;
+use nessa_agent_ports::agent_execution::sessions::{
+    ChangeWatchError, ChangeWatchState, CommittedChangeWatch, StorageError,
+};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::Owner;
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
@@ -40,9 +43,6 @@ use nessa_protocol::product::generated::{
 use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
-use nessa_sdk::application::agent_execution::sessions::{
-    ChangeWatchError, ChangeWatchState, CommittedChangeWatch, StorageError,
-};
 use nessa_session_view::domain::ConversationId;
 use nessa_timer::clock::{timeout_at, Instant};
 use serde_json::Value;
@@ -1212,7 +1212,7 @@ async fn stream(run: Run, routes: Option<watch::Sender<Option<PeerLiveRecordSele
 mod tests {
     use super::*;
     use crate::product::event_sequence::EventSequence;
-    use nessa_sdk::application::agent_execution::sessions::committed_changes::{
+    use nessa_agent_ports::agent_execution::sessions::committed_changes::{
         CommittedChangeRegistration, CommittedChangeSignal,
     };
 
@@ -1234,12 +1234,12 @@ mod tests {
 
     fn entry(byte: u8, version: u32, change: u64) -> ArtifactIndexEntry {
         ArtifactIndexEntry {
-            artifact: nessa_sdk::application::agent_execution::sessions::ArtifactId::from_bytes(
+            artifact: nessa_agent_ports::agent_execution::sessions::ArtifactId::from_bytes(
                 [byte; 16],
             ),
             version,
             change,
-            name: nessa_sdk::application::agent_execution::sessions::ArtifactName::new("plan.md")
+            name: nessa_agent_ports::agent_execution::sessions::ArtifactName::new("plan.md")
                 .unwrap(),
             place: nessa_artifacts::domain::Place::Top,
         }

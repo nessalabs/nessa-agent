@@ -1,7 +1,7 @@
 use super::{ConversationError, ConversationFuture};
 use crate::domain::ProviderSessionErasure;
 use futures_util::future::join_all;
-use nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId;
+use nessa_agent_domain::agent_execution::sessions::ExecutionSessionId;
 use nessa_types::agents::AgentId;
 use std::{
     collections::HashMap,

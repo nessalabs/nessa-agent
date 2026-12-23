@@ -4,11 +4,11 @@ use crate::mcp_servers::application::{
     InspectedUi, Inspection, LaunchBegun, ServerInspector,
 };
 use crate::mcp_servers::domain::StoredMcpServer;
-use nessa_sdk::application::agent_execution::mcp_servers::{
+use nessa_agent_domain::mcp_apps::UiResourceUri;
+use nessa_agent_ports::agent_execution::mcp_servers::{
     McpError, McpOnceOpener, McpServerLaunch, OpenMcpSession, RemoteMcpServer,
 };
-use nessa_sdk::domain::mcp_apps::UiResourceUri;
-use nessa_sdk::infrastructure::clock::Clock;
+use nessa_agent_ports::clock::Clock;
 use std::{collections::BTreeMap, sync::Arc};
 
 /// Inspections on the live set's SDK client — registered there, so the

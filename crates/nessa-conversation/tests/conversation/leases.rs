@@ -23,11 +23,14 @@ use crate::infrastructure::{
     in_process_environment, DurableConversationCreationAudit, DurableConversationDeletionAudit,
     DurableConversationFileLinkAudit, DurableExecutionAudit, LocalConversationStore,
 };
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_conversation_core::ConversationId;
-use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_sdk::application::agent_execution::{
+use nessa_agent_domain::agent_execution::executions::MessageChunk;
+use nessa_agent_domain::agent_execution::leases::{
+    AgentWork, EnvironmentRef, LeaseCleanup, LeaseDeadline, LeaseEndCause, LeaseGrants, LeaseId,
+    LeaseRefusal, LeaseRevision, LeaseTerms, LeaseWork, SandboxProfile, SandboxProfiles,
+};
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::{
     agents::AgentError,
     executions::ExecutionUpdate,
     permissions::ActionContext,
@@ -38,13 +41,11 @@ use nessa_sdk::application::agent_execution::{
         SessionStorage, SessionStorageLease, StorageError, StorageFuture,
     },
 };
-use nessa_sdk::domain::agent_execution::executions::MessageChunk;
-use nessa_sdk::domain::agent_execution::leases::{
-    AgentWork, EnvironmentRef, LeaseCleanup, LeaseDeadline, LeaseEndCause, LeaseGrants, LeaseId,
-    LeaseRefusal, LeaseRevision, LeaseTerms, LeaseWork, SandboxProfile, SandboxProfiles,
-};
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_auth::application::ports::Clock;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_conversation_core::ConversationId;
+use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_session_store::RecordStorage;
 use nessa_session_view::view::{
     ConversationLeaseCause, ConversationLeaseCleanup, ConversationLeaseEnvironment,
     ConversationLeaseSandbox, ConversationLeaseState, ConversationMessageStatus,
@@ -2109,7 +2110,7 @@ impl Harness {
     /// Send turn `execution` as Drive grant `grant` at `revision`; `true`
     /// when admitted, `false` when refused `DrivePolicyUnenforceable`.
     async fn send_as_driver(&self, execution: &str, grant: &str, revision: u64) -> bool {
-        use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
+        use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
         let sent = self
             .service
             .submit_as(
@@ -2344,7 +2345,7 @@ async fn submit_drive(
     execution: &str,
     revision: u64,
 ) -> Result<nessa_session_view::view::SubmissionReceipt, super::service::SubmitFailure> {
-    use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
+    use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
     harness
         .service
         .submit_as(
@@ -2381,7 +2382,7 @@ async fn moved_during_admission(revoke: bool) {
     let service = harness.service.clone();
     let id = harness.id.clone();
     let sent = tokio::spawn(async move {
-        use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
+        use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
         service
             .submit_as(
                 id,
@@ -2458,11 +2459,11 @@ async fn a_grant_whose_policy_changes_during_admission_starts_no_turn() {
 /// not `submission_unresolved`, and the turn is not saved.
 #[tokio::test]
 async fn a_revoked_admission_settles_the_command_and_the_same_request_is_revoked_again() {
-    use nessa_sdk::application::agent_execution::commands::{
+    use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
+    use nessa_agent_ports::agent_execution::commands::{
         CreationStorage, MutationFailure, MutationOutcome, MutationStage,
     };
-    use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
-    use nessa_sdk::infrastructure::session_storage::RecordStorage;
+    use nessa_session_store::RecordStorage;
     let root = tempfile::tempdir().unwrap();
     let harness = in_process(root.path(), DELETION_BUDGETS.stop);
     let (entered, release) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
@@ -2628,11 +2629,11 @@ impl super::ShareGrants for SecondHoldRevokes {
 #[tokio::test]
 async fn a_saved_steer_revoked_after_save_settles_the_command_and_the_same_request_is_refused_again(
 ) {
-    use nessa_sdk::application::agent_execution::commands::{
+    use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
+    use nessa_agent_ports::agent_execution::commands::{
         CreationStorage, MutationFailure, MutationOutcome, MutationStage,
     };
-    use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
-    use nessa_sdk::infrastructure::session_storage::RecordStorage;
+    use nessa_session_store::RecordStorage;
     let root = tempfile::tempdir().unwrap();
     let harness = in_process(root.path(), DELETION_BUDGETS.stop);
     harness
@@ -2749,11 +2750,11 @@ async fn a_saved_steer_revoked_after_save_settles_the_command_and_the_same_reque
 #[tokio::test]
 async fn a_saved_steer_unavailable_after_save_settles_the_command_and_the_same_request_is_unavailable_again(
 ) {
-    use nessa_sdk::application::agent_execution::commands::{
+    use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
+    use nessa_agent_ports::agent_execution::commands::{
         CreationStorage, MutationFailure, MutationOutcome, MutationStage,
     };
-    use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
-    use nessa_sdk::infrastructure::session_storage::RecordStorage;
+    use nessa_session_store::RecordStorage;
     let root = tempfile::tempdir().unwrap();
     let harness = in_process(root.path(), DELETION_BUDGETS.stop);
     harness
@@ -2884,7 +2885,7 @@ async fn a_grant_change_waits_until_the_turn_is_saved() {
     let service = harness.service.clone();
     let id = harness.id.clone();
     let sent = tokio::spawn(async move {
-        use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
+        use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
         service
             .submit_as(
                 id,
@@ -2941,7 +2942,7 @@ async fn a_grant_change_waits_until_the_turn_is_saved() {
         .find(|turn| turn.request.execution_id.as_str() == "driven")
         .expect("the saved turn");
     match turn.initiation.initiator() {
-        nessa_sdk::domain::agent_execution::executions::Initiator::Grant(grant) => {
+        nessa_agent_domain::agent_execution::executions::Initiator::Grant(grant) => {
             assert_eq!(grant.grant(), "phone");
             assert_eq!(grant.policy_revision(), revision);
         }
@@ -3003,7 +3004,7 @@ async fn a_stalled_save_on_one_conversation_does_not_block_another() {
     let service = harness.service.clone();
     let id = harness.id.clone();
     let stalled = tokio::spawn(async move {
-        use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
+        use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
         service
             .submit_as(
                 id,
@@ -3071,7 +3072,7 @@ async fn submit_drive_on(
     execution: &str,
     revision: u64,
 ) -> Result<nessa_session_view::view::SubmissionReceipt, super::service::SubmitFailure> {
-    use nessa_sdk::domain::agent_execution::executions::{GrantInitiator, Initiation};
+    use nessa_agent_domain::agent_execution::executions::{GrantInitiator, Initiation};
     harness
         .service
         .submit_as(

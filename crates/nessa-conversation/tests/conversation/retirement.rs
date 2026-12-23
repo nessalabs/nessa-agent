@@ -5,7 +5,7 @@ use crate::desktop_runtime::{
     application::{retire, RetirementAudit, RetirementRecord},
     domain::{RetirementRequest, RunningRuntime},
 };
-use nessa_sdk::application::agent_execution::providers::SessionCloseRequest;
+use nessa_agent_ports::agent_execution::providers::SessionCloseRequest;
 use std::{future::Future, pin::Pin};
 
 #[tokio::test]
@@ -333,7 +333,7 @@ impl crate::desktop_runtime::application::ConversationData for PresentData {
 #[tokio::test]
 async fn data_missing_needs_released_resources_as_well_as_missing_data() {
     use crate::desktop_runtime::domain::RetirementRefusal;
-    use nessa_sdk::application::agent_execution::providers::{
+    use nessa_agent_ports::agent_execution::providers::{
         CleanupReport, CloseOutcome, ResourceCleanup,
     };
     struct Accept;

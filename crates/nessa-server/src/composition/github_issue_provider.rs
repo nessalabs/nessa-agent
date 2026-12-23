@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use nessa_gateway::cli::entrypoint::IssueProviderCommand;
-use nessa_gateway::github::application::GithubApi;
+use nessa_github::application::GithubApi;
 use nessa_github_https::GithubHttps;
 use nessa_github_provider::application::provider::GithubProvider;
 use nessa_github_provider::application::sign_in::{sign_in, SignInStore};
@@ -59,13 +59,12 @@ pub(super) async fn execute(command: IssueProviderCommand) -> Result<(), RunErro
         IssueProviderCommand::Serve => serve(data, github()?, sign_ins).await,
         IssueProviderCommand::SignIn => {
             let api = github()?;
-            let mut show =
-                |authorization: &nessa_gateway::github::application::DeviceAuthorization| {
-                    line(&json!({
-                        "code": authorization.user_code,
-                        "url": authorization.verification_uri,
-                    }));
-                };
+            let mut show = |authorization: &nessa_github::application::DeviceAuthorization| {
+                line(&json!({
+                    "code": authorization.user_code,
+                    "url": authorization.verification_uri,
+                }));
+            };
             let account = sign_in(api.as_ref(), sign_ins.as_ref(), &mut show)
                 .await
                 .map_err(|end| failed(&format!("sign-in ended: {end:?}")))?;

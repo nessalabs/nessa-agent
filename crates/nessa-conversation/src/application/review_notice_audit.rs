@@ -9,12 +9,12 @@
 use super::AccessDecision;
 use crate::domain::Conversation;
 use futures_util::FutureExt;
+use nessa_agent_domain::agent_execution::{executions::ExecutionId, permissions::PermissionId};
 use nessa_auth::{
     application::ports::AccessSnapshot,
     domain::{AuthContext, MembershipRole, Owner},
 };
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::domain::agent_execution::{executions::ExecutionId, permissions::PermissionId};
 use std::{
     future::Future,
     panic::AssertUnwindSafe,

@@ -55,6 +55,7 @@ import { agentChoice } from "../../../../onboarding/model/onboarding"
 import {
   answeringTurns,
   retryCaption,
+  saidUnderMessage,
   retryChains,
   showsTerminal,
 } from "../../model/retry"
@@ -885,7 +886,7 @@ export function transcriptFrom(
       first.files.length === 0 &&
       (first.uploads ?? []).length === 0
     const retry =
-      stood?.phase !== "failed"
+      stood === undefined || !saidUnderMessage(stood)
         ? stood
         : ownCard || turn.budgetExhausted !== undefined
           ? undefined
@@ -965,7 +966,7 @@ export function transcriptFrom(
     }
     const ended = showsTerminal(chain) ? turnTerminal(turn) : undefined
     const terminal =
-      ended && retry?.phase === "failed" && user.parts.length > 0
+      ended && saidUnderMessage(retry) && user.parts.length > 0
         ? { ...ended, onMessage: true as const }
         : ended
     const usageLimit =

@@ -19,11 +19,9 @@ use crate::mcp_servers::domain::{
 use crate::mcp_servers::infrastructure::{
     ConfigCheck, ConfigFiles, ConfigJsonStore, LaunchSettings, LiveMcpServers, Published,
 };
+use nessa_agent_ports::clock::{Clock, ClockInstant, ClockSleep, RuntimeClock};
 use nessa_mcp_authorization::application::PermissiveHandoff;
-use nessa_sdk::infrastructure::{
-    clock::{Clock, ClockInstant, ClockSleep, RuntimeClock},
-    mcp::McpServers,
-};
+use nessa_mcp_client::McpServers;
 use serde_json::{json, Map, Value};
 use std::{
     collections::BTreeMap,

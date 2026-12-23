@@ -387,8 +387,9 @@ replica pair ([deployment leader rules](../../../../design/features/gateway/depl
   them for writing, because a gateway killed part way through a write leaves
   a journal that SQLite undoes on the next open and a read-only open refuses.
   Beside it, `deployment.incarnation` holds the store incarnation of the
-  local term: written once when absent and again only by an accepted
-  restore, so a restart keeps it and raises the epoch.
+  local term: written once when absent and again only by a restore,
+  when it is accepted and before it replaces the first database, or by a host
+  update that puts its copy back. So a restart keeps it and raises the epoch.
 - **Secrets in the configuration.** The shared deployment's URL can carry a
   password, so it is never printed.
 

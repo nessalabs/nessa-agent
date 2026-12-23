@@ -82,9 +82,8 @@ fn status_script(body: &str) -> (tempfile::TempDir, AgentLaunchFiles) {
     let script = root.path().join("kiro-cli");
     std::fs::write(&script, format!("#!/bin/sh\n{body}\n")).unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let own_login =
-        nessa_sdk::infrastructure::acp::vendors::own_login(nessa_types::agents::AgentId::KIRO)
-            .expect("Kiro runs on its own login");
+    let own_login = nessa_acp::vendors::own_login(nessa_types::agents::AgentId::KIRO)
+        .expect("Kiro runs on its own login");
     let files = AgentLaunchFiles {
         command: script,
         paths: Vec::new(),

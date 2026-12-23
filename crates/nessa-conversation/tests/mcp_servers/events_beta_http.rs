@@ -1,8 +1,8 @@
 //! MCP Events Beta through the gateway's actual HTTP exchange, against a local synthetic peer.
 use super::ReqwestExchange;
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::clock::RuntimeClock;
-use nessa_sdk::infrastructure::mcp::{
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::clock::RuntimeClock;
+use nessa_mcp_client::{
     ExperimentalEventsError, McpOwner, McpServers, NoAuthorization, RemoteMcpServer,
 };
 use serde::Deserialize;

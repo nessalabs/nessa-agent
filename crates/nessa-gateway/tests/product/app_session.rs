@@ -4,6 +4,10 @@ use crate::product::socket::failure;
 use nessa_protocol::product::generated::action_for_method;
 use serde_json::json;
 
+fn refused_a_change(method: &str, response: &OutgoingMessage) -> bool {
+    refusal(response).is_some_and(|code| refuses_a_change(method, code))
+}
+
 fn frame(method: &str, params: Value) -> RequestFrame {
     let mut frame: RequestFrame =
         serde_json::from_value(json!({ "type": "req", "id": "1", "method": method, "params": {} }))

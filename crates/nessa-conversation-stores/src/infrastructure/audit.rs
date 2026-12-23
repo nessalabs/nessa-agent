@@ -4,13 +4,13 @@ use super::{
     audit_diagnostics::{observe_io, unavailable},
     audit_mapping::record_value,
 };
+use nessa_agent_ports::agent_execution::{
+    agents::{AgentError, AgentFuture},
+    executions::{ExecutionAudit, ExecutionAuditRecord, TurnResumption},
+};
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::{
     create_directory, open, physical_operation::Worker, sync_directory, OpenMode, PrivateTempFile,
-};
-use nessa_sdk::application::agent_execution::{
-    agents::{AgentError, AgentFuture},
-    executions::{ExecutionAudit, ExecutionAuditRecord, TurnResumption},
 };
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -211,7 +211,7 @@ impl ExecutionAudit for DurableExecutionAudit {
                             Some(format!("decline-{:x}", Sha256::digest(key)))
                         }
                         ExecutionAuditRecord::QueueSettled(record)
-                            if record.after() == nessa_sdk::domain::agent_execution::executions::InvocationStage::Cancelled =>
+                            if record.after() == nessa_agent_domain::agent_execution::executions::InvocationStage::Cancelled =>
                         {
                             let key = serde_json::to_vec(&(record.session_id().as_str(), record.execution_id().as_str()))
                                 .map_err(|_| AgentError::AuditFailure)?;

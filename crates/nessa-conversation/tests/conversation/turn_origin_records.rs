@@ -16,7 +16,7 @@ use crate::conversation_test_support::{
 use crate::infrastructure::ObservedExecutionAudit;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_session_store::InMemoryStorage;
 use nessa_session_view::view::AUTO_PICK_SURFACE;
 use nessa_telemetry::{Event, Shape, Sink, Telemetry, Value};
 use nessa_types::agents::AgentId;
@@ -58,7 +58,7 @@ async fn conversation() -> Fixture {
     let telemetry = Telemetry::new(vec![Box::new(told.clone())], 64).unwrap();
     // The agent's execution audit is told as the turn's span, as the
     // gateway composes it, and the provider audits through it too.
-    let audit: Arc<dyn nessa_sdk::application::agent_execution::executions::ExecutionAudit> =
+    let audit: Arc<dyn nessa_agent_ports::agent_execution::executions::ExecutionAudit> =
         Arc::new(ObservedExecutionAudit::new(
             Arc::new(AcceptingAudit),
             telemetry.clone(),
@@ -75,7 +75,7 @@ async fn conversation() -> Fixture {
                 reserved_output_tokens: 4096,
                 readiness: None,
                 sandbox:
-                    nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                    nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )]),
         AgentId::CLAUDE,
@@ -99,7 +99,7 @@ async fn conversation() -> Fixture {
             provider_sessions: ProviderSessionErasers::default(),
             deletion_budgets: DELETION_BUDGETS,
             message_commit_clock: Arc::new(
-                nessa_sdk::infrastructure::session_storage::RuntimeMessageCommitClock::new(),
+                nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock::new(),
             ),
             clock: Arc::new(TestClock),
             environment: crate::infrastructure::in_process_environment().into(),
@@ -349,7 +349,7 @@ async fn an_origin_that_cannot_be_recorded_refuses_the_send_before_anything_is_t
 #[test]
 fn a_span_ends_as_refused_only_when_nothing_was_taken() {
     use super::service::{span_after, SpanAfter};
-    use nessa_sdk::application::agent_execution::agents::AgentError;
+    use nessa_agent_ports::agent_execution::agents::AgentError;
     assert_eq!(span_after(Ok(()), false), SpanAfter::Open);
     let closed = ConversationError::Agent(AgentError::Closed);
     assert_eq!(span_after(Err(&closed), true), SpanAfter::OfferedAgain);
@@ -387,7 +387,7 @@ enum Refusal {
 
 fn refused_ends(offers: &[Offer]) -> usize {
     use super::service::{SpanHandOff, Unadmitted};
-    use nessa_sdk::application::agent_execution::agents::AgentError;
+    use nessa_agent_ports::agent_execution::agents::AgentError;
     let told = Recording::default();
     let telemetry = Telemetry::new(vec![Box::new(told.clone())], 64).unwrap();
     let clock: Arc<dyn nessa_auth::application::ports::Clock> = Arc::new(TestClock);

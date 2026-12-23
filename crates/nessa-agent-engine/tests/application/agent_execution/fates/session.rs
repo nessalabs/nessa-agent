@@ -11,7 +11,7 @@ use nessa_agent_domain::agent_execution::{
     sessions::{ExecutionSessionId, ProviderContext, SessionId},
 };
 use nessa_agent_engine::agent_execution::{
-    agents::{owed_turn_ids, resumable_turn_ids, resumed_turn_id, AgentError},
+    agents::{ended_turns, owed_turn_ids, resumed_turn_id, AgentError},
     executions::ExecutionRequest,
     permissions::ActionContext,
     providers::{ExecutionReport, ProviderIdentity, ProviderSessionState},
@@ -683,7 +683,7 @@ impl Session {
 
     pub(super) fn agrees(&self) {
         let saved = self.saved();
-        let (owed, resumable) = (owed_turn_ids(&saved), resumable_turn_ids(&saved));
+        let (owed, resumable) = (owed_turn_ids(&saved), ended_turns(&saved).resumable);
         for messages in [&self.everything, &self.released] {
             assert_eq!(self.found_by(messages, |_| true), owed, "{}", self.told());
             let again = |owing| matches!(owing, Owing::Resume { .. });

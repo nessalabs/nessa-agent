@@ -17,6 +17,18 @@ use crate::conversation::application::{
     SubmittedMessage, SubmittedUpload, UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
+use nessa_agent_domain::agent_execution::executions::{Initiation, Initiator};
+use nessa_agent_ports::agent_execution::sessions::ArtifactId;
+use nessa_agent_ports::agent_execution::{
+    agents::{AgentError, AttachmentFailureCode, AttachmentPhase},
+    commands::{
+        CreationFailure, CreationReceipt, CreationStage, CreationStorageError, MutationFailure,
+        MutationOutcome, MutationReceipt, MutationStage,
+    },
+    executions::AdmissionNotice,
+    permissions::{is_remember_option, PermissionCaller, PermissionSelectionState},
+    sessions::{NoteDelivery, NoteRetirementReason, NoteState},
+};
 use nessa_auth::application::ports::AccessSnapshot;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::{GroupId, MembershipRole, OwnerRef, PrincipalId, Resource};
@@ -72,18 +84,6 @@ use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_protocol::protocol::LISTED_ROOM_BYTES;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame, MAX_PAYLOAD_BYTES};
-use nessa_sdk::application::agent_execution::sessions::ArtifactId;
-use nessa_sdk::application::agent_execution::{
-    agents::{AgentError, AttachmentFailureCode, AttachmentPhase},
-    commands::{
-        CreationFailure, CreationReceipt, CreationStage, CreationStorageError, MutationFailure,
-        MutationOutcome, MutationReceipt, MutationStage,
-    },
-    executions::AdmissionNotice,
-    permissions::{is_remember_option, PermissionCaller, PermissionSelectionState},
-    sessions::{NoteDelivery, NoteRetirementReason, NoteState},
-};
-use nessa_sdk::domain::agent_execution::executions::{Initiation, Initiator};
 use nessa_session_view::domain::ConversationId;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationTitle,
@@ -3916,7 +3916,7 @@ fn agent_read_hint(error: &AgentError) -> Option<&'static str> {
 #[cfg(test)]
 mod permission_caller {
     use super::{permission_caller_for_option, RulePrincipal};
-    use nessa_sdk::application::agent_execution::permissions::{PermissionCaller, REMEMBER_ALLOW};
+    use nessa_agent_ports::agent_execution::permissions::{PermissionCaller, REMEMBER_ALLOW};
 
     #[test]
     fn an_ordinary_answer_does_not_need_the_membership_read() {

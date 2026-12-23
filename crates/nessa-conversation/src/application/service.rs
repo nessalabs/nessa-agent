@@ -165,41 +165,7 @@ pub use directory_tools::{
     MAX_DIRECTORY_READ_BYTES, MAX_DIRECTORY_WRITE_BYTES,
 };
 use futures_util::{future::join_all, FutureExt};
-use nessa_auth::application::ports::Clock;
-use nessa_auth::domain::{AppNamespace, AuthContext, OrganizationId, Owner, OwnerRef, PrincipalId};
-use nessa_conversation_core::ConversationId;
-use nessa_projection::{
-    agent_question, agent_review, bound_view, clipped, earlier_turns, question_entry, review_entry,
-    CommittedCursor, IntoView, McpToolUis, NoMcpToolUis, Projection, MAX_TEXT,
-};
-use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
-use nessa_sdk::application::agent_execution::commands::MutationPlan;
-use nessa_sdk::application::agent_execution::{
-    agents::{
-        AdmissionEvidence, AdmissionEvidenceFailure, Agent, AgentError, AttachmentFailure,
-        AttachmentFailureCode, AttachmentPhase, AttachmentRequest, OwnedLifetime, QueueAdmission,
-        QueueRemoval, QueueReorder, SteeringDelivery, SteeringEvidence,
-    },
-    commands::{CreationStorage, CreationTaskFault},
-    executions::{
-        AdmissionNotice, AfterSaveCheck, AfterSaveRefusal, ExecutionAudit, ExecutionRequest,
-        ExecutionUpdate, Submitter,
-    },
-    permissions::{
-        is_remember_option, ActionContext, ApprovalAttribution, ApprovalBasis, PermissionAnswer,
-        PermissionCaller, PermissionCancellationRequest, PermissionRules, QuestionAnswer,
-    },
-    providers::{
-        AgentProvider, ApprovalMode as ProviderApprovalMode, CloseOutcome, OperationCapabilities,
-        ProviderIdentity, ProviderOperationStage, SessionConfigurationKind,
-    },
-    sessions::{
-        CommittedCompleteness, CommittedFreshness, CommittedSession, InvocationRecord, LeaseCommit,
-        MessageCommitClock, SessionManager, SessionSnapshot, SessionStorage, SessionStorageLease,
-        StorageError,
-    },
-};
-use nessa_sdk::domain::agent_execution::{
+use nessa_agent_domain::agent_execution::{
     executions::{
         AgentSource, ExecutionId, ExecutionOutcome, GrantInitiator, Initiation, Initiator,
         InvocationKind, InvocationStage, MessageKind,
@@ -218,7 +184,46 @@ use nessa_sdk::domain::agent_execution::{
     questions::{QuestionChoice, QuestionId},
     sessions::{ExecutionSessionId, SessionId},
 };
-use nessa_sdk::domain::common::value_objects::{ImageMediaType, Sha256Digest};
+use nessa_agent_domain::common::value_objects::{ImageMediaType, Sha256Digest};
+use nessa_agent_engine::agent_execution::{
+    agents::{
+        AdmissionEvidence, AdmissionEvidenceFailure, Agent, AttachmentRequest, QueueAdmission,
+        QueueRemoval, QueueReorder, SteeringDelivery, SteeringEvidence,
+    },
+    executions::Submitter,
+    sessions::{LeaseCommit, SessionManager},
+};
+use nessa_agent_ports::agent_execution::commands::MutationPlan;
+use nessa_agent_ports::agent_execution::{
+    agents::{
+        AgentError, AttachmentFailure, AttachmentFailureCode, AttachmentPhase, OwnedLifetime,
+    },
+    commands::{CreationStorage, CreationTaskFault},
+    executions::{
+        AdmissionNotice, AfterSaveCheck, AfterSaveRefusal, ExecutionAudit, ExecutionRequest,
+        ExecutionUpdate,
+    },
+    permissions::{
+        is_remember_option, ActionContext, ApprovalAttribution, ApprovalBasis, PermissionAnswer,
+        PermissionCaller, PermissionCancellationRequest, PermissionRules, QuestionAnswer,
+    },
+    providers::{
+        AgentProvider, ApprovalMode as ProviderApprovalMode, CloseOutcome, OperationCapabilities,
+        ProviderIdentity, ProviderOperationStage, SessionConfigurationKind,
+    },
+    sessions::{
+        CommittedCompleteness, CommittedFreshness, CommittedSession, InvocationRecord,
+        MessageCommitClock, SessionSnapshot, SessionStorage, SessionStorageLease, StorageError,
+    },
+};
+use nessa_auth::application::ports::Clock;
+use nessa_auth::domain::{AppNamespace, AuthContext, OrganizationId, Owner, OwnerRef, PrincipalId};
+use nessa_conversation_core::ConversationId;
+use nessa_projection::{
+    agent_question, agent_review, bound_view, clipped, earlier_turns, question_entry, review_entry,
+    CommittedCursor, IntoView, McpToolUis, NoMcpToolUis, Projection, MAX_TEXT,
+};
+use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
 use nessa_session_view::domain::{
     ConversationApprovalMode, ConversationModelId, ConversationSummary, ConversationTitle,
 };
@@ -1876,7 +1881,7 @@ fn agent_question_entries(
 }
 
 fn question_entries(
-    questions: &[nessa_sdk::domain::agent_execution::permissions::PendingQuestion],
+    questions: &[nessa_agent_domain::agent_execution::permissions::PendingQuestion],
     snapshot: Option<&SessionSnapshot>,
     shown: &dyn Fn(Option<&str>) -> bool,
 ) -> Vec<ConversationQuestionEntry> {
@@ -2915,7 +2920,7 @@ impl ConversationService {
                             };
                             if let (Some(attachments), Some(_), Some(delivery)) = (&service.inner.attachments, &opening.hold, &service.inner.input_files) {
                                 if let Some(workspace) = workspace {
-                                    let local = matches!(opening.terms.environment, nessa_sdk::domain::agent_execution::leases::EnvironmentRef::Here).then(|| delivery.local.clone());
+                                    let local = matches!(opening.terms.environment, nessa_agent_domain::agent_execution::leases::EnvironmentRef::Here).then(|| delivery.local.clone());
                                     opening.fence.set_input_files(Arc::new(super::ConversationInputFiles::new(
                                         attachments.clone(), service.inner.file_link_audit.clone(), service.inner.clock.clone(), record.organization().clone(), service.inner.storage.clone(), id.clone(), opening.lease.clone(), workspace, local, opening.fence.input_stop(),
                                             service.inner.input_file_slots.clone(),
@@ -4628,7 +4633,7 @@ impl ConversationService {
                     UploadedFileReference::new(
                         Sha256Digest::parse(&file.digest)
                             .map_err(|_| ConversationError::InvalidInput)?,
-                        nessa_sdk::domain::common::value_objects::MediaType::parse(
+                        nessa_agent_domain::common::value_objects::MediaType::parse(
                             &file.media_type,
                         )
                         .map_err(|_| ConversationError::InvalidInput)?,
@@ -6717,7 +6722,7 @@ impl ConversationService {
         &self,
         id: ConversationId,
         access: ConversationCaller,
-        actor: nessa_sdk::application::agent_execution::permissions::ActionContext,
+        actor: nessa_agent_ports::agent_execution::permissions::ActionContext,
         execution: String,
         question: String,
         key: String,
@@ -6804,7 +6809,7 @@ impl ConversationService {
         &self,
         id: ConversationId,
         access: ConversationCaller,
-        actor: nessa_sdk::application::agent_execution::permissions::ActionContext,
+        actor: nessa_agent_ports::agent_execution::permissions::ActionContext,
         execution: String,
         permission: String,
         review: String,
@@ -6987,7 +6992,7 @@ impl ConversationService {
         &self,
         id: ConversationId,
         access: ConversationCaller,
-        actor: nessa_sdk::application::agent_execution::permissions::ActionContext,
+        actor: nessa_agent_ports::agent_execution::permissions::ActionContext,
         execution: String,
         permission: String,
         review: String,

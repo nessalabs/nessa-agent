@@ -622,6 +622,24 @@ fn an_unhealthy_version_rolls_code_and_data_back_exactly() {
 }
 
 #[test]
+fn spec_follow_027_a_rollback_renames_the_stores() {
+    let machine = installed(&["2"]);
+    stage(&machine, "2").unwrap();
+    crate::env::write_fresh_incarnation(&machine.paths.data).unwrap();
+    activate(&machine, "2").unwrap_err();
+    settled(&machine);
+    let named = crate::env::incarnation_file(&machine.paths.data);
+    assert!(!named.exists(), "the next start names them");
+
+    std::fs::create_dir(&named).unwrap();
+    activate(&machine, "2").unwrap_err();
+    assert!(
+        !machine.paths.data.exists(),
+        "named as before, not put back"
+    );
+}
+
+#[test]
 fn a_stale_activate_is_refused_and_changes_nothing() {
     let machine = installed(&[]);
     stage(&machine, "2").unwrap();

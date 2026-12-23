@@ -43,9 +43,8 @@ flowchart LR
 
 ## Observations and assumptions
 
-- `nessa-sdk` still re-exports the adapter to the gateway and the conversations.
-  An edit to `nessa-acp` stops rebuilding them when they name the crates they use
-  instead of `nessa-sdk`, which is step 3 of piece S in issue 2634.
+- An edit to `nessa-acp` rebuilds the SDK's front and `nessa-server` only. The
+  gateway and the conversations name the crates behind `nessa-sdk` instead.
 - Nothing here changes over time: a program is bound, and the provider it gives
   owns the session. The [agent accounts page](../../../docs/state/services/gateway/agent-accounts.md)
   owns the order of admission and start.

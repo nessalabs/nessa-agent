@@ -11,11 +11,11 @@ use crate::application::{
 };
 use crate::application::{TeamTurnStart, TurnBy};
 use crate::domain::{Conversation, ProfileId};
+use nessa_agent_domain::agent_execution::executions::{ExecutionId, HostTurnFacts};
 use nessa_auth::domain::{AppNamespace, GroupId, Owner, OwnerRef};
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
 use nessa_mcp_authorization::application::team_connectors::TeamStoreError;
-use nessa_sdk::domain::agent_execution::executions::{ExecutionId, HostTurnFacts};
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_types::agents::AgentId;
 use sha2::{Digest, Sha256};

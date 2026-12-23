@@ -3,7 +3,7 @@
 //! Root/child adapters keep this owner, never the successful Slot or Agent.
 use super::{ActionContext, Agent, AgentError, LiveLease};
 use futures_util::FutureExt;
-use nessa_sdk::domain::agent_execution::leases::LeaseId;
+use nessa_agent_domain::agent_execution::leases::LeaseId;
 use std::panic::AssertUnwindSafe;
 use std::sync::{
     atomic::{AtomicBool, Ordering},

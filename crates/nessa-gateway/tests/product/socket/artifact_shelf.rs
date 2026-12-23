@@ -12,7 +12,7 @@ use nessa_docs::{
     stand_ins::{MemoryAccess, MemoryDocLog},
 };
 use nessa_docs_core::edits::Splice;
-use nessa_sdk::application::agent_execution::sessions::ArtifactName;
+use nessa_agent_ports::agent_execution::sessions::ArtifactName;
 
 use crate::conversation::application::{
     ConversationCaller, ConversationLimits, ConversationService, LibraryChange,
@@ -412,7 +412,7 @@ async fn spec_pagebuild_022_two_people_at_once_leave_one_artifact() {
 async fn spec_pagebuild_022_a_deleted_artifact_is_made_again() {
     let here = Here::new().await;
     let made = here.made("take-1", "<p>one</p>").await;
-    let by = nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+    let by = nessa_agent_ports::agent_execution::permissions::ActionContext::new(
         "ana", "desktop", "delete",
     )
     .unwrap();
@@ -627,7 +627,7 @@ async fn spec_pagebuild_023_a_colleagues_page_is_not_opened_to_others() {
     let made = here.made("take-1", "<p>one</p>").await;
     let refused = Err(BuildersProblem::ArtifactNotFound);
     assert_eq!((may("ana").await, may("kai").await), (Ok(()), refused.clone()));
-    let by = nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+    let by = nessa_agent_ports::agent_execution::permissions::ActionContext::new(
         "ana", "desktop", "delete",
     )
     .unwrap();
