@@ -12,15 +12,16 @@
 use super::faults::outcome;
 use super::resumption::canonical_successors;
 use crate::agent_execution::sessions::{
-    InvocationRecord, InvocationSchedulingEvent, SubmissionAcknowledgement,
+    InvocationRecord, InvocationSchedulingEvent, SessionSnapshot,
 };
 use nessa_agent_core::{
-    fate::{Cause, Contradiction, Fate, Owing, Sent, Step},
+    fate::{Cause, Contradiction, Fate, Outcome, Owing, Sent, Step},
     messages::Messages,
 };
 use nessa_agent_domain::agent_execution::executions::{
-    ExecutionId, InvocationStage, SchedulingCause, SubmissionMode,
+    ExecutionId, ExecutionOutcome, InvocationStage, QueueMutation, SchedulingCause, SubmissionMode,
 };
+use std::collections::HashSet;
 
 /// Whether the provider had been given the turn as a turn of its own.
 pub(super) fn dispatched(record: &InvocationRecord) -> bool {
@@ -64,22 +65,44 @@ fn sent(record: &InvocationRecord) -> Sent {
     }
 }
 
-/// Whether a steered message was put in the queue instead, so the agent did not
-/// take it: its receipt was acknowledged without the edge that says it joined.
-fn queued_instead(record: &InvocationRecord) -> bool {
-    record.acknowledgement == SubmissionAcknowledgement::Acknowledged
-        && record
-            .scheduling
-            .iter()
-            .all(|edge| edge.stage != InvocationStage::Injected)
+/// The messages the queue took in. A steered one is there because the agent did
+/// not take it: only then does the queue get it.
+fn queued(snapshot: &SessionSnapshot) -> HashSet<&ExecutionId> {
+    snapshot
+        .queue_history
+        .iter()
+        .filter_map(|entry| match &entry.mutation {
+            QueueMutation::Admitted { id, .. } => Some(id),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The result `record` left. While that or the ending is still to be saved, an
+/// agent that said it had finished is believed.
+fn result(record: &InvocationRecord) -> Option<Outcome> {
+    let left = record.result.as_ref().map(outcome);
+    let whole = left.is_some() && record.ending().is_some();
+    if whole || left == Some(Outcome::Finished) {
+        return left;
+    }
+    match record.agent_outcome() {
+        None | Some(ExecutionOutcome::Cancelled) => left,
+        Some(_) => Some(Outcome::Finished),
+    }
 }
 
 /// The steps of `record` as a turn that was `sent` so, with its first `edges`
-/// scheduling edges read for endings.
-fn steps(sent: Sent, record: &InvocationRecord, edges: usize) -> impl Iterator<Item = Step> + '_ {
+/// scheduling edges read for endings. `queued` is whether the queue took it in.
+fn steps(
+    sent: Sent,
+    queued: bool,
+    record: &InvocationRecord,
+    edges: usize,
+) -> impl Iterator<Item = Step> + '_ {
     let ran = dispatched(record);
     let steered = sent == Sent::IntoRunningTurn;
-    let not_taken = record.cancellation.is_some() || (steered && (ran || queued_instead(record)));
+    let not_taken = record.cancellation.is_some() || (steered && (ran || queued));
     let joined = record
         .scheduling
         .iter()
@@ -91,7 +114,7 @@ fn steps(sent: Sent, record: &InvocationRecord, edges: usize) -> impl Iterator<I
         .chain(ran.then_some(Step::Dispatched))
         .chain(joined.then_some(Step::Joined))
         .chain(stop.map(|stop| Step::StopAsked(cause(stop.cause))))
-        .chain(record.result.as_ref().map(|it| Step::Result(outcome(it))))
+        .chain(result(record).map(Step::Result))
         .chain(
             record.scheduling[..edges]
                 .iter()
@@ -112,24 +135,22 @@ fn declined(record: &InvocationRecord) -> bool {
 /// the turn had been sent. Loading a saved decision asks this of the stop it
 /// followed.
 pub(crate) fn stopped_owed(record: &InvocationRecord, through: usize) -> bool {
-    stopped_owed_as(Sent::Queued, record, through)
-}
-
-/// Whether `record` ended with its work owed and no decision against it, by
-/// its own steps alone.
-pub(super) fn ended_owed(record: &InvocationRecord) -> bool {
-    let last = record.scheduling.len().checked_sub(1);
-    record.decline.is_none() && last.is_some_and(|last| stopped_owed_as(sent(record), record, last))
-}
-
-fn stopped_owed_as(sent: Sent, record: &InvocationRecord, through: usize) -> bool {
     let ends = record
         .scheduling
         .get(through)
         .is_some_and(|edge| ending(edge).is_some());
-    let mut fate = Fate::new(sent, true);
-    let folded = steps(sent, record, through + 1).try_for_each(|step| fate.step(step, true));
+    let mut fate = Fate::new(Sent::Queued, true);
+    let folded =
+        steps(Sent::Queued, true, record, through + 1).try_for_each(|step| fate.step(step, true));
     ends && folded.is_ok() && matches!(fate.owing(false, false), Some(Owing::Resume { .. }))
+}
+
+/// Whether `record` ended with its work owed and no decision against it. A
+/// saved successor asks this of the turn it resumes, so how that one had been
+/// sent was settled then.
+pub(super) fn ended_owed(record: &InvocationRecord) -> bool {
+    let last = record.scheduling.len().checked_sub(1);
+    record.decline.is_none() && last.is_some_and(|last| stopped_owed(record, last))
 }
 
 /// A saved turn whose work is owed.
@@ -141,10 +162,18 @@ pub(super) struct Owed {
     pub(super) owing: Owing,
 }
 
-/// The owed turns of `history`, in saved order. `live` is whether this process
+/// The owed turns of `snapshot`, in saved order. `live` is whether this process
 /// admitted or is running a turn.
-pub(super) fn owed(history: &[InvocationRecord], live: impl Fn(&ExecutionId) -> bool) -> Vec<Owed> {
-    let (messages, newest) = read(history);
+pub(super) fn owed(snapshot: &SessionSnapshot, live: impl Fn(&ExecutionId) -> bool) -> Vec<Owed> {
+    owed_among(&snapshot.invocations, &queued(snapshot), live)
+}
+
+fn owed_among(
+    history: &[InvocationRecord],
+    queued: &HashSet<&ExecutionId>,
+    live: impl Fn(&ExecutionId) -> bool,
+) -> Vec<Owed> {
+    let (messages, newest) = read(history, queued);
     messages
         .owed(|first| live(&history[newest[*first]].request.execution_id))
         .into_iter()
@@ -159,7 +188,10 @@ pub(super) fn owed(history: &[InvocationRecord], live: impl Fn(&ExecutionId) -> 
 /// for each such place the newest turn of that message. Messages that can
 /// change nothing are let go each time the kept ones have doubled, so what is
 /// kept does not grow with the settled ones. Reading is linear in the history.
-fn read(history: &[InvocationRecord]) -> (Messages<usize>, Vec<usize>) {
+fn read(
+    history: &[InvocationRecord],
+    queued: &HashSet<&ExecutionId>,
+) -> (Messages<usize>, Vec<usize>) {
     let mut messages = Messages::default();
     let mut first: Vec<_> = (0..history.len()).collect();
     let mut newest = first.clone();
@@ -177,7 +209,7 @@ fn read(history: &[InvocationRecord]) -> (Messages<usize>, Vec<usize>) {
             first[successor] = id;
         }
         if known
-            .and_then(|()| fold(&mut messages, id, record))
+            .and_then(|()| fold(&mut messages, id, record, queued))
             .is_err()
         {
             let _already_ended = messages.step(&id, Step::Ended(Cause::Final), true);
@@ -194,8 +226,10 @@ fn fold(
     messages: &mut Messages<usize>,
     id: usize,
     record: &InvocationRecord,
+    queued: &HashSet<&ExecutionId>,
 ) -> Result<(), Contradiction> {
-    steps(sent(record), record, record.scheduling.len())
+    let queued = queued.contains(&record.request.execution_id);
+    steps(sent(record), queued, record, record.scheduling.len())
         .chain(declined(record).then_some(Step::Declined))
         .try_for_each(|step| messages.step(&id, step, true))
 }
@@ -203,7 +237,10 @@ fn fold(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent_execution::{executions::ExecutionRequest, permissions::ActionContext};
+    use crate::agent_execution::{
+        executions::ExecutionRequest, permissions::ActionContext,
+        sessions::SubmissionAcknowledgement,
+    };
     use nessa_agent_domain::agent_execution::{
         executions::{Initiation, InvocationKind},
         prompts::{PromptText, UserMessage},
@@ -266,8 +303,7 @@ mod tests {
         for cause in [SchedulingCause::Suspended, SchedulingCause::RunnerStopped] {
             let steered = cancelled(0, SubmissionMode::Steering, cause);
             assert!(stopped_owed(&steered, 1));
-            assert!(!ended_owed(&steered));
-            assert!(owed(&[steered], |_| false).is_empty());
+            assert!(owed_among(&[steered], &HashSet::new(), |_| false).is_empty());
         }
     }
 
@@ -275,7 +311,7 @@ mod tests {
     fn spec_embed_014_every_waiting_message_of_a_long_queue_is_owed() {
         let turn = |id| cancelled(id, SubmissionMode::Queued, SchedulingCause::RunnerStopped);
         let mut history: Vec<_> = (0..500).map(turn).collect();
-        let places: Vec<_> = owed(&history, |_| false)
+        let places: Vec<_> = owed_among(&history, &HashSet::new(), |_| false)
             .iter()
             .map(|it| it.index)
             .collect();
@@ -285,6 +321,6 @@ mod tests {
             SubmissionMode::Queued,
             SchedulingCause::TurnStopped,
         ));
-        assert!(owed(&history, |_| false).is_empty());
+        assert!(owed_among(&history, &HashSet::new(), |_| false).is_empty());
     }
 }

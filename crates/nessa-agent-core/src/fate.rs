@@ -150,6 +150,8 @@ pub enum Owing {
     },
     /// Only its ending written down: a person had already stopped it.
     Ending,
+    /// Only its result and ending written down: the agent had finished it.
+    Finish,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -298,8 +300,9 @@ impl Fate {
         }
     }
 
-    /// What the newest turn is owed. `superseded` is whether a later message
-    /// rules out retrying a failure; `live` is whether this process holds the turn.
+    /// What the newest turn is owed. `superseded` is whether a later message has
+    /// moved the session past it, which rules out retrying a failure and sending
+    /// a steer that waited; `live` is whether this process holds the turn.
     pub fn owing(&self, superseded: bool, live: bool) -> Option<Owing> {
         let turn = &self.turn;
         let never_a_turn = match self.sent {
@@ -310,19 +313,24 @@ impl Fate {
         if turn.declined || turn.joined || never_a_turn {
             return None;
         }
+        if turn.result == Some(Outcome::Finished) {
+            return (turn.end.is_none() && !live).then_some(Owing::Finish);
+        }
         let retry = |cause| {
             (!superseded && self.failure_can_be_retried()).then_some(Owing::Resume {
                 behind_a_failure: cause == Cause::RunnerStopped,
             })
         };
-        let resume = Some(Owing::Resume {
+        let too_late = superseded && self.sent == Sent::IntoRunningTurn && !turn.dispatched;
+        let resume = (!too_late).then_some(Owing::Resume {
             behind_a_failure: false,
         });
         match turn.end {
             Some(Cause::Restart) => resume,
             Some(cause @ (Cause::Failed | Cause::RunnerStopped)) => retry(cause),
             Some(Cause::Stopped | Cause::Final) => None,
-            None if turn.result.is_some() || live => None,
+            None if live => None,
+            None if turn.result.is_some() => None,
             None => match turn.stop {
                 None | Some(Cause::Restart) => resume,
                 Some(Cause::RunnerStopped) => retry(Cause::RunnerStopped),
@@ -391,6 +399,10 @@ impl Fate {
             resumed: kani::any(),
             unsaved: kani::any(),
         }
+    }
+
+    pub(crate) fn is_finished(&self) -> bool {
+        self.turn.result == Some(Outcome::Finished)
     }
 
     pub(crate) fn ended_owing_nothing(&self) -> bool {

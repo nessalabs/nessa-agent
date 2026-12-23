@@ -345,6 +345,18 @@ impl InvocationHistory {
         })
     }
 
+    /// The outcome the agent itself gave: its reply, or else its terminal event.
+    /// `None` when neither is recorded, or when a recorded local stop ended the
+    /// work: that stop makes no provider outcome claim.
+    pub fn agent_outcome(&self) -> Option<ExecutionOutcome> {
+        if self.cancellation.is_some() || self.local_cancellation.is_some() {
+            return None;
+        }
+        self.provider_result
+            .and_then(Result::ok)
+            .or(self.terminal_event)
+    }
+
     /// Choose the execution ending cause from retained facts, without changing history.
     /// An exact local/provider outcome or terminal event yields `ExecutionSettled`.
     /// Otherwise a recorded local failure yields `ExecutionFailed`; `None` means

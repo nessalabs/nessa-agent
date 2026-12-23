@@ -529,7 +529,7 @@ impl ConversationService {
                     execution_id = %turn.execution_id().as_str(),
                     "a turn with no resumes left is left ended"
                 ),
-                Ok(Resumed::NotOwed) => {}
+                Ok(Resumed::NotOwed) => self.turns_ended(id),
                 Err(error) => {
                     unsettled = true;
                     tracing::warn!(

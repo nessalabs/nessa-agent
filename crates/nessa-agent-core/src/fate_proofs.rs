@@ -1,4 +1,4 @@
-use super::fate::{Applied, Cause, Fate, Fault, Faults, Outcome, Sent, Step};
+use super::fate::{Applied, Cause, Fate, Fault, Faults, Outcome, Owing, Sent, Step};
 
 fn sent() -> Sent {
     match kani::any::<u8>() % 3 {
@@ -147,4 +147,14 @@ fn proof_embed_013_a_fault_only_takes_the_retry_away() {
     assert!(!before.is_limit() || after.is_limit());
     assert!(fault.counts || after.can_be_retried() == before.can_be_retried());
     kani::cover!(before.can_be_retried() && !after.can_be_retried());
+}
+
+#[kani::proof]
+fn proof_embed_018_a_finished_turn_is_never_resumed() {
+    let mut fate = valid();
+    kani::assume(fate.is_finished());
+    let owing = fate.owing(kani::any(), kani::any());
+    assert!(!matches!(owing, Some(Owing::Resume { .. })));
+    assert!(fate.resume(kani::any()).is_err());
+    kani::cover!(owing == Some(Owing::Finish));
 }

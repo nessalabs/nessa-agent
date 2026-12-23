@@ -638,7 +638,7 @@ async fn a_successor_whose_audit_record_fails_still_runs_and_says_so() {
         resumed_turn_id(&history, turn.execution_id()),
         Some(admission.id().clone())
     );
-    assert!(!owed_turn_ids(&history).contains(turn.execution_id()));
+    assert!(!owed_turn_ids(&storage.snapshot()).contains(turn.execution_id()));
     backend.audit.reject.store(false, Ordering::SeqCst);
     // The host still has the receipt to watch. What the turn then comes to
     // is the agent's own audit rule (the same sink also refused the
@@ -1007,7 +1007,7 @@ async fn a_retry_answers_as_the_successor_that_ended_the_chain() {
 async fn continuation_read_waits_for_the_exact_original_successor_and_keeps_person_stop_final() {
     let saved = cut_off_while_running("report-continuation").await;
     let original = ExecutionId::new("report-continuation").unwrap();
-    assert!(owed_turn_ids(&saved.snapshot().invocations).contains(&original));
+    assert!(owed_turn_ids(&saved.snapshot()).contains(&original));
     assert_eq!(
         resumed_turn_id(&saved.snapshot().invocations, &original),
         None
@@ -1032,7 +1032,7 @@ async fn continuation_read_waits_for_the_exact_original_successor_and_keeps_pers
     unrelated[1].request = wrong_request;
     assert_eq!(resumed_turn_id(&unrelated, &original), None);
     bounded(agent.close(actor())).await.unwrap();
-    assert!(!owed_turn_ids(&storage.snapshot().invocations).contains(admission.id()));
+    assert!(!owed_turn_ids(&storage.snapshot()).contains(admission.id()));
     assert_eq!(
         resumed_turn_id(&storage.snapshot().invocations, admission.id()),
         None
@@ -1154,7 +1154,7 @@ async fn historical_continuation_agrees_when_a_person_message_supersedes_a_faile
     let history = storage.snapshot().invocations;
     for id in ids {
         assert!(!owed.iter().any(|turn| turn.execution_id() == &id));
-        assert!(!owed_turn_ids(&history).contains(&id));
+        assert!(!owed_turn_ids(&storage.snapshot()).contains(&id));
         assert_eq!(resumed_turn_id(&history, &id), None);
     }
     bounded(agent.close(actor())).await.unwrap();
@@ -2136,7 +2136,7 @@ async fn a_canonical_successor_limit_withholds_an_earlier_runner_stopped_tail() 
         .iter()
         .map(|turn| turn.execution_id().clone())
         .collect();
-    let saved_ids = owed_turn_ids(&snapshot.invocations);
+    let saved_ids = owed_turn_ids(&snapshot);
     let executions_before_stale = backend.executions.lock().unwrap().clone();
 
     // Test the stale captured capability too: an empty listing alone is not
@@ -2235,7 +2235,7 @@ async fn a_later_limit_does_not_acknowledge_an_original_pending_decline() {
         .iter()
         .map(|turn| turn.execution_id().clone())
         .collect();
-    let saved_ids = owed_turn_ids(&storage.snapshot().invocations);
+    let saved_ids = owed_turn_ids(&storage.snapshot());
     let still_rejected = bounded(agent.retry_declined_turns()).await;
     let pending_decision = storage.snapshot().invocations[0].decline.clone();
     let executions_before_retry = backend.executions.lock().unwrap().clone();

@@ -12,7 +12,7 @@
 //! writes it again.
 //!
 //! `owed_turn_ids` takes no liveness. It reads a turn this process
-//! holds exactly as it reads one with a finished result and no ending, so
+//! holds exactly as it reads one with a failed result and no ending, so
 //! `Turn::as_a_saved_record` gives it one. A decline whose edge is not
 //! saved yet is read as one whose edge is.
 
@@ -26,7 +26,7 @@ use nessa_agent_domain::agent_execution::executions::{
 };
 use nessa_agent_engine::agent_execution::agents::{owed_turn_ids, AgentError};
 use nessa_agent_engine::agent_execution::sessions::StorageError;
-use session::{finished_without_running, Event, Mode, Session, State};
+use session::{finished_without_running, snapshot, Event, Mode, Session, State};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use InvocationStage::{Cancelled, Injected, Running, Settled as Ended};
@@ -75,6 +75,7 @@ fn every_event() -> Vec<Vec<Event>> {
         Event::DeclinePrepared,
         Event::Edge(Cancelled, NotResumed),
         Event::StoppedBeforeItRan,
+        Event::Reported,
         Event::ProcessEnded,
         Event::Resumed,
     ];
@@ -487,5 +488,9 @@ fn spec_embed_013_three_messages_resumed_answer_as_today() {
 
 #[test]
 fn spec_embed_014_a_record_that_contradicts_itself_is_never_sent_again() {
-    assert!(owed_turn_ids(&[finished_without_running()]).is_empty());
+    assert!(owed_turn_ids(&snapshot(
+        vec![finished_without_running()],
+        std::iter::empty()
+    ))
+    .is_empty());
 }

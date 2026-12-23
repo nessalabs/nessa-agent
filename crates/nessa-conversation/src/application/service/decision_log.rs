@@ -9,11 +9,10 @@ use nessa_protocol::conversation::view::{
     is_interaction_key, AssumptionBasis, DecisionActor, OwnerAsk, OwnerDecisionOutcome,
     MAX_DECISION_ANSWER_BYTES,
 };
-use nessa_sdk::application::agent_execution::sessions::InvocationRecord;
 use nessa_sdk::domain::agent_execution::executions::Initiator;
 
 use super::project_rules::{decorate_proposals, DecisionExplainedEvent, ProjectRuleProposalView};
-use super::settled_turns::{ended_unread, invocation};
+use super::settled_turns::{ended_unread, invocation, SettledHistory};
 use super::{
     load_conversation, ChannelError, ConversationCaller, ConversationError, ConversationService,
 };
@@ -656,7 +655,7 @@ impl ConversationService {
             .await
     }
 
-    async fn change_history(&self, conversation: &ConversationId) -> Vec<InvocationRecord> {
+    async fn change_history(&self, conversation: &ConversationId) -> SettledHistory {
         self.history_with(self.live(conversation).await, conversation)
             .await
             .unwrap_or_default()

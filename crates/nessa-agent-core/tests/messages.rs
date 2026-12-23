@@ -1,4 +1,6 @@
-use nessa_agent_core::fate::{Applied, Cause, Contradiction, Fault, Faults, Outcome, Sent, Step};
+use nessa_agent_core::fate::{
+    Applied, Cause, Contradiction, Fault, Faults, Outcome, Owing, Sent, Step,
+};
 use nessa_agent_core::messages::Messages;
 
 const RETRYABLE: Fault = Fault {
@@ -112,6 +114,29 @@ fn spec_embed_017_a_steer_the_agent_did_not_take_is_owed_when_the_host_stops() {
     let messages = session(&[("a", Sent::IntoRunningTurn, &steps)]);
     assert_eq!(owed(&messages, &[]), ["a"]);
     assert_eq!(messages.fate(&"a").unwrap().applied(), Applied::Unknown);
+}
+
+#[test]
+fn spec_embed_017_a_waiting_steer_is_not_owed_once_a_later_message_ran() {
+    let steps = [Step::NotTaken, Step::Ended(Cause::Restart)];
+    let mut messages = session(&[
+        ("a", Sent::IntoRunningTurn, &steps),
+        ("b", Sent::Queued, &DONE),
+    ]);
+    assert!(owed(&messages, &[]).is_empty());
+    messages.release(|_| false);
+    assert!(messages.fate(&"a").is_none());
+}
+
+#[test]
+fn spec_embed_018_a_finished_turn_without_its_ending_is_owed_only_that() {
+    let steps = [Step::Dispatched, Step::Result(Outcome::Finished)];
+    let mut messages = session(&[("a", Sent::Queued, &steps)]);
+    assert_eq!(messages.owed(|_| false)[0].owing, Owing::Finish);
+    assert!(owed(&messages, &["a"]).is_empty());
+    assert_eq!(messages.resume(&"a", true), Err(Contradiction));
+    run(&mut messages, "a", &[Step::Ended(Cause::Final)]);
+    assert!(owed(&messages, &[]).is_empty());
 }
 
 #[test]

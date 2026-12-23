@@ -12,8 +12,8 @@
 //! The saved history alone decides what is owed, and that rule is not here:
 //! [`saved_turns`](super::saved_turns) reads the records as steps and
 //! [`nessa_agent_core`] answers. This module does what an owed turn needs. One
-//! that only lacks its ending ([`Owing::Ending`]) gets that scheduling edge and
-//! is not continued. Nessa never re-runs a tool: the successor gives the model a notice and the
+//! that only lacks its ending ([`Owing::Ending`], [`Owing::Finish`]) gets it
+//! written down and is not continued. Nessa never re-runs a tool: the successor gives the model a notice and the
 //! original request, and the model checks what is done and carries on, or
 //! says it is finished.
 #![deny(missing_docs)]
@@ -27,8 +27,10 @@ use crate::agent_execution::{
         ExecutionAuditRecord, ExecutionRequest, Submitter, TurnResumption, TurnResumptionRecord,
     },
     permissions::ActionContext,
-    providers::{ApprovalMode, ExecutionReport},
-    sessions::{InvocationRecord, InvocationSchedulingEvent, NoteCandidates, StorageError},
+    providers::ApprovalMode,
+    sessions::{
+        InvocationRecord, InvocationSchedulingEvent, NoteCandidates, SessionSnapshot, StorageError,
+    },
 };
 use nessa_agent_core::fate::Owing;
 use nessa_agent_domain::agent_execution::{
@@ -42,7 +44,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::{watch, MutexGuard};
 
-type DeclineResult = watch::Receiver<Option<Result<(), AgentError>>>;
+type DeclineResult = watch::Receiver<Option<Result<Declined, AgentError>>>;
 #[derive(Default)]
 pub(super) struct DeclineAttempts(Arc<Mutex<HashMap<ExecutionId, DeclineResult>>>);
 struct DeclineFlight {
@@ -162,6 +164,15 @@ pub enum Resumed {
     NotOwed,
 }
 
+/// What [`Agent::decline_turn`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Declined {
+    /// The turn is ended without its work done, and will not be resumed.
+    LeftUndone,
+    /// The agent had finished it before anyone declined it.
+    AlreadyFinished,
+}
+
 /// The exact canonical successor already saved for `execution`, if any.
 /// The SDK owner's saved resumption admission, forward queued admission,
 /// a recorded owed stop, identity, caller,
@@ -254,11 +265,27 @@ pub(crate) fn validate_saved_resumption(
 /// This is the historical counterpart of [`Agent::owed_turns`], sharing its
 /// supersession rules. It grants no permission or instruction to resume. An
 /// exhausted chain remains owed until the host declines it; a running final
-/// attempt is therefore still an exact Stop target.
-pub fn owed_turn_ids(history: &[InvocationRecord]) -> Vec<ExecutionId> {
-    saved_turns::owed(history, |_| false)
+/// attempt is therefore still an exact Stop target. A turn that only lacks its
+/// ending is here too, since opening the Agent has that to settle.
+pub fn owed_turn_ids(snapshot: &SessionSnapshot) -> Vec<ExecutionId> {
+    owed_ids(snapshot, |_| true)
+}
+
+/// Those of [`owed_turn_ids`] whose words will be sent to the agent again.
+pub fn resumable_turn_ids(snapshot: &SessionSnapshot) -> Vec<ExecutionId> {
+    owed_ids(snapshot, |owing| matches!(owing, Owing::Resume { .. }))
+}
+
+fn owed_ids(snapshot: &SessionSnapshot, wanted: impl Fn(Owing) -> bool) -> Vec<ExecutionId> {
+    saved_turns::owed(snapshot, |_| false)
         .into_iter()
-        .map(|owed| history[owed.index].request.execution_id.clone())
+        .filter(|owed| wanted(owed.owing))
+        .map(|owed| {
+            snapshot.invocations[owed.index]
+                .request
+                .execution_id
+                .clone()
+        })
         .collect()
 }
 
@@ -292,16 +319,6 @@ fn owed_edge(record: &InvocationRecord) -> Result<(InvocationSchedulingEvent, bo
     )
     .map_err(|error| AgentError::InvalidInput(error.to_string()))?;
     Ok((saved_edge(&transition, actor), true))
-}
-
-/// The agent's report that it finished `record`, when nothing after that
-/// report was saved.
-fn reported_finish(record: &InvocationRecord) -> Option<&ExecutionReport> {
-    let running = record.scheduling.last()?.stage == InvocationStage::Running;
-    let report = record.provider_report.as_ref()?;
-    let finished = matches!(report.provider_result(),
-        Some(Ok(outcome)) if *outcome != ExecutionOutcome::Cancelled);
-    (running && record.result.is_none() && finished).then_some(report)
 }
 
 fn saved_edge(
@@ -436,10 +453,13 @@ impl Agent {
         let live = |id: &ExecutionId| scheduler.has_receipt(id) || active.as_ref() == Some(id);
         self.inner
             .manager
-            .read_invocations(|history| {
-                saved_turns::owed(history, live)
+            .read_observed(|snapshot| {
+                let Some(snapshot) = snapshot else {
+                    return Vec::new();
+                };
+                saved_turns::owed(snapshot, live)
                     .into_iter()
-                    .map(|owed| OwedTurn::of(owed.index, &history[owed.index]))
+                    .map(|owed| OwedTurn::of(owed.index, &snapshot.invocations[owed.index]))
                     .collect()
             })
             .await
@@ -584,7 +604,8 @@ impl Agent {
     /// it. The turn is recorded cancelled with [`SchedulingCause::NotResumed`]
     /// after its owed stop, a cut-off turn's stop being recorded first, so
     /// it is no longer owed and the decision is made once. One
-    /// [`TurnResumption::Declined`] record says so.
+    /// [`TurnResumption::Declined`] record says so. A turn the agent had
+    /// finished gets its result and ending instead, and no decision.
     ///
     /// # Errors
     /// What saving the cancellation edges or the audit record returns. Once
@@ -594,7 +615,7 @@ impl Agent {
         &self,
         turn: &OwedTurn,
         actor: ActionContext,
-    ) -> Result<(), AgentError> {
+    ) -> Result<Declined, AgentError> {
         let agent = self.clone();
         let turn = turn.clone();
         contain_caller_wake(
@@ -605,7 +626,11 @@ impl Agent {
         .map_err(|_| AgentError::Closed)?
     }
 
-    async fn decline_owned(&self, turn: &OwedTurn, actor: ActionContext) -> Result<(), AgentError> {
+    async fn decline_owned(
+        &self,
+        turn: &OwedTurn,
+        actor: ActionContext,
+    ) -> Result<Declined, AgentError> {
         let mut joined = {
             let mut attempts = self
                 .inner
@@ -671,7 +696,7 @@ impl Agent {
         &self,
         turn: &OwedTurn,
         actor: ActionContext,
-    ) -> Result<(), AgentError> {
+    ) -> Result<Declined, AgentError> {
         let existing = self
             .inner
             .manager
@@ -688,7 +713,7 @@ impl Agent {
                 let Some((settlement, scheduler)) =
                     self.settle_owed(turn, OwedDecision::PrepareDecline).await?
                 else {
-                    return Ok(());
+                    return Ok(self.ended_as(turn).await);
                 };
                 let edge = settlement.record.scheduling.last().cloned();
                 // settle_owed may have just recorded Interrupted. Read that
@@ -701,7 +726,7 @@ impl Agent {
                     .or(edge)
                     .ok_or(AgentError::SubmissionConflict)?;
                 if settlement.owing == Owing::Ending {
-                    return Ok(());
+                    return Ok(Declined::LeftUndone);
                 }
                 (not_resumed(&edge, actor)?, scheduler)
             }
@@ -709,19 +734,21 @@ impl Agent {
         let still_owned = self
             .inner
             .manager
-            .read_invocations(|history| {
-                let record = &history[turn.index];
+            .read_observed(|snapshot| {
+                let snapshot = snapshot.expect("the declined turn is in it");
+                let record = &snapshot.invocations[turn.index];
                 let live = |id: &ExecutionId| {
                     scheduler.has_receipt(id) || self.inner.lifecycle.active().as_ref() == Some(id)
                 };
                 record.decline.is_some()
-                    || saved_turns::owed(history, live)
+                    || saved_turns::owed(snapshot, live)
                         .iter()
                         .any(|owed| owed.index == turn.index)
             })
             .await;
         if !still_owned {
-            return Ok(());
+            drop(scheduler);
+            return Ok(self.ended_as(turn).await);
         }
         let decision = self
             .inner
@@ -730,7 +757,7 @@ impl Agent {
             .await
             .map_err(AgentError::Storage)?;
         if decision.acknowledged() {
-            return Ok(());
+            return Ok(Declined::LeftUndone);
         }
         // The NotResumed edge is part of the same scheduler hold as the
         // preparation. Releasing between them lets resume admit a successor
@@ -783,7 +810,26 @@ impl Agent {
                 .map_err(AgentError::Storage),
             Err(error) => Err(error),
         };
-        decision_evidence(saved, acknowledged)
+        decision_evidence(saved, acknowledged).map(|()| Declined::LeftUndone)
+    }
+
+    /// How a turn that is no longer owed ended.
+    async fn ended_as(&self, turn: &OwedTurn) -> Declined {
+        let finished = self
+            .inner
+            .manager
+            .read_invocations(|history| {
+                history.get(turn.index).is_some_and(|record| {
+                    let known = record.agent_outcome().or(record.local_outcome);
+                    known.is_some_and(|outcome| outcome != ExecutionOutcome::Cancelled)
+                })
+            })
+            .await;
+        if finished {
+            Declined::AlreadyFinished
+        } else {
+            Declined::LeftUndone
+        }
     }
 
     /// Join historical decline receipts whose audit acknowledgement is pending.
@@ -842,13 +888,13 @@ impl Agent {
         failure.map_or(Ok(()), Err)
     }
 
-    /// Write down the result and the ending of a turn whose process ended
-    /// after the agent's report was saved and before they were.
-    async fn settle_reported(
+    /// Write down what is missing of a finished turn: its result, if the
+    /// process ended before that was saved, and its ending. If the ending is
+    /// not saved the turn stays owed it, so a later call completes it.
+    async fn settle_finished(
         &self,
         index: usize,
         record: &InvocationRecord,
-        report: &ExecutionReport,
     ) -> Result<(), AgentError> {
         let last = record
             .scheduling
@@ -856,7 +902,13 @@ impl Agent {
             .ok_or(AgentError::SubmissionConflict)?;
         let manager = &self.inner.manager;
         let settled = async {
-            manager.finish(index, report.clone().into_result()).await?;
+            if let (None, Some(outcome)) = (&record.result, record.agent_outcome()) {
+                let report = record.provider_report.clone();
+                let failure = report.and_then(|report| report.into_result().err());
+                manager
+                    .finish(index, failure.map_or(Ok(outcome), Err))
+                    .await?;
+            }
             let transition = SchedulingTransition::new(
                 last.kind,
                 last.target.clone(),
@@ -893,17 +945,21 @@ impl Agent {
         let found = self
             .inner
             .manager
-            .read_invocations(|history| {
+            .read_observed(|snapshot| {
+                let Some(snapshot) = snapshot else {
+                    return Ok(None);
+                };
+                let history = &snapshot.invocations;
                 let found = history
                     .get(turn.index)
                     .filter(|record| record.request.execution_id == turn.execution_id)
                     .and_then(|record| {
-                        saved_turns::owed(history, live)
+                        saved_turns::owed(snapshot, live)
                             .into_iter()
                             .find(|owed| owed.index == turn.index)
                             .map(|owed| (record.clone(), owed.owing))
                     });
-                if found.is_some()
+                if matches!(found, Some((_, Owing::Resume { .. })))
                     && resuming
                     && end.is_none()
                     && Resumption::of(&turn.execution_id)
@@ -925,8 +981,8 @@ impl Agent {
         let Some((record, owing)) = found else {
             return Ok(None);
         };
-        if let Some(report) = reported_finish(&record) {
-            self.settle_reported(turn.index, &record, report).await?;
+        if owing == Owing::Finish {
+            self.settle_finished(turn.index, &record).await?;
             return Ok(None);
         }
         let (owed_edge, unrecorded) = owed_edge(&record)?;

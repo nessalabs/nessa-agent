@@ -680,11 +680,12 @@ carry that work. If such an unrelated ID occupies a resumption's next identity,
 `resume_turn` returns `SubmissionConflict` before changing the source; the host
 can still decline it. Actual public-admission and restoration regressions live
 in `conformance/resumption/canonical_admission.rs`.
-Later person work cannot erase an admitted relationship. `owed_turn_ids(history)`
+Later person work cannot erase an admitted relationship. `owed_turn_ids(snapshot)`
 reads historical
 owed work using the same `nessa-agent-core` decision as `Agent::owed_turns` and its
 admission recheck. It includes exhausted chains awaiting a host decline; it
-never grants permission to resume. Runtime unfinished identities, canonical
+never grants permission to resume. `resumable_turn_ids` is the part of it whose
+words will be sent again; the rest only lacks an ending. Runtime unfinished identities, canonical
 successor links and future resumption eligibility remain separate facts.
 Gateway Stop consumes unfinished identities plus historically owed work;
 reports follow a canonical successor before asking whether work remains owed.

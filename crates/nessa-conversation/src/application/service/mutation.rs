@@ -8,7 +8,9 @@ use super::{
 use crate::domain::ConversationRefusal;
 use crate::timer::clock;
 use nessa_protocol::conversation::view::is_interaction_key;
-use nessa_sdk::application::agent_execution::agents::{AgentError, AttachmentPhase, QueueRemoval};
+use nessa_sdk::application::agent_execution::agents::{
+    AgentError, AttachmentPhase, Declined, QueueRemoval,
+};
 use nessa_sdk::application::agent_execution::commands::{
     CreationFuture, CreationInitializationFailure, CreationStorage, CreationTaskFault,
     MutationBinding, MutationCoordinator, MutationFailure, MutationOperation, MutationOutcome,
@@ -872,14 +874,18 @@ impl MutationTarget for StopTarget {
                     .into_iter()
                     .find(|owed| owed.execution_id() == &turn)
                 {
-                    live.agent
+                    let declined = live
+                        .agent
                         .decline_turn(&owed, actor.clone())
                         .await
                         .map_err(|error| {
                             CreationInitializationFailure::Target(ConversationError::Agent(error))
                         })?;
                     service.turns_ended(&id);
-                    return Ok(MutationOutcome::Withdrawn);
+                    return Ok(match declined {
+                        Declined::LeftUndone => MutationOutcome::Withdrawn,
+                        Declined::AlreadyFinished => MutationOutcome::AlreadyFinal,
+                    });
                 }
                 if live
                     .agent

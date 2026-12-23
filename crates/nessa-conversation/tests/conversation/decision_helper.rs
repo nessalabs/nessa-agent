@@ -1753,7 +1753,7 @@ async fn spec_dhlp_012_a_change_is_the_persons_own_turn() {
         .await
         .unwrap();
     let reader = caller("org", "owner", "read");
-    let mut history = Vec::new();
+    let mut history = Default::default();
     eventually("the change is in the settled history", async || {
         history = h
             .service

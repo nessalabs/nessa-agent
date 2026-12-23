@@ -90,10 +90,10 @@ say so first. Each default has a builder method. A host such as nessa-server set
   Model rules: sdk-agent-send#GivenOnce, sdk-agent-send#NoMeansNever, sdk-agent-send#OkMeansKept, sdk-agent-send#TakenIsSaved
 - **EMBED-004** [model]: In the model of a slow, late or repeated reader, a turn's events never miss one silently, never end early, and never hide the result.
   Model rules: sdk-turn-events#GapIsTold, sdk-turn-events#GivenInOrder, sdk-turn-events#EndsOnlySettled, sdk-turn-events#LastIsGiven, sdk-turn-events#ResultNeedsSettlement, sdk-turn-events#ReaderCanFinish, sdk-turn-events#ResultCanBeRead
-- **EMBED-017**: A steered message the agent did not take waits like a queued one. If the host stops or its process dies while it waits, recovery sends it after the restart, once. If a person closes the conversation, it is not sent.
-  Required scenarios: a-steer-the-agent-did-not-take-is-owed-when-the-host-stops, a-steer-waiting-when-the-host-stops-is-sent-after-the-restart, a-steer-waiting-when-the-process-dies-is-sent-after-the-restart, a-steer-waiting-when-a-person-closes-is-not-sent-again
-- **EMBED-018**: A turn the agent finished is never run again, also when the process died after the agent's report was saved and before the turn's result was.
-  Required scenarios: a-turn-the-agent-finished-before-the-process-died-is-not-run-again
+- **EMBED-017**: A steered message the agent did not take waits like a queued one. If the host stops or its process dies while it waits, recovery sends it after the restart, once. If a person closes the conversation, or a later message has gone past it, it is not sent.
+  Required scenarios: a-steer-the-agent-did-not-take-is-owed-when-the-host-stops, a-steer-waiting-when-the-host-stops-is-sent-after-the-restart, a-steer-waiting-when-the-process-dies-is-sent-after-the-restart, a-steer-waiting-when-a-person-closes-is-not-sent-again, a-steer-the-queue-took-in-is-sent-whatever-its-receipt-says, a-steer-the-queue-never-took-in-is-not-sent-again, a-waiting-steer-a-later-message-went-past-is-not-sent-again, a-waiting-steer-is-not-owed-once-a-later-message-ran
+- **EMBED-018**: A turn the agent finished, and nothing here had stopped, is never run again. If the process dies before its result and ending are saved, recovery saves them, its watcher is told how it ended, and a stop of it answers that it was over.
+  Required scenarios: a-turn-the-agent-finished-before-the-process-died-is-not-run-again, a-finished-turn-whose-ending-was-not-saved-is-settled-by-the-next-start, a-finished-turn-without-its-ending-is-owed-only-that, a-finished-thread-turn-reports-that-it-finished-after-the-restart, a-stop-of-a-finished-turn-after-the-restart-says-it-was-over
 
 ### Rules that arrive with the code
 
@@ -246,7 +246,7 @@ step at a time through the crate, and compares the answers after every step, wit
 - **Liveness and an unsaved decline** cannot be given to `owed_turn_ids`, so the test
   hands production the record it reads the same way. The test file says which.
 - **The old code's answers** are in `fates.fixture.txt`, written before it went, and
-  changed since only for EMBED-017 and for records production cannot write. The
+  changed since only for EMBED-017, EMBED-018 and records production cannot write. The
   two wide runs take minutes and are run by hand when either side changes.
 - **Named cases** are tests in
   [`tests/messages.rs`](../../../crates/nessa-agent-core/tests/messages.rs).
@@ -254,17 +254,23 @@ step at a time through the crate, and compares the answers after every step, wit
 Two of the old answers were wrong and have changed since:
 
 - A steered message that the agent did not take, and that waited in the queue when
-  the host stopped, was never sent. It is owed now ([EMBED-017](#requirements)). Its
-  saved receipt says so: an acknowledged receipt without the edge that says it joined
-  is written only when the message was queued. If its receipt was not saved, or says
-  that the audit or a save failed, nobody can tell, and it is not sent again.
+  the host stopped, was never sent. It is owed now ([EMBED-017](#requirements)). The
+  queue's saved history says it was taken in, which happens only when the agent did
+  not take the steer; a caller that asks what became of its message is answered from
+  the same fact. A steer without it is not sent again, because the agent may hold it.
+  Unlike a queued message it is dropped once a later message has gone past it. An old
+  chat may hold steers lost long ago, and an instruction that old must not run by
+  itself.
 - A turn that had finished could run a second time. The case suspected first, the
   host's own stop written over a known result, cannot be saved: production keeps the
   first outcome and the domain refuses that ending beside it. The comparison keeps
-  the outcome too now. A real case was found beside it: the agent's report is saved
-  before the turn's result, and a process that died between the two left a turn that
-  looked cut off. Recovery now writes the result and ending down and does not run it
-  ([EMBED-018](#requirements)). It is listed as owed until then.
+  the outcome too now. A real case was found beside it: the agent's last
+  event, its report, the turn's result and its ending are four saves, and a process
+  that died after the first or second left a turn that looked cut off. The crate
+  knows a third thing to owe now, `Owing::Finish`: the result and ending are written
+  down and nothing is sent ([EMBED-018](#requirements)). What the agent said is read
+  in one place, the domain's `InvocationHistory::agent_outcome`. The turn stays
+  listed until both are saved, so a second crash loses nothing.
 
 Ports get their own answers and never see an operation's error. An audit sink
 answers `EvidenceFault::Audit`. The store answers `StorageError`, and its save
