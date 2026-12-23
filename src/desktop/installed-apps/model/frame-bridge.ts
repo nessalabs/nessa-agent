@@ -1,3 +1,4 @@
+import type { Applied } from "@nessa/client"
 import type { AppViewPlace } from "../../workspace/model/app-view"
 import { tabAskOf, tabKindsOf, tabMethod, type TabAsk, type TabKind } from "./app-tabs"
 
@@ -85,7 +86,7 @@ export type BridgeAnswer =
       readonly code: string
       readonly message?: string
       readonly details?: unknown
-      readonly applied: "no" | "unknown"
+      readonly applied: Applied
     }
 
 export type BridgeEffect =
@@ -165,7 +166,7 @@ function withinLimits(state: BridgeState, call: FrameCall): boolean {
 function refuse(
   call: FrameCall,
   code: BridgeRefusal,
-  applied: "no" | "unknown" = "no",
+  applied: Applied = "no",
 ): readonly BridgeEffect[] {
   return answerTo(call, { kind: "error", code, applied })
 }

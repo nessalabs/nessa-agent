@@ -320,6 +320,7 @@ document.querySelector("#start")?.addEventListener("click", async () => {
 | Member | What it does |
 | --- | --- |
 | `client` | This client, ready at once. `appRecords` keeps the plugin's own data; writing a key at another revision than `ifRevision` is refused `app_record_conflict`. |
+| `calls` | The calls a plugin may make, [by topic](#calls-by-topic). For now beside `client`, whose place they take when our own plugins move. |
 | `refusal` | The code a call was refused with, whichever error it rejected with. Undefined when nothing refused it. |
 | `context`, `onContext` | The page's view, place and project; `projectId` is absent until the window has read the plugin's setup. A subscriber is given the current one, then each change. |
 | `onCommand` | A command of the plugin's that the person picked. One picked before anyone listened goes to the first listener. |
@@ -338,9 +339,9 @@ the window answers these:
 | Code | Did the call run? |
 | --- | --- |
 | `too_many_requests`, `request_too_large` | No. |
-| `app_session_closed` | Unknown. The next call opens a new session. |
+| `app_session_closed` | Unknown, or no when the error's `applied` says so. The next call opens a new session. |
 | `app_unavailable` | Unknown for a call already out. The plugin was removed or blocked. |
-| `unavailable` | Unknown. It may have run out of time and still run. |
+| `unavailable` | Unknown, or no when the error's `applied` says so. It may have run out of time and still run. |
 
 `artifacts` reads and changes artifacts as far as the plugin's permissions reach:
 its project's with `artifacts.read` or `artifacts.change`, all the person's with

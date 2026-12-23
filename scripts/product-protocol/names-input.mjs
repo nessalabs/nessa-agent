@@ -72,6 +72,9 @@ export function namesInput() {
   const cedar = "crates/nessa-auth/src/adapters/cedar"
   const policies = read(`${cedar}/policies.cedar`)
   const product = "crates/nessa-gateway/src/product"
+  const byTopic = Object.fromEntries(
+    Object.entries(names.methods).map(([today, row]) => [row.client, today]),
+  )
   return {
     names,
     manifest,
@@ -93,7 +96,7 @@ export function namesInput() {
     calls: new Map(
       Object.entries(names.callers).map(([caller, { file }]) => [
         caller,
-        callsIn(read(file), methods, flatCalls),
+        callsIn(read(file), methods, flatCalls, byTopic),
       ]),
     ),
   }

@@ -9,6 +9,9 @@ import type { PageLink } from "./page-link.js"
 
 const windowPeer: Peer = { gatewayId: "", organizationId: "", principalId: "" }
 
+const closedByPage = () =>
+  new NessaConnectionClosedError(1000, "client closed connection")
+
 export class PageSession implements ClientSession, Connection {
   readonly ready = undefined
   readonly url = undefined
@@ -53,19 +56,21 @@ export class PageSession implements ClientSession, Connection {
       params: JSON.parse(JSON.stringify(requestParams(params))) as unknown,
       ...(atLeastMs === undefined ? {} : { atLeastMs }),
     }
+    const runId = this.link.newId()
+    if (this.value.status === "closed") {
+      hear({ type: "not_sent", reason: "not_connected", error: closedByPage() })
+      return { runId, forget: () => {} }
+    }
     const once = (news: SendNews) => {
+      if (this.owed.delete(once)) hear(news)
+    }
+    const forget = () => {
+      this.link.forget(runId)
       this.owed.delete(once)
-      hear(news)
     }
-    const asked = this.link.send(pageMessages.call, call, once)
+    this.link.send(runId, pageMessages.call, call, once)
     this.owed.add(once)
-    return {
-      runId: asked.id,
-      forget: () => {
-        asked.forget()
-        this.owed.delete(once)
-      },
-    }
+    return { runId, forget }
   }
 
   onChange(handler: () => void): () => void {
@@ -89,14 +94,13 @@ export class PageSession implements ClientSession, Connection {
 
   close(): void {
     if (this.value.status === "closed") return
-    const error = new NessaConnectionClosedError(1000, "client closed connection")
+    const error = closedByPage()
     this.value = Object.freeze({ status: "closed", error })
     const told = [
       ...[...this.owed].map((hear) => () => hear({ type: "lost", error })),
       ...[...this.observers].map((observer) => () => observer(this.value)),
       ...[...this.closers].map((closer) => () => closer(error)),
     ]
-    this.owed.clear()
     this.observers.clear()
     this.closers.clear()
     for (const tell of told) {

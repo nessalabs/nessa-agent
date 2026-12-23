@@ -69,6 +69,27 @@ export function lastingConnectionContract(name: string, make: LastingHarness): v
       ])
     })
 
+    it("tells a send its first news only, whichever comes first", () => {
+      const { connection, answer, close } = make()
+      const sender = senderOf(connection.look())
+      const heard: string[] = []
+      const first = sender.send("a", {}, ({ type }) => heard.push(`first ${type}`))
+      const second = sender.send("b", {}, ({ type }) => heard.push(`second ${type}`))
+      answer(first.runId, {})
+      close()
+      answer(second.runId, {})
+      expect(heard).toEqual(["first answered", "second lost"])
+    })
+
+    it("tells a send after closing that it was not sent", () => {
+      const { connection, close } = make()
+      const sender = senderOf(connection.look())
+      close()
+      const heard: SendNews[] = []
+      sender.send("a", {}, (news) => heard.push(news))
+      expect(heard).toMatchObject([{ type: "not_sent", reason: "not_connected" }])
+    })
+
     it("tells nothing about a send that was forgotten, answered or closed", () => {
       const { connection, answer, close } = make()
       const heard: string[] = []

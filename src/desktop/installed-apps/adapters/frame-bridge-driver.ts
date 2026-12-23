@@ -2,6 +2,7 @@ import {
   NessaConnectionClosedError,
   NessaRequestTooLargeError,
   NessaRpcError,
+  NessaSessionUnavailableError,
   pageMessages,
   type PageCommand,
   type PageContext,
@@ -67,7 +68,11 @@ function refusalOf(cause: unknown): Extract<BridgeAnswer, { kind: "error" }> {
       message: cause.message,
       applied: "no",
     }
-  return { kind: "error", code: "unavailable", applied: "unknown" }
+  return {
+    kind: "error",
+    code: "unavailable",
+    applied: cause instanceof NessaSessionUnavailableError ? "no" : "unknown",
+  }
 }
 
 export function frameAnswer(id: string | number, answer: BridgeAnswer): unknown {

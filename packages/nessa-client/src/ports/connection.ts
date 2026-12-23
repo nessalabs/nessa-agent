@@ -21,7 +21,7 @@ export interface RequestSender {
     method: string,
     params: unknown,
     hear: (news: SendNews) => void,
-    longerWaitMs?: number,
+    atLeastMs?: number,
   ): Sent
 }
 

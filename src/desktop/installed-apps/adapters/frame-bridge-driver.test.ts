@@ -3,6 +3,7 @@ import {
   NessaConnectionClosedError,
   NessaRequestTooLargeError,
   NessaRpcError,
+  NessaSessionUnavailableError,
 } from "@nessa/client"
 import {
   appSessions,
@@ -325,6 +326,7 @@ describe("what a page's client needs of the bridge", () => {
   it.each([
     [new NessaConnectionClosedError(1006, "lost"), "app_session_closed", "unknown"],
     [new AppSessionClosed(), "app_session_closed", "no"],
+    [new NessaSessionUnavailableError(), "unavailable", "no"],
     [new NessaRpcError("busy", "Busy"), "busy", "unknown"],
     [new Error("timed out"), "unavailable", "unknown"],
   ] as const)(

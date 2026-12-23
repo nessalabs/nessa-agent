@@ -1,11 +1,10 @@
+import { appliedOf } from "../domain/model/call.js"
 import type { PagePort } from "../ports/page-port.js"
 import { NessaRpcError } from "../ports/rpc-error.js"
 
 export type PageAnswer =
   | { readonly type: "answered"; readonly payload: unknown }
   | { readonly type: "refused"; readonly error: NessaRpcError }
-
-export type PageAsk = { readonly id: string; forget(): void }
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null
@@ -17,8 +16,13 @@ function refusal(error: unknown): NessaRpcError {
   const data = record(record(error)?.data)
   const code = typeof data?.code === "string" ? data.code : "unavailable"
   const message = typeof data?.message === "string" ? data.message : code
-  const applied = data?.applied === "no" ? "no" : "unknown"
-  return new NessaRpcError(code, message, data?.details, undefined, applied)
+  return new NessaRpcError(
+    code,
+    message,
+    data?.details,
+    undefined,
+    appliedOf(data?.applied),
+  )
 }
 
 export class PageLink {
@@ -30,16 +34,27 @@ export class PageLink {
     port.listen((data) => this.receive(data))
   }
 
-  send(method: string, params: unknown, hear: (answer: PageAnswer) => void): PageAsk {
-    const id = `nessa-client-${++this.asked}`
+  newId(): string {
+    return `nessa-client-${++this.asked}`
+  }
+
+  send(
+    id: string,
+    method: string,
+    params: unknown,
+    hear: (answer: PageAnswer) => void,
+  ): void {
     this.port.post({ jsonrpc: "2.0", id, method, params })
     this.waiting.set(id, hear)
-    return { id, forget: () => this.waiting.delete(id) }
+  }
+
+  forget(id: string): void {
+    this.waiting.delete(id)
   }
 
   ask(method: string, params: unknown): Promise<unknown> {
     return new Promise((resolve, reject) => {
-      this.send(method, params, (answer) =>
+      this.send(this.newId(), method, params, (answer) =>
         answer.type === "answered" ? resolve(answer.payload) : reject(answer.error),
       )
     })

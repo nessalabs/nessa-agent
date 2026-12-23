@@ -22,7 +22,8 @@ Sources:
   method added to the client is in every page with nothing written for plugins.
 - The window relays as before ([PLUGIN-003](plugins.md)): on the app's own
   session, with Cedar's one decision at the gateway. The page's client keeps no
-  list of methods and checks no right. It never sees a credential.
+  list of methods and checks no right. What `nessa.calls` leaves out comes from
+  the manifest, and the gateway refuses it as well. It never sees a credential.
 - The rest of what a page and the window say to each other is beside the client:
   `context`, `onContext`, `onCommand`, `open`, `theme`, `onTheme`. The names on the
   wire have one owner, `pageMessages` in `@nessa/client`, which the window reads.
@@ -55,6 +56,9 @@ Sources:
   `conversation.peek`, which is not open to an app.
 - `client.productSession` throws, since the page has no handshake of its own.
 - An upload or an MCP app's resource needs the network, which a page has not.
+- The window holds 16 calls of a page at a time. A call that the page gave up on, by
+  its time limit or a cancel, keeps its place until the gateway answers or the
+  window's own limit passes, because the page has no way to call it back.
 - The client adds about 590 KB of script to each page, parsed as it opens. A test holds it
   under a limit ([CALL-009](../client/calls.md)).
 
@@ -94,8 +98,9 @@ Sources:
   ([GROUPS-006](../client/groups.md)), and each keeps the rules of every call
   ([calls](../client/calls.md)) over the page's session. A refusal says whether the
   change may have happened: as the gateway said, `no` when the window never sent
-  it on, and `unknown` when the window sent it and lost the answer.
-  Required scenarios: call-is-relayed, request-id-in-the-page, wait-reaches-the-window, refusal-says-applied, close-ends-the-calls, page-works-through-the-calls
+  it on, and `unknown` when it was sent and the answer lost, or when the window
+  cannot tell whether it left.
+  Required scenarios: call-is-relayed, request-id-in-the-page, wait-reaches-the-window, window-waits-as-usual, refusal-says-applied, close-ends-the-calls, page-works-through-the-calls
 
 ## Order
 
@@ -112,7 +117,8 @@ Sources:
 - PAGECLIENT-002, 003, 004, 005, 006, 007:
   `packages/nessa-client/src/entrances/page-client.test.ts`.
 - PAGECLIENT-008: the same file, the bridge's exhaustive check in
-  `src/desktop/installed-apps/model/frame-bridge.test.ts`, and
+  `src/desktop/installed-apps/model/frame-bridge.test.ts`,
+  `src/session/adapters/client/dev-session.test.ts`, and
   `verification/eval/desktop/stories/app-page-calls.ts`.
 - PAGECLIENT-001: `src/desktop/widgets/app/sandbox/page-client.test.ts` (the script
   as the window ships it, run in a page) and

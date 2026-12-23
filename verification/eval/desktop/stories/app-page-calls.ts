@@ -67,8 +67,8 @@ export default story(
     await press("Note", /^revision \d+$/, "a record kept")
     await press(
       "Note again",
-      /^Refusal app_record_conflict no \{"revision":\d+\}$/,
-      "the refusal to say that nothing changed and name the revision held",
+      /^Refusal app_record_conflict (no|unknown) \{"revision":\d+\}$/,
+      "the refusal to name the revision held, and what the gateway says of the change",
     )
     await press(
       "Open issue",

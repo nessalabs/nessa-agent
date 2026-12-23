@@ -9,6 +9,7 @@
  * string length), so a hostile frame cannot make the window hold more than
  * that for it.
  */
+import type { Applied } from "@nessa/client"
 
 /** A request's id: a JSON-RPC string or number, never `null`. */
 export type RequestId = string | number
@@ -196,7 +197,7 @@ export type Outgoing =
 interface Said {
   readonly message?: string
   readonly details?: unknown
-  readonly applied?: "no" | "unknown"
+  readonly applied: Applied
 }
 
 function refusalData(code: string, { message, details, applied }: Said): JsonObject {
@@ -205,7 +206,7 @@ function refusalData(code: string, { message, details, applied }: Said): JsonObj
     code,
     ...(message === undefined ? {} : { message }),
     ...(held === undefined ? {} : { details: held }),
-    ...(applied === undefined ? {} : { applied }),
+    applied,
   }
 }
 
@@ -221,7 +222,7 @@ export const refuse = (id: RequestId, code: ErrorCode, message: string): Outgoin
   error: { code, message },
 })
 
-export const refuseFor = (id: RequestId, reason: string, said: Said = {}): Outgoing => ({
+export const refuseFor = (id: RequestId, reason: string, said: Said): Outgoing => ({
   jsonrpc: "2.0",
   id,
   error: { code: errorCodes.refused, message: reason, data: refusalData(reason, said) },

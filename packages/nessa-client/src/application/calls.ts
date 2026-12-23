@@ -157,7 +157,7 @@ class Call {
         this.method,
         this.params,
         (news) => this.hear(news, send),
-        this.longerWaitMs(),
+        this.atLeastMs(),
       )
     } catch (cause) {
       this.release()
@@ -169,7 +169,7 @@ class Call {
     this.runId = sent.runId
   }
 
-  private longerWaitMs(): number | undefined {
+  private atLeastMs(): number | undefined {
     return this.timeoutMs > this.parts.timeoutMs ? Math.ceil(this.timeoutMs) : undefined
   }
 

@@ -336,7 +336,11 @@ describe("a press in the page (APPPANE-003)", () => {
       return post.mock.calls.map(([message]) => message)
     }
     const refused = (id: number, code: string) => [
-      { jsonrpc: "2.0", id, error: { code: -32000, message: code, data: { code } } },
+      {
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32000, message: code, data: { code, applied: "no" } },
+      },
     ]
     expect(ask(1)).toEqual(refused(1, "not_focused"))
     frame?.focus()
