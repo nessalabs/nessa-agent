@@ -39,11 +39,11 @@
 //! question and the write.
 use super::{ConversationCaller, HeldGrant, ReceiverBinding};
 use crate::domain::{Capabilities, ChannelId, Conversation, ConversationRefusal, Setting};
+use nessa_agent_domain::agent_execution::executions::Initiator;
 use nessa_auth::domain::{
     AppNamespace, Grant, MembershipRole, OrganizationId, Owner, OwnerRef, PrincipalId, Resource,
 };
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::domain::agent_execution::executions::Initiator;
 use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_session_view::view::{
     AskUndo, AutoPick, DecisionActor, DecisionSettings, OwnerAsk, OwnerAskKind, SettleKind,

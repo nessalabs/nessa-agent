@@ -18,8 +18,9 @@ use crate::domain::{
     ChannelDefaults, ChannelName, ChannelNotes, ChannelRefusal, ProviderSessionErasure,
 };
 use crate::infrastructure::{LocalChannelStore, LocalConversationStore};
-use nessa_sdk::application::agent_execution::providers::ApprovalMode;
-use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_agent_ports::agent_execution::providers::ApprovalMode;
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_session_store::RecordStorage;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_types::agents::AgentId;
 use std::collections::HashSet;
@@ -56,7 +57,7 @@ impl RecordingSource {
             execution_audit: Arc::new(crate::conversation_test_support::AcceptingAudit),
             reserved_output_tokens: 4096,
             readiness: None,
-            sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+            sandbox: nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
         }
     }
 
@@ -938,13 +939,13 @@ impl PlaceEraser {
 impl crate::application::ProviderSessionEraser for PlaceEraser {
     fn erase(
         &self,
-        _session: nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId,
+        _session: nessa_agent_domain::agent_execution::sessions::ExecutionSessionId,
     ) -> ConversationFuture<'_, ProviderSessionErasure> {
         self.ask(None)
     }
     fn erase_in(
         &self,
-        _session: nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId,
+        _session: nessa_agent_domain::agent_execution::sessions::ExecutionSessionId,
         place: AgentPlace,
     ) -> ConversationFuture<'_, ProviderSessionErasure> {
         self.ask(Some(place.folder))
@@ -1066,11 +1067,11 @@ async fn a_person_keeps_at_most_the_channels_the_rules_allow() {
 async fn owned_threads_use_channel_start_and_an_asked_access_but_no_channel_override() {
     use crate::application::AgentToolSource;
     use crate::infrastructure::DurableOwnershipAudit;
-    use nessa_sdk::application::agent_execution::commands::CreationFailure;
-    use nessa_sdk::application::agent_execution::subagents::{
+    use nessa_agent_engine::agent_execution::subagents::{
         LiveCapacity, OwnershipCoordinator, OwnershipDependencies,
     };
-    use nessa_sdk::infrastructure::session_storage::SqliteOwnershipStore;
+    use nessa_agent_ports::agent_execution::commands::CreationFailure;
+    use nessa_session_store::SqliteOwnershipStore;
     use std::time::Duration;
 
     for mode in [
@@ -1144,9 +1145,9 @@ async fn owned_threads_use_channel_start_and_an_asked_access_but_no_channel_over
             made_for: None,
             caller: caller("person", action),
             source: parent.clone(),
-            execution: nessa_sdk::domain::agent_execution::executions::ExecutionId::new("active")
+            execution: nessa_agent_domain::agent_execution::executions::ExecutionId::new("active")
                 .unwrap(),
-            lease: nessa_sdk::domain::agent_execution::leases::LeaseId::new("lease-1").unwrap(),
+            lease: nessa_agent_domain::agent_execution::leases::LeaseId::new("lease-1").unwrap(),
         };
         let child = new_id();
         let original = fixture
@@ -2705,7 +2706,7 @@ async fn spec_plugin_016_chats_in_an_apps_project_count_toward_what_the_app_may_
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn spec_plugin_016_work_a_restart_left_in_an_apps_project_chat_is_counted_and_stopped() {
-    use nessa_sdk::application::agent_execution::providers::{
+    use nessa_agent_ports::agent_execution::providers::{
         CleanupReport, CloseOutcome, ExecutionReport, ObservationFailure, ObservationFailureCause,
         ProviderExecutionReply, ProviderSessionState,
     };
@@ -2726,7 +2727,7 @@ async fn spec_plugin_016_work_a_restart_left_in_an_apps_project_chat_is_counted_
     let id = create_in(&fixture, app.as_str(), Some(&project))
         .await
         .unwrap();
-    let error = nessa_sdk::application::agent_execution::agents::AgentError::Deadline;
+    let error = nessa_agent_ports::agent_execution::agents::AgentError::Deadline;
     *fixture.source.factory.execution_reply.lock().unwrap() =
         Some(ProviderExecutionReply::Finished(ExecutionReport::new(
             Some(Err(error.clone())),
@@ -2812,7 +2813,7 @@ async fn spec_plugin_016_work_a_restart_left_in_an_apps_project_chat_is_counted_
 #[tokio::test]
 async fn spec_plugin_016_work_the_person_starts_in_an_apps_project_after_its_gate_is_seeded_is_counted_and_stopped(
 ) {
-    use nessa_sdk::application::agent_execution::providers::{
+    use nessa_agent_ports::agent_execution::providers::{
         CleanupReport, CloseOutcome, ExecutionReport, ObservationFailure, ObservationFailureCause,
         ProviderExecutionReply, ProviderSessionState,
     };
@@ -2841,7 +2842,7 @@ async fn spec_plugin_016_work_the_person_starts_in_an_apps_project_after_its_gat
         0
     );
     let id = create_in(&fixture, "person", Some(&project)).await.unwrap();
-    let error = nessa_sdk::application::agent_execution::agents::AgentError::Deadline;
+    let error = nessa_agent_ports::agent_execution::agents::AgentError::Deadline;
     *fixture.source.factory.execution_reply.lock().unwrap() =
         Some(ProviderExecutionReply::Finished(ExecutionReport::new(
             Some(Err(error.clone())),
@@ -2996,8 +2997,7 @@ async fn spec_plugin_011_deleting_an_apps_project_removes_it_and_only_its_chats(
         .unwrap();
     let mut left = Vec::new();
     for index in 1..=3 {
-        let id =
-            nessa_sdk::application::agent_execution::sessions::ArtifactId::from_bytes([index; 16]);
+        let id = nessa_agent_ports::agent_execution::sessions::ArtifactId::from_bytes([index; 16]);
         left.push(store.artifact(id).await.unwrap().is_some());
     }
     assert_eq!(
@@ -3097,7 +3097,7 @@ async fn spec_plugin_003_an_apps_issue_lead_is_the_persons_chat_made_for_the_app
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn spec_plugin_003_a_governed_apps_issue_lead_starts_before_its_gate_and_not_once_fenced() {
-    use nessa_sdk::application::agent_execution::commands::CreationFailure;
+    use nessa_agent_ports::agent_execution::commands::CreationFailure;
     let fixture = Fixture::new();
     fixture
         .service
@@ -3280,13 +3280,13 @@ struct Erased;
 impl crate::application::ProviderSessionEraser for Erased {
     fn erase(
         &self,
-        _session: nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId,
+        _session: nessa_agent_domain::agent_execution::sessions::ExecutionSessionId,
     ) -> ConversationFuture<'_, ProviderSessionErasure> {
         Box::pin(async { Ok(ProviderSessionErasure::Deleted) })
     }
     fn erase_in(
         &self,
-        _session: nessa_sdk::domain::agent_execution::sessions::ExecutionSessionId,
+        _session: nessa_agent_domain::agent_execution::sessions::ExecutionSessionId,
         _place: AgentPlace,
     ) -> ConversationFuture<'_, ProviderSessionErasure> {
         Box::pin(async { Ok(ProviderSessionErasure::Deleted) })
@@ -3574,7 +3574,7 @@ async fn spec_plugin_010_an_app_saves_an_artifact_for_the_person_in_a_chat_made_
     let record = &listing.versions[0];
     assert_eq!(
         record.source,
-        nessa_sdk::application::agent_execution::sessions::ArtifactSource::App { app: app_id() }
+        nessa_agent_ports::agent_execution::sessions::ArtifactSource::App { app: app_id() }
     );
     assert_eq!(record.author.principal_id(), "person");
     assert_eq!(record.file.media_type().as_str(), "text/markdown");
@@ -3841,7 +3841,7 @@ async fn spec_plugin_010_the_longest_save_request_is_kept_and_answered_again() {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn spec_plugin_010_a_save_refused_before_its_chat_says_why_and_leaves_no_chat() {
-    use nessa_sdk::application::agent_execution::commands::CreationFailure;
+    use nessa_agent_ports::agent_execution::commands::CreationFailure;
     let held = nessa_attachments::test_support::Fixture::new(
         nessa_attachments::application::AttachmentLimits::default(),
     );

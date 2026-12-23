@@ -35,21 +35,7 @@
 //! ([`LeaseHold::ends`]).
 use crate::timer::clock;
 use futures_util::FutureExt;
-use nessa_auth::application::ports::Clock;
-use nessa_sdk::application::agent_execution::{
-    agents::{Agent, AgentError, Close},
-    permissions::ActionContext,
-    providers::{
-        AgentProvider, ApprovalMode, CleanupReport, CloseOutcome, ExecutionEventStream,
-        HarnessHostIdentity, OpenedProviderSession, ProviderIdentity, ProviderObservationFuture,
-        ProviderOpenError, ProviderOpenFuture, ProviderOpenRequest, ResourceCleanup,
-    },
-    sessions::{
-        CurrentLease, CurrentLeaseState, LeaseCommit, LeaseRecord, LeaseRecordError, SessionManager,
-    },
-    traces::LocalTraceStore,
-};
-use nessa_sdk::domain::{
+use nessa_agent_domain::{
     agent_execution::{
         executions::ExecutionId,
         leases::{
@@ -62,6 +48,22 @@ use nessa_sdk::domain::{
     effective_capabilities::value_objects::EffectiveCapabilities,
     model_metadata::value_objects::EffortLevel,
 };
+use nessa_agent_engine::agent_execution::{
+    agents::{Agent, Close},
+    sessions::{LeaseCommit, LeaseRecordError, SessionManager},
+};
+use nessa_agent_ports::agent_execution::{
+    agents::AgentError,
+    permissions::ActionContext,
+    providers::{
+        AgentProvider, ApprovalMode, CleanupReport, CloseOutcome, ExecutionEventStream,
+        HarnessHostIdentity, OpenedProviderSession, ProviderIdentity, ProviderObservationFuture,
+        ProviderOpenError, ProviderOpenFuture, ProviderOpenRequest, ResourceCleanup,
+    },
+    sessions::{CurrentLease, CurrentLeaseState, LeaseRecord},
+    traces::LocalTraceStore,
+};
+use nessa_auth::application::ports::Clock;
 use std::{
     future::Future,
     pin::Pin,
@@ -381,7 +383,7 @@ struct FenceState {
 pub struct LeaseFence {
     input_files: Arc<
         std::sync::OnceLock<
-            Arc<dyn nessa_sdk::application::agent_execution::providers::InputFileResolver>,
+            Arc<dyn nessa_agent_ports::agent_execution::providers::InputFileResolver>,
         >,
     >,
     lease: LeaseId,
@@ -419,7 +421,7 @@ impl LeaseFence {
     }
     pub fn set_input_files(
         &self,
-        source: Arc<dyn nessa_sdk::application::agent_execution::providers::InputFileResolver>,
+        source: Arc<dyn nessa_agent_ports::agent_execution::providers::InputFileResolver>,
     ) {
         assert!(
             self.input_files.set(source).is_ok(),

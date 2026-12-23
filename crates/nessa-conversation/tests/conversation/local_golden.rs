@@ -27,15 +27,16 @@ use crate::infrastructure::{
     DurableConversationCreationAudit, DurableConversationDeletionAudit,
     DurableConversationFileLinkAudit, DurableExecutionAudit, LocalConversationStore,
 };
+use nessa_agent_domain::agent_execution::leases::{LeaseCleanup, LeaseEndCause, LeaseRevision};
+use nessa_agent_domain::agent_execution::sessions::SessionId;
+use nessa_agent_ports::agent_execution::sessions::RuntimeMessageCommitClock;
+use nessa_agent_ports::agent_execution::sessions::{
+    CurrentLease, LeaseRecord, MessageCommitClock, MessageCommitSleep, SessionStorage,
+};
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_sdk::application::agent_execution::sessions::{
-    CurrentLease, LeaseRecord, MessageCommitClock, MessageCommitSleep, SessionStorage,
-};
-use nessa_sdk::domain::agent_execution::leases::{LeaseCleanup, LeaseEndCause, LeaseRevision};
-use nessa_sdk::domain::agent_execution::sessions::SessionId;
-use nessa_sdk::infrastructure::session_storage::{RecordStorage, RuntimeMessageCommitClock};
+use nessa_session_store::RecordStorage;
 use nessa_session_view::view::ConversationMessageStatus;
 use nessa_types::agents::AgentId;
 use std::{
@@ -147,7 +148,7 @@ async fn run_local_conversation_while(root: &Path, hold_discovery: bool) -> Evid
                 reserved_output_tokens: 4096,
                 readiness: None,
                 sandbox:
-                    nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+                    nessa_agent_domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
             },
         )]),
         AgentId::CLAUDE,

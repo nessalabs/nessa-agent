@@ -430,7 +430,7 @@ async fn spec_embed_019_the_history_names_the_messages_that_were_never_sent() {
     let owed = agent.owed_turns().await.pop().unwrap();
     bounded(agent.resume_turn(&owed, resumer())).await.unwrap();
     let left_behind = ended_turns(&storage.snapshot());
-    assert_eq!(left_behind.unsent, [steer.clone()]);
+    assert_eq!(left_behind.unsent, std::slice::from_ref(&steer));
     assert!(!left_behind.resumable.contains(&steer));
     bounded(agent.close(actor())).await.unwrap();
 }

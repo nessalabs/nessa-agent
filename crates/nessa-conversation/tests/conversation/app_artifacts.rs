@@ -6,6 +6,7 @@ use crate::application::{
 };
 use crate::attachments::{ConversationHolds, RepositoryOwnership};
 use crate::domain::{Conversation, ConversationRole};
+use nessa_agent_ports::agent_execution::sessions::{ArtifactId, ArtifactSource};
 use nessa_artifacts::{
     application::{ArtifactStore, AuditAction},
     domain::CommentText,
@@ -15,7 +16,6 @@ use nessa_attachments::{
     domain::Attachment,
     test_support::Fixture as Attachments,
 };
-use nessa_sdk::application::agent_execution::sessions::{ArtifactId, ArtifactSource};
 
 struct Files {
     chats: Chats,

@@ -5,12 +5,12 @@ use crate::application::{
 use crate::domain::{
     Channel, ChannelDefaults, ChannelName, ChannelNotes, ChannelRequest, ChannelResources,
 };
+use nessa_agent_domain::common::value_objects::MediaType;
 use nessa_artifacts::{
     application::{Arranged, Artifact, WriteRequest},
     domain::{FolderId, Place, ProjectId},
 };
 use nessa_auth::domain::OwnerRef;
-use nessa_sdk::domain::common::value_objects::MediaType;
 use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 
 const APP: &str = "app:person:notes";
