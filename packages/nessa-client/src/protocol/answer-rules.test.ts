@@ -522,8 +522,9 @@ const cases: readonly Case[] = [
   [
     "credential.list",
     { after: "a" },
-    { credentials: [credential], next: "b" },
+    { credentials: [credential], outdated: ["b"], next: "b" },
     {
+      "names an outdated credential it does not list": { outdated: ["c"] },
       "goes back": { credentials: [{ ...credential, id: "A" }], next: "A" },
       "continues from another place": { next: "c" },
       "grants another organization": { credentials: [strangersGrant] },

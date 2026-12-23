@@ -399,7 +399,7 @@ async fn approval_stages_pairs_and_publishes_a_device_credential() {
         session.context().principal_id(),
         &PrincipalId::new("owner").unwrap()
     );
-    assert!(allows(&fixture, &session, "conversation.read").await);
+    assert!(allows(&fixture, &session, "sessions.history").await);
     assert!(!allows(&fixture, &session, "credential.manage").await);
     assert!(!allows(&fixture, &session, "sessions.change").await);
     claimed.finish(&fixture).await;

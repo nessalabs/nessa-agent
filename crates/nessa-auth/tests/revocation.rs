@@ -94,7 +94,7 @@ impl Fixture {
                 audience_id: "gateway".into(),
                 issued_at: 20,
                 expires_at: Some(100),
-                grants: vec![grant("conversation.read")],
+                grants: vec![grant("sessions.history")],
             })
             .unwrap()
     }
@@ -169,7 +169,7 @@ fn both_actual_supersessions_preserve_cause_actor_and_replacement() {
                         "panel",
                         "first".into(),
                         "surface-one".into(),
-                        vec!["server.read".into()],
+                        vec!["machines.read".into(), "agents.read".into()],
                         20,
                         None,
                     )
@@ -180,7 +180,7 @@ fn both_actual_supersessions_preserve_cause_actor_and_replacement() {
                         "panel",
                         "second".into(),
                         "surface-two".into(),
-                        vec!["server.read".into()],
+                        vec!["machines.read".into(), "agents.read".into()],
                         30,
                         None,
                     )

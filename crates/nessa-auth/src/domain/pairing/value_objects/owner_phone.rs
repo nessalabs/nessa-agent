@@ -104,16 +104,6 @@ impl OwnerPhoneRequest {
             capabilities,
         })
     }
-    /// The same request as a phone signed it before each kind of work had its own
-    /// permission. For reading a recorded request back only: a new one is always
-    /// made by [`Self::new`].
-    pub(crate) fn into_signed_before(self) -> Result<Self, PairingError> {
-        let capabilities = ConsentClass::retired_phone_grants(&self.source.resource)?;
-        Ok(Self {
-            capabilities,
-            ..self
-        })
-    }
     /// Validate the authenticated advertised numeric destination before a
     /// permanent device key exists. `new` uses this same endpoint owner.
     /// A unicast host excludes IPv4 this-network/broadcast and IPv6 link-local:
@@ -153,10 +143,6 @@ impl OwnerPhoneRequest {
     /// Permanent key independently verified by this request's signature.
     pub fn device_key(&self) -> DeviceKey {
         self.device_key
-    }
-    /// What the phone signed for, in order.
-    pub(crate) fn capabilities(&self) -> &[Grant] {
-        &self.capabilities
     }
     /// Compare complete disclosed scope through the canonical consent owner.
     /// Public invitation/attempt/expiry remain the separately retained lineage.

@@ -409,7 +409,7 @@ async fn browser_session_reads_current_membership_role_grants_and_revision() {
         100,
         Some(200),
         vec![Grant::new(
-            Action::new("server.read").unwrap(),
+            Action::new("machines.read").unwrap(),
             Resource::new(
                 OrganizationId::new("organization").unwrap(),
                 ResourceId::new("gateway-resource").unwrap(),

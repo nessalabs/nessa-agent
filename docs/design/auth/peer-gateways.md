@@ -27,7 +27,7 @@ The map's rules are in
 
 Device pairing lets a phone enroll with a one-use code. What it issues is a
 credential that **acts as the owner**: the credential's principal is the
-owner's, and it holds `conversation.read`. That is right for the owner's own
+owner's, and it holds `sessions.history` and `artifacts.read`. That is right for the owner's own
 phone and wrong for another gateway, which is another party: a friend's Nessa,
 or a second machine whose reads the owner wants to see and limit on their own.
 
@@ -53,7 +53,7 @@ peers):
 | | Device (`gateway-conversation-read`) | Peer gateway (`peer-gateway-conversation-read`) |
 |---|---|---|
 | Enrollment | One-use code, OPAQUE over TLS with raw public keys, owner approves the exact key | The same, on the same listener |
-| Grant asked for | `conversation.read` on this gateway | The same |
+| Grants asked for | `sessions.history` and `artifacts.read` on this gateway | The same |
 | Credential names | The owner | `gateway:<key in hex>`, a principal of kind `gateway`, member of the owner's organization |
 | Credential proof | Bound to the key pairing pinned | The same |
 | Revocation | `credential.revoke` or cancelling the Active pairing | The same |
@@ -75,10 +75,10 @@ handed a peer's code does not become a gateway principal.
 - **What a principal kind can hold** is the Cedar action `credential.hold`
   in nessa-auth's policy bundle, asked through the `GrantPolicyEvaluator`
   port. Each policy permits one list of grants for some kinds: `hold.peer`
-  lets a gateway hold `conversation.read` and, since slice I,
+  lets a gateway hold `sessions.history` and `artifacts.read` and, since slice I,
   `environment.serve`, and nothing else; `hold.person` lets a person, agent
-  or integration hold `server.read`, `credential.manage`, `conversation.read`
-  and the permissions of a person's own work, never `environment.serve`. A
+  or integration hold `credential.manage`, and the
+  permissions of a person's own reading and work, never `environment.serve`. A
   grant no permit lists is refused, so a gateway can never hold
   `sessions.change` (admitting commands into a conversation and answering
   its approvals) or `credential.manage` (holding credentials and pairing,
@@ -162,7 +162,7 @@ sequenceDiagram
     GW->>GW: claim the peer's key
     Owner->>GW: pairing.approve (exact key)
     GW->>GW: stage, pair receiver, publish
-    GW->>GW: credential names gateway:<key hex> (kind gateway, member), grant conversation.read, bound to the key
+    GW->>GW: credential names gateway:<key hex> (kind gateway, member), grants sessions.history and artifacts.read, bound to the key
     Peer->>GW: status (pinned)
     GW-->>Peer: Active {credential, receiver, epoch}
     Peer->>GW: openProduct, session.authenticate
@@ -197,7 +197,7 @@ pairing.create {"enrollee":"environment"} -> a gateway that serves as an environ
 
 | | Peer gateway (`peer-gateway-conversation-read`) | Environment (`peer-gateway-environment-serve`) |
 |---|---|---|
-| Grant asked for | `conversation.read` on this gateway | `environment.serve` on this gateway |
+| Grants asked for | `sessions.history` and `artifacts.read` on this gateway | `environment.serve` on this gateway |
 | Credential names | `gateway:<key in hex>` | The same principal |
 | Owner must hold | `credential.manage` and the read | `credential.manage` only |
 
@@ -483,7 +483,7 @@ catalogue is now followed, with a change source of its own.
   list unchanged.
 - **A surface follows it** with `agents.follow`, one source of the
   [follow engine](../../../design/features/gateway/following.md) (rules FOLLOW-022 and
-  FOLLOW-023, which name the checks). It asks `server.read`, as `agents.list`
+  FOLLOW-023, which name the checks). It asks `agents.read`, as `agents.list`
   does, which a peer gateway's credential never holds, and it moves nothing of
   the conversation catalogue.
 
@@ -1074,7 +1074,7 @@ Each row has at least one test.
 
 | Row | State and input | Result | Test |
 |---|---|---|---|
-| H1 | The owner creates a peer invitation; a peer claims it; the owner approves its key | Same enrollment and listener; the credential names `gateway:<key hex>`, kind `gateway`, an active member, holding only `conversation.read`, bound to that key; the record and the client's file keep the class | `owner_route_creates_a_peer_gateway_invitation`; `a_peer_enrollment_issues_a_gateway_principal_bound_to_its_key`; `an_enrollment_record_keeps_its_class`; `the_class_decides_which_principal_a_credential_names` |
+| H1 | The owner creates a peer invitation; a peer claims it; the owner approves its key | Same enrollment and listener; the credential names `gateway:<key hex>`, kind `gateway`, an active member, holding only `sessions.history` and `artifacts.read`, bound to that key; the record and the client's file keep the class | `owner_route_creates_a_peer_gateway_invitation`; `a_peer_enrollment_issues_a_gateway_principal_bound_to_its_key`; `an_enrollment_record_keeps_its_class`; `the_class_decides_which_principal_a_credential_names` |
 | H2 | A client given an invitation for the other kind of party, or a client that relabels the class | Refused `OtherEnrollee` at the first reply, no attempt charged, nothing saved, the invitation still open; a relabelled class does not complete the PAKE; the wire carries the class as sent | `a_client_refuses_an_invitation_for_another_kind_of_party`; `a_relabelled_enrollment_class_does_not_complete_the_pake`; `the_enrollment_class_is_carried_and_never_changes_in_transit` |
 | H3 | A paired peer authenticates and reads before anything is shared with it | `ready` as its own principal; its catalogue head is zero, so it has nothing to page; `conversation.list` is `forbidden` | `a_peer_gateway_pairs_as_its_own_principal_and_reads_nothing_ungranted` |
 | H4 | A gateway principal with a work permission or `credential.manage`, an admin membership, a bearer credential, a credential naming another principal, or a peer record that lost its class | Refused on open and never written | `which_grants_each_kind_may_hold`; `a_gateway_principal_holds_only_what_pairing_issued_it` |
