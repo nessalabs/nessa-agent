@@ -35,7 +35,8 @@ use nessa_protocol::pairing::{
     wire::{encode_request, NativePairingRequest},
     EnrollmentChannel, FrameReader, MAX_PROTECTED_REQUEST_BYTES, MAX_PROTECTED_RESPONSE_BYTES,
 };
-use nessa_sdk::application::agent_execution::{
+use nessa_sdk::session_storage::RecordStorage;
+use nessa_sdk::{
     executions::{ExecutionEvent, ExecutionRequest, ExecutionUpdate},
     permissions::ActionContext,
     providers::ProviderIdentity,
@@ -44,12 +45,11 @@ use nessa_sdk::application::agent_execution::{
         SubmissionAcknowledgement,
     },
 };
-use nessa_sdk::domain::agent_execution::{
+use nessa_sdk::{
     executions::{ExecutionId, ExecutionOutcome, Initiation, MessageChunk, SubmissionMode},
     prompts::{PromptText, UserMessage},
     sessions::{ExecutionSessionId, ProviderContext, SessionId},
 };
-use nessa_sdk::infrastructure::session_storage::RecordStorage;
 use nessa_server::conversation::application::ConversationRepository;
 use nessa_server::conversation::domain::Conversation;
 use nessa_server::conversation::domain::Creation;

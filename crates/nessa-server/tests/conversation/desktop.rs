@@ -1,5 +1,5 @@
 use super::*;
-use nessa_sdk::application::agent_execution::providers::ExecutableUseSnapshot;
+use nessa_sdk::providers::ExecutableUseSnapshot;
 #[cfg(unix)]
 use std::os::unix::fs::{symlink, PermissionsExt};
 

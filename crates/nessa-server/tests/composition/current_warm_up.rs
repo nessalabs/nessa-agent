@@ -12,13 +12,13 @@ use crate::{
     conversation::application::ConversationAgent,
     conversation_test_support::{AcceptingAudit, Provider, ProviderFactory, TestClock},
 };
-use nessa_sdk::application::agent_execution::providers::HarnessHostIdentity;
+use nessa_sdk::providers::HarnessHostIdentity;
 use nessa_sdk::{
-    application::agent_execution::providers::{
+    models::EffectiveCapabilities,
+    providers::{
         AgentProvider, CleanupFuture, CleanupReport, ProviderCleanup, ProviderIdentity,
         ProviderOpenError, ProviderOpenFuture, ProviderOpenRequest,
     },
-    domain::effective_capabilities::value_objects::EffectiveCapabilities,
 };
 use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -106,9 +106,7 @@ impl ProviderCleanup for RetainedCleanup {
     fn retry_cleanup(&self) -> CleanupFuture<'_> {
         Box::pin(async move {
             self.calls.fetch_add(1, Ordering::SeqCst);
-            CleanupReport::unconfirmed(
-                nessa_sdk::application::agent_execution::agents::AgentError::CleanupUncertain,
-            )
+            CleanupReport::unconfirmed(nessa_sdk::agents::AgentError::CleanupUncertain)
         })
     }
 }
@@ -128,9 +126,7 @@ impl AgentProvider for RetainedOpenProvider {
     fn open(&self, _request: ProviderOpenRequest) -> ProviderOpenFuture<'_> {
         Box::pin(async move {
             Err(ProviderOpenError::with_cleanup(
-                nessa_sdk::application::agent_execution::agents::AgentError::Protocol(
-                    "open failed".into(),
-                ),
+                nessa_sdk::agents::AgentError::Protocol("open failed".into()),
                 self.cleanup.clone(),
             ))
         })
@@ -147,7 +143,7 @@ fn agent(factory: Arc<ProviderFactory>, model: &'static str) -> ConversationAgen
         execution_audit: Arc::new(AcceptingAudit),
         reserved_output_tokens: 4096,
         readiness: None,
-        sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+        sandbox: nessa_sdk::leases::SandboxProfiles::HARNESS_DEFAULT,
     }
 }
 
@@ -265,7 +261,7 @@ async fn uncertain_cleanup_retains_the_lane_without_starting_a_waiting_fingerpri
         execution_audit: Arc::new(AcceptingAudit),
         reserved_output_tokens: 4096,
         readiness: None,
-        sandbox: nessa_sdk::domain::agent_execution::leases::SandboxProfiles::HARNESS_DEFAULT,
+        sandbox: nessa_sdk::leases::SandboxProfiles::HARNESS_DEFAULT,
     };
     let second_factory = Arc::new(ProviderFactory::default());
     let second = agent(second_factory.clone(), "second");

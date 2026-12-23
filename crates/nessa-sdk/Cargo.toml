@@ -30,6 +30,7 @@ postgres = ["sessions", "nessa-session-store/postgres"]
 nessa-acp = { path = "../nessa-acp", optional = true }
 nessa-agent-domain = { path = "../nessa-agent-domain" }
 nessa-agent-engine = { path = "../nessa-agent-engine" }
+nessa-agent-ports = { path = "../nessa-agent-ports" }
 nessa-mcp-client = { path = "../nessa-mcp-client", optional = true }
 nessa-session-records = { path = "../nessa-session-records", optional = true }
 nessa-session-store = { path = "../nessa-session-store", optional = true }
