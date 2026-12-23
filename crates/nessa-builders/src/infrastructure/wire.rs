@@ -69,8 +69,8 @@ fn refusal(refusal: Refusal) -> PagesProblem {
 fn problem(error: CallError, change: bool) -> PagesProblem {
     let applied = error.applied();
     match error.into_problem() {
-        CallProblem::SignInRequired => PagesProblem::NotConnected,
         _ if change && applied == Applied::Unknown => PagesProblem::Unconfirmed,
+        CallProblem::SignInRequired => PagesProblem::NotConnected,
         CallProblem::Refused(refused) => refusal(*refused),
         CallProblem::RefusedWithUnknownCode(_) | CallProblem::CannotBeSent => PagesProblem::Refused,
         CallProblem::SignInEnded => PagesProblem::NotConnected,

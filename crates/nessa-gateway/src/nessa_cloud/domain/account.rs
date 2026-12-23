@@ -8,9 +8,6 @@ pub const MAX_EXPIRES_AT_SECONDS: u64 = 9_007_199_254_740_991;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CloudProblem {
-    Account,
-    Name,
-    Email,
     Tier,
     Token,
 }
@@ -52,26 +49,8 @@ pub struct CloudAccount {
 }
 
 impl CloudAccount {
-    pub fn new(
-        id: String,
-        name: Option<String>,
-        email: Option<String>,
-    ) -> Result<Self, CloudProblem> {
-        Ok(Self {
-            id: strict_bounded(id, MAX_ACCOUNT_BYTES, CloudProblem::Account)?,
-            name: name
-                .map(|name| strict_bounded(name, MAX_NAME_BYTES, CloudProblem::Name))
-                .transpose()?,
-            email: email
-                .map(|email| strict_bounded(email, MAX_EMAIL_BYTES, CloudProblem::Email))
-                .transpose()?,
-        })
-    }
-
     pub fn of(id: &str, name: Option<String>, email: Option<String>) -> Self {
-        let shown = |text: Option<String>, most| {
-            text.and_then(|text| strict_bounded(text, most, CloudProblem::Name).ok())
-        };
+        let shown = |text: Option<String>, most| text.filter(|text| is_shown_whole(text, most));
         Self {
             id: id.to_owned(),
             name: shown(name, MAX_NAME_BYTES),
@@ -161,17 +140,9 @@ impl ConnectEnd {
     }
 }
 
-fn strict_bounded(
-    value: String,
-    max_bytes: usize,
-    problem: CloudProblem,
-) -> Result<String, CloudProblem> {
-    if value.is_empty()
-        || value.len() > max_bytes
-        || value.trim() != value
-        || value.chars().any(char::is_control)
-    {
-        return Err(problem);
-    }
-    Ok(value)
+fn is_shown_whole(text: &str, max_bytes: usize) -> bool {
+    !text.is_empty()
+        && text.len() <= max_bytes
+        && text.trim() == text
+        && !text.chars().any(char::is_control)
 }

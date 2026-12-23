@@ -10,7 +10,7 @@ use nessa_auth::application::ports::Clock;
 use nessa_device_pairing::infrastructure::HostMachineName;
 use nessa_gateway::nessa_cloud::{
     account_key::{
-        application::{KnownDevices, ThisDevice},
+        application::KnownDevices,
         infrastructure::{DurableAccountKeyAudit, KeyClock, ReadersOnceKnown},
     },
     application::HeldConnections,
@@ -77,15 +77,12 @@ pub(super) fn compose(inputs: Inputs<'_>) -> AccountKey {
     }));
     let keeper = Arc::new(AccountKeeper::new(keys.clone(), signed_in.clone()));
     tokio::spawn(AccountKeeper::run(Arc::downgrade(&keeper)));
-    let this = ThisDevice {
-        machine: Arc::new(HostMachineName),
-        platform: NessaCloudDirectory::platform(),
-    };
+    let machine = Arc::new(HostMachineName);
     AccountKey {
         routes: Arc::new(AccountKeyRoutes {
             keeper,
             codes,
-            devices: Arc::new(KnownDevices::new(this, devices, connections, clock)),
+            devices: Arc::new(KnownDevices::new(machine, devices, connections, clock)),
         }),
         keys,
         readers,

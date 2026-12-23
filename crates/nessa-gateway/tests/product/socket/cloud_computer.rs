@@ -29,7 +29,7 @@ use nessa_cloud_client::stand_in::StandInCloud as StandInDevices;
 use nessa_cloud_client::{CallError, CloudClient, DeviceToken, ServiceAddress, SystemEntropy};
 use nessa_cloud_contract::{Device, DeviceKind, DeviceList};
 
-use crate::nessa_cloud::account_key::application::{KnownDevices, ThisDevice};
+use crate::nessa_cloud::account_key::application::{KnownDevices};
 use crate::nessa_cloud::account_key::infrastructure::{
     DurableAccountKeyAudit, KeyClock, ReadersOnceKnown,
 };
@@ -342,12 +342,8 @@ impl Computer {
         }));
         let keeper = Arc::new(AccountKeeper::new(keys, signed_in.clone()));
         let names = Arc::new(Names::default());
-        let this = ThisDevice {
-            machine,
-            platform: "macos",
-        };
         let devices = Arc::new(KnownDevices::new(
-            this,
+            machine,
             names.clone(),
             HeldConnections {
                 signed_in: signed_in.clone(),

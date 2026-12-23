@@ -1,10 +1,10 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
-    sync::{mpsc, oneshot},
+    sync::{mpsc, oneshot, Semaphore},
 };
 
 use crate::nessa_cloud::application::{
@@ -15,6 +15,10 @@ pub const CALLBACK_PATH: &str = "/nessa-cloud/callback";
 const REQUEST_LIMIT: usize = 16 * 1024;
 const HEAD_DEADLINE: Duration = Duration::from_secs(10);
 const PAGE_DEADLINE: Duration = Duration::from_secs(60);
+const ACCEPTS_AGAIN_AFTER: Duration = Duration::from_millis(100);
+const VISITS_AT_ONCE: usize = 16;
+
+type Arrival = (CloudCallbackQuery, oneshot::Sender<CloudCallbackPage>);
 
 pub struct LoopbackCloudCallbacks;
 
@@ -39,7 +43,7 @@ impl CloudCallbackListener for LoopbackCloudCallbacks {
 
 struct ActiveLoopback {
     port: u16,
-    arrivals: mpsc::Receiver<(CloudCallbackQuery, oneshot::Sender<CloudCallbackPage>)>,
+    arrivals: mpsc::Receiver<Arrival>,
     tasks: Vec<tokio::task::JoinHandle<()>>,
 }
 
@@ -59,20 +63,21 @@ impl PendingCloudCallback for ActiveLoopback {
             .expect("a port makes an address")
     }
 
-    async fn arrived(
-        &mut self,
-    ) -> Option<(CloudCallbackQuery, oneshot::Sender<CloudCallbackPage>)> {
+    async fn arrived(&mut self) -> Option<Arrival> {
         self.arrivals.recv().await
     }
 }
 
-async fn serve_listener(
-    listener: TcpListener,
-    arrivals: mpsc::Sender<(CloudCallbackQuery, oneshot::Sender<CloudCallbackPage>)>,
-) {
-    while let Ok((stream, _)) = listener.accept().await {
+async fn serve_listener(listener: TcpListener, arrivals: mpsc::Sender<Arrival>) {
+    let visits = Arc::new(Semaphore::new(VISITS_AT_ONCE));
+    while let Ok(visit) = visits.clone().acquire_owned().await {
+        let Ok((stream, _)) = listener.accept().await else {
+            nessa_timer::clock::sleep(ACCEPTS_AGAIN_AFTER).await;
+            continue;
+        };
         let arrivals = arrivals.clone();
         tokio::spawn(async move {
+            let _visit = visit;
             let _ = handle_connection(stream, arrivals).await;
         });
     }
@@ -80,7 +85,7 @@ async fn serve_listener(
 
 async fn handle_connection(
     mut stream: TcpStream,
-    arrivals: mpsc::Sender<(CloudCallbackQuery, oneshot::Sender<CloudCallbackPage>)>,
+    arrivals: mpsc::Sender<Arrival>,
 ) -> std::io::Result<()> {
     let asked = match nessa_timer::clock::timeout(HEAD_DEADLINE, read_asked(&mut stream)).await {
         Ok(Ok(Some(asked))) => asked,
@@ -94,20 +99,18 @@ async fn handle_connection(
     };
     let query = parse_callback_form(&form);
     let (reply, page_rx) = oneshot::channel();
-    if arrivals.send((query, reply)).await.is_err() {
-        return write_http(
-            &mut stream,
-            "410 Gone",
-            &render_html(CloudCallbackPage::Failed),
-        )
-        .await;
-    }
-    let page = nessa_timer::clock::timeout(PAGE_DEADLINE, page_rx)
-        .await
+    let heard = async {
+        if arrivals.send((query, reply)).await.is_err() {
+            return Some(CloudCallbackPage::Failed);
+        }
+        page_rx.await.ok()
+    };
+    let heard = nessa_timer::clock::timeout(PAGE_DEADLINE, heard).await;
+    let html = heard
         .ok()
-        .and_then(Result::ok)
-        .unwrap_or(CloudCallbackPage::Failed);
-    write_http(&mut stream, "200 OK", &render_html(page)).await
+        .flatten()
+        .map_or_else(look_in_nessa_html, render_html);
+    write_http(&mut stream, "200 OK", &html).await
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -221,16 +224,26 @@ history.replaceState(null,'',location.pathname);form.submit()</script>"
 }
 
 pub(crate) fn render_html(page: CloudCallbackPage) -> String {
-    let (title, line) = match page {
-        CloudCallbackPage::Connected => (
+    match page {
+        CloudCallbackPage::Connected => page_html(
             "Nessa is connected to Nessa Cloud",
             "You can close this tab and return to Nessa.",
         ),
-        CloudCallbackPage::Failed => (
+        CloudCallbackPage::Failed => page_html(
             "Nessa could not connect to Nessa Cloud",
             "Nessa shows why in Settings, and you can try again from there.",
         ),
-    };
+    }
+}
+
+fn look_in_nessa_html() -> String {
+    page_html(
+        "Look in Nessa",
+        "Nessa shows in Settings whether you are signed in to Nessa Cloud.",
+    )
+}
+
+fn page_html(title: &str, line: &str) -> String {
     format!(
         "<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>{title}</title>{LOOK}\
 <main><h1>{title}</h1><p>{line}</p><a href=\"nessa://open\">Open Nessa</a></main>"

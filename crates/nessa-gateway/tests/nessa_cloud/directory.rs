@@ -8,7 +8,7 @@ use nessa_cloud_sealing::{from_text_32, to_text};
 
 use super::seat::{caller, Seat, DEVICE, NOW_MS};
 use crate::nessa_cloud::{
-    account_key::application::{KnownDevices, NamedDevice, NamedKind, ThisDevice},
+    account_key::application::{KnownDevices, NamedDevice, NamedKind},
     application::{CloudAuditEvent, CloudConnectionWatcher},
     directory::{
         application::{AccountDevices, DirectoryInputs, NessaCloudDirectory, NewDescription},
@@ -317,10 +317,7 @@ async fn spec_keyrun_009_a_device_is_named_as_the_accounts_list_names_it() {
     let f = signed_in().await;
     f.directory.reconcile().await;
     let known = KnownDevices::new(
-        ThisDevice {
-            machine: f.seat.machine.clone(),
-            platform: "macos",
-        },
+        f.seat.machine.clone(),
         f.devices.clone(),
         f.seat.held(),
         f.seat.clock.clone(),

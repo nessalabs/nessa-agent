@@ -24,8 +24,8 @@ use crate::nessa_cloud::{
         DeviceIdentities, NessaCloudConnections, StoreError,
     },
     domain::{
-        CloudAccount, CloudProblem, CloudSignIn, ConnectEnd, KeptSignIns, MAX_ACCOUNT_BYTES,
-        MAX_EMAIL_BYTES, MAX_NAME_BYTES,
+        CloudAccount, CloudSignIn, ConnectEnd, KeptSignIns, MAX_ACCOUNT_BYTES, MAX_EMAIL_BYTES,
+        MAX_NAME_BYTES,
     },
     infrastructure::{
         parse_callback_form, DurableNessaCloudAudit, LoopbackCloudCallbacks, NessaCloudConfig,
@@ -36,7 +36,7 @@ use crate::nessa_cloud::{
 fn account(person: &str) -> CloudAccount {
     let name = format!("Name of {person}");
     let email = format!("{person}@example.com");
-    CloudAccount::new(person.into(), Some(name), Some(email)).unwrap()
+    CloudAccount::of(person, Some(name), Some(email))
 }
 
 fn failed(cause: ConnectEnd) -> CloudStatusView {
@@ -281,6 +281,129 @@ async fn spec_ncloud_006_a_sign_in_that_could_not_be_recorded_changes_nobody() {
     assert_eq!(seat.kept.now().to_end(), []);
 }
 
+async fn is_let_to_run() {
+    for _ in 0..200 {
+        tokio::task::yield_now().await;
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Interrupted {
+    ByTheOwner,
+    ByTheRecords,
+    ByTheStore,
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_ncloud_006_signing_in_again_never_leaves_nobody() {
+    use Interrupted::{ByTheOwner, ByTheRecords, ByTheStore};
+    for how in [ByTheOwner, ByTheRecords, ByTheStore] {
+        let seat = Arc::new(Seat::of("maya").await);
+        let earlier = seat.token().unwrap();
+        let held = seat.held().holds().await.unwrap().unwrap();
+        let page = seat.asks("owner").await;
+        match how {
+            ByTheOwner => seat.service.next([Fault::None, Fault::Hangs]),
+            ByTheRecords => seat.audit.fail_connected.store(true, Ordering::SeqCst),
+            ByTheStore => seat.kept.saves_no_more(StoreError::Unavailable),
+        }
+        let answer = seat.answer("maya", &page);
+        let finishing = tokio::spawn({
+            let seat = seat.clone();
+            async move { seat.callbacks.hears(answer).await }
+        });
+        is_let_to_run().await;
+        if how == ByTheOwner {
+            let by = caller("owner");
+            seat.connections.cancel_sign_in(by).await.unwrap();
+        }
+        let heard = finishing.await.unwrap();
+        assert_ne!(heard, Some(CloudCallbackPage::Connected), "{how:?}");
+        assert!(held.may_go_on().is_err(), "{how:?}");
+        *seat.kept.fails_to_save.lock().unwrap() = None;
+        tokio::time::sleep(Duration::from_secs(11 * 60)).await;
+        seat.connections.ends_what_is_left().await;
+        assert_eq!(seat.kept.now().to_end(), [], "{how:?}");
+        if how == ByTheStore {
+            assert_eq!(seat.people_at_the_service(&["maya"]), [0]);
+            continue;
+        }
+        let now = seat.token().expect("maya stays signed in");
+        assert_ne!(now.sign_in(), earlier.sign_in());
+        assert_eq!(seat.people_at_the_service(&["maya"]), [1], "{how:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_ncloud_006_a_sign_in_is_written_down_before_anything_else() {
+    let seat = Arc::new(Seat::of("maya").await);
+    let page = seat.asks("owner").await;
+    seat.service.next([Fault::None, Fault::Hangs]);
+    let answer = seat.answer("ravi", &page);
+    let finishing = tokio::spawn({
+        let seat = seat.clone();
+        async move { seat.callbacks.hears(answer).await }
+    });
+    is_let_to_run().await;
+    let written = seat.kept.now();
+    assert_eq!(seat.kept.person().as_deref(), Some("maya"));
+    assert_eq!(written.to_end().len(), 1);
+    seat.connections.ends_what_is_left().await;
+    assert_eq!(seat.people_at_the_service(&["ravi"]), [1], "still in hands");
+
+    let after_a_stop = Seat::new();
+    after_a_stop
+        .kept
+        .entries
+        .lock()
+        .unwrap()
+        .insert(GENERATION, written);
+    after_a_stop.connections.ends_what_is_left().await;
+    assert_eq!(after_a_stop.kept.now().to_end(), []);
+
+    assert_eq!(finishing.await.unwrap(), Some(CloudCallbackPage::Connected));
+    assert_eq!(seat.kept.person().as_deref(), Some("ravi"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_ncloud_006_a_sign_in_met_by_a_locked_vault_is_ended_after_it_opens() {
+    let seat = Seat::new();
+    let page = seat.asks("owner").await;
+    seat.access.locks();
+    seat.service.next([Fault::None, Fault::NeverLeaves]);
+    let heard = seat.finishes("maya", &page).await;
+    assert_eq!(heard, CloudCallbackPage::Failed);
+    is_let_to_run().await;
+    assert_eq!(seat.people_at_the_service(&["maya"]), [1]);
+    seat.access.unlocks(GENERATION);
+    tokio::time::sleep(Duration::from_secs(11 * 60)).await;
+    seat.connections.ends_what_is_left().await;
+    assert_eq!(seat.people_at_the_service(&["maya"]), [0]);
+    assert!(seat.kept.now().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_ncloud_006_a_stopped_renewal_never_brings_a_sign_in_back() {
+    let seat = Seat::of("maya").await;
+    let token = seat.token().unwrap();
+    let sign_ins = CloudSignIns {
+        access: seat.access.clone(),
+        connections: seat.connections.clone(),
+    };
+    seat.kept.stops_at_load.store(true, Ordering::SeqCst);
+    let renews = sign_ins.keeps(GENERATION, &token);
+    let stopped = tokio::time::timeout(Duration::from_secs(1), renews).await;
+    assert!(stopped.is_err());
+    let signs_out = seat.connections.disconnect(caller("owner"));
+    let goes_on = async {
+        is_let_to_run().await;
+        seat.kept.goes_on.notify_one();
+    };
+    let (left, ()) = tokio::join!(signs_out, goes_on);
+    left.unwrap();
+    assert_eq!(seat.kept.person(), None);
+}
+
 #[tokio::test]
 async fn spec_ncloud_006_signing_out_ends_the_sign_in_at_the_service() {
     let seat = Seat::of("maya").await;
@@ -380,6 +503,50 @@ async fn spec_ncloud_007_a_late_no_never_ends_the_sign_in_that_came_after() {
     assert_eq!(seat.token(), Some(again.clone()));
     assert!(sign_ins.keeps(GENERATION, &earlier).await.is_err());
     assert_eq!(seat.token(), Some(again));
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_ncloud_007_a_no_heard_while_signing_in_again_removes_nobody() {
+    let seat = Arc::new(Seat::of("maya").await);
+    let earlier = seat.token().unwrap();
+    let page = seat.asks("owner").await;
+    seat.service.next([Fault::Hangs]);
+    let answer = seat.answer("maya", &page);
+    let finishing = tokio::spawn({
+        let seat = seat.clone();
+        async move { seat.callbacks.hears(answer).await }
+    });
+    is_let_to_run().await;
+    let sign_ins = CloudSignIns {
+        access: seat.access.clone(),
+        connections: seat.connections.clone(),
+    };
+    sign_ins.refused(GENERATION, &earlier);
+    is_let_to_run().await;
+    assert_eq!(seat.token(), Some(earlier), "it waits for the answer");
+    finishing.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_ncloud_007_a_removal_that_could_not_be_saved_is_tried_again() {
+    let seat = Seat::of("maya").await;
+    let sign_ins = CloudSignIns {
+        access: seat.access.clone(),
+        connections: seat.connections.clone(),
+    };
+    seat.kept.saves_no_more(StoreError::Unavailable);
+    sign_ins.refused(GENERATION, &seat.token().unwrap());
+    is_let_to_run().await;
+    assert_eq!(seat.kept.person().as_deref(), Some("maya"));
+    *seat.kept.fails_to_save.lock().unwrap() = None;
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(seat.kept.person(), None);
+    assert_eq!(
+        seat.audit.events(),
+        [CloudAuditEvent::SignedOutByCloud {
+            account: account("maya")
+        }]
+    );
 }
 
 struct Leaves {
@@ -493,13 +660,9 @@ async fn spec_keyrun_013_signing_in_over_a_sign_in_ends_it_first() {
     seat.connections.add_watcher(Arc::downgrade(&watcher));
     let (ann, bob) = (Some("ann".to_owned()), Some("bob".to_owned()));
     for (person, is_recorded, expected) in [
-        ("ann", true, [("ends", None), ("changed", ann.clone())]),
-        (
-            "bob",
-            false,
-            [("ends", ann.clone()), ("changed", ann.clone())],
-        ),
-        ("bob", true, [("ends", ann), ("changed", bob)]),
+        ("ann", true, vec![("ends", None), ("changed", ann.clone())]),
+        ("bob", false, vec![]),
+        ("bob", true, vec![("ends", ann), ("changed", bob)]),
     ] {
         let fails = &seat.audit.fail_connected;
         fails.store(!is_recorded, Ordering::SeqCst);
@@ -725,13 +888,6 @@ async fn spec_ncloud_005_the_browsers_answer_is_read_whole_or_not_at_all() {
 
 #[test]
 fn spec_ncloud_001_the_window_is_told_no_more_than_the_wire_holds() {
-    let long = "x".repeat(MAX_ACCOUNT_BYTES + 1);
-    for (id, problem) in [
-        (" maya ", CloudProblem::Account),
-        (long.as_str(), CloudProblem::Account),
-    ] {
-        assert_eq!(CloudAccount::new(id.into(), None, None), Err(problem));
-    }
     let shown = CloudAccount::of("maya", Some("\n".into()), Some("x".repeat(400)));
     assert_eq!((shown.name(), shown.email()), (None, None));
 
@@ -775,7 +931,7 @@ fn everything_kept(kept: &KeptSignIns) -> Vec<String> {
 async fn spec_ncloud_006_no_order_of_changes_forgets_a_sign_in() {
     let seat = Seat::new();
     let mut tokens = Vec::new();
-    for person in ["ann", "bob", "cat"] {
+    for person in ["ann", "bob", "ann"] {
         tokens.push(seat.signs_in(person).await);
     }
     let mut states = vec![KeptSignIns::default()];
@@ -794,12 +950,22 @@ async fn spec_ncloud_006_no_order_of_changes_forgets_a_sign_in() {
             let without: Vec<_> = before.iter().filter(|one| **one != id).cloned().collect();
             let is_new = !before.contains(&id);
             if is_new {
+                let unknown = state.clone().takes(sign_in(token));
+                assert_eq!(unknown, state, "only what was written down is used");
+                let arrived = state.clone().arrives(token.clone());
+                if state.is_of(token.account()) {
+                    assert!(arrived.uses(&id));
+                    let replaced = state.current().map(|now| now.token.sign_in().to_owned());
+                    with.retain(|one| Some(one) != replaced.as_ref());
+                } else {
+                    assert_eq!(arrived.current(), state.current());
+                    next.push((state.clone().gives_back(token.clone()), with.clone()));
+                }
+                next.push((arrived, with));
+            } else {
                 let taken = state.clone().takes(sign_in(token));
-                let back = taken.clone().goes_back_to(state.current().cloned());
-                assert_eq!(back.current(), state.current());
-                next.push((taken, with.clone()));
-                next.push((back, with.clone()));
-                next.push((state.clone().gives_back(token.clone()), with));
+                assert!(taken.uses(&id));
+                next.push((taken, before.clone()));
             }
             let is_ending = state.to_end().contains(token);
             if is_ending {
@@ -825,5 +991,5 @@ async fn spec_ncloud_006_no_order_of_changes_forgets_a_sign_in() {
             }
         }
     }
-    assert!(states.len() > 20);
+    assert!(states.len() > 10, "{}", states.len());
 }

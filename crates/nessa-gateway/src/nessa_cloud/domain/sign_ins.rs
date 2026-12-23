@@ -37,8 +37,35 @@ impl KeptSignIns {
     }
 
     #[must_use]
+    pub fn is_of(&self, account: &str) -> bool {
+        self.current
+            .as_ref()
+            .is_some_and(|current| current.token.account() == account)
+    }
+
+    #[must_use]
+    pub fn arrives(mut self, token: DeviceToken) -> Self {
+        if !self.is_of(token.account()) {
+            return self.gives_back(token);
+        }
+        if let Some(current) = self.current.as_mut() {
+            current.token = token;
+        }
+        self
+    }
+
+    #[must_use]
     pub fn takes(self, new: CloudSignIn) -> Self {
-        let without = self.signs_out();
+        let id = new.token.sign_in();
+        let has_arrived = self.to_end.iter().any(|one| one.sign_in() == id);
+        if !has_arrived && !self.uses(id) {
+            return self;
+        }
+        let without = if has_arrived {
+            self.signs_out().has_ended(id)
+        } else {
+            self
+        };
         Self {
             current: Some(new),
             ..without
@@ -50,18 +77,6 @@ impl KeptSignIns {
         match self.current.take() {
             Some(old) => self.gives_back(old.token),
             None => self,
-        }
-    }
-
-    #[must_use]
-    pub fn goes_back_to(self, old: Option<CloudSignIn>) -> Self {
-        let mut without = self.signs_out();
-        if let Some(old) = &old {
-            without = without.has_ended(old.token.sign_in());
-        }
-        Self {
-            current: old,
-            ..without
         }
     }
 

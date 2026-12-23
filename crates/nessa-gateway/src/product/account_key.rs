@@ -352,7 +352,6 @@ pub(super) fn the_page_after(
 fn kind(kind: NamedKind) -> AccountDeviceKind {
     match kind {
         NamedKind::Computer => AccountDeviceKind::Computer,
-        NamedKind::Server => AccountDeviceKind::Server,
         NamedKind::Phone => AccountDeviceKind::Phone,
     }
 }

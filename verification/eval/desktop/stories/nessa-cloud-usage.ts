@@ -54,7 +54,7 @@ export default story(
       const opened = page.context().waitForEvent("page")
       await page.locator('[data-nessa-cloud="continue"]').click()
       const popup = await opened
-      await popup.waitForLoadState("domcontentloaded")
+      await popup.getByText("Nessa is connected to Nessa Cloud").first().waitFor()
       await popup.close()
 
       const row = page.locator('[data-setting="nessa-cloud"]')

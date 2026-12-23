@@ -13,20 +13,29 @@ const without = (rule, name, expectedRules) => ({
 })
 
 export const probes = [
-  without("AskBeforeSaving", "Save a sign-in that was cancelled meanwhile", [
+  without("OneCodeAtATime", "Spend two codes at once", ["NoneIsForgotten"]),
+  without("AskBeforeUsing", "Use a sign-in that was cancelled meanwhile", [
     "NothingWrong",
   ]),
   without("KeepTheOldOneToEnd", "Write a new sign-in over the old one", [
     "NoneIsForgotten",
   ]),
-  without("KeepTheUnwantedOne", "Throw away a sign-in nobody wants any more", [
+  without("WriteDownFirst", "Keep a new sign-in in memory until it is used", [
     "NoneIsForgotten",
+  ]),
+  without("TakeTheSamePlace", "Treat the same person's new sign-in as somebody else's", [
+    "UsedIsAlive",
   ]),
   without("CompareTheToken", "Sign out on news about an earlier sign-in", [
     "NothingWrong",
-    "NoneIsForgotten",
+  ]),
+  without("HearAfterTheAnswer", "Believe a refusal while a code is being spent", [
+    "NothingWrong",
   ]),
   without("ForgetOnlyWhatEnded", "Forget a sign-in before the service ended it", [
     "NoneIsForgotten",
+  ]),
+  without("SpareWhatIsDecidedOn", "End a sign-in its attempt still decides on", [
+    "NothingWrong",
   ]),
 ]

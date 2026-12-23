@@ -1,51 +1,62 @@
 ---- MODULE CloudSignIn ----
 \* How a gateway comes by a sign-in to Nessa Cloud, and how it gets rid of one.
 \* A sign-in is made by the service, in one call that takes a while. In the
-\* meantime a person can cancel, start again, or sign out. Every sign-in that
-\* lives at the service is therefore either the one the gateway uses, kept on a
-\* list of sign-ins that still have to be ended, or in the hands of the attempt
-\* that asked for it.
-\* The service can end a sign-in too: a person removes this computer from
-\* another one, or signs in on it again. The gateway then hears "sign in
-\* required" for that token, perhaps when it already uses another one.
+\* meantime a person can cancel, start again, or sign out. The gateway writes a
+\* sign-in down in its first step after the answer, and decides afterwards
+\* whether it is used.
+\* When the same person signs in again on this device, the service ends the
+\* sign-in that was there as it makes the new one. There is nothing to go back
+\* to, so the new one takes its place in that same first step.
+\* A person can also remove this computer from another one. The gateway then
+\* hears "sign in required" for that token, perhaps when it already uses another.
 EXTENDS Naturals, FiniteSets, TLC
 
-CONSTANTS MaxSignIn, Attempts, NoOne
+CONSTANTS MaxSignIn, Attempts, People, NoOne
 
-AskBeforeSaving == TRUE
+OneCodeAtATime == TRUE
+AskBeforeUsing == TRUE
 KeepTheOldOneToEnd == TRUE
-KeepTheUnwantedOne == TRUE
+WriteDownFirst == TRUE
+TakeTheSamePlace == TRUE
 CompareTheToken == TRUE
+HearAfterTheAnswer == TRUE
 ForgetOnlyWhatEnded == TRUE
+SpareWhatIsDecidedOn == TRUE
 
 SignIns == 1..MaxSignIn
 
 VARIABLES
   made,     \* how many sign-ins the service made
+  whose,    \* per sign-in: the person, or NoOne
   alive,    \* those the service still knows
+  removed,  \* whether somebody removed the one the gateway uses
   saved,    \* the one the gateway uses, or NoOne
   toEnd,    \* those on the list to be ended
   hands,    \* per attempt: the one it was given, or NoOne
-  attempt,  \* per attempt: "none", "waiting" for the browser, "finishing" at the service
+  attempt,  \* "none", "waiting", "finishing" at the service, "deciding" once written down
   wanted,   \* the attempt the person still wants, or NoOne
   told,     \* the sign-in a refusal on its way to the gateway is about, or NoOne
-  wrong     \* whether the gateway dropped a sign-in it should have kept
-vars == <<made, alive, saved, toEnd, hands, attempt, wanted, told, wrong>>
+  wrong     \* whether the gateway did something it should not have
+vars == <<made, whose, alive, removed, saved, toEnd, hands, attempt, wanted, told, wrong>>
 
 TypeOK ==
   /\ made \in 0..MaxSignIn
+  /\ whose \in [SignIns -> People \cup {NoOne}]
   /\ alive \subseteq SignIns
+  /\ removed \in BOOLEAN
   /\ saved \in SignIns \cup {NoOne}
   /\ toEnd \subseteq SignIns
   /\ hands \in [Attempts -> SignIns \cup {NoOne}]
-  /\ attempt \in [Attempts -> {"none", "waiting", "finishing"}]
+  /\ attempt \in [Attempts -> {"none", "waiting", "finishing", "deciding"}]
   /\ wanted \in Attempts \cup {NoOne}
   /\ told \in SignIns \cup {NoOne}
   /\ wrong \in BOOLEAN
 
 Init ==
   /\ made = 0
+  /\ whose = [n \in SignIns |-> NoOne]
   /\ alive = {}
+  /\ removed = FALSE
   /\ saved = NoOne
   /\ toEnd = {}
   /\ hands = [a \in Attempts |-> NoOne]
@@ -63,7 +74,7 @@ Starts(a) ==
   /\ made + Cardinality({b \in Attempts : attempt[b] = "finishing" /\ hands[b] = NoOne}) < MaxSignIn
   /\ attempt' = [attempt EXCEPT ![a] = "waiting"]
   /\ wanted' = a
-  /\ UNCHANGED <<made, alive, saved, toEnd, hands, told, wrong>>
+  /\ UNCHANGED <<made, whose, alive, removed, saved, toEnd, hands, told, wrong>>
 
 \* Before the code is spent, cancelling ends the attempt. After that the attempt
 \* goes on, unwanted, until it knows which sign-in it was given.
@@ -74,22 +85,26 @@ Cancels ==
   /\ wanted # NoOne
   /\ wanted' = NoOne
   /\ attempt' = Unwanted
-  /\ UNCHANGED <<made, alive, saved, toEnd, hands, told, wrong>>
+  /\ UNCHANGED <<made, whose, alive, removed, saved, toEnd, hands, told, wrong>>
 
+\* One code is spent at a time, up to the first write after its answer. With two,
+\* the answers could come in the other order, and a sign-in the service already
+\* ended would take the place of the living one.
 SpendsTheCode(a) ==
   /\ attempt[a] = "waiting"
+  /\ ~OneCodeAtATime \/ \A b \in Attempts : attempt[b] # "finishing"
   /\ attempt' = [attempt EXCEPT ![a] = "finishing"]
-  /\ UNCHANGED <<made, alive, saved, toEnd, hands, wanted, told, wrong>>
+  /\ UNCHANGED <<made, whose, alive, removed, saved, toEnd, hands, wanted, told, wrong>>
 
-\* Signing in again as the same person ends the sign-in that was there.
-ServiceMakes(a, again) ==
+ServiceMakes(a, p) ==
   /\ attempt[a] = "finishing"
   /\ hands[a] = NoOne
   /\ made < MaxSignIn
   /\ made' = made + 1
-  /\ alive' = (IF again THEN {} ELSE alive) \cup {made + 1}
+  /\ whose' = [whose EXCEPT ![made + 1] = p]
+  /\ alive' = {n \in alive : whose[n] # p} \cup {made + 1}
   /\ hands' = [hands EXCEPT ![a] = made + 1]
-  /\ UNCHANGED <<saved, toEnd, attempt, wanted, told, wrong>>
+  /\ UNCHANGED <<removed, saved, toEnd, attempt, wanted, told, wrong>>
 
 \* An attempt is over: nobody waits for it, whoever else is wanted stays so.
 IsOver(a) ==
@@ -101,49 +116,72 @@ ServiceRefuses(a) ==
   /\ attempt[a] = "finishing"
   /\ hands[a] = NoOne
   /\ IsOver(a)
-  /\ UNCHANGED <<made, alive, saved, toEnd, told, wrong>>
+  /\ UNCHANGED <<made, whose, alive, removed, saved, toEnd, told, wrong>>
 
-\* One write takes the new sign-in into use and puts the old one on the list.
-Saves(a) ==
+\* The first write after the answer, whether or not the attempt is still wanted.
+\* The same person's earlier sign-in is over: the new one takes its place.
+WritesDown(a) ==
   /\ hands[a] # NoOne
-  /\ wanted = a \/ ~AskBeforeSaving
+  /\ attempt[a] = "finishing"
+  /\ attempt' = [attempt EXCEPT ![a] = "deciding"]
+  /\ LET isSame == TakeTheSamePlace /\ saved # NoOne /\ whose[saved] = whose[hands[a]] IN
+     /\ saved' = IF isSame THEN hands[a] ELSE saved
+     /\ removed' = IF isSame THEN hands[a] \notin alive ELSE removed
+     /\ toEnd' = IF isSame THEN toEnd
+                 ELSE IF WriteDownFirst THEN toEnd \cup {hands[a]} ELSE toEnd
+  /\ UNCHANGED <<made, whose, alive, hands, wanted, told, wrong>>
+
+\* The decision, after the private record was written: one write takes the new
+\* sign-in into use and puts the old one on the list.
+Takes(a) ==
+  /\ attempt[a] = "deciding"
+  /\ hands[a] \in toEnd
+  /\ wanted = a \/ ~AskBeforeUsing
   /\ wrong' = (wrong \/ wanted # a)
-  /\ toEnd' = IF saved # NoOne /\ KeepTheOldOneToEnd THEN toEnd \cup {saved} ELSE toEnd
+  /\ toEnd' = (toEnd \ {hands[a]}) \cup
+       (IF saved # NoOne /\ KeepTheOldOneToEnd THEN {saved} ELSE {})
   /\ saved' = hands[a]
+  /\ removed' = (hands[a] \notin alive)
   /\ IsOver(a)
-  /\ UNCHANGED <<made, alive, told>>
+  /\ UNCHANGED <<made, whose, alive, told>>
 
-\* Nobody wants it any more, or it could not be saved.
-GivesBack(a) ==
-  /\ hands[a] # NoOne
-  /\ toEnd' = IF KeepTheUnwantedOne THEN toEnd \cup {hands[a]} ELSE toEnd
+\* Nobody wants it, the record could not be written, or it already took the place
+\* of the same person's earlier one. The gateway may also have stopped.
+Leaves(a) ==
+  /\ attempt[a] = "deciding"
   /\ IsOver(a)
-  /\ UNCHANGED <<made, alive, saved, told, wrong>>
+  /\ UNCHANGED <<made, whose, alive, removed, saved, toEnd, told, wrong>>
 
 SignsOut ==
   /\ saved # NoOne
   /\ toEnd' = toEnd \cup {saved}
   /\ saved' = NoOne
+  /\ removed' = FALSE
   /\ wanted' = NoOne
   /\ attempt' = Unwanted
-  /\ UNCHANGED <<made, alive, hands, told, wrong>>
+  /\ UNCHANGED <<made, whose, alive, hands, told, wrong>>
 
-\* The service ends one from the list. Its answer can be lost.
+\* The service ends one from the list. Its answer can be lost. One that an attempt
+\* still decides on is left alone.
 ServiceEnds(n) ==
   /\ n \in toEnd
+  /\ ~SpareWhatIsDecidedOn \/ \A a \in Attempts : hands[a] # n
+  /\ wrong' = (wrong \/ \E a \in Attempts : hands[a] = n)
   /\ alive' = alive \ {n}
-  /\ UNCHANGED <<made, saved, toEnd, hands, attempt, wanted, told, wrong>>
+  /\ UNCHANGED <<made, whose, removed, saved, toEnd, hands, attempt, wanted, told>>
 
 Forgets(n) ==
   /\ n \in toEnd
+  /\ \A a \in Attempts : hands[a] # n
   /\ n \notin alive \/ ~ForgetOnlyWhatEnded
   /\ toEnd' = toEnd \ {n}
-  /\ UNCHANGED <<made, alive, saved, hands, attempt, wanted, told, wrong>>
+  /\ UNCHANGED <<made, whose, alive, removed, saved, hands, attempt, wanted, told, wrong>>
 
 SomebodyRemoves(n) ==
   /\ n \in alive
   /\ alive' = alive \ {n}
-  /\ UNCHANGED <<made, saved, toEnd, hands, attempt, wanted, told, wrong>>
+  /\ removed' = (removed \/ n = saved)
+  /\ UNCHANGED <<made, whose, saved, toEnd, hands, attempt, wanted, told, wrong>>
 
 \* A call with the token of a sign-in that ended is refused.
 Refuses(n) ==
@@ -151,36 +189,50 @@ Refuses(n) ==
   /\ n \notin alive
   /\ told = NoOne
   /\ told' = n
-  /\ UNCHANGED <<made, alive, saved, toEnd, hands, attempt, wanted, wrong>>
+  /\ UNCHANGED <<made, whose, alive, removed, saved, toEnd, hands, attempt, wanted, wrong>>
 
+\* While a code is being spent, the refusal may only mean that a new sign-in of
+\* the same person is on its way. The gateway hears it after that answer.
 Hears(n) ==
   /\ n = told
+  /\ \A a \in Attempts : attempt[a] # "finishing" \/ ~HearAfterTheAnswer
   /\ told' = NoOne
   /\ LET drops == saved # NoOne /\ (saved = n \/ ~CompareTheToken) IN
      /\ saved' = IF drops THEN NoOne ELSE saved
-     /\ wrong' = (wrong \/ (drops /\ saved \in alive))
-  /\ UNCHANGED <<made, alive, toEnd, hands, attempt, wanted>>
+     /\ removed' = IF drops THEN FALSE ELSE removed
+     /\ wrong' = (wrong \/ (drops /\ ~removed))
+  /\ UNCHANGED <<made, whose, alive, toEnd, hands, attempt, wanted>>
 
 Next ==
   \/ Cancels \/ SignsOut
   \/ \E a \in Attempts :
-       \/ Starts(a) \/ SpendsTheCode(a) \/ ServiceRefuses(a) \/ Saves(a) \/ GivesBack(a)
-       \/ \E again \in BOOLEAN : ServiceMakes(a, again)
+       \/ Starts(a) \/ SpendsTheCode(a) \/ ServiceRefuses(a)
+       \/ WritesDown(a) \/ Takes(a) \/ Leaves(a)
+       \/ \E p \in People : ServiceMakes(a, p)
   \/ \E n \in SignIns :
        ServiceEnds(n) \/ Forgets(n) \/ SomebodyRemoves(n) \/ Refuses(n) \/ Hears(n)
 
-\* Which attempt came first makes no difference.
-Symmetry == Permutations(Attempts)
+\* Which attempt came first, and what the people are called, makes no difference.
+Symmetry == Permutations(Attempts) \cup Permutations(People)
 
 \* A wrong step is the end of the story: there is nothing to learn after it.
 Spec == Init /\ [][~wrong /\ Next]_vars
 
-\* No sign-in lives on at the service without the gateway knowing.
+\* No sign-in lives on at the service without being written down, except between
+\* the service's answer and the first write.
 NoneIsForgotten ==
-  \A n \in alive : n = saved \/ n \in toEnd \/ \E a \in Attempts : hands[a] = n
+  \A n \in alive : n = saved \/ n \in toEnd
+    \/ \E a \in Attempts : hands[a] = n /\ attempt[a] = "finishing"
 \* What is being ended is never in use as well.
-EndedIsNotUsed == saved \notin toEnd /\ \A a \in Attempts : hands[a] \notin toEnd
-\* No sign-in is dropped on news about another one, and none that the person
-\* cancelled is taken into use.
+EndedIsNotUsed == saved \notin toEnd
+\* The sign-in in use is alive, unless somebody removed it or its successor is on
+\* its way.
+UsedIsAlive ==
+  saved = NoOne \/ saved \in alive \/ removed
+    \/ \E a \in Attempts : attempt[a] = "finishing" /\ hands[a] # NoOne
+         /\ whose[hands[a]] = whose[saved]
+\* No sign-in is dropped on news about another one or because the person signed
+\* in again, none that the person cancelled is taken into use, and none is ended
+\* while its attempt decides.
 NothingWrong == ~wrong
 ====

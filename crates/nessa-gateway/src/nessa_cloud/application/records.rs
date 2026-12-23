@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use nessa_telemetry::Run;
 use tokio::sync::Mutex;
 
 use super::{CloudSignInStore, StoreError};
@@ -26,14 +27,19 @@ impl SignInRecords {
     pub async fn change(
         &self,
         generation: u64,
-        change: impl FnOnce(KeptSignIns) -> KeptSignIns + Send,
+        change: impl FnOnce(KeptSignIns) -> KeptSignIns + Send + 'static,
     ) -> Result<KeptSignIns, StoreError> {
-        let _one = self.one_change.lock().await;
-        let before = self.store.load(generation).await?;
-        let after = change(before.clone());
-        if after != before {
-            self.store.save(generation, &after).await?;
-        }
-        Ok(after)
+        let one = self.one_change.clone().lock_owned().await;
+        let store = self.store.clone();
+        let whole = tokio::spawn(Run::here().carry(async move {
+            let _one = one;
+            let before = store.load(generation).await?;
+            let after = change(before.clone());
+            if after != before {
+                store.save(generation, &after).await?;
+            }
+            Ok(after)
+        }));
+        whole.await.map_err(|_| StoreError::Unavailable)?
     }
 }

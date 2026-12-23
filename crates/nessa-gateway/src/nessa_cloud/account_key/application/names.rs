@@ -20,7 +20,6 @@ const LONGEST_WAIT: Duration = Duration::from_secs(3);
 pub enum NamedKind {
     Computer,
     Phone,
-    Server,
 }
 
 impl NamedKind {
@@ -28,14 +27,6 @@ impl NamedKind {
         match kind {
             DeviceKind::Phone => Self::Phone,
             DeviceKind::Computer | DeviceKind::Browser => Self::Computer,
-        }
-    }
-
-    pub fn of_platform(platform: &str) -> Self {
-        if platform == "linux" {
-            Self::Server
-        } else {
-            Self::Computer
         }
     }
 }
@@ -54,13 +45,8 @@ struct Listed {
     devices: BTreeMap<String, NamedDevice>,
 }
 
-pub struct ThisDevice {
-    pub machine: Arc<dyn MachineName>,
-    pub platform: &'static str,
-}
-
 pub struct KnownDevices {
-    this: ThisDevice,
+    machine: Arc<dyn MachineName>,
     names: Arc<dyn AccountDevices>,
     connections: HeldConnections,
     clock: Arc<dyn Clock>,
@@ -78,13 +64,13 @@ fn unnamed(device: &str) -> NamedDevice {
 
 impl KnownDevices {
     pub fn new(
-        this: ThisDevice,
+        machine: Arc<dyn MachineName>,
         names: Arc<dyn AccountDevices>,
         connections: HeldConnections,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
-            this,
+            machine,
             names,
             connections,
             clock,
@@ -93,12 +79,9 @@ impl KnownDevices {
     }
 
     pub fn this_one(&self, device: &str) -> NamedDevice {
-        let name = self.this.machine.machine_name();
-        let unnamed = unnamed(device);
         NamedDevice {
-            name: listed_name(name),
-            kind: NamedKind::of_platform(self.this.platform),
-            device: unnamed.device,
+            name: listed_name(self.machine.machine_name()),
+            ..unnamed(device)
         }
     }
 

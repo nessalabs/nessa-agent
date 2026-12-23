@@ -1,3 +1,3 @@
 mod names;
 
-pub use names::{KnownDevices, NamedDevice, NamedKind, ThisDevice};
+pub use names::{KnownDevices, NamedDevice, NamedKind};

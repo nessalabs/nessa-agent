@@ -18,11 +18,11 @@ They can sign out here, or remove this computer from another device. Either way 
   Required scenarios: a-sign-in-survives-the-vault-and-stays-out-of-the-records
 - **NCLOUD-005**: The browser’s answer comes after the `#` of a local address, so no server sees it. The page at that address posts it back to this computer. A request that isn’t whole, is too large, or says a field twice is refused.
   Required scenarios: the-browsers-answer-is-read-whole-or-not-at-all
-- **NCLOUD-006**: No sign-in is left behind at Nessa Cloud. Each one the gateway was given is in use, or on the list of those to end: after signing out, after signing in over it, and when nobody wants it any more or it couldn’t be recorded. The list is worked through at once and then every ten minutes, also after a restart, and a sign-in leaves it only when Nessa Cloud says that it ended.
-  Required scenarios: a-sign-in-nobody-wants-any-more-is-given-back, a-sign-in-that-could-not-be-recorded-changes-nobody, signing-out-ends-the-sign-in-at-the-service, a-sign-out-without-network-is-finished-later, signing-in-as-somebody-else-ends-the-earlier-sign-in, no-order-of-changes-forgets-a-sign-in
-  Model rules: gateway-cloud-sign-in#NoneIsForgotten, gateway-cloud-sign-in#EndedIsNotUsed
-- **NCLOUD-007**: When Nessa Cloud says that a sign-in is over, because the person removed this computer on another device, the gateway signs out, takes its connections and keys with it, and says so. News about an earlier sign-in never ends a later one.
-  Required scenarios: a-removed-device-is-signed-out-here-and-says-so, a-late-no-never-ends-the-sign-in-that-came-after
+- **NCLOUD-006**: No sign-in is left behind at Nessa Cloud. Each one the gateway was given is written down in the first step after the answer, before anything else is decided. The same person’s earlier sign-in on this computer ended as the new one was made, so the new one takes its place at once, and signing in again never leaves nobody signed in. Any other goes on the list of those to end, and leaves that list for use only when it is still wanted and was recorded. A sign-in that couldn’t be written down is ended from memory, for as long as the gateway runs. The list is worked through at once and then every ten minutes, also after a restart, and a sign-in leaves it only when Nessa Cloud says that it ended.
+  Required scenarios: a-sign-in-is-written-down-before-anything-else, signing-in-again-never-leaves-nobody, a-sign-in-nobody-wants-any-more-is-given-back, a-sign-in-that-could-not-be-recorded-changes-nobody, a-sign-in-met-by-a-locked-vault-is-ended-after-it-opens, signing-out-ends-the-sign-in-at-the-service, a-sign-out-without-network-is-finished-later, a-stopped-renewal-never-brings-a-sign-in-back, signing-in-as-somebody-else-ends-the-earlier-sign-in, no-order-of-changes-forgets-a-sign-in
+  Model rules: gateway-cloud-sign-in#NoneIsForgotten, gateway-cloud-sign-in#EndedIsNotUsed, gateway-cloud-sign-in#UsedIsAlive
+- **NCLOUD-007**: When Nessa Cloud says that a sign-in is over, because the person removed this computer on another device, the gateway signs out, takes its connections and keys with it, and says so. It tries again until that is saved. News about an earlier sign-in never ends a later one, and a refusal that comes while a code is being spent is judged after the answer.
+  Required scenarios: a-removed-device-is-signed-out-here-and-says-so, a-removal-that-could-not-be-saved-is-tried-again, a-late-no-never-ends-the-sign-in-that-came-after, a-no-heard-while-signing-in-again-removes-nobody
   Model rules: gateway-cloud-sign-in#NothingWrong
 
 ## Plan
@@ -35,5 +35,5 @@ They can sign out here, or remove this computer from another device. Either way 
 ## Verification
 
 - State and model: [Sign in to Nessa Cloud, and out of it](../../../docs/state/services/gateway/cloud-sign-in.md), with a control that breaks each rule.
-- `crates/nessa-gateway/tests/nessa_cloud/sign_in.rs`, over the client's stand-in service, which checks every signature. `no-order-of-changes-forgets-a-sign-in` walks every order of changes to the kept sign-ins of three people.
+- `crates/nessa-gateway/tests/nessa_cloud/sign_in.rs`, over the client's stand-in service, which checks every signature. `no-order-of-changes-forgets-a-sign-in` walks every order of changes to three kept sign-ins, two of them by the same person.
 - `src/desktop/settings/ui/nessa-cloud-row.test.tsx`, and the window story `NCLOUD-003`.

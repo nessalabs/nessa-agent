@@ -157,6 +157,12 @@ async fn spec_pagebuild_019_malformed_answers() {
             PagesProblem::NotConnected,
             PagesProblem::NotConnected,
         ),
+        (
+            CallProblem::SignInRequired,
+            Applied::Unknown,
+            PagesProblem::NotConnected,
+            PagesProblem::Unconfirmed,
+        ),
     ] {
         let answer = Err(CallError::new(problem, applied));
         let read = answering(answer.clone()).page("page_1").await;

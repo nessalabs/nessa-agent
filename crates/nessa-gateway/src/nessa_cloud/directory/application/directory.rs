@@ -53,16 +53,6 @@ impl NessaCloudDirectory {
         }
     }
 
-    pub fn platform() -> &'static str {
-        if cfg!(target_os = "macos") {
-            "macos"
-        } else if cfg!(target_os = "windows") {
-            "windows"
-        } else {
-            "linux"
-        }
-    }
-
     pub fn state(&self) -> DirectoryState {
         *lock(&self.state)
     }
