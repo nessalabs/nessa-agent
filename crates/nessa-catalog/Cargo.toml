@@ -12,7 +12,7 @@ nessa-agent-launch = { path = "../nessa-agent-launch" }
 nessa-catalog-core = { path = "../nessa-catalog-core" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-model-egress = { path = "../nessa-model-egress" }
-nessa-sdk = { path = "../nessa-sdk" }
+nessa-agent-engine = { path = "../nessa-agent-engine" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
 regex = "1"
@@ -24,6 +24,8 @@ tokio = { version = "1", features = ["rt", "sync"] }
 tracing = "0.1"
 
 [dev-dependencies]
+nessa-acp = { path = "../nessa-acp" }
+nessa-agent-domain = { path = "../nessa-agent-domain" }
 tempfile = "3"
 serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
