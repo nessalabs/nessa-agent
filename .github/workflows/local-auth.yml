@@ -356,6 +356,7 @@ jobs:
               'crates/nessa-agent-domain/src/agent_execution/prompts/value_objects/artifact_ask.rs',
               'crates/nessa-agent-domain/src/agent_execution/questions/value_objects/question.rs',
               'crates/nessa-product-values/src/generated.rs',
+              'crates/nessa-product-values/src/events.rs',
               'crates/nessa-product-values/src/limits.rs',
               'crates/nessa-product-values/src/shapes.rs',
               'crates/nessa-gateway/src/product/method_list.rs',

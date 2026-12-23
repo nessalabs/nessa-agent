@@ -12,11 +12,7 @@ use crate::upkeep::{ChatUpkeep, Failed};
 
 pub struct ServiceUpkeep(pub ConversationService);
 
-fn failed(method: &'static str, error: &ConversationError) -> Failed {
-    let command = match method {
-        names::CONVERSATION_DELETE => ChatCommand::Delete,
-        _ => ChatCommand::Other,
-    };
+fn failed(method: &'static str, command: ChatCommand, error: &ConversationError) -> Failed {
     Failed {
         code: told(method, error),
         applied: applied(command, error),
@@ -29,7 +25,7 @@ impl ChatUpkeep for ServiceUpkeep {
         self.0
             .rename(chat.chat, chat.acting, title)
             .await
-            .map_err(|error| failed(names::CONVERSATION_RENAME, &error))
+            .map_err(|error| failed(names::CONVERSATION_RENAME, ChatCommand::Other, &error))
     }
 
     async fn archive(&self, chat: Opened, archived: bool) -> Result<bool, Failed> {
@@ -41,7 +37,7 @@ impl ChatUpkeep for ServiceUpkeep {
         self.0
             .archive(chat.chat, chat.acting, archived)
             .await
-            .map_err(|error| failed(method, &error))
+            .map_err(|error| failed(method, ChatCommand::Other, &error))
     }
 
     async fn delete(&self, chat: Opened, artifacts: ChatArtifacts) -> Result<bool, Failed> {
@@ -52,7 +48,7 @@ impl ChatUpkeep for ServiceUpkeep {
         self.0
             .delete_with(chat.chat, chat.acting, artifacts)
             .await
-            .map_err(|error| failed(names::CONVERSATION_DELETE, &error))
+            .map_err(|error| failed(names::CONVERSATION_DELETE, ChatCommand::Delete, &error))
     }
 }
 
@@ -63,11 +59,21 @@ mod tests {
     #[test]
     fn spec_sessarea_003_late_bad_request() {
         assert_eq!(
-            failed(names::CONVERSATION_DELETE, &ConversationError::InvalidInput).applied,
+            failed(
+                names::CONVERSATION_DELETE,
+                ChatCommand::Delete,
+                &ConversationError::InvalidInput
+            )
+            .applied,
             Applied::Unknown
         );
         assert_eq!(
-            failed(names::CONVERSATION_DELETE, &ConversationError::NotFound).applied,
+            failed(
+                names::CONVERSATION_DELETE,
+                ChatCommand::Delete,
+                &ConversationError::NotFound
+            )
+            .applied,
             Applied::No
         );
     }

@@ -1,8 +1,7 @@
 use std::{collections::BTreeMap, sync::OnceLock};
 
+use nessa_product_values::limits::PRODUCT_HANDSHAKE_METHOD;
 use serde::Deserialize;
-
-const HANDSHAKE: &str = "session.authenticate";
 
 #[derive(Deserialize)]
 struct Manifest {
@@ -24,7 +23,7 @@ fn declared() -> &'static BTreeMap<String, Declared> {
 
 pub fn ready_methods() -> impl Iterator<Item = &'static str> {
     let names = declared().keys().map(String::as_str);
-    names.filter(|name| *name != HANDSHAKE)
+    names.filter(|name| *name != PRODUCT_HANDSHAKE_METHOD)
 }
 
 pub fn action_for_method(method: &str) -> Option<&'static str> {

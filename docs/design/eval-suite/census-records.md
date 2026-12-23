@@ -16,7 +16,7 @@ Common stores (named once, then used by name below):
 - **EXEC-AUDIT**: one JSON file per record at `<agent dir>/audit/<recordId>.json` (`nessa-server/src/composition/agent.rs:1613`, `nessa-conversation-stores/src/infrastructure/audit.rs:192-240`). The variants are listed at `nessa-agent-ports/src/agent_execution/executions/audit.rs:623-663`.
   - **Order key:** `(writerId, sequence)`. `writerId` is a fresh UUID for each process (`audit.rs:182-184`), and `sequence` is an `AtomicU64` that starts at 0 (`audit.rs:230`). So the order holds only inside one process lifetime.
 - **FILE-AUDIT(x)**: files written once, at `conversations/audit/<x>/<id>.json` (`nessa-server/src/composition/local_auth.rs:1916-2270`). They carry `observedAtMs` and **no sequence number**.
-- **Read today**: `client.conversation.read` (`nessa-gateway/src/product/conversation.rs:332`) returns `ConversationView` (`nessa-protocol/src/product/generated.rs:1570`). `subscribeEvents` returns `ConversationEvent {cursor, kind, executionId, status, outcome}` (`generated.rs:4958`, event kinds at `:4932`). The CLI equivalent is `nessa call <method> --params` (`nessa-gateway/src/cli/entrypoint/arguments.rs:76`).
+- **Read today**: `client.conversation.read` (`nessa-gateway/src/product/conversation.rs:332`) returns `ConversationView` (`nessa-contract-sessions/src/shapes.rs`). `subscribeEvents` returns `ConversationEvent {cursor, kind, executionId, status, outcome}` (`shapes.rs`, event kinds at `:4932`). The CLI equivalent is `nessa call <method> --params` (`nessa-gateway/src/cli/entrypoint/arguments.rs:76`).
 
 ## Turns
 
@@ -57,7 +57,7 @@ Common stores (named once, then used by name below):
 
 | fact | owning record | store | ordering key | visible when | read today |
 |---|---|---|---|---|---|
-| thread created (parent → child) | `OwnershipSnapshot.spawns` / `lifetimes` `nessa-agent-domain/src/agent_execution/subagents/values.rs:641-652` | `ownership.sqlite3`, **single-row snapshot body** (`nessa-session-store/src/ownership.rs:47`; path from local_auth.rs:2177) | **none**: the whole body is replaced | snapshot write | view `parentId` fields (generated.rs:306/6866, unverified which view); agent tool result |
+| thread created (parent → child) | `OwnershipSnapshot.spawns` / `lifetimes` `nessa-agent-domain/src/agent_execution/subagents/values.rs:641-652` | `ownership.sqlite3`, **single-row snapshot body** (`nessa-session-store/src/ownership.rs:47`; path from local_auth.rs:2177) | **none**: the whole body is replaced | snapshot write | view `parentId` fields (shapes.rs/6866, unverified which view); agent tool result |
 | source decision on agent tool | agent-tool audit `nessa-conversation-stores/src/infrastructure/agent_tool_audit.rs:24-35`, record `application/agent_tools.rs:55-70` | FILE-AUDIT(agent-tools) (local_auth.rs:2096) | none; id = sha(source, call, tool), so it joins recorder frames by call id | before effects | files only |
 | thread limit / later refusals | tool result text `THREAD_LIMIT` `nessa-conversation/src/mcp_servers/conversation_tools.rs:755` | recorder frames only | frame order | — | `mcp.jsonl` |
 | report waiting for delivery | `waiting_reports` `nessa-conversation-stores/src/infrastructure/thread_reports.sql:4` (row removed once delivered) | `thread-reports.sqlite3` | none | before send is submitted | none (row is deleted) |
@@ -77,7 +77,7 @@ Common stores (named once, then used by name below):
 | directory grant | `directory_grants` + `directory_grant_changes.sequence` `nessa-conversation-stores/src/infrastructure/directory_grants/schema.sql:14,28` | `directory-grants.sqlite3` | change `sequence`; row `revision` | commit | `directory.grants` |
 | directory decision (allow/refuse, policy ids) | `directory_decisions.sequence` schema.sql:44 | same | `sequence` | written before the call is answered | SQL only |
 | share grant, epoch | `share_grants.policy_revision` → `share_grant_changes.sequence` grants.sql:13,46 | GRANTS | `sequence` | commit | `grants.page`, `grants.subscribe` |
-| per-receiver grant log | `grant_log (receiver_id, position)`, `grant_streams.head` grants.sql:101,109 | GRANTS | `position` | commit | `grants.subscribe` → `GrantsChanged.cursor` (generated.rs:4631) |
+| per-receiver grant log | `grant_log (receiver_id, position)`, `grant_streams.head` grants.sql:101,109 | GRANTS | `position` | commit | `grants.subscribe` → `GrantsChanged.cursor` (shapes.rs) |
 | refusal of an issue thread action | `policy_decisions.seq` issues.sql:196 | issues.sqlite3 | `seq` | before answer | SQL only |
 | connector use / changes / drive tools / settings / window control / MCP apps | `*_audit.rs`, local_auth.rs:2100-2270 | FILE-AUDIT(connector-use, changes, drive-tools, settings, window-control, mcp-apps) | **`observedAtMs` only** (settings_audit.rs:5 says so) | file sync | files only |
 | session sign-ins/outs | session journal `session_journal.rs:49-57`, file name `session-<observedAtMs>-…` | FILE-AUDIT(sessions) (local_auth.rs:468) | **wall-clock file name** | file sync | files |
@@ -198,9 +198,9 @@ All in `issues.sqlite3` (`nessa-server/src/composition/issues.rs:52`), schema `n
 
 | fact | owning record | ordering key | visible when | read today |
 |---|---|---|---|---|
-| conversation view | projection `nessa-projection/src/projection.rs`; `view.revision = "{epoch}:{counter}"` (`bump` :1407-1410; epoch is a transient UUID, :811-817) | `ConversationViewed.cursor {incarnation, position}` (generated.rs:4508, 4537) | subscription frame | `conversation.subscribe`; the window drops frames behind the applied cursor (`src/desktop/workspace/adapters/gateway/gateway-source.ts:30-35`) |
+| conversation view | projection `nessa-projection/src/projection.rs`; `view.revision = "{epoch}:{counter}"` (`bump` :1407-1410; epoch is a transient UUID, :811-817) | `ConversationViewed.cursor {incarnation, position}` (shapes.rs, 4537) | subscription frame | `conversation.subscribe`; the window drops frames behind the applied cursor (`src/desktop/workspace/adapters/gateway/gateway-source.ts:30-35`) |
 | conversation list rows | `summaries` schema.sql:149 + live `running` | **none**: "its list rows carry none, so this adapter counts" (gateway-source.ts:30-33); rows carry `updated_at_ms` | `conversation.listed` frame | `conversation.subscribeList`; `conversation.list` |
-| waiting-review notices to host | `permission.reviewWaiting` event (generated.rs:4928) on the socket sequence | per-socket sequence (`event_sequence.rs`) | on write | `hostNotices` stress-shared.mjs:1712 |
+| waiting-review notices to host | `permission.reviewWaiting` event (shapes.rs) on the socket sequence | per-socket sequence (`event_sequence.rs`) | on write | `hostNotices` stress-shared.mjs:1712 |
 | grants / issues / agents | `GrantsChanged.cursor`, `FollowsChanged.place` of the issues, `FollowsChanged` of the agents (no place) | as named | frame | subscriptions |
 
 ## Process / at-rest state (the checks that exist today)

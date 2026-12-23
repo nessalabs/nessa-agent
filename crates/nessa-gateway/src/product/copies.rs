@@ -7,12 +7,12 @@ use nessa_account_key::application::{Holding, Over};
 use nessa_account_key::domain::{has_hex, DEVICE_PREFIX};
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_contract_cloud::limits::MAX_CLOUD_REQUEST_ID_BYTES;
 use nessa_contract_cloud::shapes::{
     ArtifactCopy, ArtifactCopyState, CopiesChangeResult, CopiesComputersResult, CopiesErrorCode,
     CopiesFindParams, CopiesFindResult, CopiesListParams, CopiesListResult, CopiesReadParams,
     CopiesReadResult, CopiesState, CopiesStatus, CopyComputer, CopyRow,
 };
-use nessa_contract_machines::limits::MAX_RUNTIME_REQUEST_ID_BYTES;
 use nessa_conversation::application::artifact_kind;
 use nessa_copies::application::{
     ArtifactCopyState as CopyState, ChangeProblem, Copies, CopiesState as State,
@@ -189,7 +189,7 @@ fn asked(params: CopiesParams) -> Result<Asked, CopiesErrorCode> {
 }
 
 fn fits(request: &str) -> bool {
-    !request.is_empty() && request.len() <= MAX_RUNTIME_REQUEST_ID_BYTES
+    !request.is_empty() && request.len() <= MAX_CLOUD_REQUEST_ID_BYTES
 }
 
 fn is_artifact(id: &str) -> bool {

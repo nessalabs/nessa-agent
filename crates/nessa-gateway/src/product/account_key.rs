@@ -8,12 +8,12 @@ use nessa_account_key::application::{
 use nessa_account_key::domain::{AccountKeyProblem, KeyServiceProblem, APPROVAL_LASTS_MS};
 use nessa_account_key::infrastructure::vault_codes::VaultCodes;
 use nessa_auth::application::session::AuthenticatedSession;
+use nessa_contract_cloud::limits::MAX_CLOUD_REQUEST_ID_BYTES;
 use nessa_contract_cloud::shapes::{
     AccountApproval, AccountDevice, AccountDeviceKind, AccountKeyApprovalsResult,
     AccountKeyChangeResult, AccountKeyDevicesResult, AccountKeyErrorCode, AccountKeyRequest,
     AccountKeyState, AccountKeyStatus,
 };
-use nessa_contract_machines::limits::MAX_RUNTIME_REQUEST_ID_BYTES;
 use nessa_product_values::NoParams;
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_telemetry::Run;
@@ -241,7 +241,7 @@ fn change_of(params: AccountKeyParams) -> Option<(String, Change)> {
         | AccountKeyParams::Approvals(_)
         | AccountKeyParams::Devices(_) => return None,
     };
-    let fits = !request.is_empty() && request.len() <= MAX_RUNTIME_REQUEST_ID_BYTES;
+    let fits = !request.is_empty() && request.len() <= MAX_CLOUD_REQUEST_ID_BYTES;
     fits.then_some((request, change))
 }
 

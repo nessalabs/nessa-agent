@@ -132,7 +132,8 @@
       "MAX_MCP_CONTEXT_BYTES",
       "MIN_MCP_MESSAGE_CHARACTERS"
     ],
-    "desk": ["MAX_SAVED_TERMINAL_PROGRAMS"]
+    "desk": ["MAX_SAVED_TERMINAL_PROGRAMS"],
+    "cloud": ["MAX_CLOUD_REQUEST_ID_BYTES"]
   },
   "events": {
     "shared": ["session.challenge", "session.terminated"]

@@ -960,6 +960,14 @@ const bounds = {
     schema.$defs.AgentsRecheckRuntimesParams.properties.requestId["x-utf8MaxBytes"],
     schema.$defs.AgentsSetExecutablePathParams.properties.requestId["x-utf8MaxBytes"],
   ]),
+  maxCloudRequestIdBytes: agreeing(
+    "cloud request id bytes",
+    Object.entries(manifest.methods)
+      .filter(([method]) => names.methods[method]?.area === "cloud")
+      .map(([, { params }]) => schema.$defs[params]?.properties.requestId)
+      .filter((requestId) => requestId !== undefined)
+      .map((requestId) => requestId["x-utf8MaxBytes"]),
+  ),
   maxExecutablePathBytes: agreeing("agent executable path bytes", [
     schema.$defs.AgentsSetExecutablePathParams.properties.path["x-utf8MaxBytes"],
     schema.$defs.AgentRuntimeStatus.properties.path["x-utf8MaxBytes"],
@@ -1197,6 +1205,7 @@ for (const name of [
   "maxProductClientIdCharacters",
   "maxProductSurfaceInstanceCharacters",
   "maxRuntimeRequestIdBytes",
+  "maxCloudRequestIdBytes",
   "maxExecutablePathBytes",
   "minNativeHooksRequestIdCharacters",
   "maxNativeHooksRequestIdBytes",

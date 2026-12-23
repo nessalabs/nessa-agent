@@ -12670,6 +12670,7 @@ export const bounds = {
   maxRecordPagePayloadBytes: 65546,
   maxRecordResponseBytes: 131072,
   maxRuntimeRequestIdBytes: 256,
+  maxCloudRequestIdBytes: 256,
   maxExecutablePathBytes: 4096,
   minNativeHooksRequestIdCharacters: 1,
   maxNativeHooksRequestIdBytes: 256,

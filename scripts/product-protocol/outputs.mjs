@@ -1,3 +1,5 @@
+import { productAreas } from "./areas.mjs"
+
 export const pairingDirectory = "crates/nessa-auth/src/domain/pairing/value_objects"
 
 export const protocolOutputs = {
@@ -39,3 +41,12 @@ export const productOutputs = {
 export const contractSource = (area) => `crates/nessa-contract-${area}/src`
 
 export const sharedContractSource = "crates/nessa-product-values/src"
+
+const contractFile = /\/(shapes|methods|events|limits)\.rs$/
+
+export const isGeneratedContract = (path) =>
+  path === productOutputs.gatewayMethods ||
+  (contractFile.test(path) &&
+    [...productAreas.map(contractSource), sharedContractSource].some(
+      (folder) => path === `${folder}/${path.split("/").at(-1)}`,
+    ))

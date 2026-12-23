@@ -32,7 +32,6 @@ fn chat_command(method: ProductMethod) -> Option<ChatCommand> {
             ChatCommand::ChooseAgentOrModel
         }
         ProductMethod::ConversationClose => ChatCommand::Close,
-        ProductMethod::ConversationDelete => ChatCommand::Delete,
         ProductMethod::ConversationSend | ProductMethod::ConversationSteer => ChatCommand::Submit,
         ProductMethod::ConversationCreate
         | ProductMethod::ConversationFork
@@ -44,9 +43,6 @@ fn chat_command(method: ProductMethod) -> Option<ChatCommand> {
         | ProductMethod::ConversationRemove
         | ProductMethod::ConversationAnswerQuestion
         | ProductMethod::ConversationCancel
-        | ProductMethod::ConversationRename
-        | ProductMethod::ConversationArchive
-        | ProductMethod::ConversationUnarchive
         | ProductMethod::ConversationShare
         | ProductMethod::ConversationUnshare
         | ProductMethod::McpCallTool
@@ -88,40 +84,67 @@ mod tests {
     use super::*;
     use crate::product::following::LiveReads;
     use crate::product::socket::failure;
+    use nessa_agent_ports::agent_execution::{
+        agents::AgentError, permissions::PermissionSelectionState,
+    };
+    use nessa_product_values::shapes::ConversationErrorCode;
     use nessa_product_values::ProductLane;
+
+    fn told(method: &str, error: &ConversationError) -> Applied {
+        applied(chat_refused(method, error, failure("1", "refused")))
+    }
 
     #[test]
     fn spec_sessarea_016_only_a_listed_command_can_tell() {
-        let refused = |method: &str| {
-            let response = failure("1", "conversation_not_found");
-            applied(chat_refused(method, &ConversationError::NotFound, response))
-        };
         for method in [
             "conversation.create",
             "conversation.fork",
-            "conversation.send",
-            "conversation.steer",
             "conversation.message",
-            "conversation.setModel",
-            "conversation.switchAgent",
             "conversation.setApprovalMode",
             "conversation.startFresh",
             "conversation.reorder",
             "conversation.remove",
-            "conversation.answer",
             "conversation.answerQuestion",
             "conversation.cancel",
             "conversation.stop",
-            "conversation.close",
-            "conversation.rename",
-            "conversation.archive",
-            "conversation.unarchive",
             "conversation.share",
-            "conversation.delete",
+            "conversation.unshare",
+            "mcp.callTool",
+            "mcp.readResource",
+            "mcp.sendMessage",
+            "mcp.updateModelContext",
+            "mcp.releaseApp",
         ] {
-            assert_eq!(refused(method), Applied::No, "{method}");
+            let answer = told(method, &ConversationError::NotFound);
+            assert_eq!(answer, Applied::No, "{method}");
         }
-        assert_eq!(refused("conversation.resetSandbox"), Applied::Unknown);
+        assert_eq!(
+            told("conversation.resetSandbox", &ConversationError::NotFound),
+            Applied::Unknown
+        );
+    }
+
+    #[test]
+    fn spec_sessarea_016_each_method_is_its_own_command() {
+        let gone = ConversationError::Agent(AgentError::AgentUnavailable);
+        assert_eq!(told("conversation.close", &gone), Applied::Unknown);
+        assert_eq!(told("conversation.stop", &gone), Applied::No);
+        for method in ["conversation.send", "conversation.steer"] {
+            assert_eq!(told(method, &ConversationError::AskChanged), Applied::No);
+        }
+        let kept = ConversationError::SelectionNotApplied {
+            code: ConversationErrorCode::TemporarilyUnavailable,
+        };
+        for method in ["conversation.setModel", "conversation.switchAgent"] {
+            assert_eq!(told(method, &kept), Applied::No);
+        }
+        assert_eq!(told("conversation.stop", &kept), Applied::Unknown);
+        let answered = ConversationError::PermissionAnswer {
+            error: AgentError::Closed,
+            selection: PermissionSelectionState::Pending,
+        };
+        assert_eq!(told("conversation.answer", &answered), Applied::No);
+        assert_eq!(told("conversation.stop", &answered), Applied::Unknown);
     }
 
     #[test]

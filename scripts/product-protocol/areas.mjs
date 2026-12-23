@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs"
+
 export const SHARED = "shared"
 
-export const productAreas = ["people", "machines", "sessions", "work", "cloud", "desk"]
+const names = new URL("../../protocol/product/names.json", import.meta.url)
+
+export const productAreas = Object.keys(JSON.parse(readFileSync(names, "utf8")).areas)
 
 export function shapesNamedBy(node, found = new Set()) {
   if (Array.isArray(node)) for (const value of node) shapesNamedBy(value, found)
