@@ -14,8 +14,8 @@
   "assets": [
     {
       "path": "index.html",
-      "sizeBytes": 8065,
-      "sha256": "f1ded17edf2f3a2ea046aa9b52787ca4dea67c45f085c37ff54c5982099b1c3c"
+      "sizeBytes": 6585,
+      "sha256": "e353b0c7f453ade56b560977454b210a7d91492be023d3bb7e16c3aab67fa97c"
     }
   ]
 }
