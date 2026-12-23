@@ -42,6 +42,7 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Pipes"] }
 
 [dev-dependencies]
+nessa-agent-core = { path = "../nessa-agent-core" }
 nessa-agent-launch = { path = "../nessa-agent-launch" }
 # Terminal discovery tests move a stream's retention floor.
 event-stream = { git = "https://github.com/nessalabs/event-stream", rev = "6fd3752517f5ddb7492fa897bf0e415ff20cf6b1", default-features = false, features = ["codec", "sqlite", "retention"] }

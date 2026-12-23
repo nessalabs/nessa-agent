@@ -1,0 +1,10 @@
+[package]
+name = "nessa-agent-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "What became of a message sent to an agent: no IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

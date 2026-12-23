@@ -1,0 +1,140 @@
+use super::fate::{Applied, Cause, Fate, Fault, Faults, Outcome, Sent, Step};
+
+fn sent() -> Sent {
+    match kani::any::<u8>() % 3 {
+        0 => Sent::Immediate,
+        1 => Sent::Queued,
+        _ => Sent::IntoRunningTurn,
+    }
+}
+
+fn cause() -> Cause {
+    match kani::any::<u8>() % 5 {
+        0 => Cause::Restart,
+        1 => Cause::Failed,
+        2 => Cause::RunnerStopped,
+        3 => Cause::Stopped,
+        _ => Cause::Final,
+    }
+}
+
+fn faults() -> Faults {
+    let faults = Faults::NONE.and(Fault {
+        retryable: kani::any(),
+        limit: kani::any(),
+        counts: true,
+    });
+    if kani::any() {
+        faults.beside_a_result()
+    } else {
+        faults
+    }
+}
+
+fn outcome() -> Outcome {
+    match kani::any::<u8>() % 3 {
+        0 => Outcome::Finished,
+        1 => Outcome::Cancelled,
+        _ => Outcome::Failed(faults()),
+    }
+}
+
+fn step() -> Step {
+    match kani::any::<u8>() % 7 {
+        0 => Step::Dispatched,
+        1 => Step::Joined,
+        2 => Step::NotTaken,
+        3 => Step::StopAsked(cause()),
+        4 => Step::Result(outcome()),
+        5 => Step::Ended(cause()),
+        _ => Step::Declined,
+    }
+}
+
+fn valid() -> Fate {
+    let stop = kani::any::<bool>().then(cause);
+    let result = kani::any::<bool>().then(outcome);
+    let end = kani::any::<bool>().then(cause);
+    let fate = Fate::any(sent(), stop, result, end);
+    kani::assume(fate.holds());
+    fate
+}
+
+#[kani::proof]
+fn proof_embed_014_a_new_message_holds() {
+    let sent = sent();
+    let fate = Fate::new(sent, kani::any());
+    assert!(fate.holds());
+    assert!(fate.applied() == Applied::Unknown);
+    kani::cover!(sent == Sent::IntoRunningTurn);
+}
+
+#[kani::proof]
+fn proof_embed_014_a_step_keeps_the_message_valid_or_changes_nothing() {
+    let before = valid();
+    let mut after = before;
+    let saved = kani::any();
+    let step = step();
+    match after.step(step, saved) {
+        Ok(()) => {
+            assert!(after.holds());
+            let taken_back = step == Step::NotTaken;
+            assert!(taken_back || !before.may_have_been_given() || after.may_have_been_given());
+            kani::cover!(after.applied() == Applied::No);
+            kani::cover!(after.owing(true, false).is_some());
+        }
+        Err(_) => assert!(after == before),
+    }
+    kani::cover!(after == before);
+}
+
+#[kani::proof]
+fn proof_embed_006_nothing_follows_a_no() {
+    let before = valid();
+    kani::assume(before.applied() == Applied::No);
+    let mut after = before;
+    let _ = after.step(step(), kani::any());
+    assert!(!after.may_have_been_given());
+    assert!(after.owing(false, false).is_none());
+    let mut resumed = before;
+    assert!(resumed.resume(true).is_err());
+    kani::cover!(after != before);
+}
+
+#[kani::proof]
+fn proof_embed_014_only_an_owed_ending_is_resumed() {
+    let before = valid();
+    let mut after = before;
+    let resumed = after.resume(kani::any()).is_ok();
+    assert!(!resumed || before.owing(false, false).is_some());
+    assert!(!resumed || after.may_have_been_given() == before.may_have_been_given());
+    assert!(!resumed || !after.hit_a_limit());
+    assert!(resumed || after == before);
+    assert!(after.holds());
+    kani::cover!(resumed);
+}
+
+#[kani::proof]
+fn proof_embed_014_later_messages_and_live_turns_only_take_away() {
+    let fate = valid();
+    let alone = fate.owing(false, false);
+    let judged = fate.owing(kani::any(), kani::any());
+    assert!(judged.is_none() || judged == alone);
+    kani::cover!(judged.is_some());
+    kani::cover!(alone.is_some() && judged.is_none());
+}
+
+#[kani::proof]
+fn proof_embed_013_a_fault_only_takes_the_retry_away() {
+    let before = faults();
+    let fault = Fault {
+        retryable: kani::any(),
+        limit: kani::any(),
+        counts: kani::any(),
+    };
+    let after = before.and(fault);
+    assert!(!after.can_be_retried() || before.can_be_retried());
+    assert!(!before.is_limit() || after.is_limit());
+    assert!(fault.counts || after.can_be_retried() == before.can_be_retried());
+    kani::cover!(before.can_be_retried() && !after.can_be_retried());
+}

@@ -491,7 +491,6 @@
   },
   "expected": {
     "nessa-acp": "S",
-    "nessa-agent-core": "E",
     "nessa-agent-domain": "S",
     "nessa-agent-engine": "S",
     "nessa-agent-ports": "S",

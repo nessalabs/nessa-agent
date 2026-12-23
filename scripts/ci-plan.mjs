@@ -122,6 +122,7 @@ export const RUST_TEST_PACKAGES = [
   "nessa-artifacts-core",
   "nessa-auth-core",
   "nessa-catalog-core",
+  "nessa-agent-core",
   "nessa-conversation-core",
   "nessa-deployment-core",
   "nessa-docs-core",
