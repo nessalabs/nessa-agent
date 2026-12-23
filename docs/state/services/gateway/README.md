@@ -119,6 +119,7 @@ models link back to the source that owns those decisions.
 - [One call to Nessa Cloud](cloud-call.md) (implemented)
 - [Taking webhooks from Nessa Cloud](webhook-hand-over.md) (proposed)
 - [Starting a webhook's turn](webhook-turn.md) (proposed)
+- [One socket to Nessa Cloud](cloud-socket.md) (implemented)
 - [Move an artifact with its chat to a new owner](artifact-owner.md) (proposed)
 - [Link and unlink by hand](artifact-link-requests.md) (proposed)
 - [Folders in the Library](library-folders.md)

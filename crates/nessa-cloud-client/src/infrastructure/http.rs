@@ -1,16 +1,22 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
-use nessa_telemetry::send_to;
+use nessa_telemetry::{send_to, ServiceAnswer};
 use nessa_timer::{timeout, TokioTimer};
 use reqwest::{
-    header::{HeaderValue, ACCEPT, CONTENT_TYPE},
+    header::{
+        HeaderMap, HeaderValue, ACCEPT, CONNECTION, CONTENT_TYPE, SEC_WEBSOCKET_ACCEPT,
+        SEC_WEBSOCKET_EXTENSIONS, SEC_WEBSOCKET_KEY, SEC_WEBSOCKET_PROTOCOL, SEC_WEBSOCKET_VERSION,
+        UPGRADE,
+    },
     redirect::Policy,
-    Client,
+    Client, ClientBuilder, RequestBuilder, StatusCode,
 };
+use tokio_tungstenite::tungstenite::handshake::{client::generate_key, derive_accept_key};
 
+use super::web_socket::WebSocketLine;
 use crate::{
-    application::{Arrival, Outgoing, Transport, Undelivered},
+    application::{Arrival, Opened, Outgoing, Transport, Undelivered},
     domain::{Method, MOST_ANSWER_BYTES},
 };
 
@@ -33,38 +39,20 @@ impl Default for HttpLimits {
 }
 
 #[derive(Clone, Debug)]
-pub struct HttpTransport {
+struct Clients {
     elsewhere: Client,
     on_this_computer: Client,
-    timer: TokioTimer,
-    longest_silence: Duration,
 }
 
-impl HttpTransport {
-    pub fn new(user_agent: &str) -> reqwest::Result<Self> {
-        Self::with_limits(user_agent, HttpLimits::default())
-    }
-
-    pub fn with_limits(user_agent: &str, limits: HttpLimits) -> reqwest::Result<Self> {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        let builder = || {
-            Client::builder()
-                .user_agent(user_agent)
-                .redirect(Policy::none())
-                .connect_timeout(limits.connects_within)
-        };
+impl Clients {
+    fn build(like: impl Fn() -> ClientBuilder) -> reqwest::Result<Self> {
         Ok(Self {
-            elsewhere: builder().https_only(true).build()?,
-            on_this_computer: builder().no_proxy().build()?,
-            timer: TokioTimer::new(),
-            longest_silence: limits.longest_silence,
+            elsewhere: like().https_only(true).build()?,
+            on_this_computer: like().no_proxy().build()?,
         })
     }
-}
 
-#[async_trait]
-impl Transport for HttpTransport {
-    async fn send(&self, request: Outgoing) -> Result<Arrival, Undelivered> {
+    fn request(&self, request: Outgoing) -> RequestBuilder {
         let method = match request.method {
             Method::Get => reqwest::Method::GET,
             Method::Post => reqwest::Method::POST,
@@ -91,22 +79,60 @@ impl Transport for HttpTransport {
         if !request.body.is_empty() {
             building = building.body(request.body);
         }
-        let answered = timeout(
-            &self.timer,
-            request.answers_within,
-            send_to(SERVICE, building),
-        );
-        let answer = answered.await.map_err(|_| Undelivered::NoAnswer)?;
-        let mut answer = answer.map_err(|problem| {
-            if problem.is_connect() || problem.is_builder() {
-                Undelivered::NeverLeft
-            } else {
-                Undelivered::NoAnswer
-            }
-        })?;
+        building
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct HttpTransport {
+    calls: Clients,
+    sockets: Clients,
+    timer: TokioTimer,
+    longest_silence: Duration,
+}
+
+impl HttpTransport {
+    pub fn new(user_agent: &str) -> reqwest::Result<Self> {
+        Self::with_limits(user_agent, HttpLimits::default())
+    }
+
+    pub fn with_limits(user_agent: &str, limits: HttpLimits) -> reqwest::Result<Self> {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let builder = || {
+            Client::builder()
+                .user_agent(user_agent)
+                .redirect(Policy::none())
+                .connect_timeout(limits.connects_within)
+        };
+        Ok(Self {
+            calls: Clients::build(builder)?,
+            sockets: Clients::build(|| builder().http1_only())?,
+            timer: TokioTimer::new(),
+            longest_silence: limits.longest_silence,
+        })
+    }
+
+    async fn answer(
+        &self,
+        request: RequestBuilder,
+        within: Duration,
+    ) -> Result<ServiceAnswer, Undelivered> {
+        timeout(&self.timer, within, send_to(SERVICE, request))
+            .await
+            .map_err(|_| Undelivered::NoAnswer)?
+            .map_err(|problem| {
+                if problem.is_connect() || problem.is_builder() {
+                    Undelivered::NeverLeft
+                } else {
+                    Undelivered::NoAnswer
+                }
+            })
+    }
+
+    async fn read(&self, mut answer: ServiceAnswer, most: usize) -> Result<Arrival, Undelivered> {
         let status = answer.status();
         let most = if status.is_success() {
-            request.most_answer_bytes
+            most
         } else {
             MOST_ANSWER_BYTES
         };
@@ -127,4 +153,61 @@ impl Transport for HttpTransport {
             body,
         })
     }
+}
+
+#[async_trait]
+impl Transport for HttpTransport {
+    async fn send(&self, request: Outgoing) -> Result<Arrival, Undelivered> {
+        let (within, most) = (request.answers_within, request.most_answer_bytes);
+        let answer = self.answer(self.calls.request(request), within).await?;
+        self.read(answer, most).await
+    }
+
+    async fn open(&self, request: Outgoing) -> Result<Opened, Undelivered> {
+        let (within, most) = (request.answers_within, request.most_answer_bytes);
+        let key = generate_key();
+        let asking = self
+            .sockets
+            .request(request)
+            .header(CONNECTION, "Upgrade")
+            .header(UPGRADE, "websocket")
+            .header(SEC_WEBSOCKET_VERSION, "13")
+            .header(SEC_WEBSOCKET_KEY, &key);
+        let answer = self.answer(asking, within).await?;
+        if answer.status() != StatusCode::SWITCHING_PROTOCOLS {
+            return self
+                .read(answer, MOST_ANSWER_BYTES)
+                .await
+                .map(Opened::Refused);
+        }
+        if !agrees_to_a_socket(answer.headers(), &key) {
+            return Ok(Opened::Refused(Arrival {
+                status: StatusCode::SWITCHING_PROTOCOLS.as_u16(),
+                body: Vec::new(),
+            }));
+        }
+        let upgraded = timeout(&self.timer, self.longest_silence, answer.upgrade())
+            .await
+            .map_err(|_| Undelivered::NoAnswer)?
+            .map_err(|_| Undelivered::NoAnswer)?;
+        let line = WebSocketLine::over(upgraded, most).await;
+        Ok(Opened::Line(Box::new(line)))
+    }
+}
+
+fn agrees_to_a_socket(answer: &HeaderMap, key: &str) -> bool {
+    let is = |name, wanted: &str| {
+        answer
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.eq_ignore_ascii_case(wanted))
+    };
+    let has_our_answer = answer
+        .get(SEC_WEBSOCKET_ACCEPT)
+        .is_some_and(|accepts| accepts == derive_accept_key(key.as_bytes()).as_str());
+    has_our_answer
+        && is(UPGRADE, "websocket")
+        && is(CONNECTION, "upgrade")
+        && !answer.contains_key(SEC_WEBSOCKET_EXTENSIONS)
+        && !answer.contains_key(SEC_WEBSOCKET_PROTOCOL)
 }
