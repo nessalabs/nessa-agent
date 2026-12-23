@@ -14,12 +14,21 @@ export default story(
   },
   async ({ people }) => {
     const client = await people.owner.app()
-    const accounts = client.agentAccounts
-    await accounts.add("codex", "Work", "folder", randomUUID())
-    await assert.rejects(accounts.add("codex", "Work", "folder", randomUUID()), {
-      code: "label_taken",
-    })
-    const labels = (await accounts.list()).accounts
+    const accounts = client.calls.agents
+    await accounts.addAccount(
+      { agent: "codex", label: "Work", kind: "folder" },
+      { requestId: randomUUID() },
+    )
+    await assert.rejects(
+      accounts.addAccount(
+        { agent: "codex", label: "Work", kind: "folder" },
+        { requestId: randomUUID() },
+      ),
+      {
+        code: "label_taken",
+      },
+    )
+    const labels = (await accounts.listAccounts()).accounts
       .filter((row) => row.agent === "codex")
       .map((row) => row.label)
     assert.equal(labels.filter((label) => label === "Work").length, 1)

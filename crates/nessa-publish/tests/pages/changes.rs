@@ -2,15 +2,15 @@ use std::future::Future;
 
 use crate::support::*;
 use nessa_cloud_contract::{
-    AnyoneMay, Feature, LivePage, Mode, Page, PageAccess, PageOptions, PageStanding, Refusal,
-    ReleaseContent,
+    AnyoneMay, LivePage, PageOptions, PageReach, PageStanding, Refusal, ReleaseContent,
+    ServiceFeature,
 };
 use nessa_publish::{
     application::{
         After, ArtifactProblem, ChangeAsk, KeyProblem, LiveSettings, Outcome, PageView, Session,
         SetAccess, SharedContent, Want,
     },
-    domain::{PageProblem, PageRecord},
+    domain::{Access, Page, PageProblem, PageRecord},
     infrastructure::stand_in::{Fault, Operation, Stage},
 };
 
@@ -127,7 +127,7 @@ async fn spec_pagepub_009_a_refusal_after_no_answer_is_not_told_as_a_refusal() {
         Operation::Options,
         Operation::LiveSettings,
         Operation::Delete,
-        Operation::Mode,
+        Operation::Reach,
     ] {
         let fixture = fixture();
         let view = fixture.published("planner", public("trip")).await;
@@ -172,7 +172,7 @@ async fn spec_pagepub_009_a_refusal_after_no_answer_is_not_told_as_a_refusal() {
             _ => {
                 let set = SetAccess {
                     ask: request,
-                    access: PageAccess::Private,
+                    access: Access::Private,
                 };
                 let told = fixture.pages.set_access(&owner, &set).await.map(drop);
                 fixture.pages.set_access(&owner, &set).await.unwrap();
@@ -216,7 +216,7 @@ async fn spec_pagepub_009_a_change_decided_on_an_old_page_changes_nothing() {
                 &caller(),
                 &SetAccess {
                     ask: ask("request_access", &view),
-                    access: PageAccess::Private,
+                    access: Access::Private,
                 },
             )
             .await
@@ -249,14 +249,19 @@ async fn spec_pagepub_009_delete_is_finished_after_a_lost_answer() {
 
 #[tokio::test]
 async fn spec_pagepub_010_a_new_access_publishes_the_same_version_once() {
-    for (operation, fault) in [Operation::Mode, Operation::Start, Operation::Switch]
+    for (operation, fault) in [Operation::Reach, Operation::Start, Operation::Switch]
         .into_iter()
         .flat_map(|operation| LOSSES.map(|fault| (operation, fault)))
     {
         for (from, to) in [
-            (public("trip"), PageAccess::Private),
-            (PageAccess::Private, public("trip")),
+            (public("trip"), Access::Private),
+            (public("trip"), Access::Link),
+            (Access::Private, public("trip")),
+            (Access::Private, Access::Link),
+            (Access::Link, public("trip")),
+            (Access::Link, Access::Private),
         ] {
+            let was_public = [&from, &to].into_iter().any(|one| *one == public("trip"));
             let mut fixture = fixture();
             let view = fixture.published("planner", from).await;
             for _ in 0..3 {
@@ -270,7 +275,7 @@ async fn spec_pagepub_010_a_new_access_publishes_the_same_version_once() {
             fixture.restart();
             fixture.cloud.forget_answers();
             let after = fixture.pages.set_access(&caller(), &set).await.unwrap();
-            assert_ne!(after.page.mode, view.page.mode);
+            assert_ne!(after.page.reach, view.page.reach);
             assert_eq!(after.artifact_version, Some(1));
             assert_eq!(fixture.cloud.switches().len(), 2);
             let release = fixture
@@ -279,9 +284,9 @@ async fn spec_pagepub_010_a_new_access_publishes_the_same_version_once() {
                 .unwrap();
             assert_eq!(
                 matches!(release.content, ReleaseContent::Private { .. }),
-                after.page.mode == Mode::Private
+                after.page.reach != PageReach::Public
             );
-            assert!(after.record.unwrap().was_public);
+            assert_eq!(after.record.unwrap().was_public, was_public);
         }
     }
 }
@@ -293,13 +298,13 @@ async fn spec_pagepub_010_nothing_moves_when_the_version_is_not_here() {
     fixture.artifacts.0.lock().unwrap().clear();
     let set = SetAccess {
         ask: ask("request_access", &view),
-        access: PageAccess::Private,
+        access: Access::Private,
     };
     assert_eq!(
         fixture.pages.set_access(&caller(), &set).await,
         Err(PageProblem::ArtifactNotFound)
     );
-    assert!(!fixture.cloud.calls().contains(&Operation::Mode));
+    assert!(!fixture.cloud.calls().contains(&Operation::Reach));
 }
 
 #[tokio::test]
@@ -341,7 +346,7 @@ async fn spec_pagepub_011_live_settings_have_their_own_change_number() {
 #[tokio::test]
 async fn spec_pagepub_020_only_someone_who_can_read_it_opens_a_page_to_more_people() {
     let fixture = fixture();
-    let view = fixture.published("planner", PageAccess::Private).await;
+    let view = fixture.published("planner", Access::Private).await;
     let live = |request: &str, view: &PageView| ChangeAsk {
         change: view.live.as_ref().unwrap().revision,
         ..ask(request, view)
@@ -357,13 +362,16 @@ async fn spec_pagepub_020_only_someone_who_can_read_it_opens_a_page_to_more_peop
     assert_eq!(pages.set_live(&other, &on, open).await, refused);
     let down = pages.take_down(&other, &ask("request_down", &view)).await;
     let down = down.unwrap();
-    let opened = SetAccess {
-        ask: ask("request_open", &down),
-        access: public("trip"),
-    };
-    assert_eq!(pages.set_access(&other, &opened).await, refused);
-    assert_eq!(pages.set_access(&other, &opened).await, refused);
-    assert!(!fixture.cloud.calls().contains(&Operation::Mode));
+    for (request, access) in [
+        ("request_open", public("trip")),
+        ("request_link", Access::Link),
+    ] {
+        let ask = ask(request, &down);
+        let opened = SetAccess { ask, access };
+        assert_eq!(pages.set_access(&other, &opened).await, refused);
+        assert_eq!(pages.set_access(&other, &opened).await, refused);
+    }
+    assert!(!fixture.cloud.calls().contains(&Operation::Reach));
 }
 
 #[tokio::test]
@@ -517,7 +525,7 @@ async fn the_real_client_does_what_the_stand_in_does() {
     let fixture = fixture_with(|_| service);
     cloud.next(Operation::Create, Fault::AnswerLost);
     cloud.next(Operation::Switch, Fault::AnswerLost);
-    let view = fixture.published("plan", PageAccess::Private).await;
+    let view = fixture.published("plan", Access::Private).await;
     assert_eq!((cloud.created(), cloud.switches().len()), (1, 1));
     let set = SetAccess {
         ask: ask("request_access", &view),
@@ -620,9 +628,9 @@ async fn an_account_that_is_not_ready_sends_nothing() {
 #[tokio::test]
 async fn a_public_page_with_a_taken_name_moves_nowhere() {
     let fixture = fixture();
-    let view = fixture.published("plan", PageAccess::Private).await;
+    let view = fixture.published("plan", Access::Private).await;
     fixture.cloud.next(
-        Operation::Mode,
+        Operation::Reach,
         Fault::Refused(Refusal::AddressTaken {
             message: String::new(),
             address: "plan-saurav".to_owned(),
@@ -644,17 +652,17 @@ async fn a_public_page_with_a_taken_name_moves_nowhere() {
     assert_eq!(now.page, view.page);
     let update = again("request_two", "plan", 2, &now);
     let now = fixture.pages.publish(&caller(), &update).await.unwrap();
-    assert_eq!(now.page.mode, Mode::Private);
+    assert_eq!(now.page.reach, PageReach::Private);
     assert!(!now.record.unwrap().was_public);
 }
 
 #[tokio::test]
 async fn spec_pagepub_010_choosing_the_access_here_ends_a_disagreement() {
     let fixture = fixture();
-    let view = fixture.published("plan", PageAccess::Private).await;
+    let view = fixture.published("plan", Access::Private).await;
     fixture
         .cloud
-        .set_mode_elsewhere(&view.page.page, public("plan"));
+        .set_access_elsewhere(&view.page.page, public("plan"));
     let now = fixture
         .pages
         .page(&caller(), &view.page.page)
@@ -689,7 +697,7 @@ async fn spec_pagepub_013_an_app_with_shared_content_keeps_its_access() {
     assert!(used.access_fixed);
     let set = SetAccess {
         ask: ask("request_access", &used),
-        access: PageAccess::Private,
+        access: Access::Private,
     };
     assert_eq!(
         fixture.pages.set_access(&caller(), &set).await,
@@ -710,13 +718,13 @@ async fn spec_pagepub_010_nothing_moves_without_a_key_for_a_private_page() {
     fixture.keys.fail(Some(KeyProblem::Missing));
     let set = SetAccess {
         ask: ask("request_access", &view),
-        access: PageAccess::Private,
+        access: Access::Private,
     };
     assert_eq!(
         fixture.pages.set_access(&caller(), &set).await,
         Err(PageProblem::AccountKeyMissing)
     );
-    assert!(!fixture.cloud.calls().contains(&Operation::Mode));
+    assert!(!fixture.cloud.calls().contains(&Operation::Reach));
 }
 
 #[tokio::test]
@@ -726,7 +734,7 @@ async fn spec_pagepub_010_a_key_lost_after_the_move_is_finished_by_the_same_requ
     *fixture.keys.not_had.lock().unwrap() = Some(KeyProblem::Unavailable);
     let set = SetAccess {
         ask: ask("request_access", &view),
-        access: PageAccess::Private,
+        access: Access::Private,
     };
     for _ in 0..2 {
         assert_eq!(
@@ -737,18 +745,18 @@ async fn spec_pagepub_010_a_key_lost_after_the_move_is_finished_by_the_same_requ
     }
     fixture.keys.fail(None);
     let after = fixture.pages.set_access(&caller(), &set).await.unwrap();
-    assert_eq!(after.page.mode, Mode::Private);
+    assert_eq!(after.page.reach, PageReach::Private);
     assert_eq!(fixture.cloud.switches().len(), 2);
 }
 
-async fn asked_but_never_sent(fixture: &Fixture, from: PageAccess, to: PageAccess) -> SetAccess {
+async fn asked_but_never_sent(fixture: &Fixture, from: Access, to: Access) -> SetAccess {
     let view = fixture.published("planner", from).await;
     let set = SetAccess {
         ask: ask("request_access", &view),
         access: to,
     };
     for _ in 0..3 {
-        fixture.cloud.next(Operation::Mode, Fault::NeverSent);
+        fixture.cloud.next(Operation::Reach, Fault::NeverSent);
     }
     assert_eq!(
         fixture.pages.set_access(&caller(), &set).await,
@@ -759,7 +767,7 @@ async fn asked_but_never_sent(fixture: &Fixture, from: PageAccess, to: PageAcces
 
 fn moves(fixture: &Fixture) -> usize {
     let calls = fixture.cloud.calls();
-    calls.iter().filter(|one| **one == Operation::Mode).count()
+    calls.iter().filter(|one| **one == Operation::Reach).count()
 }
 
 type Stop<'a> = &'a dyn Fn(&Fixture, &str);
@@ -772,7 +780,7 @@ async fn spec_pagepub_010_a_request_sent_again_moves_nothing_that_could_not_go_l
     let stops: [Stop<'_>; 3] = [&without_key, &without_version, &with_content];
     for stop in stops {
         let fixture = fixture();
-        let set = asked_but_never_sent(&fixture, public("trip"), PageAccess::Private).await;
+        let set = asked_but_never_sent(&fixture, public("trip"), Access::Private).await;
         let before = moves(&fixture);
         stop(&fixture, &set.ask.page);
         assert_eq!(
@@ -786,34 +794,34 @@ async fn spec_pagepub_010_a_request_sent_again_moves_nothing_that_could_not_go_l
 #[tokio::test]
 async fn spec_pagepub_010_a_request_sent_again_goes_on_once_nothing_stops_it() {
     let fixture = fixture();
-    let set = asked_but_never_sent(&fixture, public("trip"), PageAccess::Private).await;
+    let set = asked_but_never_sent(&fixture, public("trip"), Access::Private).await;
     let after = fixture.pages.set_access(&caller(), &set).await.unwrap();
-    assert_eq!(after.page.mode, Mode::Private);
+    assert_eq!(after.page.reach, PageReach::Private);
     assert_eq!(fixture.cloud.switches().len(), 2);
 }
 
 #[tokio::test]
 async fn spec_pagepub_010_opening_a_page_needs_no_key_when_sent_again() {
     let fixture = fixture();
-    let set = asked_but_never_sent(&fixture, PageAccess::Private, public("trip")).await;
+    let set = asked_but_never_sent(&fixture, Access::Private, public("trip")).await;
     fixture.keys.fail(Some(KeyProblem::Missing));
     let told = fixture.pages.set_access(&caller(), &set).await;
-    assert_eq!(told.map(|after| after.page.mode), Ok(Mode::Public));
+    assert_eq!(told.map(|after| after.page.reach), Ok(PageReach::Public));
 }
 
 #[tokio::test]
 async fn spec_pagepub_010_a_refusal_after_the_move_is_not_told_as_nothing_changed() {
     let fixture = fixture();
     let view = fixture.published("planner", public("trip")).await;
-    let paused = Refusal::Paused {
+    let paused = Refusal::FeaturePaused {
         message: "Refused.".to_owned(),
-        feature: Feature::Publishing,
+        feature: ServiceFeature::Publishing,
         for_everyone: false,
     };
     fixture.cloud.next(Operation::Start, Fault::Refused(paused));
     let set = SetAccess {
         ask: ask("request_access", &view),
-        access: PageAccess::Private,
+        access: Access::Private,
     };
     assert_eq!(
         fixture.pages.set_access(&caller(), &set).await,
@@ -842,7 +850,7 @@ async fn spec_pagepub_010_a_refusal_after_the_move_is_not_told_as_nothing_change
         ]
     );
     let after = fixture.pages.set_access(&caller(), &set).await.unwrap();
-    assert_eq!(after.page.mode, Mode::Private);
+    assert_eq!(after.page.reach, PageReach::Private);
     assert_eq!(after.artifact_version, Some(1));
 }
 
@@ -876,9 +884,9 @@ async fn spec_pagepub_005_a_move_that_did_not_happen_opens_nothing_later() {
         (Fault::LostOnTheWay, PageProblem::Unconfirmed),
     ] {
         let fixture = fixture();
-        let view = fixture.published("plan", PageAccess::Private).await;
+        let view = fixture.published("plan", Access::Private).await;
         for _ in 0..3 {
-            fixture.cloud.next(Operation::Mode, fault.clone());
+            fixture.cloud.next(Operation::Reach, fault.clone());
         }
         let set = SetAccess {
             ask: ask("request_access", &view),
@@ -891,7 +899,7 @@ async fn spec_pagepub_005_a_move_that_did_not_happen_opens_nothing_later() {
         fixture.cloud.touch(&view.page.page);
         fixture
             .cloud
-            .set_mode_elsewhere(&view.page.page, public("leak"));
+            .set_access_elsewhere(&view.page.page, public("leak"));
         let now = fixture
             .pages
             .page(&caller(), &view.page.page)
@@ -940,7 +948,7 @@ async fn spec_pagepub_006_a_used_request_id_changes_nothing_else() {
     );
     let set = SetAccess {
         ask: used.clone(),
-        access: PageAccess::Private,
+        access: Access::Private,
     };
     assert_eq!(pages.set_access(&caller(), &set).await, conflict);
     assert_eq!(
@@ -953,7 +961,7 @@ async fn spec_pagepub_006_a_used_request_id_changes_nothing_else() {
 #[tokio::test]
 async fn spec_pagepub_009_a_private_page_cannot_be_made_searchable() {
     let fixture = fixture();
-    let view = fixture.published("plan", PageAccess::Private).await;
+    let view = fixture.published("plan", Access::Private).await;
     let options = PageOptions {
         copies: false,
         searchable: true,
@@ -982,7 +990,7 @@ async fn spec_pagepub_004_a_repeat_that_reaches_nobody_does_not_say_nothing_was_
         Operation::TakeDown,
         Operation::Options,
         Operation::LiveSettings,
-        Operation::Mode,
+        Operation::Reach,
         Operation::Delete,
         Operation::Switch,
     ] {
@@ -1006,7 +1014,7 @@ async fn spec_pagepub_004_a_repeat_that_reaches_nobody_does_not_say_nothing_was_
                 };
                 let set = SetAccess {
                     ask: asked.clone(),
-                    access: PageAccess::Private,
+                    access: Access::Private,
                 };
                 let told = match operation {
                     Operation::TakeDown => pages.take_down(&caller(), &asked).await.map(|_| ()),
@@ -1018,7 +1026,7 @@ async fn spec_pagepub_004_a_repeat_that_reaches_nobody_does_not_say_nothing_was_
                         .set_live(&caller(), &asked, settings)
                         .await
                         .map(|_| ()),
-                    Operation::Mode => pages.set_access(&caller(), &set).await.map(|_| ()),
+                    Operation::Reach => pages.set_access(&caller(), &set).await.map(|_| ()),
                     Operation::Delete => pages.delete(&caller(), &asked).await,
                     _ => pages
                         .publish(&caller(), &again("request_two", "planner", 2, &view))
@@ -1089,9 +1097,9 @@ async fn spec_pagepub_008_somebody_elses_restore_is_not_this_one() {
 #[tokio::test]
 async fn spec_pagepub_010_a_page_opened_elsewhere_under_another_name_is_not_this_change() {
     let fixture = fixture();
-    let view = fixture.published("planner", PageAccess::Private).await;
+    let view = fixture.published("planner", Access::Private).await;
     for _ in 0..3 {
-        fixture.cloud.next(Operation::Mode, Fault::LostOnTheWay);
+        fixture.cloud.next(Operation::Reach, Fault::LostOnTheWay);
     }
     let set = SetAccess {
         ask: ask("request_access", &view),
@@ -1103,7 +1111,7 @@ async fn spec_pagepub_010_a_page_opened_elsewhere_under_another_name_is_not_this
     );
     fixture
         .cloud
-        .set_mode_elsewhere(&view.page.page, public("leak"));
+        .set_access_elsewhere(&view.page.page, public("leak"));
     let told = fixture.pages.set_access(&caller(), &set).await;
     assert_eq!(told.unwrap_err().cause(), "stale_change");
     assert_eq!(fixture.cloud.switches().len(), 1);
@@ -1122,7 +1130,7 @@ async fn spec_pagepub_010_a_page_opened_elsewhere_under_another_name_is_not_this
 #[tokio::test]
 async fn a_title_that_cannot_be_looked_up_hides_no_page() {
     let fixture = fixture();
-    let view = fixture.published("plan", PageAccess::Private).await;
+    let view = fixture.published("plan", Access::Private).await;
     *fixture.artifacts.1.lock().unwrap() = Some(ArtifactProblem::Unavailable);
     let listed = fixture.pages.list(&caller(), None).await.unwrap();
     assert_eq!(listed.pages[0].title, None);
@@ -1144,9 +1152,9 @@ fn slow_down() -> Refusal {
 #[tokio::test]
 async fn spec_pagepub_005_an_old_answer_does_not_open_a_page_that_is_private_again() {
     let fixture = fixture();
-    let view = fixture.published("plan", PageAccess::Private).await;
+    let view = fixture.published("plan", Access::Private).await;
     for _ in 0..3 {
-        fixture.cloud.next(Operation::Mode, Fault::AnswerLost);
+        fixture.cloud.next(Operation::Reach, Fault::AnswerLost);
     }
     let open = SetAccess {
         ask: ask("request_open", &view),
@@ -1161,10 +1169,10 @@ async fn spec_pagepub_005_an_old_answer_does_not_open_a_page_that_is_private_aga
         .page(&caller(), &view.page.page)
         .await
         .unwrap();
-    assert_eq!(now.page.mode, Mode::Public);
+    assert_eq!(now.page.reach, PageReach::Public);
     let close = SetAccess {
         ask: ask("request_close", &now),
-        access: PageAccess::Private,
+        access: Access::Private,
     };
     let closed = fixture.pages.set_access(&caller(), &close).await.unwrap();
     assert_eq!(
@@ -1173,7 +1181,7 @@ async fn spec_pagepub_005_an_old_answer_does_not_open_a_page_that_is_private_aga
     );
     fixture
         .cloud
-        .set_mode_elsewhere(&view.page.page, public("leak"));
+        .set_access_elsewhere(&view.page.page, public("leak"));
     let now = fixture
         .pages
         .page(&caller(), &view.page.page)
@@ -1193,11 +1201,11 @@ async fn spec_pagepub_005_a_closing_nobody_confirmed_still_stops_open_files() {
         let mut fixture = fixture();
         let view = fixture.published("plan", public("plan")).await;
         for _ in 0..3 {
-            fixture.cloud.next(Operation::Mode, fault.clone());
+            fixture.cloud.next(Operation::Reach, fault.clone());
         }
         let close = SetAccess {
             ask: ask("request_close", &view),
-            access: PageAccess::Private,
+            access: Access::Private,
         };
         assert_eq!(
             fixture.pages.set_access(&caller(), &close).await,
@@ -1207,13 +1215,13 @@ async fn spec_pagepub_005_a_closing_nobody_confirmed_still_stops_open_files() {
         fixture.cloud.deliver_late();
         fixture
             .cloud
-            .set_mode_elsewhere(&view.page.page, public("plan"));
+            .set_access_elsewhere(&view.page.page, public("plan"));
         let now = fixture
             .pages
             .page(&caller(), &view.page.page)
             .await
             .unwrap();
-        assert_eq!(now.page.mode, Mode::Public);
+        assert_eq!(now.page.reach, PageReach::Public);
         let update = again("request_update", "plan", 2, &now);
         assert_eq!(
             fixture.pages.publish(&caller(), &update).await,
@@ -1234,11 +1242,11 @@ async fn spec_pagepub_005_a_closing_that_never_left_waits_for_the_person() {
     let fixture = fixture();
     let view = fixture.published("planner", public("trip")).await;
     for _ in 0..3 {
-        fixture.cloud.next(Operation::Mode, Fault::NeverSent);
+        fixture.cloud.next(Operation::Reach, Fault::NeverSent);
     }
     let close = SetAccess {
         ask: ask("request_close", &view),
-        access: PageAccess::Private,
+        access: Access::Private,
     };
     assert_eq!(
         fixture.pages.set_access(&caller(), &close).await,
@@ -1250,11 +1258,11 @@ async fn spec_pagepub_005_a_closing_that_never_left_waits_for_the_person() {
         Err(PageProblem::AccessChanged)
     );
     let closed = fixture.pages.set_access(&caller(), &close).await.unwrap();
-    assert_eq!(closed.page.mode, Mode::Private);
+    assert_eq!(closed.page.reach, PageReach::Private);
     assert_eq!(closed.artifact_version, Some(1));
 }
 
-async fn never_live(fixture: &Fixture, request: &str, access: PageAccess) -> PageView {
+async fn never_live(fixture: &Fixture, request: &str, access: Access) -> PageView {
     for _ in 0..3 {
         fixture.cloud.next(Operation::Start, Fault::NeverSent);
     }
@@ -1276,14 +1284,14 @@ async fn never_live(fixture: &Fixture, request: &str, access: PageAccess) -> Pag
 #[tokio::test]
 async fn spec_pagepub_005_a_failed_first_publish_never_takes_the_services_word() {
     let fixture = fixture();
-    let made = never_live(&fixture, "request_a", PageAccess::Private).await;
+    let made = never_live(&fixture, "request_a", Access::Private).await;
     fixture
         .cloud
-        .set_mode_elsewhere(&made.page.page, public("leak"));
+        .set_access_elsewhere(&made.page.page, public("leak"));
     for _ in 0..3 {
-        fixture.cloud.next(Operation::Mode, Fault::NeverSent);
+        fixture.cloud.next(Operation::Reach, Fault::NeverSent);
     }
-    let private = first("request_b", "plan", PageAccess::Private);
+    let private = first("request_b", "plan", Access::Private);
     assert_eq!(
         fixture.pages.publish(&caller(), &private).await,
         Err(PageProblem::Unavailable)
@@ -1293,23 +1301,23 @@ async fn spec_pagepub_005_a_failed_first_publish_never_takes_the_services_word()
         .page(&caller(), &made.page.page)
         .await
         .unwrap();
-    assert_eq!(now.page.mode, Mode::Public);
+    assert_eq!(now.page.reach, PageReach::Public);
     let update = again("request_c", "plan", 1, &now);
     assert_eq!(
         fixture.pages.publish(&caller(), &update).await,
         Err(PageProblem::AccessChanged)
     );
     let view = fixture.pages.publish(&caller(), &private).await.unwrap();
-    assert_eq!(view.page.mode, Mode::Private);
+    assert_eq!(view.page.reach, PageReach::Private);
 }
 
 #[tokio::test]
 async fn spec_pagepub_005_choosing_private_ends_an_opening_that_arrives_late() {
     let fixture = fixture();
-    let made = never_live(&fixture, "request_a", PageAccess::Private).await;
-    fixture.cloud.next(Operation::Mode, Fault::ArrivesLater);
+    let made = never_live(&fixture, "request_a", Access::Private).await;
+    fixture.cloud.next(Operation::Reach, Fault::ArrivesLater);
     for _ in 0..2 {
-        fixture.cloud.next(Operation::Mode, Fault::LostOnTheWay);
+        fixture.cloud.next(Operation::Reach, Fault::LostOnTheWay);
     }
     assert_eq!(
         fixture
@@ -1318,14 +1326,14 @@ async fn spec_pagepub_005_choosing_private_ends_an_opening_that_arrives_late() {
             .await,
         Err(PageProblem::Unconfirmed)
     );
-    never_live(&fixture, "request_c", PageAccess::Private).await;
+    never_live(&fixture, "request_c", Access::Private).await;
     fixture.cloud.deliver_late();
     let now = fixture
         .pages
         .page(&caller(), &made.page.page)
         .await
         .unwrap();
-    assert_eq!(now.page.mode, Mode::Public);
+    assert_eq!(now.page.reach, PageReach::Public);
     let update = again("request_d", "plan", 1, &now);
     assert_eq!(
         fixture.pages.publish(&caller(), &update).await,
@@ -1340,8 +1348,8 @@ async fn spec_pagepub_010_a_first_publish_says_here_which_it_should_be() {
     let made = never_live(&fixture, "request_a", public("trip")).await;
     fixture
         .cloud
-        .set_mode_elsewhere(&made.page.page, PageAccess::Private);
-    let private = first("request_b", "plan", PageAccess::Private);
+        .set_access_elsewhere(&made.page.page, Access::Private);
+    let private = first("request_b", "plan", Access::Private);
     let view = fixture.pages.publish(&caller(), &private).await.unwrap();
     let update = again("request_c", "plan", 2, &view);
     fixture.pages.publish(&caller(), &update).await.unwrap();
@@ -1350,9 +1358,9 @@ async fn spec_pagepub_010_a_first_publish_says_here_which_it_should_be() {
 #[tokio::test]
 async fn spec_pagepub_010_an_opening_another_change_settled_is_still_finished() {
     let fixture = fixture();
-    let view = fixture.published("planner", PageAccess::Private).await;
+    let view = fixture.published("planner", Access::Private).await;
     for _ in 0..3 {
-        fixture.cloud.next(Operation::Mode, Fault::AnswerLost);
+        fixture.cloud.next(Operation::Reach, Fault::AnswerLost);
     }
     let open = SetAccess {
         ask: ask("request_open", &view),
@@ -1367,15 +1375,15 @@ async fn spec_pagepub_010_an_opening_another_change_settled_is_still_finished() 
     assert_eq!(told.unwrap_err().cause(), "stale_change");
     let opened = fixture.pages.set_access(&caller(), &open).await.unwrap();
     assert_eq!(opened.artifact_version, Some(1));
-    assert_eq!(opened.page.mode, Mode::Public);
+    assert_eq!(opened.page.reach, PageReach::Public);
 }
 
 #[tokio::test]
 async fn spec_pagepub_010_options_settle_an_opening_that_was_not_confirmed() {
     let fixture = fixture();
-    let view = fixture.published("planner", PageAccess::Private).await;
+    let view = fixture.published("planner", Access::Private).await;
     for _ in 0..3 {
-        fixture.cloud.next(Operation::Mode, Fault::AnswerLost);
+        fixture.cloud.next(Operation::Reach, Fault::AnswerLost);
     }
     let open = SetAccess {
         ask: ask("request_open", &view),
@@ -1409,7 +1417,7 @@ async fn spec_pagepub_005_an_old_first_publish_never_opens_a_page_made_private_s
     let made = never_live(&fixture, "request_a", public("trip")).await;
     let close = SetAccess {
         ask: ask("request_b", &made),
-        access: PageAccess::Private,
+        access: Access::Private,
     };
     fixture.pages.set_access(&caller(), &close).await.unwrap();
     let old = first("request_a", "plan", public("trip"));
@@ -1422,11 +1430,11 @@ async fn spec_pagepub_005_an_old_first_publish_never_opens_a_page_made_private_s
         .page(&caller(), &made.page.page)
         .await
         .unwrap();
-    assert_eq!(now.page.mode, Mode::Private);
+    assert_eq!(now.page.reach, PageReach::Private);
     assert!(fixture.cloud.switches().is_empty());
     let new = first("request_c", "plan", public("trip"));
     let view = fixture.pages.publish(&caller(), &new).await.unwrap();
-    assert_eq!(view.page.mode, Mode::Public);
+    assert_eq!(view.page.reach, PageReach::Public);
 }
 
 #[tokio::test]
@@ -1439,11 +1447,11 @@ async fn spec_pagepub_010_a_username_changed_since_sign_in_stops_no_change() {
         let made = never_live(&fixture, "request_a", public("trip")).await;
         let change = made.page.revision;
         for _ in 0..3 {
-            fixture.cloud.next(Operation::Mode, Fault::NeverSent);
+            fixture.cloud.next(Operation::Reach, Fault::NeverSent);
         }
         let close = SetAccess {
             ask: ask("request_b", &made),
-            access: PageAccess::Private,
+            access: Access::Private,
         };
         assert_eq!(
             fixture.pages.set_access(&caller(), &close).await,
@@ -1477,7 +1485,7 @@ async fn spec_pagepub_004_repeated_options_are_not_refused_for_what_happened_sin
     assert_eq!(asked, Err(PageProblem::Unconfirmed));
     fixture
         .cloud
-        .set_mode_elsewhere(&view.page.page, PageAccess::Private);
+        .set_access_elsewhere(&view.page.page, Access::Private);
     let repeated = fixture.pages.set_options(&caller(), &list, &options).await;
     assert_ne!(repeated, Err(PageProblem::InvalidRequest));
 }
@@ -1556,7 +1564,7 @@ impl SharedContent for Told {
     }
 
     async fn settle(&self, _session: &Session, record: &PageRecord) -> Result<(), PageProblem> {
-        let told = format!("{} is {:?}", record.artifact, record.mode);
+        let told = format!("{} is {:?}", record.artifact, record.reach);
         self.0.lock().unwrap().push(told);
         Ok(())
     }
@@ -1584,7 +1592,7 @@ async fn spec_pagepub_013_shared_content_hears_of_a_move_and_of_live_settings() 
     fixture.cloud.write_content(&view.page.page);
     let set = SetAccess {
         ask: ask("request_access", &live),
-        access: PageAccess::Private,
+        access: Access::Private,
     };
     pages.set_access(&caller(), &set).await.unwrap();
     let live = format!("{} is live", view.page.page);
@@ -1602,13 +1610,13 @@ async fn spec_pagepub_013_content_that_cannot_be_settled_refuses_before_the_page
     let view = fixture.published("plan", public("plan")).await;
     let set = SetAccess {
         ask: ask("request_access", &view),
-        access: PageAccess::Private,
+        access: Access::Private,
     };
     assert_eq!(
         fixture.pages.set_access(&caller(), &set).await,
         Err(PageProblem::ArtifactNotFound)
     );
-    assert!(!fixture.cloud.calls().contains(&Operation::Mode));
+    assert!(!fixture.cloud.calls().contains(&Operation::Reach));
 }
 
 #[tokio::test]
@@ -1643,7 +1651,7 @@ async fn spec_pagepub_022_a_page_that_was_not_sent_is_not_sent_after_signing_out
     let (answers, waits) = tokio::sync::oneshot::channel();
     let (service, signed_in) = served_while_signed_in(cloud.clone(), Some(waits)).await;
     let fixture = fixture_with(|_| service);
-    let publish = first("request_first", "plan", PageAccess::Private);
+    let publish = first("request_first", "plan", Access::Private);
     let by = caller();
     let publishing = fixture.pages.publish(&by, &publish);
     let leaving = async {

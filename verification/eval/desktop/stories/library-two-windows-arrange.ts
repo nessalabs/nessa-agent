@@ -5,6 +5,7 @@ import { refusal } from "../conversations.ts"
 import { libraryRows } from "../library.ts"
 import { card, tile } from "../pages/library-folders.ts"
 import { openLibrary } from "../pages/library.ts"
+import { sameAsk } from "../../src/client-steps.ts"
 
 const LOOKS_AGAIN_MS = 45_000
 
@@ -25,7 +26,12 @@ export default story(
     const owner = await people.owner.app()
     const requestId = () => randomUUID()
     const make = async (name: string, place = {}) =>
-      (await owner.library.createFolder({ requestId: requestId(), name, place })).folder
+      (
+        await owner.calls.artifacts.createFolder(
+          { name, place },
+          { requestId: requestId() },
+        )
+      ).folder
     const outer = await make("Outer")
     const inner = await make("Inner", { folderId: outer.folderId })
     const loop = {
@@ -33,23 +39,25 @@ export default story(
       folderId: outer.folderId,
       place: { folderId: inner.folderId },
     }
-    assert.equal(await refusal(owner.library.moveFolder(loop)), "folder_cycle")
+    assert.equal(
+      await refusal(owner.calls.artifacts.moveFolder(...sameAsk(loop))),
+      "folder_cycle",
+    )
     assert.equal(
       await refusal(
-        owner.library.moveFolder({
-          ...loop,
-          requestId: requestId(),
-          place: { folderId: outer.folderId },
-        }),
+        owner.calls.artifacts.moveFolder(
+          { ...loop, place: { folderId: outer.folderId } },
+          { requestId: requestId() },
+        ),
       ),
       "folder_cycle",
       "nor directly into itself",
     )
 
     const made = { requestId: requestId(), name: "plan.md", place: {} }
-    const { artifactId } = await owner.library.createArtifact(made)
+    const { artifactId } = await owner.calls.artifacts.createBlank(...sameAsk(made))
     assert.equal(
-      (await owner.library.createArtifact(made)).artifactId,
+      (await owner.calls.artifacts.createBlank(...sameAsk(made))).artifactId,
       artifactId,
       "the same press makes one artifact",
     )
@@ -65,11 +73,10 @@ export default story(
 
     await Promise.all(
       [outer, inner].map(({ folderId }) =>
-        owner.library.moveArtifact({
-          requestId: requestId(),
-          artifactId,
-          place: { folderId },
-        }),
+        owner.calls.artifacts.move(
+          { artifactId, place: { folderId } },
+          { requestId: requestId() },
+        ),
       ),
     )
     const { rows } = await libraryRows(owner)
@@ -82,13 +89,13 @@ export default story(
       await card(page, "plan.md").waitFor()
     }
 
-    await owner.library.deleteFolder({
-      requestId: requestId(),
-      folderId: outer.folderId,
-    })
+    await owner.calls.artifacts.deleteFolder(
+      { folderId: outer.folderId },
+      { requestId: requestId() },
+    )
     const kept = (await libraryRows(owner)).rows.map((row) => row.artifactId)
     assert.deepEqual(kept, [artifactId], "a deleted folder deletes no artifact")
-    const { folders } = await owner.library.folders({})
+    const { folders } = await owner.calls.artifacts.listFolders()
     assert.deepEqual(
       folders.map(({ name, place }) => ({ name, place })),
       [{ name: "Inner", place: {} }],

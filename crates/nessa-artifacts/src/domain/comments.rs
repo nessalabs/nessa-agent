@@ -173,15 +173,6 @@ pub struct CommentAuthor {
 const APP_SURFACE_PREFIX: &str = "app:";
 
 impl CommentAuthor {
-    pub fn for_app(person: &str, app: &ExtensionAppId) -> Self {
-        Self {
-            kind: CommentAuthorKind::Person,
-            person: person.to_owned(),
-            surface: Self::app_surface(app),
-            execution: None,
-        }
-    }
-
     pub fn app_surface(app: &ExtensionAppId) -> String {
         format!("{APP_SURFACE_PREFIX}{}", app.as_str())
     }

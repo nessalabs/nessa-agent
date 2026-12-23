@@ -1,13 +1,30 @@
-export type CloudLimit =
-  | "published_pages"
-  | "publishes_today"
-  | "page_size"
-  | "live_time"
-  | "copied_bytes"
+export type AccountLimit =
+  | "stored_bytes"
+  | "pages"
+  | "live_bytes"
   | "people_at_once"
+  | "publishes_per_day"
+  | "page_opens_per_day"
+  | "live_seconds_per_month"
+  | "devices"
+  | "webhook_addresses"
+
+export type CloudLimit =
+  | AccountLimit
+  | "account"
+  | "page_size"
   | "saved_versions"
   | "library"
   | "artifact_storage"
+
+export interface LimitReached {
+  readonly kind: "limit_reached"
+  readonly limit: CloudLimit
+  readonly most?: number
+  readonly tierHelps?: boolean
+  readonly whileNew?: boolean
+  readonly resetsAt?: number
+}
 
 export type CloudRefusal =
   | { readonly kind: "not_available" }
@@ -17,7 +34,7 @@ export type CloudRefusal =
   | { readonly kind: "unavailable"; readonly runId?: string }
   | { readonly kind: "signed_out" }
   | { readonly kind: "username_needed" }
-  | { readonly kind: "paused" }
+  | { readonly kind: "paused"; readonly forEveryone?: boolean }
   | { readonly kind: "page_stopped" }
   | { readonly kind: "locked" }
   | { readonly kind: "account_key_missing" }
@@ -26,7 +43,7 @@ export type CloudRefusal =
   | { readonly kind: "gone" }
   | { readonly kind: "place_gone" }
   | { readonly kind: "already_invited" }
-  | { readonly kind: "limit_reached"; readonly limit: CloudLimit; readonly most?: number }
+  | LimitReached
   | { readonly kind: "address_taken" }
   | { readonly kind: "address_not_allowed" }
   | { readonly kind: "changed_since" }

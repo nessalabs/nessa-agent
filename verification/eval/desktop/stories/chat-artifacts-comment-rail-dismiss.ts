@@ -35,14 +35,16 @@ export default story(
     )
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
-    await owner.artifacts.comment({
-      conversationId: chat,
-      requestId: randomUUID(),
-      artifactId: plan.artifactId,
-      version: 1,
-      anchor: { quote: "Marked words", prefix: "", suffix: "" },
-      text: "about the marked words",
-    })
+    await owner.calls.artifacts.addComment(
+      {
+        conversationId: chat,
+        artifactId: plan.artifactId,
+        version: 1,
+        anchor: { quote: "Marked words", prefix: "", suffix: "" },
+        text: "about the marked words",
+      },
+      { requestId: randomUUID() },
+    )
     for (const engine of ["chromium", "webkit"] as const) {
       const window = await people.owner.window(engine)
       const page = window.page

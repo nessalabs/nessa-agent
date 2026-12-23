@@ -84,7 +84,7 @@ identity and revocations must survive; earlier files are not read.
 Each organization's groups live in the same registry file: one root group made
 with the organization, and groups under it at most 8 deep. A member is a
 membership, so a disabled membership reaches no group. An admin change
-(`GroupAdmin`, admitted by Cedar `group.manage`) names the registry revision it
+(`GroupAdmin`, admitted by Cedar `organization.manage`) names the registry revision it
 was made from, waits for the admission write fence, is checked by `GroupTree`
 against the whole tree, and is saved with a transition naming the change, the
 group before and after it, the memberships a delete took, and its initiator; a
@@ -262,7 +262,7 @@ allow-all evaluator.
 
 The profile permits the permissions of a person's own reading and
 work (`nessa_types::permissions::READ` and `WORK`) for active members/admins and
-`credential.manage` for active admins. Each requires an exact action/resource grant
+those of administration (`MANAGE`) for active admins. Each requires an exact action/resource grant
 and matching identity/organization. Unknown actions are denied. An admin's narrow
 credential does not inherit broader permissions. Cedar evaluation diagnostics
 containing errors are treated as failures even if another policy could permit.

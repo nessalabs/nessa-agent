@@ -6,8 +6,11 @@ import type {
   NessaClient,
 } from "@nessa/client/internal"
 import { waitFor } from "../src/index.ts"
+import { sendText } from "../src/client-steps.ts"
 
-export type ConversationRead = Awaited<ReturnType<NessaClient["conversation"]["read"]>>
+export type ConversationRead = Awaited<
+  ReturnType<NessaClient["calls"]["sessions"]["get"]>
+>
 
 export const ISSUE_BRIEF_HEAD = "You lead issue #"
 
@@ -98,7 +101,7 @@ export async function waitForSettledTurn(
   what: string,
 ): Promise<{ readonly view: ConversationRead; readonly turn: ConversationMessage }> {
   const view = await waitFor(
-    () => client.conversation.read(conversationId),
+    () => client.calls.sessions.get({ conversationId }),
     (current) =>
       current.messages.some(
         (each) => !seen.has(each.executionId) && match(each) && isSettled(each),
@@ -142,7 +145,7 @@ export async function sendAndSettle(
   seen: ReadonlySet<string>,
   abort: AbortSignal,
 ): Promise<{ readonly view: ConversationRead; readonly turn: ConversationMessage }> {
-  await client.conversation.submit(client.conversation.prepare(conversationId, prompt))
+  await sendText(client, conversationId, prompt)
   const settled = await waitForSettledTurn(
     client,
     conversationId,
@@ -165,7 +168,7 @@ export async function wholeBody(
   entry: IssueEntry,
 ): Promise<string | undefined> {
   if (!entry.bodyCut) return entry.body
-  const read = await client.issues.readText({
+  const read = await client.calls.issues.getText({
     issue: issueId,
     entryId: entry.entryId,
     field: "body",

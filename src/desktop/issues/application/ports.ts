@@ -118,12 +118,6 @@ export interface IssuesTimers {
   now(): number
 }
 
-export interface IssuesDependencies {
-  readonly issues?: IssuesSource
-  readonly issueTimers: IssuesTimers
-  readonly newId: () => string
-}
-
 export type { IssueCard }
 
 export interface IssueDetailData {

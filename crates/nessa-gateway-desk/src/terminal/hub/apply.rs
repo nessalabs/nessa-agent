@@ -97,6 +97,7 @@ impl TerminalHub {
             TerminalError::Limit => "limit".to_owned(),
             TerminalError::Invalid => "invalid".to_owned(),
             TerminalError::Spawn(error) => error,
+            TerminalError::StartUnsure(reason) => format!("start unsure: {reason}"),
             TerminalError::Refused => "refused".to_owned(),
             TerminalError::Unknown => "unknown".to_owned(),
         })

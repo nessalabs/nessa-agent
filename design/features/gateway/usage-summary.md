@@ -19,7 +19,7 @@ feature adds reads only: no state, no writer, no cache. The contract is
   Required scenarios: rows-join-spend-and-work-by-subject, a-persons-cost-within-a-team-adds-up-to-the-teams
 - **USESUM-002**: A window is `from` to `to` (exclusive), both real UTC dates, at least one day and at most 366. A team filter goes only with `by=person` and names a live team of the organization (not the root group, which is the organization). Anything else is refused and nothing is read.
   Required scenarios: a-window-is-whole-utc-days-at-most-366
-- **USESUM-003**: Only an active admin who manages the gateway's credentials reads the summary (Cedar `usage.read`). An installed plugin the person gave the usage right is the other caller ([APPRIGHT-007](plugin-rights.md)).
+- **USESUM-003**: Only an active admin who manages the gateway's credentials reads the summary (Cedar `usage.manage`). An installed plugin the person gave the usage right is the other caller ([APPRIGHT-007](plugin-rights.md)).
   Required scenarios: member-refused
 - **USESUM-004**: Every count in the three sources lands in the total once and on at most one row, and paging by subject returns every row once in order, whatever the page size.
   Required scenarios: every-count-lands-once-and-pages-split-the-rows

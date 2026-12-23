@@ -79,8 +79,8 @@ stateDiagram-v2
   Required scenarios: slow-answer, window-weather
 - **CLOUDUI-006**: The sample window opens with `?cloud=<state>` on every cloud state of the mock, and with `&cloudWeather=<weather>` on every weather. An unknown name is refused, and a window that names none has no cloud parts.
   Required scenarios: mock-scenes, scene-opens, trip-standing, key-standing, real-versions, unknown-scene, no-scene
-- **CLOUDUI-007**: A page is public or private. Going private keeps the people on its list and no one else, gives it another address, keeps only the version people see, and ends opening by link, search and reading by our servers. Servers read a private page only after its owner lets them. A page that cannot change says why in `accessFixed`, and changing it anyway is refused.
-  Required scenarios: shared-content, going-private, going-public, other-mode, paused-mode, private-stays-private, servers-read
+- **CLOUDUI-007**: A page is open to everyone, to anyone with its link, or only to the people on its list. Going link only gives it another address and a link of its own, which only the page itself says. The link can be made anew, ends with the choice, and turns copying, search and reading by our servers off. Going private keeps the people on its list and no one else, gives it another address, keeps only the version people see, and ends opening by link, search and reading by our servers. Servers read a private page only after its owner lets them. A page that cannot change says why in `accessFixed`, and changing it anyway is refused.
+  Required scenarios: shared-content, going-private, going-public, by-link, other-mode, paused-mode, private-stays-private, servers-read
 - **CLOUDUI-008**: Limits come from the source. A page over the limit is refused with the limit, and no limit is `null`. A page taken down still counts until it is deleted.
   Required scenarios: page-limit, meter, usage-follows
 - **CLOUDUI-009**: An artifact's place is one of published, synced or only here. A page taken down is not published.
@@ -95,6 +95,8 @@ stateDiagram-v2
   Required scenarios: merge-asks-the-chat, merge-stopped, merge-superseded, merge-no-chat, merge-just-asked, one-answer
 - **CLOUDUI-014**: A window on a gateway reads and changes copies through it, with every page and each refusal's own reason. Each artifact is asked for on its own computer. Where that computer has no Nessa Cloud account its artifacts say off, and one that can't be reached fails the read instead of guessing. It asks again every 30 seconds, every 5 while copies are on their way, and when the window is returned to. Its code is loaded by the first question.
   Required scenarios: connection-loads-when-used, whole-lists, each-on-its-own-computer, opened-in-pieces, asked-again, gateway-refusals, turned-on-in-the-window
+- **CLOUDUI-015**: A refusal for a limit says which one it is, and whether waiting or a higher plan helps, in the service's own words for both. Nothing works a refusal's limit out again from the usage. Before a first publish nothing was refused yet, so the Share box looks at the usage and says no more than that shows. Where the service doesn't say which limit, or whom a pause is for, the screen doesn't either. A pause for everyone is told apart from one for the account.
+  Required scenarios: says-which-limit, says-what-helps, a-refusal-and-a-live-one-say-the-same-limit, a-limit-reaches-the-app-and-an-agent-as-the-service-said-it
 
 ## Alternatives
 

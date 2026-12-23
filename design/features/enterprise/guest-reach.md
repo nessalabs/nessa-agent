@@ -63,7 +63,7 @@ No row needed a decision: every one follows from a source above.
 
 | Row | Who asks what | Today | Source |
 | --- | --- | --- | --- |
-| G1 | An admin of the gateway (credential.manage) that did not make the link uses it | refused | Guest bridge: "even one that may manage credentials" |
+| G1 | An admin of the gateway (sharing.manage) that did not make the link uses it | refused | Guest bridge: "even one that may manage credentials" |
 | G2 | A team offer when the person is in a child of the named team | reached (the closure is handed in) | Org attest `SignFor`: "an active member whom a live offer [...] reaches"; teams are transitive in O's registry |
 | G3 | An offer whose subject is a person with the same id as a team the caller is in | not reached | the subject's kind is part of what it names |
 

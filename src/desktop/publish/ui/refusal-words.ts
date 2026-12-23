@@ -1,18 +1,23 @@
-import type { CloudLimit, CloudRefusal } from "../../cloud/model/refusal"
+import { limitWords } from "../../cloud/model/limit-words"
+import type { CloudRefusal } from "../../cloud/model/refusal"
 import type { UnseenEnd } from "../application/sharing-press"
 import type { PageChange } from "../model/page-change"
 
-const limits: Readonly<Record<CloudLimit, string>> = {
-  published_pages: "You’ve published as many pages as your plan allows.",
-  publishes_today: "You’ve published as often as your plan allows today.",
-  page_size: "It’s too big for your plan.",
-  live_time: "Your plan’s live time is used up for this month.",
-  copied_bytes: "Your plan has no room for more copies.",
-  people_at_once: "It has as many people as your plan allows.",
-  saved_versions: "It has as many versions as it can keep.",
-  library: "Your Library is full.",
-  artifact_storage: "Your artifacts have no more room.",
+const pausedWords = {
+  everyone: "Publishing is paused for everyone right now. Try again later.",
+  account: "Publishing is paused for your account.",
+  unsaid: "Publishing is paused right now.",
 }
+
+export function pausedFor({
+  forEveryone,
+}: Extract<CloudRefusal, { kind: "paused" }>): keyof typeof pausedWords {
+  if (forEveryone === undefined) return "unsaid"
+  return forEveryone ? "everyone" : "account"
+}
+
+export const pageStopped =
+  "Nessa stopped this page, so nobody can open it. A person at Nessa looked at it and decided this."
 
 export function refusalWords(refusal: CloudRefusal): string {
   switch (refusal.kind) {
@@ -29,9 +34,9 @@ export function refusalWords(refusal: CloudRefusal): string {
     case "username_needed":
       return "Pick a username for Nessa Cloud first."
     case "paused":
-      return "Publishing is paused for your account."
+      return pausedWords[pausedFor(refusal)]
     case "page_stopped":
-      return "This page was stopped by Nessa."
+      return pageStopped
     case "locked":
       return "Unlock your Nessa vault first."
     case "account_key_missing":
@@ -47,7 +52,7 @@ export function refusalWords(refusal: CloudRefusal): string {
     case "already_invited":
       return "They’re already on this page. Change what they can do under People."
     case "limit_reached":
-      return limits[refusal.limit]
+      return limitWords(refusal)
     case "address_taken":
       return "Someone has this address."
     case "address_not_allowed":
@@ -80,7 +85,9 @@ const lostThings: Readonly<Record<PageChange["kind"], string>> = {
   update: "the update",
   make_live: "the version change",
   make_public: "making it public",
+  make_link_only: "making it link only",
   make_private: "making it private",
+  renew_link: "the new link",
   set_options: "a changed rule",
   set_together: "a changed rule",
   let_servers_read: "a changed rule",
@@ -104,7 +111,9 @@ const undone: Readonly<Record<PageChange["kind"], (name: string) => string>> = {
   update: (name) => `update ${name}`,
   make_live: (name) => `change the version of ${name}`,
   make_public: (name) => `make ${name} public`,
+  make_link_only: (name) => `make ${name} link only`,
   make_private: (name) => `make ${name} private`,
+  renew_link: (name) => `make a new link for ${name}`,
   set_options: (name) => `change a rule of ${name}`,
   set_together: (name) => `change a rule of ${name}`,
   let_servers_read: (name) => `change a rule of ${name}`,

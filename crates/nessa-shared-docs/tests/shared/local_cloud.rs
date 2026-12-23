@@ -1,5 +1,5 @@
 use crate::outsider::Outsider;
-use crate::world::{ana, ports_over, Window};
+use crate::world::{ana, lock_of, ports_over, Window};
 use async_trait::async_trait;
 use nessa_account_key::application::{
     AccountKeys, Initiator, KeySecret, KeyServices, Session, SignIn, SignedIn, Status,
@@ -264,7 +264,7 @@ impl Owner {
             page: page.page.clone(),
             doc,
             owner: ana(),
-            mode: page.mode,
+            lock: lock_of(page.mode),
             was_public: page.mode == Mode::Public,
         };
         Self {
@@ -309,7 +309,7 @@ impl Owner {
         let path = format!("/pages/{}/mode", page.page);
         let body = json!({ "revision": page.revision, "access": access });
         let page: Page = serde_json::from_value(self.person.posts(&path, body).await).unwrap();
-        self.shared.mode = page.mode;
+        self.shared.lock = lock_of(page.mode);
         self.shared.was_public |= page.mode == Mode::Public;
         self.carrying.settle(self.shared.clone()).await.unwrap();
         page

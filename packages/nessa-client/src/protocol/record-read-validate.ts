@@ -4,7 +4,6 @@ import { bounds } from "../generated/product.js"
 import type {
   ConversationRecordsHeadResult,
   RecordPageRequest,
-  RecordScope,
   RecordWireRecord,
 } from "../generated/product.js"
 
@@ -12,10 +11,6 @@ const UTF8 = new TextEncoder()
 
 export function validRecordReceiverId(value: unknown): value is string {
   return typeof value === "string" && UTF8.encode(value).length <= bounds.maxSyncIdBytes
-}
-
-export function validRecordScope(value: unknown): value is RecordScope {
-  return fitsProductShape(value, "RecordScope")
 }
 
 export function validRecordPageRequest(value: unknown): value is RecordPageRequest {

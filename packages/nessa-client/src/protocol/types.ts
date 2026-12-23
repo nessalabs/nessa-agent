@@ -7,7 +7,6 @@ export type {
   ClientRole,
   EventFrame,
   GatewayError,
-  HealthResult,
   ReqFrame,
   ResFrame,
   Scope,
@@ -36,7 +35,6 @@ export { ProductEvent, ProductMethod } from "./product-types.js"
 export type ClientEventMap = {
   "session.challenge": import("./product-types.js").SessionChallenge
   "conversation.view": import("../generated/product.js").ConversationViewed
-  "conversation.listed": import("../generated/product.js").ConversationListed
   "conversation.events": import("../generated/product.js").ConversationEvents
   "conversation.subscriptionEnded": import("../generated/product.js").ConversationSubscriptionEnded
   "permission.reviewWaiting": import("../generated/product.js").PermissionReviewWaiting
@@ -46,5 +44,5 @@ export type ClientEventMap = {
   "terminal.listed": import("../generated/product.js").TerminalListed
   "artifact.changed": import("../generated/product.js").ArtifactChanged
   "rule.changed": import("../generated/product.js").RuleChanged
-  "browser.agent": { tab: string; active: boolean; reset?: boolean; tabs?: string[] }
+  "browser.agent": import("../generated/product.js").BrowserAgentChanged
 }

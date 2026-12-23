@@ -10,6 +10,7 @@ import {
   waitForBrief,
 } from "../turns.ts"
 import { LEAD_AGENT, WITH_PROJECTS, agentWorld } from "../world.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -22,23 +23,27 @@ export default story(
     const agent = agents[LEAD_AGENT]
     await asOwner(people, async (client) => {
       const nextLead = randomUUID()
-      await client.conversation.create({ conversationId: nextLead, agent: LEAD_AGENT })
+      await newChat(client, { conversationId: nextLead, agent: LEAD_AGENT })
       await sendAndSettle(client, nextLead, "Second lead thread", new Set(), abort)
 
-      const created = await client.issues.create({
-        projectId: "default",
-        title: "Handed issue found by new lead",
-        startLead: { agent: LEAD_AGENT },
-      })
+      const created = (
+        await client.calls.issues.create({
+          projectId: "default",
+          title: "Handed issue found by new lead",
+          startLead: { agent: LEAD_AGENT },
+        })
+      ).issue
       assert.ok(created.lead?.threadId, "created issue has no lead thread")
       await waitForBrief(client, created.lead.threadId, created, abort)
 
-      const beforeHand = await client.issues.read(created.issueId)
-      const handed = await client.issues.handOff({
-        issue: created.issueId,
-        version: beforeHand.issue.version,
-        threadId: nextLead,
-      })
+      const beforeHand = await client.calls.issues.get({ issue: created.issueId })
+      const handed = (
+        await client.calls.issues.setLead({
+          issue: created.issueId,
+          version: beforeHand.issue.version,
+          threadId: nextLead,
+        })
+      ).issue
       const briefView = await waitForBrief(client, nextLead, handed, abort)
       const seen = new Set(briefView.messages.map((each) => each.executionId))
 

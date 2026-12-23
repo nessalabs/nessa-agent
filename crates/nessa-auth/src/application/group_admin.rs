@@ -1,12 +1,6 @@
 //! An organization's groups: the admin commands that change them, the read
 //! that lists them, and the closure every other crate reads instead of
 //! keeping its own copy of who is in which group.
-//!
-//! ```text
-//! group.* route ──▶ Cedar group.manage ──▶ GroupAdmin::change(base revision)
-//!   ──▶ admission write fence ──▶ revision still the base? ──▶ GroupTree::apply
-//!   ──▶ OwnerWorkStores (delete only) ──▶ saved with its transition, revision + 1
-//! ```
 use super::ports::{AccessError, PortFuture};
 use crate::domain::{
     Group, GroupChange, GroupId, GroupName, GroupRefusal, MembershipId, OrganizationId, Owner,
@@ -146,9 +140,6 @@ impl OwnerWorkStores {
     }
 }
 
-/// Admin commands on an organization's groups. Who may call them is Cedar's
-/// `group.manage`, asked by the caller before it calls. `owners` is the one
-/// read any active member makes: the groups they themself reach.
 pub trait GroupAdmin: Send + Sync {
     /// The groups `principal` reaches, the owners it may give work to
     /// besides itself. A disabled membership is `InactiveMembership`; an

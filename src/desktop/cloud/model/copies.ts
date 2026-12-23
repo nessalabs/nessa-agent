@@ -67,9 +67,3 @@ export function placeOfArtifact(
   if (published.has(key)) return "published"
   return copies.get(key) === "copied" ? "synced" : "only_here"
 }
-
-export function asleepComputers(standing: CopiesStanding): readonly CopyComputer[] {
-  return standing.computers.filter(
-    (each) => !each.here && each.awake === false && each.copies > 0,
-  )
-}

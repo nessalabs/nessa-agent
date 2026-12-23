@@ -122,7 +122,7 @@ export default story(
         .click({ timeout: STEP_MS })
       await waitFor(
         async () =>
-          (await client.conversation.decisionHelperSettings(projectId)).own?.easyChoices,
+          (await client.calls.sessions.getDecisionHelper({ projectId })).own?.easyChoices,
         (level) => level === "helper",
         abort,
         "the gateway to keep who settles easy choices",
@@ -147,14 +147,14 @@ export default story(
         ["not_allowed", "answered"],
         "the helper answers with the easy choice and not with the costly one",
       )
-      const lint = (await client.conversation.decisions(lintChat)).decisions.find(
-        (each) => each.ask.question === LINT.question,
-      )
+      const lint = (
+        await client.calls.sessions.listDecisions({ conversationId: lintChat })
+      ).decisions.find((each) => each.ask.question === LINT.question)
       assert.ok(lint)
       assert.equal(lint.outcome?.settledBy, "helper")
       await waitFor(
         async () =>
-          (await client.conversation.read(lintChat)).messages.find(
+          (await client.calls.sessions.get({ conversationId: lintChat })).messages.find(
             (each) => each.userText === ANSWER,
           )?.status,
         isEnded,
@@ -206,7 +206,7 @@ export default story(
         .waitFor({ state: "visible", timeout: STEP_MS })
       await waitFor(
         async () =>
-          (await client.conversation.read(lintChat)).messages.find(
+          (await client.calls.sessions.get({ conversationId: lintChat })).messages.find(
             (each) => each.userText === SENT,
           )?.status,
         isEnded,
@@ -214,9 +214,9 @@ export default story(
         "the agent to take the change of plan",
       )
 
-      const kept = (await client.conversation.decisionLog({ projectId })).rows.find(
-        (each) => each.askId === lint.ask.askId,
-      )
+      const kept = (
+        await client.calls.sessions.listSettledDecisions({ projectId })
+      ).rows.find((each) => each.askId === lint.ask.askId)
       assert.equal(kept?.helperReason, REASON)
       assert.deepEqual(
         kept?.changes.map((each) => each.text),

@@ -27,7 +27,8 @@ sources:
   - crates/nessa-gateway-people/src/credentials/issuing.rs
   - crates/nessa-gateway-people/src/credentials/revoking.rs
   - crates/nessa-gateway/src/product/state.rs
-  - crates/nessa-gateway/src/product/read_access.rs
+  - crates/nessa-gateway-people/src/chat_grants/changing.rs
+  - crates/nessa-server/src/composition/areas.rs
   - crates/nessa-server/src/composition/webhooks.rs
   - crates/nessa-server/src/composition/runtime_config.rs
   - crates/nessa-server/src/composition/local_auth.rs

@@ -51,6 +51,7 @@ mod lane;
 mod model;
 mod ports;
 mod program_status;
+mod read;
 mod record;
 mod resume_report;
 mod resume_rules;
@@ -61,6 +62,7 @@ mod runtime;
 mod supervise;
 mod system_host;
 mod title;
+mod view_queue;
 
 #[cfg(unix)]
 pub use helper_socket::{bind as bind_helper_socket, same_user};
@@ -72,6 +74,7 @@ pub use model::*;
 pub use nessa_processes::{ProcessFacts, Processes, SystemProcesses};
 pub use ports::*;
 pub use program_status::*;
+pub use read::{read, TerminalText, MAX_READ_LINES};
 pub use resume_report::{display_command, new_token, ResumeCommand, TOKEN_VAR};
 pub use resume_rules::*;
 pub use resume_store::*;
@@ -83,6 +86,7 @@ pub use system_host::SystemTerminalHost;
 #[cfg(test)]
 use title::run_title;
 pub use title::*;
+pub use view_queue::{view_queue, NoRoom, ViewReceiver, ViewSender};
 
 #[cfg(test)]
 mod tests;

@@ -43,7 +43,7 @@ use crate::nessa_cloud::copies::application::CopyKeeper;
 use crate::nessa_cloud::copies::infrastructure::{
     AccountCopyKeys, CloudCopyLocks, CopySignIns, StoredArtifacts,
 };
-use crate::nessa_cloud::directory::application::{AccountDevices, NewDescription};
+use crate::nessa_cloud::directory::application::{AccountDevices, DeviceRemover, NewDescription};
 use crate::nessa_cloud::infrastructure::{
     NessaCloudVaultAccess, VaultDeviceIdentities, VaultSignIns,
 };
@@ -123,6 +123,10 @@ impl Names {
 
 #[async_trait]
 impl AccountDevices for Names {
+    fn service_now_ms(&self) -> u64 {
+        NOW_MS
+    }
+
     async fn list(&self, _: &Arc<Holding>) -> Result<DeviceList, CallError> {
         self.asked.fetch_add(1, Ordering::SeqCst);
         if self.never_answers.load(Ordering::SeqCst) {
@@ -145,6 +149,12 @@ impl AccountDevices for Names {
     ) -> Result<Device, CallError> {
         unreachable!("only the directory describes a device")
     }
+
+    async fn remove(&self, _: &Arc<Holding>, sign_in: &str) -> Result<(), CallError> {
+        let mut listed = self.listed.lock().unwrap();
+        listed.retain(|one| one.sign_in != sign_in);
+        Ok(())
+    }
 }
 
 fn cloud_caller() -> CloudCaller {
@@ -159,6 +169,7 @@ fn cloud_caller() -> CloudCaller {
 struct CloudHistory {
     refuses_the_end: AtomicBool,
     never_answers: AtomicBool,
+    events: Mutex<Vec<CloudAuditEvent>>,
 }
 
 #[async_trait]
@@ -171,6 +182,7 @@ impl CloudAudit for CloudHistory {
         if ends && self.refuses_the_end.load(Ordering::SeqCst) {
             return Err(AuditUnavailable);
         }
+        self.events.lock().unwrap().push(record.event.clone());
         Ok(())
     }
 }
@@ -383,13 +395,18 @@ impl Computer {
         *authority.snapshot.lock().unwrap() = snapshot_with(
             MembershipRole::Admin,
             MembershipStatus::Active,
-            &["credential.manage"],
+            &nessa_types::permissions::MANAGE,
         );
         let session = authenticate(&state).await;
         let mut state = state.with_account_key(Arc::new(AccountKeyRoutes {
             keeper: keeper.clone(),
             codes,
             devices,
+            remover: Arc::new(DeviceRemover::new(
+                names.clone(),
+                cloud_audit.clone(),
+                time.clone(),
+            )),
         }));
         state = state.with_copies(copies.clone());
         state.accounts.vault_lease = Some(window.lease());

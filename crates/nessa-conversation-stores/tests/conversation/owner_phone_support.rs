@@ -52,7 +52,7 @@ pub async fn fixture() -> Fixture {
     let registry = Arc::new(
         LocalCredentialStore::open(&registry_root, "credentials.v1.json", policy.clone()).unwrap(),
     );
-    let grants = nessa_types::permissions::person_and(&["credential.manage"])
+    let grants = nessa_types::permissions::owner()
         .into_iter()
         .map(|action| CredentialGrantDto {
             action: action.into(),

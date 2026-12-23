@@ -3,6 +3,7 @@ use crate::product::state::ProductRouteState;
 use async_trait::async_trait;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_gateway_follows::{Followed, NotRead, Place, Read, Woken};
+use nessa_gateway_machines::agent_programs::NotListed;
 use nessa_product_values::SharedRefusal;
 use nessa_types::agents::runtimes::SnapshotId;
 use serde_json::Value;
@@ -18,8 +19,8 @@ pub(in crate::product) struct Agents {
 impl Agents {
     pub(in crate::product) fn new(state: &ProductRouteState) -> Self {
         Self {
-            choices: state.agent_choice_changes(),
-            runtimes: state.runtime_status_changes(),
+            choices: state.agents.choice_changes(),
+            runtimes: state.agents.runtimes.0.changes(),
             catalog: state.agents.gateway_catalog.changes(),
             state: state.clone(),
         }
@@ -56,11 +57,15 @@ impl Followed for Agents {
         _: &AuthenticatedSession,
         _: Option<&Place>,
     ) -> Result<Read<Value>, NotRead> {
-        if !self.state.lists_agents() {
-            return Err(NotRead::Refused(SharedRefusal::NotSupported.into()));
-        }
         let _turn = request_turn(&self.state).await?;
-        let listed = self.state.agents_catalog_now().map(Read::picture);
-        listed.ok_or_else(|| NotRead::Again(Some(SharedRefusal::Unavailable.into())))
+        match self.state.agents.now() {
+            Ok(listed) => Ok(Read::picture(
+                serde_json::to_value(listed).expect("generated catalog serializes"),
+            )),
+            Err(NotListed::NoneConfigured) => {
+                Err(NotRead::Refused(SharedRefusal::NotSupported.into()))
+            }
+            Err(NotListed::NotNow) => Err(NotRead::Again(Some(SharedRefusal::Unavailable.into()))),
+        }
     }
 }

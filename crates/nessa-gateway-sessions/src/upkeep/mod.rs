@@ -8,17 +8,10 @@ use nessa_contract_sessions::methods::{
     ConversationArchive, ConversationDelete, ConversationRename, ConversationUnarchive,
 };
 use nessa_gateway_frame::Routes;
-use nessa_product_values::shapes::ConversationErrorCode;
-use nessa_product_values::Applied;
 use nessa_session_view::domain::ConversationTitle;
 
 use crate::door::{ChatDoor, Opened};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Failed {
-    pub code: ConversationErrorCode,
-    pub applied: Applied,
-}
+use crate::failed::Failed;
 
 #[async_trait]
 pub trait ChatUpkeep: Send + Sync {

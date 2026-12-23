@@ -369,7 +369,7 @@ function WhereItRuns({ channelId }: { channelId: string }) {
       : switching.phase === "committing"
         ? "Switching…"
         : switching.phase === "failed"
-          ? failedText[switching.cause]
+          ? (switching.said ?? failedText[switching.cause])
           : null
   const row = (place: Place, at: number, label: string, detail: React.ReactNode) => (
     <button

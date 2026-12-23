@@ -11,6 +11,7 @@ import {
   waitFor,
 } from "../../src/index.ts"
 import { defaultModelOf, replyTurn } from "../group-turns.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 const UI_TIMEOUT_MS = 45_000
 const ELEMENT_TIMEOUT_MS = 30_000
@@ -73,17 +74,21 @@ export default story(
     const tag = randomUUID()
     const model = await defaultModelOf(sharer, agents.codex)
 
-    const project = await sharer.channels.create({
-      requestId: `${tag}-project`,
-      name: `project-share-${seed}`,
-      agent: agents.codex.kind,
-      model,
-      coordinator: false,
-    })
+    const project = (
+      await sharer.calls.projects.create(
+        {
+          name: `project-share-${seed}`,
+          agent: agents.codex.kind,
+          model,
+          coordinator: false,
+        },
+        { requestId: `${tag}-project` },
+      )
+    ).channel
     const chats: string[] = []
     for (const label of ["first", "second"]) {
       const conversationId = randomUUID()
-      await sharer.conversation.create({
+      await newChat(sharer, {
         conversationId,
         agent: agents.codex.kind,
         channelId: project.channelId,
@@ -98,21 +103,25 @@ export default story(
       })
       chats.push(conversationId)
     }
-    const { issueId: issue } = await sharer.issues.create({
-      projectId: project.channelId,
-      title: `Project share task ${seed}`,
-      description: "What should be true: the shared project lists it.",
-    })
+    const { issueId: issue } = (
+      await sharer.calls.issues.create({
+        projectId: project.channelId,
+        title: `Project share task ${seed}`,
+        description: "What should be true: the shared project lists it.",
+      })
+    ).issue
 
     const readerSubject = { kind: "person" as const, id: people.reader.principalId }
     const listedChats = async () =>
       sorted(
-        (await reader.shares.chats(project.channelId)).chats.map(
-          (chat) => chat.conversationId,
-        ),
+        (
+          await reader.calls.sharing.listShareSessions({ channelId: project.channelId })
+        ).chats.map((chat) => chat.conversationId),
       )
 
-    const own = await sharer.shares.chats(project.channelId)
+    const own = await sharer.calls.sharing.listShareSessions({
+      channelId: project.channelId,
+    })
     assert.deepEqual(
       sorted(own.chats.map((chat) => chat.conversationId)),
       sorted(chats),
@@ -122,12 +131,10 @@ export default story(
     assert.deepEqual(await listedChats(), [], "nothing is shared yet")
 
     const chatShare = { kind: "conversation" as const, id: chats[0]! }
-    await sharer.shares.grant({
-      requestId: `${tag}-chat`,
-      resource: chatShare,
-      subject: readerSubject,
-      access: "read",
-    })
+    await sharer.calls.sharing.setShare(
+      { resource: chatShare, subject: readerSubject, access: "read" },
+      { requestId: `${tag}-chat` },
+    )
     assert.deepEqual(
       await listedChats(),
       [chats[0]!],
@@ -135,18 +142,18 @@ export default story(
     )
 
     const projectShare = { kind: "channel" as const, id: project.channelId }
-    await sharer.shares.grant({
-      requestId: `${tag}-channel`,
-      resource: projectShare,
-      subject: readerSubject,
-      access: "read",
-    })
+    await sharer.calls.sharing.setShare(
+      { resource: projectShare, subject: readerSubject, access: "read" },
+      { requestId: `${tag}-channel` },
+    )
     assert.deepEqual(
       await listedChats(),
       sorted(chats),
       "share.chats lists both chats once the project is shared",
     )
-    const pageData = await reader.shares.chats(project.channelId)
+    const pageData = await reader.calls.sharing.listShareSessions({
+      channelId: project.channelId,
+    })
     assert.ok(
       pageData.chats.every((chat) => chat.channelId === project.channelId),
       "share.chats returns only rows inside the project",
@@ -224,7 +231,7 @@ export default story(
 
       const shown = await openSharedProject(page, project.channelId, abort)
 
-      await sharer.conversation.archive(chats[1]!)
+      await sharer.calls.sessions.archive({ conversationId: chats[1]! })
       assert.deepEqual(
         await listedChats(),
         [chats[0]!],
@@ -247,23 +254,21 @@ export default story(
       const tabWidth =
         (await shown.locator('[data-tab="tasks"]').boundingBox())?.width ?? 0
 
-      await sharer.shares.revoke({
-        requestId: `${tag}-stop-channel`,
-        resource: projectShare,
-        subject: readerSubject,
-      })
-      await sharer.shares.revoke({
-        requestId: `${tag}-stop-chat`,
-        resource: chatShare,
-        subject: readerSubject,
-      })
+      await sharer.calls.sharing.revokeShare(
+        { resource: projectShare, subject: readerSubject },
+        { requestId: `${tag}-stop-channel` },
+      )
+      await sharer.calls.sharing.revokeShare(
+        { resource: chatShare, subject: readerSubject },
+        { requestId: `${tag}-stop-chat` },
+      )
       assert.deepEqual(
         await listedChats(),
         [],
         "share.chats is empty once both shares stop",
       )
 
-      await sharer.issues.comment({ issue, body: "After the share stopped." })
+      await sharer.calls.issues.addComment({ issue, body: "After the share stopped." })
       await shown
         .locator('.issues-view[data-phase="ended"]')
         .first()
@@ -274,12 +279,10 @@ export default story(
         .first()
         .waitFor({ timeout: ELEMENT_TIMEOUT_MS })
 
-      await sharer.shares.grant({
-        requestId: `${tag}-channel-again`,
-        resource: projectShare,
-        subject: readerSubject,
-        access: "read",
-      })
+      await sharer.calls.sharing.setShare(
+        { resource: projectShare, subject: readerSubject, access: "read" },
+        { requestId: `${tag}-channel-again` },
+      )
       assert.deepEqual(
         await listedChats(),
         [chats[0]!],
@@ -311,7 +314,9 @@ export default story(
         `shared project tab width returned at ${widthAfter}px, expected ${tabWidth}px`,
       )
 
-      const nowhere = await reader.shares.chats("ch_aaaaaaaaaa")
+      const nowhere = await reader.calls.sharing.listShareSessions({
+        channelId: "ch_aaaaaaaaaa",
+      })
       assert.equal(nowhere.chats.length, 0, "unknown project lists no chats")
       assert.equal(nowhere.complete, true, "unknown project returns complete=true")
     } finally {

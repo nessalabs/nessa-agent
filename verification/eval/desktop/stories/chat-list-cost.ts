@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs"
 import { gatewayHost } from "../../src/desktop-host.mjs"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const SESSION_LIST_ROW = ".workspace-list [data-session-row]"
 const SEEDED_COUNT = 10
@@ -29,18 +30,13 @@ export default story(
     }
     await Promise.all(
       ids.map(async (conversationId, index) => {
-        await client.conversation.create({ conversationId, agent: agent.kind })
-        await client.conversation.submit(
-          client.conversation.prepare(
-            conversationId,
-            `chat list cost session ${index + 1}`,
-          ),
-        )
+        await newChat(client, { conversationId, agent: agent.kind })
+        await sendText(client, conversationId, `chat list cost session ${index + 1}`)
       }),
     )
     await waitFor(
       async () => {
-        const listed = await client.conversation.list({})
+        const listed = await client.calls.sessions.list()
         return ids.every((id) =>
           listed.conversations.some((each) => each.conversationId === id),
         )

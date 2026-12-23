@@ -43,8 +43,6 @@ Sources:
 - A plugin's page has the groups at `nessa.client`, the name in
   [the names](../gateway/product-names.md), made from the table of the methods a
   plugin may ask for. The page has no other client.
-- Four methods declare no result in the manifest, `server.health` among them, so
-  their answers are `unknown` here. Naming the results is the contract's part.
 - How long a method may take comes from the contract's table
   ([CONTRACT-022](../gateway/method-contract.md)), read in
   `domain/method-waits.ts`. The class of today and the groups both read it, and so
@@ -136,8 +134,8 @@ Sources:
 - [ ] `screens` (piece D) Our own screens move, and the class goes. Moved:
   shares, devices, installed apps, settings (webhooks go with their folder's rewrite),
   the workspace's channels, artifacts, outputs, changes, terminals and decisions, issues,
-  installed apps' windows, and the conversation panel, whose following stays on the
-  class until that moves.
+  installed apps' windows, the conversation panel and the check that opens a session. Outside
+  `src/desktop`, only connecting and following are still on the class.
 
 ## Verification
 

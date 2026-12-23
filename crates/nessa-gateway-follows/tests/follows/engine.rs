@@ -226,8 +226,8 @@ async fn spec_follow_017_facts_are_told_when_they_change() {
     assert_eq!(
         writer.told(),
         [
-            json!({"followId": "a", "place": "g1.s0/0/1", "whole": true, "more": true, "change": 1}),
-            json!({"followId": "a", "place": "g1.s0/0/1", "change": running(&[7])}),
+            json!({"followId": "a", "whole": true, "more": true, "change": running(&[7])}),
+            json!({"followId": "a", "place": "g1.s0/0/1", "change": 1}),
         ]
     );
     for chats in [vec![7], vec![7, 8], vec![], vec![7, 8], vec![7, 8]] {
@@ -238,6 +238,28 @@ async fn spec_follow_017_facts_are_told_when_they_change() {
     assert_eq!(
         changes(&writer.told())[2..],
         [running(&[7, 8]), running(&[]), running(&[7, 8])]
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_follow_017_a_fact_that_stayed_is_not_told_again() {
+    let (log, writer) = (FakeLog::new(1), FakeWriter::new());
+    let mut follows = follows(&writer);
+    log.shelf().shared = Some(1);
+    log.shelf().running = Some(vec![7]);
+    follows.open(opening("a", &log, None)).unwrap();
+    quiet().await;
+    let told = writer.told().len();
+    for (chats, shared) in [(vec![8], 1), (vec![8], 2), (vec![7], 1)] {
+        log.shelf().running = Some(chats);
+        log.shelf().shared = Some(shared);
+        log.wake();
+        quiet().await;
+    }
+    let shared = |chats: u32| json!({ "shared": chats });
+    assert_eq!(
+        changes(&writer.told())[told..],
+        [running(&[8]), shared(2), running(&[7]), shared(1)]
     );
 }
 
@@ -281,7 +303,7 @@ async fn spec_follow_017_a_fresh_start_tells_every_fact_again() {
     log.wake();
     quiet().await;
     let mut start: Vec<_> = (1..=5).map(Value::from).collect();
-    start.push(running(&[7]));
+    start.insert(4, running(&[7]));
     let told = writer.told();
     assert_eq!(changes(&told), [start.clone(), start].concat());
     assert_eq!(told[6]["whole"], true);

@@ -204,7 +204,12 @@ async fn actual_supersession_records_preserve_offline_actor_and_distinct_auth_ti
         let credential = if recovery {
             let _new = f
                 .auth
-                .recover_owner("replacement-owner".into(), &["credential.manage"], 30, None)
+                .recover_owner(
+                    "replacement-owner".into(),
+                    &["organization.manage"],
+                    30,
+                    None,
+                )
                 .unwrap();
             CredentialId::new("owner-key").unwrap()
         } else {
@@ -297,7 +302,7 @@ async fn different_actual_credential_cannot_publish_a_pending_registration_oblig
         .auth
         .recover_owner(
             "different-owner-key".into(),
-            &["credential.manage"],
+            &["organization.manage"],
             30,
             None,
         )

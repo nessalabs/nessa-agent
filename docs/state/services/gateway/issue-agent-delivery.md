@@ -12,7 +12,7 @@ summary: A comment is owed to the lead assignment open when it was written. The
   taken, expired, refused or with no lead to tell.
 sources:
   - docs/state/tla/services/gateway/IssueAgentDelivery.tla
-  - crates/nessa-gateway/src/product/issues.rs
+  - crates/nessa-gateway-work/src/issues/changes.rs
   - crates/nessa-conversation/src/application/service/sending/notes.rs
   - crates/nessa-agent-ports/src/agent_execution/sessions/notes.rs
   - crates/nessa-agent-engine/src/agent_execution/sessions/manager.rs

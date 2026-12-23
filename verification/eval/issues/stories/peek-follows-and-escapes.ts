@@ -13,11 +13,13 @@ export default story(
   },
   async ({ people }) => {
     const opened = await asApp(people, (client) =>
-      client.issues.create({
-        projectId: "default",
-        title: "Peeked at",
-        description: "What the peek reads first.",
-      }),
+      client.calls.issues
+        .create({
+          projectId: "default",
+          title: "Peeked at",
+          description: "What the peek reads first.",
+        })
+        .then(({ issue }) => issue),
     )
     const window = await ownerWindow(people)
     const page = window.page
@@ -29,7 +31,10 @@ export default story(
     const peek = page.locator(".issues-peek")
     await peek.getByText("What the peek reads first.").waitFor({ timeout: 10_000 })
     await asApp(people, (client) =>
-      client.issues.comment({ issue: opened.issueId, body: "Said while it was open." }),
+      client.calls.issues.addComment({
+        issue: opened.issueId,
+        body: "Said while it was open.",
+      }),
     )
     await peek.getByText("Said while it was open.").waitFor({ timeout: 15_000 })
     assert.deepEqual(window.errors(), [])

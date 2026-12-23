@@ -3,6 +3,7 @@ import type { Page } from "playwright"
 import { waitFor, type AgentHandle, type PersonClient } from "../src/index.ts"
 import { runTurn } from "./artifacts.ts"
 import { makeChannel } from "./stores.ts"
+import { newChat } from "../src/client-steps.ts"
 
 export interface LivePage {
   readonly key: string
@@ -125,7 +126,7 @@ export async function projectChatInWindow(
 ): Promise<void> {
   const named = randomUUID()
   const channelId = await makeChannel(owner, named)
-  const { conversationId } = await owner.conversation.create({
+  const { conversationId } = await newChat(owner, {
     conversationId: randomUUID(),
     requestId: randomUUID(),
     agent: agent.kind,

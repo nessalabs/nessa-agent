@@ -8,7 +8,7 @@ use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_types::app_rights::AppMethodRight;
 use serde_json::Value;
 
-use super::{admit, asked, own_project, target, Asked};
+use super::{admit, asked, keep_call, keep_opened, own_project, target, Asked};
 use crate::product::app_tabs::{self, TAB_OPEN};
 use crate::product::areas::{self, Journaled};
 use crate::product::session_journal::SocketJournal;
@@ -91,11 +91,15 @@ pub(super) async fn answer(
         call: &call,
     };
     let connected = session.app_identity().clone();
+    let method = frame.method.clone();
     let journaled = Journaled::App(call.clone());
     let answer = areas::answer_in_a_lane(state, connected, frame, &gate, journaled).await;
     match call.stopped.get() {
         Some(Stopped::SessionEnds(error)) => Err(*error),
-        _ => Ok(answer),
+        _ => {
+            keep_opened(session, journal, &method, &answer).await;
+            Ok(answer)
+        }
     }
 }
 
@@ -135,7 +139,13 @@ impl Gate for AppGate<'_> {
         _params: &Value,
     ) -> Result<Allowed, NotAdmitted> {
         let app = &self.call.session;
-        match self.asking.admit(self.state, app, method).await {
+        let admitted = match self.asking.admit(self.state, app, method).await {
+            Ok(()) => keep_call(app, &self.call.journal, method, self.call.target.clone())
+                .await
+                .map_err(Stopped::Refused),
+            Err(stopped) => Err(stopped),
+        };
+        match admitted {
             Ok(()) => Ok(Allowed {
                 session: connected.clone(),
                 admitted_as: AdmittedAs::App {

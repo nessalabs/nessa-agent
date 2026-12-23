@@ -39,8 +39,8 @@ Credential kinds that exist (`crates/nessa-auth/src/domain/models.rs`):
 `gateway` principal (`gateway:<key>`). `credential.issue` refuses one.
 `hold.person` in `crates/nessa-auth/src/adapters/cedar/policies.cedar`
 lets a human, agent, or integration hold `machines.read`,
-`credential.manage`, `sessions.history`, and the other permissions of a
-person's own work and reading.
+`sessions.history`, and the other permissions of a
+person's own work and reading, and those of administration.
 `hold.peer` lets a gateway principal hold `sessions.history`, `artifacts.read` and
 `environment.serve`. Those credential grants name no conversation and no
 directory ([access grants](access-grants.md)). `issue.member` requires a
@@ -328,7 +328,7 @@ is not written.
 
 | Capability | Owner OS session | Gateway | Application child | Frame |
 | --- | --- | --- | --- | --- |
-| Read a surface bearer: `auth/surfaces/nessa-panel.token`, `nessa-cli.token`, `nessa-browser.token`, or `auth/surfaces/<client.id>.token` | yes. The desktop reads the panel token through the host | yes | denied. No application registration, so a bearer that was read would be admitted by the no-binding owner fallback, including `sessions.change` and `credential.manage` on the panel token | denied |
+| Read a surface bearer: `auth/surfaces/nessa-panel.token`, `nessa-cli.token`, `nessa-browser.token`, or `auth/surfaces/<client.id>.token` | yes. The desktop reads the panel token through the host | yes | denied. No application registration, so a bearer that was read would be admitted by the no-binding owner fallback, including `sessions.change` and `organization.manage` on the panel token | denied |
 | Open, read, write, or lock the credential registry (`credentials.v1.json`, `credentials.v1.lock`), including an offline backup or restore of that file | yes | yes. The server holds the lock while it serves | denied | denied |
 | `nessa auth init --local` | yes | not a gateway command | denied. The binary may be exec'd. The registry open fails closed, and no owner bearer is committed | denied |
 | `nessa auth recover-owner --local` | yes. Writes a new owner token at a new absolute path and revokes the previous owner credentials | not a gateway command | denied. The registry open fails before that output is a usable owner bearer | denied |
@@ -515,7 +515,7 @@ not dial on a permit whose Audit cell has not committed.
 | `machines.read` | a principal whose credential holds that grant | `machines.read` | before the result | that read, when the grant names the resource | not `application.attach`. The process credential's hold does not make it one |
 | `sessions.history` | the process credential, when a principal-subject grant names that conversation | `sessions.history` | before the result | that conversation (A7) | another conversation is A8. Not attach |
 | `sessions.change` | the owner session. Not the process credential | `sessions.change` | before the result | the owner's write | the start does not put this grant on the process credential |
-| `credential.manage` | the owner session. The panel token holds it | `credential.manage` | before the result | the owner's management | not on the process credential. Not attach |
+| `organization.manage`, and the other permissions of administration | the owner session. The panel token holds them | the permission itself | before the result | the owner's management | not on the process credential. Not attach |
 | Product `credential.issue` for an application registration | any caller, new request id | Cedar forbids. A14. The registration fact is set and the path is not `application-start` | before the result | no credential and no secret | `issue.member` does not decide this. `machines.read` does not decide this |
 | `credential.issue` on `application-start` | the gateway start, after T2 has stored the identity | Cedar permits that path for this registration. No product command selects it | before the secret is reported. A registry commit without this record is retried and is not success | A2 or A3 | a caller of the product route is the product row |
 | `credential.issue` with no application registration | today's issuer | `issue.member` or `issue.admin`, by kind, role, and path | before the result | today's issue | an application registration does not take this row |
@@ -527,7 +527,7 @@ not dial on a permit whose Audit cell has not committed.
 | `credential.revoke` | the owner | the owner's revoke | before the result | A10, then S0 | the process does not call `credential.revoke` |
 | `grant.read`, `grant.comment`, and `grant.drive` | a principal-subject grant on an application registration | the principal-subject permits slice 1 adds. Not the binding-owner policies | before the result | that grant's action on that resource | an integration with no registration does not take the new permits. The binding-owner policies still do not match an application principal |
 | `mcp.*` | the application socket | no grant | before the result | M4 refuses | a tool call with that id does not grant the method |
-| `credential.hold` for the process credential | the start's issue | `hold.person` | the issuance commit's record. Not a second record | `machines.read` and `sessions.history` only | `application.attach`, `sessions.change`, `credential.manage`, and `environment.serve` are not in that list. `hold.peer` is a gateway principal, not this process |
+| `credential.hold` for the process credential | the start's issue | `hold.person` | the issuance commit's record. Not a second record | `machines.read` and `sessions.history` only | `application.attach`, `sessions.change`, `organization.manage`, and `environment.serve` are not in that list. `hold.peer` is a gateway principal, not this process |
 | `credential.list` | the owner, listing paired credentials | the existing list | before the result | not an application target and not an attach | an application principal has no permit for it in this plan |
 | `environment.serve` | a holder the existing policy permits | `environment.serve` | before the result | not this process | `hold.person` does not list it, and the start does not put it on the process credential |
 | Directory `write` and `exec` | the directory slice of #888 | that slice | before the result | not the spawn denial and not attach | an application child is not given those grants by this plan |
@@ -1160,13 +1160,13 @@ path is the gateway's fact
 (`IssuePath`), not a field of the command. The start uses a new path,
 `application-start`, which is not `ProductIssue`. Cedar permits that
 path for this registration. No product command selects it. A caller
-with `credential.manage` gets no secret and no second socket (A14).
+with `organization.manage` gets no secret and no second socket (A14).
 
 The process presents the secret the start injected. It does not call
 `credential.issue` or `credential.revoke`. `hold.person` already
 permits an integration to hold `machines.read` and `sessions.history`.
 The start's issue does not put `sessions.change` or
-`credential.manage` on it. It does not put `application.attach` on it.
+`organization.manage` on it. It does not put `application.attach` on it.
 `hold.person` does not list that action, so the credential cannot carry
 it. Attach is [What a path may do](#what-a-path-may-do), and
 `machines.read` does not match it.
@@ -2758,7 +2758,7 @@ already exists at A1. Share names that.
 
 **Let `issue.member` mint the application credential.** It permits an
 integration member on the product path. The caller with
-`credential.manage` would hold a secret the start did not inject, and
+`organization.manage` would hold a secret the start did not inject, and
 that secret is a second socket. Cedar forbids that path. The start's
 path is not the product command.
 
@@ -2820,7 +2820,7 @@ a hint. A hint match without the marker is D1, not I8.
 checks apply to the process credential. `auth/surfaces/nessa-panel.token`
 is mode `0600` and has no application registration. A child that can
 read it connects as the owner, and the no-binding fallback admits
-`sessions.change` and `credential.manage`. The spawn denial is the authority table's spawn denial: this file and
+`sessions.change` and `organization.manage`. The spawn denial is the authority table's spawn denial: this file and
 the credential registry outside `auth/surfaces`.
 Cedar decides the credential the child was given.
 

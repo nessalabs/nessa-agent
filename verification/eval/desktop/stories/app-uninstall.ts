@@ -12,6 +12,7 @@ import {
   journaled,
 } from "../apps.ts"
 import { refusal, settled } from "../conversations.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -25,19 +26,22 @@ export default story(
     const { app, credential, principal } = await installedApp(world, owner, "leaving")
     try {
       const chat = randomUUID()
-      await app.conversation.create({ conversationId: chat, agent: AGENT })
-      await app.conversation.submit(app.conversation.prepare(chat, "before leaving"))
+      await newChat(app, { conversationId: chat, agent: AGENT })
+      await sendText(app, chat, "before leaving")
       assert.equal(await settled(app, chat, "before leaving", abort), "completed")
       assert.ok(
-        (await app.conversation.list({})).conversations.some(
+        (await app.calls.sessions.list()).conversations.some(
           (row) => row.conversationId === chat,
         ),
         "the app lists the chat it talked in",
       )
       assert.equal((await activity(owner, "leaving"))?.conversations, 1)
-      await owner.apps.uninstall("leaving", randomUUID())
+      await owner.calls.plugins.uninstall(
+        { appId: "leaving" },
+        { requestId: randomUUID() },
+      )
       assert.notEqual(
-        await refusal(app.conversation.list({})),
+        await refusal(app.calls.sessions.list()),
         "allowed",
         "the open session ends",
       )

@@ -1,10 +1,5 @@
 //! Owner peer methods on the authenticated socket: parse, ask this gateway's
 //! peer commands, and project the record they return.
-//!
-//! The socket has already asked Cedar for `credential.manage`. Peers are the
-//! gateway's, not one owner's: the gateway enrolls with its own key, so a peer
-//! knows it as one principal whichever owner enrolled it. Design:
-//! `docs/design/auth/peer-gateways.md` ("The dialing side").
 use super::{
     socket::{failure, success},
     state::ProductRouteState,

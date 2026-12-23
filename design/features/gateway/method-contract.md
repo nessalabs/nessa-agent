@@ -27,9 +27,7 @@ of the wire, and the compiler should tell them when they disagree.
   its own code until it goes through the shared frame.
 - The details of a moved revision are the schema's `GroupRevisionConflictDetails`,
   which says the same as those of budgets, connectors, model accounts and
-  profiles. `agentAccount.*` answers `revision_conflict` without the revision
-  today, because its registry does not pass it on. Its handler keeps that until
-  the registry does.
+  profiles.
 - Only the shapes named in `errorDetails` have `Debug` and `Clone` among the
   generated payloads, because other payloads hold one-time credentials. Do not
   name a shape with a secret there; review checks this, not a test.
@@ -37,10 +35,13 @@ of the wire, and the compiler should tell them when they disagree.
   refusals, found by reading its handler and the use case behind it. That a
   method gives exactly these is checked by the compiler only once its handler
   answers with the type. The group,
-  person, owner, enterprise and organization rule methods have theirs, and so do
+  person, owner, enterprise, organization rule and terminal methods have theirs, and so do
   `directory.search`, `directory.teams`, `org.keys`, `org.attest*`, `share.offer*`,
   `org.link*`, `org.unlink`, `org.gatewayProof`, `guest.key`, `guest.dial`,
-  `guest.hangUp`, `credential.*` and `browser.loginCode`. A method without that list has the enum
+  `guest.hangUp`, `credential.*`, `browser.loginCode`, the rest of `share.*`,
+  `directory.share`, `directory.revoke`, `directory.grants`, `conversation.share`,
+  `conversation.unshare`, `conversation.shares`, `guest.refresh`, `owner.transfer`,
+  `visitor.statement`, `profile.*`, `connector.*` and `githubApp.*`. A method without that list has the enum
   that `scripts/product-protocol/method-errors.mjs` names for its handler, or
   `UnlistedCode`. Such an enum can name codes the method never gives, and a
   handler can still give a code outside it, such as a shared one or
@@ -106,8 +107,8 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: only-a-changes-own-id
 - **CONTRACT-017**: A refusal because the revision moved says the revision there is now, in its type.
   Required scenarios: a-moved-revision-says-the-new-one, details-are-declared
-- **CONTRACT-018**: A method that lists its errors has a type with exactly those codes, on both sides. A shared refusal, or a code outside its handler's enums, is not accepted there. When every method of an enum has its list, each code of the enum is on one of them.
-  Required scenarios: only-its-own-codes, both-sides-have-the-codes, no-codes-of-its-own, every-code-is-given, two-codes-one-name
+- **CONTRACT-018**: A method that lists its errors has a type with exactly those codes, on both sides. A shared refusal, or a code outside its handler's enums, is not accepted there. When every method of an enum has its list, each code of the enum is on one of them. Codes that several methods meet for one reason, such as opening a chat, are written once as a group that each of them lists.
+  Required scenarios: only-its-own-codes, codes-in-a-group, both-sides-have-the-codes, no-codes-of-its-own, every-code-is-given, two-codes-one-name
 - **CONTRACT-019**: Every refusal on the wire says `applied`: `no` when nothing happened, `unknown` when it may have. One that nobody says it of is `unknown`.
   Required scenarios: a-refusal-says-whether-it-may-have-happened, the-schema-spells-the-same-two-answers
 - **CONTRACT-020**: What a refusal says follows [GWCALL-002](gateway-call.md): `no` when the method changes nothing, when its handler was not reached, or when the handler knows; `unknown` otherwise. It holds the same for a person, for an installed app, for a visitor and for the bridge to a person's own gateway. A call made before signing in did nothing; a refused sign-in is `unknown`.
@@ -120,14 +121,20 @@ of the wire, and the compiler should tell them when they disagree.
   Required scenarios: one-area-or-shared, unused-shape-has-a-place, no-second-place, every-limit-has-a-place, areas-stay-apart, connection-events-are-shared, a-method-changes-its-own-area-only
 - **CONTRACT-024**: The shapes of a sign-in, a grant and a credential are the schema's in Rust too, and one translation each takes them to and from the types the auth crate decides with, so nothing is lost on the way.
   Required scenarios: a-credential-crosses-unchanged
+- **CONTRACT-025**: Every method names the shape it answers with. One that has nothing to say answers with `EmptyResult`, an empty object. The generator refuses a method without a shape, and the client checks each answer against it.
+  Required scenarios: a-method-without-an-answer, a-method-this-build-does-not-know
+- **CONTRACT-026**: A method that may say one more thing beside any of its reasons, such as that the chosen model was not taken, names that shape once, as `anyErrorDetails` in its row. Its error type holds it as an option, and it goes before what the reason says itself. It may stand beside a refusal every method shares too.
+  Required scenarios: details-beside-any-reason, beside-listed-errors-only
 
 ## Checks
 
 | Rule | Check |
 | --- | --- |
+| CONTRACT-026 | `crates/nessa-product-values/tests/values.rs`, `scripts/product-protocol/method-facts.test.mjs` |
 | CONTRACT-006, 010 to 018, 021 | `scripts/product-protocol/method-facts.test.mjs` |
 | CONTRACT-001, 006, 007, 008, 010 | `scripts/product-protocol/method-types.test.mjs` |
 | CONTRACT-001, 002 | `crates/nessa-gateway/tests/product/method_list.rs` |
+| CONTRACT-025 | `scripts/product-protocol/protocol-generation.test.mjs`, `packages/nessa-client/src/protocol/product-shape.test.ts` |
 | CONTRACT-023 | `scripts/product-protocol/areas.test.mjs`, `scripts/architecture/crate-layers.json` |
 | CONTRACT-024 | `crates/nessa-gateway-people/tests/credentials/shapes.rs`, `crates/nessa-gateway/tests/product/credential_shapes.rs` |
 | CONTRACT-022 | `scripts/product-protocol/time-limits.test.mjs`, `crates/nessa-product-values/tests/values.rs`, `crates/nessa-gateway-frame/tests/way_in.rs`, `crates/nessa-gateway/tests/cli/surface.rs`, `packages/nessa-client/src/domain/method-waits.test.ts` |

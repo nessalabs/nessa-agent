@@ -215,17 +215,6 @@ impl OfferLedger {
         }
     }
 
-    pub fn rejoin_resend(&self) -> Vec<(ShareSubject, u64)> {
-        let resent = {
-            let mut guard = self.state.write().unwrap_or_else(|e| e.into_inner());
-            Self::apply_rejoin_resend_locked(&mut guard)
-        };
-        if !resent.is_empty() {
-            self.raise_generation();
-        }
-        resent
-    }
-
     fn apply_rejoin_resend_locked(state: &mut OfferLedgerState) -> Vec<(ShareSubject, u64)> {
         let mut out = Vec::new();
         for (subject, entry) in state.entries.iter_mut() {
@@ -245,16 +234,6 @@ impl OfferLedger {
     pub fn get(&self, subject: &ShareSubject) -> Option<OfferEntry> {
         let state = self.state.read().unwrap_or_else(|e| e.into_inner());
         state.entries.get(subject).copied()
-    }
-
-    pub fn live_offers(&self) -> Vec<(ShareSubject, OfferEntry)> {
-        let state = self.state.read().unwrap_or_else(|e| e.into_inner());
-        state
-            .entries
-            .iter()
-            .filter(|(_, entry)| entry.live)
-            .map(|(subject, entry)| (subject.clone(), *entry))
-            .collect()
     }
 
     pub fn subscribe(&self) -> watch::Receiver<u64> {

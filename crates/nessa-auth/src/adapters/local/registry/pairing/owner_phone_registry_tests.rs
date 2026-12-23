@@ -284,7 +284,7 @@ fn another_valid_owner_credential_cannot_stage_the_original_signed_consent() {
     request.membership.id = "owner-membership".into();
     request.membership.principal_id = "owner".into();
     request.membership.role = MembershipRoleDto::Admin;
-    request.grants = nessa_types::permissions::person_and(&["credential.manage"])
+    request.grants = nessa_types::permissions::owner()
         .iter()
         .map(|a| grant("org-1", a))
         .collect();
@@ -391,7 +391,7 @@ fn a_replacement_owner_can_end_the_enrollment_and_cannot_stage_or_approve_it() {
     request.membership.id = "owner-membership".into();
     request.membership.principal_id = "owner".into();
     request.membership.role = MembershipRoleDto::Admin;
-    request.grants = nessa_types::permissions::person_and(&["credential.manage"])
+    request.grants = nessa_types::permissions::owner()
         .iter()
         .map(|action| grant("org-1", action))
         .collect();

@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import type { NessaClient } from "@nessa/client/internal"
 import { systemClock } from "../../../../packages/nessa-client/src/transport/system-clock"
 import { systemIds } from "../../../../packages/nessa-client/src/transport/system-ids"
 import { WebSocketWire } from "../../../../packages/nessa-client/src/transport/web-socket-wire"
@@ -18,7 +17,7 @@ import { makeStore } from "../../../store"
 import { createDependencies } from "../../../composition/dependencies"
 import { textContent } from "../../model"
 import { conversationNotice } from "../../ui/notification"
-import { gatewayEffects } from "../gateway/effects"
+import { gatewayEffects, type ChatConnection } from "../gateway/effects"
 import { sendDraft } from "./slice"
 
 const unexpectedWait = () => Promise.reject(new Error("no wait expected"))
@@ -81,7 +80,7 @@ it("uses the configured ordinary deadline when an admitted command never answers
   const client = {
     calls: clientGroups(requester),
     chat: clientChat(requester, timeoutMs),
-  } as unknown as NessaClient
+  } as unknown as ChatConnection
   const store = makeStore(
     createDependencies({
       conversation: gatewayEffects(

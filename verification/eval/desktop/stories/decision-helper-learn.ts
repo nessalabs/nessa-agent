@@ -115,7 +115,7 @@ export default story(
       assert.equal(await learnedFrom(askId), 0, "an answer taken back teaches nothing")
 
       const seen = new Set(
-        (await client.conversation.read(conversationId)).messages.map(
+        (await client.calls.sessions.get({ conversationId })).messages.map(
           (each) => each.executionId,
         ),
       )
@@ -203,7 +203,7 @@ export default story(
         "answer, take back, answer again teaches the helper exactly once",
       )
       assert.equal(await learnedFrom(second.askId), 1)
-      const answers = (await client.conversation.read(conversationId)).messages
+      const answers = (await client.calls.sessions.get({ conversationId })).messages
         .map((each) => each.userText)
         .filter((text) => text.includes("Ship "))
       assert.deepEqual(
@@ -238,7 +238,7 @@ export default story(
         .getByText("No notes yet. They come from your decisions.", { exact: true })
         .waitFor({ state: "visible", timeout: STEP_MS })
       assert.deepEqual(
-        (await client.conversation.decisionOverview(projectId)).notes,
+        (await client.calls.sessions.getDecisionOverview({ projectId })).notes,
         [],
         "the gateway forgot the note",
       )

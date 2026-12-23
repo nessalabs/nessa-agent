@@ -204,8 +204,9 @@ impl ConversationService {
             .await?;
         let now = self.artifacts()?.artifact(artifact.id).await;
         let now = now
-            .map_err(store_error)?
-            .ok_or(ConversationError::ArtifactNotFound)?;
+            .map_err(store_error)
+            .and_then(|now| now.ok_or(ConversationError::ArtifactNotFound))
+            .map_err(ConversationError::once_it_happened)?;
         Ok(Written {
             id: artifact.id,
             version,

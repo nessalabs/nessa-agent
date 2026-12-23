@@ -1,30 +1,36 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{atomic::Ordering, Arc, Mutex};
 
 use async_trait::async_trait;
-use nessa_account_key::application::Holding;
+use nessa_account_key::{application::Holding, infrastructure::cloud::CloudCalls};
 use nessa_auth::{
     application::pairing::VerifiedIntroduction,
-    domain::pairing::{AttemptId, DeviceKey, IntroductionRefusal},
+    domain::pairing::{AttemptId, DeviceKey, IntroductionRefusal, InvitationId},
 };
-use nessa_cloud_client::{Applied, CallError, CallProblem};
+use nessa_cloud_client::{
+    Applied, CallError, CallProblem, Clock as CloudClock, CloudClient, DeviceCard, ServiceAddress,
+};
 use nessa_cloud_contract::{Device, DeviceKind, DeviceList};
 use nessa_cloud_sealing::{
     introduction_statement, sign_as_device, signing_half, to_text, IntroductionStatement,
     SigningSecret,
 };
-use nessa_device_pairing::application::{Introducing, IntroductionVerifier};
+use nessa_device_pairing::application::{
+    IntroductionAudit, IntroductionAuditOutcome, IntroductionAuditRecord, IntroductionVerifier,
+};
+use nessa_protocol::nessa_cloud::fingerprint::short_fingerprint_of;
 use nessa_protocol::pairing::wire::PhoneOnListIntroduction;
-use nessa_timer::clock::sleep;
+use nessa_timer::{clock::sleep, Moment, Sleep, Timer, TokioTimer};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-use super::{
-    phone_introduction_tests::issuer,
-    seat::{Seat, NOW_MS},
-};
+use super::seat::{Seat, NOW_MS};
 use crate::nessa_cloud::{
-    directory::application::{AccountDevices, NewDescription},
-    infrastructure::CloudIntroductionVerifier,
+    application::CloudAuditEvent,
+    directory::{
+        application::{AccountDevices, NewDescription},
+        infrastructure::CloudDevices,
+    },
+    infrastructure::{CloudIntroductionAudit, CloudIntroductionVerifier},
 };
 
 const GATEWAY: [u8; 32] = [0x4b; 32];
@@ -33,10 +39,12 @@ const ACCOUNT: &str = "account_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
 const DEVICE: &str = "device_d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1";
 const SIGN_IN: &str = "sign_in_1";
 
-pub(super) struct Devices {
-    pub(super) list: Mutex<Result<DeviceList, CallProblem>>,
-    pub(super) reads: Mutex<usize>,
-    pub(super) never_answers: bool,
+struct Devices {
+    list: Mutex<Result<DeviceList, CallProblem>>,
+    reads: Mutex<usize>,
+    never_answers: bool,
+    service_now_ms: Mutex<u64>,
+    once_read_ms: u64,
 }
 
 impl Devices {
@@ -48,10 +56,12 @@ impl Devices {
             })),
             reads: Mutex::new(0),
             never_answers: false,
+            service_now_ms: Mutex::new(NOW_MS),
+            once_read_ms: NOW_MS,
         }
     }
 
-    pub(super) fn unread(why: CallProblem) -> Self {
+    fn unread(why: CallProblem) -> Self {
         Self {
             list: Mutex::new(Err(why)),
             ..Self::listing(vec![])
@@ -61,16 +71,25 @@ impl Devices {
 
 #[async_trait]
 impl AccountDevices for Devices {
+    fn service_now_ms(&self) -> u64 {
+        *self.service_now_ms.lock().unwrap()
+    }
+
     async fn list(&self, _: &Arc<Holding>) -> Result<DeviceList, CallError> {
         *self.reads.lock().unwrap() += 1;
         if self.never_answers {
             sleep(std::time::Duration::from_secs(3_600)).await;
         }
+        *self.service_now_ms.lock().unwrap() = self.once_read_ms;
         let list = self.list.lock().unwrap().clone();
         list.map_err(|problem| CallError::new(problem, Applied::No))
     }
 
     async fn describe(&self, _: &Arc<Holding>, _: NewDescription<'_>) -> Result<Device, CallError> {
+        Err(CallError::new(CallProblem::Unavailable, Applied::No))
+    }
+
+    async fn remove(&self, _: &Arc<Holding>, _: &str) -> Result<(), CallError> {
         Err(CallError::new(CallProblem::Unavailable, Applied::No))
     }
 }
@@ -134,13 +153,8 @@ async fn verify_for(
     device: [u8; 32],
 ) -> Result<VerifiedIntroduction, IntroductionRefusal> {
     let seat = Seat::of(ACCOUNT).await;
-    CloudIntroductionVerifier::new(issuer().1, seat.signed_in.clone(), devices.clone())
-        .verify(
-            Introducing::Device(said),
-            gateway,
-            DeviceKey::new(device),
-            NOW_MS,
-        )
+    CloudIntroductionVerifier::new(seat.signed_in.clone(), devices.clone())
+        .verify(said, gateway, DeviceKey::new(device))
         .await
 }
 
@@ -222,6 +236,8 @@ async fn spec_ndev_066_a_changed_or_replayed_introduction_is_invalid() {
         introduction(0x18, |_| {}),
         introduction(0x17, |said| said.issued_at_ms = NOW_MS - 300_001),
         introduction(0x17, |said| said.issued_at_ms = NOW_MS + 300_001),
+        introduction(0x17, |said| said.device_name = String::new()),
+        introduction(0x17, |said| said.platform = "android".to_owned()),
     ] {
         assert_eq!(
             verify(&devices, &said).await,
@@ -236,6 +252,84 @@ async fn spec_ndev_066_a_changed_or_replayed_introduction_is_invalid() {
             verify(&devices, &said).await,
             Err(IntroductionRefusal::Invalid)
         );
+    }
+}
+
+#[tokio::test]
+async fn spec_ndev_066_the_time_is_the_services_and_not_this_computers() {
+    let an_hour_on = NOW_MS + 3_600_000;
+    let devices = Arc::new(Devices {
+        once_read_ms: an_hour_on,
+        ..Devices::listing(vec![row()])
+    });
+    let now = introduction(0x17, |said| said.issued_at_ms = an_hour_on);
+    assert!(verify(&devices, &now).await.is_ok());
+    assert_eq!(
+        verify(&devices, &introduction(0x17, |_| {})).await,
+        Err(IntroductionRefusal::Invalid)
+    );
+}
+
+#[derive(Default)]
+struct AheadOfTime {
+    timer: TokioTimer,
+    ahead_ms: i64,
+}
+impl Timer for AheadOfTime {
+    fn now(&self) -> Moment {
+        self.timer.now()
+    }
+    fn sleep_until(&self, deadline: Moment) -> Sleep {
+        self.timer.sleep_until(deadline)
+    }
+}
+impl CloudClock for AheadOfTime {
+    fn wall_ms(&self) -> u64 {
+        let now = nessa_timer::clock::wall_now();
+        let since = now.duration_since(std::time::UNIX_EPOCH).unwrap();
+        u64::try_from(since.as_millis())
+            .unwrap()
+            .saturating_add_signed(self.ahead_ms)
+    }
+}
+
+#[tokio::test]
+async fn spec_ndev_066_a_computer_with_a_wrong_clock_lets_a_phone_in() {
+    for ahead_ms in [-3_600_000, 0, 3_600_000] {
+        let seat = Seat::of(ACCOUNT).await;
+        let _ = seat.service.sign_in(
+            ACCOUNT,
+            &DeviceCard {
+                device: DEVICE.to_owned(),
+                kind: DeviceKind::Phone,
+                name: "Ada’s iPhone".to_owned(),
+                signing: signing_half(&secret(0x17)),
+                sealing: [9; 32],
+            },
+        );
+        let listed = seat.service.devices_of(ACCOUNT);
+        let phone = listed.iter().find(|row| row.device == DEVICE).unwrap();
+        let address = ServiceAddress::read("https://service.example").unwrap();
+        let cloud = CloudClient::builder(address, seat.service.clone())
+            .clock(AheadOfTime {
+                ahead_ms,
+                ..AheadOfTime::default()
+            })
+            .build()
+            .unwrap();
+        let verifier = CloudIntroductionVerifier::new(
+            seat.signed_in.clone(),
+            Arc::new(CloudDevices {
+                calls: CloudCalls::new(cloud.clone()),
+                cloud,
+            }),
+        );
+        let said = introduction(0x17, |said| {
+            said.sign_in = phone.sign_in.clone();
+            said.issued_at_ms = seat.cloud.service_now_ms();
+        });
+        let verified = verifier.verify(&said, GATEWAY, DeviceKey::new(DEVICE_KEY));
+        assert!(verified.await.is_ok(), "{ahead_ms}");
     }
 }
 
@@ -266,14 +360,12 @@ async fn spec_ndev_066_a_list_that_cannot_be_read_is_unavailable() {
 async fn spec_ndev_065_strangers_cannot_cause_many_reads() {
     let devices = Arc::new(Devices::listing(vec![row()]));
     let seat = Seat::of(ACCOUNT).await;
-    let verifier =
-        CloudIntroductionVerifier::new(issuer().1, seat.signed_in.clone(), devices.clone());
+    let verifier = CloudIntroductionVerifier::new(seat.signed_in.clone(), devices.clone());
     let asks = |said| {
         let verifier = &verifier;
         async move {
-            let said = Introducing::Device(&said);
             verifier
-                .verify(said, GATEWAY, DeviceKey::new(DEVICE_KEY), NOW_MS)
+                .verify(&said, GATEWAY, DeviceKey::new(DEVICE_KEY))
                 .await
         }
     };
@@ -290,11 +382,80 @@ async fn spec_ndev_065_strangers_cannot_cause_many_reads() {
     assert!((nessa_timer::clock::now() - began) >= std::time::Duration::from_secs(6));
 
     let nobody = Seat::new();
-    let verifier =
-        CloudIntroductionVerifier::new(issuer().1, nobody.signed_in.clone(), devices.clone());
+    let verifier = CloudIntroductionVerifier::new(nobody.signed_in.clone(), devices.clone());
     let said = introduction(0x17, |_| {});
-    let said = Introducing::Device(&said);
-    let signed_out = verifier.verify(said, GATEWAY, DeviceKey::new(DEVICE_KEY), NOW_MS);
+    let signed_out = verifier.verify(&said, GATEWAY, DeviceKey::new(DEVICE_KEY));
     assert_eq!(signed_out.await, Err(IntroductionRefusal::NotThisAccount));
     assert_eq!(*devices.reads.lock().unwrap(), 4);
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_keyrun_014_no_phone_is_introduced_once_signing_out_has_begun() {
+    let devices = Arc::new(Devices::listing(vec![row()]));
+    let seat = Seat::of(ACCOUNT).await;
+    let verifier = CloudIntroductionVerifier::new(seat.signed_in.clone(), devices.clone());
+    let said = introduction(0x17, |_| {});
+    let asks = || verifier.verify(&said, GATEWAY, DeviceKey::new(DEVICE_KEY));
+    seat.signed_in.ends().await;
+    assert_eq!(asks().await, Err(IntroductionRefusal::Unavailable));
+    assert_eq!(*devices.reads.lock().unwrap(), 0);
+    seat.signed_in.changes();
+    assert!(asks().await.is_ok());
+    seat.access.locks();
+    assert_eq!(asks().await, Err(IntroductionRefusal::Unavailable));
+}
+
+#[tokio::test]
+async fn spec_ndev_042_introductions_are_audited_with_the_device_as_initiator() {
+    let cloud = Seat::of(ACCOUNT).await;
+    let audit = CloudIntroductionAudit::new(cloud.audit.clone());
+    let device = DeviceKey::new(DEVICE_KEY);
+    audit
+        .record(&IntroductionAuditRecord {
+            device,
+            outcome: IntroductionAuditOutcome::Introduced {
+                invitation: InvitationId::new([1; 16]),
+                phone_key: signing_half(&secret(0x17)),
+            },
+        })
+        .await
+        .unwrap();
+    audit
+        .record(&IntroductionAuditRecord {
+            device,
+            outcome: IntroductionAuditOutcome::Refused(IntroductionRefusal::Busy),
+        })
+        .await
+        .unwrap();
+    let records = cloud.audit.records.lock().unwrap().clone();
+    assert_eq!(
+        records[0].event,
+        CloudAuditEvent::PhoneIntroduced {
+            invitation: hex::encode([1u8; 16]),
+            short_fingerprint: short_fingerprint_of(&DEVICE_KEY),
+        }
+    );
+    assert_ne!(
+        short_fingerprint_of(&DEVICE_KEY),
+        short_fingerprint_of(&signing_half(&secret(0x17)))
+    );
+    assert_eq!(
+        records[1].event,
+        CloudAuditEvent::PhoneIntroductionRefused { cause: "busy" }
+    );
+    for record in &records {
+        assert_eq!(
+            record.caller.principal_id,
+            format!("device:{}", hex::encode(DEVICE_KEY))
+        );
+        assert_eq!(record.caller.credential_id, "native-pairing");
+    }
+    cloud.audit.fail.store(true, Ordering::SeqCst);
+    assert!(audit
+        .record(&IntroductionAuditRecord {
+            device,
+            outcome: IntroductionAuditOutcome::Refused(IntroductionRefusal::Busy),
+        })
+        .await
+        .is_err());
 }

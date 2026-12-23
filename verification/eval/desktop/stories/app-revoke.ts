@@ -10,6 +10,7 @@ import {
   startLongTurn,
 } from "../apps.ts"
 import { refusal } from "../conversations.ts"
+import { newChat } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -24,7 +25,7 @@ export default story(
     try {
       for (let index = 0; index < 3; index += 1) {
         const id = randomUUID()
-        await app.conversation.create({ conversationId: id, agent: AGENT })
+        await newChat(app, { conversationId: id, agent: AGENT })
         await startLongTurn(world, app, id, `keep working ${index}`, abort)
         await waitFor(
           () => activity(owner, "busy"),
@@ -40,11 +41,14 @@ export default story(
         `the app's 3 runs show as ${JSON.stringify(running)}`,
       )
       assert.equal(
-        await refusal(app.conversation.list({})),
+        await refusal(app.calls.sessions.list()),
         "allowed",
         "a call while they run is not held back",
       )
-      await owner.apps.revokeCredentials("busy", randomUUID())
+      await owner.calls.plugins.revokeCredentials(
+        { appId: "busy" },
+        { requestId: randomUUID() },
+      )
       await waitFor(
         () => activity(owner, "busy"),
         (seen) => seen?.running === 0,
@@ -53,7 +57,7 @@ export default story(
       )
       assert.ok(await audited(world, "busy", "app_conversations", "stopped"))
       assert.notEqual(
-        await refusal(app.conversation.list({})),
+        await refusal(app.calls.sessions.list()),
         "allowed",
         "the revoked session is closed",
       )

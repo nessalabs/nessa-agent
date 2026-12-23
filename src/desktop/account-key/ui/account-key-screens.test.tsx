@@ -778,8 +778,13 @@ describe("the person's computers", () => {
     name,
     kind: "computer",
     here: false,
+    opens: true,
+    signedIn: true,
   })
-  const others = [other("mini", "Mac mini"), other("old", "Old laptop")]
+  const others = [other("mini", "Mac mini"), other("old", "Old laptop")].map((each) => ({
+    ...each,
+    signedIn: false,
+  }))
   const names = () =>
     [...document.querySelectorAll("[data-account-key-computer]")].map((each) =>
       each.getAttribute("data-account-key-computer"),
@@ -830,8 +835,8 @@ describe("the person's computers", () => {
     const rows = [...document.querySelectorAll("[data-account-key-computer]")]
     expect(rows.map((each) => each.textContent)).toEqual([
       "MacBook ProThis computer",
-      "Mac mini (a1b2)Remove…",
-      "Mac mini (c3d4)Remove…",
+      "Mac mini (a1b2)ComputerRemove…",
+      "Mac mini (c3d4)ComputerRemove…",
     ])
     await pressRemove("Mac mini (c3d4)")
     expect(dialog()?.textContent).toContain("Remove Mac mini (c3d4)?")
@@ -839,6 +844,81 @@ describe("the person's computers", () => {
     await press("Remove")
     expect(sent.map(({ change }) => change)).toEqual([
       { kind: "remove_device", deviceId: "two-c3d4", code: sampleRecoveryCode },
+    ])
+  })
+
+  it("ACCOUNTKEY-018 without-the-key: shows what a device is, and signs one without the key out with no code", async () => {
+    const phone = { ...other("phone", "Pixel"), kind: "phone", opens: false } as const
+    const web = { ...other("web", "Firefox"), kind: "browser", opens: false } as const
+    const gone = { ...other("gone", "Old laptop"), signedIn: false }
+    const plain = { ...other("plain", "Mac mini"), opens: false }
+    const { sent } = await shows(onlyMe, same, [phone, web, gone, plain])
+    await press("See all…")
+    const rows = [...document.querySelectorAll("[data-account-key-computer]")]
+    expect(rows.map((each) => each.textContent)).toEqual([
+      "MacBook ProThis computer",
+      "PixelPhone · Can’t open synced artifactsRemove…",
+      "FirefoxBrowser · Can’t open synced artifactsRemove…",
+      "Old laptopComputer · Signed outRemove…",
+      "Mac miniComputer · Can’t open synced artifactsRemove…",
+    ])
+    await pressRemove("Pixel")
+    expect(said()).toContain("signed out of your account at once")
+    expect(dialog()?.querySelector("input")).toBeNull()
+    await rest()
+    await press("Remove")
+    expect(sent.map(({ change }) => change)).toEqual([
+      { kind: "sign_out_device", deviceId: "phone" },
+    ])
+    expect(names()).toEqual(["here", "web", "gone", "plain"])
+  })
+
+  it("ACCOUNTKEY-018 still-signed-in: says that the key is gone and asks to sign out too", async () => {
+    const { sent } = await shows(onlyMe, same, [other("mini", "Mac mini")])
+    await press("See all…")
+    await pressRemove("Mac mini")
+    await type(sampleRecoveryCode)
+    await press("Remove")
+    expect(said()).toContain("Sign Mac mini out too?")
+    expect(said()).toContain("can’t open your synced artifacts any more")
+    expect(dialog()?.querySelector("input")).toBeNull()
+    await rest()
+    await press("Sign out")
+    expect(sent.map(({ change }) => change.kind)).toEqual([
+      "remove_device",
+      "sign_out_device",
+    ])
+    expect(names()).toEqual(["here"])
+  })
+
+  it("ACCOUNTKEY-018 a-second-press-is-not-the-answer: a double press on Remove… signs nothing out", async () => {
+    const phone = { ...other("phone", "Pixel"), kind: "phone", opens: false } as const
+    const { sent } = await shows(onlyMe, same, [phone])
+    await press("See all…")
+    await pressRemove("Pixel")
+    expect(button("Remove")?.disabled).toBe(true)
+    await act(async () => button("Remove")?.click())
+    expect(sent).toEqual([])
+    await rest()
+    expect(button("Remove")?.disabled).toBe(false)
+  })
+
+  it("ACCOUNTKEY-018 this-computer-without-the-key: lists the devices and signs one out", async () => {
+    const { opens: _, ...phone } = other("phone", "Pixel")
+    const { sent } = await shows(locked, (source) => ({
+      ...source,
+      devices: async () => [phone],
+    }))
+    await press("See all…")
+    expect(document.querySelector("[data-account-key-computer]")?.textContent).toBe(
+      "PixelComputerRemove…",
+    )
+    await pressRemove("Pixel")
+    expect(dialog()?.querySelector("input")).toBeNull()
+    await rest()
+    await press("Remove")
+    expect(sent.map(({ change }) => change)).toEqual([
+      { kind: "sign_out_device", deviceId: "phone" },
     ])
   })
 

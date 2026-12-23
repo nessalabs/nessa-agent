@@ -1,10 +1,10 @@
-use super::artifact_comments::{people_in, wire};
 use crate::conversation::application::{ConversationService, ShownThread};
 use crate::nessa_cloud::copies::infrastructure::{ChatFacts, CopiedComments};
 use async_trait::async_trait;
 use nessa_auth::application::people_admin::PersonAdmin;
 use nessa_auth::domain::OrganizationId;
 use nessa_contract_work::shapes::ArtifactCommentsResult;
+use nessa_conversation::artifact_wire::{people_in, thread_told};
 use nessa_copies::domain::SourceProblem;
 use nessa_session_view::domain::ConversationId;
 use std::collections::BTreeMap;
@@ -49,7 +49,9 @@ pub(super) async fn written(
         artifact_id: artifact.to_string(),
         comments: threads
             .into_iter()
-            .map(|(thread, outdated)| wire(ShownThread { thread, outdated }, &artifact, &names))
+            .map(|(thread, outdated)| {
+                thread_told(ShownThread { thread, outdated }, &artifact, &names)
+            })
             .collect(),
         next: next.map(|position| position.to_string()),
         change,

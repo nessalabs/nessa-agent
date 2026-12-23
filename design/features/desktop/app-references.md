@@ -85,10 +85,13 @@ Sources:
 ## Verification
 
 - `spec_appref_001_*` in
+  `crates/nessa-server/src/composition/references.rs` (over the real policy: its
+  own chat seen; the person's chat and no chat both not found),
+  `crates/nessa-gateway-desk/tests/references.rs` (each refusal, a person's session among them; what is not a
+  reference refused) and
   `crates/nessa-gateway/tests/product/socket/installed_apps.rs` (over an app's
-  own session: its own chat admitted; the person's chat and no chat both
-  `not_found`; what is not a reference refused; `forbidden` and journaled
-  without `workspace.change`; `forbidden` to a person's session), and the `app-calls-its-right` rows of the app-call
+  own session: `forbidden` and journaled
+  without `workspace.change`), and the `app-calls-its-right` rows of the app-call
   policy table in `nessa-auth`.
 - `src/desktop/installed-apps/model/reference.test.ts`,
   `src/desktop/installed-apps/adapters/frame-bridge-driver.test.ts`,

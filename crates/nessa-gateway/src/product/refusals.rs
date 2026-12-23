@@ -28,19 +28,11 @@ pub(super) fn chat_refused(
 fn chat_command(method: ProductMethod) -> Option<ChatCommand> {
     Some(match method {
         ProductMethod::ConversationAnswer => ChatCommand::Answer,
-        ProductMethod::ConversationSetModel | ProductMethod::ConversationSwitchAgent => {
-            ChatCommand::ChooseAgentOrModel
-        }
-        ProductMethod::ConversationClose => ChatCommand::Close,
         ProductMethod::ConversationSend | ProductMethod::ConversationSteer => ChatCommand::Submit,
         ProductMethod::ConversationCreate
         | ProductMethod::ConversationFork
         | ProductMethod::ConversationStop
         | ProductMethod::ConversationMessage
-        | ProductMethod::ConversationSetApprovalMode
-        | ProductMethod::ConversationStartFresh
-        | ProductMethod::ConversationReorder
-        | ProductMethod::ConversationRemove
         | ProductMethod::ConversationAnswerQuestion
         | ProductMethod::ConversationCancel
         | ProductMethod::ConversationShare
@@ -100,10 +92,6 @@ mod tests {
             "conversation.create",
             "conversation.fork",
             "conversation.message",
-            "conversation.setApprovalMode",
-            "conversation.startFresh",
-            "conversation.reorder",
-            "conversation.remove",
             "conversation.answerQuestion",
             "conversation.cancel",
             "conversation.stop",
@@ -127,7 +115,6 @@ mod tests {
     #[test]
     fn spec_sessarea_016_each_method_is_its_own_command() {
         let gone = ConversationError::Agent(AgentError::AgentUnavailable);
-        assert_eq!(told("conversation.close", &gone), Applied::Unknown);
         assert_eq!(told("conversation.stop", &gone), Applied::No);
         for method in ["conversation.send", "conversation.steer"] {
             assert_eq!(told(method, &ConversationError::AskChanged), Applied::No);
@@ -135,9 +122,6 @@ mod tests {
         let kept = ConversationError::SelectionNotApplied {
             code: ConversationErrorCode::TemporarilyUnavailable,
         };
-        for method in ["conversation.setModel", "conversation.switchAgent"] {
-            assert_eq!(told(method, &kept), Applied::No);
-        }
         assert_eq!(told("conversation.stop", &kept), Applied::Unknown);
         let answered = ConversationError::PermissionAnswer {
             error: AgentError::Closed,

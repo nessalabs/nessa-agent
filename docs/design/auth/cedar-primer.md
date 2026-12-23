@@ -121,7 +121,7 @@ machines.read on gateway-1 in personal-org
 
 That credential can read gateway health. It cannot manage credentials, even though
 the principal is an admin. To manage credentials, our policy requires both an
-active admin membership and an exact `credential.manage` grant.
+active admin membership and an exact `organization.manage` grant.
 
 For the current profile, access requires all of these to agree:
 
@@ -148,22 +148,22 @@ shows the whole enforcement decision, not a claim that Cedar verifies tokens.
 This policy is taken from our [checked-in policy file](../../../crates/nessa-auth/src/adapters/cedar/policies.cedar):
 
 ```cedar
-@id("credential.manage")
+@id("manage.permission")
 permit (
     principal is Nessa::Actor,
-    action == Nessa::Action::"credential.manage",
+    action in [Nessa::Action::"organization.manage", Nessa::Action::"plugins.manage"],
     resource is Nessa::Resource
 )
 when {
     principal.active &&
     principal.role == "admin" &&
-    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
+    principal.grants.contains({ action: context.permission, resourceId: resource.id, organizationId: resource.organizationId })
 };
 ```
 
-Read it as: an active admin whose credential holds the `credential.manage`
-grant on exactly this resource can perform the credential-management action on
-it, subject to the rest of the policy bundle.
+Read it as: an active admin whose credential holds the permission asked for
+on exactly this resource can do what that permission stands for on
+it (the real policy lists all of administration), subject to the rest of the policy bundle.
 
 The small pieces are:
 
@@ -173,10 +173,10 @@ The small pieces are:
 - `when`: the following condition must be true.
 - `&&`: both conditions must be true.
 - `principal.grants.contains({ ... })`: the credential holds this exact grant.
-- `@id("credential.manage")`: the policy's name. Every policy has one, and
+- `@id("manage.permission")`: the policy's name. Every policy has one, and
   the adapter refuses a bundle with a policy that does not, so a refusal can
   name the policies that decided it.
-- `Nessa::Action::"credential.manage"`: a typed action identifier, not a network call.
+- `Nessa::Action::"organization.manage"`: a typed action identifier, not a network call.
 
 A policy's opening section selects the requests it applies to. Its conditions
 then test the supplied attributes. [Official policy syntax](https://docs.cedarpolicy.com/policies/syntax-policy.html).
@@ -255,8 +255,8 @@ Passing the management check does not authorize arbitrary issuance. Two more
 Cedar actions decide what may be issued: `credential.issue` says who a new
 credential may be issued to, and `credential.hold` says which grants it may
 carry. Both read the issuing path as a fact in `context.path`, so an issue over
-the product protocol cannot hand out an admin membership or the
-`credential.manage` grant, while the local operator's bootstrap, surface
+the product protocol cannot hand out an admin membership or a
+permission of administration, while the local operator's bootstrap, surface
 provisioning and owner recovery can. The lifecycle code still checks the request's own shape, such
 as matching organizations and an active membership.
 
@@ -339,7 +339,7 @@ Recipient
 
 Actions on an Actor            Request context
   machines.read                  permission: string, the action asked
-  credential.manage
+  organization.manage              and each other permission of administration
   sessions.history
   sessions.change                  and one for each other permission of a
                                    person's own work

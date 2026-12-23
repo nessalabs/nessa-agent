@@ -15,11 +15,11 @@ describe("Boat connection", () => {
     await boat.cancelSignIn()
     await boat.disconnect()
     expect(request.mock.calls).toEqual([
-      ["boat.save", { token: "fixture-token" }],
-      ["boat.status", {}],
-      ["boat.signIn", {}],
-      ["boat.cancelSignIn", {}],
-      ["boat.disconnect", {}],
+      ["boat.save", { token: "fixture-token" }, { atLeastMs: 245_000 }],
+      ["boat.status", {}, { atLeastMs: 65_000 }],
+      ["boat.signIn", {}, { atLeastMs: 65_000 }],
+      ["boat.cancelSignIn", {}, { atLeastMs: 65_000 }],
+      ["boat.disconnect", {}, { atLeastMs: 65_000 }],
     ])
   })
 

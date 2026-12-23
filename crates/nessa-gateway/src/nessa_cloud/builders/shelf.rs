@@ -19,7 +19,7 @@ use nessa_builders::{
     domain::{BuildersProblem, NewFile},
     infrastructure::UnixMilliseconds,
 };
-use nessa_cloud_contract::Mode;
+use nessa_cloud_contract::PageReach;
 use nessa_docs_core::admission::is_live_document;
 use nessa_publish::application::{Pages, TakeIn};
 
@@ -332,7 +332,7 @@ impl ArtifactShelf {
         page: &str,
         artifact: &str,
         instead_of: Option<String>,
-        access: Mode,
+        access: PageReach,
     ) -> Result<String, BuildersProblem> {
         let take = TakeIn {
             request: request.to_owned(),
@@ -462,7 +462,7 @@ impl Shelf for ArtifactShelf {
         caller: &Caller,
         request: &str,
         page: &str,
-        access: Mode,
+        access: PageReach,
         file: NewFile,
     ) -> Result<Made, BuildersProblem> {
         let record = self.pages.kept(page).await.map_err(not_done)?;
@@ -520,7 +520,7 @@ impl Shelf for ArtifactShelf {
         request: &str,
         page: &str,
         artifact: &str,
-        access: Mode,
+        access: PageReach,
     ) -> Result<(), BuildersProblem> {
         let writer = self.writer(caller, request)?;
         self.conversations

@@ -104,7 +104,7 @@ view carries no other organization's rule.
 | Fact | Owner | The page |
 | --- | --- | --- |
 | The rule and the registry revision | `org.policy.get` (the organization's registry) | shows it as read |
-| Whether a change is allowed | the gateway (Cedar `org.policy.set`, grant `credential.manage` for the leave) | offers it to everyone, shows the refusal |
+| Whether a change is allowed | the gateway (Cedar `organization.manage`) | offers it to everyone, shows the refusal |
 | Which save or leave is in flight | `orgEditReducer` | one save and one leave, each under its own number; an answer to any other number changes nothing |
 | The state after a leave | the held view | reads the status again once the leave is answered |
 

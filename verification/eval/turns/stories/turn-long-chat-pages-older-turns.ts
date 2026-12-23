@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chat, openChat } from "../pages/chat.ts"
 import { STEP_MS, isEnded, replyText, sendFromDock, waitForTurn } from "../turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const LONG_TURNS = 20
 const LONG_CHUNKS = 40
@@ -28,7 +29,7 @@ export default story(
     let client = await people.owner.app()
     const codex = world.agent("codex")
 
-    const { conversationId } = await client.conversation.create({ agent: "codex" })
+    const { conversationId } = await newChat(client, { agent: "codex" })
     const phrase = "long-eval-turn"
     let lastPrompt = ""
     for (let turnIndex = 0; turnIndex < LONG_TURNS; turnIndex += 1) {
@@ -40,13 +41,11 @@ export default story(
         ],
       })
       const before = new Set(
-        (await client.conversation.read(conversationId)).messages.map(
+        (await client.calls.sessions.get({ conversationId })).messages.map(
           (each) => each.executionId,
         ),
       )
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, lastPrompt),
-      )
+      await sendText(client, conversationId, lastPrompt)
       const { turn } = await waitForTurn(
         client,
         conversationId,
@@ -58,7 +57,7 @@ export default story(
       assert.equal(turn.status, "completed")
     }
 
-    const view = await client.conversation.read(conversationId)
+    const view = await client.calls.sessions.get({ conversationId })
     const lastAnswer = view.messages.find((each) => each.userText === lastPrompt)
     assert.ok(lastAnswer)
     const said = replyText(lastAnswer)
@@ -76,7 +75,7 @@ export default story(
     client = await people.owner.app()
     const reopened = await waitFor(
       async () => {
-        const read = await client.conversation.read(conversationId).catch(() => null)
+        const read = await client.calls.sessions.get({ conversationId }).catch(() => null)
         return read?.transcriptState === "complete" ? read : undefined
       },
       (read) => read !== undefined,
@@ -95,12 +94,14 @@ export default story(
         { do: "end" },
       ],
     })
-    const { executionId: oversizedId } = await client.conversation.submit(
-      client.conversation.prepare(conversationId, oversizedPrompt),
+    const { executionId: oversizedId } = await sendText(
+      client,
+      conversationId,
+      oversizedPrompt,
     )
     const oversizedDone = await waitFor(
       async () => {
-        const shown = await client.conversation.read(conversationId)
+        const shown = await client.calls.sessions.get({ conversationId })
         const found = shown.messages.find((each) => each.executionId === oversizedId)
         return found !== undefined && isEnded(found.status) ? found : undefined
       },

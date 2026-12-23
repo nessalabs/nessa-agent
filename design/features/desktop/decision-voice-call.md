@@ -90,6 +90,6 @@ Sources:
 ## Verification
 
 - TLC on `DecisionVoiceSession.cfg`, controls in `scripts/state-docs/probes/decision-call.mjs`.
-- `cargo test -p nessa-gateway voice`, `cargo test -p nessa-conversation`.
+- `cargo test -p nessa-gateway-sessions voice`, `cargo test -p nessa-gateway voice`, `cargo test -p nessa-conversation`.
 - `pnpm vitest run src/desktop/voice src/desktop/workspace/ui/decisions src/desktop/workspace/model/decisions-call`.
 - `pnpm eval:web && pnpm eval --only decision-voice-call.ts`.

@@ -291,9 +291,9 @@ impl ConversationService {
         self.artifacts_changed(artifact).await;
         let thread = self
             .shown(artifact, written.newest, vec![written.thread])
-            .await?
-            .pop()
-            .ok_or(ConversationError::Unavailable)?;
+            .await
+            .and_then(|mut shown| shown.pop().ok_or(ConversationError::Unavailable))
+            .map_err(ConversationError::once_it_happened)?;
         Ok(Some(CommentAnswer {
             thread,
             change: written.change,

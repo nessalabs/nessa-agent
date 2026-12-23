@@ -42,7 +42,7 @@ impl BoxHomes for ChannelBoxHomes {
                 return Ok(false);
             };
             self.0.is_home_box(&place).await.map_err(|error| {
-                CloudBoxError::ReceiptUnavailable(format!("channel places unreadable: {error:?}"))
+                CloudBoxError::RecordUnavailable(format!("channel places unreadable: {error:?}"))
             })
         })
     }

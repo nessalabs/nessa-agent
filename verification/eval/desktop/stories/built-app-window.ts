@@ -64,9 +64,9 @@ export default story(
         (text) => text.includes("built app saw image/png"),
         "the agent's reply to show in the built app",
       )
-      const [chat] = (await client.conversation.list({})).conversations
+      const [chat] = (await client.calls.sessions.list()).conversations
       const sent = await waitFor(
-        () => client.conversation.read(chat.conversationId),
+        () => client.calls.sessions.get({ conversationId: chat.conversationId }),
         (view) => view.messages.at(-1)?.status === "completed",
         abort,
         "the built app's turn to complete",

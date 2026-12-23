@@ -134,6 +134,11 @@ async fn told<H: SourceHarness>(harness: &H, source: &mut H::Source, after: Opti
             seen.starts || seen.rows.iter().all(|(_, place)| place.is_some()),
             "a change after a place has its own, or a lost connection repeats it"
         );
+        let places: Vec<_> = seen.rows[before..].iter().map(|(_, place)| place).collect();
+        assert!(
+            seen.starts || places.windows(2).all(|two| two[0] != two[1]),
+            "each change leads on, or a slow caller gets the same ones for ever"
+        );
         seen.place = place;
         if !reads_on {
             return seen;

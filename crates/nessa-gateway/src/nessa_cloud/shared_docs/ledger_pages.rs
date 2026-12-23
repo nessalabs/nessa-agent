@@ -4,12 +4,13 @@ use async_trait::async_trait;
 use nessa_account_key::application::SignedIn;
 use nessa_agent_ports::agent_execution::sessions::ArtifactId;
 use nessa_artifacts::application::ArtifactStore;
-use nessa_cloud_contract::{Mode, PageKind, PageRole};
+use nessa_cloud_contract::{PageKind, PageReach, PageRole};
 use nessa_docs::domain::{Author, AuthorKind, Caller, DocId, PersonId};
 use nessa_publish::{application::Ledger, domain::PageRecord};
 use nessa_shared_docs::application::{
     NotKnown, Shared, SharedApp, SharedDoc, SharedNow, SharedPages,
 };
+use nessa_shared_docs::domain::PageLock;
 use tokio::sync::watch;
 
 const SURFACE: &str = "nessa-cloud";
@@ -23,11 +24,16 @@ pub struct LedgerPages {
 
 impl LedgerPages {
     pub(super) async fn content(&self, record: &PageRecord) -> Result<Option<Shared>, NotKnown> {
-        let (page, mode, was_public) = (record.page.clone(), record.mode, record.was_public);
+        let (page, was_public) = (record.page.clone(), record.was_public);
+        let lock = match record.reach {
+            PageReach::Public => PageLock::Open,
+            PageReach::Link => PageLock::LinkKey,
+            PageReach::Private => PageLock::RoomKey,
+        };
         if record.kind == PageKind::App {
             return Ok(Some(Shared::App(SharedApp {
                 page,
-                mode,
+                lock,
                 was_public,
             })));
         }
@@ -53,7 +59,7 @@ impl LedgerPages {
                 organization: artifact.owner.owner.organization().clone(),
                 app: artifact.owner.app,
             },
-            mode,
+            lock,
             was_public,
         })))
     }
@@ -80,7 +86,7 @@ impl SharedPages for LedgerPages {
             }
             match self.content(&record).await? {
                 Some(shared) => now.carried.push(shared),
-                None if record.mode == Mode::Private => {
+                None if record.reach != PageReach::Public => {
                     now.private_without_content.push(record.page);
                 }
                 None => {}

@@ -41,13 +41,15 @@ export default story(
     )
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
-    await owner.artifacts.comment({
-      conversationId: chat,
-      requestId: randomUUID(),
-      artifactId: plan.artifactId,
-      version: 1,
-      text: "Is one enough?",
-    })
+    await owner.calls.artifacts.addComment(
+      {
+        conversationId: chat,
+        artifactId: plan.artifactId,
+        version: 1,
+        text: "Is one enough?",
+      },
+      { requestId: randomUUID() },
+    )
     const said = await runTurn(
       owner,
       agent,

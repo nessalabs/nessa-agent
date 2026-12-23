@@ -7,6 +7,7 @@ import { waitFor, type CheckContext } from "../src/index.ts"
 import { closeSettings } from "../src/window-settings.ts"
 import { libraryRows } from "./library.ts"
 import { openAppPage, settledApps, switchedOn } from "./pages/apps.ts"
+import { sentPackage } from "../src/client-steps.ts"
 
 type Engine = "chromium" | "webkit"
 
@@ -31,15 +32,23 @@ export async function saveStudySheetInWindow(
   const owner = await people.owner.app()
   const installs = installer ?? owner
   const pkg = await loadStudentWorkspacePackage()
-  const review = await installs.apps.review(pkg)
+  const review = await installs.calls.plugins.review({
+    transfer: await sentPackage(installs, pkg),
+  })
   assert.deepEqual([...review.requestedCapabilities].sort(), [
     "artifacts.change",
     "chats.change",
     "issues.change",
   ])
-  await installs.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
-  await installs.apps.setMounted("student-workspace", true, `eval-${randomUUID()}`)
-  const own = (await installs.apps.installed()).find(
+  await installs.calls.plugins.install(
+    { transfer: await sentPackage(installs, pkg), reviewedDigest: review.digest },
+    { requestId: `eval-${randomUUID()}` },
+  )
+  await installs.calls.plugins.setPinned(
+    { appId: "student-workspace", sidebar: true },
+    { requestId: `eval-${randomUUID()}` },
+  )
+  const own = (await installs.calls.plugins.list()).apps.find(
     (app) => app.appId === "student-workspace",
   )?.setup?.projectId
   assert.ok(own, "setup made the app's own project")
@@ -80,8 +89,13 @@ export async function mountedAppSidebar(
 ): Promise<void> {
   const owner = await people.owner.app()
   const pkg = await loadStudentWorkspacePackage()
-  const review = await owner.apps.review(pkg)
-  await owner.apps.install(pkg, review.digest, `eval-${randomUUID()}`)
+  const review = await owner.calls.plugins.review({
+    transfer: await sentPackage(owner, pkg),
+  })
+  await owner.calls.plugins.install(
+    { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
+    { requestId: `eval-${randomUUID()}` },
+  )
 
   const opened = await people.owner.window(engine, { host: "desktop" })
   const { page } = opened

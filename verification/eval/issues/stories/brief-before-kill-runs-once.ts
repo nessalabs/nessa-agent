@@ -13,11 +13,13 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const created = await asOwner(people, async (client) =>
-      client.issues.create({
-        projectId: "default",
-        title: "Brief survives a gateway kill",
-        startLead: { agent: LEAD_AGENT },
-      }),
+      client.calls.issues
+        .create({
+          projectId: "default",
+          title: "Brief survives a gateway kill",
+          startLead: { agent: LEAD_AGENT },
+        })
+        .then(({ issue }) => issue),
     )
     const leadId = created.lead?.threadId
     assert.ok(leadId, "created issue has no lead thread")

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story, waitFor, type PersonClient } from "../../src/index.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const SOCKETS = 4
 const CONVERSATIONS = 8
@@ -23,7 +24,7 @@ export default story(
 
       for (let index = 0; index < CONVERSATIONS; index += 1) {
         const client = clients[index % clients.length]!
-        const made = await client.conversation.create({ agent: "codex" })
+        const made = await newChat(client, { agent: "codex" })
         created.push({ id: made.conversationId, client })
       }
 
@@ -34,12 +35,12 @@ export default story(
           await codex.queueTurn({
             steps: [{ do: "text", chunks: [reply] }, { do: "end" }],
           })
-          await entry.client.conversation.submit(
-            entry.client.conversation.prepare(entry.id, prompt),
-          )
+          await sendText(entry.client, entry.id, prompt)
           const settled = await waitFor(
             async () => {
-              const view = await entry.client.conversation.read(entry.id)
+              const view = await entry.client.calls.sessions.get({
+                conversationId: entry.id,
+              })
               return (
                 view.messages.find(
                   (each) => each.userText === prompt && each.status === "completed",
@@ -55,7 +56,7 @@ export default story(
       }
 
       const listings = await Promise.all(
-        clients.map((client) => client.conversation.list()),
+        clients.map((client) => client.calls.sessions.list()),
       )
       for (const listed of listings) {
         const ids = new Set(listed.conversations.map((each) => each.conversationId))

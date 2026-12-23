@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { gateway, mock, story } from "../../src/index.ts"
 import { replyText, waitForTurn } from "../turns.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -25,7 +26,7 @@ export default story(
   },
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
-    const listed = await client.agents.list()
+    const listed = await client.calls.agents.list()
     const opencode = listed.agents.find((agent) => agent.agent === "opencode")
     assert.ok(opencode, "OpenCode is configured beside Claude")
     assert.ok(
@@ -54,13 +55,14 @@ export default story(
         true,
         model,
       )
-      const chat = await client.conversation.create({
+      const chat = await newChat(client, {
         agent,
         model,
         approvalMode: "ask",
       })
       assert.equal(
-        (await client.conversation.read(chat.conversationId)).capabilities.imageInput,
+        (await client.calls.sessions.get({ conversationId: chat.conversationId }))
+          .capabilities.imageInput,
         true,
       )
       const original = agent === "codex" ? PNG_4096_BY_64 : TINY_PNG
@@ -77,11 +79,11 @@ export default story(
         steps: [{ do: "text", chunks: ["Seen: ", "${prompt.images}"] }, { do: "end" }],
       })
       const prompt = "look at this"
-      await client.conversation.submit(
-        client.conversation.prepare(chat.conversationId, prompt, [
+      await sendText(client, chat.conversationId, prompt, {
+        attachments: [
           { digest: uploaded.digest, mimeType: "image/png", size: uploaded.size },
-        ]),
-      )
+        ],
+      })
       const { turn } = await waitForTurn(
         client,
         chat.conversationId,
@@ -93,7 +95,8 @@ export default story(
       assert.equal(turn.status, "completed")
       assert.ok(replyText(turn).includes(`image/png ${uploaded.size} bytes`))
       if (agent === "codex") {
-        const image = await client.conversation.readAttachment(chat.conversationId, {
+        const image = await client.calls.sessions.readAttachment({
+          conversationId: chat.conversationId,
           attachmentId: uploaded.digest,
         })
         const png = Buffer.from(image.data, "base64")
@@ -103,12 +106,13 @@ export default story(
         assert.equal(uploaded.size, TINY_PNG.length)
       }
     }
-    const imageless = await client.conversation.create({
+    const imageless = await newChat(client, {
       agent: "opencode",
       approvalMode: "ask",
     })
     assert.equal(
-      (await client.conversation.read(imageless.conversationId)).capabilities.imageInput,
+      (await client.calls.sessions.get({ conversationId: imageless.conversationId }))
+        .capabilities.imageInput,
       false,
     )
     await assert.rejects(begin(imageless.conversationId), {

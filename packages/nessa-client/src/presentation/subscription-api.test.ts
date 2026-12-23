@@ -146,7 +146,7 @@ describe("subscription API", () => {
     ).toThrow(TypeError)
   })
 
-  for (const kind of ["events", "view", "list"] as const) {
+  for (const kind of ["events", "view"] as const) {
     for (const early of [false, true]) {
       for (const field of ["lastDelivered", "lastEventCursor", "both"] as const) {
         const valid =
@@ -172,14 +172,11 @@ describe("subscription API", () => {
           const handlers = {
             batch: vi.fn(),
             view: vi.fn(),
-            list: vi.fn(),
             ended: vi.fn(),
           }
           const opened = await (kind === "events"
             ? api.events(conversationId, handlers)
-            : kind === "view"
-              ? api.view(conversationId, handlers)
-              : api.list(handlers))
+            : api.view(conversationId, handlers))
           if (!early) wire.emit(ProductEvent.ConversationSubscriptionEnded, terminal)
           const { subscriptionId: _, ...end } = terminal
           expect(handlers.ended).toHaveBeenCalledExactlyOnceWith(
@@ -219,11 +216,7 @@ describe("subscription API", () => {
       api.events("00000000-0000-4000-8000-000000000002", second),
     ]
     await bothAdmitted
-    for (
-      let count = 0;
-      count < subscriptionLimits.conversationTargets + subscriptionLimits.listTargets + 2;
-      count++
-    ) {
+    for (let count = 0; count < subscriptionLimits.conversationTargets + 2; count++) {
       // Empty filtered batches still introduce identities and must be bounded.
       wire.emit(ProductEvent.ConversationEvents, {
         subscriptionId: String(count + 100),
@@ -414,14 +407,7 @@ describe("subscription API", () => {
     expect(handlers.view).toHaveBeenCalledExactlyOnceWith({ cursor, view })
     // Another subscription's frame, or the wrong event for this one, is not its.
     wire.emit(ProductEvent.ConversationView, { subscriptionId: "2", cursor, view })
-    wire.emit(ProductEvent.ConversationListed, {
-      subscriptionId: "1",
-      replace: true,
-      conversations: [],
-      removed: [],
-      complete: true,
-      serverNowMs: 0,
-    })
+    wire.emit(ProductEvent.ConversationEvents, { subscriptionId: "1", cursor, view })
     expect(handlers.view).toHaveBeenCalledOnce()
   })
 
@@ -508,70 +494,6 @@ describe("subscription API", () => {
       }),
     ).rejects.toThrow("Invalid view cursor")
     expect(wire.request).not.toHaveBeenCalled()
-  })
-
-  it("follows the list with its archived filter checked on every frame", async () => {
-    const wire = port()
-    const handlers = { list: vi.fn(), firstRows: vi.fn(), ended: vi.fn() }
-    await createSubscriptionApi(wire.session).list(handlers, { archived: true })
-    expect(wire.request).toHaveBeenCalledWith(
-      ProductMethod.ConversationSubscribeList,
-      { archived: true },
-      { atLeastMs: passiveReadTiming.minRequestTimeoutMs },
-    )
-    const row = {
-      conversationId,
-      title: "t",
-      preview: "p",
-      createdAtMs: 1,
-      updatedAtMs: 2,
-      running: false,
-      archived: true,
-    }
-    const other = {
-      ...row,
-      conversationId: "00000000-0000-4000-8000-000000000002",
-      updatedAtMs: 3,
-    }
-    const listed = (frame: object) =>
-      wire.emit(ProductEvent.ConversationListed, {
-        subscriptionId: "1",
-        replace: false,
-        conversations: [],
-        removed: [],
-        serverNowMs: 0,
-        ...frame,
-      })
-    listed({ replace: true, conversations: [row], complete: false })
-    expect(handlers.list).not.toHaveBeenCalled()
-    expect(handlers.firstRows).toHaveBeenLastCalledWith({
-      conversations: [row],
-      complete: false,
-      serverNowMs: 0,
-    })
-    listed({ conversations: [other], complete: true })
-    expect(handlers.list).toHaveBeenLastCalledWith({
-      conversations: [other, row],
-      complete: true,
-      serverNowMs: 0,
-    })
-    listed({ removed: [other.conversationId], complete: true })
-    expect(handlers.list).toHaveBeenLastCalledWith({
-      conversations: [row],
-      complete: true,
-      serverNowMs: 0,
-    })
-    listed({ replace: true, conversations: [other], complete: false })
-    expect(handlers.list).toHaveBeenCalledTimes(2)
-    expect(handlers.firstRows).toHaveBeenCalledOnce()
-    listed({ complete: true })
-    expect(handlers.list).toHaveBeenLastCalledWith({
-      conversations: [other],
-      complete: true,
-      serverNowMs: 0,
-    })
-    listed({ conversations: [{ ...row, archived: false }], complete: true })
-    expect(handlers.ended).toHaveBeenCalledExactlyOnceWith({ reason: "invalid_frame" })
   })
 
   it("closes an open given up on its way once answered, and sends the next open of that conversation only after", async () => {
@@ -681,54 +603,8 @@ describe("subscription API", () => {
     expect(third.view).not.toHaveBeenCalled()
   })
 
-  it("A1: hands over every list frame that comes in the same turn as the answer, in order", async () => {
-    const answers: Array<(value: unknown) => void> = []
-    const wire = port(
-      () =>
-        new Promise((done) => {
-          answers.push(done)
-        }),
-    )
-    const handlers = { list: vi.fn(), ended: vi.fn() }
-    const opened = createSubscriptionApi(wire.session).list(handlers)
-    await vi.waitFor(() => expect(answers).toHaveLength(1))
-    const row = (n: number) => ({
-      conversationId: `00000000-0000-4000-8000-00000000000${n}`,
-      title: "t",
-      preview: "p",
-      createdAtMs: 1,
-      updatedAtMs: n,
-      running: false,
-      archived: false,
-    })
-    answers[0]!({ subscriptionId: "1" })
-    wire.emit(ProductEvent.ConversationListed, {
-      subscriptionId: "1",
-      replace: true,
-      conversations: [row(1)],
-      removed: [],
-      complete: false,
-      serverNowMs: 0,
-    })
-    wire.emit(ProductEvent.ConversationListed, {
-      subscriptionId: "1",
-      replace: false,
-      conversations: [row(2)],
-      removed: [],
-      complete: true,
-      serverNowMs: 0,
-    })
-    await opened
-    expect(handlers.list).toHaveBeenCalledExactlyOnceWith({
-      conversations: [row(2), row(1)],
-      complete: true,
-      serverNowMs: 0,
-    })
-  })
-
   it("keeps every change frame of an opening subscription and only the latest of a whole-state one", () => {
-    const changes = [ProductEvent.ConversationEvents, ProductEvent.ConversationListed]
-    for (const event of changes) expect(orderedEvents.has(event)).toBe(true)
+    expect(orderedEvents.has(ProductEvent.ConversationEvents)).toBe(true)
     expect(orderedEvents.has(ProductEvent.ConversationView)).toBe(false)
   })
 

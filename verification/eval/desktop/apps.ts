@@ -9,6 +9,7 @@ import {
   SESSION_JOURNAL,
   type AuditRecord,
 } from "./records/audit.ts"
+import { openedPackage, sendText, sentPackage } from "../src/client-steps.ts"
 
 export const AGENT = "claude"
 
@@ -63,7 +64,14 @@ export async function installPackage(
     change,
     runtime,
   )
-  await owner.apps.install(pkg, review.digest, randomUUID())
+  await owner.calls.plugins.install(
+    {
+      transfer: await sentPackage(owner, pkg),
+      reviewedDigest: review.digest,
+      turnedOff: [],
+    },
+    { requestId: randomUUID() },
+  )
   return review
 }
 
@@ -76,8 +84,18 @@ export async function changedStarter(
 ) {
   const made =
     runtime === undefined
-      ? await owner.apps.starter(appId, version)
-      : await owner.apps.starter(appId, version, runtime)
+      ? await openedPackage(
+          owner,
+          owner.calls.plugins.createStarter({ appId, packageVersion: version }),
+        )
+      : await openedPackage(
+          owner,
+          owner.calls.plugins.createStarter({
+            appId,
+            packageVersion: version,
+            server: runtime,
+          }),
+        )
   const manifest = change(
     JSON.parse(Buffer.from(made.package.manifest, "base64").toString()),
   )
@@ -85,7 +103,10 @@ export async function changedStarter(
     ...made.package,
     manifest: Buffer.from(JSON.stringify(manifest)).toString("base64"),
   }
-  return { package: pkg, review: await owner.apps.review(pkg) }
+  return {
+    package: pkg,
+    review: await owner.calls.plugins.review({ transfer: await sentPackage(owner, pkg) }),
+  }
 }
 
 export async function connectApp(
@@ -110,7 +131,10 @@ export async function installedApp(
   readonly principal: string
 }> {
   await install(owner, appId, capabilities)
-  const issued = await owner.apps.issueCredential(appId, randomUUID())
+  const issued = await owner.calls.plugins.issueCredential(
+    { appId },
+    { requestId: randomUUID() },
+  )
   const app = await connectApp(world, issued.credential)
   return { app, credential: issued.credential, principal: app.productSession.principalId }
 }
@@ -146,9 +170,21 @@ export async function openPagePlugin(
     manifest: Buffer.from(JSON.stringify(manifest)).toString("base64"),
     assets: [{ path: "index.html", bytes: Buffer.from(html).toString("base64") }],
   }
-  const review = await owner.apps.review(pkg)
-  await owner.apps.install(pkg, review.digest, randomUUID())
-  await owner.apps.setMounted(appId, true, randomUUID())
+  const review = await owner.calls.plugins.review({
+    transfer: await sentPackage(owner, pkg),
+  })
+  await owner.calls.plugins.install(
+    {
+      transfer: await sentPackage(owner, pkg),
+      reviewedDigest: review.digest,
+      turnedOff: [],
+    },
+    { requestId: randomUUID() },
+  )
+  await owner.calls.plugins.setPinned(
+    { appId, sidebar: true },
+    { requestId: randomUUID() },
+  )
   await page.locator(".sidebar-mounted-app").filter({ hasText: title }).click()
   return page
     .frameLocator(`iframe[data-mounted-app-frame="${appId}"]`)
@@ -184,7 +220,7 @@ export async function startLongTurn(
   const agent = world.agent(AGENT)
   const from = (await agent.frames()).length
   await agent.queueTurn(LONG_TURN)
-  await client.conversation.submit(client.conversation.prepare(conversationId, text))
+  await sendText(client, conversationId, text)
   await waitFor(
     () => agent.frames(),
     (frames) =>
@@ -202,5 +238,5 @@ export async function startLongTurn(
 }
 
 export async function activity(owner: PersonClient, appId: string) {
-  return (await owner.apps.installed()).find((each) => each.appId === appId)
+  return (await owner.calls.plugins.list()).apps.find((each) => each.appId === appId)
 }

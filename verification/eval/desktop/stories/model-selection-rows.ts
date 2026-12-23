@@ -7,6 +7,7 @@ import type { Locator } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { answerReviewCard, chat, openChat, pickModel } from "../../turns/pages/chat.ts"
 import { seedConversation, STEP_MS } from "../../turns/turns.ts"
+import { sendText } from "../../src/client-steps.ts"
 
 async function visibleRow(row: Locator) {
   await row.waitFor({ state: "visible", timeout: STEP_MS })
@@ -74,7 +75,7 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const codex = world.agent("codex")
-    const catalog = (await client.agents.list()).agents.find(
+    const catalog = (await client.calls.agents.list()).agents.find(
       (agent) => agent.agent === "codex",
     )
     assert.ok(catalog)
@@ -87,7 +88,7 @@ export default story(
         abort,
         "ask",
       )
-      const view: ConversationView = await client.conversation.read(conversationId)
+      const view: ConversationView = await client.calls.sessions.get({ conversationId })
       type ListedModel = { modelId: string; displayName: string }
       const current: ListedModel | undefined = catalog.models.find(
         (model) => model.modelId === view.model,
@@ -303,9 +304,7 @@ export default story(
             { do: "wait-cancel" },
           ],
         })
-        await client.conversation.submit(
-          client.conversation.prepare(conversationId, "Keep working"),
-        )
+        await sendText(client, conversationId, "Keep working")
         await pane
           .getByText("Working until stopped.")
           .first()
@@ -370,7 +369,7 @@ export default story(
           "Review the format",
         )
         const replaced = await waitFor(
-          () => client.conversation.decisions(conversationId),
+          () => client.calls.sessions.listDecisions({ conversationId }),
           ({ decisions }) =>
             decisions.some(
               ({ ask, outcome }) =>
@@ -392,7 +391,7 @@ export default story(
         assert.equal(await changed.locator("[data-unsent-retry]").count(), 0)
         await changed.locator("[data-unsent-dismiss]").click()
         await dock.getByRole("button", { name: "Stop", exact: true }).click()
-        const afterStop = await client.conversation.decisions(conversationId)
+        const afterStop = await client.calls.sessions.listDecisions({ conversationId })
         assert.ok(
           afterStop.decisions.some(
             ({ ask, outcome }) => ask.askId === replacement && !outcome,
@@ -444,9 +443,7 @@ export default story(
         assert.ok((await dialog.innerText()).includes("Not known if it was sent"))
         await page.keyboard.press("Escape")
         await dialog.waitFor({ state: "detached", timeout: STEP_MS })
-        await client.conversation.submit(
-          client.conversation.prepare(conversationId, "Change it"),
-        )
+        await sendText(client, conversationId, "Change it")
         await pane.locator(`[data-owner-ask="${replacement}"]`).waitFor({
           state: "detached",
           timeout: STEP_MS,

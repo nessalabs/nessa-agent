@@ -4,6 +4,7 @@ import { story, waitFor } from "../../src/index.ts"
 import { closeSettings } from "../../src/window-settings.ts"
 import { AGENT, appWorld } from "../apps.ts"
 import { openAppPage, uninstallApp } from "../pages/apps.ts"
+import { everyProject, newChat, sentPackage } from "../../src/client-steps.ts"
 
 const APP = "semester-notes"
 const TITLE = "Semester notes"
@@ -93,25 +94,33 @@ export default story(
   async ({ people, abort }) => {
     const owner = await people.owner.app()
     const pkg = semesterNotes()
-    const review = await owner.apps.review(pkg)
-    await owner.apps.install(pkg, review.digest, randomUUID())
-    await owner.apps.setMounted(APP, true, randomUUID())
-    const project = (await owner.apps.installed()).find((app) => app.appId === APP)?.setup
-      ?.projectId
+    const review = await owner.calls.plugins.review({
+      transfer: await sentPackage(owner, pkg),
+    })
+    await owner.calls.plugins.install(
+      { transfer: await sentPackage(owner, pkg), reviewedDigest: review.digest },
+      { requestId: randomUUID() },
+    )
+    await owner.calls.plugins.setPinned(
+      { appId: APP, sidebar: true },
+      { requestId: randomUUID() },
+    )
+    const project = (await owner.calls.plugins.list()).apps.find(
+      (app) => app.appId === APP,
+    )?.setup?.projectId
     assert.ok(project, "setup made the app's own project")
     const elsewhere = randomUUID()
-    const made = (await owner.channels.list()).channels.find(
+    const made = (await everyProject(owner)).channels.find(
       (channel) => channel.channelId === project,
     )
     assert.ok(made?.agent && made.model)
-    const { channelId } = await owner.channels.create({
-      requestId: randomUUID(),
-      name: "Bench",
-      agent: made.agent,
-      model: made.model,
-      coordinator: false,
-    })
-    await owner.conversation.create({
+    const { channelId } = (
+      await owner.calls.projects.create(
+        { name: "Bench", agent: made.agent, model: made.model, coordinator: false },
+        { requestId: randomUUID() },
+      )
+    ).channel
+    await newChat(owner, {
       conversationId: elsewhere,
       requestId: randomUUID(),
       agent: AGENT,
@@ -236,7 +245,10 @@ export default story(
     await row.click()
     await home.waitFor()
 
-    await owner.apps.setPermission(APP, "workspace.change", false, randomUUID())
+    await owner.calls.plugins.setPermission(
+      { appId: APP, permission: "workspace.change", on: false },
+      { requestId: randomUUID() },
+    )
     await waitFor(
       async () => {
         await press("page")

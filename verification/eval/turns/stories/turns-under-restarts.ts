@@ -2,6 +2,7 @@ import type { ConversationView } from "@nessa/client/internal"
 import type { Action, CheckContext, Invariant, RecordSnapshot } from "../../src/api.ts"
 import { gateway, mock, modelRun, nessaClient, waitFor } from "../../src/index.ts"
 import { CONVERSATION_VIEWS, conversationRecords } from "../records/conversations.ts"
+import { newChat, preparedMessage, sendText, stopTurnOf } from "../../src/client-steps.ts"
 
 const TERMINAL = new Set(["completed", "failed", "cancelled"])
 const INTO_TURN = "Steer into turn "
@@ -62,19 +63,22 @@ const sendTurn: Action = {
     let conversationId =
       ids.length > 0 && random.next() < 0.7 ? random.pick(ids) : undefined
     if (conversationId === undefined) {
-      const created = await client.conversation
-        .create({ agent: "codex", approvalMode: "ask" })
-        .catch(() => null)
+      const created = await newChat(client, {
+        agent: "codex",
+        approvalMode: "ask",
+      }).catch(() => null)
       if (!created) return
       conversationId = created.conversationId
       ids.push(conversationId)
     } else {
-      const reachable = await client.conversation.read(conversationId).catch(() => null)
+      const reachable = await client.calls.sessions
+        .get({ conversationId })
+        .catch(() => null)
       if (!reachable) return
     }
     const token = `chaos-${random.int(1_000_000)}`
     const asksPermission = random.next() < 0.25
-    const prepared = client.conversation.prepare(conversationId, `Prompt ${token}`)
+    const prepared = await preparedMessage(conversationId, `Prompt ${token}`)
     await codex
       .queueTurn({
         steps: asksPermission
@@ -97,19 +101,20 @@ const sendTurn: Action = {
             : undefined
         if (cause?.code !== "EEXIST") throw error
       })
-    const submitted = await client.conversation
-      .submit(prepared)
+    const submitted = await client.chat
+      .send(prepared)
       .then(() => true)
       .catch(() => false)
     if (!submitted) {
       await waitFor(
         async () =>
-          (await client.conversation.read(conversationId).catch(() => null)) !== null,
+          (await client.calls.sessions.get({ conversationId }).catch(() => null)) !==
+          null,
         (up) => up,
         context.abort,
         "gateway to recover before retrying queued chaos turn",
       )
-      await client.conversation.submit(prepared).catch(() => undefined)
+      await client.chat.send(prepared).catch(() => undefined)
     }
   },
 }
@@ -122,21 +127,19 @@ const steerTurn: Action = {
     const client = await context.people.owner.app()
     const conversationId = random.pick(ids)
     const token = `steer-${random.int(1_000_000)}`
-    const view = await client.conversation.read(conversationId).catch(() => null)
+    const view = await client.calls.sessions.get({ conversationId }).catch(() => null)
     if (!view) return
     const resuming = view.messages.some(
       (message) => message.status === "unresolved" && !cutOffInsideTurn(message),
     )
     if (resuming) return
     const running = view.messages.some((message) => message.status === "running")
-    const prepared = client.conversation.prepare(
+    const prepared = await preparedMessage(
       conversationId,
       `${running ? INTO_TURN : INTO_IDLE}${token}`,
-      [],
-      [],
       { mode: "steering" },
     )
-    await client.conversation.submit(prepared).catch(() => undefined)
+    await client.chat.send(prepared).catch(() => undefined)
   },
 }
 
@@ -148,11 +151,11 @@ const stopTurn: Action = {
     const client = await context.people.owner.app()
     const { executionTargets } = await nessaClient()
     const conversationId = random.pick(ids)
-    const view = await client.conversation.read(conversationId).catch(() => null)
+    const view = await client.calls.sessions.get({ conversationId }).catch(() => null)
     if (!view) return
     const [running] = executionTargets(view)
     if (!running) return
-    await client.conversation.stop(running).catch(() => undefined)
+    await stopTurnOf(client, running).catch(() => undefined)
   },
 }
 
@@ -164,11 +167,11 @@ const answerReview: Action = {
     const client = await context.people.owner.app()
     const { permissionTargets } = await nessaClient()
     for (const conversationId of ids) {
-      const view = await client.conversation.read(conversationId).catch(() => null)
+      const view = await client.calls.sessions.get({ conversationId }).catch(() => null)
       const entry = view?.permissions[0]
       if (!entry) continue
-      const detail = await client.conversation
-        .permissionReview(conversationId, entry.review)
+      const detail = await client.chat
+        .readReview({ conversationId, review: entry.review })
         .catch(() => null)
       if (!detail) continue
       const effect = random.next() < 0.7 ? "allow" : "deny"
@@ -187,7 +190,7 @@ const answerReview: Action = {
         ],
       })
       if (target) {
-        await client.conversation.answer(target, option.id).catch(() => undefined)
+        await client.chat.answerReview(target, option.id).catch(() => undefined)
       }
       return
     }
@@ -200,7 +203,7 @@ async function settleAtRest(context: CheckContext): Promise<void> {
   const ids = chatsOf(context.world)
 
   if (ids.length === 0) {
-    const created = await client.conversation.create({
+    const created = await newChat(client, {
       agent: "codex",
       approvalMode: "ask",
     })
@@ -208,19 +211,17 @@ async function settleAtRest(context: CheckContext): Promise<void> {
     await context.world.agent("codex").queueTurn({
       steps: [{ do: "text", chunks: ["Baseline settled turn."] }, { do: "end" }],
     })
-    await client.conversation.submit(
-      client.conversation.prepare(created.conversationId, "baseline settle prompt"),
-    )
+    await sendText(client, created.conversationId, "baseline settle prompt")
   }
 
   await waitFor(
     async () => {
       for (const conversationId of ids) {
-        const view = await client.conversation.read(conversationId).catch(() => null)
+        const view = await client.calls.sessions.get({ conversationId }).catch(() => null)
         if (!view) return false
         for (const entry of view.permissions) {
-          const detail = await client.conversation
-            .permissionReview(conversationId, entry.review)
+          const detail = await client.chat
+            .readReview({ conversationId, review: entry.review })
             .catch(() => null)
           const option = detail?.options[0]
           if (detail && option) {
@@ -236,7 +237,7 @@ async function settleAtRest(context: CheckContext): Promise<void> {
               ],
             })
             if (target) {
-              await client.conversation.answer(target, option.id).catch(() => undefined)
+              await client.chat.answerReview(target, option.id).catch(() => undefined)
             }
           }
         }

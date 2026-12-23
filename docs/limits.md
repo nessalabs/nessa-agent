@@ -32,7 +32,6 @@ Each row is a limit the gateway names when a refusal or a silent close hits it. 
 | socket.record_delivery_deadline | fixed | 30000 | RECORD_SEND_TIMEOUT, the schema's passive delivery budget | a record response still queued at this deadline is noted and dropped |
 | socket.subscription_delivery_deadline | fixed | 10000 | protocol/product/v1.json x-subscriptionLimits.deliveryTimeoutMs | a subscription frame the writer has not taken by this ends that subscription as lagging; its end frame unwritten by this closes the socket |
 | socket.conversation_subscriptions | fixed | 8 | protocol/product/v1.json x-subscriptionLimits.conversationTargets | a conversation subscription past this on one socket is refused |
-| socket.list_subscriptions | fixed | 2 | protocol/product/v1.json x-subscriptionLimits.listTargets | a list subscription past this on one socket is refused |
 | socket.follows | fixed | 64 | protocol/product/v1.json x-followLimits.follows | a follow past this on one socket is refused, whatever it follows |
 | socket.follow_answers | fixed | 256 | MOST_ANSWERS_WAITING in crates/nessa-gateway/src/product/following/connection.rs | a socket that asks to follow or stop while this many answers wait to be written is closed |
 | grant.log_retained | fixed | 1024 | GRANT_LOG_RETAINED in crates/nessa-conversation/src/application/share_grants.rs | grant-log records kept for one receiver; a resume older than the oldest of them takes a full snapshot |

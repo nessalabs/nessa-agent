@@ -9,6 +9,7 @@ import { clickAt, pageClock, paintedAt, watchPaint } from "../pages/paint.ts"
 import { percentile } from "../pages/frame-budget.ts"
 import { chatRow } from "../pages/rows.ts"
 import { shapedLink } from "../../src/shaped-link.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 const SAMPLES = 40
 const LIMIT_MS = 350
@@ -37,11 +38,11 @@ export default story(
     const link = await shapedLink(origin.url, LINK)
     const opened: Window[] = []
     try {
-      const { conversationId } = await client.conversation.create({ agent: "codex" })
+      const { conversationId } = await newChat(client, { agent: "codex" })
       let answered = ""
       const nextAnswer = async () => {
         const { messages } = await waitFor(
-          () => client.conversation.read(conversationId),
+          () => client.calls.sessions.get({ conversationId }),
           (view) => {
             const last = view.messages.at(-1)
             return last?.status === "completed" && last.executionId !== answered
@@ -56,9 +57,7 @@ export default story(
           steps: [{ do: "text", chunks: [text] }, { do: "end" }],
         })
       await reply("ready")
-      await client.conversation.submit(
-        client.conversation.prepare(conversationId, "opening turn"),
-      )
+      await sendText(client, conversationId, "opening turn")
       await nextAnswer()
 
       const show = async (page: Page) => {

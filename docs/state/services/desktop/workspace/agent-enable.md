@@ -54,7 +54,7 @@ agent's program.
 | --- | --- | --- |
 | Which agents exist, each one's launch (program, arguments, digest) and whether it is enabled | the gateway's catalog snapshot and enablement store | `agents.describe`, kept by that gateway's agent registry (`onboarding.ts` `createAgentDescriptions`), ordered by `(gatewayEpoch, snapshotId)` |
 | That a newer snapshot exists | the gateway's publish | `agents.follow`, held by `gateway-source.ts` `holdAgents` and told to `learnAgentsFrom` (`onboarding/adapters/agents.ts`), which reads `agents.describe` again when the listing is newer than the description held |
-| Whether the enable is allowed | Cedar `runtime.manage` on the gateway | the command's answer; a refusal `forbidden` turns the dialog into the member view |
+| Whether the enable is allowed | Cedar `agents.manage` on the gateway | the command's answer; a refusal `forbidden` turns the dialog into the member view |
 | Whether a dialog says "Enabling…" | `AgentRuntimesProvider` (`catalog-enable.ts`), for the whole window | the command's answer and the description the registry holds |
 
 ```mermaid

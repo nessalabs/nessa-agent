@@ -683,7 +683,7 @@ pub enum Changed {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangedConversations {
     pub head: CatalogueHead,
-    pub rows: Vec<(Option<ChangeCursor>, Changed)>,
+    pub rows: Vec<(ChangeCursor, Changed)>,
     pub unreadable: usize,
     pub next: Option<ChangeCursor>,
 }

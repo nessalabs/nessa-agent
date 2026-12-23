@@ -15,7 +15,7 @@ sources:
   - crates/nessa-gateway-machines/src/agents/application/readiness_cache.rs
   - crates/nessa-gateway-machines/src/agents/application/sign_in_evidence.rs
   - crates/nessa-gateway/src/server/entrypoint/agents.rs
-  - crates/nessa-gateway/src/product/agent_runtime.rs
+  - crates/nessa-gateway-machines/src/agent_programs/mod.rs
   - crates/nessa-server/src/composition/local_auth.rs
   - src/onboarding/adapters/agents.ts
 sourceRevision: "8646bb6611017bbb71d4323d4580996893c8ff90"

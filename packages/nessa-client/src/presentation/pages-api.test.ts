@@ -51,6 +51,33 @@ describe("Nessa pages API", () => {
     await expect(broken.read({ pageId })).rejects.toMatchObject({ failure: "malformed" })
   })
 
+  it("says which limit is reached, and nothing about one it can't read", async () => {
+    const limit = {
+      limit: "pages",
+      allowed: 10,
+      used: 10,
+      tierHelps: true,
+      whileNew: false,
+    }
+    const reached = (details?: unknown) =>
+      failing(new NessaRpcError(PageErrorCode.PageLimitReached, "No.", details))
+    await expect(reached(limit)).rejects.toMatchObject({
+      limit,
+      pausedForEveryone: undefined,
+    })
+    for (const other of [undefined, {}, { ...limit, limit: "gold" }])
+      await expect(reached(other)).rejects.toMatchObject({ limit: undefined })
+    const paused = (details?: unknown) =>
+      failing(new NessaRpcError(PageErrorCode.PublishingPaused, "No.", details))
+    await expect(paused({ forEveryone: true })).rejects.toMatchObject({
+      pausedForEveryone: true,
+    })
+    await expect(paused({ forEveryone: false })).rejects.toMatchObject({
+      pausedForEveryone: false,
+    })
+    await expect(paused()).rejects.toMatchObject({ pausedForEveryone: undefined })
+  })
+
   it("takes the longest name from the schema", () => {
     expect(pageBounds.nameCharacters).toBeGreaterThan(0)
   })

@@ -18,184 +18,56 @@ when {
             && (principal.principalKind == "integration" || principal.principalKind == "gateway")))
 };
 
-@id("credential.manage")
+@id("manage.permission")
 permit (
     principal is Nessa::Actor,
-    action in [Nessa::Action::"credential.manage", Nessa::Action::"appCredential.issue"],
+    action in [
+        Nessa::Action::"account.manage",
+        Nessa::Action::"accountKey.change",
+        Nessa::Action::"accountKey.read",
+        Nessa::Action::"agents.manage",
+        Nessa::Action::"cloud.manage",
+        Nessa::Action::"compute.manage",
+        Nessa::Action::"copies.change",
+        Nessa::Action::"copies.read",
+        Nessa::Action::"issues.manage",
+        Nessa::Action::"machines.manage",
+        Nessa::Action::"organization.manage",
+        Nessa::Action::"pages.publish",
+        Nessa::Action::"pages.read",
+        Nessa::Action::"pages.share",
+        Nessa::Action::"plugins.manage",
+        Nessa::Action::"sessions.manage",
+        Nessa::Action::"sharing.manage",
+        Nessa::Action::"terminals.manage",
+        Nessa::Action::"usage.manage",
+        Nessa::Action::"voice.manage",
+        Nessa::Action::"window.manage"
+    ],
     resource is Nessa::Resource
 )
 when {
     principal.active &&
     principal.role == "admin" &&
-    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
+    principal.grants.contains({ action: context.permission, resourceId: resource.id, organizationId: resource.organizationId })
 };
 
-// An organization's groups are changed by its admins: an active admin who
-// manages this gateway's credentials. Which change keeps the groups valid is
-// the registry's rule.
-@id("group.manage")
+@id("app_credential.issue")
 permit (
     principal is Nessa::Actor,
-    action == Nessa::Action::"group.manage",
+    action == Nessa::Action::"appCredential.issue",
     resource is Nessa::Resource
 )
 when {
     principal.active &&
     principal.role == "admin" &&
-    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
-};
-
-@id("org.policy.set")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"org.policy.set",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.role == "admin" &&
-    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
-};
-
-@id("person.manage")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"person.manage",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.role == "admin" &&
-    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
-};
-
-// An organization's usage and cost limits belong to its admins: an active
-// admin who manages this gateway's credentials. Room in a limit is decided in
-// Rust (ADR 803); Cedar decides only who may read and set limits.
-@id("usage.read")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"usage.read",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.role == "admin" &&
-    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
-};
-
-@id("budget.manage")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"budget.manage",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.role == "admin" &&
-    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
-};
-
-@id("runtime.manage")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"runtime.manage",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.role == "admin" &&
-    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
-};
-
-@id("page.read")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"page.read",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.role == "admin" &&
-    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
-};
-
-@id("page.publish")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"page.publish",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.role == "admin" &&
-    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
-};
-
-@id("page.share")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"page.share",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.role == "admin" &&
-    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
-};
-
-@id("copies.read")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"copies.read",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.role == "admin" &&
-    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
-};
-
-@id("copies.manage")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"copies.manage",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.role == "admin" &&
-    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
-};
-
-@id("accountKey.read")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"accountKey.read",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.role == "admin" &&
-    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
-};
-
-@id("accountKey.manage")
-permit (
-    principal is Nessa::Actor,
-    action == Nessa::Action::"accountKey.manage",
-    resource is Nessa::Resource
-)
-when {
-    principal.active &&
-    principal.role == "admin" &&
-    principal.grants.contains({ action: "credential.manage", resourceId: resource.id, organizationId: resource.organizationId })
+    principal.grants.contains({ action: "plugins.manage", resourceId: resource.id, organizationId: resource.organizationId })
 };
 
 @id("nessa_account.its_person_only")
 forbid (
     principal is Nessa::Actor,
-    action in [Nessa::Action::"copies.read", Nessa::Action::"copies.manage", Nessa::Action::"accountKey.manage"],
+    action in [Nessa::Action::"copies.read", Nessa::Action::"copies.change", Nessa::Action::"accountKey.change"],
     resource is Nessa::Resource
 )
 when {
@@ -284,7 +156,8 @@ permit (
 when {
     ["human", "agent", "integration"].contains(principal.kind) &&
     [
-        "credential.manage", "agents.change", "agents.read",
+        "account.manage", "accountKey.change", "accountKey.read", "agents.manage", "cloud.manage", "compute.manage", "copies.change", "copies.read", "issues.manage", "machines.manage", "organization.manage", "pages.publish", "pages.read", "pages.share", "plugins.manage", "sessions.manage", "sharing.manage", "terminals.manage", "usage.manage", "voice.manage", "window.manage",
+        "agents.change", "agents.read",
         "artifacts.change", "artifacts.read", "docs.change",
         "docs.read", "issues.change", "issues.read", "machines.read",
         "organization.change", "organization.read",
@@ -340,7 +213,12 @@ forbid (
     action == Nessa::Action::"credential.hold",
     resource is Nessa::Resource
 )
-when { context.action == "credential.manage" && context.path == "product" };
+when {
+    context.path == "product" &&
+    [
+        "account.manage", "accountKey.change", "accountKey.read", "agents.manage", "cloud.manage", "compute.manage", "copies.change", "copies.read", "issues.manage", "machines.manage", "organization.manage", "pages.publish", "pages.read", "pages.share", "plugins.manage", "sessions.manage", "sharing.manage", "terminals.manage", "usage.manage", "voice.manage", "window.manage"
+    ].contains(context.action)
+};
 
 // Who a new credential may be issued to (`GrantPolicyEvaluator::may_issue`).
 // A peer gateway is never issued one: it is enrolled only by pairing, which
@@ -432,7 +310,7 @@ forbid (
 )
 unless {
     resource has appAsks && resource has appRights &&
-    !resource.appAsks.containsAny(["environment", "linkedFiles", "otherChat"]) &&
+    !resource.appAsks.containsAny(["environment", "linkedFiles", "otherChat", "decisionsCall"]) &&
     (!resource.appAsks.contains("webPage") ||
         resource.appRights.containsAny([
             { group: "workspace", access: "change", reach: "own" },
@@ -442,6 +320,11 @@ unless {
         resource.appRights.contains({ group: "chats", access: "change", reach: "everywhere" })) &&
     (!resource.appAsks.contains("startChat") ||
         resource.appRights.contains({ group: "chats", access: "change", reach: "everywhere" })) &&
+    (!resource.appAsks.contains("startCall") ||
+        resource.appRights.containsAny([
+            { group: "chats", access: "change", reach: "own" },
+            { group: "chats", access: "change", reach: "everywhere" }
+        ])) &&
     (!resource.appAsks.contains("startLead") ||
         (resource has appReach && resource.appReach == "own" &&
             resource.appRights.containsAny([

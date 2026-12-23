@@ -8,8 +8,12 @@ use nessa_agent_ports::agent_execution::{
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_conversation_core::ConversationId;
-use nessa_session_records::MAX_PHYSICAL_RECORD_PAYLOAD_BYTES;
-use nessa_sync::replication::domain::PageRequest;
+use nessa_session_records::{
+    RecordReadStatus, RecordStreamFuture, MAX_PHYSICAL_RECORD_PAYLOAD_BYTES,
+};
+use nessa_session_store::RecordStorage;
+use nessa_sync::replication::application::SourceError;
+use nessa_sync::replication::domain::{Page, PageRequest};
 use std::{
     future::Future,
     sync::atomic::{AtomicUsize, Ordering},
@@ -909,5 +913,104 @@ async fn time_waiting_for_a_read_worker_is_not_the_discovery_budget() {
     };
     assert_eq!(head.head, tail);
     source.shutdown().await.unwrap();
+    storage.shutdown().await.unwrap();
+}
+
+struct OpensAnotherScope {
+    storage: Arc<RecordStorage>,
+    asked: Arc<AtomicUsize>,
+}
+
+impl RecordStreams for OpensAnotherScope {
+    fn identity<'a>(
+        &'a self,
+        session: &'a SessionId,
+        origin: Id,
+    ) -> RecordStreamFuture<'a, Option<RecordStreamIdentity>> {
+        self.storage.identity(session, origin)
+    }
+
+    fn open_expected<'a>(
+        &'a self,
+        _: &'a SessionId,
+        _: &'a RecordStreamIdentity,
+    ) -> RecordStreamFuture<'a, Box<dyn OpenRecordStream>> {
+        let source = AnotherScope(self.asked.clone());
+        Box::pin(async move { Ok(Box::new(source) as Box<dyn OpenRecordStream>) })
+    }
+
+    fn wait_for_release(&self, _: &RecordStreamIdentity, _: &dyn Fn() -> bool) {}
+
+    fn wake_waiters(&self) {}
+}
+
+struct AnotherScope(Arc<AtomicUsize>);
+
+impl OpenRecordStream for AnotherScope {
+    fn scope(&self, receiver: Id, access_epoch: Id) -> Scope {
+        let id = |value: &str| Id::new(value).unwrap();
+        Scope::new(
+            receiver,
+            id("another-origin"),
+            id("another-stream"),
+            id("another-incarnation"),
+            id("nessa.physical-frame.v1"),
+            access_epoch,
+        )
+    }
+
+    fn head(&mut self, _: &Scope) -> Result<RecordReadStatus<u64>, SourceError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(RecordReadStatus::Ready(1))
+    }
+
+    fn page(&mut self, _: &PageRequest) -> Result<RecordReadStatus<Page>, SourceError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Err(SourceError::Unavailable)
+    }
+}
+
+#[tokio::test]
+async fn an_opened_source_of_another_scope_is_refused_before_it_is_read() {
+    let directory = tempfile::tempdir().unwrap();
+    let storage = Arc::new(RecordStorage::new(directory.path().join("sessions")).unwrap());
+    storage.initialize().await.unwrap();
+    let conversation_id = ConversationId::new(&Uuid::new_v4().to_string()).unwrap();
+    let session = SessionId::new(conversation_id.to_string()).unwrap();
+    let writer = storage.open(session).await.unwrap();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let source = NessaRecordReadSource::new(
+        Arc::new(OpensAnotherScope {
+            storage: storage.clone(),
+            asked: asked.clone(),
+        }),
+        Id::new("origin").unwrap(),
+        Handle::current(),
+    );
+    let owner = nessa_auth::domain::Owner::person(
+        OrganizationId::new("org").unwrap(),
+        PrincipalId::new("owner").unwrap(),
+    );
+    let receiver = ReceiverReadScope {
+        receiver_id: "receiver".into(),
+        owner,
+        conversation_id,
+        access_epoch: 3,
+    };
+    let read = source
+        .read(
+            receiver,
+            RecordReadOperation::Head,
+            RecordReadLease::new(()),
+        )
+        .await;
+    let refused = read.err();
+    assert!(
+        matches!(refused, Some(RecordReadError::Admission(_))),
+        "{refused:?}"
+    );
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+    source.shutdown().await.unwrap();
+    drop(writer);
     storage.shutdown().await.unwrap();
 }

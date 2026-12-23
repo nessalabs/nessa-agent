@@ -205,7 +205,7 @@ fn original_projection_rejects_other_valid_owner_bootstrap_credential() {
     request.membership.id = "owner-membership".into();
     request.membership.principal_id = "owner".into();
     request.membership.role = MembershipRoleDto::Admin;
-    request.grants = nessa_types::permissions::person_and(&["credential.manage"])
+    request.grants = nessa_types::permissions::owner()
         .iter()
         .map(|a| grant("org-1", a))
         .collect();

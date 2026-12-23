@@ -7,7 +7,7 @@ summary: "An app can send a message into its conversation as the person, after t
 parent: "sdk-runtime"
 sourceRevision: "5ae45faa95fd88ae96c5f213e0e3fcd811284a91"
 sources:
-  - "crates/nessa-gateway/src/product/mcp_apps.rs"
+  - "crates/nessa-gateway-work/src/mcp_apps/mod.rs"
   - "crates/nessa-conversation/src/application/service/tools/app_calls.rs"
   - "crates/nessa-conversation/src/application/app_reviews.rs"
   - "crates/nessa-conversation/src/application/service.rs"

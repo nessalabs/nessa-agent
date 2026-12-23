@@ -42,13 +42,13 @@ export default story(
       const ownerA = sessionA.client
       const ownerB = sessionB.client
 
-      const beforeA = await ownerA.enterprise.status()
-      const beforeB = await ownerB.enterprise.status()
+      const beforeA = await ownerA.calls.organization.getEnterprise()
+      const beforeB = await ownerB.calls.organization.getEnterprise()
       assert.equal(beforeA.ofOne, true, "org A starts as an enterprise of one")
       assert.equal(beforeB.ofOne, true, "org B starts as an enterprise of one")
 
-      const keysA = await ownerA.org.keys()
-      const keysB = await ownerB.org.keys()
+      const keysA = await ownerA.calls.organization.listKeys()
+      const keysB = await ownerB.calls.organization.listKeys()
       const keyA = keysA.keys[0]
       const keyB = keysB.keys[0]
       assert.ok(keyA, "org A exposes a signing key")
@@ -65,22 +65,26 @@ export default story(
         ofOne: beforeB.enterpriseId,
       })
 
-      const inspectedA = await ownerA.enterprise.inspectInvite({
+      const inspectedA = await ownerA.calls.organization.getEnterpriseInvite({
         token: inviteA.token,
       })
       assert.equal(inspectedA.enterprise, harness.enterprise)
       assert.ok(inspectedA.fingerprint.length > 0, "invite exposes a TOFU fingerprint")
 
-      const joinedA = await ownerA.enterprise.join({ token: inviteA.token })
+      const joinedA = await ownerA.calls.organization.joinEnterprise({
+        token: inviteA.token,
+      })
       assert.equal(joinedA.state, "joined")
       assert.equal(joinedA.enterprise, harness.enterprise)
 
-      const joinedB = await ownerB.enterprise.join({ token: inviteB.token })
+      const joinedB = await ownerB.calls.organization.joinEnterprise({
+        token: inviteB.token,
+      })
       assert.equal(joinedB.state, "joined")
       assert.equal(joinedB.enterprise, harness.enterprise)
 
       const afterA = await waitFor(
-        () => ownerA.enterprise.status(),
+        () => ownerA.calls.organization.getEnterprise(),
         (status) =>
           status.ofOne === false &&
           status.enterpriseId === harness.enterprise &&
@@ -89,7 +93,7 @@ export default story(
         "org A sees both joined organizations in its served enterprise view",
       )
       const afterB = await waitFor(
-        () => ownerB.enterprise.status(),
+        () => ownerB.calls.organization.getEnterprise(),
         (status) =>
           status.ofOne === false &&
           status.enterpriseId === harness.enterprise &&
@@ -117,7 +121,7 @@ export default story(
       )
       const ownerARestarted = sessionA.client
       const afterRestartA = await waitFor(
-        () => ownerARestarted.enterprise.status(),
+        () => ownerARestarted.calls.organization.getEnterprise(),
         (status) =>
           status.ofOne === false &&
           status.enterpriseId === harness.enterprise &&
@@ -131,15 +135,17 @@ export default story(
         "restarted gateway A still sees both joined organizations",
       )
 
-      const { NessaRpcError } = await nessaClient()
+      const { Refusal } = await nessaClient()
       const duplicateInvite = await harness.invite(keysA.organizationName)
       await assert.rejects(
-        ownerARestarted.enterprise.join({ token: duplicateInvite.token }),
-        (error: unknown) => error instanceof NessaRpcError,
+        ownerARestarted.calls.organization.joinEnterprise({
+          token: duplicateInvite.token,
+        }),
+        (error: unknown) => error instanceof Refusal,
         "re-joining while already in an enterprise is refused",
       )
 
-      const leftA = await ownerARestarted.enterprise.leave()
+      const leftA = await ownerARestarted.calls.organization.leaveEnterprise()
       assert.equal(leftA.state, "leaving")
     } finally {
       sessionA?.client.close()

@@ -1,7 +1,7 @@
 #![allow(clippy::enum_variant_names)]
 use std::time::Duration;
 
-use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, TimeLimit, UnlistedCode};
+use nessa_product_values::{ErrorCode, Method, NoParams, ProductLane, TimeLimit};
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -581,6 +581,146 @@ impl ErrorCode for GrantsFollowError {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConversationShareError {
+    CapabilitiesRefused(shapes::ConversationCapabilitiesRefusedDetails),
+    ConversationDeleted,
+    ConversationNotFound,
+    ConversationStorageUnavailable,
+    ConversationsNotConfigured,
+    ShareGrantChanged,
+    ShareTargetNotPaired,
+}
+impl ErrorCode for ConversationShareError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::CapabilitiesRefused(_) => "capabilities_refused",
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::ShareGrantChanged => "share_grant_changed",
+            Self::ShareTargetNotPaired => "share_target_not_paired",
+        }
+    }
+    fn details(&self) -> Option<Value> {
+        match self {
+            Self::CapabilitiesRefused(details) => Some(json!(details)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationUnshareError {
+    ConversationDeleted,
+    ConversationNotFound,
+    ConversationStorageUnavailable,
+    ConversationsNotConfigured,
+    ShareGrantChanged,
+}
+impl ErrorCode for ConversationUnshareError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::ShareGrantChanged => "share_grant_changed",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversationSharesError {
+    ConversationDeleted,
+    ConversationNotFound,
+    ConversationStorageUnavailable,
+    ConversationsNotConfigured,
+}
+impl ErrorCode for ConversationSharesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConversationDeleted => "conversation_deleted",
+            Self::ConversationNotFound => "conversation_not_found",
+            Self::ConversationStorageUnavailable => "conversation_storage_unavailable",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectoryShareError {
+    DirectoryUnavailable,
+    NotAFile,
+    NotFound,
+    RequestConflict,
+    ShareTargetNotPaired,
+    Unsupported,
+}
+impl ErrorCode for DirectoryShareError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DirectoryUnavailable => "directory_unavailable",
+            Self::NotAFile => "not_a_file",
+            Self::NotFound => "not_found",
+            Self::RequestConflict => "request_conflict",
+            Self::ShareTargetNotPaired => "share_target_not_paired",
+            Self::Unsupported => "unsupported",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectoryRevokeError {
+    DirectoryUnavailable,
+    RequestConflict,
+    ShareTargetNotPaired,
+}
+impl ErrorCode for DirectoryRevokeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DirectoryUnavailable => "directory_unavailable",
+            Self::RequestConflict => "request_conflict",
+            Self::ShareTargetNotPaired => "share_target_not_paired",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectoryGrantsError {
+    DirectoryUnavailable,
+}
+impl ErrorCode for DirectoryGrantsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::DirectoryUnavailable => "directory_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnerTransferError {
+    ChannelHoldsIssues,
+    ChannelRequestConflict,
+    ChannelStorageUnavailable,
+    ConversationsNotConfigured,
+    OwnerRequired,
+    ProfileNotUsable,
+}
+impl ErrorCode for OwnerTransferError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ChannelHoldsIssues => "channel_holds_issues",
+            Self::ChannelRequestConflict => "channel_request_conflict",
+            Self::ChannelStorageUnavailable => "channel_storage_unavailable",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::OwnerRequired => "owner_required",
+            Self::ProfileNotUsable => "profile_not_usable",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnerChoicesError {}
 impl ErrorCode for OwnerChoicesError {
@@ -594,6 +734,92 @@ pub enum OwnerPeopleError {}
 impl ErrorCode for OwnerPeopleError {
     fn code(&self) -> &'static str {
         match *self {}
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareGrantError {
+    ShareNotFound,
+    ShareSubjectNotFound,
+    ShareChanged,
+    ShareCapacity,
+    ShareStoreUnavailable,
+}
+impl ErrorCode for ShareGrantError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ShareNotFound => "share_not_found",
+            Self::ShareSubjectNotFound => "share_subject_not_found",
+            Self::ShareChanged => "share_changed",
+            Self::ShareCapacity => "share_capacity",
+            Self::ShareStoreUnavailable => "share_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareRevokeError {
+    ShareNotFound,
+    ShareChanged,
+    ShareStoreUnavailable,
+}
+impl ErrorCode for ShareRevokeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ShareNotFound => "share_not_found",
+            Self::ShareChanged => "share_changed",
+            Self::ShareStoreUnavailable => "share_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareListError {
+    ShareNotFound,
+    ShareStoreUnavailable,
+}
+impl ErrorCode for ShareListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ShareNotFound => "share_not_found",
+            Self::ShareStoreUnavailable => "share_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareReceivedError {
+    ShareStoreUnavailable,
+}
+impl ErrorCode for ShareReceivedError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ShareStoreUnavailable => "share_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareChatsError {
+    ShareStoreUnavailable,
+}
+impl ErrorCode for ShareChatsError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ShareStoreUnavailable => "share_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareCandidatesError {
+    ShareStoreUnavailable,
+}
+impl ErrorCode for ShareCandidatesError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ShareStoreUnavailable => "share_store_unavailable",
+        }
     }
 }
 
@@ -1220,6 +1446,42 @@ impl ErrorCode for OrgLinkStatusError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuestRefreshError {
+    GuestSessionEnded,
+    NotAGuest,
+    StatementBadSignature,
+    StatementExpired,
+    StatementMalformed,
+    StatementNotYetValid,
+    StatementOlder,
+    StatementOtherGateway,
+    StatementOtherKey,
+    StatementOtherOrganization,
+    StatementTooLong,
+    StatementUnknownSigner,
+    StatementWrongKind,
+}
+impl ErrorCode for GuestRefreshError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GuestSessionEnded => "guest_session_ended",
+            Self::NotAGuest => "not_a_guest",
+            Self::StatementBadSignature => "statement_bad_signature",
+            Self::StatementExpired => "statement_expired",
+            Self::StatementMalformed => "statement_malformed",
+            Self::StatementNotYetValid => "statement_not_yet_valid",
+            Self::StatementOlder => "statement_older",
+            Self::StatementOtherGateway => "statement_other_gateway",
+            Self::StatementOtherKey => "statement_other_key",
+            Self::StatementOtherOrganization => "statement_other_organization",
+            Self::StatementTooLong => "statement_too_long",
+            Self::StatementUnknownSigner => "statement_unknown_signer",
+            Self::StatementWrongKind => "statement_wrong_kind",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuestKeyError {
     GuestUnavailable,
     OrgNotLinked,
@@ -1282,12 +1544,254 @@ impl ErrorCode for GuestHangUpError {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VisitorStatementError {
+    NotActiveMember,
+    NotPersonSession,
+    SharingInOff,
+    TargetHasNoOrigin,
+    TargetNotJoined,
+    ViewTooOld,
+}
+impl ErrorCode for VisitorStatementError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotActiveMember => "not_active_member",
+            Self::NotPersonSession => "not_person_session",
+            Self::SharingInOff => "sharing_in_off",
+            Self::TargetHasNoOrigin => "target_has_no_origin",
+            Self::TargetNotJoined => "target_not_joined",
+            Self::ViewTooOld => "view_too_old",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileListError {
+    ProfileStoreUnavailable,
+}
+impl ErrorCode for ProfileListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProfileStoreUnavailable => "profile_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileSaveError {
+    ProfileNotFound,
+    ProfileOwnerNotFound,
+    ProfileAgentUnsupported,
+    ProfileModelUnknown,
+    ProfileCapacity,
+    ProfileStoreUnavailable,
+    ProfileForbidden,
+}
+impl ErrorCode for ProfileSaveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProfileNotFound => "profile_not_found",
+            Self::ProfileOwnerNotFound => "profile_owner_not_found",
+            Self::ProfileAgentUnsupported => "profile_agent_unsupported",
+            Self::ProfileModelUnknown => "profile_model_unknown",
+            Self::ProfileCapacity => "profile_capacity",
+            Self::ProfileStoreUnavailable => "profile_store_unavailable",
+            Self::ProfileForbidden => "profile_forbidden",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileRemoveError {
+    ProfileNotFound,
+    ProfileInUse,
+    ProfileStoreUnavailable,
+    ProfileForbidden,
+}
+impl ErrorCode for ProfileRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProfileNotFound => "profile_not_found",
+            Self::ProfileInUse => "profile_in_use",
+            Self::ProfileStoreUnavailable => "profile_store_unavailable",
+            Self::ProfileForbidden => "profile_forbidden",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileAttachConnectorError {
+    ProfileNotFound,
+    ConnectorNotFound,
+    ConnectorNotAttachable,
+    ProfileCapacity,
+    ProfileStoreUnavailable,
+    ProfileForbidden,
+}
+impl ErrorCode for ProfileAttachConnectorError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProfileNotFound => "profile_not_found",
+            Self::ConnectorNotFound => "connector_not_found",
+            Self::ConnectorNotAttachable => "connector_not_attachable",
+            Self::ProfileCapacity => "profile_capacity",
+            Self::ProfileStoreUnavailable => "profile_store_unavailable",
+            Self::ProfileForbidden => "profile_forbidden",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileDetachConnectorError {
+    ProfileNotFound,
+    ProfileStoreUnavailable,
+    ProfileForbidden,
+}
+impl ErrorCode for ProfileDetachConnectorError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ProfileNotFound => "profile_not_found",
+            Self::ProfileStoreUnavailable => "profile_store_unavailable",
+            Self::ProfileForbidden => "profile_forbidden",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectorListError {
+    ConnectorStoreUnavailable,
+}
+impl ErrorCode for ConnectorListError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectorCreateError {
+    ConnectorNotFound,
+    ConnectorOwnerNotFound,
+    ConnectorUrlInvalid,
+    ConnectorCapacity,
+    ConnectorStoreUnavailable,
+    ConnectorForbidden,
+    GithubAppNotRegistered,
+    GithubAppUnavailable,
+    GithubInstallationUnknown,
+}
+impl ErrorCode for ConnectorCreateError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConnectorNotFound => "connector_not_found",
+            Self::ConnectorOwnerNotFound => "connector_owner_not_found",
+            Self::ConnectorUrlInvalid => "connector_url_invalid",
+            Self::ConnectorCapacity => "connector_capacity",
+            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
+            Self::ConnectorForbidden => "connector_forbidden",
+            Self::GithubAppNotRegistered => "github_app_not_registered",
+            Self::GithubAppUnavailable => "github_app_unavailable",
+            Self::GithubInstallationUnknown => "github_installation_unknown",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectorRemoveError {
+    ConnectorNotFound,
+    ConnectorInUse,
+    ConnectorStoreUnavailable,
+    ConnectorForbidden,
+}
+impl ErrorCode for ConnectorRemoveError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConnectorNotFound => "connector_not_found",
+            Self::ConnectorInUse => "connector_in_use",
+            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
+            Self::ConnectorForbidden => "connector_forbidden",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectorAuthorizeError {
+    ConnectorNotFound,
+    ConnectorRegistrationUnsupported,
+    ConnectorDiscoveryFailed,
+    ConnectorCapacity,
+    ConnectorStoreUnavailable,
+    ConnectorForbidden,
+}
+impl ErrorCode for ConnectorAuthorizeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConnectorNotFound => "connector_not_found",
+            Self::ConnectorRegistrationUnsupported => "connector_registration_unsupported",
+            Self::ConnectorDiscoveryFailed => "connector_discovery_failed",
+            Self::ConnectorCapacity => "connector_capacity",
+            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
+            Self::ConnectorForbidden => "connector_forbidden",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectorRevokeError {
+    ConnectorNotFound,
+    ConnectorStoreUnavailable,
+    ConnectorForbidden,
+}
+impl ErrorCode for ConnectorRevokeError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConnectorNotFound => "connector_not_found",
+            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
+            Self::ConnectorForbidden => "connector_forbidden",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubAppReadError {
+    ConnectorStoreUnavailable,
+    ConnectorForbidden,
+    GithubAppUnavailable,
+}
+impl ErrorCode for GithubAppReadError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
+            Self::ConnectorForbidden => "connector_forbidden",
+            Self::GithubAppUnavailable => "github_app_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GithubAppRegisterError {
+    ConnectorStoreUnavailable,
+    ConnectorForbidden,
+    GithubAppUnavailable,
+}
+impl ErrorCode for GithubAppRegisterError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ConnectorStoreUnavailable => "connector_store_unavailable",
+            Self::ConnectorForbidden => "connector_forbidden",
+            Self::GithubAppUnavailable => "github_app_unavailable",
+        }
+    }
+}
 pub struct CredentialIssue;
 impl Method for CredentialIssue {
     const NAME: &'static str = names::CREDENTIAL_ISSUE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(40000));
     type Params = shapes::CredentialIssueParams;
     type Answer = CredentialIssueAnswer;
@@ -1298,7 +1802,7 @@ impl Method for CredentialIssueWindow {
     const NAME: &'static str = names::CREDENTIAL_ISSUE_WINDOW;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CredentialIssueWindowParams;
     type Answer = shapes::IssuedCredentialResult;
@@ -1309,7 +1813,7 @@ impl Method for CredentialList {
     const NAME: &'static str = names::CREDENTIAL_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CredentialListParams;
     type Answer = shapes::CredentialListResult;
@@ -1320,7 +1824,7 @@ impl Method for CredentialRevoke {
     const NAME: &'static str = names::CREDENTIAL_REVOKE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::CredentialRevokeParams;
     type Answer = shapes::CredentialRevokeResult;
@@ -1331,7 +1835,7 @@ impl Method for GroupList {
     const NAME: &'static str = names::GROUP_LIST;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::GroupListResult;
@@ -1342,7 +1846,7 @@ impl Method for GroupMembers {
     const NAME: &'static str = names::GROUP_MEMBERS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GroupMembersParams;
     type Answer = shapes::GroupMembersResult;
@@ -1353,7 +1857,7 @@ impl Method for GroupCreate {
     const NAME: &'static str = names::GROUP_CREATE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GroupCreateParams;
     type Answer = shapes::GroupChangeResult;
@@ -1364,7 +1868,7 @@ impl Method for PersonRename {
     const NAME: &'static str = names::PERSON_RENAME;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PersonRenameParams;
     type Answer = shapes::PersonRenameResult;
@@ -1375,7 +1879,7 @@ impl Method for PersonMembership {
     const NAME: &'static str = names::PERSON_MEMBERSHIP;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::PersonMembershipResult;
@@ -1386,7 +1890,7 @@ impl Method for PersonInvite {
     const NAME: &'static str = names::PERSON_INVITE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PersonInviteParams;
     type Answer = shapes::PersonInviteResult;
@@ -1397,7 +1901,7 @@ impl Method for PersonInvites {
     const NAME: &'static str = names::PERSON_INVITES;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PersonInvitesParams;
     type Answer = shapes::PersonInvitesResult;
@@ -1408,7 +1912,7 @@ impl Method for PersonWithdrawInvite {
     const NAME: &'static str = names::PERSON_WITHDRAW_INVITE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PersonWithdrawInviteParams;
     type Answer = shapes::PersonChangeResult;
@@ -1419,7 +1923,7 @@ impl Method for PersonRemove {
     const NAME: &'static str = names::PERSON_REMOVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PersonRemoveParams;
     type Answer = shapes::PersonChangeResult;
@@ -1430,7 +1934,7 @@ impl Method for PersonRestore {
     const NAME: &'static str = names::PERSON_RESTORE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PersonRestoreParams;
     type Answer = shapes::PersonChangeResult;
@@ -1441,7 +1945,7 @@ impl Method for PersonSetRole {
     const NAME: &'static str = names::PERSON_SET_ROLE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("person.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::PersonSetRoleParams;
     type Answer = shapes::PersonChangeResult;
@@ -1452,7 +1956,7 @@ impl Method for GroupRename {
     const NAME: &'static str = names::GROUP_RENAME;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GroupRenameParams;
     type Answer = shapes::GroupChangeResult;
@@ -1463,7 +1967,7 @@ impl Method for GroupMove {
     const NAME: &'static str = names::GROUP_MOVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GroupMoveParams;
     type Answer = shapes::GroupChangeResult;
@@ -1474,7 +1978,7 @@ impl Method for GroupDelete {
     const NAME: &'static str = names::GROUP_DELETE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GroupDeleteParams;
     type Answer = shapes::GroupChangeResult;
@@ -1485,7 +1989,7 @@ impl Method for GroupAddMember {
     const NAME: &'static str = names::GROUP_ADD_MEMBER;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GroupMemberParams;
     type Answer = shapes::GroupChangeResult;
@@ -1496,7 +2000,7 @@ impl Method for GroupRemoveMember {
     const NAME: &'static str = names::GROUP_REMOVE_MEMBER;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("group.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GroupMemberParams;
     type Answer = shapes::GroupChangeResult;
@@ -1507,7 +2011,7 @@ impl Method for BrowserLoginCode {
     const NAME: &'static str = names::BROWSER_LOGIN_CODE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::BrowserLoginCodeResult;
@@ -1529,66 +2033,66 @@ impl Method for ConversationShare {
     const NAME: &'static str = names::CONVERSATION_SHARE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationShareParams;
     type Answer = shapes::ConversationShareResult;
-    type Error = UnlistedCode;
+    type Error = ConversationShareError;
 }
 pub struct ConversationUnshare;
 impl Method for ConversationUnshare {
     const NAME: &'static str = names::CONVERSATION_UNSHARE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationUnshareParams;
     type Answer = nessa_product_values::shapes::ConversationMutationResult;
-    type Error = UnlistedCode;
+    type Error = ConversationUnshareError;
 }
 pub struct ConversationShares;
 impl Method for ConversationShares {
     const NAME: &'static str = names::CONVERSATION_SHARES;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConversationSharesParams;
     type Answer = shapes::ConversationSharesResult;
-    type Error = UnlistedCode;
+    type Error = ConversationSharesError;
 }
 pub struct DirectoryShare;
 impl Method for DirectoryShare {
     const NAME: &'static str = names::DIRECTORY_SHARE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DirectoryShareParams;
     type Answer = shapes::DirectoryShareResult;
-    type Error = UnlistedCode;
+    type Error = DirectoryShareError;
 }
 pub struct DirectoryRevoke;
 impl Method for DirectoryRevoke {
     const NAME: &'static str = names::DIRECTORY_REVOKE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DirectoryRevokeParams;
     type Answer = shapes::DirectoryRevokeResult;
-    type Error = UnlistedCode;
+    type Error = DirectoryRevokeError;
 }
 pub struct DirectoryGrants;
 impl Method for DirectoryGrants {
     const NAME: &'static str = names::DIRECTORY_GRANTS;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::DirectoryGrantsParams;
     type Answer = shapes::DirectoryGrantsResult;
-    type Error = UnlistedCode;
+    type Error = DirectoryGrantsError;
 }
 pub struct OwnerTransfer;
 impl Method for OwnerTransfer {
@@ -1599,7 +2103,7 @@ impl Method for OwnerTransfer {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::OwnerTransferParams;
     type Answer = shapes::OwnerTransferResult;
-    type Error = nessa_product_values::shapes::ChannelErrorCode;
+    type Error = OwnerTransferError;
 }
 pub struct OwnerChoices;
 impl Method for OwnerChoices {
@@ -1632,7 +2136,7 @@ impl Method for ShareGrant {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ShareGrantParams;
     type Answer = shapes::ShareChangeResult;
-    type Error = shapes::ShareErrorCode;
+    type Error = ShareGrantError;
 }
 pub struct ShareRevoke;
 impl Method for ShareRevoke {
@@ -1643,7 +2147,7 @@ impl Method for ShareRevoke {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ShareRevokeParams;
     type Answer = shapes::ShareChangeResult;
-    type Error = shapes::ShareErrorCode;
+    type Error = ShareRevokeError;
 }
 pub struct ShareList;
 impl Method for ShareList {
@@ -1654,7 +2158,7 @@ impl Method for ShareList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ShareListParams;
     type Answer = shapes::ShareListResult;
-    type Error = shapes::ShareErrorCode;
+    type Error = ShareListError;
 }
 pub struct ShareReceived;
 impl Method for ShareReceived {
@@ -1665,7 +2169,7 @@ impl Method for ShareReceived {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ShareReceivedParams;
     type Answer = shapes::ShareReceivedResult;
-    type Error = shapes::ShareErrorCode;
+    type Error = ShareReceivedError;
 }
 pub struct ShareChats;
 impl Method for ShareChats {
@@ -1676,7 +2180,7 @@ impl Method for ShareChats {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ShareChatsParams;
     type Answer = shapes::ShareChatsResult;
-    type Error = shapes::ShareErrorCode;
+    type Error = ShareChatsError;
 }
 pub struct ShareCandidates;
 impl Method for ShareCandidates {
@@ -1687,7 +2191,7 @@ impl Method for ShareCandidates {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ShareCandidatesParams;
     type Answer = shapes::ShareCandidatesResult;
-    type Error = shapes::ShareErrorCode;
+    type Error = ShareCandidatesError;
 }
 pub struct OrgKeys;
 impl Method for OrgKeys {
@@ -1760,7 +2264,7 @@ impl Method for OrgLink {
     const NAME: &'static str = names::ORG_LINK;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::OrgLinkParams;
     type Answer = shapes::OrgLinkStatusResult;
@@ -1771,7 +2275,7 @@ impl Method for OrgGatewayProof {
     const NAME: &'static str = names::ORG_GATEWAY_PROOF;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::OrgGatewayProofParams;
     type Answer = shapes::OrgGatewayProofResult;
@@ -1782,7 +2286,7 @@ impl Method for OrgUnlink {
     const NAME: &'static str = names::ORG_UNLINK;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::OrgUnlinkResult;
@@ -1804,7 +2308,7 @@ impl Method for EnterpriseLeave {
     const NAME: &'static str = names::ENTERPRISE_LEAVE;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::EnterpriseLeaveResult;
@@ -1815,7 +2319,7 @@ impl Method for EnterpriseInspectInvite {
     const NAME: &'static str = names::ENTERPRISE_INSPECT_INVITE;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::EnterpriseTokenParams;
     type Answer = shapes::EnterpriseInspectInviteResult;
@@ -1826,7 +2330,7 @@ impl Method for EnterpriseJoin {
     const NAME: &'static str = names::ENTERPRISE_JOIN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::EnterpriseTokenParams;
     type Answer = shapes::EnterpriseJoinResult;
@@ -1837,7 +2341,7 @@ impl Method for EnterpriseRepin {
     const NAME: &'static str = names::ENTERPRISE_REPIN;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::EnterpriseTokenParams;
     type Answer = shapes::EnterpriseRevisionResult;
@@ -2002,7 +2506,7 @@ impl Method for OrgPolicySet {
     const NAME: &'static str = names::ORG_POLICY_SET;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("org.policy.set");
+    const GRANT: Option<&'static str> = Some("organization.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::OrgPolicySetParams;
     type Answer = shapes::OrgPolicySetResult;
@@ -2050,14 +2554,14 @@ impl Method for GuestRefresh {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GuestRefreshParams;
     type Answer = shapes::GuestRefreshResult;
-    type Error = shapes::GuestErrorCode;
+    type Error = GuestRefreshError;
 }
 pub struct GuestKey;
 impl Method for GuestKey {
     const NAME: &'static str = names::GUEST_KEY;
     const CHANGES: bool = false;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = NoParams;
     type Answer = shapes::GuestKeyResult;
@@ -2068,7 +2572,7 @@ impl Method for GuestDial {
     const NAME: &'static str = names::GUEST_DIAL;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GuestDialParams;
     type Answer = shapes::GuestDialResult;
@@ -2079,7 +2583,7 @@ impl Method for GuestHangUp {
     const NAME: &'static str = names::GUEST_HANG_UP;
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
-    const GRANT: Option<&'static str> = Some("credential.manage");
+    const GRANT: Option<&'static str> = Some("sharing.manage");
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GuestHangUpParams;
     type Answer = nessa_product_values::shapes::EmptyResult;
@@ -2094,7 +2598,7 @@ impl Method for VisitorStatement {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::VisitorStatementParams;
     type Answer = shapes::VisitorStatementResult;
-    type Error = UnlistedCode;
+    type Error = VisitorStatementError;
 }
 pub struct ProfileList;
 impl Method for ProfileList {
@@ -2105,7 +2609,7 @@ impl Method for ProfileList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ProfileListParams;
     type Answer = shapes::ProfileListResult;
-    type Error = shapes::ProfileErrorCode;
+    type Error = ProfileListError;
 }
 pub struct ProfileSave;
 impl Method for ProfileSave {
@@ -2116,7 +2620,7 @@ impl Method for ProfileSave {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ProfileSaveParams;
     type Answer = shapes::ProfileChangeResult;
-    type Error = shapes::ProfileErrorCode;
+    type Error = ProfileSaveError;
 }
 pub struct ProfileRemove;
 impl Method for ProfileRemove {
@@ -2127,7 +2631,7 @@ impl Method for ProfileRemove {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ProfileRemoveParams;
     type Answer = shapes::ProfileChangeResult;
-    type Error = shapes::ProfileErrorCode;
+    type Error = ProfileRemoveError;
 }
 pub struct ProfileAttachConnector;
 impl Method for ProfileAttachConnector {
@@ -2138,7 +2642,7 @@ impl Method for ProfileAttachConnector {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ProfileConnectorParams;
     type Answer = shapes::ProfileChangeResult;
-    type Error = shapes::ProfileErrorCode;
+    type Error = ProfileAttachConnectorError;
 }
 pub struct ProfileDetachConnector;
 impl Method for ProfileDetachConnector {
@@ -2149,7 +2653,7 @@ impl Method for ProfileDetachConnector {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ProfileConnectorParams;
     type Answer = shapes::ProfileChangeResult;
-    type Error = shapes::ProfileErrorCode;
+    type Error = ProfileDetachConnectorError;
 }
 pub struct ConnectorList;
 impl Method for ConnectorList {
@@ -2160,7 +2664,7 @@ impl Method for ConnectorList {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::ConnectorListParams;
     type Answer = shapes::ConnectorListResult;
-    type Error = shapes::ConnectorErrorCode;
+    type Error = ConnectorListError;
 }
 pub struct ConnectorCreate;
 impl Method for ConnectorCreate {
@@ -2168,10 +2672,10 @@ impl Method for ConnectorCreate {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
     type Params = shapes::ConnectorCreateParams;
     type Answer = shapes::ConnectorChangeResult;
-    type Error = shapes::ConnectorErrorCode;
+    type Error = ConnectorCreateError;
 }
 pub struct ConnectorRemove;
 impl Method for ConnectorRemove {
@@ -2179,10 +2683,10 @@ impl Method for ConnectorRemove {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
     type Params = shapes::ConnectorRefParams;
     type Answer = shapes::ConnectorChangeResult;
-    type Error = shapes::ConnectorErrorCode;
+    type Error = ConnectorRemoveError;
 }
 pub struct ConnectorAuthorize;
 impl Method for ConnectorAuthorize {
@@ -2190,10 +2694,10 @@ impl Method for ConnectorAuthorize {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(120000));
     type Params = shapes::ConnectorRefParams;
     type Answer = shapes::ConnectorAuthorizeResult;
-    type Error = shapes::ConnectorErrorCode;
+    type Error = ConnectorAuthorizeError;
 }
 pub struct ConnectorRevoke;
 impl Method for ConnectorRevoke {
@@ -2201,10 +2705,10 @@ impl Method for ConnectorRevoke {
     const CHANGES: bool = true;
     const LANE: ProductLane = ProductLane::Requests;
     const GRANT: Option<&'static str> = Some("organization.change");
-    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
+    const ANSWERED_WITHIN: TimeLimit = TimeLimit::Always(Duration::from_millis(70000));
     type Params = shapes::ConnectorRefParams;
     type Answer = shapes::ConnectorChangeResult;
-    type Error = shapes::ConnectorErrorCode;
+    type Error = ConnectorRevokeError;
 }
 pub struct GithubAppRead;
 impl Method for GithubAppRead {
@@ -2215,7 +2719,7 @@ impl Method for GithubAppRead {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GithubAppReadParams;
     type Answer = shapes::GithubAppReadResult;
-    type Error = shapes::ConnectorErrorCode;
+    type Error = GithubAppReadError;
 }
 pub struct GithubAppRegister;
 impl Method for GithubAppRegister {
@@ -2226,5 +2730,5 @@ impl Method for GithubAppRegister {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = shapes::GithubAppRegisterParams;
     type Answer = shapes::GithubAppRegisterResult;
-    type Error = shapes::ConnectorErrorCode;
+    type Error = GithubAppRegisterError;
 }

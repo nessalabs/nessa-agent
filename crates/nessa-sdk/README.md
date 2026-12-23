@@ -13,21 +13,33 @@ Shared conversation coordination and its durable event stream, harness settings
 readers, and gateway/UI integration remain future work; local session snapshots
 are already implemented.
 
-## Outside example
+## Outside examples
 
-[examples/outside](examples/outside) is a Cargo project of its own, outside the
-workspace. It uses nessa-sdk the way somebody else would: by path, with none of
-our other crates and the features a plain dependency turns on. `just outside-example` builds it from nothing,
-runs it twice on one records folder, and prints how many crates were built and how
-long that took. CI does the same for every change that reaches nessa-sdk. It takes
-its versions from the workspace's `Cargo.lock`, so it keeps no lock file.
+[examples/outside](examples/outside) and [examples/outside-server](examples/outside-server)
+are Cargo projects of their own, outside the workspace. They use nessa-sdk the way
+somebody else would: by path, with none of our other crates and the features a plain
+dependency turns on. `just outside-example` builds and runs both, and prints how many
+crates the first one built from nothing and how long that took. CI does the same for
+every change that reaches nessa-sdk. They take their versions from the workspace's
+`Cargo.lock`, so they keep no lock file.
 
-It starts an agent through `AgentBuilder`, asks it two things, allows the file it
-wants to write, and closes it. In CI the agent is a scripted one, so it costs
+The first starts an agent through `AgentBuilder`, asks it two things, allows the file
+it wants to write, and closes it. In CI the agent is a scripted one, so it costs
 nothing. With Claude's own program it is a real conversation:
 
 ```sh
 cargo run --manifest-path crates/nessa-sdk/examples/outside/Cargo.toml -- claude-agent-acp ./records
+```
+
+The second is a small HTTP server that keeps many sessions, lets another request
+answer a review, and continues its sessions after a restart. Its requests and limits
+are in [its plan](../../design/features/agents/outside-server.md):
+
+```sh
+export OUTSIDE_SERVER_KEY=$(openssl rand -hex 16)
+cargo run --manifest-path crates/nessa-sdk/examples/outside-server/Cargo.toml -- claude-agent-acp ./records 8080
+curl -N -X PUT -H "Authorization: Bearer $OUTSIDE_SERVER_KEY" \
+  --data "Say hello" http://127.0.0.1:8080/sessions/main/messages/first
 ```
 
 ## Start an agent

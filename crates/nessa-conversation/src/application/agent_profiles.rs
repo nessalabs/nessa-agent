@@ -80,19 +80,6 @@ pub enum ProfileRefusal {
     ConnectorNotFound,
 }
 
-impl ProfileRefusal {
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::NotFound => "profile_not_found",
-            Self::AgentUnsupported => "profile_agent_unsupported",
-            Self::OwnerFixed => "invalid_request",
-            Self::InUse => "profile_in_use",
-            Self::Capacity => "profile_capacity",
-            Self::ConnectorNotFound => "connector_not_found",
-        }
-    }
-}
-
 /// Whether a team chat can run `agent`: one a sandbox runs behind the model
 /// egress.
 pub fn team_agent(agent: AgentId) -> bool {

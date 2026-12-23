@@ -12,17 +12,17 @@ use nessa_contract_cloud::shapes::{Page, PageDraft, PageErrorCode, PageLive, Pag
 use nessa_product_values::shapes::{PageAccess, PageKind};
 
 use crate::nessa_cloud::builders::BuildersGate;
-use crate::product::{PageBuilderRoutes, PageBuilding, PageViews};
+use crate::product::{PageBuilderRoutes, PageBuilding, PageRefusal, PageViews};
 use nessa_publish::{application::Builders, domain::PageProblem};
 
 struct Views(Arc<StandInPages>);
 
 #[async_trait::async_trait]
 impl PageViews for Views {
-    async fn view(&self, _caller: &Caller, page: &str) -> Result<Page, PageErrorCode> {
+    async fn view(&self, _caller: &Caller, page: &str) -> Result<Page, PageRefusal> {
         let read = Pages::page(self.0.as_ref(), page)
             .await
-            .map_err(|_| PageErrorCode::NessaCloudUpstreamUnavailable)?;
+            .map_err(|_| PageRefusal::from(PageErrorCode::NessaCloudUpstreamUnavailable))?;
         Ok(Page {
             summary: PageSummary {
                 page_id: read.page,
@@ -30,6 +30,7 @@ impl PageViews for Views {
                 kind: PageKind::App,
                 title: read.address,
                 url: read.url,
+                link: None,
                 state: PageState::Live,
                 access: PageAccess::Public,
                 role: PageRole::Owner,
@@ -91,7 +92,7 @@ pub(super) struct Gateway {
 }
 
 fn builds() -> Vec<&'static str> {
-    nessa_types::permissions::work_and(&["credential.manage", "sessions.history", "artifacts.read"])
+    nessa_types::permissions::owner()
 }
 
 impl Gateway {
@@ -421,7 +422,7 @@ async fn a_copy_keeps_the_name_in_the_link_on_this_computer() {
 #[tokio::test]
 async fn making_an_artifact_also_needs_the_right_to_write_chats() {
     let (service, page, _) = owned_page().await;
-    let limited = Gateway::of(&service, "user_dana", &["credential.manage"]).await;
+    let limited = Gateway::of(&service, "user_dana", &nessa_types::permissions::MANAGE).await;
     for (method, params) in [
         ("page.checkOut", json!({"requestId": "take", "pageId": page, "access": "public"})),
         (

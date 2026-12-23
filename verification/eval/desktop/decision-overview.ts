@@ -4,6 +4,7 @@ import type { Page } from "playwright"
 import type { CheckContext } from "../src/index.ts"
 import { chat } from "../turns/pages/chat.ts"
 import { STEP_MS, waitForTurn } from "../turns/turns.ts"
+import { newChat, sendText } from "../src/client-steps.ts"
 
 const ASK = {
   question: "Ship the payments release on Friday?",
@@ -230,18 +231,17 @@ export async function runDecisionOverviewStory(
 ) {
   const client = await people.owner.app()
   const codex = world.agent("codex")
-  const catalog = await client.agents.list()
+  const catalog = await client.calls.agents.list()
   const codexAgent = catalog.agents.find((each) => each.agent === "codex")
   const model =
     codexAgent?.defaultModel ?? codexAgent?.models[0]?.modelId ?? "gpt-6-astra"
-  const createdChannel = await client.channels.create({
-    requestId: `payments-${browser}-${randomUUID()}`,
-    name: "payments",
-    agent: "codex",
-    model,
-    coordinator: false,
-  })
-  const created = await client.conversation.create({
+  const createdChannel = (
+    await client.calls.projects.create(
+      { name: "payments", agent: "codex", model, coordinator: false },
+      { requestId: `payments-${browser}-${randomUUID()}` },
+    )
+  ).channel
+  const created = await newChat(client, {
     conversationId: randomUUID(),
     requestId: randomUUID(),
     agent: "codex",
@@ -251,9 +251,7 @@ export async function runDecisionOverviewStory(
   await codex.queueTurn({
     steps: [{ do: "text", chunks: ["Seed reply."] }, { do: "end" }],
   })
-  await client.conversation.submit(
-    client.conversation.prepare(conversationId, "chat asking about Friday release"),
-  )
+  await sendText(client, conversationId, "chat asking about Friday release")
   await waitForTurn(
     client,
     conversationId,
@@ -276,12 +274,12 @@ export async function runDecisionOverviewStory(
     ],
   })
   const before = new Set(
-    (await client.conversation.read(conversationId)).messages.map(
+    (await client.calls.sessions.get({ conversationId })).messages.map(
       (each) => each.executionId,
     ),
   )
   const prompt = "ask about Friday release"
-  await client.conversation.submit(client.conversation.prepare(conversationId, prompt))
+  await sendText(client, conversationId, prompt)
   const { view: asked } = await waitForTurn(
     client,
     conversationId,
@@ -291,7 +289,7 @@ export async function runDecisionOverviewStory(
     "ask_owner turn to complete",
   )
 
-  const ask = (await client.conversation.list({})).conversations.find(
+  const ask = (await client.calls.sessions.list()).conversations.find(
     (each) => each.conversationId === conversationId,
   )?.ask
   assert.ok(ask, "conversation row carries the ask")

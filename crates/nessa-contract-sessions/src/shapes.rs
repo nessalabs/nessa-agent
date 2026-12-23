@@ -1,9 +1,10 @@
 #![allow(clippy::enum_variant_names)]
 use nessa_product_values::shapes::{
     ApprovalMode, ApprovalModeChoice, ArtifactCommentId, ArtifactId, ArtifactVersion, BudgetPeriod,
-    CloudPageId, ConversationArtifact, ConversationQuestionEntry, ConversationSummary,
-    ConversationViewCursor, IssueSource, IssueSourceView, NativeHooksChoice, OwnerAsk, PageAccess,
-    PageKind, RecordScope, WorkOwner,
+    CloudPageId, ConversationAgentExit, ConversationArtifact, ConversationPlanProgress,
+    ConversationQuestionEntry, ConversationSummary, ConversationViewCursor, FollowId, FollowPlace,
+    IssueSource, IssueSourceView, NativeHooksChoice, OwnerAsk, PageAccess, PageKind, RecordScope,
+    WorkOwner,
 };
 use serde::{Deserialize, Serialize};
 
@@ -128,14 +129,6 @@ pub struct ConversationStartupFailure {
     pub message: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit: Option<ConversationAgentExit>,
-}
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationAgentExit {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub code: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub signal: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1887,7 +1880,7 @@ pub struct ConversationReceiptResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<ConversationCommandOutcome>,
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationSelectionErrorDetails {
     pub selection_outcome: ConversationSelectionOutcome,
@@ -1922,7 +1915,7 @@ impl ConversationPermissionSelectionState {
         }
     }
 }
-#[derive(Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationPermissionAnswerErrorDetails {
     pub selection_state: ConversationPermissionSelectionState,
@@ -2565,7 +2558,10 @@ pub struct ConversationSubscribeParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationSubscribeListParams {
+pub struct ConversationFollowListParams {
+    pub follow_id: FollowId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<FollowPlace>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived: Option<bool>,
 }
@@ -2588,13 +2584,59 @@ pub struct ConversationViewed {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ConversationListed {
-    pub subscription_id: ConversationSubscriptionId,
-    pub replace: bool,
-    pub conversations: Vec<ConversationSummary>,
-    pub removed: Vec<String>,
-    pub complete: bool,
+pub struct ConversationRow {
+    pub conversation_id: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub title: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub preview: Option<String>,
+    pub created_at_ms: u64,
+    pub updated_at_ms: u64,
+    pub archived: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<OwnerAsk>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationLive {
+    pub conversation_id: String,
+    pub running: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running_since_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<ConversationPlanProgress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub questions: Option<Vec<ConversationQuestionEntry>>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationsLive {
+    pub part: u64,
+    pub of: u64,
     pub server_now_ms: u64,
+    pub conversations: Vec<ConversationLive>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationsShared {
+    pub part: u64,
+    pub of: u64,
+    pub complete: bool,
+    pub conversations: Vec<ConversationSummary>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationListFollowed {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rows: Option<Vec<ConversationRow>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removed: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<ConversationsLive>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared: Option<ConversationsShared>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum ConversationSubscriptionEndReason {
@@ -3453,6 +3495,11 @@ impl VoiceErrorCode {
             Self::DecisionNotWaiting => "decision_not_waiting",
             Self::VoiceGrantUnknown => "voice_grant_unknown",
         }
+    }
+}
+impl nessa_product_values::ErrorCode for VoiceErrorCode {
+    fn code(&self) -> &'static str {
+        self.as_str()
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]

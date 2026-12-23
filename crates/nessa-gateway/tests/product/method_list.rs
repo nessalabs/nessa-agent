@@ -91,7 +91,7 @@ fn spec_contract_001_every_method_once() {
         nessa_contract_people::methods::GroupRenameError::GroupNotFound;
     assert_eq!(refusal.code(), "group_not_found");
     assert_eq!(refusal.details(), None);
-    let unlisted: <nessa_contract_desk::methods::ServerHealth as Method>::Error =
+    let unlisted: <nessa_contract_desk::methods::SessionRefresh as Method>::Error =
         nessa_product_values::UnlistedCode("forbidden");
     assert_eq!(unlisted.code(), "forbidden");
     let answer: <nessa_contract_desk::methods::ServerReopen as Method>::Answer = EmptyResult {};

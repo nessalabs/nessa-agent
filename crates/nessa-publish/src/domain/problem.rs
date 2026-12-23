@@ -1,4 +1,4 @@
-use nessa_cloud_contract::Refusal;
+use nessa_cloud_contract::{ReachedLimit, Refusal};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ServiceProblem {
@@ -62,8 +62,8 @@ pub enum PageProblem {
     PageNotFound,
     ReleaseNotFound,
     AddressTaken,
-    LimitReached,
-    Paused,
+    LimitReached(Option<ReachedLimit>),
+    Paused { for_everyone: Option<bool> },
     Stopped,
     NotLive,
     NotAllowed,
@@ -93,8 +93,8 @@ impl PageProblem {
             Self::PageNotFound => "page_not_found",
             Self::ReleaseNotFound => "release_not_found",
             Self::AddressTaken => "address_taken",
-            Self::LimitReached => "page_limit_reached",
-            Self::Paused => "publishing_paused",
+            Self::LimitReached(_) => "page_limit_reached",
+            Self::Paused { .. } => "publishing_paused",
             Self::Stopped => "page_stopped",
             Self::NotLive => "not_live",
             Self::NotAllowed => "not_allowed",
@@ -131,8 +131,12 @@ impl From<Box<Refusal>> for PageProblem {
             Refusal::UsernameNeeded { .. } => Self::UsernameNeeded,
             Refusal::AddressTaken { .. } => Self::AddressTaken,
             Refusal::TooLarge { .. } => Self::TooLarge,
-            Refusal::LimitReached { .. } | Refusal::OverLimit { .. } => Self::LimitReached,
-            Refusal::Paused { .. } | Refusal::FeaturePaused { .. } => Self::Paused,
+            Refusal::OverLimit { .. } | Refusal::TooManyOpen { .. } => {
+                Self::LimitReached(refusal.reached_limit())
+            }
+            Refusal::FeaturePaused { for_everyone, .. } => Self::Paused {
+                for_everyone: Some(for_everyone),
+            },
             Refusal::PageStopped { .. } => Self::Stopped,
             Refusal::NotLive { .. } => Self::NotLive,
             Refusal::RequestReused { .. } => Self::RequestConflict,
@@ -142,7 +146,6 @@ impl From<Box<Refusal>> for PageProblem {
                 ..Elsewhere::default()
             })),
             Refusal::CursorExpired { .. } | Refusal::InvalidRequest { .. } => Self::InvalidRequest,
-            Refusal::TooManyOpen { .. } => Self::LimitReached,
             Refusal::SlowDown { .. }
             | Refusal::TemporarilyUnavailable { .. }
             | Refusal::ReleaseIncomplete { .. }

@@ -16,7 +16,8 @@ every agent and the transcript stays what was said.
 | Fact | Owner | Kept in |
 | --- | --- | --- |
 | The OpenAI key | `voice::application::VoiceCalls` | the encrypted vault entry `voice-openai-key`; never sent to a window |
-| What a call is told and may call (instructions, tools, transcription, voice) | `voice::domain::session` | code; minted into each call's client secret, so a window cannot widen it |
+| What a call is told and may call (instructions, tools, transcription, voice) | `voice::domain::session` | code; minted into each call's client secret, and Nessa's window keeps to it |
+| Which chat a plugin's call may be about | Cedar's `conversation.act`, asked by `voice.startCall` | the plugin's rights to that chat, and to changing chats at all (`app_call.shape`); the pass goes to the plugin ([APPRIGHT-018](../../design/features/gateway/plugin-rights.md)) |
 | The names of the voice tools | `VoiceToolName` (`protocol/product/v1.json`) | generated for both sides |
 | Where realtime calls are minted and how the window connects | `voice::infrastructure::RealtimeProvider` | OpenAI by default; `NESSA_VOICE_REALTIME` names a file describing a scripted provider (the stress check's fake) |
 | Each key change and each call started | `DurableVoiceAudit` | `<namespace>/conversations/audit/voice`, one private file per record, never the key or a client secret |
@@ -237,7 +238,7 @@ be done on a Mac.
 ## The gateway's key
 
 `voice.status`, `voice.saveKey {key}`, `voice.forgetKey` are
-`credential.manage`; `voice.startCall {conversationId}` is
+`voice.manage`; `voice.startCall {conversationId}` is
 `voice.change`. Cedar admits each by its manifest grant; a call is
 also admitted to its one conversation (read and act there, and it must
 exist, except for the owner starting a new chat by voice), so no call is
@@ -272,9 +273,11 @@ whether one is saved.
 
 ## Checks
 
-- Gateway: `crates/nessa-gateway/tests/voice` — K1–K9 with a scripted provider,
+- Gateway: `crates/nessa-gateway-sessions/src/voice/tests.rs` — K1–K9 with a scripted provider,
   a memory secret and a recording audit, and a caller gone mid-mint; the
-  OpenAI request and answer beside the adapter; the methods at the socket
+  OpenAI request and answer beside the adapter; the handlers over stand-ins
+  (doors, causes, what was recorded) in
+  `crates/nessa-gateway-sessions/tests/voice.rs`; the methods at the socket
   (grants, shapes, no key in any answer) in
   `crates/nessa-gateway/tests/product/socket/voice.rs`.
 - Window: `src/desktop/voice/**/*.test.ts` — V1–V22 on a fake transport and a

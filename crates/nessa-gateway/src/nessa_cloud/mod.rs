@@ -15,6 +15,10 @@ pub mod webhooks;
 mod sign_in_tests;
 
 #[cfg(test)]
+#[path = "../../tests/nessa_cloud/webhooks/mod.rs"]
+mod webhooks_tests;
+
+#[cfg(test)]
 #[path = "../../tests/nessa_cloud/seat.rs"]
 pub(crate) mod seat;
 
@@ -25,9 +29,6 @@ mod directory_tests;
 #[cfg(test)]
 #[path = "../../tests/nessa_cloud/device_introduction.rs"]
 mod device_introduction;
-#[cfg(test)]
-#[path = "../../tests/nessa_cloud/phone_introduction.rs"]
-mod phone_introduction_tests;
 
 #[cfg(test)]
 #[path = "../../tests/nessa_cloud/one_sign_in.rs"]

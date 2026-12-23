@@ -28,6 +28,7 @@ describe("account key API", () => {
     await api.recover({ ...asked, recoveryCode: code })
     await api.devices("after-this")
     await api.removeDevice({ ...asked, deviceId: device, code })
+    await api.signOutDevice({ ...asked, deviceId: device })
     await api.replaceCode({ ...asked, code })
     await api.acceptReplaced({ ...asked, version: 2 })
     await api.setServerAccess({ ...asked, on: true, confirmed: true })
@@ -43,6 +44,7 @@ describe("account key API", () => {
       ["accountKey.recover", { ...asked, recoveryCode: code }],
       ["accountKey.devices", { cursor: "after-this" }],
       ["accountKey.removeDevice", { ...asked, deviceId: device, code }],
+      ["accountKey.signOutDevice", { ...asked, deviceId: device }],
       ["accountKey.replaceCode", { ...asked, code }],
       ["accountKey.acceptReplaced", { ...asked, version: 2 }],
       ["accountKey.setServerAccess", { ...asked, on: true, confirmed: true }],

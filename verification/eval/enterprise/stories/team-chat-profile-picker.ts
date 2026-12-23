@@ -13,6 +13,7 @@ import {
 import { setOrgOpenAiKey, withOpenAiProbe } from "../fake-model-probe.ts"
 import { settleTurn } from "../group-turns.ts"
 import { createTeamProjectInWindow, openTeams, selectTeam } from "../teams-window.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 const UI_TIMEOUT_MS = 15_000
 const LIST_TIMEOUT_MS = 30_000
@@ -45,10 +46,12 @@ async function waitConversationForPrompt(
 ): Promise<string> {
   const found = await waitFor(
     async () => {
-      const listed = await client.conversation.list({})
+      const listed = await client.calls.sessions.list()
       for (const each of listed.conversations) {
         if (each.channelId !== channelId) continue
-        const view = await client.conversation.read(each.conversationId).catch(() => null)
+        const view = await client.calls.sessions
+          .get({ conversationId: each.conversationId })
+          .catch(() => null)
         if (view?.messages.some((message) => message.userText === userText)) {
           return each.conversationId
         }
@@ -82,7 +85,7 @@ export default story(
       const panel = await people.owner.app()
       const base = `tcp-${seed}`
 
-      const agentInfo = (await admin.agents.list()).agents.find(
+      const agentInfo = (await admin.calls.agents.list()).agents.find(
         (each) => each.agent === agents.codex.kind,
       )
       assert.ok(agentInfo?.defaultModel, "gateway offers codex with a default model")
@@ -98,16 +101,16 @@ export default story(
         (mode) => mode.id === "auto",
       )
 
-      const listed = await admin.groups.list()
+      const listed = await admin.calls.organization.listGroups()
       const root = listed.groups.find((each) => each.parentId === null)
       assert.ok(root, "organization has a root group")
       await setOrgOpenAiKey(admin, root.id, `${base}-payer`)
       const teamName = `${base} team`
-      const team = await admin.groups.create(
-        (await admin.groups.list()).revision,
-        root.id,
-        teamName,
-      )
+      const team = await admin.calls.organization.createGroup({
+        revision: (await admin.calls.organization.listGroups()).revision,
+        parentId: root.id,
+        name: teamName,
+      })
 
       const window = await people.owner.window("chromium")
       const { page } = window
@@ -150,9 +153,9 @@ export default story(
 
         const first = await waitFor(
           async () =>
-            (await admin.team.profiles(team.groupId)).profiles.find(
-              (each) => each.name === firstName,
-            ),
+            (
+              await admin.calls.organization.listAgentProfiles({ ownerId: team.groupId })
+            ).profiles.find((each) => each.name === firstName),
           (found) => found !== undefined,
           AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
           `profile ${firstName} to appear in team.profiles`,
@@ -189,9 +192,11 @@ export default story(
           await editSheet.waitFor({ state: "detached", timeout: 10_000 })
           await waitFor(
             async () =>
-              (await admin.team.profiles(team.groupId)).profiles.find(
-                (each) => each.profileId === first.profileId,
-              )?.approvalMode,
+              (
+                await admin.calls.organization.listAgentProfiles({
+                  ownerId: team.groupId,
+                })
+              ).profiles.find((each) => each.profileId === first.profileId)?.approvalMode,
             (mode) => mode === "ask",
             AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
             `profile ${firstName} approvalMode to update to ask`,
@@ -204,7 +209,7 @@ export default story(
         await createTeamProjectInWindow(page, projectName, teamName)
         const channel = await waitFor(
           async () =>
-            (await panel.channels.list()).channels.find(
+            (await everyProject(panel)).channels.find(
               (each) => each.name === projectName,
             ),
           (found) => found !== undefined,
@@ -214,7 +219,8 @@ export default story(
         assert.ok(channel)
 
         const boundTo = async (conversationId: string) =>
-          (await panel.team.profilesFor({ conversationId })).conversationProfileId
+          (await panel.calls.organization.listAgentProfiles({ conversationId }))
+            .conversationProfileId
         const home = () =>
           page.locator("[data-pane-key][data-pane-focused] .workspace-pane-home")
         const field = () => home().locator('textarea[aria-label="Message"]')
@@ -272,15 +278,21 @@ export default story(
         const hookName = `__nessaEvalProfileChoice${seed}`
         await page.exposeFunction(hookName, async (conversationId: string) => {
           try {
-            const { revision } = await admin.team.profiles(team.groupId)
-            const created = await admin.team.saveProfile(revision, {
+            const { revision } = await admin.calls.organization.listAgentProfiles({
+              ownerId: team.groupId,
+            })
+            const created = await admin.calls.organization.saveAgentProfile({
+              revision,
               ownerId: team.groupId,
               name: secondName,
               agent: first.agent,
               model: first.model,
             })
             secondId = created.profileId
-            const choice = await panel.team.setProfile(conversationId, created.profileId)
+            const choice = await panel.calls.sessions.setProfile({
+              conversationId,
+              profileId: created.profileId,
+            })
             if (choice.applied) racedId = conversationId
           } catch (error) {
             raceError = error

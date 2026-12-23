@@ -71,7 +71,7 @@ export default story(
 
       const retried = await waitFor(
         async () => {
-          const current = await client.conversation.read(conversationId)
+          const current = await client.calls.sessions.get({ conversationId })
           const copies = current.messages.filter(
             (each) =>
               each.userText === refusedPrompt && each.executionId !== turn.executionId,

@@ -4,6 +4,7 @@ import type { AgentHandle, PersonClient } from "../../src/api.ts"
 import { macUserAgent } from "../../../../src/desktop/model/keyboard.ts"
 import { waitFor } from "../../src/index.ts"
 import { chatRow } from "./rows.ts"
+import { newChat, sendText } from "../../src/client-steps.ts"
 
 export const LIGHTS_END = 76
 
@@ -103,13 +104,13 @@ export async function createChatInWindow(
   await agent.queueTurn({
     steps: [{ do: "text", chunks: [replyText] }, { do: "end" }],
   })
-  const created = await client.conversation.create({ agent: agent.kind })
-  await client.conversation.submit(
-    client.conversation.prepare(created.conversationId, promptText),
-  )
+  const created = await newChat(client, { agent: agent.kind })
+  await sendText(client, created.conversationId, promptText)
   await waitFor(
     async () => {
-      const view = await client.conversation.read(created.conversationId)
+      const view = await client.calls.sessions.get({
+        conversationId: created.conversationId,
+      })
       return (
         view.messages.at(-1)?.status === "completed" &&
         JSON.stringify(view.messages).includes(replyText)

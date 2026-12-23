@@ -8,17 +8,18 @@ import {
 const CONVERSATION_ID = "11111111-1111-4111-8111-111111111111"
 
 const SAMPLE_HOOK = {
-  hookId: "whk_abc123def456",
+  hookId: "hook_00000000000000000000000000000001",
   label: "GitHub PRs",
   provider: "github" as const,
   conversationId: CONVERSATION_ID,
-  url: "https://eu1.hooks.nessalabs.ai/hooks/whk_abc123def456",
+  url: "https://nessalabs.ai/_api/v1/webhooks/in/preview-address",
   createdAt: 1_750_000_000,
   deliveredCount: 3,
+  needsSigningSecret: false,
 }
 
 describe("Nessa Cloud webhooks API", () => {
-  it("dispatches list, create, revoke, quota, deadLetters, and dismissDeadLetter", async () => {
+  it("dispatches list, create, setSigningSecret, revoke, deadLetters, and dismissDeadLetter", async () => {
     const request = vi.fn(async (method: string) => {
       switch (method) {
         case "nessaCloudHooks.create":
@@ -26,18 +27,6 @@ describe("Nessa Cloud webhooks API", () => {
             hook: SAMPLE_HOOK,
             signingSecret: "a".repeat(64),
             signatureHeader: "x-hub-signature-256",
-          }
-        case "nessaCloudHooks.quota":
-          return {
-            tier: "free",
-            dailyIngestUsed: 12,
-            dailyIngestLimit: 250,
-            dailyEgressUsedBytes: 4096,
-            dailyEgressLimitBytes: 10_485_760,
-            queuedEvents: 0,
-            queuedEventsLimit: 100,
-            queuedBytes: 0,
-            queuedBytesLimit: 5_242_880,
           }
         case "nessaCloudHooks.deadLetters":
         case "nessaCloudHooks.dismissDeadLetter":
@@ -48,8 +37,8 @@ describe("Nessa Cloud webhooks API", () => {
                 hookId: SAMPLE_HOOK.hookId,
                 hookLabel: SAMPLE_HOOK.label,
                 provider: "github",
-                seq: 4,
-                receivedAt: 1_750_000_100,
+                count: 1,
+                at: 1_750_000_100,
                 reason: "invalid_signature",
               },
             ],
@@ -70,8 +59,11 @@ describe("Nessa Cloud webhooks API", () => {
       conversationId: CONVERSATION_ID,
     })
     expect(created.signingSecret).toHaveLength(64)
+    await api.setSigningSecret({
+      hookId: SAMPLE_HOOK.hookId,
+      signingSecret: "whsec_from-the-sender",
+    })
     await api.revoke({ hookId: SAMPLE_HOOK.hookId })
-    await api.quota()
     await api.deadLetters()
     await api.dismissDeadLetter({ id: "dl_1" })
 
@@ -85,8 +77,11 @@ describe("Nessa Cloud webhooks API", () => {
           conversationId: CONVERSATION_ID,
         },
       ],
+      [
+        "nessaCloudHooks.setSigningSecret",
+        { hookId: SAMPLE_HOOK.hookId, signingSecret: "whsec_from-the-sender" },
+      ],
       ["nessaCloudHooks.revoke", { hookId: SAMPLE_HOOK.hookId }],
-      ["nessaCloudHooks.quota", {}],
       ["nessaCloudHooks.deadLetters", {}],
       ["nessaCloudHooks.dismissDeadLetter", { id: "dl_1" }],
     ])
@@ -110,7 +105,7 @@ describe("Nessa Cloud webhooks API", () => {
   it("redacts untrusted RPC error details behind NessaCloudHooksError", async () => {
     const api = createNessaCloudHooksApi({
       request: async () => {
-        throw new NessaRpcError("nessa_cloud_quota_exceeded", "secret-detail", {
+        throw new NessaRpcError("webhooks_paused", "secret-detail", {
           signingSecret: "sensitive-secret",
         })
       },
@@ -125,6 +120,6 @@ describe("Nessa Cloud webhooks API", () => {
     expect(caught).toBeInstanceOf(NessaCloudHooksError)
     expect(String(caught)).not.toContain("sensitive")
     expect(String(caught)).not.toContain("secret-detail")
-    expect(caught).toMatchObject({ refusal: "nessa_cloud_quota_exceeded" })
+    expect(caught).toMatchObject({ refusal: "webhooks_paused" })
   })
 })

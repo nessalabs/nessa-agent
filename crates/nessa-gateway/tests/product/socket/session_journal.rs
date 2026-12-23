@@ -4,12 +4,12 @@ use nessa_auth::application::session::{SessionEnd, SessionEvent, SessionJournal,
 #[derive(Default)]
 pub(super) struct Journal {
     records: std::sync::Mutex<Vec<SessionRecord>>,
-    broken: bool,
+    pub(super) broken: std::sync::atomic::AtomicBool,
 }
 
 impl SessionJournal for Journal {
     fn record(&self, record: SessionRecord) -> nessa_auth::application::ports::PortFuture<'_, ()> {
-        let kept = if self.broken {
+        let kept = if self.broken.load(std::sync::atomic::Ordering::SeqCst) {
             Err(AccessError::Unavailable)
         } else {
             self.records.lock().unwrap().push(record);
@@ -185,7 +185,7 @@ async fn a_refused_sign_in_is_journaled_only_when_the_proof_named_a_credential()
 #[tokio::test]
 async fn a_session_whose_entry_cannot_be_journaled_does_not_open() {
     let journal = Arc::new(Journal {
-        broken: true,
+        broken: true.into(),
         ..Journal::default()
     });
     let (socket, mut peer) = test_socket(None);

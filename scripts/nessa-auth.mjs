@@ -94,6 +94,19 @@ async function readIssueInput(path) {
   }
 }
 
+async function everyCredential(organization) {
+  const credentials = []
+  const outdated = new Set()
+  let after
+  do {
+    const page = await organization.listCredentials(after === undefined ? {} : { after })
+    credentials.push(...page.credentials)
+    for (const id of page.outdated ?? []) outdated.add(id)
+    after = page.next
+  } while (after !== undefined)
+  return { credentials, outdated: [...outdated] }
+}
+
 async function main() {
   const { NessaClient } = await import("@nessa/client")
   const { command, subject, values } = argumentsFor(process.argv.slice(2))
@@ -129,29 +142,29 @@ async function main() {
       auth: { credential },
     })
 
+    const { organization } = client.calls
     try {
       if (command === "list") {
-        console.log(JSON.stringify(await client.credentials.list(), null, 2))
+        console.log(JSON.stringify(await everyCredential(organization), null, 2))
         return
       }
       if (command === "revoke") {
         if (!subject) throw new Error(`credential ID is required\n${usage()}`)
-        console.log(
-          JSON.stringify(
-            await client.credentials.revoke(
-              subject,
-              values.get("request-id") ?? randomUUID(),
-            ),
-            null,
-            2,
-          ),
+        const requestId = values.get("request-id") ?? randomUUID()
+        const revoked = await organization.revokeCredential(
+          { credentialId: subject },
+          { requestId },
         )
+        console.log(JSON.stringify({ ...revoked, requestId }, null, 2))
         return
       }
 
-      const input = await readIssueInput(required(values, "input"))
-      console.error(`requestId: ${input.requestId}`)
-      const result = await client.credentials.issue(input)
+      const { requestId, ...input } = await readIssueInput(required(values, "input"))
+      console.error(`requestId: ${requestId}`)
+      const result = {
+        ...(await organization.issueCredential(input, { requestId })),
+        requestId,
+      }
       if ("secret" in result) {
         try {
           await secretFile.writeFile(`${result.secret}\n`, "utf8")

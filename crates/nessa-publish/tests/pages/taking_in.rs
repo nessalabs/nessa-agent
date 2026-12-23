@@ -1,15 +1,15 @@
 use crate::support::*;
-use nessa_cloud_contract::{Mode, Page, PageAccess, PageRole, PageStanding, ReleaseContent};
+use nessa_cloud_contract::{PageReach, PageRole, PageStanding, ReleaseContent};
 use nessa_publish::{
     application::{
         Builder, Builders, Caller, LedgerUnavailable, Outcome, PageAct, PageView, ReleaseAsk,
         Restore, SetAccess, TakeIn,
     },
-    domain::PageProblem,
+    domain::{Access, Page, PageProblem},
     infrastructure::stand_in::{Fault, Operation},
 };
 
-fn take(request: &str, view: &PageView, artifact: &str, access: Mode) -> TakeIn {
+fn take(request: &str, view: &PageView, artifact: &str, access: PageReach) -> TakeIn {
     TakeIn {
         request: request.to_owned(),
         page: view.page.page.clone(),
@@ -19,7 +19,7 @@ fn take(request: &str, view: &PageView, artifact: &str, access: Mode) -> TakeIn 
     }
 }
 
-async fn somebody_elses(access: PageAccess, role: PageRole) -> (Fixture, PageView) {
+async fn somebody_elses(access: Access, role: PageRole) -> (Fixture, PageView) {
     let fixture = fixture();
     let view = fixture.published("planner", access).await;
     let page = &view.page.page;
@@ -33,7 +33,7 @@ async fn somebody_elses(access: PageAccess, role: PageRole) -> (Fixture, PageVie
     (fixture, view)
 }
 
-async fn mode(fixture: &Fixture, view: &PageView) -> Mode {
+async fn mode(fixture: &Fixture, view: &PageView) -> PageReach {
     fixture
         .world
         .ledger
@@ -41,7 +41,7 @@ async fn mode(fixture: &Fixture, view: &PageView) -> Mode {
         .await
         .unwrap()
         .unwrap()
-        .mode
+        .reach
 }
 
 #[tokio::test]
@@ -57,7 +57,7 @@ async fn spec_pagepub_017_a_builder_publishes_the_page_they_took_in() {
         fixture.pages.publish(&caller(), &update).await,
         Err(PageProblem::PageNotFound)
     );
-    let taken = take("request_take", &view, "theirs", Mode::Public);
+    let taken = take("request_take", &view, "theirs", PageReach::Public);
     assert_eq!(
         fixture.pages.take_in(&caller(), &taken).await.unwrap(),
         "theirs"
@@ -76,10 +76,15 @@ async fn spec_pagepub_017_a_builder_publishes_the_page_they_took_in() {
 #[tokio::test]
 async fn spec_pagepub_017_a_page_is_open_only_when_the_person_saw_it_open() {
     for (now, access, kept) in [
-        (public("trip"), Mode::Public, Mode::Public),
-        (public("trip"), Mode::Private, Mode::Private),
-        (PageAccess::Private, Mode::Public, Mode::Private),
-        (PageAccess::Private, Mode::Private, Mode::Private),
+        (public("trip"), PageReach::Public, PageReach::Public),
+        (public("trip"), PageReach::Private, PageReach::Private),
+        (Access::Private, PageReach::Public, PageReach::Private),
+        (Access::Private, PageReach::Private, PageReach::Private),
+        (Access::Link, PageReach::Link, PageReach::Link),
+        (Access::Link, PageReach::Public, PageReach::Private),
+        (Access::Link, PageReach::Private, PageReach::Private),
+        (public("trip"), PageReach::Link, PageReach::Private),
+        (Access::Private, PageReach::Link, PageReach::Private),
     ] {
         let (fixture, view) = somebody_elses(now.clone(), PageRole::Build).await;
         let taken = take("request_take", &view, "photo", access);
@@ -91,15 +96,15 @@ async fn spec_pagepub_017_a_page_is_open_only_when_the_person_saw_it_open() {
 #[tokio::test]
 async fn spec_pagepub_017_what_the_builder_saw_last_counts() {
     let (fixture, view) = somebody_elses(public("trip"), PageRole::Build).await;
-    let open = take("request_open", &view, "theirs", Mode::Public);
-    let closed = take("request_closed", &view, "theirs", Mode::Private);
+    let open = take("request_open", &view, "theirs", PageReach::Public);
+    let closed = take("request_closed", &view, "theirs", PageReach::Private);
     fixture.pages.take_in(&caller(), &open).await.unwrap();
     fixture.pages.take_in(&caller(), &closed).await.unwrap();
-    assert_eq!(mode(&fixture, &view).await, Mode::Private);
+    assert_eq!(mode(&fixture, &view).await, PageReach::Private);
     fixture.pages.take_in(&caller(), &open).await.unwrap();
-    assert_eq!(mode(&fixture, &view).await, Mode::Private);
+    assert_eq!(mode(&fixture, &view).await, PageReach::Private);
     let reused = TakeIn {
-        access: Mode::Private,
+        access: PageReach::Private,
         ..open
     };
     assert_eq!(
@@ -111,23 +116,23 @@ async fn spec_pagepub_017_what_the_builder_saw_last_counts() {
 #[tokio::test]
 async fn spec_pagepub_017_the_owners_own_choice_stays() {
     let fixture = fixture();
-    let view = fixture.published("plan", PageAccess::Private).await;
+    let view = fixture.published("plan", Access::Private).await;
     fixture
         .cloud
-        .set_mode_elsewhere(&view.page.page, public("trip"));
-    let taken = take("request_take", &view, "other", Mode::Public);
+        .set_access_elsewhere(&view.page.page, public("trip"));
+    let taken = take("request_take", &view, "other", PageReach::Public);
     assert_eq!(
         fixture.pages.take_in(&caller(), &taken).await.unwrap(),
         "plan"
     );
-    assert_eq!(mode(&fixture, &view).await, Mode::Private);
+    assert_eq!(mode(&fixture, &view).await, PageReach::Private);
 }
 
 #[tokio::test]
 async fn spec_pagepub_017_a_page_has_one_artifact() {
     let (fixture, view) = somebody_elses(public("trip"), PageRole::Build).await;
-    let one = take("request_one", &view, "one", Mode::Public);
-    let two = take("request_two", &view, "two", Mode::Public);
+    let one = take("request_one", &view, "one", PageReach::Public);
+    let two = take("request_two", &view, "two", PageReach::Public);
     let caller = caller();
     let (first, second) = tokio::join!(
         fixture.pages.take_in(&caller, &one),
@@ -142,7 +147,7 @@ async fn spec_pagepub_017_a_page_has_one_artifact() {
         .unwrap();
     let moved = TakeIn {
         instead_of: Some(held),
-        ..take("request_three", &view, "three", Mode::Public)
+        ..take("request_three", &view, "three", PageReach::Public)
     };
     assert_eq!(
         fixture.pages.take_in(&caller, &moved).await.unwrap(),
@@ -150,7 +155,7 @@ async fn spec_pagepub_017_a_page_has_one_artifact() {
     );
     let other = TakeIn {
         page: "page_other".to_owned(),
-        ..take("request_four", &view, "three", Mode::Public)
+        ..take("request_four", &view, "three", PageReach::Public)
     };
     assert!(fixture.pages.take_in(&caller, &other).await.is_err());
 }
@@ -162,7 +167,7 @@ async fn spec_pagepub_017_taking_in_is_recorded_before_and_after() {
     for _ in 0..3 {
         fixture.cloud.next(Operation::Live, Fault::NeverSent);
     }
-    let taken = take("request_take", &view, "theirs", Mode::Public);
+    let taken = take("request_take", &view, "theirs", PageReach::Public);
     assert_eq!(
         fixture.pages.take_in(&caller(), &taken).await,
         Err(PageProblem::Unavailable)
@@ -186,7 +191,7 @@ async fn spec_pagepub_017_taking_in_is_recorded_before_and_after() {
     assert!(kept.iter().all(|record| record.act
         == PageAct::TakeIn {
             artifact: "theirs".to_owned(),
-            access: Mode::Public
+            access: PageReach::Public
         }));
 }
 
@@ -470,9 +475,9 @@ async fn spec_pagepub_019_nothing_goes_live_without_what_is_live() {
 
 #[tokio::test]
 async fn spec_pagepub_017_a_builder_locks_with_the_owners_key() {
-    let (mut fixture, view) = somebody_elses(PageAccess::Private, PageRole::Build).await;
+    let (mut fixture, view) = somebody_elses(Access::Private, PageRole::Build).await;
     let page = &view.page.page;
-    let taken = take("request_take", &view, "planner", Mode::Private);
+    let taken = take("request_take", &view, "planner", PageReach::Private);
     fixture.pages.take_in(&caller(), &taken).await.unwrap();
     fixture.builds_with(Others {
         has_live: true,
@@ -489,6 +494,29 @@ async fn spec_pagepub_017_a_builder_locks_with_the_owners_key() {
         panic!("sent open");
     };
     assert_eq!(used, key(&format!("{}_of_user_ana", view.page.room)));
+}
+
+#[tokio::test]
+async fn spec_pagepub_017_a_builder_locks_with_the_key_in_the_link() {
+    let (mut fixture, view) = somebody_elses(Access::Link, PageRole::Build).await;
+    let page = &view.page.page;
+    let taken = take("request_take", &view, "planner", PageReach::Link);
+    fixture.pages.take_in(&caller(), &taken).await.unwrap();
+    fixture.builds_with(Others {
+        has_live: true,
+        holds: None,
+    });
+    fixture.restart();
+    let release = fixture
+        .pages
+        .make_release(&caller(), &draft_of(&view, 2))
+        .await
+        .unwrap();
+    let made = fixture.cloud.release(page, &release).unwrap();
+    let ReleaseContent::Private { key: used, .. } = made.content else {
+        panic!("sent open");
+    };
+    assert_eq!(used, link_key(page, view.page.revision - 2));
 }
 
 #[tokio::test]
@@ -510,7 +538,7 @@ async fn spec_pagepub_010_a_live_version_somebody_else_made_moves_once_it_is_her
         .unwrap();
     let private = SetAccess {
         ask: ask("request_access", &view),
-        access: PageAccess::Private,
+        access: Access::Private,
     };
     for (holds, answer) in [
         (None, Err(PageProblem::ArtifactNotFound)),

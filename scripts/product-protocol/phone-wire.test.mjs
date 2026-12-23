@@ -145,13 +145,13 @@ test("phone methods name their precise parameter, admission owners and lane", ()
   })
   assert.deepEqual(methods["phone.authorize"], {
     params: "PhoneAuthorizeParams",
-    grant: "credential.manage",
+    grant: "machines.manage",
     lane: "requests",
     result: "PhoneAuthorizationStatus",
   })
   assert.deepEqual(methods["phone.status"], {
     params: "PhoneStatusParams",
-    grant: "credential.manage",
+    grant: "machines.manage",
     lane: "requests",
     result: "PhoneAuthorizationStatus",
   })

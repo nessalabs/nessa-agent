@@ -1,3 +1,4 @@
+import { flatShape } from "./error-details.mjs"
 import { answeredWithin } from "./time-limits.mjs"
 
 const promises = ["safe", "remembered", "once"]
@@ -9,6 +10,7 @@ const fields = [
   "proofs",
   "requestIdOf",
   "errors",
+  "anyErrorDetails",
   "answeredWithin",
 ]
 const endingVerb = /^(delete|remove|revoke|cancel|close|end|deny)([A-Z]|$)/
@@ -21,13 +23,24 @@ export function methodFacts({
   names,
   sharedErrors,
   errorEnums,
+  errorGroups = {},
   timeLimits,
 }) {
+  const taken = new Set()
+  const inFull = (errors, refuse) =>
+    errors.flatMap((entry) => {
+      if (typeof entry === "string") return [entry]
+      const { group, ...rest } = entry ?? {}
+      if (!Object.hasOwn(errorGroups, group) || Object.keys(rest).length > 0)
+        refuse(`${JSON.stringify(entry)} is neither a code nor one of the errorGroups`)
+      taken.add(group)
+      return errorGroups[group]
+    })
   const shared = new Set(sharedErrors.map(({ code }) => code))
   for (const method of Object.keys(facts))
     if (!Object.hasOwn(methods, method))
       throw new Error(`Method facts name ${method}, which is not a manifest method`)
-  return Object.fromEntries(
+  const all = Object.fromEntries(
     Object.keys(methods).map((method) => {
       if (!Object.hasOwn(facts, method))
         throw new Error(
@@ -39,15 +52,17 @@ export function methodFacts({
       }
       for (const key of Object.keys(fact))
         if (!fields.includes(key)) refuse(`unknown field ${key}`)
-      const { changes, repeat, guard, ends, proofs, requestIdOf, errors } = fact
+      const { changes, repeat, guard, ends, proofs, requestIdOf } = fact
       if (typeof changes !== "boolean") refuse("changes must be true or false")
       if (!promises.includes(repeat))
         refuse(`repeat must be one of ${promises.join(", ")}`)
       if (changes && Object.hasOwn(hints, method) && hints[method].readOnly)
         refuse("the surface hints call it read-only")
       const own = {}
-      if (errors !== undefined) {
-        if (!Array.isArray(errors) || new Set(errors).size !== errors.length)
+      if (fact.errors !== undefined) {
+        if (!Array.isArray(fact.errors)) refuse("errors must be a list without doubles")
+        const errors = inFull(fact.errors, refuse)
+        if (new Set(errors).size !== errors.length)
           refuse("errors must be a list without doubles")
         const enums = errorEnums[method] ?? []
         const known = enums.flatMap((name) => defs[name].enum)
@@ -59,6 +74,11 @@ export function methodFacts({
             )
         }
         own.errors = errors
+      }
+      const { anyErrorDetails } = fact
+      if (anyErrorDetails !== undefined) {
+        if (own.errors === undefined) refuse("anyErrorDetails go beside listed errors")
+        own.anyErrorDetails = flatShape(anyErrorDetails, defs, refuse)
       }
       const params = methods[method].params
       const takes = params === null ? {} : (defs[params].properties ?? {})
@@ -119,6 +139,9 @@ export function methodFacts({
       ]
     }),
   )
+  for (const group of Object.keys(errorGroups))
+    if (!taken.has(group)) throw new Error(`No method lists the error group ${group}`)
+  return all
 }
 
 export function neverGivenCodes(facts, defs, errorEnums, sharedErrors) {
@@ -153,7 +176,10 @@ export function typescriptMethodRules(facts, { ordinaryMs, travelMs }) {
         errors !== undefined ||
         answeredWithin !== undefined,
     )
-    .map(([method, rule]) => `  ${JSON.stringify(method)}: ${JSON.stringify(rule)},`)
+    .map(
+      ([method, { anyErrorDetails: _, ...rule }]) =>
+        `  ${JSON.stringify(method)}: ${JSON.stringify(rule)},`,
+    )
   return `/** What a caller may do about a method when its answer is lost. */
 export interface ProductMethodRule {
   readonly changes: boolean

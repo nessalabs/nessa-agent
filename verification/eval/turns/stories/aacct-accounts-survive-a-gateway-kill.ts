@@ -21,11 +21,22 @@ export default story(
     },
   },
   async ({ world, people }) => {
-    const accounts = (await people.owner.app()).agentAccounts
-    const work = await accounts.add("codex", "Work", "folder", randomUUID())
-    const home = await accounts.add("codex", "Home", "folder", randomUUID())
-    await accounts.rename("codex", home.id, "Personal", home.revision)
-    await accounts.setDefault("codex", work.id)
+    const accounts = (await people.owner.app()).calls.agents
+    const work = await accounts.addAccount(
+      { agent: "codex", label: "Work", kind: "folder" },
+      { requestId: randomUUID() },
+    )
+    const home = await accounts.addAccount(
+      { agent: "codex", label: "Home", kind: "folder" },
+      { requestId: randomUUID() },
+    )
+    await accounts.renameAccount({
+      agent: "codex",
+      id: home.id,
+      label: "Personal",
+      expectedRevision: home.revision,
+    })
+    await accounts.setAccountDefault({ agent: "codex", id: work.id })
     const folders = await world.records.read<AccountFolder>(ACCOUNT_FOLDERS)
     const workFolder = folders.find((row) => row.value.id === work.id)
     assert.ok(workFolder, `${work.id} has no folder`)
@@ -36,7 +47,7 @@ export default story(
     await world.faults.restart("gateway")
 
     const after = await people.owner.app()
-    const listed = (await after.agentAccounts.list()).accounts
+    const listed = (await after.calls.agents.listAccounts()).accounts
     const mine = listed.filter((row) => row.id === work.id || row.id === home.id)
     assert.equal(mine.length, 2, "the accounts did not survive the kill")
     assert.equal(listed.find((row) => row.id === work.id)?.isDefault, true)

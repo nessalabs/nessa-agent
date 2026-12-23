@@ -18,7 +18,8 @@ sources:
   - crates/nessa-server/src/composition/root.rs
   - crates/nessa-gateway/src/core/shutdown.rs
   - crates/nessa-gateway/src/webhooks/infrastructure/runtime.rs
-  - crates/nessa-gateway/src/product/read_access.rs
+  - crates/nessa-gateway-people/src/chat_grants/changing.rs
+  - crates/nessa-server/src/composition/areas.rs
   - crates/nessa-gateway/src/product/state.rs
   - crates/nessa-server/tests/webhooks/infrastructure/product.rs
   - crates/nessa-conversation/src/application/share_grants.rs

@@ -16,6 +16,7 @@ import {
   selectTeam,
   teamsUi,
 } from "../teams-window.ts"
+import { everyProject } from "../../src/client-steps.ts"
 
 export default story(
   {
@@ -31,7 +32,7 @@ export default story(
   async ({ people, seed, abort }) => {
     const admin = await people.owner.client()
     const panel = await people.owner.app()
-    const before = await admin.groups.list()
+    const before = await admin.calls.organization.listGroups()
     const root = before.groups.find((each) => each.parentId === null)
     assert.ok(root, "the organization has a root group")
 
@@ -55,7 +56,9 @@ export default story(
 
       const team = await waitFor(
         async () =>
-          (await admin.groups.list()).groups.find((each) => each.name === teamName),
+          (await admin.calls.organization.listGroups()).groups.find(
+            (each) => each.name === teamName,
+          ),
         (found) => found !== undefined,
         AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
         `team ${teamName} in the gateway's groups`,
@@ -88,7 +91,7 @@ export default story(
       await openTeams(page, abort)
       await selectTeam(page, teamName)
       const inTeam = async () =>
-        (await panel.channels.ownerChoices()).owners.some(
+        (await panel.calls.organization.listOwners()).owners.some(
           (each) => each.owner.id === team.id,
         )
       await page.getByRole("button", { name: "Add people" }).click({ timeout: 10_000 })
@@ -107,7 +110,9 @@ export default story(
       const youRow = page.locator(teamsUi.item, { hasText: "(you)" }).first()
       await youRow.waitFor({ timeout: 10_000 })
 
-      const originalName = (await admin.groups.members(team.id)).members[0]?.displayName
+      const originalName = (
+        await admin.calls.organization.listGroupMembers({ groupId: team.id })
+      ).members[0]?.displayName
       assert.ok(originalName, "the added member has a display name in the registry")
       const renamedTo = `${originalName.slice(0, 40)} ${teamName.slice(-6)}`
       for (const [from, to] of [
@@ -124,7 +129,9 @@ export default story(
         await field.fill(to)
         await field.press("Enter")
         await waitFor(
-          async () => (await admin.groups.members(team.id)).members[0]?.displayName,
+          async () =>
+            (await admin.calls.organization.listGroupMembers({ groupId: team.id }))
+              .members[0]?.displayName,
           (name) => name === to,
           AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
           `registry display name to become ${to}`,
@@ -141,9 +148,7 @@ export default story(
       await createTeamProjectInWindow(page, projectName, teamName)
       const made = await waitFor(
         async () =>
-          (await panel.channels.list()).channels.find(
-            (each) => each.name === projectName,
-          ),
+          (await everyProject(panel)).channels.find((each) => each.name === projectName),
         (found) => found !== undefined,
         AbortSignal.any([abort, AbortSignal.timeout(15_000)]),
         `project ${projectName} in channels.list`,
@@ -187,7 +192,9 @@ export default story(
       const dialog = page.locator('[data-slot="dialog"]')
       await page.getByText(`${teamName} still owns work`).waitFor({ timeout: 10_000 })
       assert.ok(
-        (await admin.groups.list()).groups.some((each) => each.id === team.id),
+        (await admin.calls.organization.listGroups()).groups.some(
+          (each) => each.id === team.id,
+        ),
         "a team that owns a project is kept when delete is refused",
       )
       assert.ok(
@@ -201,7 +208,7 @@ export default story(
       await move.getByRole("button", { name: /^Move to/ }).click()
       await waitFor(
         async () =>
-          (await panel.channels.list()).channels.find(
+          (await everyProject(panel)).channels.find(
             (each) => each.channelId === made.channelId,
           )?.owner.kind,
         (kind) => kind === "person",
@@ -229,12 +236,14 @@ export default story(
       await deleteSelectedTeam(page)
       await waitFor(
         async () =>
-          !(await admin.groups.list()).groups.some((each) => each.id === team.id),
+          !(await admin.calls.organization.listGroups()).groups.some(
+            (each) => each.id === team.id,
+          ),
         (gone) => gone,
         AbortSignal.any([abort, AbortSignal.timeout(10_000)]),
         "the empty team to be deleted",
       )
-      const after = await admin.groups.list()
+      const after = await admin.calls.organization.listGroups()
       assert.deepEqual(
         after.groups.map((each) => each.id).sort(),
         before.groups.map((each) => each.id).sort(),

@@ -14,9 +14,7 @@
 //! subscription's to keep, by withdrawing it.
 
 use super::super::event_sequence::EventSequence;
-use nessa_product_values::limits::{
-    MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS, MAX_CONNECTION_LIST_SUBSCRIPTIONS,
-};
+use nessa_product_values::limits::MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS;
 use nessa_protocol::protocol::{EventFrame, OutgoingMessage};
 use nessa_timer::clock::Instant;
 use serde_json::Value;
@@ -26,7 +24,6 @@ use tokio::sync::{oneshot, Notify, OwnedSemaphorePermit};
 /// The deadline the writer keeps for a frame, and whether it is the last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::product) enum Deadline {
-    /// A view or list frame: its subscription withdraws it if it is late.
     None,
     /// The subscribe reply: written by then or the socket closes, so a
     /// client is never left without the identity of a live subscription
@@ -113,9 +110,7 @@ impl SubscriptionDeliveries {
     pub fn new(sequence: Arc<EventSequence>) -> Self {
         Self {
             state: Mutex::new(State {
-                slots: Vec::with_capacity(
-                    MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS + MAX_CONNECTION_LIST_SUBSCRIPTIONS,
-                ),
+                slots: Vec::with_capacity(MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS),
                 order: 0,
                 closed: false,
             }),
