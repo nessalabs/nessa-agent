@@ -486,6 +486,8 @@ Keep machine-read directives, required license and generator notices, and
 documentation required by the [SDK API documentation](#sdk-api-documentation)
 rule or a toolchain gate. Do not disable a check to remove a comment it
 requires. Keep required source comments narrowly scoped to that requirement.
+A comment that moves unchanged to another file of its crate, with the code it
+is about, is not a new one, and the check lets it pass.
 This rule applies to new work; remove existing comments in dedicated cleanup
 changes rather than unrelated feature changes. The ESLint rule
 `nessa/no-prose-comments` is enabled for each TypeScript surface once that

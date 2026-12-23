@@ -453,6 +453,41 @@ function addedLines(base, path) {
   return lines
 }
 
+const crateOf = (path) => /^crates\/[^/]+\//u.exec(path)?.[0] ?? null
+
+function removedLines(base, crate) {
+  const fork = execFileSync("git", ["merge-base", base, "HEAD"], {
+    encoding: "utf8",
+  }).trim()
+  const diff = execFileSync(
+    "git",
+    ["diff", "--histogram", "-U0", fork, "--", `${crate}*.rs`],
+    { encoding: "utf8", maxBuffer: 1 << 28 },
+  )
+  const lines = new Map()
+  let inHunk = false
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("diff --git ")) inHunk = false
+    else if (line.startsWith("@@ ")) inHunk = true
+    else if (inHunk && line.startsWith("-")) {
+      const text = line.slice(1).trim()
+      lines.set(text, (lines.get(text) ?? 0) + 1)
+    }
+  }
+  return lines
+}
+
+export function withoutMoved(text, lines, removed) {
+  const all = text.split("\n")
+  return lines.filter((line) => {
+    const moved = all[line - 1].trim()
+    const left = removed.get(moved) ?? 0
+    if (left === 0) return true
+    removed.set(moved, left - 1)
+    return false
+  })
+}
+
 export function isDoc(text, [start, end]) {
   const comment = text.slice(start, end)
   if (comment.startsWith("///")) return comment[3] !== "/"
@@ -788,10 +823,17 @@ function main(argv) {
     const baseAt = rest.indexOf("--base")
     if (baseAt !== -1) {
       const base = rest[baseAt + 1]
+      const removedIn = new Map()
       for (const path of changedSources(base)) {
         const text = readFileSync(path, "utf8")
-        for (const line of addedProse(text, path, addedLines(base, path)))
-          failures.push(`${path}:${line}`)
+        const crate = path.endsWith(".rs") ? crateOf(path) : null
+        const found = addedProse(text, path, addedLines(base, path))
+        if (crate && found.length && !removedIn.has(crate))
+          removedIn.set(crate, removedLines(base, crate))
+        const added = crate
+          ? withoutMoved(text, found, removedIn.get(crate) ?? new Map())
+          : found
+        for (const line of added) failures.push(`${path}:${line}`)
       }
     }
     for (const path of cleanFiles()) {
