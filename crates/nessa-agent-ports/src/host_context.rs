@@ -125,9 +125,11 @@ mod tests {
         (inside, entered)
     }
 
+    const FOUR_STEPS_AND_THE_END: usize = 5;
+
     #[tokio::test]
     async fn every_step_runs_inside_what_the_caller_held() {
-        assert_eq!(run(1).await, (vec![true; 3], 4));
+        assert_eq!(run(1).await, (vec![true; 3], FOUR_STEPS_AND_THE_END));
     }
 
     #[test]
@@ -152,8 +154,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_step_runs_once_also_for_a_host_that_forgets_or_repeats_it() {
-        assert_eq!(run(0).await, (vec![false; 3], 4));
-        assert_eq!(run(2).await, (vec![true; 3], 4));
+        assert_eq!(run(0).await, (vec![false; 3], FOUR_STEPS_AND_THE_END));
+        assert_eq!(run(2).await, (vec![true; 3], FOUR_STEPS_AND_THE_END));
     }
 
     #[tokio::test]

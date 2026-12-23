@@ -17,6 +17,7 @@ struct Started {
     /// running turn does before it is released. Weak, so close still ends
     /// the stream by dropping the backend's sender.
     events: Option<mpsc::WeakUnboundedSender<ExecutionEvent>>,
+    caller: Option<&'static str>,
 }
 struct GatedProvider {
     started: mpsc::UnboundedSender<Started>,
@@ -25,6 +26,7 @@ struct GatedProvider {
     saved_before_steering: Mutex<Vec<InvocationRecord>>,
     storage: MemoryStorage,
     closed: AtomicUsize,
+    closed_for: Mutex<Vec<Option<&'static str>>>,
     steering_wait: Mutex<Option<oneshot::Receiver<()>>>,
     steering_started: Notify,
     /// Parked before the steer is recorded, so a test can see the save
@@ -116,6 +118,7 @@ impl ProviderSessionBackend for GatedBackend {
                                 .unwrap()
                                 .as_ref()
                                 .map(mpsc::UnboundedSender::downgrade),
+                            caller: host_context::caller(),
                         })
                         .unwrap();
                     let mut closing = self.closing.subscribe();
@@ -239,6 +242,11 @@ impl ProviderSessionBackend for GatedBackend {
             }
             let result: Result<CloseOutcome, AgentError> = {
                 async move {
+                    self.provider
+                        .closed_for
+                        .lock()
+                        .unwrap()
+                        .push(host_context::caller());
                     self.provider.closed.fetch_add(1, Ordering::SeqCst);
                     self.closing.send_replace(true);
                     // Closing the stream lets execution settle even before its Finished observation.
@@ -270,6 +278,7 @@ fn gated(
         saved_before_steering: Mutex::new(Vec::new()),
         storage: MemoryStorage::default(),
         closed: AtomicUsize::new(0),
+        closed_for: Mutex::default(),
         steering_wait: Mutex::new(None),
         steering_started: Notify::new(),
         hold_before_handoff: Mutex::new(None),

@@ -6,7 +6,7 @@ tokio::task_local! {
     static CALLER: &'static str;
 }
 
-fn caller() -> Option<&'static str> {
+pub(super) fn caller() -> Option<&'static str> {
     CALLER.try_with(|caller| *caller).ok()
 }
 
@@ -34,7 +34,6 @@ impl ExecutionAudit for ToldTo {
             ExecutionAuditRecord::Attachment(_) => "attachment",
             ExecutionAuditRecord::QueueAdmitted(_) => "admitted",
             ExecutionAuditRecord::QueueReordered(_) => "reordered",
-            ExecutionAuditRecord::QueueSettled(_) => "settled",
             _ => "other",
         };
         Box::pin(async move {
@@ -120,23 +119,21 @@ async fn work_for_a_caller_keeps_what_the_host_attached_to_that_caller() {
         ]
     );
 
+    let mut run_for = vec![running.caller];
     complete(running);
     within(first.wait()).await.unwrap();
     for (id, receipt) in [("third", third), ("second", second)] {
-        complete(started(&mut calls, id).await);
+        let running = started(&mut calls, id).await;
+        run_for.push(running.caller);
+        complete(running);
         within(receipt.wait()).await.unwrap();
     }
-    let turns = told.take();
-    assert!(turns.iter().any(|(name, _)| *name == "settled"));
-    assert!(
-        turns.iter().all(|(_, caller)| caller.is_none()),
-        "the runner serves every sender, so its work belongs to none: {turns:?}"
+    assert_eq!(
+        run_for, [None; 3],
+        "whoever's message comes next, the runner serves every sender"
     );
-
     CALLER.scope("closer", agent.close(actor())).await.unwrap();
-    let closing = told.take();
-    assert!(!closing.is_empty());
-    assert!(closing.iter().all(|(_, caller)| *caller == Some("closer")));
+    assert_eq!(*provider.closed_for.lock().unwrap(), [Some("closer")]);
 }
 
 #[tokio::test]
