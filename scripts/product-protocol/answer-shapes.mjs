@@ -53,6 +53,38 @@ const annotations = new Set([
   "x-core-base64-bound",
 ])
 
+export const namedByClient = [
+  "ConversationCatalogueHeadParams",
+  "ConversationCatalogueManifestParams",
+  "ConversationCatalogueResolveParams",
+  "ConversationExpectedSelection",
+  "ConversationPermission",
+  "ConversationQuestion",
+  "ConversationReadAttachmentParams",
+  "ConversationReadTranscriptParams",
+  "ConversationSearchTranscriptParams",
+  "ConversationSelectionErrorDetails",
+  "CopiesFindParams",
+  "DecisionExplainParams",
+  "DecisionForgetNoteParams",
+  "DecisionHelperQueueParams",
+  "DecisionHelperSettingsParams",
+  "DecisionLogParams",
+  "DecisionOverviewParams",
+  "DecisionSetHelperParams",
+  "DecisionShowAnywayParams",
+  "McpRemoteErrorDetails",
+  "McpServersAuditUnavailableDetails",
+  "McpServersConfigTooLargeDetails",
+  "McpServersInvalidDetails",
+  "McpServersRevisionConflictDetails",
+  "McpServersStorageUnavailableDetails",
+  "PageFirst",
+  "PersonInviteParams",
+  "ProjectRulesParams",
+  "RuleChangeParams",
+]
+
 const types = new Set(["object", "array", "string", "integer", "boolean", "null"])
 const subschemaLists = new Set(["allOf", "anyOf", "oneOf"])
 const subschemas = new Set(["items", "not", "if", "then", "else"])
@@ -74,16 +106,7 @@ function names(method, value) {
   return list
 }
 
-/**
- * The method results and event payloads the manifest names, and every
- * schema definition with annotations left out. Params are there so a client
- * can check what it sends too.
- *
- * @param {Record<string, unknown>} definitions
- * @param {Record<string, { params: string | null, result: unknown }>} methods
- * @param {Record<string, string>} events
- */
-export function answerShapes(definitions, methods, events) {
+export function answerShapes(definitions, methods, events, named = namedByClient) {
   const methodResults = {}
   for (const [method, spec] of Object.entries(methods))
     methodResults[method] = names(method, spec.result)
@@ -91,19 +114,19 @@ export function answerShapes(definitions, methods, events) {
   for (const [event, payload] of Object.entries(events))
     eventPayloads[event] = names(event, payload)
   const shapes = {}
-  // Every definition, not only those a result reaches: an answer can carry
-  // JSON of a named shape inside it (a review read in ranges).
   const pending = [
     ...Object.keys(definitions),
     ...Object.values(methods).flatMap((spec) => (spec.params ? [spec.params] : [])),
     ...Object.values(methodResults).flatMap((list) => list ?? []),
     ...Object.values(eventPayloads).flatMap((list) => list ?? []),
   ]
-  const reference = (where, name) => {
+  const references = {}
+  const reference = (from, where, name) => {
     if (!Object.hasOwn(definitions, name)) refuse(where, `unknown schema ${name}`)
+    references[from].push(name)
     pending.push(name)
   }
-  function strip(where, node) {
+  function strip(from, where, node) {
     if (node === null || typeof node !== "object" || Array.isArray(node))
       refuse(where, "a schema must be an object")
     const kept = {}
@@ -113,7 +136,7 @@ export function answerShapes(definitions, methods, events) {
       if (key === "$ref") {
         if (typeof value !== "string" || !value.startsWith("#/$defs/"))
           refuse(where, "only local references are supported")
-        reference(where, value.slice("#/$defs/".length))
+        reference(from, where, value.slice("#/$defs/".length))
         kept[key] = value.slice("#/$defs/".length)
       } else if (key === "properties") {
         if (value === null || typeof value !== "object" || Array.isArray(value))
@@ -121,15 +144,17 @@ export function answerShapes(definitions, methods, events) {
         kept[key] = Object.fromEntries(
           Object.entries(value).map(([name, child]) => [
             name,
-            strip(`${where}.${name}`, child),
+            strip(from, `${where}.${name}`, child),
           ]),
         )
       } else if (subschemaLists.has(key)) {
         if (!Array.isArray(value) || value.length === 0)
           refuse(where, `${key} must be a list of schemas`)
-        kept[key] = value.map((child, index) => strip(`${where}/${key}/${index}`, child))
+        kept[key] = value.map((child, index) =>
+          strip(from, `${where}/${key}/${index}`, child),
+        )
       } else if (subschemas.has(key)) {
-        kept[key] = strip(`${where}/${key}`, value)
+        kept[key] = strip(from, `${where}/${key}`, value)
       } else if (key === "type") {
         const list = Array.isArray(value) ? value : [value]
         if (list.length === 0 || list.some((type) => !types.has(type)))
@@ -155,17 +180,34 @@ export function answerShapes(definitions, methods, events) {
     const name = pending.pop()
     if (Object.hasOwn(shapes, name)) continue
     if (!Object.hasOwn(definitions, name)) refuse(name, "unknown schema")
+    references[name] = []
     shapes[name] = null
-    shapes[name] = strip(name, definitions[name])
+    shapes[name] = strip(name, name, definitions[name])
   }
+  const reached = new Set()
+  const reach = (from) => {
+    const next = [...from]
+    while (next.length) {
+      const name = next.pop()
+      if (reached.has(name)) continue
+      reached.add(name)
+      next.push(...references[name])
+    }
+  }
+  reach(
+    [...Object.values(methodResults), ...Object.values(eventPayloads)].flatMap(
+      (list) => list ?? [],
+    ),
+  )
+  for (const name of named) {
+    if (!Object.hasOwn(shapes, name)) refuse(name, "unknown schema")
+    if (reached.has(name)) refuse(name, "an answer or event already leads to it")
+  }
+  reach(named)
   return {
     methodResults,
     eventPayloads,
-    shapes: Object.fromEntries(
-      Object.keys(shapes)
-        .sort()
-        .map((name) => [name, shapes[name]]),
-    ),
+    shapes: Object.fromEntries([...reached].sort().map((name) => [name, shapes[name]])),
   }
 }
 
@@ -183,7 +225,7 @@ export type ProductShapeKeyword = ${shapeKeywords.map((keyword) => JSON.stringif
 export const productMethodResults: Readonly<Record<string, readonly string[] | null>> = ${JSON.stringify(methodResults)}
 /** The schema definition each product event carries. */
 export const productEventPayloads: Readonly<Record<string, readonly string[] | null>> = ${JSON.stringify(eventPayloads)}
-/** Every schema definition as its JSON text, annotations left out; references name a definition. Parsed on first use (protocol/product-shape.ts). */
+/** The schema definitions an answer or event leads to, and those the client reads by name (namedByClient in scripts/product-protocol/answer-shapes.mjs), as JSON text, annotations left out; references name a definition. Parsed on first use (protocol/product-shape.ts). */
 export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
 ${Object.entries(shapes)
   .map(
