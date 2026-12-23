@@ -982,7 +982,7 @@ mod tests {
             organization: "org".into(),
             principal: "p".into(),
         };
-        let (link, signals) = hub.connect(person.clone());
+        let (link, signals) = hub.connect(person.clone(), 1);
         let opened = link
             .open(
                 OpenRequest {

@@ -3,7 +3,7 @@
 use super::*;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use tokio::sync::{mpsc, watch};
 
@@ -383,7 +383,6 @@ pub struct TerminalHub {
     clock: Arc<dyn TerminalClock>,
     resume: Option<Resume>,
     hub: Mutex<Hub>,
-    next_connection: AtomicU64,
     /// Ticks whenever any list changes, for tests and diagnostics.
     changes: watch::Sender<u64>,
     snapshot_applied: AtomicBool,
@@ -533,7 +532,6 @@ impl TerminalHub {
             clock,
             resume,
             hub: Mutex::new(Hub::default()),
-            next_connection: AtomicU64::new(1),
             changes: watch::channel(0).0,
             snapshot_applied: AtomicBool::new(false),
             adopt_tx: Mutex::new(()),
@@ -742,12 +740,16 @@ impl TerminalHub {
     }
 
     /// A place for one connection: what its views are sent through.
-    pub fn connect(&self, owner: TerminalOwner) -> (TerminalLink, TerminalSignals) {
+    pub fn connect(
+        &self,
+        owner: TerminalOwner,
+        connection: u64,
+    ) -> (TerminalLink, TerminalSignals) {
         let (out, output) = mpsc::channel(CONNECTION_QUEUE);
         let (listed, list_changes) = watch::channel(0);
         let link = TerminalLink {
             hub: self.me.clone(),
-            connection: self.next_connection.fetch_add(1, Ordering::Relaxed),
+            connection,
             owner,
             out,
             listed: Arc::new(listed),
