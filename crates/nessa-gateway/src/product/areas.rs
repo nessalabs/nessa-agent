@@ -66,6 +66,7 @@ answered_by_areas! {
     FolderDelete
     OwnerChoices
     OwnerPeople
+    OwnerTransfer
     PersonRename
     PersonMembership
     PersonInvite
@@ -109,6 +110,8 @@ answered_by_areas! {
     GuestKey
     GuestDial
     GuestHangUp
+    GuestRefresh
+    VisitorStatement
     CredentialIssue
     CredentialIssueWindow
     CredentialList

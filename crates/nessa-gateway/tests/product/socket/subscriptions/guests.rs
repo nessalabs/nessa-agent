@@ -1,7 +1,7 @@
 use super::*;
 use nessa_protocol::product::generated::ShareChatsResult;
 use nessa_gateway_people::{
-    GatewayProver, LinkingArea, NotShared, SharedChats, SharingArea, ThisGateway,
+    GatewayProver, GuestSessionArea, GuestSessions, LinkingArea, NotShared, SharedChats, SharingArea, ThisGateway,
 };
 use crate::conversation::application::{
     ResourceShareChange, ResourceShareTransition, ResourceShares, SharedTarget,
@@ -11,7 +11,7 @@ use nessa_auth::adapters::guest_roster::GuestRoster;
 use nessa_auth::adapters::org_statement::{seal, SignerError, StatementSigner};
 use nessa_auth::adapters::pairing::NativeIdentity;
 use nessa_auth::application::group_admin::{GroupClosure, GroupClosureReader};
-use nessa_auth::application::org_link::{OrgLink, OrgLinkParts};
+use nessa_auth::application::org_link::{OrgLink, OrgLinkParts, OrgLinks};
 use nessa_auth::application::pairing::PrivateKeyMaterial;
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
 use nessa_auth::domain::org_statement::{OrgStatement, StatementBody, StatementKind};
@@ -259,11 +259,24 @@ async fn linked() -> Linked {
         people: fixture.state.owner_phone.purpose.clone(),
     });
     registered.access = Arc::new(RegistryOnly(fixture.state.access.clone()));
+    let sessions = Arc::new(
+        DurableSessionJournal::new(journal.path().join("sessions"), fixture.state.clock.clone())
+            .unwrap(),
+    );
+    let guest_sessions = GuestSessionArea {
+        sessions: Some(Arc::new(GuestSessions {
+            roster: roster.clone(),
+            this_gateway: org.gateway,
+            organization: organization.clone(),
+            audience: fixture.state.audience().clone(),
+            links: Arc::new(HeldLink(fixture.service.clone())),
+            journal: sessions.clone(),
+            clock: fixture.state.clock.clone(),
+        })),
+    };
     let state = registered
-        .with_session_journal(Arc::new(
-            DurableSessionJournal::new(journal.path().join("sessions"), fixture.state.clock.clone())
-                .unwrap(),
-        ))
+        .with_areas(guest_sessions.routes())
+        .with_session_journal(sessions)
         .with_guests(Arc::new(GuestRoutes {
             roster,
             this_gateway: org.gateway,
@@ -276,6 +289,14 @@ async fn linked() -> Linked {
         org,
         journal,
         policy: made.get().unwrap().clone(),
+    }
+}
+
+struct HeldLink(Arc<ConversationService>);
+
+impl OrgLinks for HeldLink {
+    fn current(&self) -> PortFuture<'_, Option<OrgLink>, AccessError> {
+        Box::pin(async move { crate::product::ServiceLinks(&self.0).current().await })
     }
 }
 

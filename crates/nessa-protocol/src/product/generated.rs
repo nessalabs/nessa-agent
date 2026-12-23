@@ -12121,6 +12121,33 @@ impl DirectoryErrorCode {
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum VisitorStatementErrorCode {
+    #[serde(rename = "not_active_member")]
+    NotActiveMember,
+    #[serde(rename = "not_person_session")]
+    NotPersonSession,
+    #[serde(rename = "sharing_in_off")]
+    SharingInOff,
+    #[serde(rename = "target_has_no_origin")]
+    TargetHasNoOrigin,
+    #[serde(rename = "target_not_joined")]
+    TargetNotJoined,
+    #[serde(rename = "view_too_old")]
+    ViewTooOld,
+}
+impl VisitorStatementErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotActiveMember => "not_active_member",
+            Self::NotPersonSession => "not_person_session",
+            Self::SharingInOff => "sharing_in_off",
+            Self::TargetHasNoOrigin => "target_has_no_origin",
+            Self::TargetNotJoined => "target_not_joined",
+            Self::ViewTooOld => "view_too_old",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum DeviceGrantErrorCode {
     #[serde(rename = "capabilities_refused")]
     CapabilitiesRefused,

@@ -9957,7 +9957,7 @@ export const GuestDialErrorCode = {
 } as const
 export type GuestDialErrorCode =
   (typeof GuestDialErrorCode)[keyof typeof GuestDialErrorCode]
-/** Why the gateway refused guest.refresh; the held session is unchanged. not_a_guest: the caller is not a guest session. guest_session_ended: the held session was replaced, released or has ended. statement_*: the statement failed that check (statement_older: not newer than the held one; statement_other_key: for another key or person). */
+/** Why the gateway refused guest.refresh; the held session is unchanged. temporarily_unavailable (shared by every method): the link could not be read or the change not written down. not_a_guest: the caller is not a guest session. guest_session_ended: the held session was replaced, released or has ended. statement_*: the statement failed that check (statement_older: not newer than the held one; statement_other_key: for another key or person). */
 export const GuestErrorCode = {
   InvalidRequest: "invalid_request",
   NotAGuest: "not_a_guest",
@@ -10830,6 +10830,17 @@ export const DirectoryErrorCode = {
 } as const
 export type DirectoryErrorCode =
   (typeof DirectoryErrorCode)[keyof typeof DirectoryErrorCode]
+/** Why this gateway vouches for nobody in visitor.statement; nothing was sealed, and the refusal is written down. not_active_member: the caller is no active member of this organization in the enterprise. not_person_session: only a person's own window may ask. sharing_in_off: this organization takes nothing shared from others. target_has_no_origin: the organization has no address to visit. target_not_joined: toward is not another organization of this enterprise. view_too_old: this gateway holds no enterprise view, or one past its maximum age; ask again. */
+export const VisitorStatementErrorCode = {
+  NotActiveMember: "not_active_member",
+  NotPersonSession: "not_person_session",
+  SharingInOff: "sharing_in_off",
+  TargetHasNoOrigin: "target_has_no_origin",
+  TargetNotJoined: "target_not_joined",
+  ViewTooOld: "view_too_old",
+} as const
+export type VisitorStatementErrorCode =
+  (typeof VisitorStatementErrorCode)[keyof typeof VisitorStatementErrorCode]
 /** Why a chat's grants were not changed or read. capabilities_refused: the policy does not let this party comment or drive; details.policies are the ids of the policies that refused. conversation_deleted: a deleted chat takes no new grant; one can still be taken away. conversation_not_found: the caller has no such chat. conversation_storage_unavailable: the grants could not be read or saved; try again. conversations_not_configured: this gateway runs no chats. share_grant_changed: the grant is no longer at expectedPolicyRevision. share_target_not_paired: the credential is no active paired device, peer gateway or registered webhook of the chat's owner that may read. */
 export const DeviceGrantErrorCode = {
   CapabilitiesRefused: "capabilities_refused",

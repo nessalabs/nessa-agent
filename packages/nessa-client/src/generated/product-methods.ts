@@ -1385,6 +1385,13 @@ export interface ProductMethods {
     params: Omit<OwnerTransferParams, "requestId">
     result: OwnerTransferResult
     requestId: true
+    errors:
+      | "channel_holds_issues"
+      | "channel_request_conflict"
+      | "channel_storage_unavailable"
+      | "conversations_not_configured"
+      | "owner_required"
+      | "profile_not_usable"
   }
   "owner.choices": {
     params: Record<string, never>
@@ -1854,7 +1861,24 @@ export interface ProductMethods {
     result: OrgLinkStatusResult
     errors: "org_link_unavailable"
   }
-  "guest.refresh": { params: GuestRefreshParams; result: GuestRefreshResult }
+  "guest.refresh": {
+    params: GuestRefreshParams
+    result: GuestRefreshResult
+    errors:
+      | "guest_session_ended"
+      | "not_a_guest"
+      | "statement_bad_signature"
+      | "statement_expired"
+      | "statement_malformed"
+      | "statement_not_yet_valid"
+      | "statement_older"
+      | "statement_other_gateway"
+      | "statement_other_key"
+      | "statement_other_organization"
+      | "statement_too_long"
+      | "statement_unknown_signer"
+      | "statement_wrong_kind"
+  }
   "guest.key": {
     params: Record<string, never>
     result: GuestKeyResult
@@ -1883,7 +1907,17 @@ export interface ProductMethods {
     result: EmptyResult
     errors: "guest_unavailable" | "org_not_linked"
   }
-  "visitor.statement": { params: VisitorStatementParams; result: VisitorStatementResult }
+  "visitor.statement": {
+    params: VisitorStatementParams
+    result: VisitorStatementResult
+    errors:
+      | "not_active_member"
+      | "not_person_session"
+      | "sharing_in_off"
+      | "target_has_no_origin"
+      | "target_not_joined"
+      | "view_too_old"
+  }
   "budget.list": { params: Record<string, never>; result: BudgetListResult }
   "budget.set": {
     params: Omit<BudgetSetParams, "requestId">

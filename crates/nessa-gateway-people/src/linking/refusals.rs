@@ -7,24 +7,7 @@ use nessa_protocol::product::methods::{
 };
 
 use super::{NotLinked, VisitRefusal};
-
-macro_rules! statement_code {
-    ($error:ident, $refusal:expr, $older:ident) => {
-        match $refusal {
-            StatementRefusal::Malformed => $error::StatementMalformed,
-            StatementRefusal::BadSignature => $error::StatementBadSignature,
-            StatementRefusal::WrongKind => $error::StatementWrongKind,
-            StatementRefusal::UnknownSigner => $error::StatementUnknownSigner,
-            StatementRefusal::OtherOrganization => $error::StatementOtherOrganization,
-            StatementRefusal::OtherGateway => $error::StatementOtherGateway,
-            StatementRefusal::OtherKey => $error::StatementOtherKey,
-            StatementRefusal::NotYetValid => $error::StatementNotYetValid,
-            StatementRefusal::Expired => $error::StatementExpired,
-            StatementRefusal::TooLong => $error::StatementTooLong,
-            StatementRefusal::Older => $error::$older,
-        }
-    };
-}
+use crate::statement_code::statement_code;
 
 pub(super) fn statement(refusal: StatementRefusal) -> OrgLinkError {
     statement_code!(OrgLinkError, refusal, StatementOlder)

@@ -5493,6 +5493,7 @@
       "guest_unavailable": "unavailable"
     },
     "GuestErrorCode": { "guest_session_ended": "guest_ended" },
+    "VisitorStatementErrorCode": { "not_person_session": "not_a_person" },
     "BudgetErrorCode": {
       "revision_conflict": "revision_moved",
       "budget_capacity": "budget_limit_reached",

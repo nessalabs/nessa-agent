@@ -95,11 +95,6 @@ impl ErrorCode for dto::IssueErrorCode {
         self.as_str()
     }
 }
-impl ErrorCode for dto::GuestErrorCode {
-    fn code(&self) -> &'static str {
-        self.as_str()
-    }
-}
 impl ErrorCode for dto::BudgetErrorCode {
     fn code(&self) -> &'static str {
         self.as_str()
@@ -690,6 +685,28 @@ impl ErrorCode for DirectoryGrantsError {
     fn code(&self) -> &'static str {
         match *self {
             Self::DirectoryUnavailable => "directory_unavailable",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnerTransferError {
+    ChannelHoldsIssues,
+    ChannelRequestConflict,
+    ChannelStorageUnavailable,
+    ConversationsNotConfigured,
+    OwnerRequired,
+    ProfileNotUsable,
+}
+impl ErrorCode for OwnerTransferError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::ChannelHoldsIssues => "channel_holds_issues",
+            Self::ChannelRequestConflict => "channel_request_conflict",
+            Self::ChannelStorageUnavailable => "channel_storage_unavailable",
+            Self::ConversationsNotConfigured => "conversations_not_configured",
+            Self::OwnerRequired => "owner_required",
+            Self::ProfileNotUsable => "profile_not_usable",
         }
     }
 }
@@ -1433,6 +1450,42 @@ impl ErrorCode for OrgLinkStatusError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuestRefreshError {
+    GuestSessionEnded,
+    NotAGuest,
+    StatementBadSignature,
+    StatementExpired,
+    StatementMalformed,
+    StatementNotYetValid,
+    StatementOlder,
+    StatementOtherGateway,
+    StatementOtherKey,
+    StatementOtherOrganization,
+    StatementTooLong,
+    StatementUnknownSigner,
+    StatementWrongKind,
+}
+impl ErrorCode for GuestRefreshError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::GuestSessionEnded => "guest_session_ended",
+            Self::NotAGuest => "not_a_guest",
+            Self::StatementBadSignature => "statement_bad_signature",
+            Self::StatementExpired => "statement_expired",
+            Self::StatementMalformed => "statement_malformed",
+            Self::StatementNotYetValid => "statement_not_yet_valid",
+            Self::StatementOlder => "statement_older",
+            Self::StatementOtherGateway => "statement_other_gateway",
+            Self::StatementOtherKey => "statement_other_key",
+            Self::StatementOtherOrganization => "statement_other_organization",
+            Self::StatementTooLong => "statement_too_long",
+            Self::StatementUnknownSigner => "statement_unknown_signer",
+            Self::StatementWrongKind => "statement_wrong_kind",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuestKeyError {
     GuestUnavailable,
     OrgNotLinked,
@@ -1492,6 +1545,28 @@ impl ErrorCode for GuestHangUpError {
         match *self {
             Self::GuestUnavailable => "guest_unavailable",
             Self::OrgNotLinked => "org_not_linked",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VisitorStatementError {
+    NotActiveMember,
+    NotPersonSession,
+    SharingInOff,
+    TargetHasNoOrigin,
+    TargetNotJoined,
+    ViewTooOld,
+}
+impl ErrorCode for VisitorStatementError {
+    fn code(&self) -> &'static str {
+        match *self {
+            Self::NotActiveMember => "not_active_member",
+            Self::NotPersonSession => "not_person_session",
+            Self::SharingInOff => "sharing_in_off",
+            Self::TargetHasNoOrigin => "target_has_no_origin",
+            Self::TargetNotJoined => "target_not_joined",
+            Self::ViewTooOld => "view_too_old",
         }
     }
 }
@@ -3767,7 +3842,7 @@ impl Method for OwnerTransfer {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::OwnerTransferParams;
     type Answer = dto::OwnerTransferResult;
-    type Error = dto::ChannelErrorCode;
+    type Error = OwnerTransferError;
 }
 pub struct OwnerChoices;
 impl Method for OwnerChoices {
@@ -5352,7 +5427,7 @@ impl Method for GuestRefresh {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::GuestRefreshParams;
     type Answer = dto::GuestRefreshResult;
-    type Error = dto::GuestErrorCode;
+    type Error = GuestRefreshError;
 }
 pub struct GuestKey;
 impl Method for GuestKey {
@@ -5396,7 +5471,7 @@ impl Method for VisitorStatement {
     const ANSWERED_WITHIN: TimeLimit = TimeLimit::Ordinary;
     type Params = dto::VisitorStatementParams;
     type Answer = dto::VisitorStatementResult;
-    type Error = UnlistedCode;
+    type Error = VisitorStatementError;
 }
 pub struct BudgetList;
 impl Method for BudgetList {

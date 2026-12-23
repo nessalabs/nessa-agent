@@ -8,23 +8,19 @@
 //!   (channel.settings, audited) ──▶ { channel }, the same main conversation
 //! channel.setHome ──▶ ConversationService::set_channel_home (channel.settings, audited,
 //!   compare-and-set on the place version, box held by this gateway) ──▶ { channel }
-//! owner.transfer ──▶ registry admission held (no member change, disable or
-//!   group delete lands meanwhile) ──▶ ConversationService::transfer_owner
-//!   (the policy on both owners) ──▶ { from, to, conversations }
 //! ```
 //!
-//! Giving work to a group, by `channel.create` with a group `owner` or by
-//! `owner.transfer`, holds the registry's admission fence from before the
-//! policy reads the caller's closure until the owner is written.
+//! `channel.create` with a group `owner` holds the registry's admission fence
+//! from before the policy reads the caller's closure until the owner is written.
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::conversation::application::{
     ChannelError, ChannelListing, CopyRefusal, DefaultChannel, FolderRefusal, PlacedChannel,
-    SeedChunk, SeedState, TransferredWork,
+    SeedChunk, SeedState,
 };
 use crate::conversation::domain::{
     Channel, ChannelDefaults, ChannelId, ChannelName, ChannelNotes, ChannelPath, ChannelPlace,
-    ChannelRequest, ChannelResources, ChannelTwin, PlaceBox, ProfileId, TwinOf,
+    ChannelRequest, ChannelResources, ChannelTwin, PlaceBox, TwinOf,
 };
 use base64::Engine as _;
 use nessa_auth::application::ports::AccessHold;
@@ -38,7 +34,7 @@ use nessa_protocol::product::generated::{
     ChannelListResult, ChannelPlace as WirePlace, ChannelSetCoordinatorParams,
     ChannelSetCoordinatorResult, ChannelSetDefaultsParams, ChannelSetDefaultsResult,
     ChannelSetHomeParams, ChannelSetHomeResult, ChannelTwin as WireTwin,
-    ChannelTwinOf as WireTwinOf, OwnerTransferParams, OwnerTransferResult, WorkOwner,
+    ChannelTwinOf as WireTwinOf, WorkOwner,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use nessa_session_view::domain::ConversationId;
@@ -121,54 +117,6 @@ pub(super) async fn dispatch(
                 Err(super::issue_source::CreateRefused::Source(code)) => {
                     failure(&frame.id, code.as_str())
                 }
-            }
-        }
-        "owner.transfer" => {
-            let Some((params, work, caller)) =
-                serde_json::from_value::<OwnerTransferParams>(frame.params)
-                    .ok()
-                    .and_then(|params| {
-                        let work = match (&params.channel_id, &params.conversation_id) {
-                            (Some(channel), None) => TransferredWork::Channel(
-                                ChannelId::new(channel).ok().filter(|id| !id.is_default())?,
-                            ),
-                            (None, Some(conversation)) => TransferredWork::Conversation(
-                                ConversationId::new(conversation).ok()?,
-                            ),
-                            _ => return None,
-                        };
-                        let caller =
-                            super::conversation::caller(session, params.request_id.clone());
-                        Some((params, work, caller))
-                    })
-            else {
-                return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
-            };
-            let Some(to) = requested_owner(&whose, Some(&params.to)) else {
-                return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
-            };
-            let profile = match params.profile_id.as_deref().map(ProfileId::new) {
-                None => None,
-                Some(Some(profile)) => Some(profile),
-                Some(None) => return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str()),
-            };
-            let _held = match give_hold(state, session, &to).await {
-                Ok(held) => held,
-                Err(error) => return refused(&frame.id, error),
-            };
-            match service
-                .transfer_owner(&caller, &work, to, profile.as_ref())
-                .await
-            {
-                Ok(moved) => success(
-                    &frame.id,
-                    &OwnerTransferResult {
-                        from: wire_owner(&moved.from),
-                        to: wire_owner(&moved.to),
-                        conversations: u64::try_from(moved.conversations).unwrap_or(u64::MAX),
-                    },
-                ),
-                Err(error) => refused(&frame.id, error),
             }
         }
         "channel.list" => {

@@ -136,6 +136,7 @@ export const methodErrorEnums = {
   ShareErrorCode: ["share."],
   TabErrorCode: ["tab.open"],
   VaultErrorCode: ["vault."],
+  VisitorStatementErrorCode: ["visitor.statement"],
 }
 
 export function errorEnumsByMethod(methods, defs, table = methodErrorEnums) {

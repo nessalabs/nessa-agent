@@ -25619,7 +25619,7 @@
         "statement_too_long",
         "statement_older"
       ],
-      "description": "Why the gateway refused guest.refresh; the held session is unchanged. not_a_guest: the caller is not a guest session. guest_session_ended: the held session was replaced, released or has ended. statement_*: the statement failed that check (statement_older: not newer than the held one; statement_other_key: for another key or person)."
+      "description": "Why the gateway refused guest.refresh; the held session is unchanged. temporarily_unavailable (shared by every method): the link could not be read or the change not written down. not_a_guest: the caller is not a guest session. guest_session_ended: the held session was replaced, released or has ended. statement_*: the statement failed that check (statement_older: not newer than the held one; statement_other_key: for another key or person)."
     },
     "AgentProfile": {
       "type": "object",
@@ -27786,6 +27786,18 @@
         "directory_cursor_stale"
       ],
       "description": "Why the gateway refused a directory method; nothing changed. invalid_request: the query is longer than 128 characters or has control characters, or after is not a cursor a page answered. enterprise_not_configured: this gateway runs no organization link. enterprise_unavailable: the gateway holds no enterprise view yet, or (directory.teams of the caller's own organization) the registry could not be read. forbidden (not in this list, shared by every method): a paired device asked; the directory is for the person's own window. directory_view_too_old: the held view is older than its maximum age, so it may still list people who are no longer findable; the gateway is fetching a newer one, ask again. directory_cursor_stale: the view held now is older than the one the search's first page was read from, or a person the query matches has changed since that view (a rename moves their place in the order), so reading on could repeat or skip them; start the search again without after."
+    },
+    "VisitorStatementErrorCode": {
+      "type": "string",
+      "enum": [
+        "not_active_member",
+        "not_person_session",
+        "sharing_in_off",
+        "target_has_no_origin",
+        "target_not_joined",
+        "view_too_old"
+      ],
+      "description": "Why this gateway vouches for nobody in visitor.statement; nothing was sealed, and the refusal is written down. not_active_member: the caller is no active member of this organization in the enterprise. not_person_session: only a person's own window may ask. sharing_in_off: this organization takes nothing shared from others. target_has_no_origin: the organization has no address to visit. target_not_joined: toward is not another organization of this enterprise. view_too_old: this gateway holds no enterprise view, or one past its maximum age; ask again."
     },
     "DeviceGrantErrorCode": {
       "type": "string",

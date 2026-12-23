@@ -543,7 +543,18 @@
     "workspace.arrange": { "changes": true, "repeat": "once" },
     "workspace.closePane": { "changes": true, "repeat": "once" },
     "channel.create": { "changes": true, "repeat": "once" },
-    "owner.transfer": { "changes": true, "repeat": "once" },
+    "owner.transfer": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "channel_holds_issues",
+        "channel_request_conflict",
+        "channel_storage_unavailable",
+        "conversations_not_configured",
+        "owner_required",
+        "profile_not_usable"
+      ]
+    },
     "owner.choices": { "changes": false, "repeat": "safe", "errors": [] },
     "owner.people": { "changes": false, "repeat": "safe", "errors": [] },
     "channel.list": { "changes": false, "repeat": "safe" },
@@ -984,7 +995,25 @@
       "repeat": "safe",
       "errors": ["org_link_unavailable"]
     },
-    "guest.refresh": { "changes": true, "repeat": "once" },
+    "guest.refresh": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "guest_session_ended",
+        "not_a_guest",
+        "statement_bad_signature",
+        "statement_expired",
+        "statement_malformed",
+        "statement_not_yet_valid",
+        "statement_older",
+        "statement_other_gateway",
+        "statement_other_key",
+        "statement_other_organization",
+        "statement_too_long",
+        "statement_unknown_signer",
+        "statement_wrong_kind"
+      ]
+    },
     "guest.key": {
       "changes": false,
       "repeat": "safe",
@@ -1014,7 +1043,18 @@
       "repeat": "once",
       "errors": ["guest_unavailable", "org_not_linked"]
     },
-    "visitor.statement": { "changes": true, "repeat": "once" },
+    "visitor.statement": {
+      "changes": true,
+      "repeat": "once",
+      "errors": [
+        "not_active_member",
+        "not_person_session",
+        "sharing_in_off",
+        "target_has_no_origin",
+        "target_not_joined",
+        "view_too_old"
+      ]
+    },
     "budget.list": { "changes": false, "repeat": "safe" },
     "budget.set": { "changes": true, "repeat": "safe", "guard": "revision" },
     "budget.remove": { "changes": true, "repeat": "safe", "guard": "revision" },

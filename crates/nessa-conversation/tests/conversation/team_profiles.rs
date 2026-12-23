@@ -721,12 +721,15 @@ async fn half_moved() -> HalfMoved {
     );
     faults.next(RecordsFault::Offline);
     let work = crate::application::TransferredWork::Conversation(chat.clone());
-    assert!(team
+    let cut_short = team
         .stored
         .service
         .transfer_owner(&owner(), &work, to.clone(), None)
-        .await
-        .is_err());
+        .await;
+    assert!(
+        matches!(cut_short, Err(crate::application::ChannelError::Storage)),
+        "{cut_short:?}"
+    );
     assert_eq!(load().await.owner(), &to);
     let moved = HalfMoved {
         team,

@@ -2,8 +2,9 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth::application::group_admin::OwnerWorkStores;
+use nessa_auth::application::org_link::{OrgLink, OrgLinks};
 use nessa_auth::application::org_publication::OrganizationRegistry;
-use nessa_auth::application::ports::Clock;
+use nessa_auth::application::ports::{AccessError, Clock, PortFuture};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{CredentialId, PrincipalId};
 use nessa_conversation::application::{
@@ -23,9 +24,10 @@ use nessa_gateway_frame::{Caller, Routes};
 use nessa_gateway_people::{
     AttestArea, BrowserLoginCodes, ChatGrant, ChatGrants, ChatGrantsArea, ChatRevoke,
     CredentialsArea, EnterpriseArea, EnterpriseOffers, FolderGrants, FoldersArea, GatewayProver,
-    GroupsArea, GuestVisits, LinkingArea, MintedCode, NotMinted, NotShared, OrgAttest,
-    OrgLinkKeeper, OrgPolicyArea, OwnersArea, PeopleArea, Roster, RuleFollower, SharedChats,
-    SharingArea, StillKept, ThisGateway, TunnelSecrets, VisitRefusal, WebhookGrants, WhoReaches,
+    GroupsArea, GuestSessionArea, GuestSessions, GuestVisits, LinkingArea, MintedCode, NotMinted,
+    NotShared, OrgAttest, OrgLinkKeeper, OrgPolicyArea, OwnerTransfers, OwnersArea, PeopleArea,
+    Roster, RuleFollower, SharedChats, SharingArea, SignerSeal, StillKept, ThisGateway,
+    TransferArea, TunnelSecrets, VisitRefusal, Voucher, VouchingArea, WebhookGrants, WhoReaches,
     Withdrawn, WorkShares,
 };
 use nessa_protocol::product::generated::ShareChatsResult;
@@ -108,6 +110,7 @@ pub(super) fn people(
     let own = groups.routes().join(owners.routes()).join(people.routes());
     let own = own.join(enterprise.routes()).join(org_policy.routes());
     let own = own.join(linking.routes());
+    let own = own.join(transfers(product)).join(visits(product));
     let own = own.join(credentials(product));
     let own = own.join(chat_grants(product));
     let own = own.join(sharing.routes());
@@ -146,6 +149,57 @@ pub(super) fn chat_grants(product: &ProductRouteState) -> Routes {
         clock: product.clock.clone(),
     };
     area.routes()
+}
+
+fn transfers(product: &ProductRouteState) -> Routes {
+    let service = product.conversation.service.clone();
+    let area = TransferArea {
+        transfers: service.map(|service| service as Arc<dyn OwnerTransfers>),
+        admission: product.accounts.group_admission.clone(),
+    };
+    area.routes()
+}
+
+fn visits(product: &ProductRouteState) -> Routes {
+    let accounts = &product.accounts;
+    let journal = accounts.sessions.as_ref();
+    let service = product.conversation.service.as_ref();
+    let guests = accounts.guests.as_ref().zip(journal).zip(service);
+    let sessions = guests.map(|((guests, journal), service)| {
+        Arc::new(GuestSessions {
+            roster: guests.roster.clone(),
+            this_gateway: guests.this_gateway,
+            organization: guests.organization.clone(),
+            audience: product.audience().clone(),
+            links: Arc::new(HeldLink(service.clone())),
+            journal: journal.clone(),
+            clock: product.clock.clone(),
+        })
+    });
+    let visitors = accounts.enterprise.as_ref().zip(accounts.visitor.as_ref());
+    let voucher = visitors
+        .zip(journal)
+        .map(|((linked, visitors), journal)| Voucher {
+            linked: linked.clone(),
+            policy: visitors.policy.clone(),
+            seal: Arc::new(SignerSeal(visitors.statement_signer.clone())),
+            journal: journal.clone(),
+        });
+    let vouching = VouchingArea {
+        voucher,
+        clock: product.clock.clone(),
+    };
+    GuestSessionArea { sessions }
+        .routes()
+        .join(vouching.routes())
+}
+
+struct HeldLink(Arc<ConversationService>);
+
+impl OrgLinks for HeldLink {
+    fn current(&self) -> PortFuture<'_, Option<OrgLink>, AccessError> {
+        Box::pin(async move { ServiceLinks(&self.0).current().await })
+    }
 }
 
 struct RegisteredWebhooks {

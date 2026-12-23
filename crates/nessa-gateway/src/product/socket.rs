@@ -1524,8 +1524,7 @@ fn dispatch_authorized<'a>(
         | ProductMethod::ChannelFolderPack
         | ProductMethod::ChannelFolderRead
         | ProductMethod::ChannelFolderSeed
-        | ProductMethod::ChannelIcon
-        | ProductMethod::OwnerTransfer => {
+        | ProductMethod::ChannelIcon => {
             Box::pin(async move { super::channel::dispatch(state, session, frame).await })
         }
         ProductMethod::ProfileList
@@ -1562,12 +1561,6 @@ fn dispatch_authorized<'a>(
             Box::pin(
                 async move { super::model_accounts::dispatch(state, session, method, frame).await },
             )
-        }
-        ProductMethod::GuestRefresh => {
-            Box::pin(async move { super::guest::refresh(state, session, &frame).await })
-        }
-        ProductMethod::VisitorStatement => {
-            Box::pin(async move { super::visitor::handle_vouch(state, session, true, frame).await })
         }
         ProductMethod::AppsTrusted | ProductMethod::AppsUntrust => {
             Box::pin(async move { super::trusted_apps::dispatch(state, session, frame).await })
