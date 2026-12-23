@@ -3,14 +3,12 @@
 // Outside tests, time is read only through nessa_timer::clock and a process is
 // started only by a process adapter (clippy.toml; CODING_STANDARDS.md gate 9).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
-pub mod agents;
 pub mod app;
 pub mod attachments;
 pub mod browser_session;
 pub mod cell;
 pub mod cli;
 pub use nessa_conversation as conversation;
-pub mod compute;
 pub mod core;
 pub use nessa_conversation::desktop_runtime;
 pub mod env;
@@ -38,10 +36,6 @@ use nessa_gateway_desk::terminal;
 pub mod voice;
 pub mod web_app;
 pub mod webhooks;
-
-#[cfg(any(test, feature = "test-support"))]
-#[path = "../tests/agents/support.rs"]
-pub mod agents_test_support;
 
 #[cfg(any(test, feature = "test-support"))]
 pub use nessa_conversation_stores::conversation_test_support;

@@ -20,7 +20,7 @@ sources:
   - "crates/nessa-session-records/src/snapshot/context.rs"
   - "crates/nessa-session-records/src/snapshot/checkpoint.rs"
   - "crates/nessa-acp/src/vendors/claude/sessions/binding.rs"
-  - "crates/nessa-gateway/src/agents/infrastructure/vendors/claude/credentialed.rs"
+  - "crates/nessa-gateway-machines/src/agents/infrastructure/vendors/claude/credentialed.rs"
   - "crates/nessa-agent-ports/tests/application/agent_execution/sessions/context_admiss\
     ion.rs"
   - "crates/nessa-acp/tests/acp/contracts/current_context.rs"

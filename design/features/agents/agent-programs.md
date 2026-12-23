@@ -70,7 +70,7 @@ flowchart LR
 
 | Rule | Check |
 | --- | --- |
-| PROGRAM-001 | `spec_program_001_bound_with_this_start` in `crates/nessa-acp/tests/acp/contracts/programs.rs`; the gateway's side is `spec_program_001_*` in `crates/nessa-gateway/tests/agents/launched_provider.rs` |
+| PROGRAM-001 | `spec_program_001_bound_with_this_start` in `crates/nessa-acp/tests/acp/contracts/programs.rs`; the gateway's side is `spec_program_001_*` in `crates/nessa-gateway-machines/tests/agents/launched_provider.rs` |
 | PROGRAM-002 | `scripts/architecture/agent-programs.test.mjs` |
 | PROGRAM-003 | `scripts/architecture/agent-programs.test.mjs`; `spec_agent_001_registries_match_descriptors` holds the list to the descriptors |
 | PROGRAM-004 | `agent_program_contract` in `crates/nessa-agent-ports/src/agent_execution/providers/contract_tests.rs`, run on the stand-in in `crates/nessa-agent-engine/tests/application/agent_execution/providers/stand_in.rs` and on every program in `crates/nessa-acp/tests/acp/contracts/programs.rs` |

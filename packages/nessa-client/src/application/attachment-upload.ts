@@ -51,8 +51,13 @@ export type AttachmentFailureCode =
   | "unreachable"
   | "unexpected_response"
 
+export type UploadRefusalCode = Exclude<
+  AttachmentFailureCode,
+  "begin_refused" | "aborted" | "unreachable" | "unexpected_response"
+>
+
 /** The codes above that the route itself answers with; the rest are this client's. */
-const uploadRefusals: readonly AttachmentFailureCode[] = [
+const uploadRefusals: readonly UploadRefusalCode[] = [
   "ticket_invalid",
   "size_mismatch",
   "digest_mismatch",
@@ -69,7 +74,7 @@ const uploadRefusals: readonly AttachmentFailureCode[] = [
 ]
 
 /** A refusal code the upload route is known to give, or `unexpected_response`. */
-export function uploadRefusal(body: unknown): AttachmentFailureCode {
+export function uploadRefusal(body: unknown): UploadRefusalCode | "unexpected_response" {
   const code =
     body && typeof body === "object" && !Array.isArray(body)
       ? (body as { code?: unknown }).code

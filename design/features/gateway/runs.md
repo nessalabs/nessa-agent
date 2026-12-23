@@ -47,6 +47,7 @@ sequenceDiagram
 | A call to our cloud | `send_to(service, request)` in that crate |
 | The window makes the id of each request it sends, so an error it gets has the run's id (`NessaRpcError.runId`) | `packages/nessa-client/src/protocol/run-id.ts` |
 | A request's run, over the socket or by HTTP (an upload, the pages of a sign-in), and an outage as its answer | `crates/nessa-gateway/src/product/request_runs.rs` |
+| The run of whoever asked an agent for something | `crates/nessa-conversation/src/application/callers_run.rs` |
 | Error lines and panics | `crates/nessa-gateway/src/core/logging.rs` |
 | Which adapters run | `crates/nessa-server/src/composition/telemetry.rs` |
 
@@ -68,6 +69,12 @@ Whoever begins runs is given a `Runs` by the composition: the requests in
 line, a panic and work without a run can be handed nothing. They use the one the
 process was given, as `tracing` does for the lines themselves.
 
+`nessa-sdk` knows nothing of runs. It has a port for what a host attached to its
+caller, `nessa_agent_ports::host_context`, and takes it along where it starts a task
+for that caller: an agent's start and end, another model, a new order of the queue.
+`callers_run.rs` in `nessa-conversation` answers it with the run. The task that
+works through an agent's queue takes nobody's, because it serves every sender.
+
 **To add an adapter:** implement `Sink` and add it in `composition/telemetry.rs`.
 One that sends anything off this computer is off until the person's
 configuration turns it on.
@@ -80,7 +87,7 @@ records. A fact may be lost and never stops anything.
 | ID | Rule | Check |
 | --- | --- | --- |
 | DEVRUN-001 | A failure names its run, what started it, the part, the step, the problem and the latest 30 steps before it. An answer that refuses is no failure. An answer that is an outage is one, told once, also to a read of records and when a full lane gives it. | `spec_devrun_001_*` |
-| DEVRUN-002 | Work belongs to the run it was given, and to no other. Work without one gets its own. A request that names its run by a well-formed id keeps that id. | `spec_devrun_002_*`; `pnpm architecture` refuses `spawn_blocking` (`blocking-runs.mjs`) |
+| DEVRUN-002 | Work belongs to the run it was given, and to no other. Work without one gets its own. A request that names its run by a well-formed id keeps that id. | `spec_devrun_002_*`; `scheduling::host_context` in `nessa-agent-engine`; `pnpm architecture` refuses `spawn_blocking` (`blocking-runs.mjs`) |
 | DEVRUN-003 | Every call to our cloud carries the run's id as `x-request-id`. A service that isn't reached, is too slow, breaks off or answers 500 or above is a failure of the run. So is a call its caller stopped waiting for after two seconds or more. A call fails once at most. | `spec_devrun_003_*` |
 | DEVRUN-004 | No document or message text, key, password, code, sign-in or link is in a record. A word is written in the program. An id is told only when it looks like one and is shorter than a key. In a path only plain words are told. An error line tells its place in the program, not its words. | `spec_devrun_004_*` |
 | DEVRUN-005 | The records are one private file and the one before it, 4 MiB each. The newest lines are there and whole after any order of short and long lines, restarts and lines cut off. | `spec_devrun_005_*`, every order of 6 steps |
@@ -236,10 +243,10 @@ grep 7K2MQ4RT9XWB ~/.nessa/logs/runs.log
   be looked up, it isn't yet: that answer is a refusal too.
 - A panic while records are read is told in a run of its own, beside the failure of
   the read.
-- The start of an agent, another model for a running one and a new order of its queue
-  are told in runs of their own, one for each step: `nessa-sdk` does them in tasks that
-  don't carry the run. `request` or `conversation` joins them. The same goes for the
-  delivery of a file to an agent, which `delivery` joins.
+- The delivery of a file with a queued message is told in a run of its own, which
+  `delivery` joins: the agent's queue does it, and the queue works for every sender.
+- The start and end of a helper an agent starts itself are told in runs of their own:
+  the coordinator of helpers in `nessa-agent-engine` does them in plain tasks.
 - Who sees a review, and an allowed use of a connector or read of the changes, are not
   told: one comes with every refresh or request, and nothing changes by it. Their
   audit records have them. Nor is where a sandbox connects to, for the same reason.

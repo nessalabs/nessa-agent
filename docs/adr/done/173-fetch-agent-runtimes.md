@@ -235,7 +235,7 @@ The enforcers are [the authenticated gateway dispatcher](../../../crates/nessa-g
 [the shared installer](../../../crates/nessa-agent-install/src/application/install.rs),
 [managed adapter composition](../../../crates/nessa-server/src/composition/managed_adapter.rs),
 [the current-agent resolver](../../../crates/nessa-server/src/composition/current_agent.rs),
-and [Codex status-process cleanup](../../../crates/nessa-gateway/src/agents/infrastructure/codex.rs).
+and [Codex status-process cleanup](../../../crates/nessa-gateway-machines/src/agents/infrastructure/codex.rs).
 The following table connects these diagrams' failure orderings to regression evidence.
 
 ## States and ordering

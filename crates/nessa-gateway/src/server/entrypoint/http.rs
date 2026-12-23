@@ -1,4 +1,4 @@
-use crate::agents::entrypoint::http as agents_handler;
+use super::agents as agents_handler;
 use crate::attachments::http as attachments_handler;
 use crate::browser_session::entrypoint as browser;
 use crate::core::served_origin::BearerOrigin;

@@ -134,6 +134,11 @@ pub mod clock {
     pub use nessa_agent_ports::clock::*;
 }
 
+/// For a host: what it attached to its caller, kept by work the engine starts itself.
+pub mod host_context {
+    pub use nessa_agent_ports::host_context::*;
+}
+
 /// For a host: agent programs over the Agent Client Protocol.
 #[cfg(feature = "acp")]
 pub mod acp {

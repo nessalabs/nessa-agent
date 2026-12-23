@@ -686,11 +686,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-agent-credentials",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-agent-launch",
       "piece": "P"
     },
@@ -841,11 +836,6 @@
     },
     {
       "from": "nessa-gateway",
-      "to": "nessa-keychain",
-      "piece": "P"
-    },
-    {
-      "from": "nessa-gateway",
       "to": "nessa-local-database",
       "piece": "P"
     },
@@ -853,11 +843,6 @@
       "from": "nessa-gateway",
       "to": "nessa-local-storage",
       "piece": "F"
-    },
-    {
-      "from": "nessa-gateway",
-      "to": "nessa-login-shell",
-      "piece": "P"
     },
     {
       "from": "nessa-gateway",
@@ -928,6 +913,18 @@
       "from": "nessa-gateway",
       "to": "nessa-webhooks",
       "piece": "P"
+    },
+    {
+      "from": "nessa-gateway-machines",
+      "to": "nessa-compute",
+      "piece": "P",
+      "movedFrom": "nessa-gateway"
+    },
+    {
+      "from": "nessa-gateway-machines",
+      "to": "nessa-keychain",
+      "piece": "P",
+      "movedFrom": "nessa-gateway"
     }
   ]
 }

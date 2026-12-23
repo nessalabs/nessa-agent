@@ -71,7 +71,7 @@
   {
     "id": "S18d",
     "item": "`native-hooks.json`",
-    "sites": ["crates/nessa-gateway/src/agents/infrastructure/native_hooks.rs"],
+    "sites": ["crates/nessa-gateway-machines/src/agents/infrastructure/native_hooks.rs"],
     "parts": [
       {
         "outcome": "disabled"
@@ -83,7 +83,7 @@
   {
     "id": "S18n",
     "item": "`agent-accounts/agent-accounts.sqlite3`",
-    "sites": ["crates/nessa-gateway/src/agents/infrastructure/accounts/mod.rs"],
+    "sites": ["crates/nessa-gateway-machines/src/agents/infrastructure/accounts/mod.rs"],
     "parts": [
       {
         "outcome": "disabled"
@@ -95,7 +95,7 @@
   {
     "id": "S18o",
     "item": "Agent account leases (in memory)",
-    "sites": ["crates/nessa-gateway/src/agents/application/accounts/admission.rs"],
+    "sites": ["crates/nessa-gateway-machines/src/agents/application/accounts/admission.rs"],
     "parts": [
       {
         "outcome": "replica"
@@ -107,7 +107,7 @@
   {
     "id": "S18q",
     "item": "Installed agent CLI status per agent (in memory, `LocalHostRuntimes`)",
-    "sites": ["crates/nessa-gateway/src/agents/application/local_host_runtimes.rs"],
+    "sites": ["crates/nessa-gateway-machines/src/agents/application/local_host_runtimes.rs"],
     "parts": [
       {
         "outcome": "replica"
@@ -147,7 +147,7 @@
   {
     "id": "S18p",
     "item": "Agent account removals running (in memory)",
-    "sites": ["crates/nessa-gateway/src/agents/application/accounts/removal.rs"],
+    "sites": ["crates/nessa-gateway-machines/src/agents/application/accounts/removal.rs"],
     "parts": [
       {
         "outcome": "replica"
@@ -941,7 +941,7 @@
   {
     "id": "A39",
     "item": "Agent sign-in evidence",
-    "sites": ["crates/nessa-gateway/src/agents/application/sign_in_evidence.rs"],
+    "sites": ["crates/nessa-gateway-machines/src/agents/application/sign_in_evidence.rs"],
     "parts": [
       {
         "outcome": "disabled"
@@ -967,7 +967,7 @@
   {
     "id": "A41",
     "item": "Resolved agent runtimes and their probe generations",
-    "sites": ["crates/nessa-gateway/src/agents/application/local_host_runtimes.rs"],
+    "sites": ["crates/nessa-gateway-machines/src/agents/application/local_host_runtimes.rs"],
     "parts": [
       {
         "outcome": "replica"
@@ -979,7 +979,7 @@
   {
     "id": "A42",
     "item": "Catalog agent sign-in checks and their answers",
-    "sites": ["crates/nessa-gateway/src/agents/application/standard_sign_ins.rs"],
+    "sites": ["crates/nessa-gateway-machines/src/agents/application/standard_sign_ins.rs"],
     "parts": [
       {
         "outcome": "replica"
