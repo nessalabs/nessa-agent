@@ -7,6 +7,7 @@ import {
   sharedPackages,
   viteAliases,
 } from "./scripts/nessa-ui-paths.mjs"
+import { pageClient } from "./src/desktop/widgets/app/sandbox/page-client"
 
 const designSystemLinked = existsSync(resolve("node_modules/@nessa-ui/react"))
 
@@ -31,6 +32,7 @@ const designSystemEditorDependencies = designSystemLinked
   : []
 
 export default defineConfig({
+  plugins: [pageClient(resolve("packages/nessa-client/src/page.ts"))],
   resolve: {
     dedupe: [...sharedPackages],
     // The design system's import paths, from the one table

@@ -82,13 +82,17 @@ export default story(
     const waits = blocks.nth(1)
 
     await prints.locator("[data-run-button]").click()
-    await waitFor(
-      async () =>
-        (await prints.count()) > 0 ? prints.getAttribute("data-run-state") : null,
-      (state) => state === "exited",
+    const first = await waitFor(
+      async () => ({
+        state:
+          (await prints.count()) > 0 ? await prints.getAttribute("data-run-state") : null,
+        refused: await prints.locator(".workspace-run-failure").allInnerTexts(),
+      }),
+      ({ state, refused }) => state === "exited" || refused.length > 0,
       abort,
       "first Run block to exit",
     )
+    assert.deepEqual(first.refused, [], "the first Run was not refused")
 
     const grid = prints.locator('[data-slot="terminal-grid"]')
     await waitFor(

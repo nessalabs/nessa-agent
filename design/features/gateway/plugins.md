@@ -171,11 +171,15 @@ trust tag, and the app then shows under Installed.
   and letting the gateway keep several live credentials per app (it would
   widen PLUGIN-002's one-credential-per-generation).
 - The page names its call as `{jsonrpc: "2.0", id, method: "nessa/call",
-  params: {method, params}}`, `method` an app session method; the answer is
+  params: {method, params, atLeastMs?}}`, `method` an app session method and
+  `atLeastMs` how long the call may take when that is longer than the window
+  would wait; the answer is
   JSON-RPC's `result`, or `error` with code -32000 and the gateway's refusal
   code (or `app_unavailable`, `app_session_closed`, `invalid_request`,
-  `too_many_requests`) as
-  its `message` and `data.code`. The window tells each document the app's
+  `too_many_requests`, `request_too_large`) as
+  its `message` and `data.code`, with the gateway's own `data.message` and
+  `data.details` when it gave them. A page does this through the client Nessa
+  puts in it ([plugin client](plugin-client.md)). The window tells each document the app's
   own project, from `apps.installed`, as `nessa/app-context` `{projectId, view, place}`,
   since an issue call names its project. It tells a document only after that
   document says it listens, `{jsonrpc: "2.0", method: "nessa/ready"}` posted
