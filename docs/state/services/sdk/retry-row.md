@@ -13,9 +13,9 @@ sources:
   - crates/nessa-agent-engine/src/agent_execution/agents/resumption.rs
   - crates/nessa-agent-ports/src/agent_execution/sessions/storage.rs
   - crates/nessa-agent-domain/src/agent_execution/executions/value_objects/resumption.rs
-  - crates/nessa-conversation/src/application/service/resumption.rs
+  - crates/nessa-conversation/src/application/service/sending/resumption.rs
   - crates/nessa-projection/src/projection.rs
-  - crates/nessa-conversation/src/application/service/event_read.rs
+  - crates/nessa-conversation/src/application/service/reading/event_read.rs
   - crates/nessa-gateway/src/product/conversation.rs
   - src/desktop/workspace/model/retry.ts
   - src/desktop/workspace/adapters/gateway/gateway-views.ts

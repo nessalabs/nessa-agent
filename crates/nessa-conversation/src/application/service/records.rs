@@ -16,8 +16,8 @@
 //! (`summary_writes_of_one_conversation_do_not_wait_for_another`).
 
 use super::{
-    handoffs::ForkSeed, mutation::SubmissionPermit, resumption::Retry, team_profiles::ChangedBy,
-    AppReviews, ConversationError, ConversationService,
+    moving::handoffs::ForkSeed, sending::mutation::SubmissionPermit, sending::resumption::Retry,
+    sharing::team_profiles::ChangedBy, AppReviews, ConversationError, ConversationService,
 };
 use nessa_agent_ports::agent_execution::sessions::HandoffIntent;
 use nessa_conversation_core::ConversationId;

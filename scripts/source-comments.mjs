@@ -60,7 +60,7 @@ export const cleanRust = [
   "crates/nessa-host-release/",
   "crates/nessa-login-shell/",
   "crates/nessa-gateway/src/remote_gateways/",
-  "crates/nessa-conversation/src/application/service/host_notes.rs",
+  "crates/nessa-conversation/src/application/service/sending/host_notes.rs",
   "crates/nessa-conversation/src/mcp_servers/owner_ask.rs",
   "crates/nessa-gateway/src/product/docs.rs",
   "crates/nessa-gateway/src/product/issue_source.rs",
