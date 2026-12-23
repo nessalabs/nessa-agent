@@ -8,6 +8,7 @@ use nessa_cloud_contract::{
     LockForServersRequest, MakeArtifactKeyRequest, OwnedKeyPage, Refusal, Refused,
     RemoveArtifactKeyRequest, SaveAccountKeyRequest, ServerLock, ShowApprovalRequest,
 };
+use nessa_telemetry::{send_to, ServiceAnswer};
 use reqwest::{Method, StatusCode};
 use serde::{de::DeserializeOwned, Serialize};
 use url::Url;
@@ -16,6 +17,7 @@ use zeroize::Zeroizing;
 use crate::application::{KeyDirectory, KeyServices, Session, SignedIn};
 use crate::domain::KeyServiceProblem;
 
+const SERVICE: &str = "nessa-pages";
 const MOST_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 const MOST_APPROVAL_PAGES: usize = 10;
 
@@ -115,8 +117,7 @@ impl HttpKeyDirectory {
                 .header("content-type", "application/json")
                 .body(bytes);
         }
-        let response = request
-            .send()
+        let response = send_to(SERVICE, request)
             .await
             .map_err(|_| KeyServiceProblem::Unavailable)?;
         let status = response.status();
@@ -160,7 +161,7 @@ fn read<Answer: DeserializeOwned>(bytes: &[u8]) -> Result<Answer, KeyServiceProb
     serde_json::from_slice(bytes).map_err(|_| KeyServiceProblem::Malformed)
 }
 
-async fn bounded(mut response: reqwest::Response) -> Result<Zeroizing<Vec<u8>>, KeyServiceProblem> {
+async fn bounded(mut response: ServiceAnswer) -> Result<Zeroizing<Vec<u8>>, KeyServiceProblem> {
     let mut bytes = Zeroizing::new(Vec::new());
     while let Some(chunk) = response
         .chunk()

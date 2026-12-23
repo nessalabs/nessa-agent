@@ -3947,6 +3947,7 @@ dependencies = [
  "nessa-cloud-sealing",
  "nessa-local-database",
  "nessa-local-storage",
+ "nessa-telemetry",
  "nessa-timer",
  "nessa-vault",
  "reqwest 0.13.4",
@@ -4484,6 +4485,7 @@ dependencies = [
  "nessa-postgres",
  "nessa-sql",
  "nessa-sync",
+ "nessa-telemetry",
  "nessa-timer",
  "reqwest 0.13.4",
  "ring",
@@ -4739,6 +4741,7 @@ dependencies = [
  "nessa-sql",
  "nessa-ssh-forward",
  "nessa-sync",
+ "nessa-telemetry",
  "nessa-timer",
  "nessa-types",
  "nessa-vault",
@@ -5140,6 +5143,7 @@ dependencies = [
  "nessa-local-storage",
  "nessa-publish",
  "nessa-publish-core",
+ "nessa-telemetry",
  "reqwest 0.13.4",
  "rustls",
  "serde",
@@ -5380,6 +5384,7 @@ dependencies = [
  "nessa-shared-docs",
  "nessa-shared-docs-core",
  "nessa-sync",
+ "nessa-telemetry",
  "nessa-timer",
  "reqwest 0.13.4",
  "ring",
@@ -5445,12 +5450,18 @@ dependencies = [
 name = "nessa-telemetry"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.3.4",
  "nessa-timer",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
+ "reqwest 0.13.4",
  "rustls",
+ "serde_json",
  "sha2 0.10.9",
+ "tempfile",
+ "time",
+ "tokio",
 ]
 
 [[package]]

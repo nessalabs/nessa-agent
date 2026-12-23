@@ -522,7 +522,7 @@ pub(super) async fn sync(
     let session = session.clone();
     let id = frame.id.clone();
     let params = frame.params.clone();
-    tokio::spawn(async move {
+    tokio::spawn(nessa_telemetry::Run::here().carry(async move {
         let probe = state.probe_for(&session).ok_or(UNAVAILABLE)?;
         let operation = Uuid::new_v4();
         let journal =
@@ -548,7 +548,7 @@ pub(super) async fn sync(
             ResultView::Synced(status) => Ok(status),
             _ => Err(UNAVAILABLE),
         }
-    })
+    }))
     .await
     .map_err(|_| UNAVAILABLE)?
 }

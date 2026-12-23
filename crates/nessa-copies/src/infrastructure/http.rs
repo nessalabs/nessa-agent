@@ -7,10 +7,12 @@ use nessa_cloud_contract::{
 };
 use nessa_cloud_sealing::CONTENT_OVERHEAD;
 use nessa_copies_core::files::PART_BYTES;
+use nessa_telemetry::send_to;
 use reqwest::{Method, RequestBuilder, StatusCode};
 use serde::{de::DeserializeOwned, Serialize};
 use std::time::Duration;
 
+const SERVICE: &str = "nessa-pages";
 const MOST_ANSWER_BYTES: usize = 8 * 1024 * 1024;
 const MOST_PART_BYTES: usize = PART_BYTES as usize + CONTENT_OVERHEAD;
 
@@ -104,8 +106,7 @@ fn read<Answer: DeserializeOwned>(bytes: &[u8]) -> Result<Answer, CloudProblem> 
 }
 
 async fn answered(request: RequestBuilder, most: usize) -> Result<Vec<u8>, CloudProblem> {
-    let mut response = request
-        .send()
+    let mut response = send_to(SERVICE, request)
         .await
         .map_err(|_| CloudProblem::Unavailable)?;
     let status = response.status();

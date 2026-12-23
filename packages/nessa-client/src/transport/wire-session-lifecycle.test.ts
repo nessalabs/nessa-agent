@@ -12,12 +12,11 @@ afterEach(() => {
 
 function fixture() {
   const close = vi.fn()
-  const session = new WireSession({
-    readyState: 1,
-    send() {},
-    addEventListener() {},
-    close,
-  } as unknown as WebSocket)
+  let asked = 0
+  const socket = { readyState: 1, send() {}, addEventListener() {}, close }
+  const session = new WireSession(socket as unknown as WebSocket, {
+    newRunId: () => String(++asked),
+  })
   return { session, close }
 }
 

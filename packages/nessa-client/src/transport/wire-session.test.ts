@@ -6,6 +6,11 @@ import { NessaConnectionClosedError } from "../application/connection-closed-err
 import { WireSession } from "./wire-session.js"
 import { bounds, ProductMethod } from "../generated/product.js"
 
+function counted(): () => string {
+  let asked = 0
+  return () => String(++asked)
+}
+
 describe("WireSession", () => {
   /**
    * A floor raises a shorter configured deadline; it must not lower a longer
@@ -27,7 +32,10 @@ describe("WireSession", () => {
       } as unknown as WebSocket
 
       // Raised by the floor: 25 ms configured, 10 s asked for.
-      const raised = new WireSession(socket, { requestTimeoutMs: 25 })
+      const raised = new WireSession(socket, {
+        requestTimeoutMs: 25,
+        newRunId: counted(),
+      })
       const raisedSettled = vi.fn()
       void raised
         .request("conversation.create", {}, { atLeastMs: 10_000 })
@@ -38,7 +46,10 @@ describe("WireSession", () => {
       expect(raisedSettled).toHaveBeenCalledOnce()
 
       // Kept, not lowered: 10 s configured, only 25 ms asked for.
-      const configured = new WireSession(socket, { requestTimeoutMs: 10_000 })
+      const configured = new WireSession(socket, {
+        requestTimeoutMs: 10_000,
+        newRunId: counted(),
+      })
       const configuredSettled = vi.fn()
       void configured
         .request("conversation.create", {}, { atLeastMs: 25 })
@@ -60,7 +71,7 @@ describe("WireSession", () => {
       close: () => {},
     } as unknown as WebSocket
 
-    const session = new WireSession(socket, { requestTimeoutMs: 25 })
+    const session = new WireSession(socket, { requestTimeoutMs: 25, newRunId: counted() })
     await expect(session.request("server.health", {})).rejects.toThrow(
       "request timeout: server.health",
     )
@@ -74,7 +85,7 @@ describe("WireSession", () => {
       close: () => {},
     } as unknown as WebSocket
 
-    const session = new WireSession(socket, { requestTimeoutMs: 25 })
+    const session = new WireSession(socket, { requestTimeoutMs: 25, newRunId: counted() })
     const pending = session.request("connect", {})
     session.dispatchFrame({
       type: "res",
@@ -96,7 +107,10 @@ describe("WireSession", () => {
       close: () => {},
     } as unknown as WebSocket
 
-    const session = new WireSession(socket, { requestTimeoutMs: 500 })
+    const session = new WireSession(socket, {
+      requestTimeoutMs: 500,
+      newRunId: counted(),
+    })
     await expect(session.request("connect", {})).rejects.toThrow("send failed")
     await expect(session.request("connect", {})).rejects.toThrow("send failed")
   })
@@ -109,7 +123,10 @@ describe("WireSession", () => {
       addEventListener: () => {},
       close: () => {},
     } as unknown as WebSocket
-    const session = new WireSession(socket, { requestTimeoutMs: 500 })
+    const session = new WireSession(socket, {
+      requestTimeoutMs: 500,
+      newRunId: counted(),
+    })
     // Each quote is escaped once more in the frame: 2 bytes become 4.
     const quotes = '"'.repeat(bounds.maxRequestFrameBytes / 2)
     const refused = session.request("conversation.send", { text: quotes })
@@ -138,7 +155,10 @@ describe("WireSession", () => {
       close: () => {},
     } as unknown as WebSocket
 
-    const session = new WireSession(socket, { requestTimeoutMs: 500 })
+    const session = new WireSession(socket, {
+      requestTimeoutMs: 500,
+      newRunId: counted(),
+    })
     const pending = session.request("connect", {})
     session.dispatchFrame({
       type: "res",
@@ -151,6 +171,7 @@ describe("WireSession", () => {
     await expect(pending).rejects.toMatchObject({
       code: "unauthorized",
       message: "invalid auth token",
+      runId: "1",
     })
   })
 
@@ -161,7 +182,7 @@ describe("WireSession", () => {
       addEventListener: () => {},
       close: () => {},
     } as unknown as WebSocket
-    const session = new WireSession(socket)
+    const session = new WireSession(socket, { newRunId: counted() })
     const first = session.request("server.health", {})
     const second = session.request("credential.list", {})
 
@@ -184,7 +205,7 @@ describe("WireSession", () => {
       },
       close,
     } as unknown as WebSocket
-    const session = new WireSession(socket)
+    const session = new WireSession(socket, { newRunId: counted() })
     const payload = { content: "x".repeat(bounds.maxOrdinaryResponseBytes) }
     const wire = (id: string) => JSON.stringify({ type: "res", id, ok: true, payload })
     expect(new TextEncoder().encode(wire("1")).length).toBeLessThan(
@@ -212,7 +233,7 @@ describe("WireSession", () => {
       },
       close,
     } as unknown as WebSocket
-    const session = new WireSession(socket)
+    const session = new WireSession(socket, { newRunId: counted() })
     const pending = session.request(ProductMethod.ConversationRecordsPage, {})
     listeners.get("message")?.({
       data: "😀".repeat(Math.floor(bounds.maxRecordResponseBytes / 4) + 1),

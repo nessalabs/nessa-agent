@@ -12,6 +12,7 @@ use nessa_protocol::product::generated::{
     AccountKeyState, AccountKeyStatus, ProductMethod, ProductParams, MAX_RUNTIME_REQUEST_ID_BYTES,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_telemetry::Run;
 use zeroize::Zeroizing;
 
 use super::{
@@ -104,7 +105,9 @@ async fn makes(
     change: Change,
 ) -> Result<StatusView, AccountKeyErrorCode> {
     let keeper = routes.keeper.clone();
-    let changing = tokio::spawn(async move { keeper.change(caller, &request, change).await });
+    let changing = tokio::spawn(
+        Run::here().carry(async move { keeper.change(caller, &request, change).await }),
+    );
     let changed = changing
         .await
         .map_err(|_| AccountKeyErrorCode::AccountKeyStorageUnavailable)?;
