@@ -44,7 +44,11 @@ crates already do this. Copy them; there is no helper crate to depend on.
 [`nessa-secrets`](../../crates/nessa-secrets/src/application/contract_tests.rs)
 is the example: one contract, run on
 [memory, SQLite and Postgres](../../crates/nessa-secrets/tests/contract.rs), and
-in nessa-kms-aws on its key service.
+in nessa-kms-aws on its key service. The session port's
+[contract](../../crates/nessa-agent-engine/src/agent_execution/sessions/contract_tests.rs)
+has a second function for stores that outlive the process. It takes a trait that
+breaks the real medium, so SQLite and Postgres show what an interrupted write
+leaves. Its memory store is in an adapter crate, which runs the contract on it.
 
 When the fake and the real adapter live in the port's own crate, gate the module
 on `any(test, feature = "contract-tests")` instead of naming the crate in its own
