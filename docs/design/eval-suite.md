@@ -279,7 +279,7 @@ const world = await World.start({
   (`GET /.well-known/nessa-identity`) and `hosted.directory` (the provider's
   active memberships and poll counts). Non-owner people (`admin` or `member`)
   are added to the provider's directory, synced by the gateway, and signed in
-  through `@nessa/client`'s `HostedSignIn` PKCE flow before the check starts.
+  through `@nessa/client/internal`'s `HostedSignIn` PKCE flow before the check starts.
 - **Enterprise authority.** `enterprise({ secondOrg, maxAgeMs })` from
   `src/enterprise.ts` is a local gateway plus the enterprise authority
   stand-in (process `enterprise-authority`, binary `nessa-enterprise-eval`,
@@ -326,7 +326,7 @@ const world = await World.start({
   capability).
   `adversarial()` takes a behaviour
   by name; a `detail` is refused until mock-agents reads one.
-  `nessaClient()` loads the same `@nessa/client` module, for the readers it
+  `nessaClient()` loads the same `@nessa/client/internal` module, for the readers it
   exports beside the client (`groupRefusal`, `budgetRefusal`, `NessaRpcError`).
 - **Windows.** `person.window(engine?)` opens the desktop window the gateway
   serves (`--web`, the build `pnpm eval:web` makes) in a Playwright page of

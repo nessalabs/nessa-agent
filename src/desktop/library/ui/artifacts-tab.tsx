@@ -1,4 +1,4 @@
-import { artifactBounds } from "@nessa/client"
+import { artifactBounds } from "@nessa/client/internal"
 import { useMemo, useReducer, useState } from "react"
 import { SearchField } from "@nessa-ui/react/search-field"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"

@@ -1,4 +1,4 @@
-import type { AgentAccountsApi, AgentAccountListResult } from "@nessa/client"
+import type { AgentAccountsApi, AgentAccountListResult } from "@nessa/client/internal"
 import type { SignInAgent } from "../model/recovery"
 
 export type SignInCommand = Awaited<ReturnType<AgentAccountsApi["signInCommand"]>>

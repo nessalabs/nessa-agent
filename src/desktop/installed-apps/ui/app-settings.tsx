@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react"
-import type { InstalledApp } from "@nessa/client"
+import type { InstalledApp } from "@nessa/client/internal"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
 import { installedAppGrants, type InstalledAppGrants } from "../../../host"

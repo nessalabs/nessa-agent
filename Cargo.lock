@@ -4291,7 +4291,6 @@ dependencies = [
  "nessa-auth",
  "nessa-local-database",
  "nessa-local-storage",
- "nessa-protocol",
  "nessa-timer",
  "serde",
  "serde_json",
@@ -4417,6 +4416,7 @@ dependencies = [
  "nessa-routing-core",
  "nessa-session-records",
  "nessa-session-store",
+ "nessa-session-view",
  "nessa-sync",
  "nessa-timer",
  "regex",
@@ -4572,6 +4572,7 @@ dependencies = [
  "nessa-protocol",
  "nessa-publish-core",
  "nessa-sdk",
+ "nessa-session-view",
  "nessa-sql",
  "nessa-sync",
  "nessa-telemetry",
@@ -4629,6 +4630,7 @@ dependencies = [
  "nessa-projection",
  "nessa-protocol",
  "nessa-sdk",
+ "nessa-session-view",
  "nessa-sql",
  "nessa-sync",
  "nessa-telemetry",
@@ -4719,6 +4721,7 @@ dependencies = [
  "nessa-client-core",
  "nessa-local-storage",
  "nessa-protocol",
+ "nessa-session-view",
  "nessa-sync",
  "nessa-timer",
  "serde",
@@ -4749,6 +4752,7 @@ dependencies = [
  "nessa-peer-gateways",
  "nessa-protocol",
  "nessa-routing-core",
+ "nessa-session-view",
  "nessa-telemetry",
  "nessa-timer",
  "serde",
@@ -4929,6 +4933,7 @@ dependencies = [
  "nessa-sandbox",
  "nessa-sdk",
  "nessa-session-records",
+ "nessa-session-view",
  "nessa-shared-docs",
  "nessa-sql",
  "nessa-ssh-forward",
@@ -5087,6 +5092,7 @@ dependencies = [
  "nessa-gateway-sessions",
  "nessa-product-values",
  "nessa-protocol",
+ "nessa-session-view",
  "nessa-types",
  "tokio",
  "uuid",
@@ -5428,6 +5434,7 @@ dependencies = [
  "nessa-client-core",
  "nessa-local-storage",
  "nessa-protocol",
+ "nessa-session-view",
  "nessa-sync",
  "nessa-telemetry",
  "nessa-timer",
@@ -5510,6 +5517,7 @@ dependencies = [
  "nessa-agent-launch",
  "nessa-projection-core",
  "nessa-protocol",
+ "nessa-session-view",
  "nessa-types",
  "serde",
  "serde_json",
@@ -5525,13 +5533,11 @@ version = "0.1.0"
 name = "nessa-protocol"
 version = "0.1.0"
 dependencies = [
- "async-trait",
  "base64 0.22.1",
  "hmac 0.12.1",
  "jsonschema",
  "nessa-agent-launch",
  "nessa-auth",
- "nessa-conversation-core",
  "nessa-local-storage",
  "nessa-product-values",
  "nessa-sync",
@@ -5753,6 +5759,7 @@ dependencies = [
  "nessa-sandbox",
  "nessa-sdk",
  "nessa-secrets",
+ "nessa-session-view",
  "nessa-shared-docs",
  "nessa-sql",
  "nessa-ssh-forward",
@@ -5822,6 +5829,20 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "nessa-session-view"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "nessa-auth-core",
+ "nessa-conversation-core",
+ "nessa-sync",
+ "nessa-types",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

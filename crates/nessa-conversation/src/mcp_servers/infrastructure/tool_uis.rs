@@ -1,8 +1,8 @@
 use crate::application::conversation_session;
 use nessa_projection::McpToolUis;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::mcp_servers::McpDeclaredUis;
 use nessa_sdk::domain::{agent_execution::tools::McpTool, mcp_apps::UiResourceUri};
+use nessa_session_view::domain::ConversationId;
 use std::sync::Arc;
 
 /// The conversation view's tool UI lookup, answered from the tools the

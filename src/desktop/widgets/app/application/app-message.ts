@@ -10,7 +10,7 @@
  * It is here, not in `model/`, because the bounds are the client's: a model
  * imports no client SDK (`scripts/check-architecture.mjs`).
  */
-import { mcpAppRequestProblem } from "@nessa/client"
+import { mcpAppRequestProblem } from "@nessa/client/internal"
 import type { JsonObject } from "../model/json-rpc"
 import { contentText } from "../model/messages"
 

@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it } from "vitest"
-import type { Agent37Status, BoatStatus, Cloud } from "@nessa/client"
+import type { Agent37Status, BoatStatus, Cloud } from "@nessa/client/internal"
 import type { Agent37Gateway } from "../../settings/adapters/agent37-gateway"
 import type { BoatGateway } from "../../settings/adapters/boat-gateway"
 import { Agent37Provider, BoatProvider } from "../../settings/ui/settings-wiring"

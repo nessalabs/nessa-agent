@@ -11,15 +11,15 @@ use crate::conversation_test_support::{
     RecordingFileLinkAudit, RecordingTurnOriginAudit, DELETION_BUDGETS,
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::view::{
-    ConversationLeaseCause, ConversationLeaseState, ConversationMessageStatus,
-};
 use nessa_sdk::application::agent_execution::sessions::{
     CommittedSession, SessionChange, SessionLoad, SessionSaveGeneration, SessionSaveReceipt,
     SessionSaveUnit, SessionStorage, SessionStorageLease, StorageFuture,
 };
 use nessa_sdk::domain::agent_execution::{executions::ExecutionOutcome, sessions::SessionId};
 use nessa_sdk::infrastructure::session_storage::InMemoryStorage;
+use nessa_session_view::view::{
+    ConversationLeaseCause, ConversationLeaseState, ConversationMessageStatus,
+};
 use std::sync::atomic::AtomicU64;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
@@ -311,7 +311,7 @@ impl Fixture {
     }
 
     /// The view a window following the conversation gets, which opens nothing.
-    async fn followed_view(&self) -> nessa_protocol::conversation::view::ConversationView {
+    async fn followed_view(&self) -> nessa_session_view::view::ConversationView {
         let (view, _) = self
             .service
             .read_at(self.id.clone(), caller("follow"), ReadOpening::LiveOnly)

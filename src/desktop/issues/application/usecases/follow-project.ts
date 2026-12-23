@@ -3,7 +3,7 @@ import {
   type IssueChangesFrame,
   type IssueCountsFrame,
   type SubscriptionEnd,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { detailNeedsRead, frameFit } from "../../model/issue-copy"
 import { childRowsNeedRead } from "../../model/sub-issues"
 import { isEveryProject } from "../../model/feed-key"

@@ -4,7 +4,7 @@ import type {
   Cloud,
   CloudApi,
   CloudChoice,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 /** Narrow settings dependency. The key is passed directly to the
  * authenticated client and is never retained in the workspace store or
  * browser storage. */

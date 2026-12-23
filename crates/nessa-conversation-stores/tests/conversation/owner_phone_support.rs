@@ -267,7 +267,7 @@ impl crate::application::OwnerPhoneReceiverAuthority for ActualHolding {
             dyn std::future::Future<
                     Output = Result<
                         Option<ReceiverBinding>,
-                        nessa_protocol::conversation::read_scope::ReadRefusal,
+                        nessa_session_view::read_scope::ReadRefusal,
                     >,
                 > + Send
                 + 'a,
@@ -282,7 +282,7 @@ impl crate::application::OwnerPhoneReceiverAuthority for ActualHolding {
                     owner_id: purpose.owner().clone(),
                     paired_epoch: purpose.paired_epoch(),
                 })
-                .map_err(|_| nessa_protocol::conversation::read_scope::ReadRefusal::Unverifiable)
+                .map_err(|_| nessa_session_view::read_scope::ReadRefusal::Unverifiable)
         })
     }
 }

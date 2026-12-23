@@ -3,7 +3,7 @@ import {
   NessaConnectionClosedError,
   NessaCredentialUnavailableError,
   NessaRpcError,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { isAuthenticationFailure, isSignedOut } from "./authentication-failure"
 import { SessionHealthError } from "./dev-session"
 it("separates authentication termination from transport and protocol failures", () => {

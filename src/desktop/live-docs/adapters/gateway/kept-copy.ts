@@ -1,4 +1,4 @@
-import type { DocsApi } from "@nessa/client"
+import type { DocsApi } from "@nessa/client/internal"
 import type { Copy, Lock, Place, Shown } from "@nessalabs/nessa-sync-web"
 import type { Keeping } from "../../application/kept"
 import type { Remembered } from "../../model/delivery"

@@ -10,8 +10,8 @@ use nessa_artifacts::{
     domain::{FolderId, Place, ProjectId},
 };
 use nessa_auth::domain::OwnerRef;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
 use nessa_sdk::domain::common::value_objects::MediaType;
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
 
 const APP: &str = "app:person:notes";
 

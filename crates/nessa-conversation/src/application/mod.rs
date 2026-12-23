@@ -14,9 +14,6 @@
 //! EventProgress correlates semantic reader replies with their start/prior
 //! checkpoint before consumers project events or retain cursor evidence.
 //! broadcast observations only prompt refresh and may supply local activity.
-//! The projection, the `ConversationView` it folds into, its `McpToolUis` port
-//! and the read scope checks are `nessa_protocol::conversation`, so a device's
-//! offline `retained_view` folds through the same projection a live read does.
 //! Service -> ConversationAttachments: a message may refer only to images this
 //! conversation uploaded, and closing the conversation lets them go.
 //! Passive read admission -> current auth, durable receiver binding, then

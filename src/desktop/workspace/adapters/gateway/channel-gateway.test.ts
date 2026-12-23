@@ -1,10 +1,10 @@
-import type { AgentsListResult } from "@nessa/client"
+import type { AgentsListResult } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import {
   channelRules as publishedRules,
   NessaRpcError,
   type Channel as WireChannel,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { ChannelCreationError } from "../../application/ports"
 import { channelRules, emptyDraft } from "../../model/channel-draft"
 import { channelGateway } from "./channel-gateway"

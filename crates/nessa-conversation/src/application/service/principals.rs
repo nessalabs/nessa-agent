@@ -28,7 +28,7 @@ use crate::domain::ConversationRefusal;
 use nessa_artifacts::application::ChatArtifacts;
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::commands::CreationFailure;
 use nessa_sdk::application::agent_execution::sessions::SessionSnapshot;
 use std::collections::{HashMap, HashSet};

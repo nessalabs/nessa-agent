@@ -21,7 +21,7 @@ function toldOfCopies(namespace: string): Line[] {
 }
 
 async function refusal(call: Promise<unknown>): Promise<string | undefined> {
-  const { NessaCopiesError } = await import("@nessa/client")
+  const { NessaCopiesError } = await import("@nessa/client/internal")
   return call.then(
     () => assert.fail("the copies must refuse"),
     (cause: unknown) => {

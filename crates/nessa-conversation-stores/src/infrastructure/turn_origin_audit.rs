@@ -139,7 +139,7 @@ mod tests {
     use super::*;
     use crate::application::{Device, SentFrom};
     use nessa_auth::domain::{OrganizationId, PrincipalId};
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_conversation_core::ConversationId;
 
     fn record(origin: Option<TurnOrigin>, request: &str) -> ConversationTurnOriginAuditRecord {
         ConversationTurnOriginAuditRecord {

@@ -3,7 +3,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it } from "vitest"
-import type { IssueEntry } from "@nessa/client"
+import type { IssueEntry } from "@nessa/client/internal"
 import { ClockProvider } from "../../../../clock"
 import {
   followWorkspace,

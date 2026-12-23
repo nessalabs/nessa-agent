@@ -159,7 +159,7 @@ mod tests {
     use super::*;
     use crate::application::ConversationOwnershipState;
     use nessa_auth::domain::{OrganizationId, PrincipalId};
-    use nessa_protocol::conversation::domain::ConversationId;
+    use nessa_conversation_core::ConversationId;
 
     fn creation(observed_at_ms: u64) -> ConversationCreationAuditRecord {
         ConversationCreationAuditRecord {

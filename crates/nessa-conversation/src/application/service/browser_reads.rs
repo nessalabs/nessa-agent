@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nessa_auth::domain::OwnerRef;
-use nessa_protocol::conversation::domain::ConversationApprovalMode;
 use nessa_sdk::application::agent_execution::permissions::{IdlePermissionRules, PermissionRules};
+use nessa_session_view::domain::ConversationApprovalMode;
 use serde_json::Value;
 use tokio::sync::watch;
 
@@ -17,8 +17,8 @@ use crate::application::{
     ConversationError, ConversationFuture, ConversationRepository, ReadReviewShown, RulePrincipal,
 };
 use crate::domain::{ChatAccess, Conversation, GrantInitiator};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::view::ConversationBrowserAsk;
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::view::ConversationBrowserAsk;
 
 pub(super) struct BrowserReadBinding {
     bridge: Arc<dyn BrowserReadBridge>,

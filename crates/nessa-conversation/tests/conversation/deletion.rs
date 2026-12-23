@@ -32,9 +32,6 @@ use crate::{
 };
 use async_trait::async_trait;
 use nessa_auth::application::owner_moves::OwnerMoving;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_protocol::conversation::fence_capture::{FenceCapture, FenceCaptureError};
-use nessa_protocol::conversation::view::ConversationMessageStatus;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::permissions::PermissionCaller;
 use nessa_sdk::application::agent_execution::sessions::{
@@ -45,6 +42,9 @@ use nessa_sdk::{
     application::agent_execution::sessions::StorageFuture,
     infrastructure::session_storage::{InMemoryStorage, RecordStorage},
 };
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::fence_capture::{FenceCapture, FenceCaptureError};
+use nessa_session_view::view::ConversationMessageStatus;
 use std::{
     collections::{BTreeMap, VecDeque},
     path::{Path, PathBuf},

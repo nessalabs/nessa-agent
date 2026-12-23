@@ -11,7 +11,7 @@ import {
   PairingEnrollee,
   type PairingApi,
   type Stage,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 
 export interface PairingScope {
   readonly pairing: Pick<

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { issueBounds } from "@nessa/client"
+import { issueBounds } from "@nessa/client/internal"
 import {
   fitBytes,
   gatewayText,

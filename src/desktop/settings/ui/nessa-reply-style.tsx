@@ -1,4 +1,4 @@
-import type { ReplyStyleChoice, ReplyStyleRole } from "@nessa/client"
+import type { ReplyStyleChoice, ReplyStyleRole } from "@nessa/client/internal"
 import { useReplyValues } from "./environment-context"
 import { EnvironmentUnread, readingStatus } from "./environment-notes"
 import { replyStyleRoles, RoleRow } from "./reply-style-control"

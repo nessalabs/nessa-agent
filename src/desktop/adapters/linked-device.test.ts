@@ -1,4 +1,4 @@
-import { ownerPhonePermissions } from "@nessa/client"
+import { ownerPhonePermissions } from "@nessa/client/internal"
 import { expect, it } from "vitest"
 import { outsidePrincipal } from "../installed-apps/model/outside-keys"
 import { linkedDeviceOf } from "./linked-device"

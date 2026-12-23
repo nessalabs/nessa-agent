@@ -7,8 +7,8 @@ use crate::mcp_servers::owner_ask::{parse, supplied};
 use nessa_artifacts::domain::{
     ArtifactCommentLimits, CommentAuthor, CommentAuthorKind, CommentId, CommentReply, CommentText,
 };
+use nessa_conversation_core::ConversationId;
 use nessa_docs_core::edits::{TextEdit, MAX_EDITS};
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_sdk::application::agent_execution::sessions::ArtifactId;
 use serde::Deserialize;
 use serde_json::{json, Value};

@@ -4,7 +4,7 @@ import type {
   IssueFeedSubscription,
   NessaClient,
   SubscriptionEnd,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 
 export type Followed = {
   readonly subscription: IssueFeedSubscription

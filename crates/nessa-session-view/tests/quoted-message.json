@@ -1,5 +1,5 @@
 {
-  "about": "Messages with <chat-quote> blocks, as the desktop writes them (src/desktop/workspace/model/quoted-selections.ts) and the gateway reads them for titles and previews (nessa-protocol quoted_message.rs). Both tests check this file.",
+  "about": "Messages with <chat-quote> blocks, as the desktop writes them (src/desktop/workspace/model/quoted-selections.ts) and the gateway reads them for titles and previews (nessa-session-view quoted_message.rs). Both tests check this file.",
   "cases": [
     {
       "text": "<chat-quote>\n> The cache lives in memory\n\nIs that safe?\n</chat-quote>\n\nPlease check.",

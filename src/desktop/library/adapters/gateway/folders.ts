@@ -4,7 +4,7 @@ import {
   type ArtifactFolder,
   type ArtifactPlace,
   type LibraryApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { cloudChangesMs, type Follow } from "../../../cloud/adapters/gateway/follow"
 import {
   CloudRefused,

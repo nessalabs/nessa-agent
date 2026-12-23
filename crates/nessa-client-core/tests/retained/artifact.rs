@@ -10,8 +10,8 @@ use crate::read_only_sync::application::held_file::{
 use crate::read_only_sync::application::{GatewayError, HeldFileRefusal};
 use crate::read_only_sync::domain::HeldRange;
 use nessa_agent_domain::common::value_objects::Sha256Digest;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
+use nessa_session_view::domain::ConversationId;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::Write;

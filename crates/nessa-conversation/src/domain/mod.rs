@@ -5,8 +5,6 @@
 //! `ConversationDeletion`, by which the access policy refuses everyone but
 //! the owner from then on. The tombstone also carries how far the deletion got, and
 //! the domain decides which progress is possible and which request decided it.
-//! The conversation's identity, its summary and the catalogue stream identity
-//! are `nessa_protocol::conversation::domain`, read by gateway and device alike.
 //! The gateway's command configuration, the facts the command policy reads,
 //! is [`CommandPolicy`]. What a share of it lets a paired party do is its
 //! [`ShareAccess`], whose Drive policy names the hosts its turns may run

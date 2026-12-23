@@ -1,4 +1,4 @@
-import { NessaRpcError, type AppReview } from "@nessa/client"
+import { NessaRpcError, type AppReview } from "@nessa/client/internal"
 import {
   handInstalledAppCredential,
   installedAppGrants,

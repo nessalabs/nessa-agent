@@ -31,8 +31,8 @@ use nessa_auth::application::{
     ports::AccessError,
 };
 use nessa_auth::domain::{AppNamespace, Owner, OwnerRef, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationApprovalMode;
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
+use nessa_session_view::domain::ConversationApprovalMode;
 use nessa_types::app_identity::ExtensionAppId;
 use std::sync::Arc;
 

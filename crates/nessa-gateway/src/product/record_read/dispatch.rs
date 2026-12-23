@@ -11,9 +11,10 @@ use crate::conversation::application::{
     RecordReadValue,
 };
 use nessa_auth::application::{authorization::AuthorizeAction, session::AuthenticatedSession};
-use nessa_protocol::conversation::{domain::ConversationId, read_scope::ReadRefusal};
 use nessa_protocol::product::passive_read::{decode_epoch, ReadEncodeError, ReadWireError};
 use nessa_protocol::product::record_read;
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::read_scope::ReadRefusal;
 
 use nessa_protocol::product::generated::{
     ConversationRecordsHeadParams, ConversationRecordsPageParams,

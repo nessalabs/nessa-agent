@@ -17,7 +17,6 @@ use nessa_device_client::{JoinedRetainedRoute, NativeSession};
 use nessa_local_database::rusqlite::{params, Connection, OpenFlags};
 use nessa_protocol::{
     clock::Clock,
-    conversation::domain::ConversationId,
     pairing::{
         wire::{
             decode_reply, encode_request, NativePairingReply, NativePairingRequest,
@@ -31,6 +30,7 @@ use nessa_protocol::{
     },
     relay::RelayAddress,
 };
+use nessa_session_view::domain::ConversationId;
 use nessa_sync::replication::{
     application::{Access, RecordHeadSource, RecordSource, ScopeAuthorizer, SourceError},
     domain::{CapabilitySupport, Page, PageRequest, Scope, SourceHead},

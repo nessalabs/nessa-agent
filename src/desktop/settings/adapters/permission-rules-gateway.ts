@@ -3,7 +3,7 @@
  * client lists them and revokes one. A rule is one tool in one workspace.
  * Who may list or revoke is the gateway's to say, by its answers.
  */
-import type { AppsApi, ConversationApi, PermissionRule } from "@nessa/client"
+import type { AppsApi, ConversationApi, PermissionRule } from "@nessa/client/internal"
 
 /** What Settings asks of the window's gateway client. */
 export interface PermissionRulesClient {

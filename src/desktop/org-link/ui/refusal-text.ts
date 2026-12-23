@@ -1,4 +1,4 @@
-import { orgLinkRefusal, orgRefusal } from "@nessa/client"
+import { orgLinkRefusal, orgRefusal } from "@nessa/client/internal"
 
 const retry = "That didn't go through. Try again."
 

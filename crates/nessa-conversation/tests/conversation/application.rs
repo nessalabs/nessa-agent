@@ -22,17 +22,8 @@ use crate::{
     domain::{Conversation, ConversationDeletion},
 };
 use nessa_auth::application::owner_moves::OwnerMoving;
-use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationModelId};
-use nessa_protocol::conversation::view::{
-    ConversationApprovalModeChangeStatus, ConversationDisposition, ConversationLifecyclePhase,
-    ConversationList, ConversationMessageStatus, ConversationStartupFailureCode,
-    ConversationTranscriptState, ConversationView,
-};
+use nessa_conversation_core::ConversationId;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
-use nessa_protocol::{
-    agents::AgentId,
-    conversation::domain::{ConversationId, ConversationSummary, ConversationTitle},
-};
 use nessa_sdk::application::agent_execution::permissions::PermissionCaller;
 use nessa_sdk::application::agent_execution::providers::ApprovalMode as ProviderApprovalMode;
 use nessa_sdk::application::agent_execution::providers::HarnessHostIdentity;
@@ -46,6 +37,14 @@ use nessa_sdk::{
         permissions::PermissionAuthorityError,
     },
 };
+use nessa_session_view::domain::{ConversationApprovalMode, ConversationModelId};
+use nessa_session_view::domain::{ConversationSummary, ConversationTitle};
+use nessa_session_view::view::{
+    ConversationApprovalModeChangeStatus, ConversationDisposition, ConversationLifecyclePhase,
+    ConversationList, ConversationMessageStatus, ConversationStartupFailureCode,
+    ConversationTranscriptState, ConversationView,
+};
+use nessa_types::agents::AgentId;
 use std::time::Duration;
 
 #[test]
@@ -2330,7 +2329,7 @@ async fn key_of(service: &ConversationService, id: &ConversationId, permission: 
 async fn shown_reviews(
     service: &ConversationService,
     id: &ConversationId,
-) -> Vec<nessa_protocol::conversation::view::ConversationPermission> {
+) -> Vec<nessa_session_view::view::ConversationPermission> {
     let view = service
         .read(id.clone(), caller("panel", "listed"))
         .await
@@ -5321,7 +5320,7 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
             .unwrap();
         assert_eq!(
             view.lifecycle.phase,
-            nessa_protocol::conversation::view::ConversationLifecyclePhase::Absent
+            nessa_session_view::view::ConversationLifecyclePhase::Absent
         );
     }
     assert!(matches!(

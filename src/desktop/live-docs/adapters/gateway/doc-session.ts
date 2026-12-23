@@ -5,7 +5,7 @@ import {
   NessaDocError,
   type DocPerson as WirePerson,
   type DocsApi,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { Aside, Batch, Lock, Outbox, Place } from "@nessalabs/nessa-sync-web"
 import type { Keeping } from "../../application/kept"
 import type { DocSession, DocSessionListener, Lost } from "../../application/ports"

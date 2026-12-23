@@ -1,18 +1,13 @@
-//! `update_plan`: the agent's plan, drawn natively in the chat's composer
-//! tray. This handler is the plan's one authority: it checks the plan with
-//! `nessa_protocol::conversation::plan::checked` and records the accepted
-//! plan in the conversation's saved history, which the view reads.
-//!
 //! ```text
 //! update_plan ──admit──▶ checked ──agent_record_plan──▶ SessionSnapshot::plan ──▶ view.plan
 //! ```
 use crate::application::{AgentToolRequest, ConversationService};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::plan::{
+use nessa_conversation_core::ConversationId;
+use nessa_sdk::application::agent_execution::sessions::PlanSteps;
+use nessa_session_view::plan::{
     self, ConversationPlanStatus, ConversationPlanStep, MAX_PLAN_STEPS, MAX_PLAN_TEXT_CHARS,
     PLAN_TOOL,
 };
-use nessa_sdk::application::agent_execution::sessions::PlanSteps;
 use serde_json::{json, Value};
 use tokio::sync::watch;
 

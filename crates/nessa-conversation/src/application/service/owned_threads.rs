@@ -15,8 +15,6 @@ use super::{
 use crate::domain::ChannelId;
 use async_trait::async_trait;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
-use nessa_protocol::agents::AgentId;
-use nessa_protocol::conversation::domain::ConversationApprovalMode;
 use nessa_sdk::application::agent_execution::agents::{owed_turn_ids, Agent, OwnedLifetime};
 use nessa_sdk::application::agent_execution::commands::{
     CreationFailure, CreationReceipt, CreationStorage, CreationTaskFault, MutationFailure,
@@ -35,6 +33,8 @@ use nessa_sdk::domain::agent_execution::subagents::{
     LifetimeCause, LifetimeState, OwnershipError, OwnershipSnapshot, PhysicalFact, PolicyRead,
     SpawnBinding, SpawnOrigin, SpawnProgress, SpawnRequestId, TaskReceiptId, MAX_READ_PAGE,
 };
+use nessa_session_view::domain::ConversationApprovalMode;
+use nessa_types::agents::AgentId;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, Weak};

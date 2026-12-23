@@ -43,8 +43,6 @@ use crate::conversation::domain::{ShareAccess, ToolChoice, ToolPolicy, ToolPrese
 use crate::webhooks::application::{AdmitDelivery, ShareWebhookConversation};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{CredentialId, PrincipalId};
-use nessa_protocol::conversation::domain::ConversationId;
-use nessa_protocol::conversation::read_scope::ReadRefusal;
 use nessa_protocol::product::generated::{
     action_for_method, ConversationCapability, ConversationMutationResult, ConversationShare,
     ConversationShareParams, ConversationShareResult, ConversationSharesCursor,
@@ -57,6 +55,8 @@ use nessa_sdk::domain::agent_execution::{
     executions::{ExecutionId, GrantInitiator, Initiation},
     permissions::PermissionId,
 };
+use nessa_session_view::domain::ConversationId;
+use nessa_session_view::read_scope::ReadRefusal;
 use nessa_types::permissions::WORK;
 
 /// The paired receiver this session is bound to, when it is paired.

@@ -1,5 +1,5 @@
-import type { IssueGithubRefresh, IssueReadGithubResult } from "@nessa/client"
-import { NessaRpcError } from "@nessa/client"
+import type { IssueGithubRefresh, IssueReadGithubResult } from "@nessa/client/internal"
+import { NessaRpcError } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import {
   closedSheet,

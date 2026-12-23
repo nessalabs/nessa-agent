@@ -1,4 +1,4 @@
-import type { IssueStatus } from "@nessa/client"
+import type { IssueStatus } from "@nessa/client/internal"
 import type { IssuesSource } from "../../application/ports"
 import { inMemoryIssues, type InMemoryIssues } from "./in-memory-issues"
 

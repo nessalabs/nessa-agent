@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { NessaRpcError, type ShareView } from "@nessa/client"
+import { NessaRpcError, type ShareView } from "@nessa/client/internal"
 import { lostAccess, sharesGateway, type SharesClient } from "./shares-gateway"
 
 const view = (over: Partial<ShareView> = {}): ShareView =>

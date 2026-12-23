@@ -2,7 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { GithubFeedComment } from "@nessa/client"
+import type { GithubFeedComment } from "@nessa/client/internal"
 import type { GithubFeedGateway } from "../adapters/github-feed-gateway"
 import type { GithubIssueItem } from "../model/github-issues-model"
 import { GithubActivity } from "./github-activity"

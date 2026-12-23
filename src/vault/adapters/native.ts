@@ -13,7 +13,7 @@ import {
   VaultErrorCode,
   VaultState as States,
   VaultPassphraseChangeState,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 let statusRead: Promise<VaultStatus> | undefined
 let commanding: Promise<unknown> | undefined
 /** Native windows share the host's retained child, across onboarding/reloads. */

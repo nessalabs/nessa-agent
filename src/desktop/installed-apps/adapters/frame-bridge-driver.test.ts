@@ -4,7 +4,7 @@ import {
   NessaRequestTooLargeError,
   NessaRpcError,
   NessaSessionUnavailableError,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import {
   appSessions,
   AppSessionClosed,

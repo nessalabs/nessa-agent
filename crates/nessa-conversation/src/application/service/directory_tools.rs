@@ -21,7 +21,7 @@ use crate::domain::{
     DirectoryCapabilities, DirectoryCapability, DirectoryConstraint, DirectoryGrant,
     DirectoryResource, DirectorySubject, DirectorySubjectKind, MAX_DIRECTORY_PATH_BYTES,
 };
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use std::sync::Arc;
 use tokio::sync::watch;

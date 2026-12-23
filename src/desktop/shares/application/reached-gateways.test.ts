@@ -1,4 +1,4 @@
-import type { ConversationSummary } from "@nessa/client"
+import type { ConversationSummary } from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import type { GuestChat } from "../../workspace"
 import type { Share, SharesRead } from "../model/shares"

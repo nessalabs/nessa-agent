@@ -16,7 +16,6 @@ use crate::terminal::{
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::product::generated::{
     TerminalCloseParams, TerminalDetachParams, TerminalForgetSavedParams, TerminalHistoryParams,
     TerminalInputParams, TerminalListResult, TerminalOpenParams, TerminalOpenResult,
@@ -25,6 +24,7 @@ use nessa_protocol::product::generated::{
     MAX_SAVED_TERMINAL_PROGRAMS,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_session_view::domain::ConversationId;
 use serde::de::DeserializeOwned;
 
 /// Answer one `terminal.*` request on the connection that holds `link`.

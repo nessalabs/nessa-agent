@@ -7,7 +7,7 @@ import {
   NessaRpcError,
   type NessaCloudProvider as ProviderId,
   type NessaCloudStatus,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import type { NessaCloudGateway } from "../adapters/nessa-cloud-gateway"
 import {
   NessaCloudRow,

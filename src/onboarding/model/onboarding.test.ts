@@ -1,4 +1,4 @@
-import type { AgentsDescribeResult } from "@nessa/client"
+import type { AgentsDescribeResult } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import described from "../../../protocol/defaults/agents-described.json"
 import {

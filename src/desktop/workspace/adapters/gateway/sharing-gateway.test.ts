@@ -11,7 +11,7 @@ import {
   toolPolicyBounds,
   type ConversationCapability,
   type ConversationSharesResult,
-} from "@nessa/client"
+} from "@nessa/client/internal"
 import { describe, expect, it, vi } from "vitest"
 import { SharingError } from "../../application/ports"
 import {

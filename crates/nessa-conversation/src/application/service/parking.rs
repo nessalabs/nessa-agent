@@ -20,7 +20,7 @@
 use super::{ConversationError, ConversationService, LiveConversation, Slot};
 use crate::timer::clock;
 use futures_util::{stream, StreamExt};
-use nessa_protocol::conversation::domain::ConversationId;
+use nessa_conversation_core::ConversationId;
 use nessa_sdk::application::agent_execution::{
     agents::AttachmentPhase, permissions::ActionContext,
 };
