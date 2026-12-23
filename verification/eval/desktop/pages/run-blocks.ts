@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import type { Locator, Page } from "playwright"
 import type { PersonClient, WindowEngine } from "../../src/api.ts"
 import { waitFor, type CheckContext } from "../../src/index.ts"
+import { isAtEnd } from "./transcript.ts"
 import { createChatInWindow } from "./workspace.ts"
 
 const LONGER_THAN_THE_WINDOW = Array.from(
@@ -76,17 +77,19 @@ async function centre(button: Locator): Promise<Place> {
 }
 
 async function settledCentre(button: Locator, abort: AbortSignal): Promise<Place> {
+  const transcript = button.page().locator(".workspace-transcript")
   let last: Place | null = null
   return waitFor(
     async () => {
+      const atEnd = await isAtEnd(transcript)
       const place = await centre(button)
       const still = last !== null && last.x === place.x && last.y === place.y
       last = place
-      return { place, still }
+      return { place, atEnd, still }
     },
-    ({ still }) => still,
+    ({ atEnd, still }) => atEnd && still,
     abort,
-    "Open Beside to stand still",
+    "Open Beside to stand still with the chat at its end",
   ).then(({ place }) => place)
 }
 
@@ -219,10 +222,11 @@ export async function runBlockButtonsStay(
     "the box to fit its printed rows once the pointer leaves",
   )
   await noticeLeaves()
-  const fitted = await settledCentre(beside, abort)
-  assert.ok(
-    fitted.y - first.place.y > PLACE_TOLERANCE,
-    "the chat is at its end, where the box shrinking moves Open Beside",
+  await waitFor(
+    () => centre(beside),
+    (place) => place.y - first.place.y > PLACE_TOLERANCE,
+    abort,
+    "the box shrinking to move Open Beside down",
   )
 
   const leftRunning = await startRun()

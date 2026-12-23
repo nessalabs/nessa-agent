@@ -4,6 +4,7 @@ import type { Locator, Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { settled } from "../conversations.ts"
 import { chatRow } from "../pages/rows.ts"
+import { isAtEnd } from "../pages/transcript.ts"
 
 const TRANSCRIPT = ".workspace-transcript"
 const MESSAGE = ".workspace-message[data-role]"
@@ -12,13 +13,6 @@ const CONVERSATION_TITLE = ".workspace-heading h2"
 
 const TOTAL_TURNS = 36
 const MAX_DRAWN_MESSAGES = TOTAL_TURNS
-
-async function isAtEnd(transcript: Locator): Promise<boolean> {
-  if ((await transcript.count()) === 0) return false
-  return transcript.evaluate(
-    (element) => element.scrollHeight - element.scrollTop - element.clientHeight < 2,
-  )
-}
 
 async function readUserLines(transcript: Locator): Promise<string[]> {
   if ((await transcript.count()) === 0) return []
