@@ -9,9 +9,6 @@
 //! channel.setHome ──▶ ConversationService::set_channel_home (channel.settings, audited,
 //!   compare-and-set on the place version, box held by this gateway) ──▶ { channel }
 //! ```
-//!
-//! `channel.create` with a group `owner` holds the registry's admission fence
-//! from before the policy reads the caller's closure until the owner is written.
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::conversation::application::{

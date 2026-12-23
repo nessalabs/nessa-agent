@@ -228,7 +228,9 @@ no area sets up fails the test that composes a real server.
   is unchanged either way.
 - `owner.transfer`: params that can't be read are refused before a gateway without
   conversations is. When the move broke off after a part of it was saved, the answer says
-  that it may have happened.
+  that it may have happened. Giving work to a group, here or by `channel.create` with a
+  group as its owner, holds the registry's admission from before the policy reads who is
+  in the group until the owner is written.
 - `visitor.statement`: when the registry can't be read, or there is no journal to write in,
   the answer is `temporarily_unavailable`, and nobody is vouched for.
 - `profile.*`, `connector.*` and `githubApp.*`: params that can't be read are refused before

@@ -3104,9 +3104,6 @@ async fn a_peer_command_is_refused_when_its_admission_audit_cannot_be_recorded()
     );
 }
 
-// Roles and tool policies on the socket (issue 707): rows J1 and
-// J11 to J14 of docs/design/read-grants.md.
-
 /// Row J1: a device holding a Comment or a Drive grant reads on the
 /// socket exactly as one holding Read (G12): `conversation.read` and a view
 /// subscription and grant-scoped lists are admitted.
