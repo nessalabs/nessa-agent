@@ -7,7 +7,7 @@ use super::{
 use crate::live_docs::{DocDesk, DocOwner, PIECE_BYTES};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use nessa_auth::application::session::AuthenticatedSession;
-use nessa_docs::application::Piece;
+use nessa_docs::application::{Piece, MAX_KEPT_NUMBERS};
 use nessa_docs::domain::DocRefusal;
 use nessa_protocol::product::generated::{
     product_method, DocChangeParams, DocChangeResult, DocDoneParams, DocDoneResult, DocErrorCode,
@@ -114,7 +114,10 @@ async fn join(desk: &DocDesk, asked: Value) -> Result<DocJoinResult, DocErrorCod
 
 async fn keep(desk: &DocDesk, asked: Value) -> Result<DocKeepResult, DocErrorCode> {
     let asked: DocKeepParams = params(asked)?;
-    let numbers = usize::try_from(asked.numbers).map_err(|_| DocErrorCode::InvalidRequest)?;
+    let numbers = usize::try_from(asked.numbers)
+        .ok()
+        .filter(|numbers| *numbers <= MAX_KEPT_NUMBERS)
+        .ok_or(DocErrorCode::InvalidRequest)?;
     let kept = desk.keep(&asked.artifact_id, numbers).await.map_err(code)?;
     Ok(DocKeepResult {
         can_write: kept.can_write,

@@ -8,8 +8,15 @@ import {
   type OutboxStore,
 } from "@nessalabs/nessa-sync-web"
 import { memoryMakers, memoryOutboxStore } from "@nessalabs/nessa-sync-web/testing"
-import { changedRecord, withoutNumber } from "../adapters/storage/kept-docs"
-import type { KeptDocsStore, KeptRecord, Keeping, PersonKeys } from "../application/kept"
+import { changedRecord, mayWrite, withoutNumber } from "../adapters/storage/kept-docs"
+import type {
+  KeptAt,
+  KeptChange,
+  KeptDocsStore,
+  KeptRecord,
+  Keeping,
+  PersonKeys,
+} from "../application/kept"
 import { gatewayDocLink } from "../adapters/gateway/doc-link"
 import { gatewayDocSession, sendWhatIsLeft } from "../adapters/gateway/doc-session"
 import type { DocConnection, Lost } from "../application/ports"
@@ -23,13 +30,18 @@ export function memoryKeptDocs(): KeptDocsStore {
   const all = new Map<string, KeptRecord>()
   const nameOf = (at: { scope: string; stream: string; key: string }) =>
     JSON.stringify([at.scope, at.stream, at.key])
+  const forgetting = new Set<string>()
+  const write = async (at: KeptAt, change: KeptChange, creates: boolean) => {
+    const before = all.get(nameOf(at))
+    if (!mayWrite(before, creates, forgetting.has(at.scope))) return undefined
+    const next = changedRecord(at, before, change)
+    all.set(nameOf(at), next)
+    return next
+  }
   return {
     all: async () => [...all.values()],
-    add: async (at, change) => {
-      const next = changedRecord(at, all.get(nameOf(at)), change)
-      all.set(nameOf(at), next)
-      return next
-    },
+    add: (at, change) => write(at, change, true),
+    change: (at, change) => write(at, change, false),
     takeNumber: async (at) => {
       const found = all.get(nameOf(at))
       if (found === undefined) return { canWrite: false }
@@ -38,6 +50,12 @@ export function memoryKeptDocs(): KeptDocsStore {
       return { canWrite: rest.canWrite, ...(number === undefined ? {} : { number }) }
     },
     drop: async (at) => void all.delete(nameOf(at)),
+    forget: async (scope) => {
+      forgetting.add(scope)
+      for (const [name, one] of all) if (one.scope === scope) all.delete(name)
+    },
+    forgetting: async () => [...forgetting],
+    forgot: async (scope) => void forgetting.delete(scope),
   }
 }
 

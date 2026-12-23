@@ -7,60 +7,56 @@ export function hostPersonKeys(
   ask: (request: PersonKeyRequest) => Promise<unknown>,
   after: (ms: number, run: () => void) => () => void,
 ): PersonKeys {
-  const held = new Map<string, Promise<string | undefined>>()
+  const held = new Map<string, string | undefined>()
   const turns = new Map<string, Promise<unknown>>()
 
   const inTurn = <T>(gateway: string, run: () => Promise<T>): Promise<T> => {
     const turn = (turns.get(gateway) ?? Promise.resolve()).then(run, run)
     turns.set(gateway, turn)
-    return turn
+    return new Promise((resolve, reject) => {
+      const stop = after(LONGEST_MS, () => reject(new Error("The keychain is stuck")))
+      turn.then(resolve, reject).finally(stop)
+    })
   }
 
-  const inTime = <T>(asked: Promise<T>): Promise<T> =>
-    new Promise((resolve, reject) => {
-      const stop = after(LONGEST_MS, () => reject(new Error("The keychain is stuck")))
-      asked.then(resolve, reject).finally(stop)
-    })
-
-  const read = (gateway: string) => {
-    const known = held.get(gateway)
-    if (known !== undefined) return known
-    const asked = inTime(ask({ operation: "read", gateway }))
-      .then((answer) => (typeof answer === "string" ? answer : undefined))
-      .catch((cause: unknown) => {
-        held.delete(gateway)
-        console.error("The key for kept documents could not be read", cause)
-        return undefined
-      })
-    held.set(gateway, asked)
-    return asked
+  const read = async (gateway: string) => {
+    if (held.has(gateway)) return held.get(gateway)
+    const answer = await ask({ operation: "read", gateway })
+    const text = typeof answer === "string" ? answer : undefined
+    held.set(gateway, text)
+    return text
   }
 
   return {
-    read: (gateway) =>
-      inTurn(gateway, async () => {
-        const text = await read(gateway)
+    read: async (gateway) => {
+      try {
+        const text = await inTurn(gateway, () => read(gateway))
         return text === undefined ? undefined : bytesOf(text)
-      }),
-    keep: (gateway, key) =>
-      inTurn(gateway, async () => {
-        const text = textOf(key)
-        if ((await read(gateway)) === text) return true
-        held.delete(gateway)
-        try {
-          const kept = await inTime(ask({ operation: "keep", gateway, key: text }))
-          if (kept !== true) return false
-        } catch (cause) {
-          console.error("The key for kept documents could not be kept", cause)
-          return false
-        }
-        held.set(gateway, Promise.resolve(text))
-        return true
-      }),
+      } catch (cause) {
+        console.error("The key for kept documents could not be read", cause)
+        return undefined
+      }
+    },
+    keep: async (gateway, key) => {
+      const text = textOf(key)
+      try {
+        return await inTurn(gateway, async () => {
+          if ((await read(gateway).catch(() => undefined)) === text) return true
+          held.delete(gateway)
+          const kept = await ask({ operation: "keep", gateway, key: text })
+          if (kept === true) held.set(gateway, text)
+          return kept === true
+        })
+      } catch (cause) {
+        console.error("The key for kept documents could not be kept", cause)
+        return false
+      }
+    },
     forget: (gateway) =>
       inTurn(gateway, async () => {
-        held.set(gateway, Promise.resolve(undefined))
-        await inTime(ask({ operation: "forget", gateway }))
+        held.delete(gateway)
+        await ask({ operation: "forget", gateway })
+        held.set(gateway, undefined)
       }),
   }
 }

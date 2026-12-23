@@ -18,6 +18,8 @@ import {
 } from "../../ui/menu"
 import { useRaiseFailure, useResolveFailure } from "../../toasts"
 import { artifactTitleOf } from "../../workspace/model/artifacts"
+import { selectOpensChat } from "../../workspace/adapters/store/selectors"
+import { useWorkspaceSelector } from "../../workspace"
 import { useOutputsMenu } from "../../workspace/ui/chat-views/outputs-menu"
 import type { PageLink } from "../../publish/model/page"
 import { folderKey } from "../model/library-folders"
@@ -148,6 +150,10 @@ function RowItems({
   rename: () => void
 }) {
   const write = useClipboardWrite()
+  const inChat = useWorkspaceSelector((state) => {
+    const sessionId = sessionOf(row)
+    return sessionId !== undefined && selectOpensChat(state, row.gatewayId, sessionId)
+  })
   const raise = useRaiseFailure()
   const resolve = useResolveFailure()
   const copy = async (url: string) => {
@@ -164,7 +170,7 @@ function RowItems({
   }
   const groups = rowActions({
     opens: actions.opens(row),
-    inChat: row.conversationId !== undefined,
+    inChat,
     page: pageOfRow(row, places.known),
     copy: copyOfRow(row, places.known),
     moves: folders.movesOf(row),

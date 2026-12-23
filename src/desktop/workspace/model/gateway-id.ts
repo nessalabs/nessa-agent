@@ -212,6 +212,10 @@ export function gatewayStatusLabel(status: GatewayConnectionState): string {
   return statusLabels[status]
 }
 
+export function hasRefused({ status }: { readonly status: string }): boolean {
+  return status === "auth-refused" || status === "refused"
+}
+
 export function readsFrom(gateway: {
   readonly gatewayId: string
   readonly status: string

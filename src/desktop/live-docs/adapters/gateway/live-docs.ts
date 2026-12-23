@@ -3,6 +3,7 @@ import type { KeptAt, Keeping } from "../../application/kept"
 import type { DocName, KeptDoc, LiveDocs, Lost } from "../../application/ports"
 import { typingLock } from "../crypto/typing-lock"
 import { createCourier } from "./courier"
+import { createForgetting, keepingFor } from "./forgetting"
 import { gatewayDocLink, type DocClient, type DocLink } from "./doc-link"
 import { createRechecks } from "./rechecks"
 import { gatewayDocSession, sendWhatIsLeft } from "./doc-session"
@@ -23,6 +24,7 @@ function nameIn(plain: Uint8Array): DocName | undefined {
 export interface LastingNames {
   lasting(gatewayId: string): string
   current(name: string): string | undefined
+  mayKeep(name: string): boolean
   onRemoved(listener: (name: string) => void): void
 }
 
@@ -35,7 +37,7 @@ export function gatewayLiveDocs({
   words,
   outboxes,
   notSaved,
-  keeping,
+  keeping: onDisk,
   now,
 }: {
   client: (gatewayId: string) => Promise<DocClient>
@@ -82,9 +84,16 @@ export function gatewayLiveDocs({
     after,
   })
   courier.look()
-  const rechecks = keeping && createRechecks({ keeping, linkOf, lockOf: typingLock })
+  const keeping = onDisk && keepingFor(onDisk, (name) => gateways.mayKeep(name))
+  const rechecks =
+    keeping && createRechecks({ keeping, linkOf, lockOf: typingLock, after })
+  const forgetting = keeping && createForgetting({ keeping, after })
+  forgetting?.start()
   rechecks?.start()
-  gateways.onRemoved((name) => rechecks?.forget(name))
+  gateways.onRemoved((name) => {
+    rechecks?.stop(name)
+    forgetting?.forget(name)
+  })
   const lockAt = async (name: string) => {
     const secret = await keeping?.keys.read(name)
     return secret && typingLock(secret)
@@ -111,6 +120,7 @@ export function gatewayLiveDocs({
       const found = records
         .filter((record) => held.has(nameOfPlace(record)))
         .map(async ({ scope, stream, key, name }): Promise<KeptDoc | undefined> => {
+          if (!gateways.mayKeep(scope)) return undefined
           const gatewayId = gateways.current(scope)
           const lock = await lockAt(scope)
           if (gatewayId === undefined || lock?.key !== key || !name) return undefined
@@ -121,9 +131,10 @@ export function gatewayLiveDocs({
       return (await Promise.all(found)).filter((one) => one !== undefined)
     },
     session: (key, host) => {
+      const name = gateways.lasting(key.gatewayId)
       const session = gatewayDocSession({
-        ...partsOf(gateways.lasting(key.gatewayId), key.artifactId),
-        ...(keeping ? { keeping } : {}),
+        ...partsOf(name, key.artifactId),
+        ...(keeping && gateways.mayKeep(name) ? { keeping } : {}),
         notSaved: (lost) => host.notSaved(lost),
         notLive: () => host.notLive(),
       })

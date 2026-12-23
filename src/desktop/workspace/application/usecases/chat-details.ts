@@ -35,7 +35,10 @@ export function openView(state: WorkspaceState, view: ChatViewRequest): Workspac
     !namedImageUrls(state).has(view.image.url)
   )
     return state
-  return step(state, { kind: "openView", view })
+  const opened = step(state, { kind: "openView", view })
+  return Object.hasOwn(state.sessions, view.sessionId)
+    ? opened
+    : step(opened, { kind: "setSideChat", shown: false })
 }
 
 export function closeView(state: WorkspaceState): WorkspaceState {

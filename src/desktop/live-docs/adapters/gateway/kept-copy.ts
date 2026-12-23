@@ -39,15 +39,16 @@ export async function keptCopy(
     if (unused === undefined) return
     const numbers = [unused]
     unused = undefined
-    later("An unused writer number could not be put back", docs.add(at, { numbers }))
+    later("An unused writer number could not be put back", docs.change(at, { numbers }))
   }
 
   const fill = async (from: DocsApi, canWrite: boolean) => {
-    const { numbers } = await docs.add(at, { canWrite })
-    const missing = canWrite ? UNUSED_NUMBERS - numbers.length : 0
+    const record = await docs.add(at, { canWrite })
+    if (record === undefined) return
+    const missing = canWrite ? UNUSED_NUMBERS - record.numbers.length : 0
     if (missing <= 0 || isOver) return
     const { writers } = await from.keep(place.stream, missing)
-    if (!isOver) await docs.add(at, { numbers: writers })
+    if (!isOver) await docs.change(at, { numbers: writers })
   }
 
   return {
@@ -71,7 +72,10 @@ export async function keptCopy(
     },
     joined: putBack,
     mayWrite: (canWrite) => {
-      later("Whether a document may be written was not kept", docs.add(at, { canWrite }))
+      later(
+        "Whether a document may be written was not kept",
+        docs.change(at, { canWrite }),
+      )
     },
     typed: () => {
       unused = undefined

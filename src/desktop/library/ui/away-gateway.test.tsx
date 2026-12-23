@@ -7,7 +7,13 @@ import type { KeptDoc, LiveDocs } from "../../live-docs"
 import { makeDesktopStore } from "../../store"
 import { inMemoryArtifacts } from "../../workspace/adapters/in-memory/in-memory-artifacts"
 import { createQuestionFlights } from "../../workspace/application/question-flights"
-import { fakeSource, keptFilter, roomyGrid } from "../../workspace/testing"
+import { loadWorkspace } from "../../workspace/adapters/store/commands"
+import {
+  selectAwayGateways,
+  selectOpensChat,
+} from "../../workspace/adapters/store/selectors"
+import type { GatewaySnapshot } from "../../workspace/model/gateway-id"
+import { fakeSource, keptFilter, roomyGrid, testStore } from "../../workspace/testing"
 import { everything } from "../model/library-ask"
 import { rowsDrawn } from "../model/library-feed"
 import { useLibraryFeed } from "./use-library-feed"
@@ -73,4 +79,31 @@ it("[DOCAWAY-005|test|answered-again] lists what is kept of a gateway only while
   expect(asked.mock.calls.map(([gatewayId]) => gatewayId)).toContain("home")
   expect(drawn.at(-1)).toEqual([])
   await act(async () => root.unmount())
+})
+
+it("[DOCAWAY-005|test|listed-while-away] goes to a chat of an away gateway only when it is listed", async () => {
+  const store = testStore(fakeSource())
+  await store.dispatch(loadWorkspace())
+  const state = store.getState()
+  const gateway = (status: GatewaySnapshot["status"]) => ({
+    ...state,
+    workspace: {
+      ...state.workspace,
+      gateways: {
+        home: {
+          gatewayId: "home",
+          label: "Home",
+          url: "",
+          isLocal: false,
+          status,
+          updatedAtMs: 0,
+        },
+      },
+    },
+  })
+  expect(selectOpensChat(gateway("disconnected"), "home", "a")).toBe(true)
+  expect(selectOpensChat(gateway("disconnected"), "home", "home~gone")).toBe(false)
+  expect(selectOpensChat(gateway("connected"), "home", "home~gone")).toBe(true)
+  expect(selectAwayGateways(gateway("disconnected"))).toEqual(["home"])
+  expect(selectAwayGateways(gateway("auth-refused"))).toEqual([])
 })

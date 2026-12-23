@@ -6,7 +6,8 @@ import type {
 } from "../../application/kept"
 
 const DATABASE = "nessa.kept-docs"
-const TABLE = "docs"
+const DOCS = "docs"
+const FORGETTING = "forgetting"
 
 export function changedRecord(
   { scope, stream, key }: KeptAt,
@@ -29,13 +30,23 @@ export function withoutNumber(record: KeptRecord): [KeptRecord, number | undefin
   return [{ ...record, numbers }, number]
 }
 
+export function mayWrite(
+  before: KeptRecord | undefined,
+  creates: boolean,
+  isForgotten: boolean,
+): boolean {
+  return !isForgotten && (creates || before !== undefined)
+}
+
 export function indexedDbKeptDocs(): KeptDocsStore {
   let opening: Promise<IDBDatabase> | undefined
   const open = () => {
     opening ??= new Promise<IDBDatabase>((resolve, reject) => {
       const asked = indexedDB.open(DATABASE, 1)
-      asked.onupgradeneeded = () =>
-        asked.result.createObjectStore(TABLE, { keyPath: ["scope", "stream", "key"] })
+      asked.onupgradeneeded = () => {
+        asked.result.createObjectStore(DOCS, { keyPath: ["scope", "stream", "key"] })
+        asked.result.createObjectStore(FORGETTING, { keyPath: "scope" })
+      }
       asked.onsuccess = () => {
         asked.result.onclose = () => (opening = undefined)
         asked.result.onversionchange = () => {
@@ -54,11 +65,17 @@ export function indexedDbKeptDocs(): KeptDocsStore {
 
   const within = async <T>(
     mode: IDBTransactionMode,
-    run: (table: IDBObjectStore, answer: (value: T) => void) => void,
+    run: (
+      docs: IDBObjectStore,
+      answer: (value: T) => void,
+      forgetting: IDBObjectStore,
+    ) => void,
   ): Promise<T> => {
     const database = await open()
     return new Promise<T>((resolve, reject) => {
-      const transaction = database.transaction(TABLE, mode, { durability: "strict" })
+      const transaction = database.transaction([DOCS, FORGETTING], mode, {
+        durability: "strict",
+      })
       let answered: { value: T } | undefined
       const fail = () => reject(transaction.error ?? new Error("The disk refused"))
       transaction.onabort = fail
@@ -67,11 +84,28 @@ export function indexedDbKeptDocs(): KeptDocsStore {
         if (answered === undefined) fail()
         else resolve(answered.value)
       }
-      run(transaction.objectStore(TABLE), (value) => (answered = { value }))
+      run(
+        transaction.objectStore(DOCS),
+        (value) => (answered = { value }),
+        transaction.objectStore(FORGETTING),
+      )
     })
   }
 
   const idOf = ({ scope, stream, key }: KeptAt) => [scope, stream, key]
+
+  const write = (at: KeptAt, change: KeptChange, creates: boolean) =>
+    within<KeptRecord | undefined>("readwrite", (table, answer, forgetting) => {
+      const forgotten: IDBRequest<number> = forgetting.count(at.scope)
+      const asked: IDBRequest<KeptRecord | undefined> = table.get(idOf(at))
+      asked.onsuccess = () => {
+        const next = mayWrite(asked.result, creates, forgotten.result > 0)
+          ? changedRecord(at, asked.result, change)
+          : undefined
+        if (next !== undefined) table.put(next)
+        answer(next)
+      }
+    })
 
   return {
     all: () =>
@@ -79,15 +113,8 @@ export function indexedDbKeptDocs(): KeptDocsStore {
         const asked: IDBRequest<KeptRecord[]> = table.getAll()
         asked.onsuccess = () => answer(asked.result)
       }),
-    add: (at, change) =>
-      within<KeptRecord>("readwrite", (table, answer) => {
-        const asked: IDBRequest<KeptRecord | undefined> = table.get(idOf(at))
-        asked.onsuccess = () => {
-          const next = changedRecord(at, asked.result, change)
-          table.put(next)
-          answer(next)
-        }
-      }),
+    add: (at, change) => write(at, change, true),
+    change: (at, change) => write(at, change, false),
     takeNumber: (at) =>
       within<{ canWrite: boolean; number?: number }>("readwrite", (table, answer) => {
         const asked: IDBRequest<KeptRecord | undefined> = table.get(idOf(at))
@@ -102,6 +129,22 @@ export function indexedDbKeptDocs(): KeptDocsStore {
     drop: (at) =>
       within<void>("readwrite", (table, answer) => {
         table.delete(idOf(at))
+        answer()
+      }),
+    forget: (scope) =>
+      within<void>("readwrite", (table, answer, forgetting) => {
+        forgetting.put({ scope })
+        table.delete(IDBKeyRange.bound([scope], [scope, []]))
+        answer()
+      }),
+    forgetting: () =>
+      within<string[]>("readonly", (_, answer, forgetting) => {
+        const asked: IDBRequest<{ scope: string }[]> = forgetting.getAll()
+        asked.onsuccess = () => answer(asked.result.map(({ scope }) => scope))
+      }),
+    forgot: (scope) =>
+      within<void>("readwrite", (_, answer, forgetting) => {
+        forgetting.delete(scope)
         answer()
       }),
   }

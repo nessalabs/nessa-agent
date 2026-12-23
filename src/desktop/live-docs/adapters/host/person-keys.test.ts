@@ -61,3 +61,31 @@ it("[DOCAWAY-004|test|keychain-refuses] does not hold a document up when the key
   expect(await read).toBeUndefined()
   quiet.mockRestore()
 })
+
+it("[DOCAWAY-004|test|a-late-answer] forgets a key also when it was still being kept", async () => {
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => {})
+  const { answer, held } = keychain()
+  const waits = new Set<() => void>()
+  let allow = () => {}
+  const asked = new Promise<void>((resolve) => (allow = resolve))
+  const keys = hostPersonKeys(
+    async (request) => {
+      if (request.operation === "keep") await asked
+      return answer(request)
+    },
+    (_, run) => {
+      waits.add(run)
+      return () => waits.delete(run)
+    },
+  )
+  const kept = keys.keep("home", key(1))
+  await Promise.resolve()
+  waits.forEach((run) => run())
+  expect(await kept).toBe(false)
+  const forgotten = keys.forget("home")
+  allow()
+  await forgotten
+  expect(held.size).toBe(0)
+  expect(await keys.read("home")).toBeUndefined()
+  quiet.mockRestore()
+})

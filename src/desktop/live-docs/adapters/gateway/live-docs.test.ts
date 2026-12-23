@@ -1,6 +1,7 @@
 import { memoryOutboxStore } from "@nessalabs/nessa-sync-web/testing"
 import { DocErrorCode } from "@nessa/client"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+import type { PersonKeys } from "../../application/kept"
 import {
   clock,
   connection,
@@ -13,6 +14,7 @@ import {
 import { joinBytes } from "../../model/delivery"
 import { LOOK_AGAIN_MS } from "./courier"
 import { gatewayLiveDocs } from "./live-docs"
+import { COPY_COMES_MS } from "./rechecks"
 
 const RETRY_MS = 5_000
 
@@ -23,14 +25,17 @@ function newApp(
   computer: ReturnType<typeof newComputer>,
   time: Clock,
   offered: string[],
+  personKey = async (): Promise<Uint8Array> => new Uint8Array(32).fill(7),
 ) {
   const { boxes, keeping, kill } = computer.start(time.after)
+  const refused = new Set<string>()
   let removed = (_name: string) => {}
   const wire = connection({
     ...room.client("Ana"),
-    personKey: async () => new Uint8Array(32).fill(7),
+    personKey,
   })
   const asked: string[] = []
+  const shown: number[] = []
   const docs = gatewayLiveDocs({
     client: async (gatewayId) => {
       asked.push(gatewayId)
@@ -40,6 +45,7 @@ function newApp(
     gateways: {
       lasting,
       current: (name) => offered.find((gatewayId) => lasting(gatewayId) === name),
+      mayKeep: (name) => offered.includes(name) && !refused.has(name),
       onRemoved: (listener) => (removed = listener),
     },
     after: time.after,
@@ -59,7 +65,7 @@ function newApp(
       )
       .open({
         have: () => undefined,
-        joined() {},
+        joined: ({ update }) => void shown.push(...update),
         changed() {},
         people() {},
         access() {},
@@ -70,10 +76,15 @@ function newApp(
     wire,
     kill,
     asked,
+    shown,
     open,
     offered,
     docs,
-    remove: (name: string) => removed(name),
+    refused,
+    remove: (name: string) => {
+      offered.splice(offered.indexOf(name), 1)
+      removed(name)
+    },
   }
 }
 
@@ -159,9 +170,9 @@ const about = {
   publisher: "agent" as const,
 }
 
-async function openedAt(gatewayId: string) {
+async function openedAt(gatewayId: string, keys: PersonKeys = memoryKeys()) {
   const room = newRoom(1)
-  const computer = newComputer(memoryOutboxStore(), memoryKeys())
+  const computer = newComputer(memoryOutboxStore(), keys)
   const time = clock()
   const app = newApp(room, computer, time, [gatewayId])
   const doc = app.open(gatewayId)
@@ -178,13 +189,13 @@ async function openedAt(gatewayId: string) {
 }
 
 describe("what is kept of documents", () => {
-  it("[DOCAWAY-005|test|listed-while-away] lists them by name after a restart, under the gateway's id of now", async () => {
-    const { computer, app, room } = await openedAt("guest:b.1")
+  it("[DOCAWAY-005|test|listed-while-away] lists them by name after a restart", async () => {
+    const { computer, app, room } = await openedAt("home")
     app.kill()
-    const later = newApp(room, computer, clock(), ["guest:b.2"])
+    const later = newApp(room, computer, clock(), ["home"])
     expect(await later.docs.kept()).toEqual([
       {
-        gatewayId: "guest:b.2",
+        gatewayId: "home",
         artifactId: "trip",
         about: { ...about, openedAt: 50 },
       },
@@ -193,9 +204,9 @@ describe("what is kept of documents", () => {
   })
 
   it("[DOCAWAY-005|test|no-copy-no-row] lists no document whose text is not here", async () => {
-    const { computer, app } = await openedAt("guest:b.1")
+    const { computer, app } = await openedAt("home")
     const key = (await computer.docs.all())[0]?.key ?? ""
-    await computer.store.drop({ scope: "guest:b", stream: "trip" }, key)
+    await computer.store.drop({ scope: "home", stream: "trip" }, key)
     expect(await app.docs.kept()).toEqual([])
   })
 
@@ -205,11 +216,11 @@ describe("what is kept of documents", () => {
   ])(
     "[DOCAWAY-003|test|refused-while-closed] asks for closed documents too when the gateway is back (%s)",
     async (gone, left) => {
-      const { room, computer, app, doc } = await openedAt("guest:b.1")
+      const { room, computer, app, doc } = await openedAt("home")
       doc.leave()
       app.kill()
       room.gone = gone
-      newApp(room, computer, clock(), ["guest:b.1"])
+      newApp(room, computer, clock(), ["home"])
       await ready(() => room.calls.at(-1)?.startsWith("keep") === true || left === 0)
       if (left === 0) await allGone(computer)
       await settle()
@@ -219,13 +230,141 @@ describe("what is kept of documents", () => {
   )
 
   it("[DOCAWAY-003|test|gateway-removed] deletes the key and the documents of a gateway that is removed", async () => {
-    const { computer, app, doc } = await openedAt("guest:b.1")
+    const { computer, app, doc } = await openedAt("home")
     doc.leave()
-    app.offered.splice(0)
-    app.remove("guest:b")
+    app.remove("home")
     await allGone(computer)
     expect(await computer.docs.all()).toEqual([])
-    expect(await computer.keys?.read("guest:b")).toBeUndefined()
+    expect(await computer.keys?.read("home")).toBeUndefined()
+  })
+
+  it("[DOCAWAY-004|test|removed-with-a-stuck-keychain] deletes the key later, also after a restart, and keeps nothing meanwhile", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {})
+    const keys = memoryKeys()
+    const isStuck = { now: true }
+    const forget = async (gateway: string) => {
+      if (isStuck.now) throw new Error("The keychain is stuck")
+      return keys.forget(gateway)
+    }
+    const { room, computer, app, doc } = await openedAt("home", { ...keys, forget })
+    doc.leave()
+    app.remove("home")
+    await allGone(computer)
+    expect(keys.held.has("home")).toBe(true)
+    app.kill()
+    const time = clock()
+    const later = newApp(room, computer, time, ["home"])
+    await later.docs.keepName({ gatewayId: "home", artifactId: "trip" }, about)
+    expect(await computer.docs.all()).toEqual([])
+    isStuck.now = false
+    await settle()
+    await time.pass(5_000)
+    await ready(() => !keys.held.has("home"))
+    await settle()
+    expect(await computer.docs.forgetting()).toEqual([])
+    quiet.mockRestore()
+  })
+
+  it("[DOCAWAY-004|test|a-late-answer] keeps nothing when the gateway is removed while it answers", async () => {
+    const { room, computer, app, doc } = await openedAt("home")
+    doc.leave()
+    app.kill()
+    let answer = (_key: Uint8Array) => {}
+    const asked = new Promise<Uint8Array>((resolve) => (answer = resolve))
+    const later = newApp(room, computer, clock(), ["home"], () => asked)
+    await settle()
+    later.remove("home")
+    await allGone(computer)
+    answer(new Uint8Array(32).fill(7))
+    await settle()
+    expect(await computer.keys?.read("home")).toBeUndefined()
+    expect(await computer.docs.all()).toEqual([])
+  })
+
+  it("[DOCAWAY-004|test|a-late-answer] brings no document back when it is closed after the removal", async () => {
+    const { room, computer, app } = await openedAt("home")
+    app.kill()
+    const time = clock()
+    const later = newApp(room, computer, time, ["home"])
+    await later.wire.become("reconnecting")
+    const doc = later.open("home")
+    await settle()
+    later.remove("home")
+    await allGone(computer)
+    doc.leave()
+    await time.pass(500)
+    await settle()
+    expect(await computer.docs.all()).toEqual([])
+    expect(await computer.store.copies()).toEqual([])
+  })
+
+  it("[DOCAWAY-004|test|a-late-answer] leaves the key of who is signed in now when an earlier answer comes late", async () => {
+    const { room, computer, app, doc } = await openedAt("home")
+    doc.leave()
+    app.kill()
+    const answers: ((key: Uint8Array) => void)[] = []
+    const later = newApp(
+      room,
+      computer,
+      clock(),
+      ["home"],
+      () => new Promise((resolve) => answers.push(resolve)),
+    )
+    await ready(() => answers.length === 1)
+    await later.wire.become("reconnecting")
+    await later.wire.become("connected")
+    await ready(() => answers.length === 2)
+    answers[1]?.(new Uint8Array(32).fill(9))
+    await settle()
+    answers[0]?.(new Uint8Array(32).fill(7))
+    await settle()
+    expect(await computer.keys?.read("home")).toEqual(new Uint8Array(32).fill(9))
+  })
+
+  it("[DOCAWAY-004|test|signed-out] shows nothing from this computer once the gateway refused the sign-in", async () => {
+    const { room, computer, app } = await openedAt("home")
+    app.kill()
+    const later = newApp(room, computer, clock(), ["home"])
+    later.refused.add("home")
+    expect(await later.docs.kept()).toEqual([])
+    expect(await computer.docs.all()).toHaveLength(1)
+    await later.wire.become("reconnecting")
+    later.open("home")
+    await settle()
+    expect(later.shown).toEqual([])
+    later.refused.clear()
+    later.open("home")
+    await ready(() => later.shown.length === 1)
+  })
+
+  it("[DOCAWAY-003|test|asked-again] asks again while a gateway can't tell", async () => {
+    const { room, computer, app, doc } = await openedAt("home")
+    doc.leave()
+    app.kill()
+    room.gone = DocErrorCode.TemporarilyUnavailable
+    room.calls.length = 0
+    const time = clock()
+    newApp(room, computer, time, ["home"])
+    await ready(() => room.calls.at(-1)?.startsWith("keep") === true)
+    await settle()
+    expect(await computer.docs.all()).toHaveLength(1)
+    room.gone = DocErrorCode.ArtifactNotFound
+    await time.pass(5_000)
+    await allGone(computer)
+  })
+
+  it("[DOCAWAY-003|test|copy-made-room] forgets a document whose copy went to make room", async () => {
+    const { room, computer, app, doc } = await openedAt("home")
+    doc.leave()
+    app.kill()
+    const [record] = await computer.docs.all()
+    await computer.store.drop({ scope: "home", stream: "trip" }, record?.key ?? "")
+    const time = clock()
+    newApp(room, computer, time, ["home"])
+    await settle()
+    expect(await computer.docs.all()).toHaveLength(1)
+    await time.pass(COPY_COMES_MS)
+    await allGone(computer)
   })
 })
 

@@ -152,6 +152,19 @@ describe("typing in a document opened without a connection", () => {
     expect(await numbers()).not.toContain(used)
   })
 
+  it("[DOCAWAY-004|test|a-late-answer] brings nothing back when it closes after another window deleted it", async () => {
+    const room = newRoom(1)
+    const { ana, computer } = await openedOnce(room)
+    await ana.kill()
+    const reader = await openAway(room, computer)
+    const [record] = await computer.docs.all()
+    expect(record).toBeDefined()
+    if (record) await computer.docs.drop(record)
+    reader.doc.leave()
+    await reader.time.pass(60_000)
+    expect(await computer.docs.all()).toEqual([])
+  })
+
   it("[DOCAWAY-002|test|no-number-left] can only be read once every number is used", async () => {
     const room = newRoom(1)
     const { ana, computer } = await openedOnce(room)

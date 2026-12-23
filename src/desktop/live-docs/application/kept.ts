@@ -26,9 +26,13 @@ export interface KeptRecord extends KeptAt {
 
 export interface KeptDocsStore {
   all(): Promise<readonly KeptRecord[]>
-  add(at: KeptAt, change: KeptChange): Promise<KeptRecord>
+  add(at: KeptAt, change: KeptChange): Promise<KeptRecord | undefined>
+  change(at: KeptAt, change: KeptChange): Promise<KeptRecord | undefined>
   takeNumber(at: KeptAt): Promise<{ canWrite: boolean; number?: number }>
   drop(at: KeptAt): Promise<void>
+  forget(scope: string): Promise<void>
+  forgetting(): Promise<readonly string[]>
+  forgot(scope: string): Promise<void>
 }
 
 export interface Keeping {

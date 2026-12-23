@@ -63,7 +63,9 @@ stateDiagram-v2
 | The key while there is no connection | the system's keychain, one entry for each gateway, through the host's `person_key` command |
 | The name of a kept document, whether its person could write, and unused writer numbers | `live-docs/adapters/storage/kept-docs.ts`, in a database of its own. The name is locked with the same key |
 | Which numbers were given out, and to whom | the gateway's log of the document |
-| Whether the person may still have it | the gateway. `adapters/gateway/rechecks.ts` asks |
+| Whether the person may still have it | the gateway. `adapters/gateway/rechecks.ts` asks, and `access-over.ts` alone says which answers mean no |
+| Whether anything of a gateway may be kept here | the registry's list and its status. `forgetting.ts` puts the question before every key and record that is written |
+| That a gateway was removed and is still being forgotten | a mark in the database of `kept-docs.ts`, so that a restart goes on with it |
 | Which rows the Library shows | `library/model/library-feed.ts` |
 
 ## Requirements
@@ -72,10 +74,10 @@ stateDiagram-v2
   Required scenarios: opened-while-away, every-order, a-late-copy, typed-then-connected, the-same-in-a-browser, the-same-in-webkit
 - **DOCAWAY-002**: Someone who could write before can type in a document opened from its copy. They write under a number that the gateway gave to them for this document, and that no window ever used. With no such number left, or if they could only read, they can read.
   Required scenarios: typed-while-away, two-windows-two-numbers, no-number-left, read-only-before
-- **DOCAWAY-003**: When the gateway says that the person may not have a document, or that it was deleted, its copy, its name and its numbers are deleted here. After each new connection this is asked for every document kept from that gateway, also for one that nobody has open. A gateway that can't be reached, or can't tell, deletes nothing.
-  Required scenarios: refused-while-open, refused-while-closed, can-not-tell
-- **DOCAWAY-004**: Nothing that is kept can be read without the person's key, and the key is only in the keychain. Without a keychain nothing is kept. When somebody else signs in to that gateway their key takes its place, and when the gateway is removed here it is deleted.
-  Required scenarios: nothing-readable-on-disk, no-keychain, keychain-refuses, somebody-else, gateway-removed
+- **DOCAWAY-003**: When the gateway says that the person may not have a document, or that it was deleted, its copy, its name and its numbers are deleted here. After each new connection this is asked for every document kept from that gateway, also for one that nobody has open. A gateway that can't be reached, or can't tell, deletes nothing, and is asked again while it is connected.
+  Required scenarios: refused-while-open, refused-while-closed, can-not-tell, asked-again, copy-made-room
+- **DOCAWAY-004**: Nothing that is kept can be read without the person's key, and the key is only in the keychain. Without a keychain nothing is kept. When somebody else signs in to that gateway their key takes its place, and when the gateway is removed here its copies, names, numbers and key are deleted. That goes on until it is done, also after a restart, and nothing that was still on its way brings any of it back. Once a gateway refused this window's sign-in, nothing kept of it is listed or opened until it lets the window in again.
+  Required scenarios: nothing-readable-on-disk, no-keychain, keychain-refuses, somebody-else, gateway-removed, removed-with-a-stuck-keychain, a-late-answer, signed-out
 - **DOCAWAY-005**: For a gateway that can't be reached, the Library shows the documents that can be opened without it, and still finds them by name and by kind. Once the gateway answered, only its own list is shown.
   Required scenarios: listed-while-away, found-by-name, answered-again, no-copy-no-row
 
@@ -101,8 +103,17 @@ The numbers themselves are [LIVEDOC-022](../gateway/live-docs.md).
   a copy.** What the editor lacks is not what the copy lacks.
 - **Only documents that were open here are kept.** The Library's other rows, chats
   and pages are not.
-- **Someone else's gateway that shares a document** is kept too, but it is listed
-  only while the window knows that gateway.
+- **Nothing is kept of someone else's gateway that shares a document.** After a
+  restart the window only learns of that gateway over a connection, so the
+  document could not be opened anyway, and nothing would tell when the share ends.
+- **A refused sign-in hides, and doesn't delete.** A credential can also just have
+  run out. What is kept is still locked, and it is asked about at the next sign-in.
+- **A removal is written down first.** The keychain can refuse or be slow, and the
+  app can quit. The mark also stops every window from writing records meanwhile.
+- **Keychain requests of a window go one after another, also when nobody waits for
+  the answer any more.** Otherwise a slow one could put back a key that was deleted.
+- **A document whose chat isn't listed opens without the chat beside it**, and its
+  row doesn't offer to go there.
 - **The Library lists kept documents only in the whole list**: not inside a
   project or a folder, and not with an app or "Shared with me" chosen. A gateway
   that is away can't say where a document belongs now.
@@ -119,7 +130,8 @@ opens each kept name once for each gateway that is away.
   copy that is read early, late or never, and an app that is killed. Its negative
   controls show a late copy, and leave out the question for the whole text.
 - [x] `test` `src/desktop/live-docs/adapters/gateway/kept-copy.test.ts`,
-  `live-docs.test.ts`, `removed-gateways.test.ts`: over the pretended wire.
+  `live-docs.test.ts`, `forgetting.test.ts`, `access-over.test.ts`,
+  `removed-gateways.test.ts`: over the pretended wire.
 - [x] `test` `src/desktop/live-docs/adapters/storage/kept-docs.test.ts` and
   `adapters/host/person-keys.test.ts`: the record of a document, and the key.
 - [x] `test` `src/desktop/library/model/library-kept.test.ts` and

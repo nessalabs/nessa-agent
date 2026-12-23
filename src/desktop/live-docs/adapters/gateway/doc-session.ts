@@ -20,6 +20,7 @@ import {
   type SaveFailure,
 } from "../../model/delivery"
 import { notSavedReasons, type DocPerson, type NotSaved } from "../../model/doc"
+import { isAccessOver } from "./access-over"
 import type { DocLink } from "./doc-link"
 import { keptCopy, type KeptCopy } from "./kept-copy"
 
@@ -380,7 +381,7 @@ function connect(
     } catch (cause) {
       const why = joinFailure(cause)
       if (why !== "later" && state.round === round && !quiet) first.refused()
-      if (why === "no_access" && state.round === round) shutOut()
+      if (isAccessOver(cause) && state.round === round) shutOut()
       dispatch({ type: "join_failed", round, why })
     }
   }
