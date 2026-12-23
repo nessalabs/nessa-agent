@@ -139,7 +139,9 @@ gateway on the same machine uses its own namespace; its unit file still makes
 every change refuse `desktop_managed`. Beside the data directory the install
 keeps `data.before`, the one cold copy taken before each update (a new update replaces it),
 `data.failed-<version>`, live data a rollback set aside, and
-`data/host-version`, the version that data was last made live for.
+`data/host-version`, the version that data was last made live for. A copy that is
+renamed back first gets a new store incarnation, because the version that failed may
+have given out places and leases for changes the copy doesn't hold.
 
 The gateway is a `systemd --user` unit (linger is required) whose
 `ExecStart` runs `current/nessa server`. It runs whatever `current` named when

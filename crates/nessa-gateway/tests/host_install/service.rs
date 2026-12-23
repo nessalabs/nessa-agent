@@ -622,6 +622,17 @@ fn an_unhealthy_version_rolls_code_and_data_back_exactly() {
 }
 
 #[test]
+fn spec_follow_027_a_rollback_renames_the_stores() {
+    let machine = installed(&["2"]);
+    stage(&machine, "2").unwrap();
+    let stores = crate::env::write_fresh_incarnation(&machine.paths.data).unwrap();
+    activate(&machine, "2").unwrap_err();
+    settled(&machine);
+    let named = std::fs::read_to_string(crate::env::incarnation_file(&machine.paths.data));
+    assert_ne!(named.unwrap(), stores.to_string());
+}
+
+#[test]
 fn a_stale_activate_is_refused_and_changes_nothing() {
     let machine = installed(&[]);
     stage(&machine, "2").unwrap();

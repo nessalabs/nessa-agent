@@ -411,7 +411,9 @@ impl HostDisk for FileHostDisk {
     }
 
     fn copy_in(&self) -> Result<(), HostFailure> {
-        fs::rename(self.paths.sibling(BEFORE), &self.paths.data)?;
+        let before = self.paths.sibling(BEFORE);
+        crate::env::write_fresh_incarnation(&before)?;
+        fs::rename(before, &self.paths.data)?;
         Ok(sync_dir(&self.paths.root)?)
     }
 

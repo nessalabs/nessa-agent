@@ -54,8 +54,9 @@ for await (const { start, changes } of client.issues.follow({ project }, { signa
   [deployment lease](../../../docs/state/services/gateway/deployment-leader.md), in
   front of every place and compares it before the source sees the place. A restart keeps
   that name. A restore makes a new one before it replaces the first database, so a
-  second restore of the same copy counts as another one. A store that can be replaced
-  without a restore names its own history in its places, as issues do.
+  second restore of the same copy counts as another one, and so does the rollback of a
+  failed update. A store that can be replaced on its own, such as a file beside a
+  database server, names its own history in its places, as issues do.
 - **Every open gets a first answer,** also when nothing changed. It then has no
   `change` and no `more`. The state is `live` once that answer
   is complete and the caller took all of it. Changes made after that do not end it.
@@ -339,8 +340,8 @@ retires the page and its model, or cuts them down to what is left.
 - **FOLLOW-026**: Whoever may read a project's issues can follow them. A project shared with a person, and an owner's phone, are told the issues but neither the source nor GitHub work. Access that ended, also to a project where nothing changes, and a gateway without issues, end the follow for good. When the gateway can't learn what it may tell, it asks to follow again.
   Required scenarios: a-shared-project-tells-its-tasks-but-not-its-source-or-github, an-owner-phone-follows-the-tasks-without-their-source-or-github, an-owner-phones-follow-ends-once-its-tasks-are-no-longer-permitted, a-follow-that-can-not-learn-what-it-may-tell-is-asked-for-again, a-gateway-without-tasks-says-so-for-good
   Tier: pr
-- **FOLLOW-027**: Places carry the name of the gateway's stores. It stays through a restart, and every restore makes a new one before it replaces the first database, also a second restore of the same copy.
-  Required scenarios: places-carry-the-stores-name, every-restore-renames-the-stores-before-it-replaces-one
+- **FOLLOW-027**: Places carry the name of the gateway's stores. It stays through a restart, and every restore makes a new one before it replaces the first database, also a second restore of the same copy and the rollback of a failed update.
+  Required scenarios: places-carry-the-stores-name, every-restore-renames-the-stores-before-it-replaces-one, a-rollback-renames-the-stores
   Tier: pr
 
 The model's own runs are replayed on the same code in `scripts/state-docs/replays/follow.mjs`.

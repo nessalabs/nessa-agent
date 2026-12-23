@@ -1796,5 +1796,5 @@ async fn spec_follow_027_places_carry_the_stores_name() {
     let kept = std::fs::read_to_string(nessa_gateway::env::incarnation_file(namespace)).unwrap();
     assert_eq!(kept.replace('-', ""), stores);
     let name = format!("{:?}", product.routes.follow_name);
-    assert!(name.contains(&stores), "{name}");
+    assert!(name.contains(&format!("\"{stores}\"")), "{name}");
 }
