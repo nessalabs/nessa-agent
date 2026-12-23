@@ -4,7 +4,7 @@ use super::{
     EngineCommand, EngineEvents, RunningTerminal, StartSpec, TerminalEngine, TerminalError,
     TerminalSignal, ViewKey,
 };
-use crate::timer::clock;
+use nessa_timer::clock;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::BufReader;
 use std::os::unix::net::UnixStream;
@@ -2039,7 +2039,7 @@ mod delivery {
         TerminalSignal, ViewKey, DATA_QUEUE,
     };
     use crate::terminal::ProgramStatus;
-    use crate::timer::clock;
+    use nessa_timer::clock;
     use std::collections::{HashMap, HashSet};
     use std::path::PathBuf;
     use std::sync::atomic::AtomicU32;

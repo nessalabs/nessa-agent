@@ -12,9 +12,9 @@ parent: host-remote
 sourceRevision: "6245508a39a74f03f86dae1a1765c01cb307ce5f"
 sources:
   - crates/nessa-host-core/src/client/operation.rs
-  - crates/nessa-gateway/src/host_client/application/run.rs
-  - crates/nessa-gateway/src/host_client/application/commands.rs
-  - crates/nessa-gateway/src/host_client/infrastructure/ssh_link.rs
+  - crates/nessa-gateway-desk/src/host_client/application/run.rs
+  - crates/nessa-gateway-desk/src/host_client/application/commands.rs
+  - crates/nessa-gateway-desk/src/host_client/infrastructure/ssh_link.rs
   - crates/nessa-gateway/src/remote_gateways/application/service.rs
   - crates/nessa-ssh-forward/src/infrastructure/master.rs
   - crates/nessa-host-core/tests/client/operation.rs

@@ -55,7 +55,7 @@
     "id": "S18b",
     "item": "`terminals/settings.json` + saved terminals",
     "sites": [
-      "crates/nessa-gateway/src/terminal/resume_store.rs",
+      "crates/nessa-gateway-desk/src/terminal/resume_store.rs",
       "crates/nessa-server/src/composition/local_auth.rs"
     ],
     "parts": [

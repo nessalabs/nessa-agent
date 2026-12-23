@@ -1,5 +1,5 @@
 use crate::cli::application::{Gateway, GatewayCallError};
-use crate::host_client::application::{NewRemote, Registry, RegistryFailure, RemoteRow};
+use nessa_gateway_desk::host_client::application::{NewRemote, Registry, RegistryFailure, RemoteRow};
 use serde_json::{json, Value};
 
 pub struct LaptopRegistry<'a> {

@@ -222,13 +222,13 @@ export const TENANT_GLOBALS = {
       "a constant of the macOS Security framework",
     ),
   },
-  "crates/nessa-gateway/src/bin/terminal-helper-stub.rs": {
+  "crates/nessa-gateway-desk/src/bin/terminal-helper-stub.rs": {
     ONCE: fixed(
       "std::sync::atomic::AtomicBool",
       "the helper stub drops one socket once per process; the stub is a test double and holds no deployment",
     ),
   },
-  "crates/nessa-gateway/src/terminal/lane.rs": {
+  "crates/nessa-gateway-desk/src/terminal/lane.rs": {
     ON_LANE: fixed(
       "Cell<bool>",
       "per thread, whether this thread is the one terminal lane",

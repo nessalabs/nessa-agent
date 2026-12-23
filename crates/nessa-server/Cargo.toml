@@ -30,7 +30,7 @@ path = "src/backup_restore_main.rs"
 # Terminals in the gateway (docs/design/terminals.md). The helper that links
 # the pinned Ghostty library is a separate cargo invocation
 # (scripts/terminal/ghostty.sh).
-terminals = ["nessa-gateway/terminals"]
+terminals = ["nessa-gateway-desk/terminals"]
 eval = ["nessa-eval-control/active", "nessa-enterprise/eval"]
 
 [dependencies]

@@ -21727,7 +21727,7 @@
       "description": "The person's terminals on this gateway, oldest first. After this answer the connection is sent terminal.listed whenever the list changes.",
       "properties": {
         "terminals": {
-          "x-whole": "crates/nessa-gateway/src/terminal/model.rs#MAX_TERMINALS_PER_OWNER",
+          "x-whole": "crates/nessa-gateway-desk/src/terminal/model.rs#MAX_TERMINALS_PER_OWNER",
           "type": "array",
           "maxItems": 64,
           "items": { "$ref": "#/$defs/TerminalSummary" },

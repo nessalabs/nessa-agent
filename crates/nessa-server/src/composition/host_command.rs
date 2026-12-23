@@ -12,10 +12,10 @@ mod compose {
     };
     use crate::host_client::entrypoint::arguments::{BundleSource, HostAction};
     use crate::host_client::infrastructure::{
-        ClockWaits, ConfigSshHosts, FileBundle, GatewayClaims, HostRunLock, LaptopRegistry,
+        ClockWaits, ConfigSshHosts, FileBundle, GatewayClaims, HostRunLock,
         ProductReady, ReleaseBundle, ShippedBundles, SshHostLink, SystemBrowser,
-        UnreachableRegistry,
     };
+    use super::super::host_registry::{LaptopRegistry, UnreachableRegistry};
     use nessa_client_core::local_product::ProductCaller;
     use nessa_host_core::client::Cause;
     use nessa_ssh_forward::domain::SshAlias;
