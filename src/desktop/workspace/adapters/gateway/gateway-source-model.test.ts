@@ -46,7 +46,7 @@ describe("gateway selection requests", () => {
     async (modelId) => {
       const { gateway, source, updates } = await ready()
       const before = updates.length
-      const count = gateway.count("subscribe")
+      const count = gateway.count("followView")
       const receipt = await source.setModel("a", { ...next, modelId }, attempt, "person")
       expect(receipt).toEqual({
         requestId: "request",
@@ -60,7 +60,7 @@ describe("gateway selection requests", () => {
           args: ["a", modelId, { requestId: "request", agent: "claude" }],
         },
       ])
-      expect(gateway.count("subscribe")).toBe(count)
+      expect(gateway.count("followView")).toBe(count)
       expect(gateway.count("read")).toBe(0)
       expect(
         updates.slice(before).filter((update) => update.kind === "transcript"),

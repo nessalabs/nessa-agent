@@ -1611,12 +1611,9 @@ export function gatewaySource<C extends GatewayClient = GatewayClient>(options: 
     if (options.listed !== false) void followAgents()
     for (const [sessionId, follow] of views) open(sessionId, follow, "stream")
   }
-  /** Closes every subscription; the conversations followed are opened again from their cursors (`restore`). */
   const stopStreams = () => {
     cancelRetry?.()
     cancelRetry = undefined
-    // An open on its way is let go too, so a listener back before it is
-    // answered opens anew, after its close (D24).
     listFollow?.abort()
     listFollow = undefined
     notListed()
@@ -2584,7 +2581,7 @@ function conversationCodeOf(error: unknown): ConversationErrorCode | undefined {
   return error instanceof NessaConversationMutationError ||
     error instanceof NessaConversationControlError
     ? error.code
-    : error instanceof NessaRpcError
+    : error instanceof NessaRpcError || error instanceof Refusal
       ? conversationErrorCode(error.code)
       : undefined
 }
@@ -2670,7 +2667,7 @@ function noteReadRefused(
 function readTrace(subject: "index" | "conversation", sessionId?: string) {
   return {
     subject,
-    method: subject === "index" ? "conversation.followList" : "conversation.subscribe",
+    method: subject === "index" ? "conversation.followList" : "conversation.followView",
     ...(sessionId === undefined ? {} : { sessionId }),
   }
 }

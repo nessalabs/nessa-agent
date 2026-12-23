@@ -463,6 +463,7 @@ export interface FakeGateway {
   /** Answer the next review with its captured SDK arguments, rather than a global last call. */
   onceAnswer(behaviour: AnswerBehaviour): void
   publish(conversationId: string): void
+  incarnation: string
   publishList(): void
   endView(conversationId: string, end: ViewEnd): void
   tellList(...parts: Part<ConversationListFollowed>[]): void
@@ -533,6 +534,7 @@ export function fakeGateway(
   let state: ConnectionState = { status: "connected" }
   let closed = false
   const fake = {
+    incarnation: "history-1",
     // `null` omits the field. An array, including an empty one, is the
     // shared membership the list claims.
     sharedConversationIds: null as string[] | null,
@@ -613,7 +615,7 @@ export function fakeGateway(
         whole: true,
         change: {
           cursor: {
-            incarnation: "history-1",
+            incarnation: fake.incarnation,
             position: String(positions.get(conversationId) ?? 1),
           },
           view: options.now ? { ...held, serverNowMs: options.now() } : held,
