@@ -70,7 +70,7 @@ Sources:
   Required scenarios: fake-wire, web-socket
 - **CALL-009**: Each layer uses only the layers below it, and only an entrance picks the real parts. The page entrance loads nothing that needs Node and stays under its size limit.
   Required scenarios: page-has-no-node, page-size
-- **CALL-010**: What only our own apps use is behind `@nessa/client/internal`. They import the client through that entrance alone, and nothing outside them imports it.
+- **CALL-010**: What only our own apps use is behind `@nessa/client/internal`. They import that entrance, never `@nessa/client`, and nothing outside them imports it.
   Required scenarios: internal-adds-to-the-public-one, each-side-keeps-its-entrance
 
 ## Plan

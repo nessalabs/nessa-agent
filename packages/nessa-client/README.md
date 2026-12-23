@@ -171,8 +171,7 @@ Initialize local access and provision the surface using the repository's
 gateway when `url` is. Pass your own `credentialSource` or `endpointSource` to
 replace either. `@nessa/client` itself reads no files and runs in any host.
 A plugin's own server is already given the Node client under the name
-`@nessa/client`. `@nessa/client/internal` is for Nessa's own apps and may change
-at any time. A name used below that `@nessa/client` doesn't export is there. The desktop
+`@nessa/client`. `@nessa/client/internal` is for Nessa's own apps and may change at any time. The desktop
 panel uses injected native endpoint and credential sources. Before loading a
 credential, both hosts read the stage and instance's private
 `logs/gateway-endpoint.json` publication and require its process identity to agree

@@ -50,7 +50,6 @@ export { longestTimerMs } from "../domain/longest-timer.js"
 export { issueRefusal } from "../application/issue-error.js"
 export { issueBounds, credentialBounds } from "../presentation/index.js"
 export {
-  isLoopbackWebSocketUrl,
   isStage,
   resolveConnectOptions,
   stageAllowsDefaultUrl,
@@ -109,7 +108,6 @@ export {
   type HostedAuthorizationRequest,
 } from "../application/hosted-sign-in.js"
 export type {
-  ConversationApi,
   ConversationActionOptions,
   ConversationCreateOptions,
   ConversationDeleteOptions,
@@ -129,19 +127,14 @@ export type {
 export {
   HELD_FILE_BUSY_RETRY_DELAYS_MS,
   HELD_FILE_RANGE_BYTES,
-  type HeldFileFailureCode,
 } from "../application/held-file-read.js"
 export {
-  mcpAppDeadlines,
   type McpAppsApi,
   type McpResourceDescription,
 } from "../presentation/mcp-apps-api.js"
-export {
-  carriesMcpServersGrant,
-  type McpServersApi,
-} from "../presentation/mcp-servers-api.js"
+export { type McpServersApi } from "../presentation/mcp-servers-api.js"
 export { type GithubApi } from "../presentation/github-api.js"
-export { GithubRefusalCode, type GithubMethod } from "../application/github-error.js"
+export { type GithubMethod } from "../application/github-error.js"
 export {
   type AppSetupChoice,
   type AppUpdate,
@@ -150,28 +143,15 @@ export {
   type CheckedAppPackage,
 } from "../presentation/apps-api.js"
 export { type ComputeApi } from "../presentation/compute-api.js"
-export { ComputeRefusalCode } from "../application/compute-error.js"
 export { type VoiceApi } from "../presentation/voice-api.js"
-export { VoiceRefusalCode, type VoiceMethod } from "../application/voice-error.js"
+export { type VoiceMethod } from "../application/voice-error.js"
 export { type PairingApi } from "../presentation/pairing-api.js"
 export { pairingWaiting } from "../protocol/pairing-validate.js"
-export { PairingRefusalCode, type PairingMethod } from "../application/pairing-error.js"
-export {
-  type McpServersMethod,
-  type McpServersRefusal,
-} from "../application/mcp-servers-error.js"
+export { type PairingMethod } from "../application/pairing-error.js"
+export { type McpServersMethod } from "../application/mcp-servers-error.js"
 export type { FollowHeard, FollowLink, LinkHeard } from "../ports/follow-link.js"
 export type { Requester } from "../ports/requester.js"
-export { type McpResourceFailureCode } from "../application/mcp-resource-fetch.js"
-export {
-  MAX_MCP_ARGUMENTS_BYTES,
-  MAX_MCP_CONTEXT_BYTES,
-  MAX_MCP_MESSAGE_BYTES,
-  MAX_MCP_RESOURCE_BYTES,
-  MAX_MCP_RESULT_BYTES,
-  mcpAppRequestProblem,
-  type McpAppModelContext,
-} from "../protocol/mcp-app-validate.js"
+export { type McpAppModelContext } from "../protocol/mcp-app-validate.js"
 export {
   imageAttachmentsProblem,
   linkedFileProblem,
@@ -179,7 +159,6 @@ export {
   MAX_FILE_PATH_BYTES,
   MAX_MESSAGE_FILES,
   MAX_UPLOAD_BYTES,
-  type StoredAttachment,
   uploadedFileName,
   uploadMediaType,
   validUploadedFileName,
@@ -270,7 +249,8 @@ export type { AccountKeyApi } from "../presentation/account-key-api.js"
 export type { DocsApi, DocsListener, JoinedDoc } from "../presentation/docs-api.js"
 export type { CopiesApi } from "../presentation/copies-api.js"
 export { copiesBounds } from "../presentation/copies-api.js"
-export type { PagesApi, PagesFailure } from "../presentation/pages-api.js"
+export type { PagesApi } from "../presentation/pages-api.js"
 export { pageBounds } from "../presentation/pages-api.js"
 export type { NessaCloudApi } from "../presentation/nessa-cloud-api.js"
 export type { NessaCloudHooksApi } from "../presentation/nessa-cloud-hooks-api.js"
+export { following } from "../application/following.js"

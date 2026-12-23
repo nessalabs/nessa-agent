@@ -291,7 +291,7 @@ export type {
   McpServersWriteResult,
 } from "./generated/product.js"
 export { CallFailed, Refusal } from "./application/call-errors.js"
-export { following, type Following, type FollowOptions } from "./application/following.js"
+export type { Following, FollowOptions } from "./application/following.js"
 export type { FollowState, Taken } from "./domain/model/follow.js"
 export { isRefusal } from "./application/product-refusal.js"
 export type { Applied, CallFailure } from "./domain/model/call.js"
@@ -736,3 +736,24 @@ export {
   NessaCloudUsageError,
 } from "./presentation/nessa-cloud-api.js"
 export { NessaCloudHooksError } from "./presentation/nessa-cloud-hooks-api.js"
+export { isLoopbackWebSocketUrl } from "./application/index.js"
+export type { ConversationApi } from "./presentation/conversation-api.js"
+export { type HeldFileFailureCode } from "./application/held-file-read.js"
+export { mcpAppDeadlines } from "./presentation/mcp-apps-api.js"
+export { carriesMcpServersGrant } from "./presentation/mcp-servers-api.js"
+export { GithubRefusalCode } from "./application/github-error.js"
+export { ComputeRefusalCode } from "./application/compute-error.js"
+export { VoiceRefusalCode } from "./application/voice-error.js"
+export { PairingRefusalCode } from "./application/pairing-error.js"
+export { type McpServersRefusal } from "./application/mcp-servers-error.js"
+export { type McpResourceFailureCode } from "./application/mcp-resource-fetch.js"
+export {
+  MAX_MCP_ARGUMENTS_BYTES,
+  MAX_MCP_CONTEXT_BYTES,
+  MAX_MCP_MESSAGE_BYTES,
+  MAX_MCP_RESOURCE_BYTES,
+  MAX_MCP_RESULT_BYTES,
+  mcpAppRequestProblem,
+} from "./protocol/mcp-app-validate.js"
+export { type StoredAttachment } from "./protocol/attachment-validate.js"
+export type { PagesFailure } from "./presentation/pages-api.js"

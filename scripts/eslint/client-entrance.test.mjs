@@ -21,6 +21,10 @@ const forms = (name) => [
   `export * from "${name}"`,
   `const a = import("${name}")`,
   `let a: import("${name}").A`,
+  `import a = require("${name}")`,
+  "import(`" + name + "`)",
+  `vi.mock("${name}", () => ({}))`,
+  `require("${name}")`,
 ]
 const APPS = ["src/desktop/a.ts", "verification/eval/src/a.ts"]
 const OTHERS = [
