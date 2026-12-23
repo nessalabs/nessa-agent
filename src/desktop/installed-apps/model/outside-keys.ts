@@ -25,38 +25,7 @@ export type OutsideScope = "health" | "chats"
 
 export const OUTSIDE_SCOPES: readonly OutsideScope[] = ["health", "chats"]
 
-const ACTIONS: Record<OutsideScope, readonly string[]> = {
-  health: ["machines.read", "agents.read"],
-  chats: [
-    "agents.read",
-    "artifacts.read",
-    "docs.read",
-    "machines.read",
-    "plugins.read",
-    "records.read",
-    "sessions.history",
-    "voice.read",
-    "agents.change",
-    "artifacts.change",
-    "docs.change",
-    "issues.change",
-    "issues.read",
-    "organization.change",
-    "organization.read",
-    "organization.visit",
-    "plugins.change",
-    "projects.change",
-    "projects.read",
-    "records.change",
-    "sessions.change",
-    "sessions.read",
-    "sharing.change",
-    "sharing.read",
-    "voice.change",
-    "window.change",
-    "window.read",
-  ],
-}
+export type ScopeActions = Readonly<Record<OutsideScope, readonly string[]>>
 
 /** Principals of outside keys start with this; nothing else does. */
 export const OUTSIDE_PRINCIPAL = "outside-app:"
@@ -95,11 +64,11 @@ export function isOutsidePrincipal(principalId: string): boolean {
 }
 
 export function grantsFor(
-  scope: OutsideScope,
+  actions: readonly string[],
   organizationId: string,
   gatewayId: string,
 ): KeyGrant[] {
-  return ACTIONS[scope].map((action) => ({
+  return actions.map((action) => ({
     action,
     resource: { organizationId, id: gatewayId },
   }))
@@ -117,6 +86,7 @@ export interface OutsideKey {
 export function outsideKeysOf(
   credentials: readonly ListedCredential[],
   outdated: ReadonlySet<string>,
+  scopes: ScopeActions,
 ): OutsideKey[] {
   return credentials
     .filter(
@@ -133,7 +103,7 @@ export function outsideKeysOf(
       const scope = outdated.has(credential.id)
         ? "outdated"
         : (OUTSIDE_SCOPES.find(
-            (each) => [...ACTIONS[each]].sort().join(" ") === actions,
+            (each) => [...scopes[each]].sort().join(" ") === actions,
           ) ?? "other")
       return {
         credentialId: credential.id,

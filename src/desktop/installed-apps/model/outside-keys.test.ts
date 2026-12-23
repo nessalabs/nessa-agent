@@ -1,4 +1,3 @@
-import { readPermissions, workPermissions } from "@nessa/client/internal"
 import { describe, expect, it } from "vitest"
 import {
   cleanName,
@@ -10,6 +9,8 @@ import {
   type KeyDialog,
   type KeyDialogEvent,
 } from "./outside-keys"
+
+const scopes = { health: ["reach"], chats: ["read", "write"] }
 
 function events(state: KeyDialog): KeyDialogEvent[] {
   const versions = [state.version - 1, state.version]
@@ -142,18 +143,8 @@ describe("outside keys in the gateway's list", () => {
   it("lists only live outside principals, with their names and scopes, newest first", () => {
     const keys = outsideKeysOf(
       [
-        credential(
-          "a",
-          outsidePrincipal("1", "Board", 256),
-          ["agents.read", "machines.read"],
-          5,
-        ),
-        credential(
-          "b",
-          outsidePrincipal("2", "Reader: two", 256),
-          [...workPermissions, ...readPermissions],
-          9,
-        ),
+        credential("a", outsidePrincipal("1", "Board", 256), ["reach"], 5),
+        credential("b", outsidePrincipal("2", "Reader: two", 256), ["write", "read"], 9),
         credential("c", "phone", ["sessions.history"]),
         {
           ...credential("d", outsidePrincipal("3", "Gone", 256), [
@@ -166,6 +157,7 @@ describe("outside keys in the gateway's list", () => {
         credential("f", outsidePrincipal("5", "Old", 256), ["nobody.used"], 0),
       ],
       new Set(["f"]),
+      scopes,
     )
     expect(keys).toEqual([
       { credentialId: "b", name: "Reader: two", scope: "chats", issuedAt: 9 },
@@ -176,9 +168,9 @@ describe("outside keys in the gateway's list", () => {
   })
 
   it("issues the grants each scope names, on this gateway only", () => {
-    expect(grantsFor("chats", "org", "gw").map((grant) => grant.action)).toEqual([
-      ...readPermissions,
-      ...workPermissions,
+    expect(grantsFor(scopes.chats, "org", "gw")).toEqual([
+      { action: "read", resource: { organizationId: "org", id: "gw" } },
+      { action: "write", resource: { organizationId: "org", id: "gw" } },
     ])
     expect(cleanName(` a\u0007b ${"x".repeat(80)}`)).toHaveLength(60)
   })

@@ -1939,6 +1939,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
+          "x-continues": "credentials outdated",
           "description": "Send as after to read the next page. Absent at the end."
         }
       },
