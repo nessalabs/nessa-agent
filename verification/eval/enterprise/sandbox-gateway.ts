@@ -322,6 +322,7 @@ export function writeRunnerWrapper(options: {
   const controlMount = controlDir
     ? [
         `chown -R ${NOBODY}:${NOBODY} ${shellQuote(controlDir)}`,
+        `chmod o+x ${shellQuote(dirname(controlDir))} ${shellQuote(dirname(dirname(controlDir)))}`,
         `shown="$shown\n"${shellQuote(controlDir)}`,
       ]
     : []

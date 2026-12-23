@@ -73,7 +73,7 @@ describe("world.sandbox.root helpers and harness", () => {
       const wrapper = writeSandboxWrapper(dir, "/opt/nessa-sandbox-runner", [bridge])
       const text = readFileSync(wrapper, "utf8")
       assert.match(text, /unshare -m --propagation private/)
-      assert.match(text, /unshare -n/)
+      assert.match(text, /unshare -n --pid --fork --kill-child --mount-proc/)
       assert.match(text, /sandbox-netns-inside\.ts/)
       assert.match(text, /netns-ready.*?\.\$\$/)
       assert.match(text, /'\/opt\/nessa-sandbox-runner'/)
@@ -85,6 +85,51 @@ describe("world.sandbox.root helpers and harness", () => {
       client.destroy()
     } finally {
       await new Promise<void>((resolve) => upstream.close(() => resolve()))
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test("writeSandboxWrapper installs each agent in the sandbox and answers at a forward's own address", () => {
+    const dir = mkdtempSync(join(tmpdir(), "eval-sandbox-agents-"))
+    try {
+      const agent = {
+        kind: "claude" as const,
+        control: "/worlds/one/agents/claude",
+        command: "/usr/bin/node",
+        stagedRuntime: ["mock's agent.js"],
+        args: ["--control", "/worlds/one/agents/claude"],
+      }
+      const text = readFileSync(
+        writeSandboxWrapper(
+          dir,
+          "/opt/nessa-sandbox-runner",
+          [
+            { port: 80, socket: "/run/local.sock" },
+            { address: "203.0.113.10", port: 443, socket: "/run/site.sock" },
+          ],
+          { agents: [agent], steps: ["echo prepared"] },
+        ),
+        "utf8",
+      )
+      assert.match(
+        text,
+        /127\.0\.0\.1:80@\/run\/local\.sock,203\.0\.113\.10:443@\/run\/site\.sock/,
+      )
+      assert.equal(text.match(/ip addr add/g)?.length, 1)
+      assert.match(text, /"\$view\/opt\/nessa\/agents\/claude\/claude-agent-acp"/)
+      assert.ok(text.indexOf("echo prepared") < text.indexOf("unshare -n"))
+      assert.equal(
+        readFileSync(join(dir, "agent-claude"), "utf8"),
+        `#!/bin/sh\nexec '/usr/bin/node' 'mock'\\''s agent.js' '--control' '/worlds/one/agents/claude'\n`,
+      )
+      assert.throws(
+        () =>
+          writeSandboxWrapper(dir, "/opt/nessa-sandbox-runner", [], {
+            agents: [{ ...agent, kind: "opencode" }],
+          }),
+        /no opencode agent runs in a sandbox/,
+      )
+    } finally {
       rmSync(dir, { recursive: true, force: true })
     }
   })
