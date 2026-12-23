@@ -18,7 +18,6 @@ export type NessaCloudApi = {
   signIn(): Promise<NessaCloudStatus>
   /** Stop waiting for an active browser sign-in without saving anything. */
   cancelSignIn(): Promise<NessaCloudStatus>
-  /** Sign this gateway out of Nessa Cloud. */
   disconnect(): Promise<NessaCloudStatus>
   usage(): Promise<CloudUsage>
 }
